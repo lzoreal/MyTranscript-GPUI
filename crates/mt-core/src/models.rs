@@ -1,0 +1,180 @@
+//! 领域模型：节目、单集、目录、订阅与电台。
+//!
+//! 这些类型被 UI、持久化、网络解析共同使用，因此必须是「无行为依赖」的纯数据：
+//! 不带缓存、不带线程、不带 `cx`。任何派生逻辑（排序、筛选、统计）放在
+//! [`crate::catalog`] 或调用方，保持类型本身可自由构造与比较。
+
+use serde::{Deserialize, Serialize};
+
+use crate::hash::hash_key;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Show {
+    pub slug: String,
+    pub name: String,
+    /// 站点里这个节目的 RSS 地址（相对站点根，导出 OPML 时补成绝对地址）。
+    pub feed: String,
+    pub desc: String,
+    pub categories: Vec<String>,
+    pub episodes: u32,
+    pub transcripts: u32,
+    /// feed 封面（catalog.json 的 `artwork`，真站 `<img>` 用的就是它）。
+    pub art: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Episode {
+    pub id: String,
+    pub show: String,
+    pub slug: String,
+    pub title: String,
+    pub date: String,
+    pub stamp: (i32, u32, u32),
+    pub seconds: u32,
+    pub desc: String,
+    pub audio_url: String,
+    pub transcript_url: String,
+}
+
+// —— 用户自己加的订阅 ——
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct CustomItem {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub audio: String,
+    #[serde(default)]
+    pub seconds: u32,
+    #[serde(default)]
+    pub desc: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct CustomShow {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub feed: String,
+    #[serde(default)]
+    pub art: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub items: Vec<CustomItem>,
+}
+
+impl CustomShow {
+    /// 稳定 slug：同一个 feed 永远是同一个（重导入不会产生第二条）。
+    pub fn slug(&self) -> String {
+        format!("u:{}", hash_key(&self.feed))
+    }
+
+    pub fn as_show(&self) -> Show {
+        Show {
+            slug: self.slug(),
+            name: self.name.clone(),
+            feed: self.feed.clone(),
+            desc: self.author.clone(),
+            categories: vec!["RSS".into()],
+            episodes: self.items.len() as u32,
+            transcripts: 0,
+            art: self.art.clone(),
+        }
+    }
+
+    pub fn episodes(&self) -> Vec<Episode> {
+        let slug = self.slug();
+        self.items
+            .iter()
+            .enumerate()
+            .map(|(i, it)| Episode {
+                id: format!("{}#{}", slug, i),
+                show: self.name.clone(),
+                slug: slug.clone(),
+                title: it.title.clone(),
+                date: if it.date.is_empty() {
+                    "—".into()
+                } else {
+                    it.date.clone()
+                },
+                stamp: (0, 0, 0),
+                seconds: it.seconds,
+                desc: it.desc.chars().take(240).collect(),
+                audio_url: it.audio.clone(),
+                transcript_url: String::new(),
+            })
+            .collect()
+    }
+}
+
+// —— 在线搜索 / 榜单 ——
+
+/// 在线搜索结果（Apple Podcasts Search API 的真实字段）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hit {
+    pub name: String,
+    pub author: String,
+    pub feed: String,
+    pub art: String,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rank {
+    pub name: String,
+    pub artist: String,
+    pub genre: String,
+    pub art: String,
+    pub feed: String,
+}
+
+// —— 电台（radio-browser）——
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Station {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub country: String,
+    #[serde(default)]
+    pub tags: String,
+    #[serde(default)]
+    pub bitrate: u32,
+    #[serde(default)]
+    pub url: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_show_slug_is_stable() {
+        let a = CustomShow {
+            feed: "https://example.com/rss".into(),
+            ..Default::default()
+        };
+        assert_eq!(a.slug(), a.slug());
+        assert!(a.slug().starts_with("u:"));
+    }
+
+    #[test]
+    fn custom_show_episodes_are_namespaced() {
+        let s = CustomShow {
+            name: "Show".into(),
+            feed: "f".into(),
+            items: vec![CustomItem {
+                title: "Ep".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let eps = s.episodes();
+        assert_eq!(eps.len(), 1);
+        assert_eq!(eps[0].show, "Show");
+        assert!(eps[0].id.starts_with(&s.slug()));
+    }
+}

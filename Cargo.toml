@@ -1,0 +1,44 @@
+[workspace]
+members = ["crates/mt-core"]
+resolver = "2"
+
+[package]
+name = "gpui-probe"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "gpui_probe"
+path = "src/lib.rs"
+
+[dependencies]
+mt-core = { path = "crates/mt-core" }
+gpui = "0.3"
+gpui_platform = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "isomp4", "wav", "pcm", "adpcm"] }
+ureq = "2.12"
+rfd = "0.14"
+image = { version = "0.25.1", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[[bin]]
+name = "home"
+path = "src/bin/home.rs"
+
+[[bin]]
+name = "app"
+path = "src/bin/app.rs"
+
+[[bin]]
+name = "at"
+path = "src/bin/at.rs"

@@ -1,0 +1,103 @@
+// 逐页叠图门禁：我们（gpui-probe，console 主题 1120×700）对真壳（shots/*-1120.png）。
+// 用法：
+//   node gate.mjs            截新图并比对
+//   node gate.mjs --reuse    复用已有 g-<page>-1120.png，只比对（几秒出结果）
+// 退出码：任一页超出该页阈值 → 1。
+//
+// 阈值为什么不是统一一个数：内容数据不同会主导像素差（真壳 15 个订阅 / 21 条历史，
+// 探针 3 个订阅 / 12 条历史），结构对齐后剩下的差值主要是封面排数、列表条数。
+// 阈值设在「结构坏了就一定超」的位置：普通页 16，列表/封面类 60。
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+
+const reuse = process.argv.includes('--reuse');
+const only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
+const OUT = 'out/gate';
+fs.mkdirSync(OUT, { recursive: true });
+const pages = [
+  { page: 'home', ref: 'home', limit: 30 },
+  { page: 'show', ref: 'show', limit: 20 },
+  { page: 'library', ref: 'library', limit: 60 },
+  { page: 'queue', ref: 'queue', limit: 16 },
+  { page: 'history', ref: 'history', limit: 16 },
+  { page: 'stats', ref: 'stats', limit: 16 },
+  { page: 'settings', ref: 'settings', limit: 16 },
+  { page: 'discover', ref: 'discover2', limit: 16 },
+  { page: 'radio', ref: 'radio', limit: 16 },
+  { page: 'files', ref: 'files', limit: 16 },
+  { page: 'downloads', ref: 'downloads', limit: 16 },
+  { page: 'inbox', ref: 'inbox', limit: 16 },
+  { page: 'favorites', ref: 'favorites', limit: 16 },
+  { page: 'notes', ref: 'notes', limit: 16 },
+  { page: 'listening', ref: 'listening', limit: 16 },
+  { page: 'search', ref: 'search', limit: 16 },
+  { page: 'reader', ref: 'player', limit: 16 },
+  { page: 'episode', ref: 'episode', limit: 16 },
+  { page: 'subs', ref: 'subs4', limit: 16 },
+  // 设置页 13 个 pane（真壳 shots/set-<key>-1120.png，按左侧菜单顺序）
+  { page: 'settings', sec: 0, ref: 'set-play', limit: 14 },
+  { page: 'settings', sec: 1, ref: 'set-modules', limit: 14 },
+  { page: 'settings', sec: 2, ref: 'set-nav', limit: 14 },
+  { page: 'settings', sec: 3, ref: 'set-sidebar', limit: 14 },
+  { page: 'settings', sec: 4, ref: 'set-study', limit: 14 },
+  { page: 'settings', sec: 5, ref: 'set-models', limit: 14 },
+  { page: 'settings', sec: 6, ref: 'set-plugins', limit: 14 },
+  { page: 'settings', sec: 7, ref: 'set-reader', limit: 14 },
+  { page: 'settings', sec: 8, ref: 'set-theme', limit: 24 },
+  { page: 'settings', sec: 9, ref: 'set-auto', limit: 14 },
+  { page: 'settings', sec: 10, ref: 'set-rss', limit: 14 },
+  { page: 'settings', sec: 11, ref: 'set-data', limit: 14 },
+  { page: 'settings', sec: 12, ref: 'set-about', limit: 14 },
+  // 视频页（真壳 shots/video-1120.png）：画面内容不同，只比页头骨架与页脚那条
+  { page: 'video', ref: 'video', limit: 14, crop: '0,0,1120,230' },
+  { page: 'video', ref: 'video-foot', limit: 20, crop: '0,596,1120,700' },
+  // 书签页（真壳 shots/bookmarks-1120.png）
+  { page: 'bookmarks', ref: 'bookmarks', limit: 16 },
+  // #pv-cover 覆盖层（真壳底部那条播放器，shots/player-overlay-1120.png）
+  // 参考图是真壳「阅读页 + #pv-cover」：这里也必须从阅读页起，别拿首页当背景
+  { page: 'reader', player: true, ref: 'player-overlay', limit: 20 },
+  // 浮层/抽屉：不再手工裁切，纳入门禁（crop 只比浮层本体，背景页差异不计）
+  { page: 'reader', sheet: 'chapters', ref: 'sheet-chapters', limit: 16, crop: '780,50,1120,215' },
+  { page: 'reader', sheet: 'queue', ref: 'sheet-queue', limit: 26, crop: '700,0,1120,700' },
+  { page: 'library', sheet: 'builtin', ref: 'sheet-builtin', limit: 22, crop: '320,230,880,480' },
+];
+
+const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
+const rows = [];
+let failed = 0;
+
+for (const { page, ref, limit, sec, sheet, crop, player } of pages) {
+  if (only && !ref.includes(only)) continue;
+  const ours = sheet || player ? `${OUT}/g-${ref}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
+  const reference = `shots/${ref}-1120.png`;
+  if (!fs.existsSync(reference)) {
+    rows.push({ page, avg: null, limit, note: '缺参考图' });
+    continue;
+  }
+  if (!reuse || !fs.existsSync(ours)) {
+    const extra = page === "show" ? ' -Extra "MYT_SHOW=the-daily"' : "";
+    const secArg = sec === undefined ? "" : ` -Sec ${sec}`;
+    const sheetArg = sheet ? ` -Sheet ${sheet}` : "";
+    const snapOut = `${OUT}/` + (sheet || player ? `g-${ref}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
+    const playerArg = player ? ' -Player' : '';
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs 6500${extra}`);
+    sh(`node tools/resize.mjs ${snapOut}.png ${ours} 1120 700`);
+  }
+  const tag = sec === undefined ? page : ref;
+  const cropArg = crop ? `--crop ${crop} ` : '';
+  const out = sh(`node tools/diff.mjs ${cropArg}${reference} ${ours} ${OUT}/d-${tag}.png`);
+  const m = out.match(/总体平均差\s*([\d.]+)/);
+  const avg = m ? parseFloat(m[1]) : null;
+  const ok = avg !== null && avg <= limit;
+  if (!ok) failed += 1;
+  rows.push({ page: tag, avg, limit, ok });
+}
+
+console.log('page         avg/255  limit  status');
+for (const r of rows) {
+  const avg = r.avg === null ? '   —  ' : r.avg.toFixed(2).padStart(6);
+  console.log(`${r.page.padEnd(12)} ${avg}   ${String(r.limit).padStart(2)}     ${r.ok ? 'ok' : 'FAIL'}${r.note ? '  ' + r.note : ''}`);
+}
+fs.writeFileSync(`${OUT}/gate-report.json`, JSON.stringify({ at: new Date().toISOString(), reuse, rows }, null, 2));
+console.log(failed ? `\n${failed} 页超阈值` : '\n全部在阈值内');
+process.exit(failed ? 1 : 0);

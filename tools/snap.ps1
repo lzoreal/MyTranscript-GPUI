@@ -1,0 +1,126 @@
+param(
+  [string]$Out = "D:\gpui-probe\snap.png",
+  [string]$Page = "home",
+  [string]$Theme = "prototype",
+  [string]$At = "",
+  [switch]$Player,
+  [string]$Sheet = "",
+  [string]$Station = "",
+  [string]$Sec = "",
+  [string]$Off = "",
+  [int]$SettleMs = 6000,
+  [int]$W = 2160,
+  [int]$H = 1350,
+  [string]$Query = "",
+  [string[]]$Set = @(),
+  [string]$Extra = "",
+  [int]$Scroll = 0
+)
+
+# 无交互桌面时（用户切到手机、会话锁屏）屏幕捕获还能用，
+# 但 Start-Process 起 GUI 会卡。这里直接用 .NET 起进程 + PrintWindow 抓窗口。
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class Snap {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
+}
+"@
+
+[void][Snap]::SetProcessDPIAware()
+Get-Process app -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 400
+
+$env:MYT_PAGE = $Page
+$env:MYT_THEME = $Theme
+if ($At -ne "") { $env:MYT_AT = $At } else { Remove-Item Env:MYT_AT -ErrorAction SilentlyContinue }
+if ($Sheet -ne "") { $env:MYT_SHEET = $Sheet } else { Remove-Item Env:MYT_SHEET -ErrorAction SilentlyContinue }
+if ($Station -ne "") { $env:MYT_STATION = $Station } else { Remove-Item Env:MYT_STATION -ErrorAction SilentlyContinue }
+if ($Off -ne "") { $env:MYT_OFF = $Off } else { Remove-Item Env:MYT_OFF -ErrorAction SilentlyContinue }
+if ($Sec -ne "") { $env:MYT_SEC = $Sec } else { Remove-Item Env:MYT_SEC -ErrorAction SilentlyContinue }
+if ($Player) { $env:MYT_PLAYER = "1" } else { Remove-Item Env:MYT_PLAYER -ErrorAction SilentlyContinue }
+# 窗口尺寸交给 app 自己开（MYT_SIZE 是逻辑像素），Win32 改尺寸在 1.5 缩放下对不上
+$env:MYT_SIZE = "$([int]($W / 1.5))x$([int]($H / 1.5))"
+# 附加注入（在线搜索 / 订阅 feed / 导出 opml 等一次性验收开关）
+foreach ($k in @("MYT_QUERY","MYT_GO","MYT_FEED","MYT_OPML_EXPORT","MYT_OPML_OUT","MYT_FIELD")) {
+  Remove-Item "Env:$k" -ErrorAction SilentlyContinue
+}
+if ($Query -ne "") { $env:MYT_QUERY = $Query }
+foreach ($kv in $Set) {
+  $i = $kv.IndexOf("=")
+  if ($i -gt 0) { Set-Item "Env:$($kv.Substring(0,$i))" $kv.Substring($i+1) }
+}
+# 多个开关用分号串起来传（-File 传参不能带哈希表 / 逗号数组）
+if ($Extra -ne "") {
+  foreach ($kv in $Extra.Split(";")) {
+    $i = $kv.IndexOf("=")
+    if ($i -gt 0) { Set-Item "Env:$($kv.Substring(0,$i).Trim())" $kv.Substring($i+1).Trim() }
+  }
+}
+
+$psi = New-Object System.Diagnostics.ProcessStartInfo "D:\gpui-target\debug\app.exe"
+$psi.UseShellExecute = $false
+$psi.WorkingDirectory = "D:\gpui-probe"
+$proc = [System.Diagnostics.Process]::Start($psi)
+
+$deadline = (Get-Date).AddSeconds(20)
+$h = [IntPtr]::Zero
+while ((Get-Date) -lt $deadline) {
+  Start-Sleep -Milliseconds 200
+  $proc.Refresh()
+  if ($proc.HasExited) { throw "process exited with $($proc.ExitCode)" }
+  if ($proc.MainWindowHandle -ne 0) { $h = $proc.MainWindowHandle; break }
+}
+if ($h -eq [IntPtr]::Zero) { throw "no main window" }
+
+Start-Sleep -Milliseconds $SettleMs
+
+# 滚到指定位置（截图看首屏之外的内容）
+if ($Scroll -gt 0) {
+  $cr = New-Object Snap+RECT
+  [void][Snap]::GetClientRect($h, [ref]$cr)
+  $cp = New-Object Snap+POINT
+  $cp.X = [int](($cr.Right - $cr.Left) / 2)
+  $cp.Y = [int](($cr.Bottom - $cr.Top) / 2)
+  $lp = [IntPtr](($cp.Y -shl 16) -bor ($cp.X -band 0xFFFF))
+  for ($i = 0; $i -lt $Scroll; $i++) {
+    [void][Snap]::PostMessage($h, 0x20A, [IntPtr](-120 -shl 16), $lp)
+    Start-Sleep -Milliseconds 60
+  }
+  Start-Sleep -Milliseconds 500
+}
+
+# PrintWindow 画的是整扇窗（含标题栏），按客户区偏移裁掉外框
+$c = New-Object Snap+RECT
+$wr = New-Object Snap+RECT
+[void][Snap]::GetClientRect($h, [ref]$c)
+[void][Snap]::GetWindowRect($h, [ref]$wr)
+$w = $c.Right - $c.Left
+$hh = $c.Bottom - $c.Top
+$pt = New-Object Snap+POINT
+[void][Snap]::ClientToScreen($h, [ref]$pt)
+$ox = $pt.X - $wr.Left
+$oy = $pt.Y - $wr.Top
+$full = New-Object System.Drawing.Bitmap ($wr.Right - $wr.Left), ($wr.Bottom - $wr.Top)
+$g = [System.Drawing.Graphics]::FromImage($full)
+$hdc = $g.GetHdc()
+$ok = [Snap]::PrintWindow($h, $hdc, 2)
+$g.ReleaseHdc($hdc)
+$g.Dispose()
+$crop = New-Object System.Drawing.Rectangle $ox, $oy, $w, $hh
+$bmp = $full.Clone($crop, $full.PixelFormat)
+$bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose(); $full.Dispose()
+$proc.Refresh()
+$mem = [math]::Round($proc.WorkingSet64 / 1MB, 1)
+Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+"$Page/$Theme ${w}x${hh} pw=$ok ws=${mem}MB -> $Out"

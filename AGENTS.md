@@ -1,0 +1,85 @@
+# AGENTS.md — 给下一位接手者（人或 agent）的仓库手册
+
+> 先读这一页，再读 `docs/ARCHITECTURE.md`。规则不是风格偏好，是踩过坑之后的最低成本路径。
+
+## 1. 这是什么
+
+`gpui-probe` 用 [GPUI 0.3](https://github.com/zed-industries/gpui) 复刻 MyTranscript 桌面端，
+**18 个页面 + 设置 13 个 pane + 播放器/阅读器/浮层**，视觉与交互对照真壳 `D:\MyTranscript`
+逐页验收。数据只读真壳的 `catalog.json`，不写回。
+
+## 2. 命令（Windows / PowerShell）
+
+```powershell
+$env:CARGO_TARGET_DIR='D:\gpui-target'   # 目标目录必须纯 ASCII
+cargo build --bin app                     # 构建
+D:\gpui-target\debug\app.exe              # 运行（MYT_PAGE / MYT_THEME 等可落位，见 README）
+
+cargo test -p mt-core                     # 领域层单测：0.0s，改逻辑先跑这个
+cargo test --workspace                    # 全部单测
+cargo fmt --all                           # 格式化（提交前必须）
+cargo clippy --workspace --all-targets    # 静态检查
+
+pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out out/probe/x.png -SettleMs 6000
+node tools/gate.mjs --reuse               # 逐页叠图门禁（读 out/gate 已有截图，几秒）
+node tools/gate.mjs                       # 重截全量门禁（约 10 分钟）
+pwsh -File tools/verify.ps1               # fmt + clippy + test + gate 一条命令
+```
+
+## 3. 目录与依赖方向
+
+```
+crates/mt-core/       领域层：模型 / 解析 / 格式化 / 存档 schema+migrate
+                      只允许 std + serde + serde_json；禁止 gpui / 网络 / fs / 全局可变状态
+src/
+  data.rs             读 catalog.json（IO），模型与解析 re-export 自 mt-core
+  store.rs            原子写盘、坏档隔离（schema 在 mt-core）
+  feed.rs             RSS / Apple 搜索 / radio-browser（网络 + 全局缓存）
+  audio.rs / asr.rs / translate.rs / video.rs / audiograph.rs / art.rs
+                      媒体与外设服务（线程 + 通道，不碰 UI 树）
+  theme.rs / ui.rs / icons.rs / layout.rs / place.rs / form.rs / floatwin.rs / winchrome.rs / sharecard.rs
+                      UI 基础设施：语义色板、组件、几何、输入法、窗口装饰
+  pages/              每页的 `impl AppState` 渲染函数 + 页面通用组件 common.rs
+  settings.rs         设置页 13 个 pane（含 OPML 导入导出）
+  player.rs           全屏播放器 / 阅读器 / 单集页 / 浮层
+  app.rs              应用外壳：AppState、路由、顶栏侧栏、播放状态机、tick、save/restore
+```
+
+依赖只能向下：`pages/player/settings/app` → `ui 基础设施` → `services` → `mt-core`。
+反向引用（mt-core 依赖 gpui、store 依赖页面）一律拒绝。
+
+## 4. 状态所有权
+
+`AppState` 是唯一根视图，但字段按域分组（进行中，见 `docs/ARCHITECTURE.md` §4）：
+
+- **prefs**：用户偏好，必须能完整映射进 `store::Saved`（落盘 JSON 形状由 mt-core 定）；
+- **data**：目录 / 队列 / 订阅 / 书签 / 笔记 / 播放列表，纯数据，可直接构造做测试；
+- **ui**：页面 / 浮层 / 焦点 / 草稿 / 几何快照，**不落盘**，换窗口可丢；
+- **runtime**：音频线程、通道、定时器、封面注册表，只允许外壳层碰。
+
+页面函数只读状态 + 调 `self.xxx()` 方法改状态；禁止在页面里直接 `store::save()`、
+直接开线程、直接发网络请求。
+
+## 5. 改一页的流程（DoD）
+
+1. **量**：真壳 CSS 选择器 / 截图为唯一事实源（`shots/*-1120.png`），不靠目测。
+2. **写**：一次只动一个可验收面；颜色走 `Palette`，尺寸走 `layout.rs`，不写裸十六进制/裸 1120。
+3. **单测**：纯算法必须能在 `cargo test -p mt-core` 或 `--lib` 里覆盖。
+4. **门禁**：`node tools/gate.mjs --only=<ref>` → 全量 `--reuse` 不劣化。
+5. **交互实测**：坐标点击 + 截图，确认「点了有反应、值真的变了、浮层能开能关」。
+6. 快照留在 `out/gate/`，不提交；`shots/` 只有真壳参考图，别混入我们自己的截图。
+
+## 6. 调试
+
+- `MYT_GEO=1`：打印视口/侧栏/可用宽，排查版心被裁。
+- `MYT_*` 环境变量表见 README「跑起来」；注入值**不写回** `state.json`。
+- 坏档：`%LOCALAPPDATA%\myt-gpui\state.json.bad-<ts>` 是隔离下来的原文，不要删。
+- 崩溃/卡顿先看 stderr 的 `[T]` 启动分段计时（catalog / state / restore）。
+
+## 7. 不要做的事
+
+- 不要在 `mt-core` 里 `use gpui` 或读文件；不要把 `AppState` 再塞新的全局字段。
+- 不要在页面里写死 `1120/1440/1068` 或色值；`layout.rs` / `theme.rs` 是唯一出口。
+- 不要新增 `OnceLock<Mutex<...>>` 式全局缓存（`feed.rs` 现有的是历史债，见 TODO）。
+- 不要为了「看起来对」调门禁阈值；先怀疑门禁的 crop / 背景是否同态。
+- 不要把一次性脚本、截图、日志放在仓库根；`out/` 是唯一垃圾场（已 gitignore）。

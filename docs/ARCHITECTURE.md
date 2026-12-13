@@ -1,0 +1,153 @@
+# 架构与维护约定（gpui-probe / MyTranscript 桌面端）
+
+> 本文是「长期维护」的合同：分层、状态所有权、持久化、测试与调试。
+> 与代码冲突时，以本文为准；改本文必须同时给出迁移步骤。
+
+## 1. 目标与非目标
+
+**目标**
+
+1. 后续 agent 能在 10 分钟内定位「改这个功能要动哪几个文件」，改完能自证没坏。
+2. 依赖方向单一：领域逻辑不依赖 UI，UI 不依赖具体存储实现。
+3. 出问题能二分：领域/IO/渲染三层各自有独立、秒级的验证手段。
+
+**非目标**
+
+- 不追求把 18 个页面改成 18 个 `Entity`（收益低、迁移风险高）。
+- 不引入 `gpui-component` 等分叉组件库（会换掉整套 `Window/App/Element` 类型）。
+- 不为「架构好看」而拆 crate；每次拆分必须换来可测性或编译隔离。
+
+## 2. 分层与依赖规则
+
+```
+┌──────────────────────────────────────────────┐
+│ src/app.rs · pages/ · settings.rs · player.rs │  外壳与页面（唯一能碰 Context/Window）
+├──────────────────────────────────────────────┤
+│ theme · ui · icons · layout · place · form    │  UI 基础设施（无业务状态）
+├──────────────────────────────────────────────┤
+│ feed · audio · asr · translate · video · art  │  服务（线程/网络/解码，用通道回传）
+├──────────────────────────────────────────────┤
+│ data.rs · store.rs（IO 边界）                 │  只决定「读哪、写哪、坏了怎么办」
+├──────────────────────────────────────────────┤
+│ crates/mt-core                                │  模型 / 解析 / 格式化 / 存档 schema
+└──────────────────────────────────────────────┘
+```
+
+硬规则（CI/Review 检查）：
+
+| 层 | 允许依赖 | 禁止 |
+|---|---|---|
+| `mt-core` | `std`、`serde`、`serde_json` | `gpui`、`ureq`、`std::fs`、`OnceLock<Mutex>` |
+| `data.rs` / `store.rs` | `mt-core`、`std::fs`、`serde_json` | `gpui`、页面模块 |
+| 服务层 | `mt-core`、网络/解码库、`std::sync` | `gpui`（`video.rs` 的 `RenderImage` 是已知例外） |
+| UI 基础设施 | `gpui`、`mt-core`（只读模型） | `AppState`、存储/网络 |
+| 页面/外壳 | 全部 | 在页面里开线程、发网络、直接写盘 |
+
+## 3. 模块地图（当前）
+
+| 位置 | 职责 | 备注 |
+|---|---|---|
+| `crates/mt-core/src/models.rs` | `Show/Episode/Catalog/CustomShow/Station/Hit/Rank` | 纯数据，可自由构造；`PartialEq` 供测试 |
+| `crates/mt-core/src/catalog.rs` | `parse_catalog`、`demo`、日期/时长格式化、`LIB_ORDER` | 不碰 fs |
+| `crates/mt-core/src/store.rs` | `Saved`、`SCHEMA=2`、`migrate`、`parse` | 迁移用老档 JSON 直接测 |
+| `crates/mt-core/src/time.rs` | `fmt_hours`、`ymd` | 纯函数 |
+| `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
+| `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
+| `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()` | schema 不在这里 |
+| `src/feed.rs` | RSS 解析、Apple 搜索、radio-browser | **全局缓存是历史债**（见 §10） |
+| `src/audio.rs` | symphonia 解码线程、变速、进度 | 通过 `Shared` 原子量回传 |
+| `src/asr.rs` / `translate.rs` / `video.rs` / `audiograph.rs` | 本机模型/翻译/抽帧/音频图 | 结果走 `mpsc`，由 `tick` 消费 |
+| `src/app.rs` | `AppState`、`Page/Sheet`、路由、顶栏侧栏、`tick`、`save/restore` | 待拆（见 §4） |
+| `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
+| `src/player.rs` | 播放器覆盖层、阅读页、单集页、浮层 | 待拆 |
+| `src/settings.rs` | 设置页 13 pane + OPML | 待拆 |
+| `src/theme.rs` / `ui.rs` / `layout.rs` | 语义色板、组件、命名几何常量 | 页面禁止裸色值/裸宽度 |
+
+## 4. `AppState` 的域划分（核心重构）
+
+现状：186 个 `pub` 字段，`app/pages/player/settings` 四个大文件直接读写，字段改名会牵动全仓。
+目标：根视图仍是一个 `AppState`（GPUI 的 `Context<Self>` 不变），但字段按域收进子结构，
+每块有明确的生命周期与序列化边界：
+
+| 域 | 内容 | 生命周期 | 落盘 |
+|---|---|---|---|
+| `prefs` | 主题、播放/阅读/翻译/ASR/模块开关、音量上限 | 全局 | 是（`Saved` 的设置半区） |
+| `data` | catalog、队列、订阅、下载、收藏、书签、笔记、播放列表、收听流水 | 全局 | 部分 |
+| `ui` | page、sheet、tab、query、focus、时钟/提示、几何快照、草稿 | 每次交互 | 否 |
+| `runtime` | audio、graph、rx 通道、定时器、封面注册表、窗口外框状态 | 进程 | 否 |
+
+迁移规则：
+
+1. 先建子结构 + `Default`，字段**原样搬**，不改名；用 `self.data.queue` 这类路径替换 `self.queue`。
+2. 每搬一个域，`cargo test --workspace` + `gate --reuse` 必须全绿，才搬下一个。
+3. 搬完后再收紧可见性：页面只读 `pub(crate)`，写入统一走方法（`fn enqueue(&mut self, ...)`）。
+4. `save()`/`restore()` 是 `prefs+data` 与 `Saved` 的唯一映射点，禁止别处拼 JSON。
+
+> 当前状态（2026-12-14）：`prefs`、`library` 两域已落地，`save()/restore()` 已各收敛到
+> `Prefs::fill_saved / from_saved` 一处；`ui`、`runtime` 仍是扁平字段（下一步，见 §10 路线图）。
+
+## 5. 状态变更与异步
+
+- **单写入口**：页面只发「意图」（`self.play_index(i, cx)`），状态机在外壳层。
+- **异步一律通道**：线程只 `Send` 结果，`tick`（约 250ms）统一消费并 `cx.notify()`。
+  页面/服务都不得持有 `Context`。
+- **可取消/去重**：下载、翻译、ASR 都有「inflight」字段；重复请求必须复用，不允许并发同键。
+- **超时**：网络请求带 15–20s 超时（`ureq::AgentBuilder`），失败落 `err` 字段给 UI 显示。
+
+## 6. 持久化契约
+
+- 文件：`%LOCALAPPDATA%\myt-gpui\state.json`；写：tmp → `.bak` → rename（原子）。
+- 版本：`mt-core::store::SCHEMA`；加字段用 `#[serde(default)]`，**语义变化**才升版本并写 `migrate` 分支。
+- 读档失败：原文改名 `.bad-<ts>` 留证，返回空档，界面回落默认值。
+- 测试要求：至少覆盖「v1 老档」「未知字段」「roundtrip」「坏档隔离」。
+
+## 7. UI 契约
+
+- 色值/圆角/字体只从 `Palette`（`theme.rs`）取；`Kind` 与 `Pack` 决定形态，页面不写十六进制。
+- 几何常量只从 `layout.rs` 取（`REF_W_1120` 等）；禁止页面裸 `1120/1440/1068`。
+- 浮层定位只走 `place.rs`（翻转 + 夹边）；关闭判定按落点矩形，不在根节点无脑 `take()`。
+- 可点元素三件套：`.id()`、`cursor_pointer`、hover 反馈。
+- 页面函数预算：**单文件 ≤ 600 行**；超了按「页头/网格/浮层/数据视图」拆子模块。
+
+## 8. 测试金字塔
+
+| 层 | 命令 | 覆盖 | 预算 |
+|---|---|---|---|
+| L1 领域单测 | `cargo test -p mt-core` | 解析、迁移、格式化、哈希、重排 | <1s |
+| L1b UI 纯函数 | `cargo test --lib` | `place`、`layout`、`form` UTF-16、`reorder` | 秒级 |
+| L2 叠图门禁 | `node tools/gate.mjs --reuse` | 每页/每 pane 对真壳的平均差 | 几秒（复用） |
+| L2b 全量门禁 | `node tools/gate.mjs` | 重截 31 项 | ~10 分钟 |
+| L3 交互 | `tools/shot.ps1` + 坐标点击 | 「点了有反应、值变了、浮层开合」 | 分钟级 |
+
+提交门槛：L1 全绿 + L2 不劣化；改视觉必须附 `out/gate/` 截图说明。
+
+## 9. 调试与诊断
+
+- 启动分段：`new()` 打 `[T] catalog/state/...`，看首帧卡在哪。
+- 版心：`MYT_GEO=1` 打印 `vw/side/own_pad/avail/width`。
+- 落位：`MYT_PAGE/THEME/PACK/SHEET/SEC/AT/...`（完整表见 README），注入值不写回存档。
+- 坏档：`.bad-<ts>` 原文保留；`.bak` 是上一版。
+- 崩溃：`run()` 里的 panic 钩子（待补）应把 `backtrace` 写 `out/logs/`，并保留窗口日志。
+
+## 10. 已知技术债与路线图
+
+| 优先级 | 债 | 影响 | 处理 |
+|---|---|---|---|
+| P0 | `AppState` 186 扁平字段 | 改名牵动全仓、无法构造测试 | 按 §4 分四域，逐域搬 |
+| P1 | `app.rs 4.6k / player.rs 3.9k / settings.rs 2.9k / inbox.rs 2.0k` | agent 难以局部修改 | 按功能拆子模块，单文件 ≤600 行 |
+| P1 | `feed.rs` 4 个 `OnceLock<Mutex>` 全局缓存 | 测试串扰、无法注入 | 收进 `FeedService`（owned by runtime） |
+| P2 | 无统一错误类型 / 无 `tracing` | 失败只有 `String`，无字段上下文 | 引入 `AppError` + `log` facade（feature 开关） |
+| P2 | `settings.rs` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
+| P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
+
+## 11. 仓库卫生
+
+- 根目录只允许：`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`README.md`、`AGENTS.md`、`src/`、`crates/`、`docs/`、`tools/`、`scripts/`、`data/`、`shots/`。
+- 生成物统一 `out/`（已 gitignore）：`out/shots/`（我们截图）、`out/gate/`（门禁产物）、`out/probe/`（临时）、`out/logs/`。
+- 一次性脚本进 `out/scripts/legacy/`，不删（保留溯源），但不进版本库。
+- `shots/` 只放真壳参考图（`*-1120.png` + 指纹 JSON），**不要**混入我们自己的截图。
+
+## 12. ADR
+
+- [0001 — 引入 mt-core 并把 IO 留在应用层](adr/0001-mt-core.md)
+- [0002 — AppState 四域拆分（待落地）](adr/0002-appstate-domains.md)

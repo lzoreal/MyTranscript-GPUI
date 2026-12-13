@@ -1,0 +1,15 @@
+# 构建产物
+/target
+**/target
+
+# 生成物：截图 / 门禁 / 临时探针（见 docs/ARCHITECTURE.md「仓库卫生」）
+/out/
+*.log
+*.tmp
+
+# 浏览器 profile / 调试会话
+.edgeprof/
+
+# 本地存档与坏档隔离文件
+*.json.bak
+*.json.bad-*

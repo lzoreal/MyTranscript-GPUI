@@ -1,0 +1,17 @@
+# tools/
+
+工程脚本，全部按「可重复执行、只写 `out/`」设计。
+
+| 脚本 | 用途 |
+|---|---|
+| `snap.ps1` | 启动 app → 落到指定页面/主题/位置 → 截 1680×1050 原图 |
+| `shot.ps1` | 坐标点击/拖动后截图（交互验收） |
+| `resize.mjs` | 截图缩放到 1120×700（与真壳参考同尺寸） |
+| `diff.mjs` | 分带平均差，定位「哪一横条不像」 |
+| `gate.mjs` | 逐页 `snap → resize → diff`，输出 `out/gate/gate-report.json` |
+| `measure.mjs` | 用 Edge + CDP 量真壳的盒模型（`page-head`、`card` 等） |
+| `refshot.mjs` | 起静态服务，截真壳参考图（生成 `shots/`） |
+| `align.py` | 参考图与实现的边缘对齐分析 |
+| `verify.ps1` | fmt + clippy + test + gate 一条命令 |
+
+约定：产物只写 `out/`（已 gitignore）；不要在仓库根生成 `g-*.png` / `d-*.png`。

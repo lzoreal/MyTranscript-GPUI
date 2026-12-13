@@ -1,0 +1,134 @@
+//! 页面通用组件：卡片外壳、小节标题、空态、拖动幽灵。
+//!
+//! 只放「与具体页面无关」的小部件；任何依赖某个页面状态的逻辑都不要放进来。
+
+use gpui::prelude::*;
+use gpui::{Div, FontWeight, IntoElement, Render, Window, div, px};
+
+use crate::icons;
+use crate::theme::{Kind, Palette};
+use crate::ui;
+
+/// 官方 `.card.card-pad`：面板底 + 1px 边 + 18 内边距，标题是 `.section-title`
+pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .p(px(18.))
+        // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
+        .rounded(if p.kind == Kind::Console {
+            px(0.)
+        } else {
+            p.r(8.)
+        })
+        .bg(p.panel)
+        .border_1()
+        .border_color(p.line);
+    if !title.is_empty() {
+        card = card.child(sub_title(p, title, small));
+    }
+    card
+}
+
+pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
+    // 官方 `.section-title`：font-size 11 / letter-spacing .24em / padding-top 9 / margin-bottom 12；
+    // 右侧 `small` 是 11px / 500，同样带字距
+    let mut row = div()
+        .flex()
+        .items_baseline()
+        .justify_between()
+        .gap(px(12.))
+        .pt(px(9.))
+        .mb(px(12.))
+        .child(
+            div()
+                .font_family(p.font())
+                .text_size(px(11.))
+                .text_color(p.ink)
+                .child(ui::tracked(title)),
+        );
+    if !small.is_empty() {
+        row = row.child(
+            div()
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.muted)
+                .child(ui::tracked(small)),
+        );
+    }
+    row
+}
+
+pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(14.))
+        .h(px(250.))
+        .mt(px(16.))
+        .rounded(p.r(8.))
+        .border_1()
+        .border_dashed()
+        .border_color(p.hair())
+        .child(
+            div()
+                .size(px(18.))
+                .rounded_full()
+                .bg(p.wash_strong())
+                .border_1()
+                .border_color(p.hair()),
+        )
+        .child(
+            div()
+                .text_size(px(12.5))
+                .text_color(p.muted)
+                .child(caption.to_string()),
+        )
+}
+
+pub(super) fn empty_note(p: &Palette, text: &str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .p(px(10.))
+        .rounded(p.r(6.))
+        .bg(p.wash())
+        .child(icons::icon("text", 12., p.muted))
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(p.muted)
+                .child(text.to_string()),
+        )
+}
+
+/// 拖动队列行时跟着指针的小卡片。
+pub(super) struct DragGhost {
+    label: String,
+}
+
+impl DragGhost {
+    pub fn new(label: String) -> Self {
+        Self { label }
+    }
+}
+
+impl Render for DragGhost {
+    fn render(&mut self, _window: &mut Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(12.))
+            .py(px(7.))
+            .rounded(px(5.))
+            .bg(gpui::rgba(0x14130fff))
+            .text_color(gpui::rgba(0xfaf8f3ff))
+            .text_size(px(11.5))
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.), px(8.), gpui::hsla(0., 0., 0., 0.2))
+                    .blur_radius(px(20.)),
+            ])
+            .child(self.label.clone())
+    }
+}

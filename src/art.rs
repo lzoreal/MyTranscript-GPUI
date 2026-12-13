@@ -1,0 +1,324 @@
+//! 封面图：catalog.json 里每个节目自带 `artwork` 远端地址。
+//! 这里在后台把图拉到 `%LOCALAPPDATA%\myt-gpui\art\<key>.img`，
+//! UI 侧 `ui::cover()` 按 slug 命中就画真图、命不中退回渐变首字母。
+//!
+//! 解码交给 gpui 的 `img(path)`（本地文件走 AssetLogger<ImageAssetLoader>），
+//! 这里只负责「把字节落到磁盘 + 记住路径」。
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+static ART: OnceLock<Mutex<HashMap<String, PathBuf>>> = OnceLock::new();
+static VERSION: AtomicUsize = AtomicUsize::new(0);
+
+/// 已解码的封面（`gpui::RenderImage` 是 BGRA，交给 `img()` 直接画）。
+static DECODED: OnceLock<Mutex<HashMap<String, Arc<gpui::RenderImage>>>> = OnceLock::new();
+
+fn decoded() -> &'static Mutex<HashMap<String, Arc<gpui::RenderImage>>> {
+    DECODED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 正在后台压缩的 key，避免同一个文件反复排队。
+static SHRINKING: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+
+fn shrinking() -> &'static Mutex<std::collections::HashSet<String>> {
+    SHRINKING.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
+}
+
+/// 原图多是 3000×3000（36MB 解码 / 一张要 60–100ms），库页一次几十张会把首帧拖死。
+/// 这里把重活挪到后台：先返回 None（这一帧画渐变首字母），后台缩到 320px 存成 PNG，
+/// 完成后 `VERSION += 1` 让 shell 重绘一帧把真图换上去。
+fn shrink_in_background(key: &str, path: PathBuf) {
+    let mut set = match shrinking().lock() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    if !set.insert(key.to_string()) {
+        return;
+    }
+    drop(set);
+    let key = key.to_string();
+    std::thread::spawn(move || {
+        if let Ok(bytes) = std::fs::read(&path) {
+            if let Ok(img) = image::load_from_memory(&bytes) {
+                let img = if img.width() > 320 || img.height() > 320 {
+                    img.resize(320, 320, image::imageops::FilterType::Triangle)
+                } else {
+                    img
+                };
+                let _ = img.save_with_format(&path, image::ImageFormat::Png);
+                VERSION.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        if let Ok(mut s) = shrinking().lock() {
+            s.remove(&key);
+        }
+    });
+}
+
+/// 取封面位图：命中缓存直接返回，否则读盘解码一次并记住。
+/// gpui 默认 `AssetSource` 是空的（`impl AssetSource for ()` 永远返回 None），
+/// 所以不能靠 `img(path)` 走资源加载，只能自己解码成 `RenderImage`。
+pub fn bitmap(key: &str) -> Option<Arc<gpui::RenderImage>> {
+    if let Ok(m) = decoded().lock() {
+        if let Some(img) = m.get(key) {
+            return Some(img.clone());
+        }
+    }
+    let path = path_of(key)?;
+    // 大图先甩给后台缩，这一帧不画（避免 UI 线程卡在 3000px 解码上）
+    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 200_000 {
+        shrink_in_background(key, path);
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let img = image::load_from_memory(&bytes).ok()?;
+    // 原图多是 3000×3000（一张 36MB），UI 最大只画 300px，先缩到 320 再解码成 BGRA，
+    // 否则几十张封面会把内存直接顶到 GB 级（实测 954MB 时黑屏）。
+    let img = if img.width() > 320 || img.height() > 320 {
+        img.resize(320, 320, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut buf = rgba.into_raw();
+    // RGBA → BGRA（gpui 的 `RenderImage` 注释写的是 BGRA）
+    for px in buf.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
+    let buffer = image::RgbaImage::from_raw(w, h, buf)?;
+    let frame = image::Frame::new(buffer);
+    let render = Arc::new(gpui::RenderImage::new(vec![frame]));
+    if let Ok(mut m) = decoded().lock() {
+        m.insert(key.to_string(), render.clone());
+    }
+    Some(render)
+}
+
+fn map() -> &'static Mutex<HashMap<String, PathBuf>> {
+    ART.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn dir() -> PathBuf {
+    let d = crate::store::dir().join("art");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+/// 远端地址 / 名字 → 稳定的文件名（避免中文与 `?` 之类进路径）。
+pub fn key_of(url_or_name: &str) -> String {
+    mt_core::hash::hash_key(url_or_name)
+}
+
+pub fn version() -> usize {
+    VERSION.load(Ordering::Relaxed)
+}
+
+/// 外部（榜单/搜索结果）拿到新图后手动戳一下，让 shell 重绘。
+pub fn bump() {
+    VERSION.fetch_add(1, Ordering::Relaxed);
+}
+
+/// 已落盘的封面（slug 或 `key_of(url)`）。
+pub fn path_of(key: &str) -> Option<PathBuf> {
+    map()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(key).cloned())
+        .filter(|p| p.exists())
+}
+
+fn remember(key: &str, path: PathBuf) {
+    if let Ok(mut m) = map().lock() {
+        if m.insert(key.to_string(), path).is_none() {
+            VERSION.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// 启动时把已缓存的图登记进内存表（同步、只 stat 文件，很快）。
+pub fn hydrate(items: &[(String, String)]) {
+    let d = dir();
+    for (key, _url) in items {
+        let p = d.join(format!("{}.img", key_of(key)));
+        if p.exists() {
+            remember(key, p);
+        }
+    }
+}
+
+fn download(agent: &ureq::Agent, url: &str) -> Option<Vec<u8>> {
+    let resp = agent.get(url).call().ok()?;
+    let mut buf = Vec::new();
+    use std::io::Read as _;
+    resp.into_reader()
+        .take(24 * 1024 * 1024)
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.len() < 512 {
+        return None; // 空响应 / 错误页
+    }
+    Some(buf)
+}
+
+fn store(key: &str, buf: &[u8]) -> bool {
+    let p = dir().join(format!("{}.img", key_of(key)));
+    if std::fs::write(&p, buf).is_ok() {
+        remember(key, p);
+        true
+    } else {
+        false
+    }
+}
+
+fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+/// 原图床在本机连不上时（实测 `storage.buzzsprout.com` / `pbcdn1.podbean.com` 全天超时），
+/// 按节目名去 Apple 目录找同名节目的 artwork（mzstatic 可直连），找到就缓存到同一个 key。
+fn mirror_by_name(agent: &ureq::Agent, name: &str) -> Option<Vec<u8>> {
+    let want = norm(name);
+    if want.is_empty() {
+        return None;
+    }
+    let hits = crate::feed::itunes_search(name).ok()?;
+    // 先找名字完全一致的，再退一步找互相包含的（Apple 那边常带副标题）
+    let pick = hits.iter().find(|h| norm(&h.name) == want).or_else(|| {
+        hits.iter()
+            .find(|h| norm(&h.name).contains(&want) || want.contains(&norm(&h.name)))
+    })?;
+    if pick.art.is_empty() {
+        return None;
+    }
+    download(agent, &pick.art)
+}
+
+/// 后台补拉缺失的封面：`(key 显示用, 远端 url, 节目名)`。
+pub fn fetch_missing(items: Vec<(String, String, String)>) {
+    let todo: Vec<(String, String, String)> = items
+        .into_iter()
+        .filter(|(k, u, _)| !u.is_empty() && path_of(k).is_none())
+        .collect();
+    if todo.is_empty() {
+        return;
+    }
+    // 一个节目一个线程：慢图床（25s 超时）不会把后面的都堵住，也不会挡住镜像兜底。
+    for (key, url, name) in todo {
+        std::thread::spawn(move || {
+            if path_of(&key).is_some() {
+                return;
+            }
+            // 原图床只等 8 秒（实测 buzzsprout / podbean 在本机是「挂住」而不是秒失败）
+            let quick = ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(5))
+                .timeout_read(std::time::Duration::from_secs(8))
+                .user_agent("MyTranscript-GPUI/0.1")
+                .build();
+            if let Some(buf) = download(&quick, &url) {
+                store(&key, &buf);
+                return;
+            }
+            // 原图床不通：按节目名换 Apple 目录里的同款封面（mzstatic 可直连）
+            let agent = ureq::AgentBuilder::new()
+                .timeout(std::time::Duration::from_secs(20))
+                .user_agent("MyTranscript-GPUI/0.1")
+                .build();
+            if let Some(buf) = mirror_by_name(&agent, &name) {
+                store(&key, &buf);
+            }
+        });
+    }
+}
+
+/// 给「在线搜索结果 / 手填 RSS」用：先把图下载到本地，成功后注册到 key。
+/// 同步执行（调用点放后台线程里），返回是否成功。
+pub fn fetch_one(key: &str, url: &str) -> bool {
+    if url.is_empty() {
+        return false;
+    }
+    if path_of(key).is_some() {
+        return true;
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(25))
+        .user_agent("MyTranscript-GPUI/0.1")
+        .build();
+    let Ok(resp) = agent.get(url).call() else {
+        return false;
+    };
+    let mut buf = Vec::new();
+    use std::io::Read as _;
+    if resp
+        .into_reader()
+        .take(24 * 1024 * 1024)
+        .read_to_end(&mut buf)
+        .is_err()
+    {
+        return false;
+    }
+    if buf.len() < 512 {
+        return false;
+    }
+    let p = dir().join(format!("{}.img", key_of(key)));
+    if std::fs::write(&p, &buf).is_err() {
+        return false;
+    }
+    remember(key, p);
+    true
+}
+
+fn unescape(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#38;", "&")
+        .replace("&apos;", "'")
+}
+
+/// 从 feed XML 里捞 `<itunes:image href>` / `<image><url>`，给手填 RSS 用。
+pub fn artwork_in_feed(xml: &str) -> Option<String> {
+    for pat in ["itunes:image href=\"", "itunes:image href='"] {
+        if let Some(rest) = xml.split(pat).nth(1) {
+            let q = if pat.ends_with('"') { '"' } else { '\'' };
+            if let Some(url) = rest.split(q).next() {
+                let url = unescape(url);
+                if url.starts_with("http") {
+                    return Some(url);
+                }
+            }
+        }
+    }
+    let lower = xml.to_lowercase();
+    for (open, close) in [
+        ("<image>", "</image>"),
+        ("<itunes:image", "</itunes:image>"),
+    ] {
+        if let Some(i) = lower.find(open) {
+            let seg = &xml[i..];
+            let seg = &seg[..seg.len().min(1200)];
+            for tag in ["<url>", "<url><![CDATA["] {
+                if let Some(j) = seg.find(tag) {
+                    let rest = &seg[j + tag.len()..];
+                    let end = rest
+                        .find("</url>")
+                        .or_else(|| rest.find("]]>"))
+                        .unwrap_or(rest.len());
+                    let url = unescape(rest[..end].trim());
+                    if url.starts_with("http") {
+                        return Some(url);
+                    }
+                }
+            }
+        }
+        let _ = close;
+    }
+    None
+}

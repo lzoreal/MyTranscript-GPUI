@@ -1,0 +1,23 @@
+//! MyTranscript 领域核心：**不依赖 GPUI、不做网络与文件 IO**。
+//!
+//! 这一层是「事实」：节目/单集/电台的数据形状、存档 schema 与迁移、纯格式化算法。
+//! 它必须能在没有窗口、没有网络的环境里被单独测试：
+//!
+//! ```powershell
+//! cargo test -p mt-core
+//! ```
+//!
+//! 约束（CI 会检查）：
+//! - 只允许 `std` / `serde` / `serde_json`；
+//! - 禁止 `use gpui`、`ureq`、`std::fs`、全局可变状态；
+//! - 新增字段先加 `#[serde(default)]`，语义变化必须升 [`store::SCHEMA`]。
+
+pub mod catalog;
+pub mod hash;
+pub mod models;
+pub mod store;
+pub mod time;
+
+pub use catalog::{Catalog, clock, duration_label, relative_day};
+pub use models::{CustomItem, CustomShow, Episode, Hit, Rank, Show, Station};
+pub use store::{Bookmark, PlItemSaved, PlaylistSaved, SCHEMA, Saved};

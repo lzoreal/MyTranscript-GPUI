@@ -1,0 +1,116 @@
+//! 描边图标：24×24 网格、stroke-width 1.9、圆角端点，全部 `currentColor`，
+//! 由 `text_color()` 着色 —— 与站点 `.nav-ico` / `.brand-mark svg` 同一套几何。
+
+use gpui::{Rgba, Styled, Svg, px, svg};
+
+const fn wrap(body: &'static str) -> &'static str {
+    body
+}
+
+pub const HOME: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>"#;
+pub const LIBRARY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h5v16H4z"/><path d="M10.5 4h4v16h-4z"/><path d="M17 5.2l3.2 14.1"/></svg>"#;
+pub const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l2 2.5h9A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>"#;
+pub const DOWNLOAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 20h16"/></svg>"#;
+pub const COMPASS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>"#;
+pub const RADIO: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M7 9 17 4"/><circle cx="8.5" cy="14.5" r="1.6"/><path d="M13 14h4"/><path d="M13 17.5h4"/></svg>"#;
+pub const SEARCH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 21 21"/></svg>"#;
+pub const INBOX: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M3 13 5.6 6h12.8L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>"#;
+pub const LIST: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h.01M4 12h.01M4 18h.01"/><path d="M8.5 6h11.5M8.5 12h11.5M8.5 18h11.5"/></svg>"#;
+pub const HISTORY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1"/><path d="M3.6 4.4V9H8.2"/><path d="M12 7.8v4.7l3.1 2"/></svg>"#;
+pub const CHART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10.5"/><path d="M9.4 20V4"/><path d="M14.8 20v-6.4"/><path d="M20.2 20V7.8"/></svg>"#;
+pub const STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.2 1 5.9-5.2-2.9-5.2 2.9 1-5.9L3.5 9.8l5.9-.8z"/></svg>"#;
+pub const NOTE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.2-1.1L19.6 7.5l-3.1-3.1L5.1 15.8z"/><path d="M14.4 6.5l3.1 3.1"/></svg>"#;
+pub const HEADPHONES: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h2.6v5H5a1 1 0 0 1-1-1z"/><path d="M20 15h-2.6v5H19a1 1 0 0 0 1-1z"/></svg>"#;
+pub const SETTINGS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.6v2.6M12 18.8v2.6M4.4 4.4l1.9 1.9M17.7 17.7l1.9 1.9M2.6 12h2.6M18.8 12h2.6M4.4 19.6l1.9-1.9M17.7 6.3l1.9-1.9"/></svg>"#;
+pub const PANEL: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="1.5"/><path d="M9.2 4v16"/></svg>"#;
+pub const PLAY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.2v13.6L19.2 12z"/></svg>"#;
+pub const PAUSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/></svg>"#;
+pub const BACK15: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 12a8.2 8.2 0 1 0 2.7-6.1"/><path d="M3.8 4.2V9h4.8"/><path d="M9.6 14.6h2.2M9.8 10.2h2v1.4h-2"/></svg>"#;
+pub const FWD30: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12a8.2 8.2 0 1 1-2.7-6.1"/><path d="M20.2 4.2V9h-4.8"/><path d="M9.4 14.6h1.9M9.5 10.2h2.1"/></svg>"#;
+pub const MORE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>"#;
+pub const X: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>"#;
+pub const CHECK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.4 10 17.4 19 6.6"/></svg>"#;
+pub const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"#;
+pub const CHEVRON_DOWN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.4 12 15.4 18 9.4"/></svg>"#;
+pub const CHEVRON_LEFT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.6 6 8.6 12l6 6"/></svg>"#;
+pub const CHEVRON_RIGHT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 6l6 6-6 6"/></svg>"#;
+pub const SHARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6v10.2"/><path d="M8 7.6 12 3.6l4 4"/><path d="M5 14v5.4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V14"/></svg>"#;
+pub const SUN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2M12 19.4v2M2.6 12h2M19.4 12h2M5.4 5.4l1.4 1.4M17.2 17.2l1.4 1.4M5.4 18.6l1.4-1.4M17.2 6.8l1.4-1.4"/></svg>"#;
+pub const MOON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6a7.8 7.8 0 1 0 9.6 9.6z"/><path d="M14.6 4.4h4.2l-4.2 4.4h4.2"/></svg>"#;
+/// 原型 `i-queue`：三行 + 右侧播放箭头（播放器「队列」芯片）
+pub const QUEUE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9.5M4 12h9.5M4 17h6"/><path d="M16.4 9.2v7.4l4.6-3.7z" fill="currentColor" stroke="currentColor"/></svg>"#;
+pub const TEXT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 19 8.8 5.2 14 19"/><path d="M5.6 14.4h6.4"/><path d="M15.4 19l3-7.6 3 7.6"/><path d="M16.4 16.6h4"/></svg>"#;
+pub const GAUGE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 17.4a8.4 8.4 0 1 1 15.6 0"/><path d="M12 13.2 15.8 9.6"/></svg>"#;
+pub const BOOKMARK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4h11v17l-5.5-4.2L6.5 21z"/></svg>"#;
+pub const SPEAKER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.6h3.4L12 5.4v13.2L7.4 14.4H4z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6"/></svg>"#;
+pub const TRASH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.8h16"/><path d="M9.4 6.8V4h5.2v2.8"/><path d="M6.4 6.8 7.4 20h9.2l1-13.2"/></svg>"#;
+pub const WAVES: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12h2M7.4 8v8M11.8 5v14M16.2 9v6M20.6 11v2"/></svg>"#;
+pub const GLOBE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3.2 2.8 14.8 0 18"/><path d="M12 3c-2.8 3.2-2.8 14.8 0 18"/></svg>"#;
+pub const DRAG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg>"#;
+pub const REFRESH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>"#;
+/// 官方 dock 的上一集 / 下一集（`M6 5v14M18 6l-8 6 8 6z` 同几何）
+pub const SKIP_PREV: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 5v14"/><path d="M18 6l-8 6 8 6z"/></svg>"#;
+/// 官方 console 顶栏右侧两颗：ⓘ 与「滑杆」筛选
+pub const INFO: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.6h.01"/></svg>"#;
+/// 真壳自绘标题栏的三颗窗钮：最小化 / 最大化 / 关闭
+pub const WIN_MIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg>"#;
+pub const WIN_MAX: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12"/></svg>"#;
+pub const SLIDERS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>"#;
+
+pub const SKIP_NEXT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M18 5v14"/><path d="M6 6l8 6-8 6z"/></svg>"#;
+
+pub const UPLOAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 20h14"/></svg>"#;
+
+pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
+    let body = match name {
+        "home" => HOME,
+        "library" => LIBRARY,
+        "folder" => FOLDER,
+        "download" => DOWNLOAD,
+        "upload" => UPLOAD,
+        "compass" => COMPASS,
+        "radio" => RADIO,
+        "search" => SEARCH,
+        "inbox" => INBOX,
+        "list" => LIST,
+        "queue" => QUEUE,
+        "history" => HISTORY,
+        "chart" => CHART,
+        "star" => STAR,
+        "note" => NOTE,
+        "headphones" => HEADPHONES,
+        "settings" => SETTINGS,
+        "panel" => PANEL,
+        "play" => PLAY,
+        "pause" => PAUSE,
+        "back15" => BACK15,
+        "fwd30" => FWD30,
+        "more" => MORE,
+        "x" => X,
+        "check" => CHECK,
+        "plus" => PLUS,
+        "chevron_down" => CHEVRON_DOWN,
+        "chevron_left" => CHEVRON_LEFT,
+        "chevron_right" => CHEVRON_RIGHT,
+        "share" => SHARE,
+        "sun" => SUN,
+        "moon" => MOON,
+        "text" => TEXT,
+        "gauge" => GAUGE,
+        "bookmark" => BOOKMARK,
+        "speaker" => SPEAKER,
+        "trash" => TRASH,
+        "waves" => WAVES,
+        "globe" => GLOBE,
+        "drag" => DRAG,
+        "refresh" => REFRESH,
+        "skip_prev" => SKIP_PREV,
+        "skip_next" => SKIP_NEXT,
+        "info" => INFO,
+        "sliders" => SLIDERS,
+        "win_min" => WIN_MIN,
+        "win_max" => WIN_MAX,
+        _ => wrap(""),
+    };
+    svg().data(body.as_bytes()).size(px(size)).text_color(color)
+}
