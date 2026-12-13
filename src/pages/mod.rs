@@ -76,10 +76,10 @@ impl AppState {
                 0.
             };
             let avail0 = (_window.viewport_size().width.as_f32() - side0 - 52.).max(320.);
-            self.narrow = avail0 < 680.;
-            self.content_w = avail0;
+            self.ui.narrow = avail0 < 680.;
+            self.ui.content_w = avail0;
         }
-        let inner: AnyElement = match self.page.clone() {
+        let inner: AnyElement = match self.ui.page.clone() {
             Page::Home => self.page_home(p, cx).into_any_element(),
             Page::Library => self.page_library(p, cx).into_any_element(),
             Page::Show => self.page_show(p, cx).into_any_element(),
@@ -132,10 +132,10 @@ impl AppState {
         };
         // 播控台/设置页自己在页面里画 26 内距（真壳 `.page{padding:26px}`），这里不能再扣 52，
         // 否则内容宽会少一整条（1120 下 1068 → 1016，电台四列会掉成三列）。
-        let own_pad = p.kind == crate::theme::Kind::Console || self.page == Page::Settings;
+        let own_pad = p.kind == crate::theme::Kind::Console || self.ui.page == Page::Settings;
         let avail = crate::layout::avail_w(_window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
-        self.page_w = width;
+        self.ui.page_w = width;
         if std::env::var("MYT_GEO").is_ok() {
             eprintln!(
                 "[GEO] vw={:.0} side={:.0} own_pad={} avail={:.0} width={:.0}",
@@ -153,13 +153,13 @@ impl AppState {
             .flex_col()
             .pt(px(0.))
             // 阅读页底栏是浮在内容上的 60 高圆角条（下边距 12），末段留够空间别被压住
-            .pb(px(if matches!(self.page, Page::Reader) {
+            .pb(px(if matches!(self.ui.page, Page::Reader) {
                 92.
             } else {
                 56.
             }))
             .child(inner)
-            .children(if matches!(self.page, Page::Home) {
+            .children(if matches!(self.ui.page, Page::Home) {
                 self.html_block(p)
             } else {
                 None

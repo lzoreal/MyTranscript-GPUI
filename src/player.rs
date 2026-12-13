@@ -30,6 +30,7 @@ impl AppState {
         let _got = self.library.downloaded.contains(&ep.id);
         let _sleeping = self.prefs.sleep_min > 0;
         let buffering = self
+            .rt
             .audio
             .shared
             .loading
@@ -231,7 +232,7 @@ impl AppState {
                             .cursor_pointer()
                             .hover(|s| s.border_color(p.ink))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.page = Page::Episode;
+                                this.ui.page = Page::Episode;
                                 cx.notify();
                             }))
                             .child(icons::icon("more", 13., p.muted)),
@@ -366,8 +367,8 @@ impl AppState {
                     .child(icons::icon("chevron_left", 13., p.muted))
                     .child("电台")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.player_open = false;
-                        this.page = Page::Radio;
+                        this.ui.player_open = false;
+                        this.ui.page = Page::Radio;
                         cx.notify();
                     })),
             )
@@ -486,7 +487,7 @@ impl AppState {
                                 ui::pill_button(p, "收起播放器", false)
                                     .id("live-close")
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.player_open = false;
+                                        this.ui.player_open = false;
                                         cx.notify();
                                     })),
                             ),
@@ -570,7 +571,7 @@ impl AppState {
                         .cursor_pointer()
                         .hover(|s| s.bg(p.wash()))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = None;
+                            this.ui.sheet = None;
                             cx.notify();
                         }))
                         .child(icons::icon("x", 11., p.muted)),
@@ -623,7 +624,7 @@ impl AppState {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.sheet = None;
+                    this.ui.sheet = None;
                     cx.notify();
                 }),
             )
@@ -695,8 +696,8 @@ impl AppState {
                         .hover(|s| s.bg(p.wash()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.set_elapsed(at);
-                            this.sheet = None;
-                            this.player_open = true;
+                            this.ui.sheet = None;
+                            this.ui.player_open = true;
                             cx.notify();
                         }))
                         .child(
@@ -739,7 +740,7 @@ impl AppState {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.sheet = None;
+                    this.ui.sheet = None;
                     cx.notify();
                 }),
             )
@@ -799,7 +800,7 @@ impl AppState {
                                     .cursor_pointer()
                                     .hover(|s| s.bg(p.wash()))
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.sheet = None;
+                                        this.ui.sheet = None;
                                         cx.notify();
                                     }))
                                     .child(icons::icon("x", 14., p.muted)),
@@ -850,7 +851,7 @@ impl AppState {
                         if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
                             this.play_index(pos, cx);
                         }
-                        this.sheet = None;
+                        this.ui.sheet = None;
                         cx.notify();
                     }))
                     .when(on, |d| {
@@ -920,7 +921,7 @@ impl AppState {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.sheet = None;
+                    this.ui.sheet = None;
                     cx.notify();
                 }),
             )
@@ -975,7 +976,7 @@ impl AppState {
                                     .cursor_pointer()
                                     .hover(|s| s.bg(p.wash()))
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.sheet = None;
+                                        this.ui.sheet = None;
                                         cx.notify();
                                     }))
                                     .child(icons::icon("x", 14., p.muted)),
@@ -1051,47 +1052,47 @@ impl AppState {
     fn tools_action(&mut self, label: &'static str, cx: &mut gpui::Context<Self>) {
         match label {
             "剧集信息" => {
-                self.sheet = None;
-                self.page = crate::app::Page::Episode;
+                self.ui.sheet = None;
+                self.ui.page = crate::app::Page::Episode;
             }
-            "全部单集" => self.sheet = Some(Sheet::Queue),
-            "本集章节" => self.sheet = Some(Sheet::Chapters),
+            "全部单集" => self.ui.sheet = Some(Sheet::Queue),
+            "本集章节" => self.ui.sheet = Some(Sheet::Chapters),
             "睡眠" => {
-                self.sheet = None;
+                self.ui.sheet = None;
                 self.sleep_cycle(cx);
             }
             "沉浸阅读" => {
-                self.sheet = None;
-                self.player_open = false;
-                self.page = crate::app::Page::Reader;
+                self.ui.sheet = None;
+                self.ui.player_open = false;
+                self.ui.page = crate::app::Page::Reader;
             }
             "阅读排版" => {
-                self.sheet = Some(Sheet::Type);
+                self.ui.sheet = Some(Sheet::Type);
             }
             "外观与主题" => {
-                self.sheet = None;
-                self.page = crate::app::Page::Settings;
-                self.set_sec = 8;
+                self.ui.sheet = None;
+                self.ui.page = crate::app::Page::Settings;
+                self.ui.set_sec = 8;
             }
             "壁纸模式" => {
                 // 真壳切的是海报墙那套壁纸外观；我们落在同一个包上并保存
                 self.prefs.pack = crate::theme::Pack::FoliaPoster;
-                self.sheet = None;
+                self.ui.sheet = None;
                 self.save();
                 self.toast("已切到海报墙（壁纸模式）", cx);
             }
             "悬浮窗" => {
                 // 真壳 `#floatBtn` → `invoke('open_mini')`：344×132 置顶迷你窗
-                self.sheet = None;
+                self.ui.sheet = None;
                 self.toggle_float(cx);
             }
             "导出字幕" => {
-                self.sheet = None;
+                self.ui.sheet = None;
                 self.share_action(1, cx);
                 return;
             }
             "分享当前句" => {
-                self.sheet = None;
+                self.ui.sheet = None;
                 self.share_cue_card(cx);
             }
             "收藏句子" => {
@@ -1101,6 +1102,7 @@ impl AppState {
                 };
                 let t = self.library.elapsed as f64;
                 let text = self
+                    .rt
                     .doc
                     .as_ref()
                     .and_then(|d| d.cues.iter().rev().find(|c| c.t <= t))
@@ -1113,19 +1115,19 @@ impl AppState {
                 self.library
                     .cue_favs
                     .push((ep.show.clone(), ep.title.clone(), text));
-                self.sheet = None;
+                self.ui.sheet = None;
                 self.save();
                 self.toast("这一句已收藏（收藏页可看）", cx);
             }
             "音量上限" => {
-                self.sheet = None;
-                self.page = crate::app::Page::Settings;
-                self.set_sec = 0;
+                self.ui.sheet = None;
+                self.ui.page = crate::app::Page::Settings;
+                self.ui.set_sec = 0;
             }
             "实时识别" | "自动翻译" => {
-                self.sheet = None;
-                self.page = crate::app::Page::Settings;
-                self.set_sec = 1;
+                self.ui.sheet = None;
+                self.ui.page = crate::app::Page::Settings;
+                self.ui.set_sec = 1;
             }
             _ => {}
         }
@@ -1208,7 +1210,7 @@ impl AppState {
                         .cursor_pointer()
                         .hover(|s| s.bg(p.wash()))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = None;
+                            this.ui.sheet = None;
                             cx.notify();
                         }))
                         .child(icons::icon("x", 11., p.muted)),
@@ -1483,7 +1485,7 @@ impl AppState {
             .child(div().absolute().inset_0().on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.sheet = None;
+                    this.ui.sheet = None;
                     cx.notify();
                 }),
             ))
@@ -1492,7 +1494,7 @@ impl AppState {
     }
 
     pub fn sheet_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(kind) = self.sheet else {
+        let Some(kind) = self.ui.sheet else {
             return div().into_any_element();
         };
         // 真壳的「更多」不是居中弹层，而是右上角抽屉（四段 11 项）
@@ -1640,8 +1642,8 @@ impl AppState {
                             .hover(|s| s.bg(p.wash()))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.set_elapsed(at);
-                                this.sheet = None;
-                                this.player_open = true;
+                                this.ui.sheet = None;
+                                this.ui.player_open = true;
                                 cx.notify();
                             }))
                             .child(
@@ -1681,7 +1683,7 @@ impl AppState {
                                 this.library.current = i;
                                 this.set_elapsed(0.);
                                 this.set_playing(true);
-                                this.sheet = None;
+                                this.ui.sheet = None;
                                 cx.notify();
                             }))
                             .child(ui::cover(ui::initial_of(&ep.show), 28., &ep.slug, 3.))
@@ -1724,7 +1726,7 @@ impl AppState {
                             .id(("ss", (s * 100.) as usize))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.prefs.speed = s;
-                                this.sheet = None;
+                                this.ui.sheet = None;
                                 this.toast(format!("倍速 {:.2}×", s), cx);
                             })),
                     );
@@ -1784,7 +1786,7 @@ impl AppState {
             }
             Sheet::AddRss => {
                 // 真输入框：手输 feed 地址 → 后台拉 XML → 解析成订阅（带封面与最近单集）
-                let waiting = self.feed_waiting.clone();
+                let waiting = self.rt.feed_waiting.clone();
                 let input = self.input_row(
                     p,
                     crate::form::Field::FeedUrl,
@@ -1815,7 +1817,7 @@ impl AppState {
                         )
                         .child(ui::pill_button(p, "订阅", true).id("feed-go").on_click(
                             cx.listener(|this, _, _, cx| {
-                                let url = this.feed_url.trim().to_string();
+                                let url = this.ui.feed_url.trim().to_string();
                                 this.subscribe_feed(url, cx);
                             }),
                         ));
@@ -1953,7 +1955,7 @@ impl AppState {
                             div().flex().justify_end().pt(px(22.)).child(
                                 ui::pill_button(p, "关闭", false).id("bi-close").on_click(
                                     cx.listener(|this, _, _, cx| {
-                                        this.sheet = None;
+                                        this.ui.sheet = None;
                                         cx.notify();
                                     }),
                                 ),
@@ -1983,8 +1985,8 @@ impl AppState {
                         }
                         let url = crate::feed::radio_search_url(&q);
                         this.radio_load(format!("q:{q}"), url, cx);
-                        this.radio_tab = 5;
-                        this.sheet = None;
+                        this.ui.radio_tab = 5;
+                        this.ui.sheet = None;
                         cx.notify();
                     }));
                 body = body.child(input).child(
@@ -2015,7 +2017,7 @@ impl AppState {
                 let save = ui::pill_button(p, "保存", true)
                     .id("st-save")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        let url = this.st_url.trim().to_string();
+                        let url = this.ui.st_url.trim().to_string();
                         if !url.starts_with("http") {
                             this.toast("流地址要以 http(s):// 开头", cx);
                             return;
@@ -2033,10 +2035,10 @@ impl AppState {
                             url: url.clone(),
                             ..Default::default()
                         });
-                        this.st_url.clear();
+                        this.ui.st_url.clear();
                         this.save();
-                        this.sheet = None;
-                        this.radio_tab = 4;
+                        this.ui.sheet = None;
+                        this.ui.radio_tab = 4;
                         this.toast(format!("已添加 {name}"), cx);
                         cx.notify();
                     }));
@@ -2061,8 +2063,8 @@ impl AppState {
                         .text_color(p.muted)
                         .child("不关联节目")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.note_show.clear();
-                            this.sheet = None;
+                            this.ui.note_show.clear();
+                            this.ui.sheet = None;
                             cx.notify();
                         })),
                 );
@@ -2090,8 +2092,8 @@ impl AppState {
                             .text_color(p.ink)
                             .child(name)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.note_show = n.clone();
-                                this.sheet = None;
+                                this.ui.note_show = n.clone();
+                                this.ui.sheet = None;
                                 cx.notify();
                             })),
                     );
@@ -2301,7 +2303,7 @@ impl AppState {
                             .child(icons::icon(ico, 14., p.muted))
                             .child(label)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.sheet = Some(target);
+                                this.ui.sheet = Some(target);
                                 cx.notify();
                             })),
                     );
@@ -2359,7 +2361,7 @@ impl AppState {
                             .cursor_pointer()
                             .hover(|s| s.border_color(p.ink))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.sheet = None;
+                                this.ui.sheet = None;
                                 cx.notify();
                             }))
                             .child(icons::icon("x", 12., p.muted)),
@@ -2381,7 +2383,7 @@ impl AppState {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.sheet = None;
+                    this.ui.sheet = None;
                     cx.notify();
                 }),
             )
@@ -2462,7 +2464,7 @@ impl AppState {
                         .cursor_pointer()
                         .hover(|s| s.text_color(p.ink))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.page = Page::Episode;
+                            this.ui.page = Page::Episode;
                             cx.notify();
                         }))
                         .child(icons::icon("chevron_left", 12., p.muted))
@@ -2483,7 +2485,7 @@ impl AppState {
                             icon_btn("list", "剧集栏")
                                 .id("rd-series")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.sheet = Some(Sheet::Chapters);
+                                    this.ui.sheet = Some(Sheet::Chapters);
                                     cx.notify();
                                 })),
                         )
@@ -2491,13 +2493,13 @@ impl AppState {
                             icon_btn("note", "笔记栏")
                                 .id("rd-notes")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.page = Page::Notes;
+                                    this.ui.page = Page::Notes;
                                     cx.notify();
                                 })),
                         )
                         .child(icon_btn("headphones", "精听四步").id("rd-sharp").on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.sheet = Some(Sheet::Intensive);
+                                this.ui.sheet = Some(Sheet::Intensive);
                                 cx.notify();
                             }),
                         ))
@@ -2764,7 +2766,7 @@ impl AppState {
                             .child(icons::icon("chevron_left", 13., p.soft))
                             .child("主页")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.page = Page::Home;
+                                this.ui.page = Page::Home;
                                 cx.notify();
                             })),
                     )
@@ -2772,19 +2774,19 @@ impl AppState {
                         tab("剧集", false)
                             .id("rdx-tab-series")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.sheet = Some(Sheet::Chapters);
+                                this.ui.sheet = Some(Sheet::Chapters);
                                 cx.notify();
                             })),
                     )
                     .child(tab("笔记", false).id("rdx-tab-notes").on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.page = Page::Notes;
+                            this.ui.page = Page::Notes;
                             cx.notify();
                         },
                     )))
                     .child(tab("精听", false).id("rdx-tab-sharp").on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.sheet = Some(Sheet::Intensive);
+                            this.ui.sheet = Some(Sheet::Intensive);
                             cx.notify();
                         },
                     ))),
@@ -3273,7 +3275,7 @@ impl AppState {
                     )
                     .child(ctrl("rdx-more", "more", 16.).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.sheet = Some(Sheet::Tools);
+                            this.ui.sheet = Some(Sheet::Tools);
                             cx.notify();
                         },
                     ))),
@@ -3434,7 +3436,7 @@ impl AppState {
                     .cursor_pointer()
                     .hover(|s| s.bg(p.ink.opacity(0.06)))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.page = Page::Episode;
+                        this.ui.page = Page::Episode;
                         cx.notify();
                     }))
                     .child(icons::icon("chevron_down", 17., p.muted)),
@@ -3481,7 +3483,7 @@ impl AppState {
                 ui::pill_button(p, "▶  播放", true)
                     .id("ep-play")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.player_open = true;
+                        this.ui.player_open = true;
                         this.set_playing(true);
                         cx.notify();
                     })),
@@ -3544,8 +3546,8 @@ impl AppState {
                 ui::ghost_chip(p, "list", "＋ 列表")
                     .id("ep-plist")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.sheet = Some(crate::app::Sheet::AddPlaylist);
-                        this.pl_name.clear();
+                        this.ui.sheet = Some(crate::app::Sheet::AddPlaylist);
+                        this.ui.pl_name.clear();
                         cx.notify();
                     })),
             );
@@ -3625,7 +3627,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
                         this.set_playing(true);
-                        this.player_open = true;
+                        this.ui.player_open = true;
                         cx.notify();
                     }))
                     .child(
@@ -3758,7 +3760,7 @@ impl AppState {
                             .cursor_pointer()
                             .hover(|s| s.text_color(p.ink))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.page = Page::Reader;
+                                this.ui.page = Page::Reader;
                                 cx.notify();
                             }))
                             .child("进入阅读")
@@ -3837,7 +3839,7 @@ impl AppState {
                 ui::pill_button(p, "▶  播放", true)
                     .id("epc-play")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.player_open = true;
+                        this.ui.player_open = true;
                         this.set_playing(true);
                         cx.notify();
                     })),
@@ -3952,7 +3954,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
                         this.set_playing(true);
-                        this.player_open = true;
+                        this.ui.player_open = true;
                         cx.notify();
                     }))
                     .child(
@@ -4037,7 +4039,7 @@ impl AppState {
                             .text_color(p.accent2)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.page = Page::Reader;
+                                this.ui.page = Page::Reader;
                                 cx.notify();
                             }))
                             .child("进入阅读")

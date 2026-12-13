@@ -312,15 +312,15 @@ impl AppState {
             Field::Region => &self.prefs.region_json,
             Field::ThemeName => &self.prefs.theme_name,
             Field::ThemeMobile => &self.prefs.theme_mobile,
-            Field::FeedUrl => &self.feed_url,
-            Field::DiscQ => &self.disc_q,
+            Field::FeedUrl => &self.ui.feed_url,
+            Field::DiscQ => &self.ui.disc_q,
             Field::RadioQ => &self.library.radio_q,
-            Field::StName => &self.st_name,
-            Field::StUrl => &self.st_url,
-            Field::NoteTitle => &self.note_title,
-            Field::NoteBody => &self.note_body,
+            Field::StName => &self.ui.st_name,
+            Field::StUrl => &self.ui.st_url,
+            Field::NoteTitle => &self.ui.note_title,
+            Field::NoteBody => &self.ui.note_body,
             Field::IntNote => &self.library.intensive_note,
-            Field::PlaylistName => &self.pl_name,
+            Field::PlaylistName => &self.ui.pl_name,
         }
     }
 
@@ -338,15 +338,15 @@ impl AppState {
             Field::Region => &mut self.prefs.region_json,
             Field::ThemeName => &mut self.prefs.theme_name,
             Field::ThemeMobile => &mut self.prefs.theme_mobile,
-            Field::FeedUrl => &mut self.feed_url,
-            Field::DiscQ => &mut self.disc_q,
+            Field::FeedUrl => &mut self.ui.feed_url,
+            Field::DiscQ => &mut self.ui.disc_q,
             Field::RadioQ => &mut self.library.radio_q,
-            Field::StName => &mut self.st_name,
-            Field::StUrl => &mut self.st_url,
-            Field::NoteTitle => &mut self.note_title,
-            Field::NoteBody => &mut self.note_body,
+            Field::StName => &mut self.ui.st_name,
+            Field::StUrl => &mut self.ui.st_url,
+            Field::NoteTitle => &mut self.ui.note_title,
+            Field::NoteBody => &mut self.ui.note_body,
             Field::IntNote => &mut self.library.intensive_note,
-            Field::PlaylistName => &mut self.pl_name,
+            Field::PlaylistName => &mut self.ui.pl_name,
         }
     }
 
@@ -362,9 +362,9 @@ impl AppState {
         width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        let focused = self.field_focus == Some(f);
+        let focused = self.ui.field_focus == Some(f);
         let value = self.field_value(f).clone();
-        let _sel = self.field_sel;
+        let _sel = self.ui.field_sel;
         let empty = value.is_empty();
         let shown = if empty {
             f.placeholder().to_string()
@@ -372,7 +372,7 @@ impl AppState {
             value.clone()
         };
         let text_color = if empty { p.dim } else { p.ink };
-        let handle = self.field_handle.clone();
+        let handle = self.ui.field_handle.clone();
         let entity = cx.entity();
 
         let h = if matches!(
@@ -397,7 +397,7 @@ impl AppState {
         // 点击 / 拖动的落点换算：像素 → 原串字节 → UTF-16
         let hit: Rc<dyn Fn(&Window, Point<Pixels>, Bounds<Pixels>) -> usize> = {
             let value = value.clone();
-            let scroll = if f.tall() { self.field_scroll } else { 0. };
+            let scroll = if f.tall() { self.ui.field_scroll } else { 0. };
             Rc::new(
                 move |window: &Window, at: Point<Pixels>, bounds: Bounds<Pixels>| -> usize {
                     let g = Geom::build(window, &value, family, ink, wrap);
@@ -432,7 +432,7 @@ impl AppState {
                 div()
                     .absolute()
                     .left(px(pad_x))
-                    .top(px(pad_y - if f.tall() { self.field_scroll } else { 0. }))
+                    .top(px(pad_y - if f.tall() { self.ui.field_scroll } else { 0. }))
                     .right(px(pad_x))
                     .text_size(px(FS))
                     .line_height(px(LH))
@@ -456,31 +456,31 @@ impl AppState {
                             bounds.size.height.as_f32(),
                         );
                         entity.update(cx, |this, _| {
-                            if this.field_focus == Some(f) {
-                                this.field_rect = Some(rect);
-                                this.field_family = family;
+                            if this.ui.field_focus == Some(f) {
+                                this.ui.field_rect = Some(rect);
+                                this.ui.field_family = family;
                             }
                         });
                         let (scroll, boxed) = {
                             let e = entity.read(cx);
                             (
-                                e.field_scroll,
+                                e.ui.field_scroll,
                                 (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
                             )
                         };
-                        entity.update(cx, |this, _| this.field_box = Some(boxed));
+                        entity.update(cx, |this, _| this.ui.field_box = Some(boxed));
                         // 首帧（或外部改了选区/文本）时把滚动补算一次；变了就再画一帧
-                        if f.tall() && entity.read(cx).field_focus == Some(f) {
+                        if f.tall() && entity.read(cx).ui.field_focus == Some(f) {
                             entity.update(cx, |this, cx2| {
-                                let before = this.field_scroll;
+                                let before = this.ui.field_scroll;
                                 this.sync_field_scroll(window);
-                                if (this.field_scroll - before).abs() > 0.5 {
+                                if (this.ui.field_scroll - before).abs() > 0.5 {
                                     cx2.notify();
                                 }
                             });
                         }
                         let scroll = if f.tall() { scroll } else { 0. };
-                        let on = entity.read(cx).field_focus == Some(f);
+                        let on = entity.read(cx).ui.field_focus == Some(f);
                         if on {
                             window.handle_input(
                                 &handle,
@@ -488,7 +488,7 @@ impl AppState {
                                 cx,
                             );
                         }
-                        let field_sel = entity.read(cx).field_sel;
+                        let field_sel = entity.read(cx).ui.field_sel;
                         if value.is_empty() {
                             if on {
                                 let x = bounds.left() + px(pad_x);
@@ -537,11 +537,11 @@ impl AppState {
                         Some(b) => hit_down(window, ev.position, b),
                         None => 0,
                     };
-                    this.field_focus = Some(f);
-                    this.field_anchor = i;
-                    this.field_sel = (i, i);
-                    this.field_drag = Some(f);
-                    let handle = this.field_handle.clone();
+                    this.ui.field_focus = Some(f);
+                    this.ui.field_anchor = i;
+                    this.ui.field_sel = (i, i);
+                    this.ui.field_drag = Some(f);
+                    let handle = this.ui.field_handle.clone();
                     window.focus(&handle, cx);
                     this.sync_field_scroll(window);
                     // 别让根节点的「点空白失焦」把它清掉
@@ -551,20 +551,20 @@ impl AppState {
             )
             .on_mouse_move(
                 cx.listener(move |this, ev: &gpui::MouseMoveEvent, window, cx| {
-                    if this.field_drag != Some(f) || this.field_focus != Some(f) {
+                    if this.ui.field_drag != Some(f) || this.ui.field_focus != Some(f) {
                         return;
                     }
                     let Some(b) = geom_move.get() else { return };
                     let i = hit_move(window, ev.position, b);
-                    let a = this.field_anchor;
-                    this.field_sel = (a.min(i), a.max(i));
+                    let a = this.ui.field_anchor;
+                    this.ui.field_sel = (a.min(i), a.max(i));
                     cx.notify();
                 }),
             )
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.field_drag.take().is_some() {
+                    if this.ui.field_drag.take().is_some() {
                         cx.notify();
                     }
                 }),
@@ -601,27 +601,27 @@ impl AppState {
     /// 长内容跟光标：用最近一次绘制的框宽重排，把光标行夹进可视区。
     /// 只对多行字段生效；单行永远滚 0。
     pub fn sync_field_scroll(&mut self, window: &Window) {
-        let (Some(f), Some((w, h))) = (self.field_focus, self.field_box) else {
+        let (Some(f), Some((w, h))) = (self.ui.field_focus, self.ui.field_box) else {
             return;
         };
         if !f.tall() {
-            self.field_scroll = 0.;
+            self.ui.field_scroll = 0.;
             return;
         }
         let value = self.field_value(f).clone();
         let wrap = (w - 18.).max(24.);
         let g = Geom::build(window, &value, "Consolas", gpui::black().into(), wrap);
-        let caret = g.pos_of(byte_at(&value, self.field_sel.1)).y.as_f32();
+        let caret = g.pos_of(byte_at(&value, self.ui.field_sel.1)).y.as_f32();
         let vis = (h - 16.).max(LH);
         let max = (g.height - vis).max(0.);
-        let mut sc = self.field_scroll.clamp(0., max);
+        let mut sc = self.ui.field_scroll.clamp(0., max);
         if caret + LH - sc > vis {
             sc = caret + LH - vis;
         }
         if caret - sc < 0. {
             sc = caret;
         }
-        self.field_scroll = sc.clamp(0., max);
+        self.ui.field_scroll = sc.clamp(0., max);
     }
 
     /// 阅读面板里的滑杆已经用过；这里给文本域提供右上角的小计数。
@@ -638,7 +638,7 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
-        let f = self.field_focus?;
+        let f = self.ui.field_focus?;
         let s = self.field_value(f).clone();
         let a = byte_at(&s, range_utf16.start);
         let b = byte_at(&s, range_utf16.end.max(range_utf16.start));
@@ -651,9 +651,9 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        self.field_focus?;
+        self.ui.field_focus?;
         Some(UTF16Selection {
-            range: self.field_sel.0..self.field_sel.1,
+            range: self.ui.field_sel.0..self.ui.field_sel.1,
             reversed: false,
         })
     }
@@ -663,12 +663,12 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<std::ops::Range<usize>> {
-        self.field_focus?;
-        self.field_marked.map(|(a, b)| a..b)
+        self.ui.field_focus?;
+        self.ui.field_marked.map(|(a, b)| a..b)
     }
 
     fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.field_marked.take().is_some() {
+        if self.ui.field_marked.take().is_some() {
             cx.notify();
         }
     }
@@ -680,13 +680,13 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(f) = self.field_focus else { return };
+        let Some(f) = self.ui.field_focus else { return };
         let cur = self.field_value(f).clone();
         let range = range_utf16.map(|r| (r.start, r.end));
         let (next, caret) = apply_edit(&cur, range, text);
         *self.field_mut(f) = next;
-        self.field_sel = (caret, caret);
-        self.field_marked = None;
+        self.ui.field_sel = (caret, caret);
+        self.ui.field_marked = None;
         self.after_field_edit(f);
         self.sync_field_scroll(window);
         cx.notify();
@@ -700,33 +700,33 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(f) = self.field_focus else { return };
+        let Some(f) = self.ui.field_focus else { return };
         let cur = self.field_value(f).clone();
         // 合成中被替换的那段：优先用 range，其次用当前 marked，最后用选区
         let start = range_utf16
             .as_ref()
             .map(|r| r.start)
-            .or(self.field_marked.map(|m| m.0))
-            .unwrap_or(self.field_sel.0.min(self.field_sel.1));
+            .or(self.ui.field_marked.map(|m| m.0))
+            .unwrap_or(self.ui.field_sel.0.min(self.ui.field_sel.1));
         let end = range_utf16
             .as_ref()
             .map(|r| r.end)
-            .or(self.field_marked.map(|m| m.1))
-            .unwrap_or(self.field_sel.0.max(self.field_sel.1));
+            .or(self.ui.field_marked.map(|m| m.1))
+            .unwrap_or(self.ui.field_sel.0.max(self.ui.field_sel.1));
         let (next, caret) = apply_edit(&cur, Some((start, end)), new_text);
         *self.field_mut(f) = next;
         let len = utf16_len(new_text);
         if new_text.is_empty() {
-            self.field_marked = None;
-            self.field_sel = (caret, caret);
+            self.ui.field_marked = None;
+            self.ui.field_sel = (caret, caret);
         } else {
-            self.field_marked = Some((start, start + len));
+            self.ui.field_marked = Some((start, start + len));
             let sel = match new_selected_range {
                 Some(r) => (start + r.start.min(len), start + r.end.min(len)),
                 None => (start + len, start + len),
             };
             let _ = caret;
-            self.field_sel = sel;
+            self.ui.field_sel = sel;
         }
         self.after_field_edit(f);
         self.sync_field_scroll(window);
@@ -740,19 +740,19 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let f = self.field_focus?;
-        let (x, y, w, _h) = self.field_rect?;
+        let f = self.ui.field_focus?;
+        let (x, y, w, _h) = self.ui.field_rect?;
         let value = self.field_value(f).clone();
         let wrap = (w - 18.).max(24.);
         let g = Geom::build(
             window,
             &value,
-            self.field_family,
+            self.ui.field_family,
             gpui::black().into(),
             wrap,
         );
         let pad_y = if f.tall() { 8. } else { 7. };
-        let scroll = if f.tall() { self.field_scroll } else { 0. };
+        let scroll = if f.tall() { self.ui.field_scroll } else { 0. };
         let byte = byte_at(&value, range_utf16.start);
         let p = g.pos_of(byte);
         Some(Bounds {
@@ -778,7 +778,11 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        Some(self.field_focus.map(|f| utf16_len(self.field_value(f)))?)
+        Some(
+            self.ui
+                .field_focus
+                .map(|f| utf16_len(self.field_value(f)))?,
+        )
     }
 
     fn set_selected_text_range(
@@ -787,7 +791,7 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.field_sel = (range_utf16.start, range_utf16.end.max(range_utf16.start));
+        self.ui.field_sel = (range_utf16.start, range_utf16.end.max(range_utf16.start));
         self.sync_field_scroll(window);
         cx.notify();
     }

@@ -101,7 +101,7 @@ impl AppState {
                             btn(p, "⇩ 选择导入内置源".into(), false)
                                 .id("lib-builtin")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.sheet = Some(crate::app::Sheet::Builtin);
+                                    this.ui.sheet = Some(crate::app::Sheet::Builtin);
                                     cx.notify();
                                 })),
                         )
@@ -117,7 +117,7 @@ impl AppState {
                         )
                         .child(btn(p, "＋ 添加播客".into(), true).id("lib-add").on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.sheet = Some(Sheet::AddRss);
+                                this.ui.sheet = Some(Sheet::AddRss);
                                 cx.notify();
                             }),
                         )),
@@ -287,7 +287,7 @@ impl AppState {
             }
         }
         let episodes = self.library.episodes.clone();
-        let tab = self.tab;
+        let tab = self.ui.tab;
         let _total_eps: u32 = shows.iter().map(|s| s.episodes).sum();
         let _total_tr: u32 = shows.iter().map(|s| s.transcripts).sum();
 
@@ -299,8 +299,8 @@ impl AppState {
                     ui::chip(p, label, tab == i)
                         .id(("libtab", i))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.tab = i;
-                            this.page = Page::Library;
+                            this.ui.tab = i;
+                            this.ui.page = Page::Library;
                             cx.notify();
                         }))
                 }),
@@ -334,7 +334,7 @@ impl AppState {
                     ui::pill_button(p, "选择导入内置源", false)
                         .id("lib-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = Some(crate::app::Sheet::Builtin);
+                            this.ui.sheet = Some(crate::app::Sheet::Builtin);
                             cx.notify();
                         })),
                 )
@@ -352,7 +352,7 @@ impl AppState {
                     ui::pill_button(p, "＋ 添加播客", true)
                         .id("lib-add")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = Some(Sheet::AddRss);
+                            this.ui.sheet = Some(Sheet::AddRss);
                             cx.notify();
                         })),
                 ),
@@ -605,8 +605,8 @@ impl AppState {
 
     pub fn open_show(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {
         self.library.show_slug = slug.to_string();
-        self.page = Page::Show;
-        self.sheet = None;
+        self.ui.page = Page::Show;
+        self.ui.sheet = None;
         cx.notify();
     }
 
@@ -618,7 +618,7 @@ impl AppState {
         }
         let builtin = self.library.catalog.shows.iter().any(|s| s.slug == slug);
         let Some(show) = shows.into_iter().find(|s| s.slug == slug) else {
-            self.page = Page::Library;
+            self.ui.page = Page::Library;
             return self.page_library(p, cx);
         };
         let on = self.library.subscribed.contains(&slug);
@@ -806,11 +806,13 @@ impl AppState {
         for (i, ep) in eps.iter().enumerate() {
             let keep = match tab {
                 1 => !self
+                    .rt
                     .saved
                     .progress
                     .iter()
                     .any(|(k, v)| k == &ep.id && *v > 1.),
                 2 => self
+                    .rt
                     .saved
                     .progress
                     .iter()
@@ -1075,8 +1077,8 @@ impl AppState {
             .cloned()
         {
             self.play_episode(ep, cx);
-            self.player_open = false;
-            self.page = Page::Reader;
+            self.ui.player_open = false;
+            self.ui.page = Page::Reader;
             cx.notify();
         }
     }

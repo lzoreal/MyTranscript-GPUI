@@ -19,11 +19,11 @@ impl AppState {
             ui::pill_button(p, "清除历史", false)
                 .id("clear-history")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.history_clear = true;
+                    this.ui.history_clear = true;
                     this.toast("已清除本机收听记录", cx);
                 })),
         );
-        let shown = if self.history_clear {
+        let shown = if self.ui.history_clear {
             0
         } else {
             episodes.len().min(12)

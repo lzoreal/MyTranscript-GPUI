@@ -10,8 +10,8 @@ use gpui::{AppContext, Div, FontWeight, div, px, rgba};
 
 impl AppState {
     pub(super) fn discover_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let tab = self.disc_tab as usize;
-        crate::feed::ensure_top(Self::disc_genre(self.disc_cat));
+        let tab = self.ui.disc_tab as usize;
+        crate::feed::ensure_top(Self::disc_genre(self.ui.disc_cat));
 
         let head = div()
             .flex()
@@ -55,7 +55,7 @@ impl AppState {
                         ui::pill_button(p, "选择导入内置源", true)
                             .id("dc-builtin")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.sheet = Some(crate::app::Sheet::Builtin);
+                                this.ui.sheet = Some(crate::app::Sheet::Builtin);
                                 cx.notify();
                             })),
                     )
@@ -63,7 +63,7 @@ impl AppState {
                         ui::pill_button(p, "＋ 通过 RSS 添加", false)
                             .id("dc-rss")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.sheet = Some(Sheet::AddRss);
+                                this.ui.sheet = Some(Sheet::AddRss);
                                 this.toast("粘贴 RSS 地址即可订阅新节目", cx);
                             })),
                     ),
@@ -94,7 +94,7 @@ impl AppState {
                     .mb(px(-1.))
                     .child(name.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.disc_tab = i as u8;
+                        this.ui.disc_tab = i as u8;
                         cx.notify();
                     })),
             );
@@ -136,7 +136,7 @@ impl AppState {
                         ("真实犯罪", 9),
                         ("艺术", 10),
                     ];
-                    let cat_now = self.disc_cat;
+                    let cat_now = self.ui.disc_cat;
                     let cat_name = cats
                         .iter()
                         .find(|(_, i)| *i == cat_now)
@@ -168,7 +168,7 @@ impl AppState {
                                 .hover(|s| s.border_color(p.accent).text_color(p.ink))
                                 .child(label.to_string())
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.disc_cat = idx;
+                                    this.ui.disc_cat = idx;
                                     cx.notify();
                                 })),
                         );
@@ -357,7 +357,7 @@ impl AppState {
                                         .hover(|s| s.border_color(p.accent))
                                         .child("刷新")
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.disc_cat = 0;
+                                            this.ui.disc_cat = 0;
                                             crate::feed::force_top(0);
                                             cx.notify();
                                         })),
@@ -370,11 +370,11 @@ impl AppState {
                     // 在线搜索（真检索）：`feed::itunes_search` 走 Apple Podcasts 目录，
                     // 结果行右侧「订阅」直接 `subscribe_feed` 真拉 feed 解析单集。
                     let field = self.input_row(p, crate::form::Field::DiscQ, "", "", 760., cx);
-                    let _q = self.disc_q.clone();
+                    let _q = self.ui.disc_q.clone();
                     let go = ui::pill_button(p, "搜索", true)
                         .id("dc-go")
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            let q = this.disc_q.trim().to_string();
+                            let q = this.ui.disc_q.trim().to_string();
                             if q.is_empty() {
                                 this.toast("先输入关键词", cx);
                                 return;
@@ -447,7 +447,7 @@ impl AppState {
                                 .custom
                                 .iter()
                                 .any(|c| !c.feed.is_empty() && c.feed == feed)
-                                || self.pending_feeds.iter().any(|u| *u == feed);
+                                || self.rt.pending_feeds.iter().any(|u| *u == feed);
                             let mut row = div()
                                 .id(("dc-hit", i))
                                 .flex()
@@ -591,9 +591,9 @@ impl AppState {
             return self.discover_console(p, cx);
         }
         let shows = self.library.catalog.shows.clone();
-        let tab = self.tab;
-        let sort = self.disc_sort;
-        let subf = self.disc_sub;
+        let tab = self.ui.tab;
+        let sort = self.ui.disc_sort;
+        let subf = self.ui.disc_sub;
         let mut cats: Vec<String> = Vec::new();
         for s in &shows {
             for c in &s.categories {
@@ -644,7 +644,7 @@ impl AppState {
                     ui::pill_button(p, "选择导入内置源", true)
                         .id("disc-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = Some(crate::app::Sheet::Builtin);
+                            this.ui.sheet = Some(crate::app::Sheet::Builtin);
                             cx.notify();
                         })),
                 )
@@ -652,7 +652,7 @@ impl AppState {
                     ui::pill_button(p, "＋ 通过 RSS 添加", false)
                         .id("disc-rss")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = Some(Sheet::AddRss);
+                            this.ui.sheet = Some(Sheet::AddRss);
                             this.toast("粘贴 RSS 地址即可订阅新节目", cx);
                         })),
                 ),
@@ -717,7 +717,7 @@ impl AppState {
         let go = ui::pill_button(p, "搜索", true)
             .id("disc-online-go")
             .on_click(cx.listener(|this, _, _, cx| {
-                let q = this.disc_q.trim().to_string();
+                let q = this.ui.disc_q.trim().to_string();
                 if q.is_empty() {
                     this.toast("先输入关键词", cx);
                     return;
@@ -771,7 +771,7 @@ impl AppState {
                                 .hover(|s| s.border_color(p.accent).text_color(p.ink))
                                 .child(label)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.disc_q = label.to_string();
+                                    this.ui.disc_q = label.to_string();
                                     crate::feed::run_search(label);
                                     cx.notify();
                                 }))
@@ -825,7 +825,7 @@ impl AppState {
                     .custom
                     .iter()
                     .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.pending_feeds.iter().any(|u| *u == feed);
+                    || self.rt.pending_feeds.iter().any(|u| *u == feed);
                 let mut row = div()
                     .id(("disc-hit", i))
                     .flex()
@@ -927,7 +927,7 @@ impl AppState {
             Kind::Plate => 1100.0,
             _ => 1032.0,
         }
-        .min(self.content_w);
+        .min(self.ui.content_w);
         let card_w = ((page_w - 36.) / 4.).max(132.);
         let art_w = card_w - 2.;
         let mut grid = div().flex().flex_wrap().gap(px(12.));
@@ -1023,19 +1023,19 @@ impl AppState {
                             )
                             .child(select_label(cat_label).id("disc-sel-cat").on_click(
                                 cx.listener(move |this, _, _, cx| {
-                                    this.tab = (this.tab + 1) % (cat_count + 1);
+                                    this.ui.tab = (this.ui.tab + 1) % (cat_count + 1);
                                     cx.notify();
                                 }),
                             ))
                             .child(select_label(sort_label).id("disc-sel-sort").on_click(
                                 cx.listener(|this, _, _, cx| {
-                                    this.disc_sort = (this.disc_sort + 1) % 3;
+                                    this.ui.disc_sort = (this.ui.disc_sort + 1) % 3;
                                     cx.notify();
                                 }),
                             ))
                             .child(select_label(sub_label).id("disc-sel-sub").on_click(
                                 cx.listener(|this, _, _, cx| {
-                                    this.disc_sub = (this.disc_sub + 1) % 3;
+                                    this.ui.disc_sub = (this.ui.disc_sub + 1) % 3;
                                     cx.notify();
                                 }),
                             )),
@@ -1070,7 +1070,7 @@ impl AppState {
 
     pub(super) fn radio_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         crate::feed::ensure_radio();
-        let tab = self.radio_tab as usize;
+        let tab = self.ui.radio_tab as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
         if self.library.radio_rows.is_empty() {
             if let Some(rows) = crate::feed::radio_cached() {
@@ -1147,7 +1147,7 @@ impl AppState {
                                 self.library.radio_q.clone()
                             })
                             .child(div().w(px(1.5)).h(px(15.)).ml(px(1.)).bg(
-                                if self.field_focus == Some(crate::form::Field::RadioQ) {
+                                if self.ui.field_focus == Some(crate::form::Field::RadioQ) {
                                     p.accent
                                 } else {
                                     rgba(0x00000000)
@@ -1157,9 +1157,9 @@ impl AppState {
                     .id("rd-search")
                     .cursor_text()
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.field_focus = Some(crate::form::Field::RadioQ);
-                        this.field_scroll = 0.;
-                        window.focus(&this.keys, cx);
+                        this.ui.field_focus = Some(crate::form::Field::RadioQ);
+                        this.ui.field_scroll = 0.;
+                        window.focus(&this.ui.keys, cx);
                         cx.notify();
                     })),
             );
@@ -1183,7 +1183,7 @@ impl AppState {
                     .hover(|s| s.border_color(p.accent).text_color(p.ink))
                     .child(name.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.radio_tab = i as u8;
+                        this.ui.radio_tab = i as u8;
                         // 精选 / 本地 / 分类 都要真去 radio-browser 拉一次（按 key 缓存，切回不重拉）
                         let (key, url) = match i {
                             0 => ("top".to_string(), crate::feed::radio_top_url()),
@@ -1400,8 +1400,8 @@ impl AppState {
                     ui::pill_button(p, "加进我的电台", true)
                         .id("rd-add-inline")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let name = this.st_name.trim().to_string();
-                            let url = this.st_url.trim().to_string();
+                            let name = this.ui.st_name.trim().to_string();
+                            let url = this.ui.st_url.trim().to_string();
                             if name.is_empty() || url.is_empty() {
                                 this.toast("台名和直播地址都要填", cx);
                                 return;
@@ -1411,9 +1411,9 @@ impl AppState {
                                 url,
                                 ..Default::default()
                             });
-                            this.st_name.clear();
-                            this.st_url.clear();
-                            this.field_focus = None;
+                            this.ui.st_name.clear();
+                            this.ui.st_url.clear();
+                            this.ui.field_focus = None;
                             this.save();
                             this.toast(format!("已加入 {}", short(&name, 18)), cx);
                         })),
@@ -1436,6 +1436,7 @@ impl AppState {
 
     pub(super) fn page_subs_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let (cues, words) = self
+            .rt
             .doc
             .as_ref()
             .map(|d| {
@@ -1456,7 +1457,7 @@ impl AppState {
         } else {
             "逐句"
         };
-        let desk = if self.player_open {
+        let desk = if self.ui.player_open {
             "播放中"
         } else {
             "未开始"
@@ -1486,14 +1487,14 @@ impl AppState {
             .mt(px(16.))
             .child(
                 btn("打开播放器", true).on_click(cx.listener(|this, _, _, cx| {
-                    this.player_open = true;
+                    this.ui.player_open = true;
                     cx.notify();
                 })),
             )
             .child(
                 btn("字幕与阅读设置", false).on_click(cx.listener(|this, _, _, cx| {
-                    this.page = Page::Settings;
-                    this.set_sec = 7;
+                    this.ui.page = Page::Settings;
+                    this.ui.set_sec = 7;
                     cx.notify();
                 })),
             )
@@ -1513,7 +1514,7 @@ impl AppState {
                 })),
             )
             .child(btn("更多", false).on_click(cx.listener(|this, _, _, cx| {
-                this.sheet = Some(crate::app::Sheet::Tools);
+                this.ui.sheet = Some(crate::app::Sheet::Tools);
                 cx.notify();
             })));
 

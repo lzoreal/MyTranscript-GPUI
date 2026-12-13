@@ -166,9 +166,9 @@ impl AppState {
     }
 
     pub(super) fn notes_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let _active = self.note_field;
-        let _title = self.note_title.clone();
-        let _body = self.note_body.clone();
+        let _active = self.ui.note_field;
+        let _title = self.ui.note_title.clone();
+        let _body = self.ui.note_body.clone();
         let head = Self::con_head(
             p,
             "NOTES",
@@ -187,20 +187,20 @@ impl AppState {
         // 共享一个 FocusHandle，靠 note_field 决定往哪个字段里写字
         let _typing = |this: &mut Self, ev: &gpui::KeyDownEvent, cx: &mut gpui::Context<Self>| {
             if ev.keystroke.key == "backspace" {
-                if this.note_field == 1 {
-                    this.note_title.pop();
-                } else if this.note_field == 2 {
-                    this.note_body.pop();
+                if this.ui.note_field == 1 {
+                    this.ui.note_title.pop();
+                } else if this.ui.note_field == 2 {
+                    this.ui.note_body.pop();
                 }
                 cx.notify();
                 return;
             }
             if let Some(ch) = &ev.keystroke.key_char {
                 if ch.chars().all(|c| !c.is_control()) {
-                    if this.note_field == 1 {
-                        this.note_title.push_str(ch);
-                    } else if this.note_field == 2 {
-                        this.note_body.push_str(ch);
+                    if this.ui.note_field == 1 {
+                        this.ui.note_title.push_str(ch);
+                    } else if this.ui.note_field == 2 {
+                        this.ui.note_body.push_str(ch);
                     }
                     cx.notify();
                 }
@@ -246,19 +246,19 @@ impl AppState {
                             .bg(p.bg)
                             .cursor_pointer()
                             .child(div().text_size(px(12.)).text_color(p.soft).child(
-                                if self.note_show.is_empty() {
+                                if self.ui.note_show.is_empty() {
                                     "不关联节目".to_string()
                                 } else {
-                                    short(&self.note_show, 34)
+                                    short(&self.ui.note_show, 34)
                                 },
                             ))
                             .child(icons::icon("chevron_down", 11., p.muted))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.note_show_open = !this.note_show_open;
+                                this.ui.note_show_open = !this.ui.note_show_open;
                                 cx.notify();
                             })),
                     )
-                    .when(self.note_show_open, |d| {
+                    .when(self.ui.note_show_open, |d| {
                         // 真壳 `#noteShow` 是原生 select；此处在原位展开等价列表（不关联 + 已订阅）
                         let mut opts: Vec<(String, String)> =
                             vec![(String::new(), "不关联节目".to_string())];
@@ -289,7 +289,7 @@ impl AppState {
                                     .flex()
                                     .items_center()
                                     .text_size(px(11.5))
-                                    .text_color(if self.note_show == val {
+                                    .text_color(if self.ui.note_show == val {
                                         p.accent_ink
                                     } else {
                                         p.soft
@@ -298,8 +298,8 @@ impl AppState {
                                     .hover(|s| s.bg(p.wash()))
                                     .child(label)
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.note_show = val2.clone();
-                                        this.note_show_open = false;
+                                        this.ui.note_show = val2.clone();
+                                        this.ui.note_show_open = false;
                                         cx.notify();
                                     })),
                             );
@@ -313,28 +313,29 @@ impl AppState {
                     ui::pill_button(p, "保存笔记", true)
                         .id("note-save")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if this.note_title.trim().is_empty() && this.note_body.trim().is_empty()
+                            if this.ui.note_title.trim().is_empty()
+                                && this.ui.note_body.trim().is_empty()
                             {
                                 this.toast("先写点内容再保存", cx);
                                 return;
                             }
-                            let t = if this.note_title.trim().is_empty() {
+                            let t = if this.ui.note_title.trim().is_empty() {
                                 "未命名笔记".to_string()
                             } else {
-                                this.note_title.trim().to_string()
+                                this.ui.note_title.trim().to_string()
                             };
                             this.library.notes.insert(
                                 0,
                                 NoteItem {
                                     title: t,
-                                    body: this.note_body.trim().to_string(),
-                                    show: this.note_show.clone(),
+                                    body: this.ui.note_body.trim().to_string(),
+                                    show: this.ui.note_show.clone(),
                                     at: "刚刚".into(),
                                 },
                             );
-                            this.note_title.clear();
-                            this.note_body.clear();
-                            this.note_field = 0;
+                            this.ui.note_title.clear();
+                            this.ui.note_body.clear();
+                            this.ui.note_field = 0;
                             this.toast("已保存笔记", cx);
                         })),
                 ),
@@ -410,9 +411,9 @@ impl AppState {
                         .cursor_pointer()
                         .hover(|el| el.bg(p.wash()))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.note_title = load.title.clone();
-                            this.note_body = load.body.clone();
-                            this.note_show = load.show.clone();
+                            this.ui.note_title = load.title.clone();
+                            this.ui.note_body = load.body.clone();
+                            this.ui.note_show = load.show.clone();
                             this.toast("已带入左侧编辑框，改完点「保存笔记」", cx);
                         }))
                         .child(
@@ -853,7 +854,7 @@ impl AppState {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.prefs.sleep_episode = true;
                         this.prefs.sleep_min = 0;
-                        this.sleep_until = None;
+                        this.rt.sleep_until = None;
                         this.toast("本集播完就停", cx);
                     })),
             )

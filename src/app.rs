@@ -12,6 +12,8 @@ use crate::audio;
 use crate::data::{self, Episode, clock};
 use crate::icons;
 use crate::state::prefs::Prefs;
+use crate::state::runtime::Runtime;
+use crate::state::ui::Ui;
 use crate::store;
 use crate::theme::{Kind, Palette, Shell};
 use crate::transcript;
@@ -78,152 +80,10 @@ pub struct AppState {
     pub prefs: Prefs,
     /// 内容库（目录/队列/订阅/收藏/笔记，见 `state::library`）。
     pub library: Library,
-    pub scroll: gpui::ScrollHandle,
-    pub set_sec: usize,
-    /// 截图环境强制的实验开关（不落盘，避免污染用户偏好）
-    pub graph_env_forced: bool,
-    /// 当前集的音频图与分析线程
-    pub graph: Option<crate::audiograph::Graph>,
-    pub graph_key: String,
-    pub graph_busy: bool,
-    /// 分析失败的集（避免每 tick 重试下载）
-    pub graph_fail: String,
-    pub graph_rx:
-        Option<std::sync::mpsc::Receiver<(String, Result<crate::audiograph::Graph, String>)>>,
-    /// 响度均衡当前增益（避免每 tick 重复发命令）
-    pub loud_gain: f32,
-    /// 设置页 `<select>` 的下拉：打开的项 + 点击位置（窗口坐标）。
-    pub sel_menu: Option<(u8, f32, f32)>,
-    /// 下拉菜单最终矩形（窗口坐标 x,y,w,h）：给「点外面关掉」和夹边后的绘制共用。
-    pub sel_rect: Option<(f32, f32, f32, f32)>,
-    /// 当前聚焦的文本框（同时只有一个），以及它的 UTF-16 选区。
-    pub field_focus: Option<crate::form::Field>,
-    pub field_sel: (usize, usize),
-    /// 历史页点过「清除历史」后清空列表（真站清的是本机播放位置）
-    pub history_clear: bool,
-    pub field_box: Option<(f32, f32)>,
-    /// 最近一次绘制时文本框在窗口里的矩形 (x, y, w, h) —— 系统输入法按它定位候选窗
-    pub field_rect: Option<(f32, f32, f32, f32)>,
-    /// 该字段绘制用的字族（bounds_for_range 重排要和画的一致）
-    pub field_family: &'static str,
-    /// 输入法正在合成的范围（UTF-16），候选窗会显示它
-    pub field_marked: Option<(usize, usize)>,
-    pub field_scroll: f32,
-    /// 拖选：按下时的锚点（UTF-16），以及是否正在拖。
-    pub field_anchor: usize,
-    pub field_drag: Option<crate::form::Field>,
-    pub field_handle: FocusHandle,
-    /// AI「测试连接」的后台结果。
-    pub ai_probe: Option<std::sync::mpsc::Receiver<String>>,
-    /// 翻译状态文案（设置页「未开启 / 还缺 API Key / 上次结果」）
-    pub tr_status: Option<(String, bool)>,
-    /// 「测试翻译」的后台结果
-    pub tr_probe: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
-    /// 正在翻的句子，避免同一条重复排队
-    pub tr_inflight: std::collections::HashSet<String>,
-    /// 后台回来的译文 `(原文, 译文)` 列表
-    pub tr_rx: Option<std::sync::mpsc::Receiver<Vec<(String, String)>>>,
-    /// 上一次排队翻译的时间（1.5s 一次，别把接口打爆）
-    pub tr_last_prime: std::time::Instant,
-    /// 验收注入：下一帧自动跑一次「测试翻译」
-    pub tr_autotest: bool,
-    /// 验收注入：下一帧自动点一次「转写当前集」
-    pub asr_autotest: bool,
-    /// 离线 ASR：是否在跑、状态文案、后台结果 `(episode_id, segs)`
-    pub asr_busy: bool,
-    pub asr_status: Option<(String, bool)>,
-    pub asr_rx: Option<std::sync::mpsc::Receiver<(String, Result<Vec<crate::asr::Seg>, String>)>>,
-    pub toast_hide_at: Option<std::time::Instant>,
-    /// 迷你窗（真壳 mini）是否开着；窗口本身在 floatwin.rs
-    pub float_open: bool,
-    /// 主窗在屏幕上的矩形（迷你窗按右下角贴过去）
-    pub win_box: (f32, f32, f32, f32),
-    pub page: Page,
-    pub player_open: bool,
-    pub sheet: Option<Sheet>,
-    pub tab: usize,
-    /// 发现页「目录顺序」与「订阅状态」两个下拉的当前档（官方三个 select 里后两个）
-    pub disc_sort: u8,
-    pub disc_sub: u8,
-    /// 发现页顶部 tab：0 排行榜 / 1 在线搜索 / 2 本站目录
-    pub disc_tab: u8,
-    /// 电台页 chip（精选 / 本地 / 分类 / 收藏 / 我的电台）
-    pub radio_tab: u8,
-    /// 笔记页快速记录：标题 / 正文 / 当前聚焦的字段（0 无，1 标题，2 正文）
-    pub note_title: String,
-    pub note_body: String,
-    pub note_field: u8,
-    /// 搜索页 tab：0 全部 / 1 我的播客 / 2 单集 / 3 当前文字稿 / 4 文字稿库
-    pub search_tab: u8,
-    /// 文本框里的 UTF-16 光标位置（只用在末尾追加）
-    pub caret: usize,
-    pub t_first: bool,
-    /// 排行榜分类（0 = 总榜）
-    pub disc_cat: u8,
-    /// 发现页「在线搜索」关键词（Apple 目录）
-    pub disc_q: String,
-    pub query: String,
-    pub focus: FocusHandle,
-    /// 全局快捷键的焦点句柄：窗口打开后先落到它身上，搜索框会临时抢走
-    pub keys: FocusHandle,
-    keys_ready: bool,
-    /// 正在跑的抽帧流（ffmpeg → BGRA 裸帧）
-    pub vid: Option<crate::video::Frames>,
-    /// 最新一帧（BGRA 换过字节序的 RenderImage）
-    pub vid_img: Option<std::sync::Arc<gpui::RenderImage>>,
-    pub vid_playing: bool,
-    /// 视频页的字幕（本机模型转写；真壳是流式 `video_asr_*`）
-    pub vid_cues: Vec<crate::asr::Seg>,
-    pub vid_asr: Option<(String, bool)>,
-    pub vid_asr_rx: Option<std::sync::mpsc::Receiver<Result<Vec<crate::asr::Seg>, String>>>,
-    /// 视频总时长（秒），来自 audio 解码出的音轨
-    pub vid_dur: f64,
-    /// 视频错误提示（文件没了 / 解不了）
-    pub vid_err: Option<String>,
-    /// 启动时由 MYT_VIDEO 点名、等第一帧 tick 再开播（`apply_env_defaults` 拿不到 cx）
-    pub autoplay_video: bool,
-    /// 「添加直播流」输入
-    pub st_name: String,
-    pub st_url: String,
-    /// 笔记草稿关联的节目名（空 = 不关联）
-    pub note_show: String,
-    /// 笔记「关联节目」下拉是否展开（真壳是内联 select）
-    pub note_show_open: bool,
-    /// 截图对齐用：强制「本集无章节」，与真壳当前在播集（#722 无章节）同态
-    pub no_chapters: bool,
-    /// 内容可用宽不足（窄窗）时首页两列要折成单列，和真壳 600 宽一致。
-    pub narrow: bool,
-    /// 页面实际可用内容宽（视口减去侧栏与页边距），网格列宽按它算，避免定宽写死被窗口右缘裁掉。
-    pub content_w: f32,
-    /// 版心最终宽度（`max_w(width)` 之后的值），视频帧按它算 16:9 高度
-    pub page_w: f32,
-    pub toast: Option<String>,
-    pub audio: audio::Audio,
-    pub volume: f32,
-    pub doc: Option<transcript::Doc>,
-    pub doc_rx: Option<std::sync::mpsc::Receiver<Option<transcript::Doc>>>,
-    pub doc_for: String,
-    pub saved: store::Saved,
-    /// 上次落盘时记下的 (集 id, 已听秒数)，避免同一段重复计数
-    log_seen: Option<(String, u32)>,
-    /// 手填 RSS 那一行（AddRss 浮层里的真实输入框）
-    pub feed_url: String,
-    pub pl_name: String,
-    /// 后台拉 feed / 在线搜索的结果通道
-    pub feed_rx: Option<std::sync::mpsc::Receiver<Result<data::CustomShow, String>>>,
-    pub feed_waiting: Option<String>,
-    /// 等着一档档去拉的 feed（OPML 一次导入十几条时排队，别同时开十几个线程）
-    pub pending_feeds: Vec<String>,
-    pub search_rx: Option<std::sync::mpsc::Receiver<Result<Vec<crate::feed::Hit>, String>>>,
-    pub search_hits: Vec<crate::feed::Hit>,
-    pub searching: bool,
-    pub search_err: Option<String>,
-    /// 封面图注册表的版本号（后台下载完一版就 +1，tick 里据此重绘）
-    art_seen: usize,
-    /// 窗口外框是否已按当前主题染过（换主题要重染）
-    chrome_for: Option<(u8, u8, u8)>,
-    pub sleep_until: Option<std::time::Instant>,
-    last_save: std::time::Instant,
+    /// 会话 UI（页面/浮层/焦点/草稿，见 `state::ui`）。
+    pub ui: Ui,
+    /// 运行时（音频/线程/通道，见 `state::runtime`）。
+    pub rt: Runtime,
 }
 
 impl AppState {
@@ -233,107 +93,14 @@ impl AppState {
         let catalog = data::load();
         eprintln!("[T] catalog {:?}", __t.elapsed());
         let library = Library::bootstrap(catalog);
-        let focus = cx.focus_handle();
-        let keys = cx.focus_handle();
+        let ui = Ui::new(cx);
+        let rt = Runtime::new();
 
         let mut this = Self {
             prefs: Prefs::default(),
             library,
-            scroll: gpui::ScrollHandle::new(),
-            set_sec: 0,
-            graph_env_forced: false,
-            graph: None,
-            graph_key: String::new(),
-            graph_busy: false,
-            graph_fail: String::new(),
-            graph_rx: None,
-            loud_gain: 1.,
-            sel_menu: None,
-            sel_rect: None,
-            history_clear: false,
-            field_focus: None,
-            field_sel: (0, 0),
-            field_box: None,
-            field_rect: None,
-            field_family: "Inter",
-            field_marked: None,
-            field_scroll: 0.,
-            field_anchor: 0,
-            field_drag: None,
-            field_handle: cx.focus_handle(),
-            ai_probe: None,
-            tr_status: None,
-            tr_probe: None,
-            tr_inflight: std::collections::HashSet::new(),
-            tr_rx: None,
-            tr_last_prime: std::time::Instant::now(),
-            tr_autotest: false,
-            asr_autotest: false,
-            asr_busy: false,
-            asr_status: None,
-            asr_rx: None,
-            toast_hide_at: None,
-            float_open: false,
-            win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
-            page: Page::Home,
-            player_open: false,
-            sheet: None,
-            tab: 0,
-            disc_sort: 0,
-            disc_sub: 0,
-            disc_tab: 0,
-            radio_tab: 0,
-            note_title: String::new(),
-            note_body: String::new(),
-            note_field: 0,
-            search_tab: 0,
-            caret: 0,
-            t_first: false,
-            disc_cat: 0,
-            disc_q: String::new(),
-            query: String::new(),
-            focus,
-            keys,
-            keys_ready: false,
-            vid: None,
-            vid_img: None,
-            vid_playing: false,
-            vid_cues: Vec::new(),
-            vid_asr: None,
-            vid_asr_rx: None,
-            vid_dur: 0.,
-            vid_err: None,
-            autoplay_video: false,
-            note_show: String::new(),
-            note_show_open: false,
-            no_chapters: false,
-            st_name: String::new(),
-            st_url: String::new(),
-            // 真壳首次进入播放页是单语（dock 上写着 EN），中文靠芯片切
-            narrow: false,
-            content_w: crate::layout::CONTENT_W,
-            page_w: crate::layout::CONTENT_W,
-            toast: None,
-            audio: audio::Audio::new(),
-            volume: 0.8,
-            doc: None,
-            doc_rx: None,
-            doc_for: String::new(),
-            saved: store::Saved::default(),
-            log_seen: None,
-            feed_url: String::new(),
-            pl_name: String::new(),
-            feed_rx: None,
-            feed_waiting: None,
-            pending_feeds: Vec::new(),
-            search_rx: None,
-            search_hits: Vec::new(),
-            searching: false,
-            search_err: None,
-            art_seen: 0,
-            chrome_for: None,
-            sleep_until: None,
-            last_save: std::time::Instant::now(),
+            ui,
+            rt,
         };
         this.restore();
         // 封面：先用已落盘的（同步），缺的后台补拉，下载完 tick 里重绘
@@ -352,7 +119,7 @@ impl AppState {
             .map(|(k, u, _)| (k.clone(), u.clone()))
             .collect();
         crate::art::hydrate(&cached);
-        this.art_seen = crate::art::version();
+        this.rt.art_seen = crate::art::version();
         crate::art::fetch_missing(art_items);
         // 存档里那一集如果既没音频也没文字稿（比如目录里只有链接的旧集），
         // 启动时落到队列里第一个能真播的集，别让首屏是一片演示句表。
@@ -410,7 +177,7 @@ impl AppState {
             .map(|v| v == "online")
             .unwrap_or(false)
         {
-            let q = this.query.clone();
+            let q = this.ui.query.clone();
             this.online_search(q, cx);
         }
         if let Ok(url) = std::env::var("MYT_FEED") {
@@ -461,9 +228,9 @@ impl AppState {
         }
         if let Ok(v) = std::env::var("MYT_FIELD") {
             if let Some(f) = crate::form::Field::from_key(&v) {
-                self.field_focus = Some(f);
+                self.ui.field_focus = Some(f);
                 let n = crate::form::utf16_len(self.field_value(f));
-                self.field_sel = (n, n);
+                self.ui.field_sel = (n, n);
                 if let Ok(sel) = std::env::var("MYT_SEL") {
                     let p: Vec<usize> = sel
                         .split(',')
@@ -472,7 +239,7 @@ impl AppState {
                     if p.len() == 2 {
                         let a = p[0].min(n);
                         let b = p[1].min(n).max(a);
-                        self.field_sel = (a, b);
+                        self.ui.field_sel = (a, b);
                     }
                 }
             }
@@ -496,7 +263,7 @@ impl AppState {
         }
 
         if let Ok(page) = std::env::var("MYT_PAGE") {
-            self.page = match page.as_str() {
+            self.ui.page = match page.as_str() {
                 "library" => Page::Library,
                 "show" => Page::Show,
                 "files" => Page::LocalFiles,
@@ -534,8 +301,8 @@ impl AppState {
                     self.library.videos.push((v, name));
                 }
                 self.library.video_i = self.library.videos.len() - 1;
-                if self.page == Page::Video {
-                    self.autoplay_video = true;
+                if self.ui.page == Page::Video {
+                    self.rt.autoplay_video = true;
                 }
             }
         }
@@ -554,7 +321,7 @@ impl AppState {
             self.prefs.pack = crate::theme::Pack::from_id(&id);
         }
         if std::env::var("MYT_PLAYER").is_ok() {
-            self.player_open = true;
+            self.ui.player_open = true;
             self.library.playing = true;
         }
         if std::env::var("MYT_BILINGUAL").is_ok() {
@@ -562,11 +329,11 @@ impl AppState {
         }
         if std::env::var("MYT_SKIPSILENCE").is_ok() {
             self.prefs.skip_silence = true;
-            self.graph_env_forced = true;
+            self.rt.graph_env_forced = true;
         }
         if std::env::var("MYT_LOUD").is_ok() {
             self.prefs.loudness = true;
-            self.graph_env_forced = true;
+            self.rt.graph_env_forced = true;
         }
         if let Ok(off) = std::env::var("MYT_OFF") {
             self.prefs.off_modules = off
@@ -576,16 +343,16 @@ impl AppState {
                 .collect();
         }
         if let Ok(sec) = std::env::var("MYT_SEC") {
-            self.set_sec = sec.parse().unwrap_or(0);
+            self.ui.set_sec = sec.parse().unwrap_or(0);
         }
         if std::env::var("MYT_NOCHAP").is_ok() {
-            self.no_chapters = true;
+            self.rt.no_chapters = true;
         }
         if std::env::var("MYT_NOTEOPEN").is_ok() {
-            self.note_show_open = true;
+            self.ui.note_show_open = true;
         }
         if let Ok(sheet) = std::env::var("MYT_SHEET") {
-            self.sheet = Some(match sheet.as_str() {
+            self.ui.sheet = Some(match sheet.as_str() {
                 "chapters" => Sheet::Chapters,
                 "queue" => Sheet::Queue,
                 "speed" => Sheet::Speed,
@@ -617,23 +384,23 @@ impl AppState {
             }
         }
         if std::env::var("MYT_TR_TEST").is_ok() {
-            self.tr_autotest = true;
+            self.rt.tr_autotest = true;
         }
         if std::env::var("MYT_ASR_TEST").is_ok() {
-            self.asr_autotest = true;
+            self.rt.asr_autotest = true;
         }
         if let Ok(q) = std::env::var("MYT_RADIOQ") {
             self.library.radio_q = q.clone();
-            self.radio_tab = 5;
+            self.ui.radio_tab = 5;
             self.library.radio_key = format!("q:{q}");
             self.library.radio_rows =
                 crate::feed::fetch_radio_url(&crate::feed::radio_search_url(&q));
         }
         if let Ok(t) = std::env::var("MYT_RADIOTAB") {
             if let Ok(n) = t.parse::<u8>() {
-                self.radio_tab = n.min(5);
+                self.ui.radio_tab = n.min(5);
                 // 截图/自动化：直接预拉对应目录（真实点击走 radio_load）
-                match self.radio_tab {
+                match self.ui.radio_tab {
                     1 => {
                         self.library.radio_key = "cn".into();
                         self.library.radio_rows =
@@ -650,18 +417,18 @@ impl AppState {
             }
         }
         if let Ok(q) = std::env::var("MYT_QUERY") {
-            self.query = q;
+            self.ui.query = q;
         }
         if let Ok(v) = std::env::var("MYT_DISCTAB") {
             // 截图/门禁用：0 本站 / 1 在线搜索 / 2 分类榜
             if let Ok(n) = v.parse::<u8>() {
-                self.disc_tab = n.min(2);
+                self.ui.disc_tab = n.min(2);
             }
         }
         if let Ok(q) = std::env::var("MYT_DISCQ") {
             // 截图/门禁用：预填发现页关键词并立刻真检索
             if !q.trim().is_empty() {
-                self.disc_q = q.trim().to_string();
+                self.ui.disc_q = q.trim().to_string();
                 crate::feed::run_search(q.trim());
             }
         }
@@ -679,7 +446,7 @@ impl AppState {
         }
         if let Ok(tab) = std::env::var("MYT_TAB") {
             if let Ok(t) = tab.parse::<usize>() {
-                self.tab = t;
+                self.ui.tab = t;
             }
         }
     }
@@ -951,7 +718,7 @@ impl AppState {
         }
         let key = self.prefs.ai_key.trim().to_string();
         let (tx, rx) = std::sync::mpsc::channel();
-        self.ai_probe = Some(rx);
+        self.rt.ai_probe = Some(rx);
         self.toast("正在连接…", cx);
         std::thread::spawn(move || {
             let url = format!("{}/models", base);
@@ -1012,8 +779,8 @@ impl AppState {
     pub fn probe_translate(&mut self, cx: &mut Context<Self>) {
         let cfg = self.tr_config();
         let (tx, rx) = std::sync::mpsc::channel();
-        self.tr_probe = Some(rx);
-        self.tr_status = Some(("正在翻译…".into(), false));
+        self.rt.tr_probe = Some(rx);
+        self.rt.tr_status = Some(("正在翻译…".into(), false));
         std::thread::spawn(move || {
             let _ = tx.send(crate::translate::probe(&cfg));
         });
@@ -1026,37 +793,37 @@ impl AppState {
     /// 真壳在 WebAudio 里实时采样；这里解码整条音轨算 50ms RMS，两种实验开关共用。
     pub fn ensure_graph(&mut self, cx: &mut Context<Self>) {
         if !(self.prefs.skip_silence || self.prefs.loudness) {
-            self.graph = None;
-            self.graph_key.clear();
+            self.rt.graph = None;
+            self.rt.graph_key.clear();
             return;
         }
         let Some(ep) = self.current_episode().cloned() else {
             return;
         };
-        if self.graph_key == ep.id && (self.graph.is_some() || self.graph_busy) {
+        if self.rt.graph_key == ep.id && (self.rt.graph.is_some() || self.rt.graph_busy) {
             return;
         }
-        if self.graph_fail == ep.id {
+        if self.rt.graph_fail == ep.id {
             return;
         }
         if let Some(g) = crate::audiograph::load_cached(&ep.id) {
-            self.graph = Some(g);
-            self.graph_key = ep.id;
+            self.rt.graph = Some(g);
+            self.rt.graph_key = ep.id;
             return;
         }
-        if self.graph_busy {
+        if self.rt.graph_busy {
             return;
         }
         let src = ep_audio(&ep.audio_url);
         if src.is_empty() {
-            self.graph_key = ep.id;
-            self.graph = None;
+            self.rt.graph_key = ep.id;
+            self.rt.graph = None;
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
-        self.graph_rx = Some(rx);
-        self.graph_busy = true;
-        self.graph_key = ep.id.clone();
+        self.rt.graph_rx = Some(rx);
+        self.rt.graph_busy = true;
+        self.rt.graph_key = ep.id.clone();
         let id = ep.id.clone();
         let url = src;
         std::thread::spawn(move || {
@@ -1076,9 +843,9 @@ impl AppState {
 
     /// 响度均衡：按当前秒的音频图 RMS 算增益，叠加用户音量与音量上限。
     fn apply_loudness(&mut self) {
-        let base = self.volume;
+        let base = self.rt.volume;
         let want = if self.prefs.loudness {
-            if let Some(g) = self.graph.as_ref() {
+            if let Some(g) = self.rt.graph.as_ref() {
                 (base * g.gain_at(self.library.elapsed)).clamp(0., 1.)
             } else {
                 base
@@ -1086,9 +853,9 @@ impl AppState {
         } else {
             base
         };
-        if (want - self.loud_gain).abs() > 0.02 {
-            self.loud_gain = want;
-            self.audio.set_volume(want);
+        if (want - self.rt.loud_gain).abs() > 0.02 {
+            self.rt.loud_gain = want;
+            self.rt.audio.set_volume(want);
             if std::env::var("MYT_GRAPH_DEBUG").is_ok() {
                 use std::io::Write;
                 if let Ok(mut f) = std::fs::OpenOptions::new()
@@ -1109,13 +876,13 @@ impl AppState {
             self.toast("还没有在播的单集", cx);
             return;
         };
-        if self.asr_busy {
+        if self.rt.asr_busy {
             return;
         }
         if let Some(segs) = crate::asr::load_cached(&ep.id) {
             let n = segs.len();
             self.apply_asr(&ep.id, segs);
-            self.asr_status = Some((format!("已转写 {n} 段（缓存）"), false));
+            self.rt.asr_status = Some((format!("已转写 {n} 段（缓存）"), false));
             self.toast(&format!("已载入缓存转写 · {n} 段"), cx);
             cx.notify();
             return;
@@ -1123,7 +890,7 @@ impl AppState {
         let eng = crate::asr::engine();
         if !eng.ok {
             let why = eng.why.clone();
-            self.asr_status = Some((why.clone(), true));
+            self.rt.asr_status = Some((why.clone(), true));
             self.toast(&why, cx);
             cx.notify();
             return;
@@ -1134,9 +901,9 @@ impl AppState {
         }
         .to_string();
         let (tx, rx) = std::sync::mpsc::channel();
-        self.asr_rx = Some(rx);
-        self.asr_busy = true;
-        self.asr_status = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
+        self.rt.asr_rx = Some(rx);
+        self.rt.asr_busy = true;
+        self.rt.asr_status = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
         std::thread::spawn(move || {
@@ -1174,8 +941,8 @@ impl AppState {
         crate::asr::store_cached(id, &segs);
         let is_current = self.current_episode().map(|e| e.id == id).unwrap_or(false);
         if is_current {
-            self.doc = Some(transcript::Doc { cues, audio_secs });
-            self.doc_for = id.to_string();
+            self.rt.doc = Some(transcript::Doc { cues, audio_secs });
+            self.rt.doc_for = id.to_string();
         }
     }
 
@@ -1184,14 +951,16 @@ impl AppState {
         if !self.tr_ready() {
             return;
         }
-        let Some(doc) = self.doc.as_ref() else { return };
+        let Some(doc) = self.rt.doc.as_ref() else {
+            return;
+        };
         let t = self.library.elapsed as f64;
         let Some(mut i) = doc.cues.iter().rposition(|c| c.t <= t) else {
             return;
         };
         // 缓存命中要立刻回填（真壳 TR_CACHE 命中直接 cue.zh = v，不发请求）
         let mut filled = 0;
-        if let Some(doc) = self.doc.as_mut() {
+        if let Some(doc) = self.rt.doc.as_mut() {
             let mut j = i;
             while j < doc.cues.len() && j < i + 4 {
                 let c = &mut doc.cues[j];
@@ -1204,7 +973,9 @@ impl AppState {
                 j += 1;
             }
         }
-        let Some(doc) = self.doc.as_ref() else { return };
+        let Some(doc) = self.rt.doc.as_ref() else {
+            return;
+        };
         if filled > 0 {
             cx.notify();
         }
@@ -1215,11 +986,11 @@ impl AppState {
             let missing = c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true);
             if !text.is_empty()
                 && missing
-                && !self.tr_inflight.contains(text)
+                && !self.rt.tr_inflight.contains(text)
                 && crate::translate::cached(text).is_none()
             {
                 want.push(text.to_string());
-                self.tr_inflight.insert(text.to_string());
+                self.rt.tr_inflight.insert(text.to_string());
             }
             i += 1;
         }
@@ -1228,7 +999,7 @@ impl AppState {
         }
         let cfg = self.tr_config();
         let (tx, rx) = std::sync::mpsc::channel();
-        self.tr_rx = Some(rx);
+        self.rt.tr_rx = Some(rx);
         std::thread::spawn(move || {
             let mut pairs = Vec::new();
             for text in want {
@@ -1275,29 +1046,29 @@ impl AppState {
             self.toast(&format!("已在订阅里：{}", name), cx);
             return;
         }
-        if self.feed_waiting.as_deref() == Some(url.as_str())
-            || self.pending_feeds.iter().any(|u| u == &url)
+        if self.rt.feed_waiting.as_deref() == Some(url.as_str())
+            || self.rt.pending_feeds.iter().any(|u| u == &url)
         {
             self.toast("这一档正在拉取…", cx);
             return;
         }
-        self.pending_feeds.push(url);
+        self.rt.pending_feeds.push(url);
         self.pump_feed_queue(cx);
         self.toast("正在读取 feed…", cx);
     }
 
     /// 队列里一次只拉一条，拉完在 tick 里接着下一条。
     pub fn pump_feed_queue(&mut self, cx: &mut Context<Self>) {
-        if self.feed_rx.is_some() {
+        if self.rt.feed_rx.is_some() {
             return;
         }
-        let Some(url) = self.pending_feeds.first().cloned() else {
+        let Some(url) = self.rt.pending_feeds.first().cloned() else {
             return;
         };
-        self.pending_feeds.remove(0);
+        self.rt.pending_feeds.remove(0);
         let (tx, rx) = std::sync::mpsc::channel();
-        self.feed_rx = Some(rx);
-        self.feed_waiting = Some(url.clone());
+        self.rt.feed_rx = Some(rx);
+        self.rt.feed_waiting = Some(url.clone());
         std::thread::spawn(move || {
             let out = crate::feed::fetch_feed(&url);
             if let Ok(show) = &out {
@@ -1312,7 +1083,7 @@ impl AppState {
 
     /// 在线搜索：Apple Podcasts 的公开目录（真网络请求，结果里带 feed 与封面）。
     pub fn online_search(&mut self, term: String, cx: &mut Context<Self>) {
-        if self.searching {
+        if self.ui.searching {
             return;
         }
         let term = term.trim().to_string();
@@ -1320,10 +1091,10 @@ impl AppState {
             self.toast("先输入关键词", cx);
             return;
         }
-        self.searching = true;
-        self.search_err = None;
+        self.ui.searching = true;
+        self.ui.search_err = None;
         let (tx, rx) = std::sync::mpsc::channel();
-        self.search_rx = Some(rx);
+        self.rt.search_rx = Some(rx);
         std::thread::spawn(move || {
             let out = crate::feed::itunes_search(&term);
             if let Ok(hits) = &out {
@@ -1371,8 +1142,8 @@ impl AppState {
             .collect();
         self.save();
         self.toast(&format!("已订阅「{}」，正在补齐单集…", name), cx);
-        if !self.pending_feeds.iter().any(|u| u == &feed) {
-            self.pending_feeds.push(feed);
+        if !self.rt.pending_feeds.iter().any(|u| u == &feed) {
+            self.rt.pending_feeds.push(feed);
         }
         self.pump_feed_queue(cx);
     }
@@ -1404,7 +1175,8 @@ impl AppState {
 
     /// 真壳的 `myt-video-progress:<id>`，这里用 (路径, 秒) 存。
     fn video_saved_pos(&self, path: &str) -> f64 {
-        self.saved
+        self.rt
+            .saved
             .video_pos
             .iter()
             .find(|(p, _)| p == path)
@@ -1449,16 +1221,16 @@ impl AppState {
 
     /// 选中某条视频并开播（真壳 renderVideo + bindVideoExtras 的合并动作）。
     pub fn video_open(&mut self, cx: &mut Context<Self>) {
-        self.vid = None;
-        self.vid_img = None;
-        self.vid_cues.clear();
-        self.vid_err = None;
-        self.vid_dur = 0.;
+        self.rt.vid = None;
+        self.rt.vid_img = None;
+        self.rt.vid_cues.clear();
+        self.rt.vid_err = None;
+        self.rt.vid_dur = 0.;
         let Some((path, _)) = self.video_current() else {
             return;
         };
         if !std::path::Path::new(&path).exists() {
-            self.vid_err = Some("这个本地视频文件不见了，请重新导入。".into());
+            self.rt.vid_err = Some("这个本地视频文件不见了，请重新导入。".into());
             cx.notify();
             return;
         }
@@ -1466,10 +1238,10 @@ impl AppState {
         let wav = crate::video::prepare_audio(&path)
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| path.clone());
-        self.audio.stop();
-        self.audio.play(&wav, "video", 0);
-        self.vid = crate::video::Frames::open(&path, base, 640, 360);
-        self.vid_playing = true;
+        self.rt.audio.stop();
+        self.rt.audio.play(&wav, "video", 0);
+        self.rt.vid = crate::video::Frames::open(&path, base, 640, 360);
+        self.rt.vid_playing = true;
         if base >= 8. && self.video_saved_pos(&path) > 0. {
             self.toast(&format!("从 {} 继续", crate::data::clock(base as f32)), cx);
         }
@@ -1482,28 +1254,28 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
-        if self.vid_playing {
-            self.audio.pause();
-            self.vid_playing = false;
-            self.vid = None;
+        if self.rt.vid_playing {
+            self.rt.audio.pause();
+            self.rt.vid_playing = false;
+            self.rt.vid = None;
         } else {
-            let at = if self.vid_dur > 1. {
-                self.audio.shared.pos()
+            let at = if self.rt.vid_dur > 1. {
+                self.rt.audio.shared.pos()
             } else {
                 self.video_saved_pos(&path)
             };
-            if self.vid_dur <= 1. {
+            if self.rt.vid_dur <= 1. {
                 let wav = crate::video::prepare_audio(&path)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|| path.clone());
-                self.audio.play(&wav, "video", 0);
-                self.audio.seek((at * 1000.) as u64);
+                self.rt.audio.play(&wav, "video", 0);
+                self.rt.audio.seek((at * 1000.) as u64);
             } else {
-                self.audio.resume();
+                self.rt.audio.resume();
             }
-            self.vid = crate::video::Frames::open(&path, at, 640, 360);
-            self.vid_img = None;
-            self.vid_playing = true;
+            self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
+            self.rt.vid_img = None;
+            self.rt.vid_playing = true;
             self.start_video_asr();
         }
         cx.notify();
@@ -1513,10 +1285,10 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
-        self.audio.seek((secs.max(0.) * 1000.) as u64);
-        if self.vid_playing {
-            self.vid = crate::video::Frames::open(&path, secs, 640, 360);
-            self.vid_img = None;
+        self.rt.audio.seek((secs.max(0.) * 1000.) as u64);
+        if self.rt.vid_playing {
+            self.rt.vid = crate::video::Frames::open(&path, secs, 640, 360);
+            self.rt.vid_img = None;
         }
         cx.notify();
     }
@@ -1524,14 +1296,15 @@ impl AppState {
     /// 本机模型整条转写（真壳是 `video_asr_start` 流式；这里一次出结果，
     /// 状态行写清楚，符合「字幕晚一两句出现」的口径）。
     fn start_video_asr(&mut self) {
-        if self.vid_asr.is_some() || !self.vid_cues.is_empty() || self.vid_asr_rx.is_some() {
+        if self.rt.vid_asr.is_some() || !self.rt.vid_cues.is_empty() || self.rt.vid_asr_rx.is_some()
+        {
             return;
         }
         let Some((path, _)) = self.video_current() else {
             return;
         };
         if !crate::asr::engine().ok {
-            self.vid_asr = Some(("本机识别模型未就绪（设置 › 模型管理）".into(), true));
+            self.rt.vid_asr = Some(("本机识别模型未就绪（设置 › 模型管理）".into(), true));
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1551,60 +1324,61 @@ impl AppState {
             let r = crate::asr::transcribe(&target, &model, &lang, 0.);
             let _ = tx.send(r);
         });
-        self.vid_asr_rx = Some(rx);
-        self.vid_asr = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
+        self.rt.vid_asr_rx = Some(rx);
+        self.rt.vid_asr = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
     }
 
     pub fn video_clock(&self) -> f64 {
-        if self.vid_dur > 0.5 && self.audio.shared.len() > 0.5 {
-            self.audio.shared.pos()
+        if self.rt.vid_dur > 0.5 && self.rt.audio.shared.len() > 0.5 {
+            self.rt.audio.shared.pos()
         } else {
-            self.vid.as_ref().map(|v| v.pos()).unwrap_or(0.)
+            self.rt.vid.as_ref().map(|v| v.pos()).unwrap_or(0.)
         }
     }
 
     pub fn video_total(&self) -> f64 {
-        let a = self.audio.shared.len();
-        if a > 0.5 { a } else { self.vid_dur }
+        let a = self.rt.audio.shared.len();
+        if a > 0.5 { a } else { self.rt.vid_dur }
     }
 
     /// 当前句字幕（按时间轴取，和阅读页同一套 cue 语义）。
     pub fn video_cue(&self, t: f64) -> Option<String> {
-        let i = self.vid_cues.iter().rposition(|c| c.t <= t + 0.05)?;
-        self.vid_cues.get(i).map(|c| c.text.clone())
+        let i = self.rt.vid_cues.iter().rposition(|c| c.t <= t + 0.05)?;
+        self.rt.vid_cues.get(i).map(|c| c.text.clone())
     }
 
     pub fn tick(&mut self, cx: &mut Context<Self>) {
         self.float_sync(cx);
         // 文字稿后台拉取完成？
-        if let Some(rx) = self.doc_rx.as_ref() {
+        if let Some(rx) = self.rt.doc_rx.as_ref() {
             if let Ok(doc) = rx.try_recv() {
                 if doc.is_some() {
-                    self.doc = doc;
+                    self.rt.doc = doc;
                 }
                 // 真壳语义：打开过的单集自动进「文字稿库」索引
                 if self
+                    .rt
                     .doc
                     .as_ref()
                     .map(|d| !d.cues.is_empty())
                     .unwrap_or(false)
                 {
-                    let id = self.doc_for.clone();
+                    let id = self.rt.doc_for.clone();
                     self.library.indexed.insert(id);
                 }
-                self.doc_rx = None;
+                self.rt.doc_rx = None;
             }
         }
         // 视频页：抽帧、时钟对齐、进度落盘、转写结果
-        if self.autoplay_video && self.page == Page::Video {
-            self.autoplay_video = false;
+        if self.rt.autoplay_video && self.ui.page == Page::Video {
+            self.rt.autoplay_video = false;
             self.video_open(cx);
         }
-        if self.page == Page::Video {
+        if self.ui.page == Page::Video {
             let mut latest: Option<Vec<u8>> = None;
             let mut fw = 0u32;
             let mut fh = 0u32;
-            if let Some(v) = self.vid.as_mut() {
+            if let Some(v) = self.rt.vid.as_mut() {
                 while let Some(f) = v.poll() {
                     latest = Some(f);
                 }
@@ -1612,16 +1386,16 @@ impl AppState {
                 fh = v.h;
             }
             if let Some(buf) = latest {
-                self.vid_img = crate::video::render(&buf, fw, fh);
+                self.rt.vid_img = crate::video::render(&buf, fw, fh);
             }
-            let apos = self.audio.shared.pos();
-            let alen = self.audio.shared.len();
+            let apos = self.rt.audio.shared.pos();
+            let alen = self.rt.audio.shared.len();
             if alen > 0.5 {
-                self.vid_dur = alen;
+                self.rt.vid_dur = alen;
             }
             let mut reopen: Option<f64> = None;
-            if self.vid_playing && self.vid_dur > 0.5 && apos > 0.5 {
-                if let Some(v) = self.vid.as_ref() {
+            if self.rt.vid_playing && self.rt.vid_dur > 0.5 && apos > 0.5 {
+                if let Some(v) = self.rt.vid.as_ref() {
                     if (apos - v.pos()).abs() > 0.8 {
                         reopen = Some(apos);
                     }
@@ -1629,22 +1403,23 @@ impl AppState {
             }
             if let Some(at) = reopen {
                 if let Some((path, _)) = self.video_current() {
-                    self.vid = crate::video::Frames::open(&path, at, 640, 360);
+                    self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
                 }
             }
-            if self.vid_playing
-                && self.vid_dur > 1.
-                && !self.audio.shared.is_playing()
-                && apos >= self.vid_dur - 1.
+            if self.rt.vid_playing
+                && self.rt.vid_dur > 1.
+                && !self.rt.audio.shared.is_playing()
+                && apos >= self.rt.vid_dur - 1.
             {
-                self.vid_playing = false;
-                self.vid = None;
+                self.rt.vid_playing = false;
+                self.rt.vid = None;
             }
             // 进度落盘（真壳 timeupdate 里每 2s 写一次 `myt-video-progress:<id>`）
-            if self.vid_playing {
+            if self.rt.vid_playing {
                 let t = self.video_clock() as f32;
                 if let Some((path, _)) = self.video_current() {
                     let should = self
+                        .rt
                         .saved
                         .video_pos
                         .iter()
@@ -1653,26 +1428,26 @@ impl AppState {
                         .unwrap_or(t > 2.);
                     if should {
                         if let Some(slot) =
-                            self.saved.video_pos.iter_mut().find(|(p, _)| p == &path)
+                            self.rt.saved.video_pos.iter_mut().find(|(p, _)| p == &path)
                         {
                             slot.1 = t;
                         } else {
-                            self.saved.video_pos.push((path, t));
+                            self.rt.saved.video_pos.push((path, t));
                         }
                     }
                 }
             }
-            if let Some(rx) = self.vid_asr_rx.as_ref() {
+            if let Some(rx) = self.rt.vid_asr_rx.as_ref() {
                 if let Ok(res) = rx.try_recv() {
-                    self.vid_asr_rx = None;
+                    self.rt.vid_asr_rx = None;
                     match res {
                         Ok(segs) => {
                             let n = segs.len();
-                            self.vid_cues = segs;
-                            self.vid_asr =
+                            self.rt.vid_cues = segs;
+                            self.rt.vid_asr =
                                 Some((format!("转写完成 · {n} 句（拖动后从新位置重来）"), false));
                         }
-                        Err(e) => self.vid_asr = Some((format!("转写失败：{e}"), true)),
+                        Err(e) => self.rt.vid_asr = Some((format!("转写失败：{e}"), true)),
                     }
                 }
             }
@@ -1682,9 +1457,9 @@ impl AppState {
             .map(|e| e.seconds.max(1) as f32)
             .unwrap_or(1.);
         if self.library.playing {
-            if self.audio.shared.is_playing() {
+            if self.rt.audio.shared.is_playing() {
                 // 真实解码线程给的位置（可被拖动/暂停）
-                self.library.elapsed = self.audio.shared.pos() as f32;
+                self.library.elapsed = self.rt.audio.shared.pos() as f32;
             } else if self
                 .current_episode()
                 .map(|e| e.audio_url.is_empty())
@@ -1696,6 +1471,7 @@ impl AppState {
                     self.next_episode();
                 }
             } else if !self
+                .rt
                 .audio
                 .shared
                 .loading
@@ -1705,47 +1481,47 @@ impl AppState {
                 self.next_episode();
             }
         }
-        if let Some(at) = self.toast_hide_at {
+        if let Some(at) = self.ui.toast_hide_at {
             if std::time::Instant::now() >= at {
-                self.toast = None;
-                self.toast_hide_at = None;
+                self.ui.toast = None;
+                self.ui.toast_hide_at = None;
             }
         }
-        if let Some(rx) = self.ai_probe.as_ref() {
+        if let Some(rx) = self.rt.ai_probe.as_ref() {
             if let Ok(msg) = rx.try_recv() {
-                self.ai_probe = None;
-                self.toast = Some(msg);
-                self.toast_hide_at =
+                self.rt.ai_probe = None;
+                self.ui.toast = Some(msg);
+                self.ui.toast_hide_at =
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
             }
         }
-        if self.tr_autotest {
-            self.tr_autotest = false;
+        if self.rt.tr_autotest {
+            self.rt.tr_autotest = false;
             self.probe_translate(cx);
         }
-        if self.asr_autotest {
-            self.asr_autotest = false;
+        if self.rt.asr_autotest {
+            self.rt.asr_autotest = false;
             self.transcribe_current(cx);
         }
         // 离线 ASR 结果
-        if let Some(rx) = self.asr_rx.as_ref() {
+        if let Some(rx) = self.rt.asr_rx.as_ref() {
             if let Ok((id, res)) = rx.try_recv() {
-                self.asr_rx = None;
-                self.asr_busy = false;
+                self.rt.asr_rx = None;
+                self.rt.asr_busy = false;
                 match res {
                     Ok(segs) => {
                         let n = segs.len();
                         self.apply_asr(&id, segs);
-                        self.asr_status = Some((format!("转写完成 · {n} 段"), false));
-                        self.toast = Some(format!("离线转写完成 · {n} 段，可继续自动翻译"));
-                        self.toast_hide_at = Some(
+                        self.rt.asr_status = Some((format!("转写完成 · {n} 段"), false));
+                        self.ui.toast = Some(format!("离线转写完成 · {n} 段，可继续自动翻译"));
+                        self.ui.toast_hide_at = Some(
                             std::time::Instant::now() + std::time::Duration::from_millis(3200),
                         );
                     }
                     Err(e) => {
-                        self.asr_status = Some((format!("失败：{e}"), true));
-                        self.toast = Some(format!("离线转写失败：{e}"));
-                        self.toast_hide_at = Some(
+                        self.rt.asr_status = Some((format!("失败：{e}"), true));
+                        self.ui.toast = Some(format!("离线转写失败：{e}"));
+                        self.ui.toast_hide_at = Some(
                             std::time::Instant::now() + std::time::Duration::from_millis(4000),
                         );
                     }
@@ -1753,23 +1529,23 @@ impl AppState {
             }
         }
         // 自动翻译：设置页「测试」结果
-        if let Some(rx) = self.tr_probe.as_ref() {
+        if let Some(rx) = self.rt.tr_probe.as_ref() {
             if let Ok(res) = rx.try_recv() {
-                self.tr_probe = None;
-                self.tr_status = Some(match res {
+                self.rt.tr_probe = None;
+                self.rt.tr_status = Some(match res {
                     Ok(msg) => (format!("可用：{msg}"), false),
                     Err(e) => (format!("失败：{e}"), true),
                 });
             }
         }
         // 自动翻译：后台译文回填（真壳 `cue.zh = out[i]` 后重绘对应节点）
-        if let Some(rx) = self.tr_rx.as_ref() {
+        if let Some(rx) = self.rt.tr_rx.as_ref() {
             if let Ok(pairs) = rx.try_recv() {
-                self.tr_rx = None;
+                self.rt.tr_rx = None;
                 for (text, zh) in pairs {
-                    self.tr_inflight.remove(&text);
+                    self.rt.tr_inflight.remove(&text);
                     let mut n = 0;
-                    if let Some(doc) = self.doc.as_mut() {
+                    if let Some(doc) = self.rt.doc.as_mut() {
                         for c in doc.cues.iter_mut() {
                             if c.en.trim() == text
                                 && c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true)
@@ -1780,8 +1556,8 @@ impl AppState {
                         }
                     }
                     if n > 0 {
-                        self.toast = Some(format!("已自动翻译 {n} 句"));
-                        self.toast_hide_at = Some(
+                        self.ui.toast = Some(format!("已自动翻译 {n} 句"));
+                        self.ui.toast_hide_at = Some(
                             std::time::Instant::now() + std::time::Duration::from_millis(2200),
                         );
                         // 译文写进了 doc：必须主动重绘，否则阅读页停在旧帧
@@ -1791,30 +1567,30 @@ impl AppState {
             }
         }
         // 真壳 `trPrimeCues` 是按「当前句变化」触发，暂停在阅读页也照翻，不只播放时
-        if self.tr_ready() && self.tr_rx.is_none() {
+        if self.tr_ready() && self.rt.tr_rx.is_none() {
             let now = std::time::Instant::now();
-            if now.duration_since(self.tr_last_prime) > std::time::Duration::from_millis(1500) {
-                self.tr_last_prime = now;
+            if now.duration_since(self.rt.tr_last_prime) > std::time::Duration::from_millis(1500) {
+                self.rt.tr_last_prime = now;
                 self.tr_prime(cx);
             }
         }
         self.library.elapsed = self.library.elapsed.min(duration);
         // 音频图：结果回填 / 开关或单集变化时算一次
-        if let Some(rx) = self.graph_rx.as_ref() {
+        if let Some(rx) = self.rt.graph_rx.as_ref() {
             if let Ok((id, res)) = rx.try_recv() {
-                self.graph_rx = None;
-                self.graph_busy = false;
+                self.rt.graph_rx = None;
+                self.rt.graph_busy = false;
                 match res {
                     Ok(g) => {
                         if self.current_episode().map(|e| e.id == id).unwrap_or(false) {
-                            self.graph = Some(g);
-                            self.graph_key = id;
+                            self.rt.graph = Some(g);
+                            self.rt.graph_key = id;
                         }
                     }
                     Err(e) => {
-                        self.graph_fail = id.clone();
-                        self.toast = Some(format!("音频图分析失败：{e}"));
-                        self.toast_hide_at = Some(
+                        self.rt.graph_fail = id.clone();
+                        self.ui.toast = Some(format!("音频图分析失败：{e}"));
+                        self.ui.toast_hide_at = Some(
                             std::time::Instant::now() + std::time::Duration::from_millis(3200),
                         );
                     }
@@ -1826,6 +1602,7 @@ impl AppState {
         // 跳过静音：超过 1.2s 的静音直接跳到区间末尾（真壳 `skipSilence`）
         if self.library.playing && self.prefs.skip_silence {
             if let Some(end) = self
+                .rt
                 .graph
                 .as_ref()
                 .and_then(|g| g.silence_end(self.library.elapsed))
@@ -1845,7 +1622,7 @@ impl AppState {
                         }
                     }
                     self.set_elapsed(end);
-                    self.toast = Some("跳过静音".into());
+                    self.ui.toast = Some("跳过静音".into());
                 }
             }
         }
@@ -1862,28 +1639,28 @@ impl AppState {
                     if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed + 1. {
                         let next = chs[i + 1].0;
                         self.set_elapsed(next);
-                        self.toast = Some("跳过广告章节".into());
+                        self.ui.toast = Some("跳过广告章节".into());
                     }
                 }
             }
         }
-        if let Some(at) = self.sleep_until {
+        if let Some(at) = self.rt.sleep_until {
             if std::time::Instant::now() >= at {
-                self.sleep_until = None;
+                self.rt.sleep_until = None;
                 self.prefs.sleep_min = 0;
                 self.set_playing(false);
-                self.toast = Some("睡眠定时到，已暂停".to_string());
+                self.ui.toast = Some("睡眠定时到，已暂停".to_string());
             }
         }
-        if let Some(err) = self.audio.shared.take_error() {
-            self.toast = Some(err);
+        if let Some(err) = self.rt.audio.shared.take_error() {
+            self.ui.toast = Some(err);
         }
         // 手填 RSS / OPML 导入的 feed 解析结果
-        if let Some(rx) = self.feed_rx.as_ref() {
+        if let Some(rx) = self.rt.feed_rx.as_ref() {
             match rx.try_recv() {
                 Ok(Ok(show)) => {
-                    self.feed_rx = None;
-                    self.feed_waiting = None;
+                    self.rt.feed_rx = None;
+                    self.rt.feed_waiting = None;
                     let n = show.items.len();
                     let name = show.name.clone();
                     let slug = show.slug();
@@ -1892,52 +1669,52 @@ impl AppState {
                     self.library.subscribed.insert(slug);
                     self.sync_custom_episodes();
                     self.save();
-                    self.toast = Some(format!("已订阅「{}」· {} 集", name, n));
-                    self.toast_hide_at =
+                    self.ui.toast = Some(format!("已订阅「{}」· {} 集", name, n));
+                    self.ui.toast_hide_at =
                         Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
                 }
                 Ok(Err(e)) => {
-                    self.feed_rx = None;
-                    self.feed_waiting = None;
-                    self.toast = Some(e);
-                    self.toast_hide_at =
+                    self.rt.feed_rx = None;
+                    self.rt.feed_waiting = None;
+                    self.ui.toast = Some(e);
+                    self.ui.toast_hide_at =
                         Some(std::time::Instant::now() + std::time::Duration::from_millis(3200));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(_) => {
-                    self.feed_rx = None;
-                    self.feed_waiting = None;
+                    self.rt.feed_rx = None;
+                    self.rt.feed_waiting = None;
                 }
             }
         }
         // 在线搜索（Apple Podcasts）
-        if let Some(rx) = self.search_rx.as_ref() {
+        if let Some(rx) = self.rt.search_rx.as_ref() {
             match rx.try_recv() {
                 Ok(Ok(hits)) => {
-                    self.search_rx = None;
-                    self.searching = false;
-                    self.search_err = None;
-                    self.search_hits = hits;
+                    self.rt.search_rx = None;
+                    self.ui.searching = false;
+                    self.ui.search_err = None;
+                    self.ui.search_hits = hits;
                 }
                 Ok(Err(e)) => {
-                    self.search_rx = None;
-                    self.searching = false;
-                    self.search_hits.clear();
-                    self.search_err = Some(e);
+                    self.rt.search_rx = None;
+                    self.ui.searching = false;
+                    self.ui.search_hits.clear();
+                    self.ui.search_err = Some(e);
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(_) => {
-                    self.search_rx = None;
-                    self.searching = false;
+                    self.rt.search_rx = None;
+                    self.ui.searching = false;
                 }
             }
         }
         // 封面后台下载完，重绘一帧把真图换上去
         let v = crate::art::version();
-        if v != self.art_seen {
-            self.art_seen = v;
+        if v != self.rt.art_seen {
+            self.rt.art_seen = v;
         }
-        if self.last_save.elapsed().as_secs() >= 5 {
+        if self.rt.last_save.elapsed().as_secs() >= 5 {
             self.save();
         }
     }
@@ -1954,7 +1731,7 @@ impl AppState {
             self.library.subscribed = saved.subscribed.iter().cloned().collect();
         }
         self.prefs = Prefs::from_saved(&saved);
-        self.audio.set_speed(self.prefs.speed);
+        self.rt.audio.set_speed(self.prefs.speed);
         self.library.radio_favs = saved.radio_favs.clone();
         self.library.my_stations = saved.my_stations.clone();
         self.library.intensive = saved.intensive.clone();
@@ -1994,7 +1771,7 @@ impl AppState {
                 at: n.at.clone(),
             });
         }
-        self.saved = saved;
+        self.rt.saved = saved;
         if let Some(ep) = self.current_episode().cloned() {
             self.load_doc_for(&ep);
         }
@@ -2010,12 +1787,12 @@ impl AppState {
         if let Some(ep) = self.current_episode().cloned() {
             let pos = self.library.elapsed as u32;
             if pos >= 15 {
-                let fresh = match &self.log_seen {
+                let fresh = match &self.rt.log_seen {
                     Some((id, last)) => id != &ep.id || pos.saturating_sub(*last) >= 15,
                     None => true,
                 };
                 if fresh {
-                    let delta = match &self.log_seen {
+                    let delta = match &self.rt.log_seen {
                         Some((id, last)) if id == &ep.id => pos.saturating_sub(*last),
                         _ => pos,
                     };
@@ -2032,7 +1809,7 @@ impl AppState {
                             self.library.listen_log.drain(0..cut);
                         }
                     }
-                    self.log_seen = Some((ep.id.clone(), pos));
+                    self.rt.log_seen = Some((ep.id.clone(), pos));
                 }
             }
         }
@@ -2042,10 +1819,10 @@ impl AppState {
             bookmarks: self.library.bookmarks.clone(),
             videos: self.library.videos.clone(),
             video_pos: {
-                let mut v = self.saved.video_pos.clone();
+                let mut v = self.rt.saved.video_pos.clone();
                 if let Some((path, _)) = self.library.videos.get(self.library.video_i) {
-                    if self.vid_dur > 1. && !self.vid_playing && !path.is_empty() {
-                        let secs = self.audio.shared.pos() as f32;
+                    if self.rt.vid_dur > 1. && !self.rt.vid_playing && !path.is_empty() {
+                        let secs = self.rt.audio.shared.pos() as f32;
                         if let Some(slot) = v.iter_mut().find(|(p, _)| p == path) {
                             slot.1 = secs;
                         } else if secs > 1. {
@@ -2053,7 +1830,7 @@ impl AppState {
                         }
                     }
                 }
-                self.saved.video_pos = v.clone();
+                self.rt.saved.video_pos = v.clone();
                 v
             },
             subscribed: self.library.subscribed.iter().cloned().collect(),
@@ -2103,13 +1880,13 @@ impl AppState {
             ..store::Saved::default()
         };
         self.prefs.fill_saved(&mut saved);
-        if self.graph_env_forced {
+        if self.rt.graph_env_forced {
             saved.skip_silence = false;
             saved.loudness = false;
         }
         store::save(&saved);
-        self.saved = saved;
-        self.last_save = std::time::Instant::now();
+        self.rt.saved = saved;
+        self.rt.last_save = std::time::Instant::now();
     }
 
     /// 分享浮层三项：复制单集链接 / 导出双语文字稿（SRT）/ 分享当前句。
@@ -2126,7 +1903,7 @@ impl AppState {
                 self.toast("单集链接已复制", cx);
             }
             1 => {
-                let Some(doc) = self.doc.as_ref() else {
+                let Some(doc) = self.rt.doc.as_ref() else {
                     self.toast("这一集还没有文字稿，导出不了", cx);
                     return;
                 };
@@ -2155,6 +1932,7 @@ impl AppState {
             _ => {
                 let t = self.library.elapsed as f64;
                 let cue = self
+                    .rt
                     .doc
                     .as_ref()
                     .and_then(|d| d.cues.iter().rev().find(|c| c.t <= t).cloned());
@@ -2177,7 +1955,7 @@ impl AppState {
     /// 精听第 3 步：当前句连播 `times` 遍（真 seek 回句首，不靠 UI 假装）。
     pub fn repeat_cue(&mut self, times: u8) {
         let t = self.library.elapsed as f64;
-        let range = self.doc.as_ref().and_then(|doc| {
+        let range = self.rt.doc.as_ref().and_then(|doc| {
             let cue = doc.cues.iter().rev().find(|c| c.t <= t)?;
             let start = (cue.t * 1000.).max(0.) as u64;
             let end = cue
@@ -2191,7 +1969,7 @@ impl AppState {
         let Some((start, end)) = range else {
             return;
         };
-        let audio = self.audio.clone();
+        let audio = self.rt.audio.clone();
         std::thread::spawn(move || {
             for _ in 0..times {
                 audio.seek(start);
@@ -2210,17 +1988,18 @@ impl AppState {
     pub fn load_doc_for(&mut self, ep: &Episode) {
         // 设置里关掉「文字稿」模块：不下载、不显示逐词字幕，只留音频
         if !self.module_on("transcript") {
-            self.doc_for = ep.id.clone();
-            self.doc = None;
-            self.doc_rx = None;
+            self.rt.doc_for = ep.id.clone();
+            self.rt.doc = None;
+            self.rt.doc_rx = None;
             return;
         }
-        if self.doc_for == ep.id && self.doc.is_some() {
+        if self.rt.doc_for == ep.id && self.rt.doc.is_some() {
             return;
         }
-        self.doc_for = ep.id.clone();
-        self.doc = transcript::cached(ep);
+        self.rt.doc_for = ep.id.clone();
+        self.rt.doc = transcript::cached(ep);
         if self
+            .rt
             .doc
             .as_ref()
             .map(|d| !d.cues.is_empty())
@@ -2228,15 +2007,15 @@ impl AppState {
         {
             self.library.indexed.insert(ep.id.clone());
         }
-        self.doc_rx = None;
-        if self.doc.is_none() {
-            self.doc = Some(transcript::demo_cues());
-            self.doc_rx = transcript::fetch(ep);
+        self.rt.doc_rx = None;
+        if self.rt.doc.is_none() {
+            self.rt.doc = Some(transcript::demo_cues());
+            self.rt.doc_rx = transcript::fetch(ep);
         }
     }
 
     pub fn cues(&self) -> Vec<transcript::Cue> {
-        match self.doc.as_ref() {
+        match self.rt.doc.as_ref() {
             Some(d) if !d.cues.is_empty() => d.cues.clone(),
             _ => transcript::demo_cues().cues,
         }
@@ -2251,10 +2030,12 @@ impl AppState {
         self.load_doc_for(&ep);
         let src = ep_audio(&ep.audio_url);
         if src.is_empty() {
-            self.audio.stop();
+            self.rt.audio.stop();
             self.library.playing = false;
         } else {
-            self.audio.play(&src, &ep.title, ep.seconds as u64 * 1000);
+            self.rt
+                .audio
+                .play(&src, &ep.title, ep.seconds as u64 * 1000);
         }
     }
 
@@ -2276,7 +2057,8 @@ impl AppState {
             }
         };
         let (en, zh) = if self.prefs.subtitles_on {
-            self.doc
+            self.rt
+                .doc
                 .as_ref()
                 .and_then(|d| {
                     d.cues
@@ -2306,7 +2088,7 @@ impl AppState {
 
     /// 主窗每 tick：推快照 + 执行迷你窗点下的按钮（真壳的 `mini-cmd` 回程）。
     fn float_sync(&mut self, cx: &mut Context<Self>) {
-        self.float_open = crate::floatwin::is_open();
+        self.ui.float_open = crate::floatwin::is_open();
         crate::floatwin::publish(self.mini_snap());
         let cmds = crate::floatwin::take_cmds();
         if cmds.is_empty() {
@@ -2332,10 +2114,10 @@ impl AppState {
             self.toast("迷你窗已经开着（右上角 ✕ 关掉）", cx);
             return;
         }
-        let (x, y, w, h) = self.win_box;
+        let (x, y, w, h) = self.ui.win_box;
         let px_x = (x + w - 360.).max(x + 8.);
         let px_y = (y + h - 176.).max(y + 8.);
-        self.float_open = true;
+        self.ui.float_open = true;
         cx.spawn(async move |_, cx| {
             crate::floatwin::open(cx, px_x, px_y);
         })
@@ -2352,6 +2134,7 @@ impl AppState {
         self.library.playing = on;
         if on {
             if self
+                .rt
                 .audio
                 .shared
                 .len_ms
@@ -2360,25 +2143,26 @@ impl AppState {
             {
                 self.play_current();
             } else {
-                self.audio.resume();
+                self.rt.audio.resume();
             }
         } else {
-            self.audio.pause();
+            self.rt.audio.pause();
         }
     }
 
     pub fn set_elapsed(&mut self, secs: f32) {
         let target = secs.max(0.);
         self.library.elapsed = target;
-        let cur = self.audio.shared.pos() as f32;
+        let cur = self.rt.audio.shared.pos() as f32;
         if (target - cur).abs() > 0.75
             && !self
+                .rt
                 .audio
                 .shared
                 .loading
                 .load(std::sync::atomic::Ordering::Relaxed)
         {
-            self.audio.seek((target * 1000.) as u64);
+            self.rt.audio.seek((target * 1000.) as u64);
         }
     }
 
@@ -2406,7 +2190,7 @@ impl AppState {
         self.library.playing = true;
         self.library.live_name = name.to_string();
         self.library.live_url = url.to_string();
-        self.audio.play(url, name, 0);
+        self.rt.audio.play(url, name, 0);
         self.toast(format!("正在收听 {name}"), cx);
         cx.notify();
     }
@@ -2428,7 +2212,7 @@ impl AppState {
             self.prefs.station = Some(i);
             self.library.live = true;
             self.library.playing = true;
-            self.audio.play(URLS[i], NAMES[i], 0);
+            self.rt.audio.play(URLS[i], NAMES[i], 0);
             self.toast(format!("正在收听 {}", NAMES[i]), cx);
         }
         self.save();
@@ -2462,6 +2246,7 @@ impl AppState {
     pub fn share_cue_card(&mut self, cx: &mut Context<Self>) {
         let t = self.library.elapsed as f64;
         let hit = self
+            .rt
             .doc
             .as_ref()
             .and_then(|d| d.cues.iter().rev().find(|c| c.t <= t).cloned());
@@ -2505,7 +2290,7 @@ impl AppState {
     /// 睡眠定时：0 表示关；到点自动暂停。
     pub fn set_sleep(&mut self, minutes: u32, cx: &mut Context<Self>) {
         self.prefs.sleep_min = minutes;
-        self.sleep_until = if minutes == 0 {
+        self.rt.sleep_until = if minutes == 0 {
             None
         } else {
             Some(std::time::Instant::now() + std::time::Duration::from_secs(minutes as u64 * 60))
@@ -2519,9 +2304,9 @@ impl AppState {
     }
 
     pub fn set_volume(&mut self, v: f32) {
-        self.volume = v.clamp(0., 1.);
-        self.audio.set_volume(self.volume);
-        self.audio.set_speed(self.prefs.speed);
+        self.rt.volume = v.clamp(0., 1.);
+        self.rt.audio.set_volume(self.rt.volume);
+        self.rt.audio.set_speed(self.prefs.speed);
     }
 
     pub fn current_episode(&self) -> Option<&Episode> {
@@ -2592,12 +2377,12 @@ impl AppState {
             // 真桌面壳点单集是进「阅读页」（body.player-open 的逐句稿 + 底部 dock），
             // 不是手机原型的 #pv-cover 覆盖层；这里跟桌面走。覆盖层只在 MYT_PLAYER 下用于设计比对。
             if std::env::var("MYT_KEEP_OVERLAY").is_ok() {
-                self.player_open = true;
+                self.ui.player_open = true;
             } else {
-                self.player_open = false;
-                self.page = Page::Reader;
+                self.ui.player_open = false;
+                self.ui.page = Page::Reader;
             }
-            self.sheet = None;
+            self.ui.sheet = None;
             self.play_current();
             cx.notify();
         }
@@ -2696,15 +2481,15 @@ impl AppState {
             duration: format!("{}:{:02}", ep.seconds / 60, ep.seconds % 60),
         });
         let name = p.name.clone();
-        self.sheet = None;
-        self.pl_name.clear();
+        self.ui.sheet = None;
+        self.ui.pl_name.clear();
         self.save();
         self.toast(format!("已加入播放列表「{}」。", name), cx);
     }
 
     /// 对话框「加入」：填了名字就新建再纳入，否则进选中的列表。
     pub fn pl_confirm(&mut self, pick: usize, cx: &mut Context<Self>) {
-        let name = self.pl_name.trim().to_string();
+        let name = self.ui.pl_name.trim().to_string();
         if name.is_empty() {
             self.pl_add(Some(pick), cx);
         } else {
@@ -2744,7 +2529,7 @@ impl AppState {
         self.set_elapsed(0.);
         self.set_playing(true);
         if let Some(ep) = self.library.queue.first().cloned() {
-            self.audio.play(&ep.audio_url, &ep.title, 0);
+            self.rt.audio.play(&ep.audio_url, &ep.title, 0);
         }
         self.save();
         self.toast(
@@ -2800,6 +2585,7 @@ impl AppState {
     /// 当前句的书签秒数（真壳 `round(cue.start + offset)`），没有文字稿就退到播放位置。
     fn bookmark_secs(&self) -> u32 {
         let t = self
+            .rt
             .doc
             .as_ref()
             .and_then(|d| {
@@ -2820,7 +2606,7 @@ impl AppState {
 
     /// 真壳 `syncBookmarkBtn`：同一集里 ±2 秒内已有书签就算「已收藏」。
     pub fn bookmark_on(&self) -> bool {
-        let (Some(ep), Some(_)) = (self.current_episode(), self.doc.as_ref()) else {
+        let (Some(ep), Some(_)) = (self.current_episode(), self.rt.doc.as_ref()) else {
             return false;
         };
         let t = self.bookmark_secs() as i64;
@@ -2837,6 +2623,7 @@ impl AppState {
             return;
         };
         let Some(cue) = self
+            .rt
             .doc
             .as_ref()
             .and_then(|d| {
@@ -2845,7 +2632,7 @@ impl AppState {
                     .rev()
                     .find(|c| c.t <= self.library.elapsed as f64)
             })
-            .or_else(|| self.doc.as_ref().and_then(|d| d.cues.first()))
+            .or_else(|| self.rt.doc.as_ref().and_then(|d| d.cues.first()))
         else {
             self.toast("当前没有可收藏的句子。", cx);
             return;
@@ -2908,21 +2695,21 @@ impl AppState {
         }
         self.play_current();
         self.set_elapsed(secs);
-        self.audio.seek((secs as u64) * 1000);
+        self.rt.audio.seek((secs as u64) * 1000);
         self.library.playing = true;
-        self.page = Page::Reader;
+        self.ui.page = Page::Reader;
         true
     }
 
     pub fn toast(&mut self, msg: impl Into<String>, cx: &mut Context<Self>) {
-        self.toast = Some(msg.into());
+        self.ui.toast = Some(msg.into());
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(2400))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.toast = None;
+                this.ui.toast = None;
                 cx.notify();
             });
         })
@@ -2932,7 +2719,7 @@ impl AppState {
     /// 章节：有文字稿就从句子时间轴上均分六段，标签取该段第一句的前半句；
     /// 没有文字稿就按总时长均分，标签写「第 N 段」。不再用写死的假章节。
     pub fn chapters(&self) -> Vec<(f32, String)> {
-        if self.no_chapters {
+        if self.rt.no_chapters {
             return Vec::new();
         }
         let cues = self.cues();
@@ -3023,8 +2810,8 @@ impl AppState {
                 return;
             }
         }
-        self.page = page;
-        self.sheet = None;
+        self.ui.page = page;
+        self.ui.sheet = None;
         cx.notify();
     }
 
@@ -3051,7 +2838,7 @@ impl AppState {
     }
 
     fn nav_active(&self, page: &Page) -> bool {
-        *page == self.page || (*page == Page::Library && self.page == Page::Show)
+        *page == self.ui.page || (*page == Page::Library && self.ui.page == Page::Show)
     }
 
     fn nav_row(
@@ -3271,7 +3058,7 @@ impl AppState {
                         .child(icons::icon("plus", 13., p.ink))
                         .child("添加 RSS")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = Some(Sheet::AddRss);
+                            this.ui.sheet = Some(Sheet::AddRss);
                             cx.notify();
                         })),
                 ),
@@ -3331,8 +3118,8 @@ impl AppState {
         shown.push(("text", "字幕中心", Page::Subs));
         for (i, (icon, label, page)) in shown.into_iter().enumerate() {
             // 真壳 body.player-open 时通道条在、但没有高亮格（播放页不是导航项）
-            let active = self.nav_active(&page) && self.page != Page::Reader;
-            let is_current = self.page == page;
+            let active = self.nav_active(&page) && self.ui.page != Page::Reader;
+            let is_current = self.ui.page == page;
             // 窄屏：40 宽、单行、无 CH 号；宽屏：74 宽、两行（CH 号 + 标签）
             let cell = div()
                 .id(("cnav", i))
@@ -3411,7 +3198,7 @@ impl AppState {
                             .hover(|s| s.bg(p.accent).text_color(p.on_accent))
                             .child("＋ 添加 RSS")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.sheet = Some(Sheet::AddRss);
+                                this.ui.sheet = Some(Sheet::AddRss);
                                 cx.notify();
                             })),
                     )
@@ -3455,7 +3242,7 @@ impl AppState {
     }
 
     fn topbar(&self, p: &Palette, _window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let title = match self.page {
+        let title = match self.ui.page {
             Page::Home => "首页",
             Page::Library => "播客库",
             Page::Show => "节目",
@@ -3536,7 +3323,7 @@ impl AppState {
                         .items_center()
                         .gap(px(8.))
                         // 真壳除首页外，顶栏右侧都有一条 392×32 的搜索条（首页没有）
-                        .when(self.page != Page::Home, |d| {
+                        .when(self.ui.page != Page::Home, |d| {
                             d.child(
                                 div()
                                     .id("tb-console-search")
@@ -3560,7 +3347,7 @@ impl AppState {
                                             .child("搜索我的播客、单集…"),
                                     )
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.page = Page::Search;
+                                        this.ui.page = Page::Search;
                                         cx.notify();
                                     })),
                             )
@@ -3876,7 +3663,7 @@ impl AppState {
                                 .justify_center()
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.player_open = true;
+                                    this.ui.player_open = true;
                                     cx.notify();
                                 }))
                                 .child(ui::cover(ui::initial_of(&ep.show), 44., &ep.slug, 0.)),
@@ -3891,7 +3678,7 @@ impl AppState {
                                 .min_w_0()
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.player_open = true;
+                                    this.ui.player_open = true;
                                     cx.notify();
                                 }))
                                 .child(
@@ -3999,7 +3786,7 @@ impl AppState {
                                 .hover(|s| s.bg(p.line2))
                                 .child(icons::icon("chevron_down", 14., p.dim))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.player_open = false;
+                                    this.ui.player_open = false;
                                     cx.notify();
                                 })),
                         ),
@@ -4024,7 +3811,7 @@ impl AppState {
             .cursor_pointer()
             .hover(|s| s.border_color(p.line))
             .on_click(cx.listener(|this, _, _, cx| {
-                this.player_open = true;
+                this.ui.player_open = true;
                 cx.notify();
             }))
             .child(
@@ -4084,7 +3871,7 @@ impl AppState {
     }
 
     fn toast_layer(&self, p: &Palette) -> Option<Div> {
-        self.toast.as_ref().map(|msg| {
+        self.ui.toast.as_ref().map(|msg| {
             div()
                 .absolute()
                 .top_0()
@@ -4183,15 +3970,15 @@ fn speed_label(v: f32) -> String {
 impl Render for AppState {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let wb = window.bounds();
-        self.win_box = (
+        self.ui.win_box = (
             wb.origin.x.as_f32(),
             wb.origin.y.as_f32(),
             wb.size.width.as_f32(),
             wb.size.height.as_f32(),
         );
-        if !self.keys_ready {
-            self.keys_ready = true;
-            self.keys.focus(window, cx);
+        if !self.rt.keys_ready {
+            self.rt.keys_ready = true;
+            self.ui.keys.focus(window, cx);
         }
         let p = self.palette();
         // 标题栏 / 窗口描边按当前主题染色（默认跟随系统，浅色系统会在顶上留一条白带）
@@ -4200,8 +3987,8 @@ impl Render for AppState {
             (p.bg.g * 255.).round() as u8,
             (p.bg.b * 255.).round() as u8,
         );
-        if self.chrome_for != Some(bg8) {
-            self.chrome_for = Some(bg8);
+        if self.rt.chrome_for != Some(bg8) {
+            self.rt.chrome_for = Some(bg8);
             let ink8 = (
                 (p.ink.r * 255.).round() as u8,
                 (p.ink.g * 255.).round() as u8,
@@ -4228,26 +4015,26 @@ impl Render for AppState {
             .bg(p.bg)
             .text_color(p.ink)
             .font_family(p.font())
-            .track_focus(&self.keys)
+            .track_focus(&self.ui.keys)
             // 点页面空白处让文本框失焦（字段自己会 stop_propagation，所以只清别人的）
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     // 点空白收起设置页的下拉（select 自绘菜单）。注意必须判别落点：
                     // 按下时先收到 mousedown、再收到菜单项的 click；无脑清空会让选项永远点不中。
-                    let inside = this.sel_rect.map_or(false, |r| {
+                    let inside = this.ui.sel_rect.map_or(false, |r| {
                         let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
                         x >= r.0 && x <= r.0 + r.2 && y >= r.1 && y <= r.1 + r.3
                     });
-                    let menu = if this.sel_menu.is_some() && !inside {
-                        this.sel_menu = None;
-                        this.sel_rect = None;
+                    let menu = if this.ui.sel_menu.is_some() && !inside {
+                        this.ui.sel_menu = None;
+                        this.ui.sel_rect = None;
                         true
                     } else {
                         false
                     };
-                    if this.field_focus.take().is_some() {
-                        this.field_drag = None;
+                    if this.ui.field_focus.take().is_some() {
+                        this.ui.field_drag = None;
                         cx.notify();
                     } else if menu {
                         cx.notify();
@@ -4257,7 +4044,7 @@ impl Render for AppState {
             // 全局快捷键：空格 播放/暂停，←/→ 后退/前进，Esc 关浮层或收起播放器。
             // 搜索框拿到焦点时让位（那边要接收空格与字符）。
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                if this.page == Page::Search && this.focus.is_focused(window) {
+                if this.ui.page == Page::Search && this.ui.focus.is_focused(window) {
                     return;
                 }
                 match ev.keystroke.key.as_str() {
@@ -4274,12 +4061,12 @@ impl Render for AppState {
                         cx.notify();
                     }
                     "escape" => {
-                        if this.sel_menu.take().is_some() {
+                        if this.ui.sel_menu.take().is_some() {
                             cx.notify();
-                        } else if this.sheet.take().is_some() {
+                        } else if this.ui.sheet.take().is_some() {
                             cx.notify();
-                        } else if this.player_open {
-                            this.player_open = false;
+                        } else if this.ui.player_open {
+                            this.ui.player_open = false;
                             cx.notify();
                         }
                     }
@@ -4289,11 +4076,11 @@ impl Render for AppState {
 
         // 播控台的播放页是独立一屏：真壳 body.player-open 会把通道条 / 顶栏 / 侧栏一起让位，
         // 只留 44 顶部条 + 逐句稿 + 95 dock（几何实测见 reader_full 的注释）。
-        if self.prefs.kind == Kind::Console && self.page == Page::Reader {
+        if self.prefs.kind == Kind::Console && self.ui.page == Page::Reader {
             // 真壳 player-open 时通道条仍然在（它在 .app 之外），下面再压一条 44 的阅读器条
             root = root.child(self.console_strip(&p, vw, cx));
             root = root.child(self.reader_full(&p, window, cx));
-            if self.sheet.is_some() {
+            if self.ui.sheet.is_some() {
                 root = root.child(self.sheet_overlay(&p, cx));
             }
             if let Some(toast) = self.toast_layer(&p) {
@@ -4345,7 +4132,7 @@ impl Render for AppState {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
+                    .track_scroll(&self.ui.scroll)
                     .flex()
                     .flex_col()
                     .items_stretch()
@@ -4362,20 +4149,20 @@ impl Render for AppState {
                     // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
                     .when(self.prefs.kind == Kind::Console, |d| d.pb(px(0.))),
             );
-        if !self.player_open && self.page != Page::Reader {
+        if !self.ui.player_open && self.ui.page != Page::Reader {
             main = main.child(self.mini_player(&p, cx));
         }
-        if self.page == Page::Reader && !self.player_open {
+        if self.ui.page == Page::Reader && !self.ui.player_open {
             let left = if self.prefs.sidebar { 220. } else { 0. };
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
         root = root.child(main);
 
-        if self.player_open {
+        if self.ui.player_open {
             root = root.child(self.player_overlay(&p, window, cx));
         }
-        if self.sheet.is_some() {
+        if self.ui.sheet.is_some() {
             root = root.child(self.sheet_overlay(&p, cx));
         }
         if let Some(toast) = self.toast_layer(&p) {

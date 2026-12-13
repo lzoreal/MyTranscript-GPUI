@@ -403,7 +403,7 @@ impl AppState {
                         if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
                             this.library.current = pos;
                         }
-                        this.player_open = true;
+                        this.ui.player_open = true;
                         this.set_playing(true);
                         cx.notify();
                     }))
@@ -506,7 +506,7 @@ impl AppState {
                             .w(px(520.))
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.player_open = true;
+                                this.ui.player_open = true;
                                 this.set_playing(true);
                                 cx.notify();
                             }))
@@ -696,7 +696,7 @@ impl AppState {
                     .blur_radius(px(50.)),
             ])
             .on_click(cx.listener(|this, _, _, cx| {
-                this.player_open = true;
+                this.ui.player_open = true;
                 this.set_playing(true);
                 cx.notify();
             }))
@@ -805,7 +805,7 @@ impl AppState {
                         if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
                             this.library.current = pos;
                         }
-                        this.player_open = true;
+                        this.ui.player_open = true;
                         this.set_playing(true);
                         cx.notify();
                     }))
@@ -1371,7 +1371,9 @@ impl AppState {
             .min_w(px(0.))
             .flex_shrink_1()
             // 真壳窄窗（≤900）海报整幅在上、目录折到下方；这里同口径，别让右侧目录被压成 0 宽
-            .when(self.narrow, |d| d.w_full().flex_basis(px(0.)).flex_none());
+            .when(self.ui.narrow, |d| {
+                d.w_full().flex_basis(px(0.)).flex_none()
+            });
         if let Some(ep) = episodes.first().cloned() {
             let ratio = self.ratio(&ep);
             let left_min = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
@@ -1620,7 +1622,7 @@ impl AppState {
         let row = div()
             .flex()
             .items_start()
-            .when(self.narrow, |d| d.flex_col().items_stretch())
+            .when(self.ui.narrow, |d| d.flex_col().items_stretch())
             .child(poster)
             .child(rail);
         div().flex().flex_col().child(mast).child(row)
@@ -1681,10 +1683,10 @@ impl AppState {
             .flex()
             .flex_col()
             .flex_1()
-            .min_w(px(if self.narrow { 0. } else { 320. }))
-            .when(self.narrow, |d| d.flex_none().w_full())
+            .min_w(px(if self.ui.narrow { 0. } else { 320. }))
+            .when(self.ui.narrow, |d| d.flex_none().w_full())
             .child(head("继续收听"));
-        let narrow = self.narrow;
+        let narrow = self.ui.narrow;
         let mut rows = div().flex().flex_col().px(px(22.)).pb(px(18.));
         let mut order: Vec<Episode> = Vec::new();
         if let Some(cur) = self.current_episode().cloned() {

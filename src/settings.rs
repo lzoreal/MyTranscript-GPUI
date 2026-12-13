@@ -376,8 +376,8 @@ impl AppState {
                     hit += 1;
                 }
                 None => {
-                    if url.starts_with("http") && !self.pending_feeds.iter().any(|u| u == url) {
-                        self.pending_feeds.push(url.clone());
+                    if url.starts_with("http") && !self.rt.pending_feeds.iter().any(|u| u == url) {
+                        self.rt.pending_feeds.push(url.clone());
                         queued += 1;
                     }
                 }
@@ -468,7 +468,7 @@ impl AppState {
 
     /// 官方 13 个面板顺序里，`set_sec` 是下标；0 是播放设置。
     pub fn pane_of(&self) -> &'static str {
-        PANES.get(self.set_sec).map(|x| x.0).unwrap_or("play")
+        PANES.get(self.ui.set_sec).map(|x| x.0).unwrap_or("play")
     }
 
     fn pick_now(&self, f: Pick) -> usize {
@@ -524,7 +524,7 @@ impl AppState {
                     .get(i)
                     .copied()
                     .unwrap_or(1.);
-                self.audio.set_speed(self.prefs.speed);
+                self.rt.audio.set_speed(self.prefs.speed);
             }
             Pick::QueueOrder => {
                 self.prefs.queue_order = ["sequential", "unplayed", "shuffle"]
@@ -534,8 +534,8 @@ impl AppState {
             }
             Pick::VolCap => {
                 self.prefs.vol_cap = [1.0f32, 0.9, 0.8, 0.7].get(i).copied().unwrap_or(1.);
-                let v = self.volume.min(self.prefs.vol_cap);
-                self.audio.set_volume(v);
+                let v = self.rt.volume.min(self.prefs.vol_cap);
+                self.rt.audio.set_volume(v);
             }
             Pick::SkipLevel => self.prefs.skip_level = (i as u8 + 1).min(3),
             Pick::Lang => {
@@ -707,9 +707,9 @@ impl AppState {
             }
             Togg::SkipSilence => {
                 self.prefs.skip_silence = !self.prefs.skip_silence;
-                self.graph = None;
-                self.graph_key.clear();
-                self.graph_fail.clear();
+                self.rt.graph = None;
+                self.rt.graph_key.clear();
+                self.rt.graph_fail.clear();
                 self.toast(
                     if self.prefs.skip_silence {
                         "已开启跳过静音：正在分析当前集音频图。"
@@ -721,11 +721,11 @@ impl AppState {
             }
             Togg::Loudness => {
                 self.prefs.loudness = !self.prefs.loudness;
-                self.graph = None;
-                self.graph_key.clear();
-                self.graph_fail.clear();
+                self.rt.graph = None;
+                self.rt.graph_key.clear();
+                self.rt.graph_fail.clear();
                 if !self.prefs.loudness {
-                    self.audio.set_volume(self.volume);
+                    self.rt.audio.set_volume(self.rt.volume);
                 }
                 self.toast(
                     if self.prefs.loudness {
@@ -824,11 +824,11 @@ impl AppState {
                     8.,
                     14.,
                 );
-                this.sel_menu = Some((id, pl.x, pl.y));
-                this.sel_rect = Some((pl.x, pl.y, pl.w, pl.h));
+                this.ui.sel_menu = Some((id, pl.x, pl.y));
+                this.ui.sel_rect = Some((pl.x, pl.y, pl.w, pl.h));
                 cx.notify();
             }));
-        if let Some((open_id, x, y)) = self.sel_menu {
+        if let Some((open_id, x, y)) = self.ui.sel_menu {
             if open_id == id {
                 let mut menu = div()
                     .flex()
@@ -860,7 +860,7 @@ impl AppState {
                             .hover(|s| s.bg(p.wash()))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.apply_pick(f, i);
-                                this.sel_menu = None;
+                                this.ui.sel_menu = None;
                                 this.save();
                                 cx.notify();
                             }))
@@ -920,7 +920,7 @@ impl AppState {
             .p(px(if menu_card { 8. } else { 10. }))
             .self_start();
         for (i, (_, name)) in PANES.iter().enumerate() {
-            let on = self.set_sec == i;
+            let on = self.ui.set_sec == i;
             let hard = matches!(p.kind, Kind::News | Kind::Plate | Kind::Console);
             let bar = if p.kind == Kind::News {
                 p.ink
@@ -972,7 +972,7 @@ impl AppState {
                     })
                     .child(name.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_sec = i;
+                        this.ui.set_sec = i;
                         cx.notify();
                     })),
             );
@@ -1427,7 +1427,7 @@ impl AppState {
             260.,
             cx,
         ));
-        let probing = self.ai_probe.is_some();
+        let probing = self.rt.ai_probe.is_some();
         out = out.child(row(
             p,
             "连接测试",
@@ -1572,7 +1572,7 @@ impl AppState {
         // 整集预转写：真壳靠 WebView 里的 WASM，本机没有 WebView —— 走同一条管线的
         // Python 3.10 + faster-whisper（AGENTS.md 指定），有引擎就真转，没有就照实说原因。
         let eng = crate::asr::engine();
-        let (asr_txt, asr_bad) = self.asr_status.clone().unwrap_or_else(|| {
+        let (asr_txt, asr_bad) = self.rt.asr_status.clone().unwrap_or_else(|| {
             if eng.ok {
                 (format!("引擎就绪 · {}", eng.why), false)
             } else {
@@ -1595,10 +1595,10 @@ impl AppState {
                     .border_1()
                     .border_color(p.line)
                     .text_size(px(11.))
-                    .text_color(if self.asr_busy { p.dim } else { p.ink })
+                    .text_color(if self.rt.asr_busy { p.dim } else { p.ink })
                     .cursor_pointer()
                     .hover(|s| s.border_color(p.ink))
-                    .child(if self.asr_busy {
+                    .child(if self.rt.asr_busy {
                         "转写中…"
                     } else {
                         "转写当前集"
@@ -1841,7 +1841,7 @@ impl AppState {
                         .hover(|s| s.border_color(p.ink).text_color(p.ink))
                         .child("模型管理")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.set_sec = 5;
+                            this.ui.set_sec = 5;
                             cx.notify();
                         })),
                 ),
@@ -2017,8 +2017,8 @@ impl AppState {
                         })),
                 ),
         ));
-        let probing = self.tr_probe.is_some();
-        let (status, bad) = self.tr_status.clone().unwrap_or_else(|| {
+        let probing = self.rt.tr_probe.is_some();
+        let (status, bad) = self.rt.tr_status.clone().unwrap_or_else(|| {
             if !self.prefs.translate_auto {
                 ("未开启".to_string(), false)
             } else if !self.tr_ready() {
@@ -2250,7 +2250,7 @@ impl AppState {
                     .child("存为自定义主题"),
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                this.field_focus = Some(crate::form::Field::ThemeName);
+                this.ui.field_focus = Some(crate::form::Field::ThemeName);
                 cx.notify();
             }));
         rows.push(div().flex().w_full().gap(px(10.)).child(custom));
@@ -2572,7 +2572,7 @@ impl AppState {
                         .cursor_pointer()
                         .child("＋ 添加 RSS")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.sheet = Some(crate::app::Sheet::AddRss);
+                            this.ui.sheet = Some(crate::app::Sheet::AddRss);
                             cx.notify();
                         })),
                 )
@@ -2729,7 +2729,7 @@ impl AppState {
                         Ok(saved) => {
                             let subs = saved.subscribed.len();
                             let favs = saved.favorites.len();
-                            this.saved = saved;
+                            this.rt.saved = saved;
                             this.restore();
                             this.save();
                             format!("已导入：{subs} 档订阅、{favs} 条摘录")
@@ -2773,7 +2773,7 @@ impl AppState {
                     this.prefs.vol_cap = 1.;
                     this.prefs.skip_level = 2;
                     this.prefs.auto_refresh_h = 0;
-                    this.saved = Default::default();
+                    this.rt.saved = Default::default();
                     this.save();
                     this.toast("本机数据已清除（存档文件已删）", cx);
                 })),

@@ -332,7 +332,7 @@ impl AppState {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.library.live = false;
                             this.library.playing = true;
-                            this.audio.play(&play_path, &play_name, 0);
+                            this.rt.audio.play(&play_path, &play_name, 0);
                             this.toast(format!("正在播放本地文件 {play_name}"), cx);
                         }))
                         .flex()
@@ -398,9 +398,9 @@ impl AppState {
         let back = ui::pill_button(p, "← 返回", false)
             .id("video-back")
             .on_click(cx.listener(|this, _, _, cx| {
-                this.vid = None;
-                this.vid_playing = false;
-                this.audio.pause();
+                this.rt.vid = None;
+                this.rt.vid_playing = false;
+                this.rt.audio.pause();
                 this.go(Page::LocalFiles, cx);
             }));
 
@@ -432,7 +432,7 @@ impl AppState {
         };
 
         // 视频帧：宽度铺满卡片，高度按 16:9 且不超过 70vh（真壳 `max-height:70vh`）
-        let _vw_page = self.page_w.max(320.);
+        let _vw_page = self.ui.page_w.max(320.);
         let cue = self.video_cue(now);
 
         // 真壳 `<video>` 是 `width:100%;max-height:70vh`。版心宽度已知，这里按 16:9 定高，
@@ -442,7 +442,7 @@ impl AppState {
         // 注意 gpui 的 `img` 会走到窗口级后置绘制层、压过同父的兄弟节点（实测控制条/字幕被整块盖掉），
         // 所以控制条与字幕不叠在画面上，而是接在画面下方（同宽、同底色的深色带），
         // 视觉上仍是「画面 + 底部控制条 + 字幕」这一套，结构也仍然是真的可点/可拖。
-        let frame_h = (self.page_w * 9. / 16.).min(380.).max(160.);
+        let frame_h = (self.ui.page_w * 9. / 16.).min(380.).max(160.);
         let mut picture = div()
             .id("video-frame")
             .relative()
@@ -452,14 +452,14 @@ impl AppState {
             .overflow_hidden()
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| this.video_toggle(cx)));
-        if let Some(img) = self.vid_img.clone() {
+        if let Some(img) = self.rt.vid_img.clone() {
             picture = picture.child(
                 gpui::img(img)
                     .w(px(frame_h * 16. / 9.))
                     .h(px(frame_h))
                     .mx_auto(),
             );
-        } else if self.vid_err.is_none() {
+        } else if self.rt.vid_err.is_none() {
             picture = picture.child(
                 div()
                     .size_full()
@@ -520,7 +520,7 @@ impl AppState {
                     .justify_center()
                     .cursor_pointer()
                     .child(icons::icon(
-                        if self.vid_playing { "pause" } else { "play" },
+                        if self.rt.vid_playing { "pause" } else { "play" },
                         11.,
                         gpui::rgba(0xffffffdd),
                     ))
@@ -587,7 +587,7 @@ impl AppState {
                 .border_color(p.line)
                 .child(picture),
         );
-        if let Some(err) = self.vid_err.clone() {
+        if let Some(err) = self.rt.vid_err.clone() {
             body = body.child(
                 div()
                     .mt(px(10.))
@@ -596,7 +596,7 @@ impl AppState {
                     .child(err),
             );
         }
-        if let Some((text, warn)) = self.vid_asr.clone() {
+        if let Some((text, warn)) = self.rt.vid_asr.clone() {
             body = body.child(
                 div()
                     .mt(px(10.))

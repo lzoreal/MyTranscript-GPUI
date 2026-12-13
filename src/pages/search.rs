@@ -11,9 +11,9 @@ use gpui::{AppContext, Div, IntoElement, KeyDownEvent, div, px, rgba};
 
 impl AppState {
     pub(super) fn search_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let query = self.query.clone();
+        let query = self.ui.query.clone();
         let q = query.to_lowercase();
-        let tab = self.search_tab as usize;
+        let tab = self.ui.search_tab as usize;
         let head = Self::con_head(
             p,
             "MY LIBRARY",
@@ -24,16 +24,16 @@ impl AppState {
 
         let input = div()
             .id("sq-input")
-            .track_focus(&self.focus)
+            .track_focus(&self.ui.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "backspace" {
-                    this.query.pop();
+                    this.ui.query.pop();
                     cx.notify();
                     return;
                 }
                 if let Some(ch) = &ev.keystroke.key_char {
                     if ch.chars().all(|c| !c.is_control()) {
-                        this.query.push_str(ch);
+                        this.ui.query.push_str(ch);
                         cx.notify();
                     }
                 }
@@ -62,7 +62,7 @@ impl AppState {
                     }),
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.focus.focus(window, cx);
+                this.ui.focus.focus(window, cx);
                 cx.notify();
             }));
 
@@ -76,7 +76,7 @@ impl AppState {
                 ui::pill_button(p, "搜索", true)
                     .id("sq-go")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.search_tab = 0;
+                        this.ui.search_tab = 0;
                         cx.notify();
                     })),
             );
@@ -99,7 +99,7 @@ impl AppState {
                     .border_color(if on { p.accent } else { rgba(0x00000000) })
                     .child(n.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.search_tab = i as u8;
+                        this.ui.search_tab = i as u8;
                         cx.notify();
                     })),
             );
@@ -180,8 +180,8 @@ impl AppState {
                 .filter(|e| {
                     // tab 3 = 当前文字稿；tab 4 = 文字稿库（只查索引里有的）
                     if tab == 3 {
-                        return e.id == self.doc_for
-                            && (q.is_empty() || doc_has(self.doc.as_ref(), &q));
+                        return e.id == self.rt.doc_for
+                            && (q.is_empty() || doc_has(self.rt.doc.as_ref(), &q));
                     }
                     if tab == 4 {
                         return self.library.indexed.contains(&e.id)
@@ -308,7 +308,7 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.search_console(p, cx);
         }
-        let query = self.query.clone();
+        let query = self.ui.query.clone();
         let q = query.to_lowercase();
 
         let hits: Vec<Episode> = if q.is_empty() {
@@ -338,16 +338,16 @@ impl AppState {
 
         let input = div()
             .id("q-input")
-            .track_focus(&self.focus)
+            .track_focus(&self.ui.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "backspace" {
-                    this.query.pop();
+                    this.ui.query.pop();
                     cx.notify();
                     return;
                 }
                 if let Some(ch) = &ev.keystroke.key_char {
                     if ch.chars().all(|c| !c.is_control()) {
-                        this.query.push_str(ch);
+                        this.ui.query.push_str(ch);
                         cx.notify();
                     }
                 }
@@ -361,7 +361,7 @@ impl AppState {
             .border_color(p.ink)
             .cursor_pointer()
             .on_click(cx.listener(|this, _, window, cx| {
-                this.focus.focus(window, cx);
+                this.ui.focus.focus(window, cx);
                 cx.notify();
             }))
             .child(icons::icon("search", 16., p.accent))
@@ -404,15 +404,15 @@ impl AppState {
                 ui::chip(p, w.as_str(), false)
                     .id(format!("quick-{}", key))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.query = w.clone();
-                        this.focus.focus(window, cx);
+                        this.ui.query = w.clone();
+                        this.ui.focus.focus(window, cx);
                         cx.notify();
                     }))
             }));
 
         // —— 在线搜索（Apple Podcasts 公开目录，真网络请求） ——
         let q_live = query.trim().to_string();
-        let busy = self.searching;
+        let busy = self.ui.searching;
         let head_row = div()
             .flex()
             .flex_col()
@@ -459,7 +459,7 @@ impl AppState {
                         ui::pill_button(p, if busy { "搜索中…" } else { "搜索 Apple 目录" }, false)
                             .id("online-go")
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.online_search(this.query.clone(), cx);
+                                this.online_search(this.ui.query.clone(), cx);
                             })),
                     ),
             );
@@ -471,7 +471,7 @@ impl AppState {
             .mt(px(14.))
             .pb(px(6.))
             .child(head_row);
-        if let Some(err) = self.search_err.clone() {
+        if let Some(err) = self.ui.search_err.clone() {
             online = online.child(
                 div()
                     .text_size(px(11.))
@@ -479,7 +479,7 @@ impl AppState {
                     .child(format!("目录没连上：{err}")),
             );
         }
-        if let Some(name) = self.feed_waiting.clone() {
+        if let Some(name) = self.rt.feed_waiting.clone() {
             online = online.child(
                 div()
                     .text_size(px(10.5))
@@ -487,8 +487,8 @@ impl AppState {
                     .child(format!("正在拉取 {}", short(&name, 60))),
             );
         }
-        let hits = self.search_hits.clone();
-        if hits.is_empty() && !busy && self.search_err.is_none() {
+        let hits = self.ui.search_hits.clone();
+        if hits.is_empty() && !busy && self.ui.search_err.is_none() {
             online = online.child(
                 div()
                     .text_size(px(11.))
