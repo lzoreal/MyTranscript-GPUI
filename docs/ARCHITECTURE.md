@@ -147,7 +147,20 @@
 - 一次性脚本进 `out/scripts/legacy/`，不删（保留溯源），但不进版本库。
 - `shots/` 只放真壳参考图（`*-1120.png` + 指纹 JSON），**不要**混入我们自己的截图。
 
-## 12. ADR
+## 12. 参考的开源实现（选型依据）
+
+- **Zed / GPUI 所有权模型**：所有模型与视图由顶层 `App` 拥有，通过 `Entity<T>` 句柄 + `Context<T>` 读写、`cx.notify()` 通知。
+  本仓库的 `AppState + Context<Self>` 与之一致；没有把 18 个页面拆成 18 个 `Entity`，因为那会把一次状态变更拆成多份 Context 转发，
+  与「逐页 1:1 验收」的迭代方式冲突。参考：<https://zed.dev/blog/gpui-ownership>
+- **longbridge/gpui-component（现 GPUI Kit）**：分层为 `gpui-base`（无样式行为/状态）、`gpui-component`（有样式组件）、`gpui-shell`（JS 扩展），
+  主题走语义 token，`RenderOnce` 无状态组件。**借鉴**其「行为与视觉分离、语义 token」；**不引入**的原因：
+  1) 它 pin 自己配套的 GPUI 发布族并 re-export，接入等于替换我们正在对齐的 Element/主题层；
+  2) 我们的 6 套主题来自官方 CSS（报纸/影集/播控台），不是 shadcn 风格，套组件库会同时改视觉与交互；
+  3) 门禁按像素比对，组件库升级会带来不可控的整页漂移。参考：<https://crates.io/crates/gpui-component>、<https://gpui-kit.com/>
+- **结论**：保持自研 `theme/ui/layout/place/form`，但按上述分层组织（行为在 layout/form/place，样式只在 theme），
+  领域逻辑放 `mt-core` 以获得 Cargo 级别的边界。
+
+## 13. ADR
 
 - [0001 — 引入 mt-core 并把 IO 留在应用层](adr/0001-mt-core.md)
 - [0002 — AppState 四域拆分（待落地）](adr/0002-appstate-domains.md)

@@ -39,6 +39,7 @@ src/
                       媒体与外设服务（线程 + 通道，不碰 UI 树）
   theme.rs / ui.rs / icons.rs / layout.rs / place.rs / form.rs / floatwin.rs / winchrome.rs / sharecard.rs
                       UI 基础设施：语义色板、组件、几何、输入法、窗口装饰
+  state/              prefs（落盘偏好）/ library（内容库）：可脱离窗口构造，落盘映射唯一入口
   pages/              每页的 `impl AppState` 渲染函数 + 页面通用组件 common.rs
   settings.rs         设置页 13 个 pane（含 OPML 导入导出）
   player.rs           全屏播放器 / 阅读器 / 单集页 / 浮层
