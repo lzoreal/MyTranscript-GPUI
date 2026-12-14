@@ -148,6 +148,8 @@
    闭包必须 `'static`：颜色先拷成局部 `Hsla`，不能把 `&Palette` 借进去。
 6. **进度条别用裸 `flex_grow` 逐 tick 跳**：播控条一律用 `ui::meter_anim`（线性补间，结束态与 `meter` 像素一致）。
    `motion::ratio` 的 key 在同一屏只能对应一个进度条，复用了会互相抢「上一帧值」。
+7. **列表内的 hover 键必须带索引或标签**：`hover_wash` 的 key 是全局表，循环里共用同一个键会让整列同时点亮
+   （`format!("cs-item-{i}")`、`format!("tool-{label}")`）。
 
 ## 8. 测试金字塔
 
@@ -156,8 +158,11 @@
 | L1 领域单测 | `cargo test -p mt-core` | 解析、迁移、格式化、哈希、重排 | <1s |
 | L1b UI 纯函数 | `cargo test --lib` | `place`、`layout`、`form` UTF-16、`reorder` | 秒级 |
 | L2 叠图门禁 | `node tools/gate.mjs --reuse` | 每页/每 pane 对真壳的平均差 | 几秒（复用） |
-| L2b 全量门禁 | `node tools/gate.mjs` | 重截 39 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/3 浮层） | ~5–10 分钟 |
+| L2b 全量门禁 | `node tools/gate.mjs` | 重截 39 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/3 浮层） | ~5–10 分钟（`set-models` 单项 settle 11s，见下） |
 | L3 交互 | `tools/shot.ps1` + 坐标点击 | 「点了有反应、值变了、浮层开合」 | 分钟级 |
+
+> `set-models` 会扫模型目录，冷盘时 6.5s 内列表还没出来（历史上两次批量首项都恰好 29.51，单独复跑 10.05）。
+> 该项在 `gate.mjs` 里单独给了 `settle: 11000`，别再把冷盘抖动当回归。
 
 提交门槛：L1 全绿 + L2 不劣化；改视觉必须附 `out/gate/` 截图说明。
 
@@ -184,8 +189,8 @@
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
 | ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
 | ~~P2~~ | ~~`pages` 下 hover 瞬切~~ | — | 已完成：`src/pages` 的 `.hover(` 归零（32 处 → `hover_wash` / `hover_color`+`hover_probe`，`7649843`） |
-| P2 | `src/app`、`src/player`、`src/settings`、`src/ui`、`src/floatwin.rs` 仍有约 90 处裸 `.hover()` | 壳层手感不统一 | 同一套工厂：底色 `hover_wash`、描边/字色 `hover_color`；按模块迁，每步跑门禁 |
-| P3 | 子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告） | 只是噪声 | 已备体检器 `node tools/import-audit.mjs`（只报告、`--strict` 退出码 1）：`glob` 可删 / `needed` 必留，按文件确认「谁是真提供者」再删 |
+| P2 | 壳层仍有约 20 处裸 `.hover()`（`app`、`floatwin`、`ui`、若干 `player` 边角） | 手感不统一 | 已迁：`app/chrome_{bar,mini,nav}` 14 处、`player/` 全部 41 处、`settings/pane_*` 14 处；剩余按文件清，规则同上（底色 `hover_wash`、描边/字色 `hover_color`+`hover_probe`，循环内键带索引） |
+| ~~P3~~ | ~~子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告）~~ | — | 已完成：`import-audit` 增「提供者保护」档（子模块靠 `super::*` 取符号的文件不删），glob 34→0、非提供者文件 unused 导入 43→0，unused 告警 121→60（余下是变量/不可达） |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
 | ~~P1~~ | ~~`pages/search.rs 575` / `pages/discover/console.rs 574`~~ | — | 已完成：`pages/search/{mod,search_console,page_search}.rs`（311/303）、`pages/discover/console/{mod,head,rank,search,catalog}.rs`（286 最大） |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |

@@ -42,7 +42,9 @@ const pages = [
   { page: 'settings', sec: 2, ref: 'set-nav', limit: 14 },
   { page: 'settings', sec: 3, ref: 'set-sidebar', limit: 14 },
   { page: 'settings', sec: 4, ref: 'set-study', limit: 14 },
-  { page: 'settings', sec: 5, ref: 'set-models', limit: 14 },
+  // set-models 会扫模型目录，冷盘首跑常在 6.5s 时列表还没出来（历史上两次批量首项都是
+  // 29.51，单独复跑 10.05）。给这一项更长的 settle，别把冷盘抖动当成回归。
+  { page: 'settings', sec: 5, ref: 'set-models', limit: 14, settle: 11000 },
   { page: 'settings', sec: 6, ref: 'set-plugins', limit: 14 },
   { page: 'settings', sec: 7, ref: 'set-reader', limit: 14 },
   { page: 'settings', sec: 8, ref: 'set-theme', limit: 24 },
@@ -68,7 +70,7 @@ const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const rows = [];
 let failed = 0;
 
-for (const { page, ref, limit, sec, sheet, crop, player, note } of pages) {
+for (const { page, ref, limit, sec, sheet, crop, player, note, settle } of pages) {
   if (only && !ref.includes(only)) continue;
   const ours = sheet || player ? `${OUT}/g-${ref}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
   const reference = `shots/${ref}-1120.png`;
@@ -82,7 +84,7 @@ for (const { page, ref, limit, sec, sheet, crop, player, note } of pages) {
     const sheetArg = sheet ? ` -Sheet ${sheet}` : "";
     const snapOut = `${OUT}/` + (sheet || player ? `g-${ref}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
     const playerArg = player ? ' -Player' : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs 6500${extra}`);
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}`);
     sh(`node tools/resize.mjs ${snapOut}.png ${ours} 1120 700`);
   }
   const tag = sec === undefined ? page : ref;
