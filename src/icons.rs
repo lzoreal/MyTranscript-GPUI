@@ -29,6 +29,8 @@ pub const BACK15: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 pub const FWD30: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12a8.2 8.2 0 1 1-2.7-6.1"/><path d="M20.2 4.2V9h-4.8"/><path d="M9.4 14.6h1.9M9.5 10.2h2.1"/></svg>"#;
 pub const MORE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>"#;
 pub const X: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>"#;
+/// 真壳 `#studyBtn` 的图标：方框 + 两行横线（`M4 5h16v14H4zM8 9h8M8 13h5`）
+pub const STUDY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M8 9h8M8 13h5"/></svg>"#;
 pub const CHECK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.4 10 17.4 19 6.6"/></svg>"#;
 pub const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"#;
 pub const CHEVRON_DOWN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.4 12 15.4 18 9.4"/></svg>"#;
@@ -87,6 +89,7 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         "fwd30" => FWD30,
         "more" => MORE,
         "x" => X,
+        "study" => STUDY,
         "check" => CHECK,
         "plus" => PLUS,
         "chevron_down" => CHEVRON_DOWN,

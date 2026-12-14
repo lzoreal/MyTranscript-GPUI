@@ -16,6 +16,7 @@ param(
   [string]$Extra = "",
   [int]$Scroll = 0,
   [string]$Click = "",
+  [string]$Click2 = "",
   [int]$ClickWait = 2500
 )
 
@@ -106,19 +107,22 @@ function Test-Blank([System.Drawing.Bitmap]$bmp) {
 }
 
 # 点一下客户区坐标（逻辑像素，会按 1.5 倍缩放换算），用于交互验收：
-# `-Click "700,300"` 点单词、点按钮；`-ClickWait` 点完再等多久出结果
-if ($Click -ne "") {
-  $parts = $Click.Split(",")
+# `-Click "700,300"` 点单词、点按钮；`-ClickWait` 点完再等多久出结果。
+# `-Click2` 是第二段点击（在 Click 之后）：复习流程要先「显示答案」再点档位，一步一次点不到位。
+function Send-ClickAt([IntPtr]$handle, [string]$xy, [int]$wait) {
+  $parts = $xy.Split(",")
   $cxpx = [int]([double]$parts[0] * 1.5)
   $cypx = [int]([double]$parts[1] * 1.5)
   $lp2 = [IntPtr](($cypx -shl 16) -bor ($cxpx -band 0xFFFF))
-  [void][Snap]::PostMessage($h, 0x200, [IntPtr]1, $lp2)  # WM_MOUSEMOVE
+  [void][Snap]::PostMessage($handle, 0x200, [IntPtr]1, $lp2)  # WM_MOUSEMOVE
   Start-Sleep -Milliseconds 80
-  [void][Snap]::PostMessage($h, 0x201, [IntPtr]1, $lp2)  # WM_LBUTTONDOWN
+  [void][Snap]::PostMessage($handle, 0x201, [IntPtr]1, $lp2)  # WM_LBUTTONDOWN
   Start-Sleep -Milliseconds 60
-  [void][Snap]::PostMessage($h, 0x202, [IntPtr]0, $lp2)  # WM_LBUTTONUP
-  Start-Sleep -Milliseconds $ClickWait
+  [void][Snap]::PostMessage($handle, 0x202, [IntPtr]0, $lp2)  # WM_LBUTTONUP
+  Start-Sleep -Milliseconds $wait
 }
+if ($Click -ne "") { Send-ClickAt $h $Click $ClickWait }
+if ($Click2 -ne "") { Send-ClickAt $h $Click2 $ClickWait }
 
 # 滚到指定位置（截图看首屏之外的内容）
 if ($Scroll -gt 0) {

@@ -24,6 +24,81 @@ pub enum WordState {
     Failed(String),
 }
 
+/// `#studySheet` 的六个视图，顺序与真壳 tab 一致。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StudyView {
+    Card,
+    Episode,
+    Ask,
+    Review,
+    Practice,
+    Vocab,
+}
+
+impl StudyView {
+    pub const ALL: [StudyView; 6] = [
+        StudyView::Card,
+        StudyView::Episode,
+        StudyView::Ask,
+        StudyView::Review,
+        StudyView::Practice,
+        StudyView::Vocab,
+    ];
+
+    /// tab 文案（真壳 `data-study-view` 的按钮文字）
+    pub fn label(self) -> &'static str {
+        match self {
+            StudyView::Card => "当前句",
+            StudyView::Episode => "整集",
+            StudyView::Ask => "问答",
+            StudyView::Review => "复习",
+            StudyView::Practice => "练习",
+            StudyView::Vocab => "生词本",
+        }
+    }
+
+    /// URL/环境变量里用的短名（`MYT_STUDY=review`）
+    pub fn key(self) -> &'static str {
+        match self {
+            StudyView::Card => "card",
+            StudyView::Episode => "episode",
+            StudyView::Ask => "ask",
+            StudyView::Review => "review",
+            StudyView::Practice => "practice",
+            StudyView::Vocab => "vocab",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<StudyView> {
+        StudyView::ALL.into_iter().find(|v| v.key() == s)
+    }
+}
+
+/// 学英语浮层的一次会话。
+///
+/// 真壳默认落在「当前句」（`studyView` 初值 `card`），但那一屏的内容全靠 AI 分析；
+/// 这里先把默认落在「生词本」——本机已经能完整跑通的一屏，AI 分析接上后再改回 `card`。
+#[derive(Clone, Debug, PartialEq)]
+pub struct StudySheet {
+    pub open: bool,
+    pub view: StudyView,
+    /// 复习视图：点了「显示答案」才展开释义与四档评分（真壳 `studyReviewRevealed`）
+    pub reveal: bool,
+    /// 当前句视图：隐藏译文（真壳 `studyHideZh`）
+    pub hide_zh: bool,
+}
+
+impl Default for StudySheet {
+    fn default() -> Self {
+        Self {
+            open: false,
+            view: StudyView::Vocab,
+            reveal: false,
+            hide_zh: false,
+        }
+    }
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     pub page: Page,
@@ -78,6 +153,8 @@ pub struct Ui {
 
     // —— 查词面板（真壳 `#wordPanel`）——
     pub word: Option<WordPanel>,
+    /// AI 学英语浮层（真壳 `#studySheet`）。会话内状态：开合、当前视图、复习是否已揭晓。
+    pub study: StudySheet,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
     pub note_title: String,
@@ -147,6 +224,7 @@ impl Ui {
             sel_menu: None,
             sel_rect: None,
             word: None,
+            study: StudySheet::default(),
 
             note_title: String::new(),
             note_body: String::new(),

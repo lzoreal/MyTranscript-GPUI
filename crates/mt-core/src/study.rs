@@ -329,6 +329,91 @@ impl Study {
             _ => "学习中",
         }
     }
+
+    /// 本集覆盖（真壳 `studyCoverage`）：本集出现过的词里有多少个已标「已掌握」。
+    /// 词表由调用方给（cues 的逐词结果），这里只做集合运算。
+    pub fn coverage<'a, I>(&self, words: I) -> Coverage
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
+        let mut total = 0usize;
+        let mut known = 0usize;
+        let mut seen: Vec<String> = Vec::new();
+        for raw in words {
+            let Some(key) = clean(raw) else { continue };
+            if seen.iter().any(|s| s == &key) {
+                continue;
+            }
+            total += 1;
+            if self.status.get(&key).map(|s| s.as_str()) == Some(STATUS_KNOWN) {
+                known += 1;
+            }
+            seen.push(key);
+        }
+        Coverage { total, known }
+    }
+
+    /// 下一条会到期的词（真壳 `studyRenderReview` 里「今天清空了」用）。
+    pub fn next_due(&self) -> Option<&VocabItem> {
+        self.vocab
+            .iter()
+            .filter(|v| v.status != STATUS_KNOWN && v.status != STATUS_IGNORED && v.due > 0)
+            .min_by_key(|v| v.due)
+    }
+}
+
+/// 本集覆盖统计。`pct` 是四舍五入的百分比（真壳 `Math.round(known/total*100)`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Coverage {
+    pub total: usize,
+    pub known: usize,
+}
+
+impl Coverage {
+    pub fn pct(&self) -> u32 {
+        if self.total == 0 {
+            0
+        } else {
+            ((self.known as f64 / self.total as f64) * 100.).round() as u32
+        }
+    }
+}
+
+/// 到期时间的口语标签（真壳 `studyDueLabel`）：
+/// 已过期/不可解析 → 「现在」/「未排期」，否则 N 分钟后 / N 小时后 / N 天后。
+pub fn due_label(due: u64, now: u64) -> String {
+    if due == 0 {
+        return "未排期".to_string();
+    }
+    let diff = due as i64 - now as i64;
+    if diff <= 0 {
+        return "现在".to_string();
+    }
+    let mins = (diff as f64 / 60_000.).round() as i64;
+    if mins < 60 {
+        return format!("{mins} 分钟后");
+    }
+    let hours = (mins as f64 / 60.).round() as i64;
+    if hours < 36 {
+        return format!("{hours} 小时后");
+    }
+    format!("{} 天后", (hours as f64 / 24.).round() as i64)
+}
+
+/// 毫秒时间戳 → 本地日期（UTC）的年月日。导出 CSV 的文件名要用 `YYYY-MM-DD`（真壳同名）。
+/// 用 Howard Hinnant 的 civil_from_days，省一个依赖，也方便单测。
+pub fn ymd(ms: u64) -> (i64, u32, u32) {
+    let days = (ms / DAY_MS) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097; // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32; // [1, 31]
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32; // [1, 12]
+    (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
 #[cfg(test)]
@@ -418,5 +503,35 @@ mod tests {
         assert_eq!(it.interval, 0.);
         assert_eq!(it.reps, 0);
         assert_eq!(st.status_of("hello"), Some(STATUS_LEARNING), "三态要回填");
+    }
+
+    #[test]
+    fn due_label_matches_shell_wording() {
+        let now = 1_700_000_000_000u64;
+        assert_eq!(due_label(0, now), "未排期");
+        assert_eq!(due_label(now - 1, now), "现在");
+        assert_eq!(due_label(now + 600_000, now), "10 分钟后");
+        assert_eq!(due_label(now + 90 * 60_000, now), "2 小时后");
+        assert_eq!(due_label(now + 40 * 3_600_000, now), "2 天后");
+    }
+
+    #[test]
+    fn ymd_matches_known_dates() {
+        assert_eq!(ymd(0), (1970, 1, 1));
+        assert_eq!(ymd(1_700_000_000_000), (2023, 11, 14));
+        assert_eq!(ymd(1_766_000_000_000), (2025, 12, 17));
+    }
+
+    #[test]
+    fn coverage_counts_distinct_known_words() {
+        let now = 1_700_000_000_000u64;
+        let mut st = Study::default();
+        st.add(VocabItem::new("office", now));
+        st.mark("office", Some(STATUS_KNOWN));
+        let cov = st.coverage(["The", "Office", "office", "is", "big", "!"]);
+        assert_eq!(cov.total, 4, "去重 + drop 掉非字母");
+        assert_eq!(cov.known, 1);
+        assert_eq!(cov.pct(), 25);
+        assert_eq!(Study::default().coverage(Vec::<&str>::new()).pct(), 0);
     }
 }

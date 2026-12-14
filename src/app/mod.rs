@@ -200,6 +200,11 @@ impl AppState {
                 this.word_open(&w, at, cx);
             }
         }
+        // 验收注入：启动即打开学英语浮层，`MYT_STUDY=vocab|review|card|...` 选视图
+        if let Ok(v) = std::env::var("MYT_STUDY") {
+            let view = crate::state::ui::StudyView::from_key(&v);
+            this.study_open(view, cx);
+        }
         if std::env::var("MYT_OPML_EXPORT").is_ok() {
             match std::env::var("MYT_OPML_OUT") {
                 Ok(p) => this.opml_write(std::path::Path::new(&p), cx),

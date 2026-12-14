@@ -31,6 +31,7 @@ impl AppState {
             (
                 "学习与 AI",
                 &[
+                    ("study", "AI 学英语"),
                     ("download", "导出字幕"),
                     ("share", "分享当前句"),
                     ("bookmark", "收藏句子"),
@@ -46,7 +47,7 @@ impl AppState {
             ),
         ];
 
-        let mut panel = div().flex().flex_col().gap(px(4.)).child(
+        let mut panel = div().flex().flex_col().gap(px(4.)).flex_shrink_0().child(
             div()
                 .flex()
                 .items_center()
@@ -126,6 +127,12 @@ impl AppState {
                         ))
                         .child(icons::icon(ico, 13., p.muted))
                         .child(*label)
+                        // down 也停在自己的节点上：只靠面板根 stop 时，click 的落点会被算到
+                        // 面板那一层，tile 的 on_click 收不到（第一版就栽在这）
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.tools_action(label, cx);
                         })),
@@ -142,7 +149,7 @@ impl AppState {
             .size_full()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     this.ui.sheet = None;
                     cx.notify();
                 }),
@@ -164,7 +171,12 @@ impl AppState {
                     .flex()
                     .flex_col()
                     .child(panel)
-                    .on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {})),
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|_, ev: &gpui::MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                        }),
+                    ),
             )
             .into_any_element()
     }
@@ -210,6 +222,11 @@ impl AppState {
                 self.ui.sheet = None;
                 self.share_action(1, cx);
                 return;
+            }
+            "AI 学英语" => {
+                // 真壳 `#studyBtn` → `openStudySheet()`：先收抽屉，再开 430 宽浮层
+                self.ui.sheet = None;
+                self.study_open(None, cx);
             }
             "分享当前句" => {
                 self.ui.sheet = None;

@@ -115,7 +115,9 @@ impl Render for AppState {
                         cx.notify();
                     }
                     "escape" => {
-                        if this.ui.word.is_some() {
+                        if this.ui.study.open {
+                            this.study_close(cx);
+                        } else if this.ui.word.is_some() {
                             this.word_close(cx);
                         } else if this.ui.sel_menu.take().is_some() {
                             cx.notify();
@@ -154,6 +156,8 @@ impl Render for AppState {
             }
             // 查词面板是 position:fixed，挂窗口根（不能挂阅读页内部）
             root = root.child(self.word_panel_layer(&p, cx));
+            // AI 学英语浮层同样是 position:fixed（真壳 .study-sheet）
+            root = root.child(self.study_sheet_layer(&p, cx));
             if let Some(toast) = self.toast_layer(&p) {
                 root = root.child(toast);
             }
@@ -255,6 +259,8 @@ impl Render for AppState {
         if self.ui.page == Page::Reader || self.ui.word.is_some() {
             root = root.child(self.word_panel_layer(&p, cx));
         }
+        // AI 学英语浮层（任何页面都能开，真壳是全局 fixed 面板）
+        root = root.child(self.study_sheet_layer(&p, cx));
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);
         }
