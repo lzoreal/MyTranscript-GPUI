@@ -52,9 +52,14 @@ impl AppState {
                     .gap(px(12.))
                     .py(px(8.))
                     .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                    .relative()
                     .cursor_pointer()
                     .when(is_current, |el| el.bg(p.wash()))
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("qrow-{}", id),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_drag(i, move |_v, _off, _window, cx| {
                         cx.new(|_| DragGhost::new(drag_label.clone()))
                     })
@@ -119,8 +124,13 @@ impl AppState {
                             .items_center()
                             .justify_center()
                             .rounded(p.r(4.))
+                            .relative()
                             .cursor_pointer()
-                            .hover(|s| s.bg(p.line2))
+                            .child(crate::motion::hover_wash(
+                                format!("qx-{}", remove_id),
+                                gpui::Hsla::from(p.line2),
+                                p.r(4.),
+                            ))
                             .child(icons::icon("x", 13., p.muted))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(pos) =

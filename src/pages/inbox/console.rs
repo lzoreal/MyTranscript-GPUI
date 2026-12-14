@@ -293,8 +293,13 @@ impl AppState {
                                     } else {
                                         p.soft
                                     })
+                                    .relative()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(p.wash()))
+                                    .child(crate::motion::hover_wash(
+                                        format!("note-show-{val}"),
+                                        gpui::Hsla::from(p.wash()),
+                                        px(4.),
+                                    ))
                                     .child(label)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.ui.note_show = val2.clone();
@@ -407,8 +412,13 @@ impl AppState {
                         .py(px(10.))
                         .border_b_1()
                         .border_color(rgba(0xffffff0a))
+                        .relative()
                         .cursor_pointer()
-                        .hover(|el| el.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("note-load-{i}"),
+                            gpui::Hsla::from(p.wash()),
+                            px(4.),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.ui.note_title = load.title.clone();
                             this.ui.note_body = load.body.clone();
@@ -447,8 +457,13 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .rounded_full()
+                                .relative()
                                 .cursor_pointer()
-                                .hover(|el| el.bg(p.wash()))
+                                .child(crate::motion::hover_wash(
+                                    format!("note-x-{i}"),
+                                    gpui::Hsla::from(p.wash()),
+                                    px(999.),
+                                ))
                                 .child(div().text_size(px(11.)).text_color(p.dim).child("✕"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if i < this.library.notes.len() {

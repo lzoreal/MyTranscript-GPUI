@@ -81,6 +81,8 @@ impl AppState {
                             )
                             .child(
                                 div()
+                                    .id("home-go")
+                                    .relative()
                                     .size(px(30.))
                                     .rounded_full()
                                     .border_1()
@@ -89,12 +91,19 @@ impl AppState {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .id("home-go")
-                                    .hover(|s| s.bg(p.ink).text_color(p.bg))
+                                    .child(crate::motion::hover_wash(
+                                        "home-go",
+                                        gpui::Hsla::from(p.ink),
+                                        px(999.),
+                                    ))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.go(Page::Search, cx);
                                     }))
-                                    .child(icons::icon("chevron_right", 14., p.ink)),
+                                    .child(icons::icon(
+                                        "chevron_right",
+                                        14.,
+                                        crate::motion::hover_color("home-go", p.ink, p.bg).into(),
+                                    )),
                             ),
                     ),
             )
@@ -152,7 +161,13 @@ impl AppState {
             let ep_id = ep.id.clone();
             let click_id = ep_id.clone();
             continue_col = continue_col.child(
-                div()
+                crate::motion::hover_fade(
+                    format!("cont-{}", ep_id),
+                    p.line2,
+                    p.line,
+                    p.ink,
+                    p.ink,
+                )(div()
                     .id(format!("cont-{}", ep_id))
                     .flex()
                     .items_center()
@@ -164,7 +179,6 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.line))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(ep) = this
                             .library
@@ -222,6 +236,7 @@ impl AppState {
                             .justify_center()
                             .child(icons::icon("play", 12., p.bg)),
                     ),
+                ),
             );
         }
 

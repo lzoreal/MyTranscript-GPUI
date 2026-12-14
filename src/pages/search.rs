@@ -256,8 +256,13 @@ impl AppState {
                 list = list.child(
                     div()
                         .id(format!("sshow-{}", name))
+                        .relative()
                         .cursor_pointer()
-                        .hover(|el| el.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("search-row-{}", slug),
+                            gpui::Hsla::from(p.wash()),
+                            px(0.),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !slug.is_empty() {
                                 this.open_show(&slug, cx);

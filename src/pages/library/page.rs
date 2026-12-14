@@ -184,6 +184,7 @@ impl AppState {
                 grid = grid.child(
                     div()
                         .id(format!("show-{}", slug))
+                        .relative()
                         .flex()
                         .gap(px(14.))
                         .w(px(330.))
@@ -192,9 +193,16 @@ impl AppState {
                         .rounded(p.r(8.))
                         .bg(p.panel)
                         .border_1()
-                        .border_color(p.line2)
+                        .border_color(crate::motion::hover_color(
+                            format!("show-{slug}"),
+                            p.line2,
+                            p.line,
+                        ))
                         .cursor_pointer()
-                        .hover(|s| s.border_color(p.line))
+                        .child(crate::motion::hover_probe(
+                            format!("show-{slug}"),
+                            format!("show-{slug}"),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_show_latest(&slug, cx);
                         }))

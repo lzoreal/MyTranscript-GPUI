@@ -179,19 +179,31 @@ impl AppState {
                         .map(|(i, label)| {
                             div()
                                 .id(("disccat-chip", i))
+                                .relative()
                                 .flex()
                                 .items_center()
                                 .h(px(28.))
                                 .px(px(11.))
                                 .rounded(if p.sharp { px(0.) } else { px(999.) })
                                 .border_1()
-                                .border_color(p.line)
+                                .border_color(crate::motion::hover_color(
+                                    format!("dcq-{i}"),
+                                    p.line,
+                                    p.accent,
+                                ))
                                 .bg(p.panel)
                                 .text_size(px(11.5))
-                                .text_color(p.muted)
+                                .text_color(crate::motion::hover_color(
+                                    format!("dcq-{i}"),
+                                    p.muted,
+                                    p.ink,
+                                ))
                                 .cursor_pointer()
-                                .hover(|s| s.border_color(p.accent).text_color(p.ink))
                                 .child(label)
+                                .child(crate::motion::hover_probe(
+                                    format!("dcq-{i}"),
+                                    format!("dcq-{i}"),
+                                ))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ui.disc_q = label.to_string();
                                     this.rt.feed.run_search(label);
@@ -361,12 +373,20 @@ impl AppState {
             grid = grid.child(
                 div()
                     .id(format!("disccard-{}", slug))
+                    .relative()
                     .w(px(card_w))
                     .border_1()
-                    .border_color(p.line)
+                    .border_color(crate::motion::hover_color(
+                        format!("disccard-{slug}"),
+                        p.line,
+                        p.accent,
+                    ))
                     .bg(p.panel)
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.accent))
+                    .child(crate::motion::hover_probe(
+                        format!("disccard-{slug}"),
+                        format!("disccard-{slug}"),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_show_latest(&row_slug, cx);
                     }))

@@ -133,30 +133,33 @@ pub fn animating() -> bool {
 }
 
 /// 当前进度对应的颜色：给图标之类「不能自己挂 hover」的子元素用。
-pub fn hover_color(key: &str, from: impl Into<Hsla>, to: impl Into<Hsla>) -> Hsla {
-    tween(from.into(), to.into(), fade(key))
+pub fn hover_color(key: impl AsRef<str>, from: impl Into<Hsla>, to: impl Into<Hsla>) -> Hsla {
+    tween(from.into(), to.into(), fade(key.as_ref()))
 }
 
-/// hover 描边 + 字色工厂：`Div → Div`，颜色按当前进度逐通道插值。
+/// hover 描边 + 字色工厂：泛型保留调用方的元素类型（`Div` / `Stateful<Div>`），
+/// 颜色按当前进度逐通道插值。
 /// 用法：删掉原 `.hover(|s| s.border_color(..).text_color(..))`，把
 /// `motion::hover_fade(key, 常态描边, hover 描边, 常态字色, hover 字色)(div()...)` 包在最外层；
 /// 弹簧颜色要盖住外层终态色，所以工厂必须在最外层。
-pub fn hover_fade(
+pub fn hover_fade<E>(
     key: impl Into<String>,
     from_border: impl Into<Hsla>,
     to_border: impl Into<Hsla>,
     from_text: impl Into<Hsla>,
     to_text: impl Into<Hsla>,
-) -> impl FnOnce(Div) -> Div {
+) -> impl FnOnce(E) -> E
+where
+    E: gpui::Styled + gpui::ParentElement + 'static,
+{
     let key: String = key.into();
-    let hover_key = key.clone();
     let v = fade(&key);
     let (fb, tb): (Hsla, Hsla) = (from_border.into(), to_border.into());
     let (ft, tt): (Hsla, Hsla) = (from_text.into(), to_text.into());
     let probe_key = key;
-    move |el: Div| {
+    move |el: E| {
         // `on_hover` 只挂在 Stateful 上，所以用一层透明的绝对定位探针接鼠标，
-        // 主角元素保持 `Div`（调用方的 `.id()/.on_click()` 链不受影响）。
+        // 主角元素类型不变（调用方的 `.id()/.on_click()` 链不受影响）。
         el.relative()
             .border_color(tween(fb, tb, v))
             .text_color(tween(ft, tt, v))

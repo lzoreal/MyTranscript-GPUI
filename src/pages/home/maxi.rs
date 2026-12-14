@@ -37,6 +37,7 @@ impl AppState {
             rows = rows.child(
                 div()
                     .id(("maxi", i))
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(18.))
@@ -44,7 +45,11 @@ impl AppState {
                     .border_t_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(0xf1f0ea)))
+                    .child(crate::motion::hover_wash(
+                        format!("maxi-{i}"),
+                        gpui::Hsla::from(rgb(0xf1f0ea)),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
                             this.library.current = pos;

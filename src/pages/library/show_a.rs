@@ -375,7 +375,13 @@ impl AppState {
                                     )),
                             )
                             .child(
-                                div()
+                                crate::motion::hover_fade(
+                                    "show-all",
+                                    p.line,
+                                    p.accent,
+                                    p.muted,
+                                    p.muted,
+                                )(div()
                                     .id("show-all")
                                     .h(px(28.))
                                     .px(px(10.))
@@ -386,12 +392,11 @@ impl AppState {
                                     .text_size(px(11.))
                                     .text_color(p.muted)
                                     .cursor_pointer()
-                                    .hover(|s| s.border_color(p.accent))
-                                    .child("加载全部单集")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.library.show_all = true;
-                                        cx.notify();
-                                    })),
+                                    .child("加载全部单集"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.library.show_all = true;
+                                    cx.notify();
+                                })),
                             ),
                     ),
             )

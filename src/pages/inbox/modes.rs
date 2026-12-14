@@ -336,8 +336,17 @@ impl AppState {
                             .rounded(p.r(6.))
                             .border_1()
                             .border_color(p.line)
+                            .relative()
                             .cursor_pointer()
-                            .hover(|el| el.border_color(p.accent))
+                            .border_color(crate::motion::hover_color(
+                                format!("mode-play-a-{i}"),
+                                p.line,
+                                p.accent,
+                            ))
+                            .child(crate::motion::hover_probe(
+                                format!("mode-play-a-{i}"),
+                                format!("mode-play-a-{i}"),
+                            ))
                             .child(icons::icon("play", 11., p.muted))
                             .child(div().text_size(px(10.5)).text_color(p.muted).child("播放"))
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_play(i, cx))),
@@ -350,8 +359,13 @@ impl AppState {
                             .justify_center()
                             .size(px(24.))
                             .rounded_full()
+                            .relative()
                             .cursor_pointer()
-                            .hover(|el| el.bg(p.wash()))
+                            .child(crate::motion::hover_wash(
+                                format!("mode-x-a-{i}"),
+                                gpui::Hsla::from(p.wash()),
+                                px(999.),
+                            ))
                             .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_del(i, cx))),
                     ),
@@ -440,8 +454,17 @@ impl AppState {
                             .rounded(p.r(6.))
                             .border_1()
                             .border_color(p.line)
+                            .relative()
                             .cursor_pointer()
-                            .hover(|el| el.border_color(p.accent))
+                            .border_color(crate::motion::hover_color(
+                                format!("mode-play-b-{i}"),
+                                p.line,
+                                p.accent,
+                            ))
+                            .child(crate::motion::hover_probe(
+                                format!("mode-play-b-{i}"),
+                                format!("mode-play-b-{i}"),
+                            ))
                             .child(icons::icon("play", 11., p.muted))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(ep) = this.library.episodes.get(idx).cloned() {
@@ -457,8 +480,13 @@ impl AppState {
                             .justify_center()
                             .size(px(24.))
                             .rounded_full()
+                            .relative()
                             .cursor_pointer()
-                            .hover(|el| el.bg(p.wash()))
+                            .child(crate::motion::hover_wash(
+                                format!("mode-x-b-{i}"),
+                                gpui::Hsla::from(p.wash()),
+                                px(999.),
+                            ))
                             .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.library.downloaded.remove(&e.id);

@@ -36,7 +36,14 @@ impl AppState {
                 .count();
 
         let btn = |p: &Palette, label: String, primary: bool| {
-            div()
+            let key = format!("lib-btn-{label}");
+            crate::motion::hover_fade(
+                key,
+                if primary { p.accent } else { p.line },
+                p.accent_ink,
+                if primary { p.on_accent } else { p.muted },
+                if primary { p.on_accent } else { p.muted },
+            )(div()
                 .h(px(36.))
                 .px(px(14.))
                 .flex()
@@ -48,8 +55,7 @@ impl AppState {
                 .text_color(if primary { p.on_accent } else { p.muted })
                 .text_size(px(12.))
                 .cursor_pointer()
-                .hover(|s| s.border_color(p.accent_ink))
-                .child(label)
+                .child(label))
         };
 
         let head =
@@ -151,7 +157,13 @@ impl AppState {
             let on = self.library.subscribed.contains(&slug);
             let cats = show.categories.join(" · ");
             grid = grid.child(
-                div()
+                crate::motion::hover_fade(
+                    format!("lib-{slug}"),
+                    p.line2,
+                    p.line,
+                    p.ink,
+                    p.ink,
+                )(div()
                     .id(format!("lib-{}", slug))
                     .flex()
                     .flex_col()
@@ -162,7 +174,6 @@ impl AppState {
                     .border_color(p.line2)
                     .bg(p.panel)
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.line))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_show(&slug, cx);
                     }))
@@ -241,6 +252,7 @@ impl AppState {
                                 })),
                             ),
                     ),
+                )
             );
         }
 

@@ -67,9 +67,14 @@ impl AppState {
                     .h(px(62.))
                     .border_b_1()
                     .border_color(p.line2)
+                    .relative()
                     .cursor_pointer()
                     .when(unread, |el| el.bg(p.wash()))
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("inbox-{}", ep.id),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.play_episode(ep2.clone(), cx);
                     }))

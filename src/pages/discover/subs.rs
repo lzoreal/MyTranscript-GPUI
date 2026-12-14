@@ -40,18 +40,26 @@ impl AppState {
         let btn = |label: &'static str, primary: bool| {
             div()
                 .id(format!("subs-{}", label))
+                .relative()
                 .h(px(34.))
                 .px(px(14.))
                 .rounded(p.r(6.))
                 .border_1()
-                .border_color(if primary { p.accent } else { p.line })
+                .border_color(crate::motion::hover_color(
+                    format!("subs-{label}"),
+                    if primary { p.accent } else { p.line },
+                    p.accent,
+                ))
                 .flex()
                 .items_center()
                 .text_size(px(11.5))
                 .text_color(if primary { p.accent_ink } else { p.ink })
                 .cursor_pointer()
-                .hover(|s| s.border_color(p.accent))
                 .child(label)
+                .child(crate::motion::hover_probe(
+                    format!("subs-{label}"),
+                    format!("subs-{label}"),
+                ))
         };
 
         let actions = div()

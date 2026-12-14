@@ -50,8 +50,13 @@ impl AppState {
                     .gap(px(12.))
                     .py(px(8.))
                     .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                    .relative()
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("hist-{}", ep.id),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(found) = this
                             .library
@@ -110,8 +115,13 @@ impl AppState {
                             .items_center()
                             .justify_center()
                             .rounded(p.r(4.))
+                            .relative()
                             .cursor_pointer()
-                            .hover(|s| s.bg(p.line2))
+                            .child(crate::motion::hover_wash(
+                                format!("hist-play-{}", ep.id),
+                                gpui::Hsla::from(p.line2),
+                                px(999.),
+                            ))
                             .child(icons::icon("play", 12., p.muted)),
                     ),
             );

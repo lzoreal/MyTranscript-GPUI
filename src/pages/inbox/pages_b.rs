@@ -164,8 +164,13 @@ impl AppState {
                     .when(p.kind != Kind::Console, |d| {
                         d.border_b_1().border_color(p.line2)
                     })
+                    .relative()
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("bm-{}", n),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .child(
                         div()
                             .w(px(54.))
@@ -201,8 +206,17 @@ impl AppState {
                             .id(format!("bm-del-{}", n))
                             .text_size(px(10.5))
                             .text_color(p.muted)
+                            .relative()
                             .cursor_pointer()
-                            .hover(|s| s.text_color(p.ink))
+                            .text_color(crate::motion::hover_color(
+                                format!("bm-x-{}", n),
+                                p.muted,
+                                p.ink,
+                            ))
+                            .child(crate::motion::hover_probe(
+                                format!("bm-x-{}", n),
+                                format!("bm-x-{}", n),
+                            ))
                             .child("✕")
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.library.bookmarks.retain(|b| b.id != del);

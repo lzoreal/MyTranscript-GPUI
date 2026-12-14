@@ -36,8 +36,13 @@ impl AppState {
                     .h(px(62.))
                     .border_b_1()
                     .border_color(p.line2)
+                    .relative()
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("locpage-row-{}", i),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(ep) = this.library.episodes.get(i).cloned() {
                             this.play_episode(ep, cx);

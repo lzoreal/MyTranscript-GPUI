@@ -121,18 +121,30 @@ impl AppState {
             chips = chips.child(
                 div()
                     .id(("rd-chip", i))
+                    .relative()
                     .flex()
                     .items_center()
                     .h(px(34.))
                     .px(px(14.))
                     .rounded(p.r(4.))
                     .border_1()
-                    .border_color(if on { p.accent } else { p.line })
+                    .border_color(crate::motion::hover_color(
+                        format!("rdchip-{i}"),
+                        if on { p.accent } else { p.line },
+                        p.accent,
+                    ))
                     .text_size(px(11.5))
-                    .text_color(if on { p.accent_ink } else { p.muted })
+                    .text_color(crate::motion::hover_color(
+                        format!("rdchip-{i}"),
+                        if on { p.accent_ink } else { p.muted },
+                        p.ink,
+                    ))
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.accent).text_color(p.ink))
                     .child(name.to_string())
+                    .child(crate::motion::hover_probe(
+                        format!("rdchip-{i}"),
+                        format!("rdchip-{i}"),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ui.radio_tab = i as u8;
                         // 精选 / 本地 / 分类 都要真去 radio-browser 拉一次（按 key 缓存，切回不重拉）
@@ -263,19 +275,27 @@ impl AppState {
                 grid = grid.child(
                     div()
                         .id(("rd-card", i))
+                        .relative()
                         .w(px((1042. - 36.) / 4.))
                         .h(px(76.))
                         .overflow_hidden()
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(p.line)
+                        .border_color(crate::motion::hover_color(
+                            format!("rdcard-{i}"),
+                            p.line,
+                            p.accent,
+                        ))
                         .bg(p.panel)
                         .px(px(12.))
                         .flex()
                         .items_center()
                         .gap(px(10.))
                         .cursor_pointer()
-                        .hover(|el| el.border_color(p.accent))
+                        .child(crate::motion::hover_probe(
+                            format!("rdcard-{i}"),
+                            format!("rdcard-{i}"),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.tune_any(&name, &url, cx);
                         }))
@@ -306,13 +326,18 @@ impl AppState {
                         .child(
                             div()
                                 .id(("rd-fav", i))
+                                .relative()
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .size(px(26.))
                                 .rounded_full()
                                 .cursor_pointer()
-                                .hover(|el| el.bg(p.wash()))
+                                .child(crate::motion::hover_wash(
+                                    format!("rdfav-{i}"),
+                                    gpui::Hsla::from(p.wash()),
+                                    px(999.),
+                                ))
                                 .child(
                                     div()
                                         .text_size(px(13.))

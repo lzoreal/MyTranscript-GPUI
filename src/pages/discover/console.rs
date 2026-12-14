@@ -153,19 +153,31 @@ impl AppState {
                         chips = chips.child(
                             div()
                                 .id(("dc-cat", idx as usize))
+                                .relative()
                                 .flex()
                                 .items_center()
                                 .h(px(28.))
                                 .px(px(12.))
                                 .rounded_full()
                                 .border_1()
-                                .border_color(if on { p.accent } else { p.line })
+                                .border_color(crate::motion::hover_color(
+                                    format!("dccat-{idx}"),
+                                    if on { p.accent } else { p.line },
+                                    p.accent,
+                                ))
                                 .bg(if on { rgba(0xd8a33c1f) } else { p.panel })
                                 .text_size(px(11.))
-                                .text_color(if on { p.accent_ink } else { p.muted })
+                                .text_color(crate::motion::hover_color(
+                                    format!("dccat-{idx}"),
+                                    if on { p.accent_ink } else { p.muted },
+                                    p.ink,
+                                ))
                                 .cursor_pointer()
-                                .hover(|s| s.border_color(p.accent).text_color(p.ink))
                                 .child(label.to_string())
+                                .child(crate::motion::hover_probe(
+                                    format!("dccat-{idx}"),
+                                    format!("dccat-{idx}"),
+                                ))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ui.disc_cat = idx;
                                     cx.notify();
@@ -343,18 +355,30 @@ impl AppState {
                                 .child(
                                     div()
                                         .id("dc-refresh")
+                                        .relative()
                                         .flex()
                                         .items_center()
                                         .h(px(30.))
                                         .px(px(12.))
                                         .border_1()
-                                        .border_color(p.line)
+                                        .border_color(crate::motion::hover_color(
+                                            "dc-refresh",
+                                            p.line,
+                                            p.accent,
+                                        ))
                                         .rounded(px(6.))
                                         .text_size(px(11.))
-                                        .text_color(p.soft)
+                                        .text_color(crate::motion::hover_color(
+                                            "dc-refresh",
+                                            p.soft,
+                                            p.soft,
+                                        ))
                                         .cursor_pointer()
-                                        .hover(|s| s.border_color(p.accent))
                                         .child("刷新")
+                                        .child(crate::motion::hover_probe(
+                                            "dc-refresh",
+                                            "dc-refresh",
+                                        ))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.ui.disc_cat = 0;
                                             this.rt.feed.force_top(0);

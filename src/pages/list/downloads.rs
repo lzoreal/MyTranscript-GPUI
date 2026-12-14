@@ -161,8 +161,17 @@ impl AppState {
                                     .gap(px(5.))
                                     .text_size(px(11.5))
                                     .text_color(p.soft)
+                                    .relative()
                                     .cursor_pointer()
-                                    .hover(|s| s.text_color(p.accent_ink))
+                                    .text_color(crate::motion::hover_color(
+                                        format!("dl-play-{}", id),
+                                        p.soft,
+                                        p.accent_ink,
+                                    ))
+                                    .child(crate::motion::hover_probe(
+                                        format!("dl-play-{}", id),
+                                        format!("dl-play-{}", id),
+                                    ))
                                     .child(icons::icon("play", 10., p.soft))
                                     .child("播放")
                                     .on_click(cx.listener({
@@ -181,8 +190,17 @@ impl AppState {
                                     .ml(px(16.))
                                     .text_size(px(11.5))
                                     .text_color(p.muted)
+                                    .relative()
                                     .cursor_pointer()
-                                    .hover(|s| s.text_color(p.ink))
+                                    .text_color(crate::motion::hover_color(
+                                        format!("dl-del-{}", id),
+                                        p.muted,
+                                        p.ink,
+                                    ))
+                                    .child(crate::motion::hover_probe(
+                                        format!("dl-del-{}", id),
+                                        format!("dl-del-{}", id),
+                                    ))
                                     .child("✕ 删除")
                                     .on_click(cx.listener({
                                         let id = id.clone();

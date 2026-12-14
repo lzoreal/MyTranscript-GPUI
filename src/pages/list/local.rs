@@ -126,8 +126,13 @@ impl AppState {
                 list = list.child(
                     div()
                         .id(("lf-row", i))
+                        .relative()
                         .cursor_pointer()
-                        .hover(|el| el.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("local-row-{}", i),
+                            gpui::Hsla::from(p.wash()),
+                            px(0.),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.library.live = false;
                             this.library.playing = true;
