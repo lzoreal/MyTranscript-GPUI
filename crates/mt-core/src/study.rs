@@ -52,6 +52,15 @@ fn d_ease() -> f32 {
     2.5
 }
 
+/// 同根词（真壳 `sameRootWords: [{word, meaning}]`）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct RootWord {
+    #[serde(default)]
+    pub word: String,
+    #[serde(default)]
+    pub meaning: String,
+}
+
 /// 生词本一条。字段名与真壳 `studyVocab` 对齐（驼峰改蛇形），
 /// 上下文四元组（`start/end/episode_id/show_slug/episode_title`）用来在生词本里回跳原句。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -99,6 +108,18 @@ pub struct VocabItem {
     pub show_slug: String,
     #[serde(default)]
     pub episode_title: String,
+    /// 词根拆解（真壳 `rootBreakdown`，如 `re- + port + -er`）
+    #[serde(default)]
+    pub root_breakdown: String,
+    /// 词根字面意（真壳 `rootMeaning`）
+    #[serde(default)]
+    pub root_meaning: String,
+    /// 同根词，最多 2 个
+    #[serde(default)]
+    pub same_root: Vec<RootWord>,
+    /// 记忆钩子（真壳 `memoryHook`）
+    #[serde(default)]
+    pub memory_hook: String,
 }
 
 impl VocabItem {
@@ -124,6 +145,10 @@ impl VocabItem {
             episode_id: String::new(),
             show_slug: String::new(),
             episode_title: String::new(),
+            root_breakdown: String::new(),
+            root_meaning: String::new(),
+            same_root: Vec::new(),
+            memory_hook: String::new(),
         }
     }
 

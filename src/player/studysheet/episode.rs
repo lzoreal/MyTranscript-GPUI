@@ -1,0 +1,301 @@
+//! 整集屏（真壳 `study/ui.js:802 studyRenderEpisode` + `:646 studyEpisodeHTML`）。
+//!
+//! 结构：集名 → 动作行（总结/章节/金句）→ 进度 → 内容摘要 → 广告点 →
+//! 主题时间戳 → 重点 → 难句 → 可以想一下 → 词汇与表达 → 俚语与固定搭配。
+
+use gpui::prelude::*;
+use gpui::*;
+use mt_core::study_ai;
+
+use super::{AppState, FS, LH};
+use crate::pages::MONO;
+use crate::theme::Palette;
+
+impl AppState {
+    pub(super) fn study_episode_view(
+        &mut self,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let mut body = div()
+            .id("study-body")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(14.))
+            .pt(px(12.))
+            .pb(px(18.))
+            .text_size(px(FS))
+            .line_height(px(LH))
+            .text_color(p.muted);
+
+        let Some(ep) = self.current_episode().cloned() else {
+            return body.child(Self::study_empty("先选择一集。"));
+        };
+        body = body.child(div().py(px(4.)).child(ep.title.clone()));
+
+        let key = format!("ep:{}", ep.id);
+        let busy = self.ui.study_ai.ep.busy && self.ui.study_ai.ep.key == key;
+        let has = self.ui.study_ai.ep.at(&key).is_some();
+        let done = self.ui.study_ai.ep.done;
+        let total = self.ui.study_ai.ep.total;
+        let err = if self.ui.study_ai.ep.key == key {
+            self.ui.study_ai.ep.error.clone()
+        } else {
+            None
+        };
+
+        let mut row = div().flex().flex_wrap().items_center().gap(px(8.)).my(px(9.));
+        row = row.child(
+            self.study_btn(
+                p,
+                "study-ep-go",
+                if has {
+                    "重新总结整集"
+                } else {
+                    "总结整集"
+                },
+                !has,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.study_analyze_episode(cx);
+            })),
+        );
+        row = row.child(Self::study_badge(
+            p,
+            if has {
+                "已缓存".to_string()
+            } else if busy {
+                format!("进行中 {done}/{total}")
+            } else {
+                "按 3 块请求".to_string()
+            },
+        ));
+        body = body.child(row);
+
+        if busy {
+            body = body.child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(p.muted)
+                    .child(format!(
+                        "正在总结第 {} / {} 块…（已完成 {done} 块）",
+                        (done + 1).min(total.max(1)),
+                        total
+                    )),
+            );
+        }
+        let failed = err.is_some();
+        if let Some(e) = err.clone() {
+            body = body
+                .child(Self::study_h4(p, "总结失败"))
+                .child(
+                    div()
+                        .text_size(px(FS))
+                        .line_height(px(LH))
+                        .text_color(p.muted)
+                        .child(e),
+                )
+                .child(self.study_btn(p, "study-ep-retry", "重试", false).on_click(
+                    cx.listener(|this, _, _, cx| this.study_analyze_episode(cx)),
+                ));
+        }
+
+        let Some(d) = self.ui.study_ai.ep.at(&key).cloned() else {
+            if !busy && !failed {
+                body = body.child(Self::study_empty(
+                    "整集会按文字稿分成 3 块分析；每块单独请求，并生成主题时间戳。中途失败只重试失败的块。",
+                ));
+            }
+            return body;
+        };
+        body.child(self.study_episode_body(p, &d, cx))
+    }
+
+    fn study_episode_body(
+        &self,
+        p: &Palette,
+        d: &study_ai::Episode,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut out = div().flex().flex_col();
+        if !d.summary.is_empty() {
+            out = out
+                .child(Self::study_h4(p, "内容摘要"))
+                .child(
+                    div()
+                        .text_size(px(FS))
+                        .line_height(px(LH))
+                        .text_color(p.ink)
+                        .child(d.summary.clone()),
+                );
+        }
+        if !d.ads.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "广告点"));
+            for (i, ad) in d.ads.iter().enumerate() {
+                let (Some(s), Some(e)) = (ad.start, ad.end) else {
+                    continue;
+                };
+                block = block.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .py(px(5.))
+                        .child(
+                            self.study_btn(p, format!("study-ad-{i}"), "跳过", false).on_click(
+                                cx.listener(move |this, _, _, cx| this.study_play(e as f32, cx)),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(p.bright)
+                                        .child(if ad.label.is_empty() {
+                                            "广告".to_string()
+                                        } else {
+                                            ad.label.clone()
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(MONO)
+                                        .text_size(px(10.5))
+                                        .text_color(p.dim)
+                                        .child(format!(
+                                            "{} – {}",
+                                            mt_core::clock(s as f32),
+                                            mt_core::clock(e as f32)
+                                        )),
+                                ),
+                        ),
+                );
+            }
+            out = out.child(block);
+        }
+        if !d.topics.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "主题时间戳"));
+            for (i, t) in d.topics.iter().enumerate() {
+                let at = t.start.unwrap_or(0.0) as f32;
+                let mut line = div().flex().items_start().gap(px(8.)).py(px(5.));
+                if t.start.is_some() {
+                    line = line.child(
+                        self.study_btn(
+                            p,
+                            format!("study-topic-{i}"),
+                            &format!("▶ {}", mt_core::clock(at)),
+                            false,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.study_play(at, cx);
+                        })),
+                    );
+                }
+                let mut col = div().flex_1().min_w_0().flex().flex_col();
+                if !t.title.is_empty() {
+                    col = col.child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.bright)
+                            .child(t.title.clone()),
+                    );
+                }
+                if !t.summary.is_empty() {
+                    col = col.child(
+                        div()
+                            .mt(px(2.))
+                            .text_size(px(FS))
+                            .line_height(px(LH))
+                            .text_color(p.muted)
+                            .child(t.summary.clone()),
+                    );
+                }
+                block = block.child(line.child(col));
+            }
+            out = out.child(block);
+        }
+        if !d.key_points.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "重点"));
+            for k in &d.key_points {
+                block = block.child(
+                    div()
+                        .py(px(2.))
+                        .text_size(px(FS))
+                        .line_height(px(LH))
+                        .text_color(p.ink)
+                        .child(format!("· {k}")),
+                );
+            }
+            out = out.child(block);
+        }
+        if !d.hard_sentences.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "难句"));
+            for h in &d.hard_sentences {
+                let mut card = div()
+                    .flex()
+                    .flex_col()
+                    .rounded(p.r(8.))
+                    .border_1()
+                    .border_color(p.line2)
+                    .px(px(10.))
+                    .py(px(9.))
+                    .mt(px(7.))
+                    .bg(p.panel2.opacity(0.6))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .line_height(px(18.))
+                            .font_family(p.font())
+                            .text_color(p.bright)
+                            .child(h.en.clone()),
+                    );
+                if !h.zh.is_empty() {
+                    card = card.child(Self::study_small(p, h.zh.clone()));
+                }
+                if !h.why.is_empty() {
+                    card = card.child(Self::study_small(p, format!("难点：{}", h.why)));
+                }
+                block = block.child(card);
+            }
+            out = out.child(block);
+        }
+        if !d.questions.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "可以想一下"));
+            for q in &d.questions {
+                block = block.child(
+                    div()
+                        .py(px(2.))
+                        .text_size(px(FS))
+                        .line_height(px(LH))
+                        .text_color(p.muted)
+                        .child(format!("· {q}")),
+                );
+            }
+            out = out.child(block);
+        }
+        if !d.vocabulary.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "词汇与表达"));
+            for (i, v) in d.vocabulary.iter().enumerate() {
+                block = block.child(self.study_note_card(p, i, v, cx));
+            }
+            out = out.child(block);
+        }
+        if !d.phrases.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "俚语与固定搭配"));
+            for (i, ph) in d.phrases.iter().enumerate() {
+                block = block.child(self.study_phrase_card(p, i, ph, cx));
+            }
+            out = out.child(block);
+        }
+        out
+    }
+}

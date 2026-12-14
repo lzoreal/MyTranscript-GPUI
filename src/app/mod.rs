@@ -86,6 +86,7 @@ mod playback;
 mod playlists;
 mod render;
 mod share;
+mod study_ai;
 mod theme;
 mod tick;
 mod video;

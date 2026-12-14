@@ -35,6 +35,13 @@ pub struct Runtime {
 
     // —— AI / 翻译 / ASR ——
     pub ai_probe: Option<Receiver<String>>,
+    /// 「拉模型列表」：(结果)
+    pub ai_models_rx: Option<Receiver<Result<Vec<(String, String)>, String>>>,
+    /// 拉到/点选过的模型清单（只活在本次会话）
+    pub ai_models: Vec<(String, String)>,
+    pub ai_models_busy: bool,
+    /// 模型列表状态行：(文案, 是否失败)
+    pub ai_models_status: Option<(String, bool)>,
     pub tr_status: Option<(String, bool)>,
     pub tr_probe: Option<Receiver<Result<String, String>>>,
     /// 查词结果（后台线程 → UI）：(词, 结果)；None 表示这次请求已作废（面板关了）。
@@ -47,6 +54,14 @@ pub struct Runtime {
     pub asr_busy: bool,
     pub asr_status: Option<(String, bool)>,
     pub asr_rx: Option<Receiver<(String, Result<Vec<Seg>, String>)>>,
+
+    // —— AI 学英语（模型侧请求，一次一个在飞）——
+    /// 当前句分析：(key, 结果)
+    pub study_card_rx: Option<Receiver<(String, Result<mt_core::study_ai::Current, String>)>>,
+    /// 问答：(第几条 turn, 结果)
+    pub study_ask_rx: Option<Receiver<(usize, Result<mt_core::study_ai::Answer, String>)>>,
+    /// 整集：(ep id, 已完成块数, 结果)；每完成一块发一次，界面据此显示进度
+    pub study_ep_rx: Option<Receiver<(String, usize, Result<mt_core::study_ai::Episode, String>)>>,
 
     // —— 视频 ——
     pub vid: Option<Frames>,
@@ -95,6 +110,10 @@ impl Runtime {
             doc_for: String::new(),
 
             ai_probe: None,
+            ai_models_rx: None,
+            ai_models: Vec::new(),
+            ai_models_busy: false,
+            ai_models_status: None,
             tr_status: None,
             tr_probe: None,
             word_rx: None,
@@ -106,6 +125,10 @@ impl Runtime {
             asr_busy: false,
             asr_status: None,
             asr_rx: None,
+
+            study_card_rx: None,
+            study_ask_rx: None,
+            study_ep_rx: None,
 
             vid: None,
             vid_img: None,

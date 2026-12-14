@@ -13,47 +13,35 @@ impl AppState {
         self.save();
     }
 
-    /// 真连一次 AI 接口：GET {base}/models，带 Bearer key，结果回主线程弹 toast。
+    /// 真壳 `studyTestConnection`：一句 `OK?` 发过去，回来的前 40 字挂在状态行。
     pub fn probe_ai(&mut self, cx: &mut Context<Self>) {
-        let base = self.prefs.ai_base.trim().trim_end_matches('/').to_string();
-        if base.is_empty() {
-            self.toast("先填接口地址", cx);
-            return;
-        }
-        let key = self.prefs.ai_key.trim().to_string();
+        let cfg = self.llm_config();
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.ai_probe = Some(rx);
-        self.toast("正在连接…", cx);
         std::thread::spawn(move || {
-            let url = format!("{}/models", base);
-            let req = ureq::get(&url).timeout(std::time::Duration::from_secs(12));
-            let req = if key.is_empty() {
-                req
-            } else {
-                req.set("Authorization", &format!("Bearer {}", key))
-            };
-            let msg = match req.call() {
-                Ok(resp) => {
-                    let body = resp.into_string().unwrap_or_default();
-                    let n = serde_json::from_str::<serde_json::Value>(&body)
-                        .ok()
-                        .and_then(|v| v.get("data").and_then(|d| d.as_array()).map(|a| a.len()))
-                        .unwrap_or(0);
-                    if n > 0 {
-                        format!("连接成功 · {} 个模型", n)
-                    } else {
-                        "连接成功（返回里没有模型清单）".to_string()
-                    }
-                }
-                Err(ureq::Error::Status(code, resp)) => {
-                    let body = resp.into_string().unwrap_or_default();
-                    let tail: String = body.chars().take(80).collect();
-                    format!("HTTP {} · {}", code, tail)
-                }
-                Err(e) => format!("连不上：{}", e),
+            let msg = match crate::ai::test_connection(&cfg) {
+                Ok(ok) => ok,
+                Err(e) => format!("连接失败：{e}"),
             };
             let _ = tx.send(msg);
         });
+        cx.notify();
+    }
+
+    /// 「拉模型列表」：GET {base}/models，结果填进设置面的模型芯片。
+    pub fn pull_models(&mut self, cx: &mut Context<Self>) {
+        if self.rt.ai_models_busy {
+            return;
+        }
+        let cfg = self.llm_config();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rt.ai_models_rx = Some(rx);
+        self.rt.ai_models_busy = true;
+        self.rt.ai_models_status = Some(("正在拉模型列表…".to_string(), false));
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::ai::models(&cfg).map_err(|e| e.to_string()));
+        });
+        cx.notify();
     }
 
     /// 当前翻译配置（真壳 `trConfig()`）。

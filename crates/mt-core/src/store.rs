@@ -235,6 +235,9 @@ pub struct Saved {
     pub ai_base: String,
     #[serde(default)]
     pub ai_model: String,
+    /// AI 学英语服务商（`mt_core::llm` 的 provider id，空=openai）
+    #[serde(default)]
+    pub ai_provider: String,
     #[serde(default)]
     pub proxy: String,
     #[serde(default)]
@@ -401,6 +404,7 @@ impl Default for Saved {
             ai_key: String::new(),
             ai_base: String::new(),
             ai_model: String::new(),
+            ai_provider: String::new(),
             proxy: String::new(),
             css_override: String::new(),
             theme_name: String::new(),

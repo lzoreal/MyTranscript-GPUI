@@ -130,6 +130,75 @@ pub struct Practice {
     pub stop_at: Option<f32>,
 }
 
+/// 当前句分析的一格（真壳 `studyCache[key]` + 「分析中/失败」三态）。
+///
+/// `key` 是 `epId:ci:hash(句子)`：换句就换 key，旧结果自然作废，不做手动清缓存。
+#[derive(Clone, Debug, Default)]
+pub struct AiCard {
+    pub key: String,
+    pub busy: bool,
+    pub error: Option<String>,
+    pub data: Option<mt_core::study_ai::Current>,
+}
+
+impl AiCard {
+    /// 当前 key 命中缓存才算「有结果」（真壳 `const cached = studyCache[key]`）。
+    pub fn at(&self, key: &str) -> Option<&mt_core::study_ai::Current> {
+        if self.key == key {
+            self.data.as_ref()
+        } else {
+            None
+        }
+    }
+}
+
+/// 问答的一轮。`a` 为空且 `busy` 为假表示失败（看 `error`）。
+#[derive(Clone, Debug, Default)]
+pub struct AskTurn {
+    pub q: String,
+    pub a: String,
+    pub cites: Vec<u32>,
+    pub busy: bool,
+    pub error: Option<String>,
+}
+
+/// 问答面板：输入框 + 历史（真壳 `#studyAskLog`，只在会话内）。
+#[derive(Clone, Debug, Default)]
+pub struct AskBoard {
+    pub input: String,
+    pub turns: Vec<AskTurn>,
+}
+
+/// 整集总结的一格（真壳 `studyCache['ep:' + id]`）。
+#[derive(Clone, Debug, Default)]
+pub struct AiEpisode {
+    pub key: String,
+    pub busy: bool,
+    /// 断点：已经完成的块数 / 总块数（真壳 `ep:<id>:partial`）
+    pub done: usize,
+    pub total: usize,
+    pub error: Option<String>,
+    pub data: Option<mt_core::study_ai::Episode>,
+}
+
+impl AiEpisode {
+    pub fn at(&self, key: &str) -> Option<&mt_core::study_ai::Episode> {
+        if self.key == key {
+            self.data.as_ref()
+        } else {
+            None
+        }
+    }
+}
+
+/// AI 学英语里所有「需要打网络」的状态，集中一处，页面只读。
+#[derive(Clone, Debug, Default)]
+pub struct StudyAi {
+    pub card: AiCard,
+    pub ask: AskBoard,
+    pub ep: AiEpisode,
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     pub page: Page,
@@ -188,6 +257,8 @@ pub struct Ui {
     pub study: StudySheet,
     /// 逐句练习（填空 / 听写），不进存档
     pub practice: Practice,
+    /// 当前句分析 / 问答 / 整集（模型侧状态，不进存档）
+    pub study_ai: StudyAi,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
     pub note_title: String,
@@ -259,6 +330,7 @@ impl Ui {
             word: None,
             study: StudySheet::default(),
             practice: Practice::default(),
+            study_ai: StudyAi::default(),
 
             note_title: String::new(),
             note_body: String::new(),

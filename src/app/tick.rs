@@ -212,6 +212,36 @@ impl AppState {
                 }
             }
         }
+        // AI 学英语：连接测试结果（真壳把文案写在设置面的 status 上）
+        if let Some(rx) = self.rt.ai_probe.as_ref() {
+            if let Ok(msg) = rx.try_recv() {
+                self.rt.ai_probe = None;
+                dirty = true;
+                self.ui.toast = Some(msg);
+                self.ui.toast_hide_at = Some(
+                    std::time::Instant::now() + std::time::Duration::from_millis(2600),
+                );
+            }
+        }
+        // AI 学英语：模型列表
+        if let Some(rx) = self.rt.ai_models_rx.as_ref() {
+            if let Ok(res) = rx.try_recv() {
+                self.rt.ai_models_rx = None;
+                self.rt.ai_models_busy = false;
+                dirty = true;
+                match res {
+                    Ok(list) => {
+                        let n = list.len();
+                        self.rt.ai_models = list;
+                        self.rt.ai_models_status = Some((format!("拉到 {n} 个模型"), false));
+                    }
+                    Err(e) => {
+                        self.rt.ai_models = Vec::new();
+                        self.rt.ai_models_status = Some((e, true));
+                    }
+                }
+            }
+        }
         // 自动翻译：设置页「测试」结果
         if let Some(rx) = self.rt.tr_probe.as_ref() {
             if let Ok(res) = rx.try_recv() {
@@ -249,6 +279,93 @@ impl AppState {
                         dirty = true;
                     }
                 }
+            }
+        }
+        // AI 学英语：当前句分析回来
+        if let Some(rx) = self.rt.study_card_rx.as_ref() {
+            if let Ok((key, r)) = rx.try_recv() {
+                self.rt.study_card_rx = None;
+                dirty = true;
+                let card = &mut self.ui.study_ai.card;
+                if card.key == key {
+                    card.busy = false;
+                    match r {
+                        Ok(data) => {
+                            card.data = Some(data);
+                            card.error = None;
+                        }
+                        Err(e) => {
+                            card.data = None;
+                            card.error = Some(e);
+                        }
+                    }
+                }
+            }
+        }
+        // AI 学英语：问答回来（按 turn 下标回填，防止错位）
+        if let Some(rx) = self.rt.study_ask_rx.as_ref() {
+            if let Ok((idx, r)) = rx.try_recv() {
+                self.rt.study_ask_rx = None;
+                dirty = true;
+                if let Some(turn) = self.ui.study_ai.ask.turns.get_mut(idx) {
+                    turn.busy = false;
+                    match r {
+                        Ok(a) => {
+                            turn.a = if a.answer.is_empty() {
+                                "模型没有返回内容。".to_string()
+                            } else {
+                                a.answer
+                            };
+                            turn.cites = a.cites;
+                            turn.error = None;
+                        }
+                        Err(e) => {
+                            turn.a = format!("回答失败：{e}");
+                            turn.cites.clear();
+                            turn.error = Some(e);
+                        }
+                    }
+                }
+            }
+        }
+        // AI 学英语：整集一块一块回来，直到发送端断开才算收工
+        if self.rt.study_ep_rx.is_some() {
+            let mut ended = false;
+            let mut got: Vec<(String, usize, Result<mt_core::study_ai::Episode, String>)> =
+                Vec::new();
+            if let Some(rx) = self.rt.study_ep_rx.as_ref() {
+                loop {
+                    match rx.try_recv() {
+                        Ok(v) => got.push(v),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            ended = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            for (key, done, r) in got {
+                let ep = &mut self.ui.study_ai.ep;
+                if ep.key != key {
+                    continue;
+                }
+                dirty = true;
+                match r {
+                    Ok(data) => {
+                        ep.data = Some(data);
+                        ep.done = done;
+                        ep.error = None;
+                    }
+                    Err(e) => {
+                        ep.error = Some(e);
+                    }
+                }
+            }
+            if ended {
+                self.rt.study_ep_rx = None;
+                self.ui.study_ai.ep.busy = false;
+                dirty = true;
             }
         }
         // 真壳 `trPrimeCues` 是按「当前句变化」触发，暂停在阅读页也照翻，不只播放时

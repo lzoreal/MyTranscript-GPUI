@@ -61,6 +61,7 @@ pub struct Prefs {
     pub ai_key: String,
     pub ai_base: String,
     pub ai_model: String,
+    pub ai_provider: String,
     pub proxy: String,
     pub asr_model: String,
 
@@ -126,6 +127,7 @@ impl Default for Prefs {
             ai_key: String::new(),
             ai_base: String::new(),
             ai_model: String::new(),
+            ai_provider: "openai".to_string(),
             proxy: String::new(),
             asr_model: "en-mini".to_string(),
 
@@ -193,6 +195,7 @@ impl Prefs {
             ai_key: s.ai_key.clone(),
             ai_base: s.ai_base.clone(),
             ai_model: s.ai_model.clone(),
+            ai_provider: s.ai_provider.clone(),
             proxy: s.proxy.clone(),
             asr_model: s.asr_model.clone(),
 
@@ -257,6 +260,7 @@ impl Prefs {
         s.ai_key = self.ai_key.clone();
         s.ai_base = self.ai_base.clone();
         s.ai_model = self.ai_model.clone();
+        s.ai_provider = self.ai_provider.clone();
         s.proxy = self.proxy.clone();
         s.asr_model = self.asr_model.clone();
 
@@ -334,6 +338,7 @@ mod tests {
             ai_key: "ak".into(),
             ai_base: "ab".into(),
             ai_model: "am".into(),
+            ai_provider: "deepseek".into(),
             proxy: "px".into(),
             asr_model: "large".into(),
             off_modules: vec!["a".into()],

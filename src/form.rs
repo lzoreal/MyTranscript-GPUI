@@ -57,6 +57,8 @@ pub enum Field {
     PlaylistName,
     /// AI 学英语 › 练习：填空 / 听写的作答框
     StudyAnswer,
+    /// AI 学英语 › 问答的输入框（真壳 `#studyAskInput`）
+    AskInput,
 }
 
 impl Field {
@@ -84,6 +86,7 @@ impl Field {
             Field::IntNote => "intensive_note",
             Field::PlaylistName => "pl_name",
             Field::StudyAnswer => "study_answer",
+            Field::AskInput => "ask_input",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -110,13 +113,19 @@ impl Field {
             Field::IntNote => "用一句话复述这一集，保存后进本集笔记…",
             Field::PlaylistName => "新列表名，例如「通勤」「睡前」",
             Field::StudyAnswer => "填入被挖掉的词",
+            Field::AskInput => "例如：这集说的三个方法是什么？",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
     fn inline(self) -> bool {
         matches!(
             self,
-            Field::DiscQ | Field::RadioQ | Field::StName | Field::StUrl | Field::StudyAnswer
+            Field::DiscQ
+                | Field::RadioQ
+                | Field::StName
+                | Field::StUrl
+                | Field::StudyAnswer
+                | Field::AskInput
         )
     }
 
@@ -151,6 +160,8 @@ impl Field {
             Field::NoteTitle,
             Field::NoteBody,
             Field::IntNote,
+            Field::StudyAnswer,
+            Field::AskInput,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -203,6 +214,7 @@ impl AppState {
             Field::IntNote => &self.library.intensive_note,
             Field::PlaylistName => &self.ui.pl_name,
             Field::StudyAnswer => &self.ui.practice.input,
+            Field::AskInput => &self.ui.study_ai.ask.input,
         }
     }
 
@@ -230,6 +242,7 @@ impl AppState {
             Field::IntNote => &mut self.library.intensive_note,
             Field::PlaylistName => &mut self.ui.pl_name,
             Field::StudyAnswer => &mut self.ui.practice.input,
+            Field::AskInput => &mut self.ui.study_ai.ask.input,
         }
     }
 

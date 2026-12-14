@@ -4,51 +4,68 @@
 use crate::app::AppState;
 use crate::icons;
 use crate::theme::Palette;
+use mt_core::llm;
 
 use crate::settings::*;
 
 impl AppState {
+    /// 「AI 学英语」pane：7 家服务商 + 地址 / Key / 模型 + 拉模型列表 + 测试连接 + 讲解语言。
     pub(crate) fn pane_study(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
-        let base = self.prefs.ai_base.clone();
-        let provider = if base.contains("openai.com") {
-            0
-        } else if base.contains("localhost") || base.contains("127.0.0.1") {
-            1
-        } else if base.is_empty() {
-            usize::MAX
+        let cur = llm::provider(&self.prefs.ai_provider)
+            .map(|x| x.id)
+            .unwrap_or("custom");
+
+        // —— 状态行：真壳 syncStudySettings 的文案顺序 ——
+        let provider_id = self.prefs.ai_provider.trim();
+        let (status, bad) = if provider_id == "custom" && self.prefs.ai_base.trim().is_empty() {
+            ("还缺接口地址".to_string(), true)
+        } else if self.prefs.ai_key.trim().is_empty() {
+            ("还缺 API Key".to_string(), true)
+        } else if self.study_model().is_empty() {
+            ("还缺模型".to_string(), true)
         } else {
-            2
+            let name = llm::provider(provider_id).map(|x| x.label).unwrap_or("自定义");
+            (format!("已配置 · {name} / {}", self.study_model()), false)
         };
-        let mut chips = div().flex().gap(px(8.));
-        for (i, (label, url)) in [
-            ("OpenAI", "https://api.openai.com/v1"),
-            ("本地 Ollama", "http://127.0.0.1:11434/v1"),
-            ("自定义", ""),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let on = provider == i;
-            let url = url.to_string();
+        out = out.child(row(
+            p,
+            "当前状态",
+            "三屏（当前句 / 整集 / 问答）都靠这一份配置",
+            div()
+                .text_size(px(10.5))
+                .text_color(if bad { p.accent } else { p.accent2 })
+                .child(status),
+        ));
+
+        // —— 服务商：七格，点了就把默认地址与模型一起填上（真壳 applyStudyProvider）——
+        let mut chips = div().flex().flex_wrap().gap(px(6.)).max_w(px(360.));
+        for (i, prov) in llm::PROVIDERS.iter().enumerate() {
+            let on = prov.id == cur;
+            let id = prov.id;
+            let endpoint = prov.endpoint.to_string();
+            let model = prov.model.to_string();
             chips = chips.child(
                 div()
-                    .id(("prov", i))
-                    .px(px(12.))
-                    .py(px(6.))
+                    .id(("ai-prov", i))
+                    .px(px(9.))
+                    .py(px(5.))
                     .rounded(p.r(6.))
-                    .when(on, |el| el.bg(p.accent).text_color(p.on_accent))
-                    .when(!on, |el| {
-                        el.border_1().border_color(p.line).text_color(p.muted)
-                    })
-                    .text_size(px(11.5))
+                    .border_1()
+                    .border_color(if on { p.accent } else { p.line })
+                    .when(on, |el| el.bg(p.accent.opacity(0.14)).text_color(p.bright))
+                    .when(!on, |el| el.text_color(p.muted))
+                    .text_size(px(11.))
                     .cursor_pointer()
-                    .child(*label)
+                    .child(prov.label)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if i < 2 {
-                            this.prefs.ai_base = url.clone();
-                            this.after_field_edit(crate::form::Field::AiBase);
-                        }
+                        this.prefs.ai_provider = id.to_string();
+                        // 真壳只在换服务商时盖掉地址与模型（custom 留空让用户填）
+                        this.prefs.ai_base = endpoint.clone();
+                        this.prefs.ai_model = model.clone();
+                        this.rt.ai_models.clear();
+                        this.rt.ai_models_status = None;
+                        this.after_field_edit(crate::form::Field::AiBase);
                         cx.notify();
                     })),
             );
@@ -56,38 +73,119 @@ impl AppState {
         out = out.child(row(
             p,
             "服务商",
-            "选服务商会自动填默认地址；也可点「自定义」后手填完整 endpoint",
+            "选一家就把默认地址与模型填好；「自定义」自己填 OpenAI 兼容的 endpoint",
             chips,
         ));
+
+        let ph_base = llm::provider(&self.prefs.ai_provider)
+            .map(|x| x.endpoint)
+            .unwrap_or("");
         out = out.child(self.input_row(
             p,
             crate::form::Field::AiBase,
-            "AI 接口地址",
-            "OpenAI 兼容的 /v1 根地址",
-            260.,
+            "接口地址",
+            if ph_base.is_empty() {
+                "https://example.com/v1"
+            } else {
+                ph_base
+            },
+            300.,
             cx,
         ));
         out = out.child(self.input_row(
             p,
             crate::form::Field::AiKey,
             "API Key",
-            "只存在本机存档里，不写日志",
-            260.,
+            "只存在本机 state.json，不写日志",
+            300.,
             cx,
         ));
         out = out.child(self.input_row(
             p,
             crate::form::Field::AiModel,
             "模型",
-            "建议支持中文的通用模型，如 gpt-4o-mini",
-            260.,
+            if self.prefs.ai_model.trim().is_empty() {
+                "留空则用服务商默认模型"
+            } else {
+                "换成别的模型可以点下面的「拉取列表」"
+            },
+            300.,
             cx,
         ));
+
+        // —— 模型列表：拉一次列前几个，点一下就换成它 ——
+        let busy = self.rt.ai_models_busy;
+        let mut list_row = div().flex().flex_wrap().items_center().gap(px(8.));
+        list_row = list_row.child(
+            div()
+                .id("ai-models-pull")
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(p.r(6.))
+                .border_1()
+                .border_color(crate::motion::hover_color("ai-models-pull", p.line, p.ink))
+                .text_size(px(11.5))
+                .text_color(crate::motion::hover_color("ai-models-pull", p.muted, p.ink))
+                .cursor_pointer()
+                .relative()
+                .child(crate::motion::hover_probe("ai-models-pull", "ai-models-pull"))
+                .child(if busy { "拉取中…" } else { "拉取列表" })
+                .on_click(cx.listener(|this, _, _, cx| this.pull_models(cx))),
+        );
+        if let Some((txt, bad)) = self.rt.ai_models_status.clone() {
+            list_row = list_row.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(if bad { p.accent } else { p.muted })
+                    .child(txt),
+            );
+        }
+        out = out.child(row(
+            p,
+            "模型列表",
+            "GET {接口地址}/models；点一个就填进上面的「模型」",
+            list_row,
+        ));
+        if !self.rt.ai_models.is_empty() {
+            let models = self.rt.ai_models.clone();
+            let mut grid = div().flex().flex_wrap().gap(px(6.)).px(px(14.)).pb(px(10.));
+            for (i, (id, name)) in models.iter().take(10).enumerate() {
+                let on = self.prefs.ai_model == *id;
+                let id2 = id.clone();
+                grid = grid.child(
+                    div()
+                        .id(("ai-model", i))
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded(p.r(6.))
+                        .border_1()
+                        .border_color(if on { p.accent } else { p.line })
+                        .when(on, |el| el.bg(p.accent.opacity(0.14)))
+                        .font_family(crate::pages::MONO)
+                        .text_size(px(10.5))
+                        .text_color(if on { p.bright } else { p.muted })
+                        .cursor_pointer()
+                        .child(if name.is_empty() || name == id {
+                            id.clone()
+                        } else {
+                            format!("{id} · {name}")
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.prefs.ai_model = id2.clone();
+                            this.after_field_edit(crate::form::Field::AiModel);
+                            cx.notify();
+                        })),
+                );
+            }
+            out = out.child(grid);
+        }
+
+        // —— 连接测试 ——
         let probing = self.rt.ai_probe.is_some();
         out = out.child(row(
             p,
             "连接测试",
-            "真发一次 GET {base}/models，带 Bearer Key，结果显示在右下角",
+            "发一句 OK? 过去，用回复证明 Key、地址与模型这一路都通",
             div()
                 .id("ai-probe")
                 .px(px(12.))
@@ -107,7 +205,8 @@ impl AppState {
                     cx.notify();
                 })),
         ));
-        // 官方是原生 select；这里做成点击轮转的芯片，落盘 state.json（study_lang）
+
+        // —— 讲解语言（真壳原生 select，这里点击轮转，落盘 study_lang）——
         let lang = self.prefs.study_lang.min(2);
         let label = ["简体中文", "繁體中文", "English"][lang as usize];
         out = out.child(row(
@@ -134,11 +233,13 @@ impl AppState {
                     cx.notify();
                 })),
         ));
+
         out.child(note(
             p,
-            "Key 与地址存在本机 state.json；这个探针只做「连得通吗」的真请求，不内置逐句讲解的提示词。",
+            "Key 与地址存在本机 state.json，不进日志、不随主题导出；练习与生词本不联网也能用。",
         ))
     }
+
     pub(crate) fn pane_models(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         let dirs = model_dirs();
@@ -290,6 +391,7 @@ impl AppState {
             "这一栏读的是真壳已经装好的模型目录，两边同一份文件；下载与删除留在真壳里做，免得动到真壳正在用的模型。词级文字稿在本探针里直接读站点转好的 JSON。",
         ))
     }
+
     pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         out = out.child(row(

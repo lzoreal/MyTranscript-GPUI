@@ -14,7 +14,10 @@
 //!
 //! 整集 / 问答两屏要模型，等 LLM 通道接上再落到 `ai.rs`。
 
+mod ask;
 mod card;
+mod episode;
+mod current;
 mod practice;
 mod review;
 mod vocab;
@@ -214,7 +217,9 @@ impl AppState {
             StudyView::Review => self.study_review_view(p, cx),
             StudyView::Card => self.study_card_view(p, cx),
             StudyView::Practice => self.study_practice_view(p, cx),
-            other => self.study_ai_todo(p, other),
+            StudyView::Ask => self.study_ask_view(p, cx),
+            StudyView::Episode => self.study_episode_view(p, cx),
+            other => self.study_ai_todo(p, other, cx),
         };
         div()
             .flex()
@@ -361,7 +366,7 @@ impl AppState {
     /// 也就是**下一句起点**；只有逐词时间戳真的带词尾时才用词尾。
     /// （目录里的文字稿多数只存 `[word, start]`，`e` 是 0，直接用词尾会退化成 0.4 秒，
     /// 一开口就跳句。）
-    pub(super) fn cue_span_at(&self, ci: usize) -> f32 {
+    pub(crate) fn cue_span_at(&self, ci: usize) -> f32 {
         let cues = self.cues();
         let Some(c) = cues.get(ci) else {
             return 4.;
@@ -375,7 +380,7 @@ impl AppState {
     }
 
     /// 秒 → 句序号。落在所有句子之前就归第 0 句。
-    pub(super) fn cue_index_at(&self, at: f32) -> Option<usize> {
+    pub(crate) fn cue_index_at(&self, at: f32) -> Option<usize> {
         let cues = self.cues();
         if cues.is_empty() {
             return None;
@@ -391,7 +396,7 @@ impl AppState {
     }
 
     /// 需要模型的三屏：说清真实状态，而不是画一个点不动的按钮。
-    fn study_ai_todo(&mut self, p: &Palette, view: StudyView) -> Stateful<Div> {
+    fn study_ai_todo(&mut self, p: &Palette, view: StudyView, cx: &mut Context<Self>) -> Stateful<Div> {
         let what = match view {
             StudyView::Episode => "整集总结 / 章节 / 金句",
             StudyView::Ask => "就这一集提问",
@@ -411,27 +416,57 @@ impl AppState {
             .child(Self::study_empty(format!(
                 "{what}要靠模型：设置 › AI 接口里配好地址与 Key，分析链路接上后这一屏才会出内容。"
             )))
-            .child(self.study_ai_status(p))
+            .child(self.study_ai_status(p, cx))
     }
 
     /// AI 配置状态（真壳 `syncStudySettings` 的 status 文案），点击跳设置页。
-    pub(super) fn study_ai_status(&mut self, p: &Palette) -> Div {
+    pub(super) fn study_ai_status(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let has_key = !self.prefs.ai_key.trim().is_empty();
+        let name = mt_core::llm::provider(&self.prefs.ai_provider)
+            .map(|x| x.label)
+            .unwrap_or("自定义");
         let label = if has_key {
-            "已配置 · 分析链路待接"
+            format!("已配置 · {name}")
         } else {
-            "还缺 API Key"
+            "还缺 API Key".to_string()
+        };
+        let model = if self.prefs.ai_model.trim().is_empty() {
+            mt_core::llm::provider(&self.prefs.ai_provider)
+                .map(|x| x.model.to_string())
+                .unwrap_or_default()
+        } else {
+            self.prefs.ai_model.clone()
         };
         div()
             .flex()
             .items_center()
             .gap(px(8.))
             .child(Self::study_badge(p, label))
+            .when(!model.is_empty(), |d| {
+                d.child(
+                    div()
+                        .font_family(MONO)
+                        .text_size(px(10.5))
+                        .text_color(p.dim)
+                        .child(model.clone()),
+                )
+            })
             .child(
                 div()
+                    .id("study-ai-set")
+                    .cursor_pointer()
                     .text_size(px(11.))
-                    .text_color(p.muted)
-                    .child("设置 › AI 接口"),
+                    .text_color(gpui::Rgba::from(crate::motion::hover_color(
+                        "study-ai-set",
+                        p.muted,
+                        p.ink,
+                    )))
+                    .child("设置 › AI 学英语")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.ui.study.open = false;
+                        this.ui.page = crate::app::Page::Settings;
+                        cx.notify();
+                    })),
             )
     }
 

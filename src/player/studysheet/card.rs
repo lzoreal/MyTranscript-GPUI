@@ -68,13 +68,16 @@ impl AppState {
         );
         body = body.child(acts);
 
-        body.child(
+        body = body.child(
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(px(8.))
-                .child(self.study_ai_status(p)),
-        )
+                .mb(px(8.))
+                .child(self.study_ai_status(p, cx)),
+        );
+        body = body.child(self.study_analysis_actions(p, cx));
+        body.child(self.study_analysis_result(p, cx))
     }
 }
