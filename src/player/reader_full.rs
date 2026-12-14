@@ -149,19 +149,25 @@ impl AppState {
         let ctrl = |id: &'static str, icon: &'static str, size: f32| {
             div()
                 .id(id)
+                .relative()
                 .size(px(32.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(p.r(6.))
                 .cursor_pointer()
-                .hover(|s| s.bg(p.wash()))
+                .child(crate::motion::hover_wash(
+                    id,
+                    gpui::Hsla::from(p.wash()),
+                    p.r(6.),
+                ))
                 .child(icons::icon(icon, size, p.ink))
         };
         // 真壳 `.dockquickbtn`：11px / padding 0 8 / 1px 边 #212728（line2）
         // 真壳 `.dockquickbtn`：直角、line2 描边、mono 11；`.on`（aria-pressed）
         // 是 accent-ink 字 + 52% accent 描边 + 7% accent 底。
         let chip = |label: String, on: bool| {
+            let key = format!("dock-chip-{label}");
             div()
                 .h(px(30.))
                 .px(px(8.))
@@ -170,14 +176,19 @@ impl AppState {
                 .justify_center()
                 .rounded(px(0.))
                 .border_1()
-                .border_color(if on { p.accent.opacity(0.52) } else { p.line2 })
+                .border_color(crate::motion::hover_color(
+                    &key,
+                    if on { p.accent.opacity(0.52) } else { p.line2 },
+                    p.accent_ink,
+                ))
                 .when(on, |d| d.bg(p.accent.opacity(0.07)))
                 .text_size(px(11.))
                 .font_family(MONO)
                 .text_color(if on { p.accent } else { p.soft })
                 .cursor_pointer()
-                .hover(|s| s.border_color(p.accent_ink))
+                .relative()
                 .child(label)
+                .child(crate::motion::hover_probe(key.clone(), key))
         };
         let dock = div()
             .h(px(95.))
@@ -311,6 +322,7 @@ impl AppState {
                             .child(
                                 div()
                                     .id("rdx-back15")
+                                    .relative()
                                     .h(px(30.))
                                     .px(px(6.))
                                     .flex()
@@ -318,9 +330,13 @@ impl AppState {
                                     .justify_center()
                                     .font_family(MONO)
                                     .text_size(px(11.))
-                                    .text_color(p.muted)
+                                    .text_color(crate::motion::hover_color(
+                                        "rdx-back15",
+                                        p.muted,
+                                        p.ink,
+                                    ))
                                     .cursor_pointer()
-                                    .hover(|s| s.text_color(p.ink))
+                                    .child(crate::motion::hover_probe("rdx-back15", "rdx-back15"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.skip_by(-15.);
                                         cx.notify();
@@ -362,6 +378,7 @@ impl AppState {
                             .child(
                                 div()
                                     .id("rdx-fwd30")
+                                    .relative()
                                     .h(px(30.))
                                     .px(px(6.))
                                     .flex()
@@ -369,9 +386,13 @@ impl AppState {
                                     .justify_center()
                                     .font_family(MONO)
                                     .text_size(px(11.))
-                                    .text_color(p.muted)
+                                    .text_color(crate::motion::hover_color(
+                                        "rdx-fwd30",
+                                        p.muted,
+                                        p.ink,
+                                    ))
                                     .cursor_pointer()
-                                    .hover(|s| s.text_color(p.ink))
+                                    .child(crate::motion::hover_probe("rdx-fwd30", "rdx-fwd30"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.skip_by(30.);
                                         cx.notify();
@@ -450,6 +471,7 @@ impl AppState {
                         // 真壳 `.btn.ghost.dst-dock`：12px / padding 0 14 / 边 #2b3132（line）
                         div()
                             .id("rdx-clip")
+                            .relative()
                             .h(px(30.))
                             .px(px(14.))
                             .flex()
@@ -457,11 +479,15 @@ impl AppState {
                             .gap(px(6.))
                             .rounded(p.r(6.))
                             .border_1()
-                            .border_color(p.line)
+                            .border_color(crate::motion::hover_color(
+                                "rdx-clip",
+                                p.line,
+                                p.accent_ink,
+                            ))
                             .text_size(px(12.))
                             .text_color(p.soft)
                             .cursor_pointer()
-                            .hover(|s| s.border_color(p.accent_ink))
+                            .child(crate::motion::hover_probe("rdx-clip", "rdx-clip"))
                             .child(icons::icon(
                                 "bookmark",
                                 12.,

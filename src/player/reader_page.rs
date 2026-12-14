@@ -33,15 +33,20 @@ impl AppState {
             .rposition(|(_, start, _, _, _)| *start <= self.library.elapsed + lead);
         let first_shown = active.map(|a| a.saturating_sub(2)).unwrap_or(0);
 
-        let icon_btn = |icon: &'static str, tip: &str| {
+        let icon_btn = |icon: &'static str, tip: &'static str| {
             let mut b = div()
+                .relative()
                 .size(px(30.))
                 .rounded(p.r(6.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(p.panel));
+                .child(crate::motion::hover_wash(
+                    format!("rd-icon-{tip}"),
+                    gpui::Hsla::from(p.panel),
+                    p.r(6.),
+                ));
             b = b.child(icons::icon(icon, 15., p.muted)).child(
                 div()
                     .absolute()
@@ -49,7 +54,6 @@ impl AppState {
                     .text_size(px(9.))
                     .text_color(p.muted),
             );
-            let _ = tip;
             b
         };
 
@@ -66,6 +70,7 @@ impl AppState {
                 .child(
                     div()
                         .id("rd-back")
+                        .relative()
                         .flex()
                         .items_center()
                         .gap(px(4.))
@@ -73,14 +78,18 @@ impl AppState {
                         .h(px(26.))
                         .rounded(p.r(5.))
                         .text_size(px(10.5))
-                        .text_color(p.muted)
+                        .text_color(crate::motion::hover_color("rd-back", p.muted, p.ink))
                         .cursor_pointer()
-                        .hover(|s| s.text_color(p.ink))
+                        .child(crate::motion::hover_probe("rd-back", "rd-back"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ui.page = Page::Episode;
                             cx.notify();
                         }))
-                        .child(icons::icon("chevron_left", 12., p.muted))
+                        .child(icons::icon(
+                            "chevron_left",
+                            12.,
+                            gpui::Rgba::from(crate::motion::hover_color("rd-back", p.muted, p.ink)),
+                        ))
                         .child("主页"),
                 )
                 .child(
@@ -120,13 +129,18 @@ impl AppState {
                             // 真壳 `#readerBookmarkBtn`：句级 ☆，`syncBookmarkBtn` 让 ±2s 内有书签时点亮
                             div()
                                 .id("rd-clip")
+                                .relative()
                                 .size(px(30.))
                                 .rounded(p.r(6.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(p.panel))
+                                .child(crate::motion::hover_wash(
+                                    "rd-clip",
+                                    gpui::Hsla::from(p.panel),
+                                    p.r(6.),
+                                ))
                                 .child(icons::icon(
                                     "bookmark",
                                     15.,
@@ -324,6 +338,7 @@ impl AppState {
         let skip = |id: &'static str, icon: &'static str, label: &'static str, p: &Palette| {
             div()
                 .id(id)
+                .relative()
                 .flex()
                 .items_center()
                 .gap(px(4.))
@@ -331,7 +346,11 @@ impl AppState {
                 .px(px(8.))
                 .rounded(p.r(6.))
                 .cursor_pointer()
-                .hover(|s| s.bg(p.ink.opacity(0.06)))
+                .child(crate::motion::hover_wash(
+                    format!("rd-skip-{id}"),
+                    gpui::Hsla::from(p.ink.opacity(0.06)),
+                    p.r(6.),
+                ))
                 .child(icons::icon(icon, 15., p.ink))
                 .child(
                     div()
@@ -420,13 +439,18 @@ impl AppState {
             .child(
                 div()
                     .id("rb-collapse")
+                    .relative()
                     .size(px(34.))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.ink.opacity(0.06)))
+                    .child(crate::motion::hover_wash(
+                        "rb-collapse",
+                        gpui::Hsla::from(p.ink.opacity(0.06)),
+                        px(999.),
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.ui.page = Page::Episode;
                         cx.notify();
