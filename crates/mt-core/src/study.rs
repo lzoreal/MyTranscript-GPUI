@@ -350,7 +350,7 @@ impl Study {
     pub fn status_label(status: &str) -> &'static str {
         match status {
             STATUS_KNOWN => "已掌握",
-            STATUS_IGNORED => "忽略",
+            STATUS_IGNORED => "已忽略",
             _ => "学习中",
         }
     }

@@ -225,6 +225,7 @@
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 | ~~P2~~ | ~~AI 学英语只有外壳（生词本/复习）~~ | — | 已完成：`mt-core/llm.rs` 协议层 + `mt-core/study_ai.rs`（提示词/解析/`EpisodeAcc`/`ask_context`）+ `src/ai.rs` HTTP 层 + `studysheet/{current,ask,episode}` + 设置面「AI 接口」pane；54 条 mt-core 单测、mock LLM 端到端验收 |
 | ~~P2~~ | ~~AI 学英语还缺「章节 / 金句」与结果落盘~~ | — | 已完成：`mt-core/study_store.rs`（`Cache`/`AskStore`，300 集上限 / 40 集问答 / 16 轮）统一落 `study-cache.json`；整集按块写 partial、重开自动续做；`study_ai.rs` 的 `chunk_count`/`chunk_spans`/`parse_chapters`/`parse_quotes`/`merge_*` 对齐真壳 `studyAnalyzeChapters`/`studyAnalyzeQuotes`（键 `ch:` / `q:`，±2 range，截断 18/8）|
+| ~~P2~~ | ~~精听复读（`playRange` 循环 / 听本句 / 听原句）~~ | — | 已完成：`StudySheet.loop_range`/`loop_armed` + `tick` 复读分支（对齐 `study/runtime.js:101-149`）+ `study_play_range`/`study_play_item`。**起播阶段必须钉住 `elapsed`**：音频线程未起来时 `seek` 会丢，`pos()=0` 把 `elapsed` 拉回开头会让练习 key 被判成换句（`loop7.log` 已无「换句重建」）。另修：打开整集屏按需从缓存回填章节 / 金句（真壳渲染即读 `studyChapterEntry()`），失败态文案对齐真壳 `第 N / T 块失败。已保留前 K / T 块。点「继续剩余块」只重试第 M 块。` + 「从头开始」（`study_episode_fresh` 删 `ep:<id>:partial` 后重算）；`status_label` 的 ignored 改「已忽略」；章节空标题兜底「未命名章节」 |
 | P3 | 金句卡版式用 `sharecard` 通道（Windows `System.Drawing`，1080×1080），与真壳 `studyQuoteCard` 的 canvas 版式未逐像素对齐 | 跨平台时降级为 toast（已注释声明平台能力）| 真壳画法是圆角卡 + 金色引号 + 底部站点名；要 1:1 得在 `sharecard` 里加 templates，而不是另写一堆 GDI+ |
 
 ## 11. 仓库卫生

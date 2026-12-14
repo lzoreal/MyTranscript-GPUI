@@ -432,6 +432,22 @@ impl AppState {
         self.study_episode_go(false, cx);
     }
 
+    /// 「从头开始」：直接扔掉断点再重算（真壳 `studyRestartEpisodeSummary`
+    /// = `delete studyCache['ep:<id>:partial']` → `studyAnalyzeEpisode()`）。
+    pub fn study_episode_fresh(&mut self, cx: &mut Context<Self>) {
+        if self.ui.study_ai.ep.busy {
+            return;
+        }
+        if let Some((key, partial_key)) = self.study_ep_key() {
+            self.library.study_store.cache.remove(&partial_key);
+            crate::log_info!("study", "丢弃断点 {key}，从头重算");
+            self.ui.study_ai.ep.done = 0;
+            self.ui.study_ai.ep.error = None;
+            self.study_save();
+        }
+        self.study_episode_go(true, cx);
+    }
+
     fn study_episode_go(&mut self, force: bool, cx: &mut Context<Self>) {
         let Some(ep) = self.current_episode().cloned() else {
             self.toast("先选一集", cx);

@@ -34,6 +34,21 @@ impl AppState {
         };
         body = body.child(div().py(px(4.)).child(ep.title.clone()));
 
+        // 章节 / 金句：真壳渲染时直接读缓存（`studyChapterEntry()`），所以打开整集屏
+        // 就该看见上次的结果；我们的屏读 UI 状态，这里按需从缓存回填一次。
+        if self.ui.study_ai.chapters.data.is_none() {
+            if let Some(chs) = self.study_cached_chapters() {
+                self.ui.study_ai.chapters.key = format!("ch:{}", ep.id);
+                self.ui.study_ai.chapters.data = Some(chs);
+            }
+        }
+        if self.ui.study_ai.quotes.data.is_none() {
+            if let Some(qs) = self.study_cached_quotes() {
+                self.ui.study_ai.quotes.key = format!("q:{}", ep.id);
+                self.ui.study_ai.quotes.data = Some(qs);
+            }
+        }
+
         let key = format!("ep:{}", ep.id);
         let busy = self.ui.study_ai.ep.busy && self.ui.study_ai.ep.key == key;
         let mine = self.ui.study_ai.ep.key == key;
@@ -42,7 +57,8 @@ impl AppState {
         let has = self.study_cached_episode().is_some();
         let done = if mine { self.ui.study_ai.ep.done } else { 0 };
         let total = if mine { self.ui.study_ai.ep.total } else { 0 };
-        // 只做完一部分（不忙、没报错）→ 按钮变「继续剩余块」，点了走续做而不是重头
+        // 断点态（做完一部分）：按钮文案与真壳一致仍是「总结整集」——真正的续做由
+        // `study_episode_go(false)` 内部认断点完成，进度改由下面的 badge 说明。
         let resume = !busy && !has && done > 0 && total > done;
         let err = if self.ui.study_ai.ep.key == key {
             self.ui.study_ai.ep.error.clone()
@@ -62,8 +78,6 @@ impl AppState {
                 "study-ep-go",
                 if has {
                     "重新总结整集"
-                } else if resume {
-                    "继续剩余块"
                 } else {
                     "总结整集"
                 },
@@ -157,19 +171,66 @@ impl AppState {
         }
         let failed = err.is_some();
         if let Some(e) = err.clone() {
+            // 失败态照真壳 1271-1276：第 N / T 块失败 + 已保留前 K / T 块 + 只重试第 M 块
+            let all = total.max(1);
+            let at = done.saturating_add(1).min(all);
+            let mut msg = format!("第 {at} / {all} 块失败。");
+            if done > 0 {
+                msg.push_str(&format!("已保留前 {done} / {all} 块。"));
+            }
+            if done < total {
+                msg.push_str(&format!(" 点「继续剩余块」只重试第 {} 块。", done + 1));
+            }
+            let mut acts = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .mt(px(9.));
+            acts = acts.child(
+                self.study_btn(
+                    p,
+                    "study-ep-retry",
+                    if done > 0 {
+                        "继续剩余块"
+                    } else {
+                        "重试"
+                    },
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if done > 0 {
+                        this.study_episode_resume(cx);
+                    } else {
+                        this.study_analyze_episode(cx);
+                    }
+                })),
+            );
+            // 只有已经保住几块时才有「从头开始」（扔断点重算，真壳 episodeFresh）
+            if done > 0 {
+                acts = acts.child(
+                    self.study_btn(p, "study-ep-fresh", "从头开始", false)
+                        .on_click(cx.listener(|this, _, _, cx| this.study_episode_fresh(cx))),
+                );
+            }
             body = body
-                .child(Self::study_h4(p, "总结失败"))
+                .child(Self::study_h4(p, "分析失败"))
                 .child(
                     div()
                         .text_size(px(FS))
                         .line_height(px(LH))
                         .text_color(p.muted)
-                        .child(e),
+                        .child(msg),
                 )
                 .child(
-                    self.study_btn(p, "study-ep-retry", "重试", false)
-                        .on_click(cx.listener(|this, _, _, cx| this.study_analyze_episode(cx))),
-                );
+                    div()
+                        .mt(px(4.))
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(p.dim)
+                        .child(e),
+                )
+                .child(acts);
         }
 
         let Some(d) = self.ui.study_ai.ep.at(&key).cloned() else {
@@ -180,13 +241,15 @@ impl AppState {
             }
             return body;
         };
-        body.child(self.study_episode_body(p, &d, cx))
+        body.child(self.study_episode_body(p, &d, &ch_key, &q_key, cx))
     }
 
     fn study_episode_body(
         &self,
         p: &Palette,
         d: &study_ai::Episode,
+        ch_key: &str,
+        q_key: &str,
         cx: &mut Context<Self>,
     ) -> Div {
         let mut out = div().flex().flex_col();
@@ -379,7 +442,13 @@ impl AppState {
             out = out.child(block);
         }
         // 章节（真壳 `studyChaptersHTML`）：▶ mm:ss + 标题 + 摘要
-        let chs = self.ui.study_ai.chapters.data.clone().unwrap_or_default();
+        let chs = self
+            .ui
+            .study_ai
+            .chapters
+            .at(ch_key)
+            .cloned()
+            .unwrap_or_default();
         if !chs.is_empty() {
             let mut block = div().flex().flex_col().child(Self::study_h4(p, "章节"));
             for (i, c) in chs.iter().enumerate() {
@@ -408,7 +477,11 @@ impl AppState {
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.bright)
-                        .child(c.title.clone()),
+                        .child(if c.title.trim().is_empty() {
+                            "未命名章节".to_string()
+                        } else {
+                            c.title.clone()
+                        }),
                 );
                 if !c.summary.is_empty() {
                     col = col.child(
@@ -425,7 +498,13 @@ impl AppState {
             out = out.child(block);
         }
         // 金句（真壳 `studyQuotesHTML`）：原文 + 译文 + 理由 + 跳转 + 生成卡片
-        let qs = self.ui.study_ai.quotes.data.clone().unwrap_or_default();
+        let qs = self
+            .ui
+            .study_ai
+            .quotes
+            .at(q_key)
+            .cloned()
+            .unwrap_or_default();
         if !qs.is_empty() {
             let mut block = div().flex().flex_col().child(Self::study_h4(p, "金句卡片"));
             for (i, q) in qs.iter().enumerate() {
