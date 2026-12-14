@@ -36,9 +36,14 @@ impl AppState {
 
         let key = format!("ep:{}", ep.id);
         let busy = self.ui.study_ai.ep.busy && self.ui.study_ai.ep.key == key;
-        let has = self.ui.study_ai.ep.at(&key).is_some();
-        let done = self.ui.study_ai.ep.done;
-        let total = self.ui.study_ai.ep.total;
+        let mine = self.ui.study_ai.ep.key == key;
+        // 「已缓存」看缓存文件里有没有 **完整** 结果，不看 UI 里有没有半截数据 ——
+        // 断点会把已完成的块也塞进 UI，那不是「已缓存」，是「可以接着做」。
+        let has = self.study_cached_episode().is_some();
+        let done = if mine { self.ui.study_ai.ep.done } else { 0 };
+        let total = if mine { self.ui.study_ai.ep.total } else { 0 };
+        // 只做完一部分（不忙、没报错）→ 按钮变「继续剩余块」，点了走续做而不是重头
+        let resume = !busy && !has && done > 0 && total > done;
         let err = if self.ui.study_ai.ep.key == key {
             self.ui.study_ai.ep.error.clone()
         } else {
@@ -52,13 +57,20 @@ impl AppState {
                 "study-ep-go",
                 if has {
                     "重新总结整集"
+                } else if resume {
+                    "继续剩余块"
                 } else {
                     "总结整集"
                 },
                 !has,
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.study_analyze_episode(cx);
+                // 已有完整缓存 → 强制重算；否则交给续做/从头判断
+                if has {
+                    this.study_analyze_episode(cx);
+                } else {
+                    this.study_episode_resume(cx);
+                }
             })),
         );
         row = row.child(Self::study_badge(
@@ -67,6 +79,8 @@ impl AppState {
                 "已缓存".to_string()
             } else if busy {
                 format!("进行中 {done}/{total}")
+            } else if resume {
+                format!("已完成 {done}/{total} 块")
             } else {
                 "按 3 块请求".to_string()
             },

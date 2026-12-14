@@ -300,6 +300,12 @@ impl AppState {
                         }
                     }
                 }
+                // 成功的结果立刻进缓存：换句再回来直接显示（真壳 `studyCache[key] = {at, data}`）
+                if self.ui.study_ai.card.error.is_none() {
+                    if let Some(data) = self.ui.study_ai.card.data.clone() {
+                        self.study_put_current(&key, &data);
+                    }
+                }
             }
         }
         // AI 学英语：问答回来（按 turn 下标回填，防止错位）
@@ -326,6 +332,8 @@ impl AppState {
                         }
                     }
                 }
+                // 答案回填后立刻落盘（问句在提问那一刻已经写过一次）
+                self.study_persist_turn(idx);
             }
         }
         // AI 学英语：整集一块一块回来，直到发送端断开才算收工
@@ -345,20 +353,34 @@ impl AppState {
                     }
                 }
             }
+            let ep_sig = self.study_sig("ads-v1|phrases-v1");
             for (key, done, r) in got {
-                let ep = &mut self.ui.study_ai.ep;
-                if ep.key != key {
+                if self.ui.study_ai.ep.key != key {
                     continue;
                 }
                 dirty = true;
                 match r {
                     Ok(data) => {
-                        ep.data = Some(data);
-                        ep.done = done;
-                        ep.error = None;
+                        // 断点：每块完成就写一次 `ep:<id>:partial`（签名 + 块数 + 已完成数）
+                        let total = self.ui.study_ai.ep.total.max(1);
+                        let entry = mt_core::study_store::Entry::partial(
+                            serde_json::json!({ "ep": &data }),
+                            crate::app::study_ai::now_ms(),
+                            &ep_sig,
+                            total,
+                            done,
+                        );
+                        self.library
+                            .study_store
+                            .cache
+                            .put(format!("{key}:partial"), entry);
+                        self.ui.study_ai.ep.data = Some(data);
+                        self.ui.study_ai.ep.done = done;
+                        self.ui.study_ai.ep.error = None;
+                        self.study_save();
                     }
                     Err(e) => {
-                        ep.error = Some(e);
+                        self.ui.study_ai.ep.error = Some(e);
                     }
                 }
             }
@@ -366,6 +388,29 @@ impl AppState {
                 self.rt.study_ep_rx = None;
                 self.ui.study_ai.ep.busy = false;
                 dirty = true;
+                // 全部块到齐：写完整缓存 `ep:<id>`（带 `version: 4`）并删断点。
+                // 「完整」的判据是 `data.version`，不是「有个 ep: 键」——真壳同口径。
+                let done = self.ui.study_ai.ep.done;
+                let total = self.ui.study_ai.ep.total;
+                let ok = self.ui.study_ai.ep.error.is_none();
+                let data = self.ui.study_ai.ep.data.clone();
+                let key = self.ui.study_ai.ep.key.clone();
+                if ok && total > 0 && done >= total {
+                    if let Some(data) = data {
+                        let sig = self.study_sig("ads-v1|phrases-v1");
+                        let full = mt_core::study_store::Entry::signed(
+                            serde_json::json!({ "version": 4, "ep": data }),
+                            crate::app::study_ai::now_ms(),
+                            &sig,
+                        );
+                        self.library.study_store.cache.put(key.clone(), full);
+                        self.library
+                            .study_store
+                            .cache
+                            .remove(&format!("{key}:partial"));
+                    }
+                }
+                self.study_save();
             }
         }
         // 真壳 `trPrimeCues` 是按「当前句变化」触发，暂停在阅读页也照翻，不只播放时

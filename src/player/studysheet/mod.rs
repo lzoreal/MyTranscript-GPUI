@@ -48,6 +48,7 @@ impl AppState {
             self.ui.study.view = v;
         }
         self.ui.study.reveal = false;
+        self.study_sync_view();
         cx.notify();
     }
 
@@ -60,7 +61,21 @@ impl AppState {
         self.ui.study.view = view;
         // 真壳 `setStudyView`：切走再切回来，揭晓状态要重置
         self.ui.study.reveal = false;
+        self.study_sync_view();
         cx.notify();
+    }
+
+    /// 切到「要网络结果」的视图时，先把落盘的缓存搬进 UI。
+    ///
+    /// 真壳 `studyRenderAsk` / `studyRenderEpisode` 一进来就读 `studyCache` 与
+    /// `studyAskStore`，所以切回问答/整集不该是空白，也不该重发请求。
+    pub fn study_sync_view(&mut self) {
+        match self.ui.study.view {
+            StudyView::Card => self.study_open_current(),
+            StudyView::Ask => self.study_load_ask(),
+            StudyView::Episode => self.study_open_episode(),
+            _ => {}
+        }
     }
 
     /// 复习视图「显示答案」（真壳 `studyReviewRevealed = true`）。

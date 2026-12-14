@@ -50,6 +50,9 @@
 | `crates/mt-core/src/models.rs` | `Show/Episode/Catalog/CustomShow/Station/Hit/Rank` | 纯数据，可自由构造；`PartialEq` 供测试 |
 | `crates/mt-core/src/catalog.rs` | `parse_catalog`、`demo`、日期/时长格式化、`LIB_ORDER` | 不碰 fs |
 | `crates/mt-core/src/store.rs` | `Saved`、`SCHEMA=2`、`migrate`、`parse` | 迁移用老档 JSON 直接测 |
+| `crates/mt-core/src/study_store.rs` | `StudyStore`（`Cache` + `AskStore`）：键值缓存（上限 300 键按时间淘汰）、按集的问答线程（40 集 × 16 条） | 纯逻辑，无 IO；落盘在 `src/store.rs` 的独立文件 |
+| `crates/mt-core/src/llm.rs` | 7 家服务商的协议层：`Protocol`/`Provider`/`chat_url`/`models_url`/`auth_headers`/`chat_body`/`parse_chat`/`parse_models` | 不碰网络；请求体与解析可单测 |
+| `crates/mt-core/src/study_ai.rs` | AI 学英语的数据类型 + 提示词 + 宽松 JSON 解析 + `EpisodeAcc`/`ask_context`/章节金句 | 与真壳 `study/ui.js` 逐字对齐；无 IO |
 | `crates/mt-core/src/time.rs` | `fmt_hours`、`ymd` | 纯函数 |
 | `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
@@ -58,11 +61,12 @@
 | `src/services/feed.rs` | `FeedService`：榜单/电台/搜索三份缓存 + 后台线程（owned by `Runtime.feed`） | 唯一持有可变缓存的地方 |
 | `src/audio.rs`（+`audio/{source,engine}.rs`） | 音源（HTTP Range/本地文件）、播放引擎（命令/输出线程）、解码会话 | 通过 `Shared` 原子量回传 |
 | `src/asr.rs` / `translate.rs` / `video.rs` / `audiograph.rs` | 本机模型/翻译/抽帧/音频图 | 结果走 `mpsc`，由 `tick` 消费 |
+| `src/ai.rs` | LLM 的 HTTP 层：`LlmConfig`、`chat`、`models`、`test_connection` | 同步 ureq，跑在后台线程；错误统一 `AppError::ai` |
 | `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
-| `src/app/`（16 文件） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`persist`、`share`、`playback`、`float`、`playlists`、`marks`、`render` | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
+| `src/app/`（17 文件） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`study_ai`、`feed_ops`、`video`、`tick`、`persist`、`share`、`playback`、`float`、`playlists`、`marks`、`render` | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
-| `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,vocab,review,card,practice}`（AI 学英语浮层，按视图分文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame |
+| `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,vocab,review,card,practice,current,ask,episode}`（AI 学英语浮层，按视图分文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame |
 | `src/word.rs` | 查词客户端 + 词典响应解析 + 老 `vocab.json` 迁移（`clean_word`/`lookup`/`parse`/`meaning_of`/`import_legacy_vocab`） | 12s 超时；解析可脱离网络单测；`clean_word` 与 `mt-core::study::clean` 同一套规则 |
 | `crates/mt-core/src/study.rs` | 生词本 + 三态 + SRS（SM-2 变体，逐行移植真壳 `study/engine.js`）+ 老档 `vocab.json` 归一 | 纯逻辑，无 IO；5 条单测覆盖 clean/去重/四档评分/到期队列/老档默认值 |
 | `crates/mt-core/src/practice.rs` | 逐句练习算法：比较口径 `norm`、挖空目标词、挖空串、填空判定、听写逐位正确率（真壳 `00-kernel.js:13` + `study/ui.js:935/1000`） | 纯逻辑；6 条单测 |
@@ -219,6 +223,8 @@
 | ~~P2~~ | ~~查词面板缺「生词本 / 学习状态」一行~~ | — | 已完成（**内建降级，不是插件**）：`mt-core/study.rs`（生词本 + 三态 + SM-2 变体，移植真壳 `study/engine.js`，5 条单测）+ 面板底部 `.word-status` 三胶囊与「＋生词本/已在生词本」+ 正文 `.word.study-*` 记号（学习中琥珀下划线、已掌握绿下划线、忽略 0.55 透明度）。老 `vocab.json` 启动时自动迁移并改名 `.imported` |
 | P2 | 真壳 `vocab-mark` / `study-kind-*`（生词在正文加粗+按类型着色）未做 | 这一层的数据来自 AI 逐句分析缓存（`studyCache`），不是本地词典 | 跟「逐句学习面板 / AI 研究」一起做，别单独硬凑 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
+| ~~P2~~ | ~~AI 学英语只有外壳（生词本/复习）~~ | — | 已完成：`mt-core/llm.rs` 协议层 + `mt-core/study_ai.rs`（提示词/解析/`EpisodeAcc`/`ask_context`）+ `src/ai.rs` HTTP 层 + `studysheet/{current,ask,episode}` + 设置面「AI 接口」pane；54 条 mt-core 单测、mock LLM 端到端验收 |
+| P2 | AI 学英语还缺「章节 / 金句」与结果落盘 | 换句/重启要重算；整集断点续做靠内存 | 章节/金句补两屏；`mt-core/study_store.rs` 统一缓存与问答线程（`study-cache.json`），一次改完 |
 
 ## 11. 仓库卫生
 

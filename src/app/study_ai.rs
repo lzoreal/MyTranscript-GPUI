@@ -1,13 +1,32 @@
-//! AI 学英语的**网络侧动作**：当前句分析、问答、整集总结。
+//! AI 学英语的**动作层**：当前句分析、问答、整集总结，以及它们的缓存读写。
 //!
-//! 每个动作都是「查缓存 → 置忙 → 起线程 → 回主线程由 tick 收结果」的四步，
+//! 每个动作都是「查缓存 → 置忙 → 起线程 → 回主线程由 tick 收结果」四步，
 //! 和 `tr_prime` / `transcribe_current` 同一套范式。页面只读 `ui.study_ai`。
+//!
+//! 缓存（`mt-core::study_store`）与真壳 `studyCache` 同构：
+//!
+//! - 当前句：`cur:<epId>:<ci>:<hash>`，命中就直接显示，不再发请求；
+//! - 整集：`ep:<epId>` 存**完整**结果（`data.version == 4` 才算完整），
+//!   `ep:<epId>:partial` 存断点（`sig` + `chunks` + `done`），换模型/换口径自动作废；
+//! - 问答线程：`mt-core::study_store::AskStore`，按集分线程、每集 16 轮。
+//!
+//! 为什么 `sig` 里要塞模型和口径版本：换模型或改提示词后，旧结果不该再被当成
+//! 「已缓存」——真壳把 `ads-v1` / `phrases-v1` 也拼进签名，就是这个意思。
 
 use crate::app::*;
 use crate::ai::LlmConfig;
 use crate::state::ui::{AiCard, AiEpisode, AskTurn};
 use gpui::Context;
-use mt_core::study_ai;
+use mt_core::study_ai::{self, Current, Episode};
+use mt_core::study_store::{Entry, Turn};
+
+/// 毫秒时间戳（缓存淘汰排序用）。
+pub(crate) fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 impl AppState {
     /// 一次对话的四件套（真壳 `studyRuntime().config()`）。
@@ -48,7 +67,19 @@ impl AppState {
             && (p != "custom" || !self.prefs.ai_base.trim().is_empty())
     }
 
-    /// 当前句的缓存键 `epId:ci:hash(句子)`（真壳 `currentKey`）。
+    /// 请求签名：服务商 + 端点 + 模型 + 语言 + 口径。缓存/断点都靠它判新鲜度。
+    pub fn study_sig(&self, tag: &str) -> String {
+        format!(
+            "{}|{}|{}|{}|{}",
+            self.prefs.ai_provider.trim(),
+            self.prefs.ai_base.trim(),
+            self.study_model(),
+            self.study_lang_name(),
+            tag
+        )
+    }
+
+    /// 当前句的缓存键 `cur:<epId>:<ci>:<hash(句子)>`（真壳 `studyCurrentKey`）。
     pub fn study_card_key(&self) -> Option<(String, usize)> {
         let ep = self.current_episode()?.id.clone();
         let cues = self.rt.doc.as_ref()?.cues.clone();
@@ -58,12 +89,55 @@ impl AppState {
         let ci = self.cue_index_at(self.library.elapsed)?;
         let text = cues.get(ci).map(|c| c.en.clone()).unwrap_or_default();
         Some((
-            format!("{ep}:{ci}:{}", mt_core::hash::hash_key(&text)),
+            format!("cur:{ep}:{ci}:{}", mt_core::hash::hash_key(&text)),
             ci,
         ))
     }
 
-    /// 「分析当前句」：点一次发一次（`force` 为假且有缓存时直接复用）。
+    /// 打开「当前句」屏：命中缓存就直接显示，换句了就退回「按需调用」。
+    ///
+    /// 真壳 `studyRenderCurrent` 一进来就查 `studyCache[currentKey()]`，
+    /// 所以切回这一屏不该是空白，也不该重发请求。
+    pub fn study_open_current(&mut self) {
+        let Some((key, _)) = self.study_card_key() else {
+            return;
+        };
+        if self.ui.study_ai.card.busy {
+            return;
+        }
+        if let Some(data) = self.study_cached_current(&key) {
+            self.ui.study_ai.card = AiCard {
+                key,
+                busy: false,
+                error: None,
+                data: Some(data),
+            };
+        } else if self.ui.study_ai.card.key != key {
+            // 换句了：上一句的结果不能顶着显示
+            self.ui.study_ai.card = AiCard {
+                key,
+                ..Default::default()
+            };
+        }
+    }
+
+    /// 缓存里的当前句分析（换句/重启后仍能直接显示）。
+    pub fn study_cached_current(&self, key: &str) -> Option<Current> {
+        let e = self.library.study_store.cache.get(key)?;
+        serde_json::from_value(e.data.clone()).ok()
+    }
+
+    pub(crate) fn study_put_current(&mut self, key: &str, data: &Current) {
+        let at = now_ms();
+        let v = serde_json::to_value(data).unwrap_or(serde_json::Value::Null);
+        self.library.study_store.cache.put(
+            key.to_string(),
+            Entry::signed(v, at, &self.study_sig("cur-v1")),
+        );
+        self.study_save();
+    }
+
+    /// 「分析当前句」：命中缓存直接显示；`force` 才重算（按钮文案「重新分析当前句」）。
     pub fn study_analyze_current(&mut self, force: bool, cx: &mut Context<Self>) {
         let Some((key, ci)) = self.study_card_key() else {
             self.toast("这一集还没有文字稿", cx);
@@ -72,17 +146,23 @@ impl AppState {
         if self.ui.study_ai.card.busy {
             return;
         }
-        if !force && self.ui.study_ai.card.at(&key).is_some() {
-            cx.notify();
-            return;
+        if !force {
+            if let Some(data) = self.study_cached_current(&key) {
+                self.ui.study_ai.card = AiCard {
+                    key: key.clone(),
+                    busy: false,
+                    error: None,
+                    data: Some(data),
+                };
+                cx.notify();
+                return;
+            }
         }
         if !self.study_ready() {
             self.ui.study_ai.card = AiCard {
                 key: key.clone(),
                 busy: false,
-                error: Some(
-                    "请先在「设置 → AI 学英语」填写 API Key 和模型。".to_string(),
-                ),
+                error: Some("请先在「设置 → AI 学英语」填写 API Key 和模型。".to_string()),
                 data: None,
             };
             cx.notify();
@@ -119,6 +199,53 @@ impl AppState {
             let _ = tx.send((key, r));
         });
         cx.notify();
+    }
+
+    /// 把该集的问答线程从存档搬进 UI（打开问答屏时调用；同一集不重复搬）。
+    pub fn study_load_ask(&mut self) {
+        let Some(ep) = self.current_episode().map(|e| e.id.clone()) else {
+            return;
+        };
+        if self.ui.study_ai.ask.ep == ep {
+            return;
+        }
+        let turns: Vec<AskTurn> = self
+            .library
+            .study_store
+            .ask
+            .turns(&ep)
+            .iter()
+            .map(|t| AskTurn {
+                q: t.q.clone(),
+                a: t.a.clone(),
+                cites: t.cites.clone(),
+                busy: false,
+                error: None,
+            })
+            .collect();
+        self.ui.study_ai.ask = crate::state::ui::AskBoard {
+            ep,
+            input: String::new(),
+            turns,
+        };
+    }
+
+    /// 一轮（问/答）落进存档线程。
+    pub(crate) fn study_persist_turn(&mut self, idx: usize) {
+        let Some(ep) = self.current_episode().map(|e| e.id.clone()) else {
+            return;
+        };
+        let Some(t) = self.ui.study_ai.ask.turns.get(idx) else {
+            return;
+        };
+        let turn = Turn {
+            q: t.q.clone(),
+            a: t.a.clone(),
+            cites: t.cites.clone(),
+            at: now_ms(),
+        };
+        self.library.study_store.ask.upsert(&ep, turn);
+        self.study_save();
     }
 
     /// 「问答」：把问题塞进 thread 立刻渲染，结果回来后填这一轮。
@@ -174,6 +301,8 @@ impl AppState {
             ..Default::default()
         });
         self.ui.study_ai.ask.input.clear();
+        // 问句先落盘：线程里最要紧的是「我问过什么」，答案可以后补。
+        self.study_persist_turn(idx);
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.study_ask_rx = Some(rx);
         std::thread::spawn(move || {
@@ -185,9 +314,72 @@ impl AppState {
         cx.notify();
     }
 
+    /// 整集缓存键。
+    fn study_ep_key(&self) -> Option<(String, String)> {
+        let ep = self.current_episode()?.id.clone();
+        Some((format!("ep:{ep}"), format!("ep:{ep}:partial")))
+    }
+
+    /// 缓存里的整集结果（`data.version == 4` 才算完整）。
+    pub fn study_cached_episode(&self) -> Option<Episode> {
+        let (key, _) = self.study_ep_key()?;
+        let e = self.library.study_store.cache.get(&key)?;
+        if !e.is_ver(4) {
+            return None;
+        }
+        serde_json::from_value(e.data.get("ep")?.clone()).ok()
+    }
+
+    /// 打开整集屏：完整缓存直接显示；只有断点就显示「继续剩余块」。
+    pub fn study_open_episode(&mut self) {
+        let Some((key, partial_key)) = self.study_ep_key() else {
+            return;
+        };
+        if self.ui.study_ai.ep.busy {
+            return;
+        }
+        if let Some(ep) = self.study_cached_episode() {
+            let total = ep_topics_total(&ep);
+            self.ui.study_ai.ep = AiEpisode {
+                key,
+                busy: false,
+                done: total,
+                total,
+                error: None,
+                data: Some(ep),
+            };
+            return;
+        }
+        // 断点：签名与块数都对上才认（与真正续做时同一口径，不会「显示能续、点了从头」）
+        let sig = self.study_sig("ads-v1|phrases-v1");
+        let total = study_ai::EPISODE_CHUNKS;
+        if let Some(entry) = self.library.study_store.cache.get(&partial_key) {
+            let done = entry.resume(&sig, total);
+            if done > 0 {
+                let part = entry
+                    .data
+                    .get("ep")
+                    .and_then(|v| serde_json::from_value::<Episode>(v.clone()).ok());
+                self.ui.study_ai.ep = AiEpisode {
+                    key,
+                    busy: false,
+                    done,
+                    total,
+                    error: None,
+                    data: part,
+                };
+            }
+        }
+    }
+
     /// 「总结整集」：3 块串行，边做边更新 `done/total`（真壳 1184 的循环）。
     pub fn study_analyze_episode(&mut self, cx: &mut Context<Self>) {
         self.study_episode_go(true, cx);
+    }
+
+    /// 「继续剩余块」：保留已完成的部分，从断点接着做（真壳 `data-study-act="episode"`）。
+    pub fn study_episode_resume(&mut self, cx: &mut Context<Self>) {
+        self.study_episode_go(false, cx);
     }
 
     fn study_episode_go(&mut self, force: bool, cx: &mut Context<Self>) {
@@ -199,9 +391,19 @@ impl AppState {
             return;
         }
         let key = format!("ep:{}", ep.id);
-        if !force && self.ui.study_ai.ep.at(&key).is_some() {
-            cx.notify();
-            return;
+        if !force {
+            if let Some(data) = self.study_cached_episode() {
+                self.ui.study_ai.ep = AiEpisode {
+                    key,
+                    busy: false,
+                    total: ep_topics_total(&data),
+                    done: ep_topics_total(&data),
+                    error: None,
+                    data: Some(data),
+                };
+                cx.notify();
+                return;
+            }
         }
         if !self.study_ready() {
             self.ui.study_ai.ep = AiEpisode {
@@ -228,7 +430,25 @@ impl AppState {
             .map(|c| format!("[{}] {}", mt_core::clock((c.t + offset) as f32), c.en))
             .collect();
         let chunks = study_ai::split_chunks(&lines, 3);
-        let total = chunks.len();
+        let total = chunks.len().max(1);
+        let sig = self.study_sig("ads-v1|phrases-v1");
+        // 断点：签名与块数都对上才续做，否则从头来（真壳 1160 的口径）。
+        let mut acc = study_ai::EpisodeAcc::default();
+        let mut resume = 0usize;
+        let mut kept: Option<Episode> = None;
+        if !force {
+            if let Some(entry) = self.library.study_store.cache.get(&format!("{key}:partial")) {
+                resume = entry.resume(&sig, total);
+                if resume > 0 {
+                    if let Some(ep_part) = entry.data.get("ep").and_then(|v| serde_json::from_value::<Episode>(v.clone()).ok()) {
+                        acc = study_ai::EpisodeAcc::restore(&ep_part);
+                        kept = Some(ep_part);
+                    } else {
+                        resume = 0;
+                    }
+                }
+            }
+        }
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -236,27 +456,32 @@ impl AppState {
         self.ui.study_ai.ep = AiEpisode {
             key: key.clone(),
             busy: true,
-            done: 0,
+            done: resume,
             total,
             error: None,
-            data: None,
+            data: kept,
         };
         std::thread::spawn(move || {
             let system = study_ai::episode_system(&lang);
-            let mut acc = study_ai::EpisodeAcc::default();
-            for (i, chunk) in chunks.iter().enumerate() {
-                let user = format!("Chunk {} of {}:\n{chunk}", i + 1, total);
+            let mut acc = acc;
+            for (i, chunk) in chunks.iter().enumerate().skip(resume) {
+                let done = i + 1;
+                let user = format!("Chunk {} of {}:\n{chunk}", done, total);
                 match crate::ai::chat(&cfg, &system, &user) {
                     Ok(raw) => {
                         acc.push(study_ai::parse_episode(&raw));
-                        // 每完成一块就把快照发回去：界面能立刻看到前两块的内容
-                        let snap = acc.clone().finish();
-                        if tx.send((key.clone(), i + 1, Ok(snap))).is_err() {
+                        // 每完成一块就把快照发回去：界面能立刻看到前两块的内容，
+                        // 主线程收到就写一次断点（崩溃/关窗最多重算最后一块）。
+                        if tx.send((key.clone(), done, Ok(acc.clone().finish()))).is_err() {
                             return;
                         }
                     }
                     Err(e) => {
-                        let _ = tx.send((key.clone(), i, Err(format!("第 {} 块失败：{e}", i + 1))));
+                        let _ = tx.send((
+                            key.clone(),
+                            done.saturating_sub(1),
+                            Err(format!("第 {} 块失败：{e}", done)),
+                        ));
                         return;
                     }
                 }
@@ -264,4 +489,11 @@ impl AppState {
         });
         cx.notify();
     }
+}
+
+/// 整集数据里「主题数」当作进度分母的兜底（缓存命中时用）。
+fn ep_topics_total(ep: &Episode) -> usize {
+    // 完整缓存的 done/total 只影响进度文案；用 3 块口径与真壳一致。
+    let _ = ep;
+    study_ai::EPISODE_CHUNKS
 }

@@ -21,6 +21,8 @@ impl AppState {
         self.library.intensive = saved.intensive.clone();
         self.library.study = saved.study.clone();
         self.library.study.normalize();
+        // 学习缓存与问答线程在独立文件里（`study-cache.json`，见 `mt-core::study_store`）
+        self.library.study_store = store::study_load();
         self.import_legacy_vocab();
         self.library.custom = saved.custom.clone();
         self.library.listen_log = saved.listen_log.clone();
@@ -78,19 +80,7 @@ impl AppState {
         // 不能因为它们把写档一起关掉（否则 MYT_LOG=debug 下根本看不到写档耗时）。
         // `MYT_WRITE=1` 是验收专用：要验「点了按钮真的落盘」时，允许在注入模式下也写档，
         // 配合 `MYT_STATE_DIR` 指到临时目录，不会碰用户自己的存档。
-        let force_write = std::env::var("MYT_WRITE")
-            .map(|v| v == "1")
-            .unwrap_or(false);
-        if !force_write
-            && std::env::vars_os().any(|(k, _)| {
-                let k = k.to_string_lossy();
-                k.starts_with("MYT_")
-                    && !matches!(
-                        k.as_ref(),
-                        "MYT_LOG" | "MYT_GEO" | "MYT_STATE" | "MYT_STATE_DIR" | "MYT_WRITE"
-                    )
-            })
-        {
+        if !write_allowed() {
             return;
         }
         // 收听流水：这一段（同一集、同一播放位置）只记一次，增量 >= 15 秒才落
@@ -224,4 +214,36 @@ impl AppState {
         self.rt.saved = saved;
         self.rt.last_save = std::time::Instant::now();
     }
+
+    /// 学习缓存 / 问答线程落盘：独立文件，**同步**写。
+    ///
+    /// 为什么不像 `state.json` 那样丢给后台线程：这份文件是「断点」，
+    /// 每完成一块就要落一次；后台写 + 门闩会在「上一轮还没写完」时跳过本轮，
+    /// 结果磁盘上永远停在第 1 块（真实踩过）。它只有几十 KB，同步写 1–2ms，
+    /// 与真壳同步写 localStorage 同口径，不会成为帧成本。
+    pub fn study_save(&mut self) {
+        if !write_allowed() {
+            return;
+        }
+        if let Err(e) = store::study_save(&self.library.study_store) {
+            crate::log_error!("study", "缓存写档失败：{e}");
+        }
+    }
+}
+
+/// 写档许可：注入模式（任何 `MYT_*` 截图开关）默认不写档，避免污染用户存档；
+/// `MYT_WRITE=1` 是验收专用开关，配合 `MYT_STATE_DIR` 把靶子挪到临时目录。
+pub fn write_allowed() -> bool {
+    let force_write = std::env::var("MYT_WRITE")
+        .map(|v| v == "1")
+        .unwrap_or(false);
+    force_write
+        || !std::env::vars_os().any(|(k, _)| {
+            let k = k.to_string_lossy();
+            k.starts_with("MYT_")
+                && !matches!(
+                    k.as_ref(),
+                    "MYT_LOG" | "MYT_GEO" | "MYT_STATE" | "MYT_STATE_DIR" | "MYT_WRITE"
+                )
+        })
 }

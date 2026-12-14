@@ -60,6 +60,48 @@ pub fn load_from(p: &std::path::Path) -> Option<Saved> {
     }
 }
 
+/// 学习缓存 + 问答线程：`study-cache.json`（与 `state.json` 分离，见 `mt-core::study_store`）。
+pub fn study_path() -> PathBuf {
+    dir().join("study-cache.json")
+}
+
+/// 读学习缓存。解析失败按坏档处理（留 `.bad-<ts>`），返回空档 —— 缓存丢了只等于重算一次。
+pub fn study_load() -> mt_core::study_store::StudyStore {
+    let p = study_path();
+    let Ok(raw) = fs::read_to_string(&p) else {
+        return mt_core::study_store::StudyStore::default();
+    };
+    match mt_core::study_store::StudyStore::parse(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            let stamp = now_stamp();
+            let bad = p.with_extension(format!("json.bad-{stamp}"));
+            let _ = fs::write(&bad, &raw);
+            crate::log_warn!(
+                "store",
+                "study-cache.json 解析失败（{e}），原文保留在 {}",
+                bad.display()
+            );
+            mt_core::study_store::StudyStore::default()
+        }
+    }
+}
+
+pub fn study_save(v: &mt_core::study_store::StudyStore) -> crate::error::AppResult<()> {
+    let p = study_path();
+    let tmp = p.with_extension("json.tmp");
+    fs::write(&tmp, v.to_json())?;
+    fs::rename(&tmp, p)?;
+    Ok(())
+}
+
+fn now_stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 pub fn save(v: &Saved) -> crate::error::AppResult<()> {
     let raw = serde_json::to_string_pretty(v)?;
     let p = path();

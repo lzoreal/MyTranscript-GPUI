@@ -39,11 +39,12 @@ D:\gpui-target\debug\app.exe
 | `MYT_HTML` | `<h3>标题</h3><p>正文</p>` | 注入首页底部自定义区块 |
 | `MYT_REGION` | `{"home.title":"Listen. Note."}` | 注入区域覆盖（也支持 `catalog.order`） |
 | `MYT_AI_BASE` / `MYT_AI_KEY` / `MYT_PROXY` | 任意字符串 | 只用于截图验收；**这些注入值不会写回 `state.json`** |
-| `MYT_FIELD` / `MYT_SEL` | `ai_base` / `8,21` | 预聚焦某个文本框并给出 UTF-16 选区（验收光标与选区高亮） |
+| `MYT_FIELD` / `MYT_SEL` | `ai_base` / `ask_input` / `8,21` | 预聚焦某个文本框并给出 UTF-16 选区（验收光标与选区高亮） |
 | `MYT_WORD` / `MYT_WORD_AT` | `welcome` / `19` | 启动即打开查词面板（`AT` 给「本词 MM:SS」胶囊的时间戳） |
 | `MYT_STATE_DIR` | `D:\gpui-probe\out\verify-state` | 把存档目录整体指过去，验收不碰 `%LOCALAPPDATA%\myt-gpui` |
 | `MYT_WRITE` | `1` | 验收专用：允许在注入模式下也写档，用来验「点了按钮真的落盘」 |
 | `MYT_PAUSE` | `1` | 起来就停在当前句不自动播：练习/复习这类「作答期间当前句不能变」的验收要用它 |
+| `MYT_STUDY` | vocab / review / card / practice / ask / episode | 启动即打开 AI 学英语浮层的某个视图（`ask` = 问答，`episode` = 整集） |
 
 截图（推荐）：`pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out x.png -SettleMs 6000`
 ——`ProcessStartInfo` 起进程 + `PrintWindow(PW_RENDERFULLCONTENT)` 抓窗口再按客户区偏移裁掉标题栏；
@@ -183,16 +184,19 @@ plate 12px 衬线 + line2）、`chip/pill`（news 选中 ink 实心、console �
 ## 目录
 
 ```
-src/lib.rs     模块导出
-src/theme.rs   令牌 + 生成封面渐变（FNV-1a 选 8 组）
-src/icons.rs   40 个描边 SVG
-src/data.rs    catalog 解析、日期/时长/时间码格式化
-src/ui.rs      tracked / eyebrow / display / section_head / page_head / chip / cover / switch / meter
-src/app.rs     AppState（路由、队列、进度、收藏、主题、浮层、toast、env）
-src/pages.rs   首页 / 播客库 / 发现 / 电台 / 搜索 / 队列 / 历史 / 统计 / 收藏 / 笔记 / 模式 / 设置 /
-               本地文件 / 下载 / 收件箱
-src/player.rs  播放器覆盖层 / 浮层 / 单集页 / 阅读页 + 阅读控制条
-src/bin/app.rs 入口
+crates/mt-core/   领域层：模型 / 解析 / 格式化 / 存档 schema / 学习引擎（study、practice、
+                  llm 协议、study_ai 提示词与解析）/ 学习缓存（study_store）
+src/lib.rs        模块导出
+src/data.rs       catalog 读盘（模型 re-export 自 mt-core）
+src/store.rs      原子写档、坏档隔离、学习缓存独立文件
+src/ai.rs         LLM 的 HTTP 服务层（chat / models / test_connection）
+src/services/     feed（FeedService）、audio、asr、translate、video、audiograph、art
+src/app/          外壳：路由、boot、tick、persist、playback、chrome、ai、study_ai、feed_ops…
+src/pages/        18 个页面（每页一个目录，按页头 / 网格 / 列表 / 浮层再切）
+src/player/       播放器覆盖层 / 浮层 / 单集页 / 阅读页 / 查词面板 / studysheet（AI 学英语）
+src/settings/     13 个 pane（各自一文件）+ 声明式控件表
+src/ui.rs form.rs theme.rs layout.rs place.rs icons.rs motion.rs   基础设施
+tools/            截图（snap/shot）、叠图门禁（gate）、导入审计（import-audit）
 ```
 
 ## 与 Tauri 版的能力对照
@@ -206,6 +210,7 @@ src/bin/app.rs 入口
 | 电台 | **真直播**：BBC / NPR / SRG 三档 MP3 流，共用音量与睡眠定时；无进度的直播播放器 |
 | 睡眠定时 | **真生效**：到点自动暂停并提示 |
 | 玻璃拟态 | 做不了：gpui 0.3 无 `backdrop-filter`，只能半透明底 |
+| AI 学英语 | **真做**：生词本 / 复习 / 当前句分析 / 整集 / 问答 / 逐句练习，7 家 LLM 服务商，结果按 key 落盘缓存（`study-cache.json`） |
 | 安卓 | 不做：gpui 上游只有 Linux/Windows/macOS，安卓要第三方后端，且与 Tauri 版 Kotlin 桥/权限/分享入口不兼容 |
 | 移动形态 | 没做：当前一套桌面 1440×900 版式 |
 

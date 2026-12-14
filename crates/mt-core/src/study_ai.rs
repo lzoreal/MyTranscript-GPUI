@@ -6,6 +6,11 @@
 //!
 //! 提示词逐字对齐真壳 `study/ui.js`：当前句 1077、整集 1130、问答 1483。
 
+use serde::{Deserialize, Serialize};
+
+/// 整集总结固定切几块（真壳 `STUDY_SUMMARY_CHUNKS = 3`）。
+pub const EPISODE_CHUNKS: usize = 3;
+
 use serde_json::Value;
 
 /// 目标语言：真壳设置里的 `target`，决定提示词要求模型用哪种语言解释。
@@ -31,13 +36,13 @@ fn arr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
 }
 
 /// 同根词：真壳接受 `[{word, meaning}]`，也容忍 `["word"]`。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SameRoot {
     pub word: String,
     pub meaning: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct VocabNote {
     pub word: String,
     pub phonetic: String,
@@ -97,7 +102,7 @@ impl VocabNote {
 }
 
 /// 俚语/习语/短语动词/固定搭配。`kind` 归一成四类之一，其它一律空。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Phrase {
     pub phrase: String,
     /// `slang` / `idiom` / `phrasal verb` / `collocation`，识别不出来就是空串。
@@ -146,14 +151,14 @@ pub fn kind_label(kind: &str) -> &'static str {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Grammar {
     pub point: String,
     pub detail: String,
 }
 
 /// 当前句分析结果。`raw` 非空表示模型没给合法 JSON，界面只摊原文。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Current {
     pub translation: String,
     pub literal: String,
@@ -176,7 +181,7 @@ impl Current {
 }
 
 /// 主题时间戳 / 广告区间。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Topic {
     pub title: String,
     /// 秒。模型可能给 `"1:23"`、`"01:02:03"`、`83`、`"83"`，也可能给不出。
@@ -185,21 +190,21 @@ pub struct Topic {
     pub summary: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ad {
     pub start: Option<f64>,
     pub end: Option<f64>,
     pub label: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct HardSentence {
     pub en: String,
     pub zh: String,
     pub why: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Episode {
     pub summary: String,
     pub topics: Vec<Topic>,
@@ -213,7 +218,7 @@ pub struct Episode {
 }
 
 /// 问答：`cites` 是文字稿行号（1 基），真壳要求 1–4 条。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
     pub answer: String,
     pub cites: Vec<u32>,
@@ -627,6 +632,27 @@ pub struct EpisodeAcc {
 }
 
 impl EpisodeAcc {
+    /// 从已缓存的整集结果恢复累积器（断点续做：已做完的块不再重算）。
+    ///
+    /// `summary` 在 `finish()` 里是空行连接的，这里按同一口径拆回段落，
+    /// 续做后再 `finish()` 拼回去，结果与一次跑完逐字相同。
+    pub fn restore(ep: &Episode) -> Self {
+        Self {
+            summary: if ep.summary.trim().is_empty() {
+                Vec::new()
+            } else {
+                ep.summary.split("\n\n").map(|x| x.to_string()).collect()
+            },
+            topics: ep.topics.clone(),
+            ads: ep.ads.clone(),
+            key_points: ep.key_points.clone(),
+            vocabulary: ep.vocabulary.clone(),
+            phrases: ep.phrases.clone(),
+            hard_sentences: ep.hard_sentences.clone(),
+            questions: ep.questions.clone(),
+        }
+    }
+
     pub fn push(&mut self, part: Episode) {
         if !part.raw.is_empty() {
             self.summary.push(part.raw);

@@ -58,6 +58,8 @@ pub struct Library {
     pub cue_favs: Vec<(String, String, String)>,
     /// 生词本 + 三态（真壳 study 插件的 vocab/status；规则在 mt_core::study）
     pub study: Study,
+    /// 学习缓存 + 问答线程（落 `study-cache.json`，不占 `state.json`）。
+    pub study_store: mt_core::study_store::StudyStore,
 
     // —— 播放进度与统计 ——
     pub progress_seed: Vec<(String, f32)>,
@@ -108,6 +110,7 @@ impl Default for Library {
             notes: Vec::new(),
             cue_favs: Vec::new(),
             study: Study::default(),
+            study_store: Default::default(),
             progress_seed: Vec::new(),
             continued: Vec::new(),
             custom: Vec::new(),

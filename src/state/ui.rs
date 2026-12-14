@@ -165,6 +165,8 @@ pub struct AskTurn {
 /// 问答面板：输入框 + 历史（真壳 `#studyAskLog`，只在会话内）。
 #[derive(Clone, Debug, Default)]
 pub struct AskBoard {
+    /// 这份线程属于哪一集（切集时从存档换一份）。
+    pub ep: String,
     pub input: String,
     pub turns: Vec<AskTurn>,
 }
