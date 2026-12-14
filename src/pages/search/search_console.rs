@@ -1,0 +1,311 @@
+//! 检索台：输入框、命中分组、键盘上下选择。
+
+use super::super::*;
+use crate::app::short;
+use crate::data::Episode;
+use crate::icons;
+use crate::theme::Kind;
+use gpui::{KeyDownEvent, rgba};
+
+impl AppState {
+    pub(in crate::pages) fn search_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let query = self.ui.query.clone();
+        let q = query.to_lowercase();
+        let tab = self.ui.search_tab as usize;
+        let head = Self::con_head(
+            p,
+            "MY LIBRARY",
+            "搜索我的播客",
+            "只查已订阅的节目、单集和当前文字稿；添加新播客请去发现页。",
+            div(),
+        );
+
+        let input = div()
+            .id("sq-input")
+            .track_focus(&self.ui.focus)
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "backspace" {
+                    this.ui.query.pop();
+                    cx.notify();
+                    return;
+                }
+                if let Some(ch) = &ev.keystroke.key_char {
+                    if ch.chars().all(|c| !c.is_control()) {
+                        this.ui.query.push_str(ch);
+                        cx.notify();
+                    }
+                }
+            }))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .flex_1()
+            .min_w(px(0.))
+            .h(px(50.))
+            .px(px(14.))
+            .border_1()
+            .border_color(p.line)
+            .rounded(p.r(8.))
+            .bg(p.panel)
+            .cursor_text()
+            .child(icons::icon("search", 14., p.muted))
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(if query.is_empty() { p.dim } else { p.ink })
+                    .child(if query.is_empty() {
+                        "在我的播客、单集中搜索…".to_string()
+                    } else {
+                        query.clone()
+                    }),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.ui.focus.focus(window, cx);
+                cx.notify();
+            }));
+
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .mt(px(20.))
+            .child(input)
+            .child(
+                ui::pill_button(p, "搜索", true)
+                    .id("sq-go")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.ui.search_tab = 0;
+                        cx.notify();
+                    })),
+            );
+
+        let names = ["全部", "我的播客", "单集", "当前文字稿", "文字稿库"];
+        let mut tabs = div().flex().items_center().gap(px(22.)).mt(px(16.));
+        for (i, n) in names.iter().enumerate() {
+            let on = i == tab;
+            tabs = tabs.child(
+                div()
+                    .id(("sq-tab", i))
+                    .h(px(30.))
+                    .flex()
+                    .items_center()
+                    .pb(px(2.))
+                    .cursor_pointer()
+                    .text_size(px(11.5))
+                    .text_color(if on { p.accent_ink } else { p.muted })
+                    .border_b_2()
+                    .border_color(if on { p.accent } else { rgba(0x00000000) })
+                    .child(n.to_string())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ui.search_tab = i as u8;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let total_eps: u32 = self.library.catalog.shows.iter().map(|s| s.episodes).sum();
+        let covered = self.library.indexed.len() as u32;
+        let pct = if total_eps == 0 {
+            0
+        } else {
+            (covered * 100 / total_eps).min(100)
+        };
+        let index_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .mt(px(16.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child(div().child("已索引 "))
+                    .child(
+                        div()
+                            .text_color(p.accent_ink)
+                            .child(format!("{} 集", covered)),
+                    )
+                    .child(div().child(format!("覆盖 {} / {} 集 · {}%", covered, total_eps, pct))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        ui::pill_button(p, "索引当前节目", false)
+                            .id("sq-idx-cur")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let slug = this.current_episode().map(|e| e.slug.clone());
+                                this.index_episodes(slug, cx);
+                            })),
+                    )
+                    .child(
+                        ui::pill_button(p, "索引全部订阅", false)
+                            .id("sq-idx-all")
+                            .on_click(cx.listener(|this, _, _, cx| this.index_episodes(None, cx))),
+                    )
+                    .child(
+                        ui::pill_button(p, "清空索引", false)
+                            .id("sq-idx-clear")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.library.indexed.clear();
+                                this.toast("索引已清空（磁盘上的文字稿缓存保留）", cx);
+                            })),
+                    ),
+            );
+
+        let hint = div()
+            .mt(px(12.))
+            .text_size(px(11.))
+            .text_color(p.dim)
+            .child("索引保存在本机 IndexedDB，不上传；打开过的单集也会自动索引。");
+
+        // 结果：tab 0/2 查单集，tab 1 查节目
+        let mut body = div().flex().flex_col();
+        let want_ep = tab == 0 || tab == 2 || tab == 4;
+        let want_show = tab == 0 || tab == 1 || tab == 3;
+        let mut rows: Vec<Episode> = Vec::new();
+        if want_ep {
+            rows = self
+                .library
+                .episodes
+                .iter()
+                .filter(|e| {
+                    // tab 3 = 当前文字稿；tab 4 = 文字稿库（只查索引里有的）
+                    if tab == 3 {
+                        return e.id == self.rt.doc_for
+                            && (q.is_empty() || doc_has(self.rt.doc.as_ref(), &q));
+                    }
+                    if tab == 4 {
+                        return self.library.indexed.contains(&e.id)
+                            && (q.is_empty()
+                                || e.title.to_lowercase().contains(&q)
+                                || e.show.to_lowercase().contains(&q)
+                                || crate::transcript::cached(e)
+                                    .map(|d| doc_has(Some(&d), &q))
+                                    .unwrap_or(false));
+                    }
+                    q.is_empty()
+                        || e.title.to_lowercase().contains(&q)
+                        || e.show.to_lowercase().contains(&q)
+                })
+                .take(40)
+                .cloned()
+                .collect();
+        }
+        let mut shows: Vec<String> = Vec::new();
+        if want_show {
+            shows = self
+                .library
+                .catalog
+                .shows
+                .iter()
+                .filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q))
+                .map(|s| s.name.clone())
+                .take(20)
+                .collect();
+        }
+
+        if q.is_empty() {
+            body = body.child(Self::con_empty(
+                p,
+                "输入关键词，在我的播客中搜索。",
+                Some(
+                    ui::pill_button(p, "去发现页添加新播客", false)
+                        .id("sq-discover")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.go(Page::Discover, cx);
+                        }))
+                        .into_any_element(),
+                ),
+                220.,
+                16.,
+            ));
+        } else if rows.is_empty() && shows.is_empty() {
+            body = body.child(Self::con_empty(
+                p,
+                "没有匹配结果，换个关键词试试（只查已订阅内容）。",
+                None,
+                200.,
+                16.,
+            ));
+        } else {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .mt(px(16.))
+                .border_1()
+                .border_color(p.line)
+                .rounded(p.r(10.))
+                .bg(p.panel);
+            for name in &shows {
+                let slug = self
+                    .library
+                    .catalog
+                    .shows
+                    .iter()
+                    .find(|s| &s.name == name)
+                    .map(|s| s.slug.clone())
+                    .unwrap_or_default();
+                list = list.child(
+                    div()
+                        .id(format!("sshow-{}", name))
+                        .relative()
+                        .cursor_pointer()
+                        .child(crate::motion::hover_wash(
+                            format!("search-row-{}", slug),
+                            gpui::Hsla::from(p.wash()),
+                            px(0.),
+                        ))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !slug.is_empty() {
+                                this.open_show(&slug, cx);
+                            }
+                        }))
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .h(px(56.))
+                        .px(px(14.))
+                        .border_b_1()
+                        .border_color(rgba(0xffffff0a))
+                        .child(ui::cover(ui::initial_of(name), 36., name, 6.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(13.))
+                                .text_color(p.ink)
+                                .child(name.clone()),
+                        )
+                        .child(div().text_size(px(10.5)).text_color(p.dim).child("节目")),
+                );
+            }
+            for ep in rows.iter() {
+                list = list.child(self.episode_row(p, ep, cx));
+            }
+            body = body.child(list);
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .px(px(26.))
+            .pt(px(18.))
+            .pb(px(46.))
+            .child(head)
+            .child(row)
+            .child(tabs)
+            .child(index_row)
+            .child(hint)
+            .child(body)
+    }
+}

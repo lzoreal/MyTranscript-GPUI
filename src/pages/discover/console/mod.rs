@@ -1,0 +1,82 @@
+//! 播控台版发现页：报头 + tab 条 + 一张卡（排行榜 / 在线搜索 / 本站目录）。
+//! 拆法：`head` 报头与 tab 条、`rank` 排行榜、`search` 在线检索、`catalog` 本站目录。
+
+use super::super::*;
+
+impl AppState {
+    pub(in crate::pages) fn discover_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let tab = self.ui.disc_tab as usize;
+        self.rt.feed.ensure_top(Self::disc_genre(self.ui.disc_cat));
+
+        let head = self.disc_head(p, cx);
+        let tabs = self.disc_tabs(p, tab, cx);
+        let body = match tab {
+            0 => self.disc_rank(p, cx),
+            1 => self.disc_search(p, cx),
+            _ => self.disc_catalog(p, cx),
+        };
+
+        let card = div()
+            .flex()
+            .flex_col()
+            .mt(px(16.))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel)
+            .child(Self::disc_card_head(
+                p,
+                match tab {
+                    0 => "排行榜",
+                    1 => "在线搜索",
+                    _ => "本站目录",
+                },
+                match tab {
+                    0 => "APPLE PODCASTS · 总榜 / 分类榜",
+                    1 => "APPLE PODCASTS · 目录检索",
+                    _ => "LOCAL CATALOG · 增强源",
+                },
+            ))
+            .child(body);
+
+        div()
+            .flex()
+            .flex_col()
+            .px(px(26.))
+            .pt(px(18.))
+            .pb(px(46.))
+            .child(head)
+            .child(tabs)
+            .child(card)
+    }
+
+    /// 卡片头：左侧标题，右侧机器读数。
+    fn disc_card_head(p: &Palette, title: &str, tail: &str) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(48.))
+            .px(px(16.))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(p.ink)
+                    .child(title.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(p.dim)
+                    .child(ui::tracked(tail)),
+            )
+    }
+}
+
+mod catalog;
+mod head;
+mod rank;
+mod search;

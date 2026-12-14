@@ -180,13 +180,14 @@
 | ~~P1~~ | ~~`feed.rs` 全局缓存~~ | — | 已完成：`FeedService`（ADR 0003） |
 | ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
-| ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块，pages 下最大文件 `search.rs 596` |
+| ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块；`pages` 下最大文件 `search/page_search.rs 303` |
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
 | ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
-| P2 | 剩余 ~124 处页面级 `.hover()`（描边/字色） | 细节手感不统一 | 工厂已就绪（`motion::hover_fade`，tick 驱动、返回型仍是 `Div`），`chip/mini_chip/skip_btn/mini_chip_icon/ghost_chip` 已迁；其余按页替换，每页跑 `--only` |
-| P3 | 40 个文件里 `use super::*` 与显式导入重复（113 条 unused 警告） | 只是噪声 | 不能批量自动删：子模块的显式导入被 glob 顶替后，父模块再被删会连锁断链；按文件确认「谁是真提供者」再删 |
+| ~~P2~~ | ~~`pages` 下 hover 瞬切~~ | — | 已完成：`src/pages` 的 `.hover(` 归零（32 处 → `hover_wash` / `hover_color`+`hover_probe`，`7649843`） |
+| P2 | `src/app`、`src/player`、`src/settings`、`src/ui`、`src/floatwin.rs` 仍有约 90 处裸 `.hover()` | 壳层手感不统一 | 同一套工厂：底色 `hover_wash`、描边/字色 `hover_color`；按模块迁，每步跑门禁 |
+| P3 | 子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告） | 只是噪声 | 已备体检器 `node tools/import-audit.mjs`（只报告、`--strict` 退出码 1）：`glob` 可删 / `needed` 必留，按文件确认「谁是真提供者」再删 |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
-| P2 | hover 描边/字色按页迁移（约 124 处剩余） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色用 `motion::hover_fade(key, 边框from/to, 字色from/to)`（tick 驱动浮点表 + 16ms 轮询，元素仍是 `Div`）；新代码不许裸 `.hover()` 做底色/描边 |
+| ~~P1~~ | ~~`pages/search.rs 575` / `pages/discover/console.rs 574`~~ | — | 已完成：`pages/search/{mod,search_console,page_search}.rs`（311/303）、`pages/discover/console/{mod,head,rank,search,catalog}.rs`（286 最大） |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
