@@ -1,0 +1,100 @@
+//! 播客库 + 单集页：卡片网格、单集信息、单集/章节列表。
+
+use super::super::*;
+use crate::app::{AppState, Page, Sheet, short};
+use crate::data::{Episode, duration_label};
+use crate::icons;
+use crate::theme::{Kind, Palette};
+use crate::ui::{self, SERIF};
+use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
+
+impl AppState {
+    pub(in crate::pages) fn episode_row(
+        &self,
+        p: &Palette,
+        ep: &Episode,
+        cx: &mut gpui::Context<Self>,
+    ) -> AnyElement {
+        let id = ep.id.clone();
+        let click_id = id.clone();
+        let playing = self
+            .current_episode()
+            .map(|e| e.id == id && self.library.playing)
+            .unwrap_or(false);
+        div()
+            .id(format!("eprow-{}", id))
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .h(px(64.))
+            .border_b_1()
+            .border_color(p.line2)
+            .cursor_pointer()
+            .hover(|s| s.bg(p.wash()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(found) = this
+                    .library
+                    .episodes
+                    .iter()
+                    .find(|e| e.id == click_id)
+                    .cloned()
+                {
+                    this.play_episode(found, cx);
+                }
+            }))
+            .child(ui::cover(ui::initial_of(&ep.show), 40., &ep.slug, 4.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(13.))
+                            .overflow_hidden()
+                            .child(short(&ep.title, 52)),
+                    )
+                    .child(
+                        div()
+                            .mt(px(2.))
+                            .text_size(px(9.5))
+                            .text_color(p.muted)
+                            .child(format!(
+                                "{} · {} · {}",
+                                ep.show,
+                                ep.date,
+                                duration_label(ep.seconds)
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .size(px(28.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(p.line)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icons::icon(
+                        if playing { "pause" } else { "play" },
+                        11.,
+                        p.muted,
+                    )),
+            )
+            .into_any_element()
+    }
+
+    /// 节目页（真壳 `#/podcast/<slug>`）：头图 + 订阅态 + 全部单集列表。
+    /// 库页卡片、「管理中」、发现页订阅后的节目都走这里。
+
+    pub fn open_show(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {
+        self.library.show_slug = slug.to_string();
+        self.ui.page = Page::Show;
+        self.ui.sheet = None;
+        cx.notify();
+    }
+
+}
