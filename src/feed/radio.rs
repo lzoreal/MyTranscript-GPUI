@@ -1,6 +1,7 @@
 //! 电台目录：radio-browser 的公开 JSON 接口（免 key）。
 
 use super::*;
+use std::io::Read as _;
 
 // —— 电台（radio-browser 公开目录） ——
 
@@ -53,7 +54,6 @@ pub fn fetch_radio_url(url: &str) -> Vec<Station> {
         return Vec::new();
     };
     let mut body = String::new();
-    use std::io::Read as _;
     if resp
         .into_reader()
         .take(8 * 1024 * 1024)
@@ -111,4 +111,5 @@ pub fn fetch_radio_url(url: &str) -> Vec<Station> {
 // ---------------- 全网搜索（Apple Podcasts 目录） ----------------
 // 真壳「发现 › 在线搜索」是去 Apple 目录检索并可直接订阅；这里同一套：
 // itunes_search() 拿结果 → 后台把封面落到本地 → UI 读缓存渲染 + 订阅走 subscribe_feed。
+
 

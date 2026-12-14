@@ -1,13 +1,6 @@
 //! IME 桥：把系统输入法、剪贴板、光标移动接到当前字段。
 
-use gpui::{
-    App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, Font, Hsla,
-    InteractiveElement, MouseButton, ParentElement, Pixels, Point, Styled, TextAlign,
-    TextInputConfiguration, TextRun, UTF16Selection, Window, canvas, div, fill, point, px, size,
-};
 
-use std::cell::Cell;
-use std::rc::Rc;
 
 use crate::app::AppState;
 use crate::theme::Palette;

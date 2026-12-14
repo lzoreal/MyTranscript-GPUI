@@ -1,7 +1,6 @@
 //! `Palette` 的便捷取值：圆角、字体、洗底色、阴影、封面渐变。
 
 use super::*;
-use gpui::{Pixels, Rgba, px, rgb, rgba};
 
 impl Palette {
     /// 圆角：报纸 / 影集 / 播控台一律直角。

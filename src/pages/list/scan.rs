@@ -1,6 +1,5 @@
 //! 本地文件、下载、视频集这几类「列表型」页面。
 
-use super::super::*;
 use crate::app::{AppState, Page, short};
 use crate::data::{Episode, clock, duration_label};
 use crate::icons;

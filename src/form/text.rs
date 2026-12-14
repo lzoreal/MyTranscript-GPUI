@@ -1,13 +1,6 @@
 //! 文本工具：占位提示、编辑区间套用、HTML 段落切分。
 
-use gpui::{
-    App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, Font, Hsla,
-    InteractiveElement, MouseButton, ParentElement, Pixels, Point, Styled, TextAlign,
-    TextInputConfiguration, TextRun, UTF16Selection, Window, canvas, div, fill, point, px, size,
-};
 
-use std::cell::Cell;
-use std::rc::Rc;
 
 use crate::app::AppState;
 use crate::theme::Palette;

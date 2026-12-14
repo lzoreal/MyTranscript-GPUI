@@ -131,6 +131,7 @@
 | 导航 hover | 临界阻尼 180ms 洗底淡入淡出 | `motion.rs`：`set_hovered` 写全局表 + `with_spring(eid, spring(target))`，`chrome_nav.rs` / `chrome_bar.rs` 用绝对定位 overlay 画底色 |
 | 导航按下 | 即时一档（无过渡） | `.active()` 叠一层 `ink 4%`，只做点击确认 |
 | 播放进度条 | 50ms 线性补间（两次 tick 之间插值） | `ui::meter_anim`：上一帧比例 → 本次比例，`motion::ratio` 存状态并给每次变化一个新的 animation id |
+| 控件 hover（描边/字色） | 约 180ms 指数逼近 | `motion::hover_fade(key, 边框from/to, 字色from/to)`：进度存在 `fade_table`，`tick` 调 `motion::advance(0.05)` 推进，`tick_delay` 在动画期间切 16ms；元素仍是 `Div` |
 
 规则：
 
@@ -140,8 +141,10 @@
    动画结束态必须与无动画时**像素一致**（`opacity=1`、偏移归零），否则门禁会漂。
 3. 新增浮层必须给唯一的 animation key（带 `sheet_gen`），否则同一浮层开着会反复播。
 4. 动画默认 `< 250ms`，不做弹簧过冲（门禁按像素比对，过冲会扫到相邻元素）。
-5. **hover 渐变不能用 `.hover()`**（它是样式瞬切）：走 `motion::set_hovered(key, on)` + `cx.notify()`，
-   元素自身 `.relative()` 后先铺绝对定位 overlay，再对 overlay 的 `bg` 跑 `with_spring(motion::eid(...))`。
+5. **hover 渐变不能用 `.hover()`**（它是样式瞬切）：
+   - 洗底：`motion::hover_wash(key, color, radius)`，父元素 `.relative()`，overlay 作为第一个 child；
+   - 描边/字色：`motion::hover_fade(key, 边框from/to, 字色from/to)(div()...)`，工厂包最外层，
+     它内部挂一层透明 `hover_probe` 接鼠标（`on_hover` 只能挂在 Stateful 上，探针保证主角仍是 `Div`）。
    闭包必须 `'static`：颜色先拷成局部 `Hsla`，不能把 `&Palette` 借进去。
 6. **进度条别用裸 `flex_grow` 逐 tick 跳**：播控条一律用 `ui::meter_anim`（线性补间，结束态与 `meter` 像素一致）。
    `motion::ratio` 的 key 在同一屏只能对应一个进度条，复用了会互相抢「上一帧值」。
@@ -179,9 +182,11 @@
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
 | ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块，pages 下最大文件 `search.rs 596` |
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
-| P2 | `form.rs` 仍 636 行（几何与渲染同文件） | 几何改动与输入框渲染互相牵扯 | 下一步按「几何 / 渲染」再切一次，把 `Geom` 与绘制分离 |
+| ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
+| P2 | 剩余 ~124 处页面级 `.hover()`（描边/字色） | 细节手感不统一 | 工厂已就绪（`motion::hover_fade`，tick 驱动、返回型仍是 `Div`），`chip/mini_chip/skip_btn/mini_chip_icon/ghost_chip` 已迁；其余按页替换，每页跑 `--only` |
+| P3 | 40 个文件里 `use super::*` 与显式导入重复（113 条 unused 警告） | 只是噪声 | 不能批量自动删：子模块的显式导入被 glob 顶替后，父模块再被删会连锁断链；按文件确认「谁是真提供者」再删 |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
-| P2 | hover 仍有 ~129 处 `.hover()` 瞬切（页面级 chip/卡片描边） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色需要一个能保留 `Div` 返回型的 `hover_fade` 工厂（`with_spring` 返回 `AnyElement`，直接替换 `chip` 会打断调用方的 `.id()/.on_click()` 链，需先把弹簧值改由 tick 驱动的表来算）；新代码不许裸 `.hover()` 做底色 |
+| P2 | hover 描边/字色按页迁移（约 124 处剩余） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色用 `motion::hover_fade(key, 边框from/to, 字色from/to)`（tick 驱动浮点表 + 16ms 轮询，元素仍是 `Div`）；新代码不许裸 `.hover()` 做底色/描边 |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |

@@ -1,7 +1,5 @@
 //! 开关、键值卡、进度线、分隔线与胶囊按钮。
 
-use gpui::prelude::*;
-use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 use super::*;
 use crate::icons;

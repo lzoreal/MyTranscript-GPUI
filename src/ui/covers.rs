@@ -1,7 +1,5 @@
 //! 生成封面：用名字首字和种子色画块。
 
-use gpui::prelude::*;
-use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 use super::*;
 use crate::icons;

@@ -1,7 +1,6 @@
 //! 把原型 `player.css` 里的颜色值解析成 `Rgba`。
 
 use super::*;
-use gpui::{Pixels, Rgba, px, rgb, rgba};
 
 /// 只认 CSS 变量式的换肤：`--accent: #7c5cff;`
 pub(crate) fn css_color(v: &str) -> Option<gpui::Rgba> {

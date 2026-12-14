@@ -377,9 +377,12 @@ impl AppState {
             }
         }
         // 封面后台下载完，重绘一帧把真图换上去
-        let v = crate::art::version();
-        if v != self.rt.art_seen {
-            self.rt.art_seen = v;
+        if crate::art::version() != self.rt.art_seen {
+            self.rt.art_seen = crate::art::version();
+            dirty = true;
+        }
+        // hover 描边/字色的表驱动渐变：还在动就标 dirty，`tick_delay` 会自动切到 16ms。
+        if crate::motion::advance(0.05) {
             dirty = true;
         }
         // 播放时 5s 一存（进度最多丢 5s），静置 20s 一存。写盘本身已在后台线程，
@@ -396,6 +399,9 @@ impl AppState {
         if self.library.playing || self.rt.vid_playing || self.ui.float_open {
             // 20fps：进度条一格 0.05s，视觉上连续；30fps 会让整页重排占掉 1/3 颗核。
             std::time::Duration::from_millis(50)
+        } else if crate::motion::animating() {
+            // hover 渐变的约 180ms 窗口内跟 16ms，收敛后自动回到 400ms，不额外吃常驻 CPU。
+            std::time::Duration::from_millis(16)
         } else {
             std::time::Duration::from_millis(400)
         }

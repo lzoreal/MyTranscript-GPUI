@@ -1,11 +1,9 @@
 //! 芯片：选项 chips、迷你胶囊、跳过按钮。
 
-use gpui::prelude::*;
-use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 use super::*;
 use crate::icons;
-use crate::theme::{self, Palette};
+use crate::theme::{ Palette };
 
 /// 按钮/芯片文字：console 主题是等宽 + 加字距的小标签（`.btn` 的 mono/uppercase 覆盖）。
 pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
@@ -45,10 +43,13 @@ pub fn chip(p: &Palette, label: &str, active: bool) -> Div {
                 .text_color(p.on_accent),
         }
     } else {
-        base.border_color(p.line)
-            .bg(p.panel)
-            .text_color(p.muted)
-            .hover(|s| s.border_color(p.accent).text_color(p.ink))
+        crate::motion::hover_fade(
+            format!("chip-{label}"),
+            p.line,
+            p.accent,
+            p.muted,
+            p.ink,
+        )(base.border_color(p.line).bg(p.panel).text_color(p.muted))
     }
 }
 
@@ -71,7 +72,6 @@ pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpu
     };
     let r = if pill { px(999.) } else { px(0.) };
     let mut c = div()
-        .id(id)
         .relative()
         .flex()
         .items_center()
@@ -91,7 +91,6 @@ pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpu
         .font_family(crate::pages::MONO)
         .text_color(if on { p.accent } else { p.muted })
         .cursor_pointer()
-        .hover(|s| s.border_color(p.line).text_color(p.ink))
         .child(crate::motion::hover_wash(
             id,
             gpui::Hsla::from(p.wash()),
@@ -101,14 +100,26 @@ pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpu
     if on {
         c = c.bg(p.accent.opacity(0.07));
     }
-    c
+    crate::motion::hover_fade(
+        id,
+        if on {
+            p.accent.opacity(0.52)
+        } else if pill {
+            rgba(0x00000000)
+        } else {
+            p.line2
+        },
+        p.line,
+        if on { p.accent } else { p.muted },
+        p.ink,
+    )(c)
+    .id(id)
 }
 
 /// 真壳 `.skipbtn`（−15″ / +30″）：36×36、直角、边框透明（console 主题连底都没有），
 /// mono 11、dim 字色，hover 才上 accent。
 pub fn skip_btn(p: &Palette, id: &'static str, label: &str) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
+    let base = div()
         .size(px(36.))
         .flex()
         .items_center()
@@ -129,8 +140,15 @@ pub fn skip_btn(p: &Palette, id: &'static str, label: &str) -> gpui::Stateful<Di
         .font_family(crate::pages::MONO)
         .text_color(p.muted)
         .cursor_pointer()
-        .hover(|s| s.text_color(p.accent).border_color(p.accent.opacity(0.5)))
-        .child(label.to_string())
+        .child(label.to_string());
+    crate::motion::hover_fade(
+        id,
+        rgba(0x00000000),
+        p.accent.opacity(0.5),
+        p.muted,
+        p.accent,
+    )(base)
+    .id(id)
 }
 
 pub fn mini_chip(p: &Palette, id: &'static str, label: &str) -> gpui::Stateful<Div> {
@@ -161,8 +179,7 @@ pub fn mini_chip_icon(
     icon: &str,
     label: &str,
 ) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
+    let base = div()
         .flex()
         .items_center()
         .justify_center()
@@ -175,13 +192,19 @@ pub fn mini_chip_icon(
         .text_size(px(11.))
         .text_color(p.muted)
         .cursor_pointer()
-        .hover(|s| s.border_color(p.ink).text_color(p.ink))
-        .child(icons::icon(icon, 13., p.muted))
-        .child(label.to_string())
+        .child(icons::icon(
+            icon,
+            13.,
+            crate::motion::hover_color(id, p.muted, p.ink).into(),
+        ))
+        .child(label.to_string());
+    crate::motion::hover_fade(id, p.line, p.ink, p.muted, p.ink)(base)
+        .id(id)
 }
 
 pub fn ghost_chip(p: &Palette, icon: &str, label: &str) -> Div {
-    div()
+    let key = format!("ghost-{icon}-{label}");
+    let base = div()
         .flex()
         .items_center()
         .gap(px(6.))
@@ -193,9 +216,14 @@ pub fn ghost_chip(p: &Palette, icon: &str, label: &str) -> Div {
         .text_size(px(11.5))
         .text_color(p.muted)
         .cursor_pointer()
-        .hover(|s| s.border_color(p.accent).text_color(p.ink))
-        .child(icons::icon(icon, 13., p.muted))
-        .child(label_node(p, label))
+        .child(icons::icon(
+            icon,
+            13.,
+            crate::motion::hover_color(&key, p.muted, p.ink).into(),
+        ))
+        .child(label_node(p, label));
+    crate::motion::hover_fade(&key, p.line, p.accent, p.muted, p.ink)(base)
 }
+
 
 

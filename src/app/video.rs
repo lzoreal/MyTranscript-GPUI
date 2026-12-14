@@ -1,6 +1,5 @@
 use crate::app::*;
 use gpui::Context;
-use std::time::Duration;
 impl AppState {
     pub(crate) fn start_clock(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
