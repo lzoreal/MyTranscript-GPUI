@@ -63,8 +63,16 @@ impl AppState {
 
     /// 落盘：只存 id，不存整集。
     pub fn save(&mut self) {
-        // 任何 MYT_* 注入（截图/验收）都只影响本次渲染，绝不写回存档，免得污染真实状态
-        if std::env::vars_os().any(|(k, _)| k.to_string_lossy().starts_with("MYT_")) {
+        // 只有「注入页/主题/浮层/查询」这类截图开关会污染状态；日志级别、几何打印是只读的，
+        // 不能因为它们把写档一起关掉（否则 MYT_LOG=debug 下根本看不到写档耗时）。
+        if std::env::vars_os().any(|(k, _)| {
+            let k = k.to_string_lossy();
+            k.starts_with("MYT_")
+                && !matches!(
+                    k.as_ref(),
+                    "MYT_LOG" | "MYT_GEO" | "MYT_STATE" | "MYT_STATE_DIR"
+                )
+        }) {
             return;
         }
         // 收听流水：这一段（同一集、同一播放位置）只记一次，增量 >= 15 秒才落
@@ -168,11 +176,32 @@ impl AppState {
             saved.skip_silence = false;
             saved.loudness = false;
         }
-        if let Err(e) = store::save(&saved) {
-            crate::log_error!("store", "写档失败：{e}");
+        let t0 = std::time::Instant::now();
+        // 写盘放到后台：一次 state.json 序列化 + 原子 rename 在 i5 上要 8–12ms，
+        // 每 5s 在主线程做一次就是一个稳定的卡顿点（点按钮的帧会正好撞上）。
+        // 上一次还没写完就跳过这一轮，下一轮 5s 后照写；进度最多丢 5s。
+        static SAVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if SAVING
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .is_err()
+        {
+            crate::log_debug!("store", "上一轮写档未完成，跳过本轮");
             return;
         }
-        crate::log_debug!("store", "写档完成");
+        let snapshot = saved.clone();
+        std::thread::spawn(move || {
+            let r = store::save(&snapshot);
+            SAVING.store(false, std::sync::atomic::Ordering::SeqCst);
+            match r {
+                Ok(()) => crate::log_debug!("store", "写档完成 {}ms", t0.elapsed().as_millis()),
+                Err(e) => crate::log_error!("store", "写档失败：{e}"),
+            }
+        });
         self.rt.saved = saved;
         self.rt.last_save = std::time::Instant::now();
     }

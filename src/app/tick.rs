@@ -1,7 +1,11 @@
 use crate::app::*;
 use gpui::Context;
 impl AppState {
-    pub fn tick(&mut self, cx: &mut Context<Self>) {
+    /// 每帧/每 tick 的信号泵。返回 `true` 表示「这一 tick 改了可见状态」，
+    /// 调用方据此决定是否 `cx.notify()`——空闲时不再无脑重绘（旧版 100ms 必 notify，
+    /// 一秒钟重建 10 次整棵树，任务管理器里能稳定看到 10%+ 单核占用）。
+    pub fn tick(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut dirty = false;
         self.float_sync(cx);
         // 文字稿后台拉取完成？
         if let Some(rx) = self.rt.doc_rx.as_ref() {
@@ -139,12 +143,14 @@ impl AppState {
             if std::time::Instant::now() >= at {
                 self.ui.toast = None;
                 self.ui.toast_hide_at = None;
+                dirty = true;
             }
         }
         if let Some(rx) = self.rt.ai_probe.as_ref() {
             if let Ok(msg) = rx.try_recv() {
                 self.rt.ai_probe = None;
                 self.ui.toast = Some(msg);
+                dirty = true;
                 self.ui.toast_hide_at =
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
             }
@@ -162,6 +168,7 @@ impl AppState {
             if let Ok((id, res)) = rx.try_recv() {
                 self.rt.asr_rx = None;
                 self.rt.asr_busy = false;
+                dirty = true;
                 match res {
                     Ok(segs) => {
                         let n = segs.len();
@@ -186,6 +193,7 @@ impl AppState {
         if let Some(rx) = self.rt.tr_probe.as_ref() {
             if let Ok(res) = rx.try_recv() {
                 self.rt.tr_probe = None;
+                dirty = true;
                 self.rt.tr_status = Some(match res {
                     Ok(msg) => (format!("可用：{msg}"), false),
                     Err(e) => (format!("失败：{e}"), true),
@@ -215,7 +223,7 @@ impl AppState {
                             std::time::Instant::now() + std::time::Duration::from_millis(2200),
                         );
                         // 译文写进了 doc：必须主动重绘，否则阅读页停在旧帧
-                        cx.notify();
+                        dirty = true;
                     }
                 }
             }
@@ -249,7 +257,7 @@ impl AppState {
                         );
                     }
                 }
-                cx.notify();
+                dirty = true;
             }
         }
         self.ensure_graph(cx);
@@ -301,6 +309,7 @@ impl AppState {
         if let Some(at) = self.rt.sleep_until {
             if std::time::Instant::now() >= at {
                 self.rt.sleep_until = None;
+                dirty = true;
                 self.prefs.sleep_min = 0;
                 self.set_playing(false);
                 self.ui.toast = Some("睡眠定时到，已暂停".to_string());
@@ -308,6 +317,7 @@ impl AppState {
         }
         if let Some(err) = self.rt.audio.shared.take_error() {
             self.ui.toast = Some(err);
+            dirty = true;
         }
         // 手填 RSS / OPML 导入的 feed 解析结果
         if let Some(rx) = self.rt.feed_rx.as_ref() {
@@ -322,6 +332,7 @@ impl AppState {
                     self.library.custom.insert(0, show);
                     self.library.subscribed.insert(slug);
                     self.sync_custom_episodes();
+                    dirty = true;
                     self.save();
                     self.ui.toast = Some(format!("已订阅「{}」· {} 集", name, n));
                     self.ui.toast_hide_at =
@@ -346,12 +357,14 @@ impl AppState {
             match rx.try_recv() {
                 Ok(Ok(hits)) => {
                     self.rt.search_rx = None;
+                    dirty = true;
                     self.ui.searching = false;
                     self.ui.search_err = None;
                     self.ui.search_hits = hits;
                 }
                 Ok(Err(e)) => {
                     self.rt.search_rx = None;
+                    dirty = true;
                     self.ui.searching = false;
                     self.ui.search_hits.clear();
                     self.ui.search_err = Some(e);
@@ -367,9 +380,24 @@ impl AppState {
         let v = crate::art::version();
         if v != self.rt.art_seen {
             self.rt.art_seen = v;
+            dirty = true;
         }
-        if self.rt.last_save.elapsed().as_secs() >= 5 {
+        // 播放时 5s 一存（进度最多丢 5s），静置 20s 一存。写盘本身已在后台线程，
+        // 这里省的是主线程上构造 Saved 快照的那几 ms。
+        let save_every = if self.library.playing { 5 } else { 20 };
+        if self.rt.last_save.elapsed().as_secs() >= save_every {
             self.save();
+        }
+        dirty
+    }
+
+    /// 下一次 tick 的间隔：播放/迷你窗要跟帧，空闲时放慢到 200ms。
+    pub(crate) fn tick_delay(&self) -> std::time::Duration {
+        if self.library.playing || self.rt.vid_playing || self.ui.float_open {
+            // 20fps：进度条一格 0.05s，视觉上连续；30fps 会让整页重排占掉 1/3 颗核。
+            std::time::Duration::from_millis(50)
+        } else {
+            std::time::Duration::from_millis(400)
         }
     }
 }

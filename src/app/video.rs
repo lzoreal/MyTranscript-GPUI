@@ -4,16 +4,33 @@ use std::time::Duration;
 impl AppState {
     pub(crate) fn start_clock(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
+            let mut idle = 0u32;
             loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                let alive = this.update(cx, |this, cx| {
-                    this.tick(cx);
-                    cx.notify();
+                // 先按「上一 tick 之后的节奏」睡：播放/迷你窗 33ms，空闲 200ms。
+                let delay = this
+                    .update(cx, |this, _| this.tick_delay())
+                    .unwrap_or(std::time::Duration::from_millis(200));
+                cx.background_executor().timer(delay).await;
+
+                let res = this.update(cx, |this, cx| {
+                    let t0 = std::time::Instant::now();
+                    let dirty = this.tick(cx);
+                    let us = t0.elapsed().as_micros();
+                    if us > 1500 {
+                        crate::log_debug!("tick", "{}us", us);
+                    }
+                    let busy = this.library.playing || this.rt.vid_playing || this.ui.float_open;
+                    (dirty, busy)
                 });
-                if alive.is_err() {
-                    break;
+                let Ok((dirty, busy)) = res else { break };
+                // 空闲时只保证 0.25Hz 的安全重绘（真正的交互各自 notify），
+                // 这样静置不再每秒重建 10 次整棵树。
+                idle += 1;
+                if dirty || busy || idle % 20 == 0 {
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                }
+                if dirty {
+                    idle = 0;
                 }
             }
         })

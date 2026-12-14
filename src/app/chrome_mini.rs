@@ -3,7 +3,7 @@ use crate::data::clock;
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{AnyElement, Context, Div, div, px};
+use gpui::{AnimationExt, AnyElement, Context, Div, div, px};
 impl AppState {
     pub(crate) fn mini_player(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(ep) = self.current_episode().cloned() else {
@@ -339,7 +339,13 @@ impl AppState {
                             gpui::BoxShadow::new(px(0.), px(6.), p.shadow().into())
                                 .blur_radius(px(18.)),
                         ])
-                        .child(msg.clone()),
+                        .child(msg.clone())
+                        .with_animation(
+                            ("toast-in", self.ui.toast_gen),
+                            gpui::Animation::new(std::time::Duration::from_millis(220))
+                                .with_easing(gpui::ease_out_quint()),
+                            |el, t| el.opacity(t).relative().bottom(px(10.0 * (1.0 - t))),
+                        ),
                 )
         })
     }

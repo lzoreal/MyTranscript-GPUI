@@ -94,8 +94,13 @@
 ## 5. 状态变更与异步
 
 - **单写入口**：页面只发「意图」（`self.play_index(i, cx)`），状态机在外壳层。
-- **异步一律通道**：线程只 `Send` 结果，`tick`（约 250ms）统一消费并 `cx.notify()`。
+- **异步一律通道**：线程只 `Send` 结果，`tick` 统一消费并 `cx.notify()`。
   页面/服务都不得持有 `Context`。
+- **tick 节奏自适应**（`start_clock`）：播放/迷你窗 50ms，空闲 400ms；`tick()` 返回
+  `dirty`，只有「可见状态变了」或正在播放才 `notify()`，空闲另有 0.25Hz 安全重绘兜底。
+  旧版每 100ms 无条件 notify，等于每秒重建 10 次整棵树（实测空闲 11% 单核），是「全局卡顿」主因。
+- **写档在后台**：`AppState::save()` 只构造快照，`store::save` 跑在独立线程，
+  用 `AtomicBool SAVING` 门闩防重入；主线程不再承担 8–12ms 的序列化 + 原子 rename。
 - **可取消/去重**：下载、翻译、ASR 都有「inflight」字段；重复请求必须复用，不允许并发同键。
 - **超时**：网络请求带 15–20s 超时（`ureq::AgentBuilder`），失败落 `err` 字段给 UI 显示。
 
@@ -114,6 +119,25 @@
 - 可点元素三件套：`.id()`、`cursor_pointer`、hover 反馈。
 - 页面函数预算：**单文件 ≤ 600 行**；超了按「页头/网格/浮层/数据视图」拆子模块。
 
+### 7.1 动效契约（2026-12-14 起）
+
+| 场景 | 时长/曲线 | 实现 |
+|---|---|---|
+| 换页 | 180ms `ease_out_quint`，淡入 + 上移 8px | `render.rs`：`body.with_animation(("page-in", ui.page_gen))` |
+| 阅读页 / 播放器展开 | 220ms，淡入 + 上移 10–12px | 同上，key 走 `page_gen` |
+| 浮层（sheet） | 面板 200ms 上浮 14px、背板 160ms 淡入 | `player/sheet.rs`，key 走 `sheet_gen` |
+| toast | 220ms 淡入 + 上浮 10px | `chrome_mini.rs`，key 走 `toast_gen` |
+| 播放进度 | 20fps（`tick_delay` 50ms） | 进度条按 `elapsed` 重绘 |
+
+规则：
+
+1. **动画世代字段**（`ui.page_gen / sheet_gen / toast_gen`）只在 `render()` 头部比较并自增，
+   不要在 24 个 `ui.page = ...` 调用点各写一遍（必漏）。
+2. 动画只用 `with_animation`，禁止在 `render()` 里 `spawn` 定时器或 `sleep`；
+   动画结束态必须与无动画时**像素一致**（`opacity=1`、偏移归零），否则门禁会漂。
+3. 新增浮层必须给唯一的 animation key（带 `sheet_gen`），否则同一浮层开着会反复播。
+4. 动画默认 `< 250ms`，不做弹簧过冲（门禁按像素比对，过冲会扫到相邻元素）。
+
 ## 8. 测试金字塔
 
 | 层 | 命令 | 覆盖 | 预算 |
@@ -129,6 +153,8 @@
 ## 9. 调试与诊断
 
 - 启动分段：`MYT_LOG=info` 看 `[INFO] app: ...`；`MYT_LOG=debug` 额外看 `feed` 条数、写档结果。
+- 帧成本：`MYT_PROF=1 MYT_LOG=debug` 打印 `[DEBUG] render: <Page> build <us>`（每帧）；
+  `tick` 超过 1.5ms 也会打点。排查「卡」的顺序：帧构建时长 → 写档线程 → 空闲唤醒频率。
 - 版心：`MYT_GEO=1` 打印 `vw/side/own_pad/avail/width`。
 - 落位：`MYT_PAGE/THEME/PACK/SHEET/SEC/AT/...`（完整表见 README），注入值不写回存档。
 - 坏档：`.bad-<ts>` 原文保留；`.bak` 是上一版。

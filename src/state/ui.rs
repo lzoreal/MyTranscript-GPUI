@@ -12,6 +12,14 @@ pub struct Ui {
     // —— 路由与浮层 ——
     pub page: Page,
     pub sheet: Option<Sheet>,
+    /// 动画世代：页面/浮层/toast 每次「换内容」自增，充当 `with_animation` 的 element id。
+    /// 元素重新 mount 才重播一次入场动画；同一浮层开着期间不会反复播。
+    pub page_gen: u64,
+    pub page_last: Page,
+    pub sheet_gen: u64,
+    pub sheet_last: Option<Sheet>,
+    pub toast_gen: u64,
+    pub toast_last: Option<String>,
     pub player_open: bool,
     pub float_open: bool,
     pub tab: usize,
@@ -77,6 +85,12 @@ impl Ui {
         Self {
             page: Page::Home,
             sheet: None,
+            page_gen: 0,
+            page_last: Page::Home,
+            sheet_gen: 0,
+            sheet_last: None,
+            toast_gen: 0,
+            toast_last: None,
             player_open: false,
             float_open: false,
             tab: 0,

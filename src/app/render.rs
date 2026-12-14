@@ -1,8 +1,23 @@
 use crate::app::*;
 use crate::theme::{Kind, Shell};
-use gpui::{Context, IntoElement, KeyDownEvent, Window, div, px};
+use gpui::{Animation, AnimationExt, Context, IntoElement, KeyDownEvent, Window, div, px};
 impl Render for AppState {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t0 = std::time::Instant::now();
+        // 入场动画的「世代」：内容一换就自增，元素 id 变了才会重新 mount 并重播一次动画。
+        // 放在 render 头部而不是每个 `ui.page = ...` 调用点，是为了不漏掉任何路由入口。
+        if self.ui.page != self.ui.page_last {
+            self.ui.page_last = self.ui.page.clone();
+            self.ui.page_gen += 1;
+        }
+        if self.ui.sheet != self.ui.sheet_last {
+            self.ui.sheet_last = self.ui.sheet;
+            self.ui.sheet_gen += 1;
+        }
+        if self.ui.toast != self.ui.toast_last {
+            self.ui.toast_last = self.ui.toast.clone();
+            self.ui.toast_gen += 1;
+        }
         let wb = window.bounds();
         self.ui.win_box = (
             wb.origin.x.as_f32(),
@@ -113,7 +128,17 @@ impl Render for AppState {
         if self.prefs.kind == Kind::Console && self.ui.page == Page::Reader {
             // 真壳 player-open 时通道条仍然在（它在 .app 之外），下面再压一条 44 的阅读器条
             root = root.child(self.console_strip(&p, vw, cx));
-            root = root.child(self.reader_full(&p, window, cx));
+            let reader = div()
+                .w_full()
+                .min_w_0()
+                .child(self.reader_full(&p, window, cx))
+                .with_animation(
+                    ("reader-in", self.ui.page_gen),
+                    Animation::new(std::time::Duration::from_millis(220))
+                        .with_easing(gpui::ease_out_quint()),
+                    |el, t| el.opacity(t).relative().top(px(10.0 * (1.0 - t))),
+                );
+            root = root.child(reader);
             if self.ui.sheet.is_some() {
                 root = root.child(self.sheet_overlay(&p, cx));
             }
@@ -152,6 +177,15 @@ impl Render for AppState {
         }
 
         let body = self.page_body(&p, window, cx);
+        // 换页时整页淡入 + 上移 8px（180ms）。GPUI 的帧由动画驱动，帧率只在这段窗口内抬升；
+        // 静置时时钟不再无脑 10Hz 重绘（见 app/video.rs start_clock）。
+        // page_body 是 AnyElement（没有样式方法），所以外面包一层同宽的 div 做动画载体。
+        let body = div().w_full().min_w_0().child(body).with_animation(
+            ("page-in", self.ui.page_gen),
+            Animation::new(std::time::Duration::from_millis(180))
+                .with_easing(gpui::ease_out_quint()),
+            |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
+        );
         let mut main = div()
             .flex()
             .flex_col()
@@ -194,13 +228,24 @@ impl Render for AppState {
         root = root.child(main);
 
         if self.ui.player_open {
-            root = root.child(self.player_overlay(&p, window, cx));
+            let overlay = self.player_overlay(&p, window, cx).with_animation(
+                ("player-in", self.ui.page_gen),
+                Animation::new(std::time::Duration::from_millis(220))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t).relative().top(px(12.0 * (1.0 - t))),
+            );
+            root = root.child(overlay);
         }
         if self.ui.sheet.is_some() {
             root = root.child(self.sheet_overlay(&p, cx));
         }
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);
+        }
+        // MYT_LOG=debug 下能直接看到「哪一页构树超过 3ms」：排查卡顿时先看这里。
+        let us = t0.elapsed().as_micros();
+        if us > 3000 || std::env::var("MYT_PROF").is_ok() {
+            crate::log_debug!("render", "{:?} build {}us", self.ui.page, us);
         }
         root
     }

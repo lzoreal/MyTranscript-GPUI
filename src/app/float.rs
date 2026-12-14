@@ -51,7 +51,11 @@ impl AppState {
     /// 主窗每 tick：推快照 + 执行迷你窗点下的按钮（真壳的 `mini-cmd` 回程）。
     pub(crate) fn float_sync(&mut self, cx: &mut Context<Self>) {
         self.ui.float_open = crate::floatwin::is_open();
-        crate::floatwin::publish(self.mini_snap());
+        // 迷你窗没开就别每 tick 克隆一份快照（标题/双语串/封面键都在里头）：主窗静置时的
+        // 常驻开销大头之一。开着才推，开的那一帧由 toggle_float 负责首推。
+        if self.ui.float_open {
+            crate::floatwin::publish(self.mini_snap());
+        }
         let cmds = crate::floatwin::take_cmds();
         if cmds.is_empty() {
             return;

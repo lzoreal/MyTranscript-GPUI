@@ -3,7 +3,7 @@ use crate::app::{AppState, Sheet};
 use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
-use gpui::{AnyElement, BoxShadow, Context, Div, MouseButton, div, px, rgba};
+use gpui::{AnimationExt, AnyElement, BoxShadow, Context, Div, MouseButton, div, px, rgba};
 impl AppState {
     pub fn sheet_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(kind) = self.ui.sheet else {
@@ -169,6 +169,16 @@ impl AppState {
             )
             .child(body);
 
+        // 浮层入场：面板淡入 + 上浮 14px，背景同时淡入。
+        // id 里带 sheet_gen：同一浮层开着时不会反复播；换浮层才会重来一次。
+        let panel = panel.on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {}));
+        let panel = panel.with_animation(
+            ("sheet-panel", self.ui.sheet_gen),
+            gpui::Animation::new(std::time::Duration::from_millis(200))
+                .with_easing(gpui::ease_out_quint()),
+            |el, t| el.opacity(t).relative().top(px(14.0 * (1.0 - t))),
+        );
+
         div()
             .id("sheet-backdrop")
             .absolute()
@@ -187,9 +197,11 @@ impl AppState {
                     cx.notify();
                 }),
             )
-            .child(
-                // 面板自己吃掉点击，避免点内容也关浮层
-                panel.on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {})),
+            .child(panel)
+            .with_animation(
+                ("sheet-backdrop", self.ui.sheet_gen),
+                gpui::Animation::new(std::time::Duration::from_millis(160)),
+                |el, t| el.opacity(t),
             )
             .into_any_element()
     }
