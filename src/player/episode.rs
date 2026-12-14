@@ -20,17 +20,22 @@ impl AppState {
 
         let back = div()
             .id("ep-back")
+            .relative()
             .flex()
             .items_center()
             .gap(px(6.))
             .cursor_pointer()
             .text_size(px(11.))
-            .text_color(p.muted)
-            .hover(|s| s.text_color(p.ink))
+            .text_color(crate::motion::hover_color("ep-back", p.muted, p.ink))
+            .child(crate::motion::hover_probe("ep-back", "ep-back"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.go(Page::Library, cx);
             }))
-            .child(icons::icon("chevron_left", 14., p.muted))
+            .child(icons::icon(
+                "chevron_left",
+                14.,
+                gpui::Rgba::from(crate::motion::hover_color("ep-back", p.muted, p.ink)),
+            ))
             .child("播客库");
 
         let ep_for_queue = ep.clone();
@@ -178,6 +183,7 @@ impl AppState {
             chapters = chapters.child(
                 div()
                     .id(("echap", i))
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(12.))
@@ -185,7 +191,11 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("echap-{i}"),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
                         this.set_playing(true);
@@ -313,14 +323,15 @@ impl AppState {
                     .child(
                         div()
                             .id("ep-reader")
+                            .relative()
                             .flex()
                             .items_center()
                             .gap(px(3.))
                             .pb(px(6.))
                             .text_size(px(10.5))
-                            .text_color(p.accent2)
+                            .text_color(crate::motion::hover_color("ep-reader", p.accent2, p.ink))
                             .cursor_pointer()
-                            .hover(|s| s.text_color(p.ink))
+                            .child(crate::motion::hover_probe("ep-reader", "ep-reader"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.ui.page = Page::Reader;
                                 cx.notify();

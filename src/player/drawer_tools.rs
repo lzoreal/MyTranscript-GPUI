@@ -68,13 +68,18 @@ impl AppState {
                 .child(
                     div()
                         .id("tools-x")
+                        .relative()
                         .size(px(22.))
                         .rounded_full()
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            "tools-x",
+                            gpui::Hsla::from(p.wash()),
+                            px(999.),
+                        ))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ui.sheet = None;
                             cx.notify();
@@ -97,19 +102,28 @@ impl AppState {
                 grid = grid.child(
                     div()
                         .id(format!("tool-{}", label))
+                        .relative()
                         .w(px(171.))
                         .h(px(35.))
                         .px(px(10.))
                         .rounded(p.r(8.))
                         .border_1()
-                        .border_color(p.line)
+                        .border_color(crate::motion::hover_color(
+                            format!("tool-{label}"),
+                            p.line,
+                            p.muted,
+                        ))
                         .flex()
                         .items_center()
                         .gap(px(8.))
                         .text_size(px(11.5))
                         .text_color(p.ink)
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()).border_color(p.muted))
+                        .child(crate::motion::hover_wash(
+                            format!("tool-{label}"),
+                            gpui::Hsla::from(p.wash()),
+                            p.r(8.),
+                        ))
                         .child(icons::icon(ico, 13., p.muted))
                         .child(*label)
                         .on_click(cx.listener(move |this, _, _, cx| {

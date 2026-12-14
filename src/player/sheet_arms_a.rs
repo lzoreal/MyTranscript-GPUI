@@ -28,6 +28,7 @@ impl AppState {
             body = body.child(
                 div()
                     .id(("pl-pick", i))
+                    .relative()
                     .flex()
                     .items_center()
                     .justify_between()
@@ -35,9 +36,16 @@ impl AppState {
                     .px(px(10.))
                     .rounded(p.r(6.))
                     .border_1()
-                    .border_color(p.line2)
+                    .border_color(crate::motion::hover_color(
+                        format!("pl-pick-{i}"),
+                        p.line2,
+                        p.accent,
+                    ))
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.accent))
+                    .child(crate::motion::hover_probe(
+                        format!("pl-pick-{i}"),
+                        format!("pl-pick-{i}"),
+                    ))
                     .child(
                         div()
                             .text_size(px(11.5))
@@ -78,6 +86,7 @@ impl AppState {
             body = body.child(
                 div()
                     .id(("chap", i))
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(12.))
@@ -85,7 +94,11 @@ impl AppState {
                     .px(px(6.))
                     .rounded(p.r(6.))
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("chap-{i}"),
+                        gpui::Hsla::from(p.wash()),
+                        p.r(6.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
                         this.ui.sheet = None;
@@ -130,7 +143,11 @@ impl AppState {
                     .rounded(p.r(6.))
                     .cursor_pointer()
                     .when(i == current, |el| el.bg(p.wash()))
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("sq-row-{id}"),
+                        gpui::Hsla::from(p.wash()),
+                        p.r(6.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.library.current = i;
                         this.set_elapsed(0.);
@@ -393,13 +410,18 @@ impl AppState {
         rows = rows.child(
             div()
                 .id("ns-none")
+                .relative()
                 .h(px(32.))
                 .px(px(8.))
                 .rounded(p.r(6.))
                 .flex()
                 .items_center()
                 .cursor_pointer()
-                .hover(|el| el.bg(p.wash()))
+                .child(crate::motion::hover_wash(
+                    "ns-none",
+                    gpui::Hsla::from(p.wash()),
+                    p.r(6.),
+                ))
                 .text_size(px(12.))
                 .text_color(p.muted)
                 .child("不关联节目")
@@ -422,13 +444,18 @@ impl AppState {
             rows = rows.child(
                 div()
                     .id(format!("ns-{name}"))
+                    .relative()
                     .h(px(32.))
                     .px(px(8.))
                     .rounded(p.r(6.))
                     .flex()
                     .items_center()
                     .cursor_pointer()
-                    .hover(|el| el.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("ns-row-{name}"),
+                        gpui::Hsla::from(p.wash()),
+                        p.r(6.),
+                    ))
                     .text_size(px(12.))
                     .text_color(p.ink)
                     .child(name)

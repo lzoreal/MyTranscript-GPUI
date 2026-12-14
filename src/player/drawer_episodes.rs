@@ -45,7 +45,11 @@ impl AppState {
                     .rounded(p.r(3.))
                     .cursor_pointer()
                     .when(on, |d| d.bg(rgba(0xd8a33c12)))
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("epd-{i}"),
+                        gpui::Hsla::from(p.wash()),
+                        p.r(3.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
                             this.play_index(pos, cx);
@@ -167,13 +171,18 @@ impl AppState {
                             .child(
                                 div()
                                     .id("drawer-x")
+                                    .relative()
                                     .size(px(26.))
                                     .rounded(p.r(6.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(p.wash()))
+                                    .child(crate::motion::hover_wash(
+                                        "drawer-x",
+                                        gpui::Hsla::from(p.wash()),
+                                        p.r(6.),
+                                    ))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.ui.sheet = None;
                                         cx.notify();

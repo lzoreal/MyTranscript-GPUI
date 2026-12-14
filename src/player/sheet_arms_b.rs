@@ -197,17 +197,18 @@ impl AppState {
                 .child(
                     div()
                         .id("in-reset")
+                        .relative()
                         .h(px(24.))
                         .px(px(10.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(p.line)
+                        .border_color(crate::motion::hover_color("in-reset", p.line, p.accent))
                         .text_size(px(11.))
                         .text_color(p.muted)
                         .flex()
                         .items_center()
                         .cursor_pointer()
-                        .hover(|s| s.border_color(p.accent))
+                        .child(crate::motion::hover_probe("in-reset", "in-reset"))
                         .child("清空进度")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let k = this
@@ -227,16 +228,24 @@ impl AppState {
             body = body.child(
                 div()
                     .id(("in-step", i))
+                    .relative()
                     .flex()
                     .items_start()
                     .gap(px(12.))
                     .p(px(10.))
                     .rounded(p.r(8.))
                     .border_1()
-                    .border_color(if active { p.accent } else { p.line2 })
+                    .border_color(crate::motion::hover_color(
+                        format!("in-step-{i}"),
+                        if active { p.accent } else { p.line2 },
+                        p.accent,
+                    ))
                     .when(done, |d| d.bg(p.wash()))
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.accent))
+                    .child(crate::motion::hover_probe(
+                        format!("in-step-{i}"),
+                        format!("in-step-{i}"),
+                    ))
                     .child(
                         div()
                             .size(px(22.))
@@ -340,6 +349,7 @@ impl AppState {
             grid = grid.child(
                 div()
                     .id(label)
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -351,7 +361,11 @@ impl AppState {
                     .text_size(px(12.))
                     .text_color(p.ink)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("tile-{label}"),
+                        gpui::Hsla::from(p.wash()),
+                        p.r(8.),
+                    ))
                     .child(icons::icon(ico, 14., p.muted))
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
