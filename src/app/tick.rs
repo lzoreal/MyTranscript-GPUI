@@ -363,7 +363,7 @@ impl AppState {
                         // 断点：每块完成就写一次 `ep:<id>:partial`（签名 + 块数 + 已完成数）
                         let total = self.ui.study_ai.ep.total.max(1);
                         let entry = mt_core::study_store::Entry::partial(
-                            serde_json::json!({ "ep": &data }),
+                            serde_json::to_value(&data).unwrap_or_default(),
                             crate::app::study_ai::now_ms(),
                             &ep_sig,
                             total,
@@ -398,7 +398,7 @@ impl AppState {
                     if let Some(data) = data {
                         let sig = self.study_sig("ads-v1|phrases-v1");
                         let full = mt_core::study_store::Entry::signed(
-                            serde_json::json!({ "version": 4, "ep": data }),
+                            episode_flat(&data),
                             crate::app::study_ai::now_ms(),
                             &sig,
                         );
@@ -714,4 +714,13 @@ impl AppState {
             std::time::Duration::from_millis(400)
         }
     }
+}
+
+/// 整集完整结果的落盘形状：扁平 + `version: 4`（与真壳 `merged.version = 4` 同形）。
+fn episode_flat(ep: &mt_core::study_ai::Episode) -> serde_json::Value {
+    let mut v = serde_json::to_value(ep).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        o.insert("version".into(), serde_json::json!(4));
+    }
+    v
 }

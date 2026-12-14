@@ -21,11 +21,18 @@ use crate::theme::Palette;
 /// 面板宽：真壳 `width:min(330px,86vw)`。桌面版内容宽固定，取 330。
 const W: f32 = 330.;
 
-/// 真壳 `.word.study-learning{text-decoration-color:color-mix(#d9a15b 80%)}` 与
-/// `.word.study-known{...#6fbf8f 75%}`、`.word.study-ignored{opacity:.55}`。
-/// 正文单词和词卡用的是同一份三态表，所以记号只在一个地方定义。
-/// `opacity` 是调用处原本的透明度（当前句未读到的词会被压暗），忽略态在它基础上再乘 0.55。
-pub fn word_decoration<E: Styled>(d: E, status: Option<&str>, opacity: f32) -> E {
+/// 正文里「这个词在术语表里」的记号，对齐真壳 `.word.vocab-mark` + `.study-kind-*`。
+///
+/// 颜色优先级与真壳 CSS 的书写顺序一致：分类色（slang/idiom/phrasal/collocation/phrase）
+/// > 术语表 accent（72%）> 三态（learning 金 / known 绿）。`ignored` 只是半透明，
+/// 与下划线共存（真壳 `.word.study-ignored{opacity:.55}`）。
+pub fn word_term_mark<E: Styled>(
+    d: E,
+    p: &crate::theme::Palette,
+    status: Option<&str>,
+    term: Option<&(String, String)>,
+    opacity: f32,
+) -> E {
     use crate::store::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING};
     let dim = if status == Some(STATUS_IGNORED) {
         opacity * 0.55
@@ -33,16 +40,33 @@ pub fn word_decoration<E: Styled>(d: E, status: Option<&str>, opacity: f32) -> E
         opacity
     };
     let d = d.opacity(dim);
-    match status {
-        Some(STATUS_LEARNING) => d
+    let kind = term.and_then(|(_, k)| mt_core::study_ai::kind_class(k));
+    let color: Option<gpui::Rgba> = match kind {
+        // 真壳 site/player.css:552-556 的五个色（85% 透明）
+        Some("slang") => Some(rgba(0xd9a15bd9)),
+        Some("idiom") => Some(rgba(0xb48ad6d9)),
+        Some("phrasal") => Some(rgba(0x74a9d8d9)),
+        Some("collocation") => Some(rgba(0x6fbf8fd9)),
+        Some(_) => Some(gpui::Rgba::from(p.accent2.opacity(0.8))),
+        None => {
+            if term.is_some() {
+                // 在术语表但没有分类：accent 72%（真壳 .word.vocab-mark）
+                Some(gpui::Rgba::from(p.accent.opacity(0.72)))
+            } else {
+                match status {
+                    Some(STATUS_LEARNING) => Some(rgba(0xd9a15bcc)),
+                    Some(STATUS_KNOWN) => Some(rgba(0x6fbf8fbf)),
+                    _ => None,
+                }
+            }
+        }
+    };
+    match color {
+        Some(c) => d
             .text_decoration_solid()
             .text_decoration_1()
-            .text_decoration_color(rgba(0xd9a15bcc)),
-        Some(STATUS_KNOWN) => d
-            .text_decoration_solid()
-            .text_decoration_1()
-            .text_decoration_color(rgba(0x6fbf8fbf)),
-        _ => d,
+            .text_decoration_color(c),
+        None => d,
     }
 }
 

@@ -211,6 +211,7 @@ tools/            截图（snap/shot）、叠图门禁（gate）、导入审计�
 | 睡眠定时 | **真生效**：到点自动暂停并提示 |
 | 玻璃拟态 | 做不了：gpui 0.3 无 `backdrop-filter`，只能半透明底 |
 | AI 学英语 | **真做**：生词本 / 复习 / 当前句分析 / 整集（断点续做）/ 问答（多轮线程）/ 章节 / 金句（可导出卡片）/ 逐句练习，7 家 LLM 服务商，结果按 key 落盘缓存（`study-cache.json`，与真壳 localStorage 同口径：300 集 / 40 集问答 / 16 轮）|
+| 正文生词标记 | **真做**：AI 分析出的 `vocabulary`/`phrases` 落到正文，按 `slang/idiom/phrasal/collocation/phrase` 五色下划线（`site/player.css` 原色，85% 透明），2–6 词短语整段覆盖；key 用宿主 `cleanWord` 口径（去非字母 → 短语连写），与生词本三态共存 |
 | 安卓 | 不做：gpui 上游只有 Linux/Windows/macOS，安卓要第三方后端，且与 Tauri 版 Kotlin 桥/权限/分享入口不兼容 |
 | 移动形态 | 没做：当前一套桌面 1440×900 版式 |
 

@@ -22,6 +22,8 @@ impl AppState {
             return div().child("没有正在播放的单集");
         };
         let duration = ep.seconds.max(1) as f32;
+        // 正文标记（真壳 `studyApplyWordMarks`）：术语表只取一次，逐句做 1–6 词窗口匹配。
+        let terms = self.study_term_map();
         let cues: Vec<(String, f32, String, String, Vec<(String, f64, f64)>)> = self
             .cues()
             .iter()
@@ -56,6 +58,8 @@ impl AppState {
                 tw.clone()
             };
             let timed = words.iter().any(|(_, _, e)| *e > 0.);
+            let plain: Vec<String> = words.iter().map(|(w, _, _)| w.clone()).collect();
+            let marks = mt_core::study_ai::match_terms(&plain, &terms);
             let lit = if timed {
                 words
                     .iter()
@@ -124,9 +128,9 @@ impl AppState {
                                         // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
                                         let text = w.0.clone();
                                         let at = w.1;
-                                        // 生词本三态在正文上的记号（真壳 .word.study-*）
+                                        // 生词本三态 + 术语表记号（真壳 `.word.study-*` / `.word.vocab-mark`）
                                         let st = self.library.study.status_of(&w.0);
-                                        super::wordpanel::word_decoration(
+                                        super::wordpanel::word_term_mark(
                                             div()
                                                 .id(("rdx-w", wi))
                                                 .py(px(3.))
@@ -138,7 +142,9 @@ impl AppState {
                                                 })
                                                 .cursor_pointer()
                                                 .child(format!("{} ", w.0)),
+                                            p,
                                             st,
+                                            marks.get(wi).and_then(|m| m.as_ref()),
                                             1.,
                                         )
                                         .on_mouse_down(

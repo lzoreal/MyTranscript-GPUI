@@ -32,6 +32,8 @@ impl AppState {
             .iter()
             .rposition(|(_, start, _, _, _)| *start <= self.library.elapsed + lead);
         let first_shown = active.map(|a| a.saturating_sub(2)).unwrap_or(0);
+        // 正文标记（真壳 `studyApplyWordMarks`）：术语表取一次，逐句做 1–6 词窗口匹配
+        let terms = self.study_term_map();
 
         let icon_btn = |icon: &'static str, tip: &'static str| {
             let mut b = div()
@@ -199,6 +201,8 @@ impl AppState {
                 tw.clone()
             };
             let timed = words.iter().any(|(_, _, e)| *e > 0.);
+            let plain: Vec<String> = words.iter().map(|(w, _, _)| w.clone()).collect();
+            let marks = mt_core::study_ai::match_terms(&plain, &terms);
             let lit = if !self.prefs.word_mode && is_active {
                 // 逐句模式：当前句整句点亮（官方 dock 的「逐句」）
                 words.len()
@@ -277,7 +281,7 @@ impl AppState {
                                                 let st = self.library.study.status_of(&raw);
                                                 let base_op =
                                                     if is_active && !on { pending } else { 1. };
-                                                super::wordpanel::word_decoration(
+                                                super::wordpanel::word_term_mark(
                                                     div()
                                                         .id(("rd-w", wi))
                                                         .text_color(if is_active {
@@ -287,7 +291,9 @@ impl AppState {
                                                         })
                                                         .cursor_pointer()
                                                         .child(format!("{} ", w.0)),
+                                                    p,
                                                     st,
+                                                    marks.get(wi).and_then(|m| m.as_ref()),
                                                     base_op,
                                                 )
                                                 // 真壳 v.stopPropagation()：GPUI 里必须在 mousedown 阶段停掉，

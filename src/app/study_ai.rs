@@ -28,6 +28,15 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// 整集结果的缓存形状有两种：
+/// - 真壳（也是我们现在写盘的形状）：扁平，`version` 与 `summary`/`topics`/… 同层；
+/// - 早期我们自己写的：`{"version":4,"ep":{…}}`。
+/// 读一律走这里，旧档不用迁移，下次写盘自动变成扁平。
+fn episode_from_data(d: &serde_json::Value) -> Option<Episode> {
+    let v = d.get("ep").cloned().unwrap_or_else(|| d.clone());
+    serde_json::from_value(v).ok()
+}
+
 impl AppState {
     /// 一次对话的四件套（真壳 `studyRuntime().config()`）。
     pub fn llm_config(&self) -> LlmConfig {
@@ -325,6 +334,45 @@ impl AppState {
         Some((format!("ep:{ep}"), format!("ep:{ep}:partial")))
     }
 
+    /// 正文标记用的术语表：`clean_word(词/短语) → kind`（空串 = 只有记号、没有分类）。
+    ///
+    /// 与真壳 `studyTranscriptMarkData` 同源：生词本 + 当前句分析缓存 + 整集缓存（含断点）。
+    /// 生词本条目本身没有 kind（真壳 `studyAddVocab` 也不传），所以只会有 accent 记号。
+    pub fn study_term_map(&self) -> std::collections::HashMap<String, String> {
+        let mut map = std::collections::HashMap::new();
+        {
+            let mut add = |term: &str, kind: &str| {
+                // 用 mt-core 的 clean 而不是 word::clean_word：后者拒收含空白的
+                // 短语，而短语正是这里最需要的一条（真壳宿主 cleanWord 也是删空格连写）
+                if let Some(k) = mt_core::study::clean(term) {
+                    map.entry(k).or_insert_with(|| kind.to_string());
+                }
+            };
+            for v in &self.library.study.vocab {
+                add(&v.word, "");
+            }
+            if let Some((key, _)) = self.study_card_key() {
+                if let Some(e) = self.library.study_store.cache.get(&key) {
+                    for (t, k) in mt_core::study_ai::terms_of_data(&e.data) {
+                        add(&t, &k);
+                    }
+                }
+            }
+            if let Some((full, partial)) = self.study_ep_key() {
+                for k in [full, partial] {
+                    if let Some(e) = self.library.study_store.cache.get(&k) {
+                        // 整集旧档是 `{version, ep:{…}}`，词汇在 `ep` 里
+                        let d = e.data.get("ep").cloned().unwrap_or_else(|| e.data.clone());
+                        for (t, kind) in mt_core::study_ai::terms_of_data(&d) {
+                            add(&t, &kind);
+                        }
+                    }
+                }
+            }
+        }
+        map
+    }
+
     /// 缓存里的整集结果（`data.version == 4` 才算完整）。
     pub fn study_cached_episode(&self) -> Option<Episode> {
         let (key, _) = self.study_ep_key()?;
@@ -332,7 +380,7 @@ impl AppState {
         if !e.is_ver(4) {
             return None;
         }
-        serde_json::from_value(e.data.get("ep")?.clone()).ok()
+        episode_from_data(&e.data)
     }
 
     /// 打开整集屏：完整缓存直接显示；只有断点就显示「继续剩余块」。
@@ -361,10 +409,7 @@ impl AppState {
         if let Some(entry) = self.library.study_store.cache.get(&partial_key) {
             let done = entry.resume(&sig, total);
             if done > 0 {
-                let part = entry
-                    .data
-                    .get("ep")
-                    .and_then(|v| serde_json::from_value::<Episode>(v.clone()).ok());
+                let part = episode_from_data(&entry.data);
                 self.ui.study_ai.ep = AiEpisode {
                     key,
                     busy: false,
@@ -455,11 +500,7 @@ impl AppState {
             {
                 resume = entry.resume(&sig, total);
                 if resume > 0 {
-                    if let Some(ep_part) = entry
-                        .data
-                        .get("ep")
-                        .and_then(|v| serde_json::from_value::<Episode>(v.clone()).ok())
-                    {
+                    if let Some(ep_part) = episode_from_data(&entry.data) {
                         acc = study_ai::EpisodeAcc::restore(&ep_part);
                         kept = Some(ep_part);
                     } else {
