@@ -2,7 +2,7 @@ use crate::app::*;
 use crate::icons;
 use crate::theme::{Palette, Shell};
 use crate::ui::{self};
-use gpui::{Context, Div, FontWeight, Window, div, px, rgb, rgba};
+use gpui::{AnimationExt, Context, Div, FontWeight, Window, div, px, rgb, rgba};
 impl AppState {
     /// 播控台（console）把侧栏搬成 62px 横向顶栏：品牌 + CH 编号的页签 + 右侧操作。
     pub(crate) fn console_strip(&self, p: &Palette, vw: f32, cx: &mut Context<Self>) -> Div {
@@ -59,9 +59,15 @@ impl AppState {
             // 真壳 body.player-open 时通道条在、但没有高亮格（播放页不是导航项）
             let active = self.nav_active(&page) && self.ui.page != Page::Reader;
             let is_current = self.ui.page == page;
+            let hover_v = crate::motion::hover_target(label);
+            let act_v = if active { 1.0 } else { 0.0 };
+            // 动效闭包必须 'static：颜色先拷成副本（Hsla 是 Copy）
+            let wash = p.wash();
+            let accent = p.accent;
             // 窄屏：40 宽、单行、无 CH 号；宽屏：74 宽、两行（CH 号 + 标签）
             let cell = div()
                 .id(("cnav", i))
+                .relative()
                 .h_full()
                 .when(compact, |el| {
                     el.flex().items_center().justify_center().px(px(8.))
@@ -77,11 +83,40 @@ impl AppState {
                 .border_l_1()
                 .border_color(p.line2)
                 .cursor_pointer()
-                .when(active, |el| el.bg(p.accent).text_color(p.on_accent))
-                .when(!active, |el| {
-                    el.text_color(p.muted)
-                        .hover(|s| s.bg(p.wash()).text_color(p.ink))
-                })
+                .text_color(if active { p.on_accent } else { p.muted })
+                // 悬停洗底（渐变），同时保留 active 时的 accent 实底（下面一层）
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .bg(wash.opacity(0.))
+                        .with_spring(
+                            crate::motion::eid("cnav-hv", label),
+                            crate::motion::spring(hover_v),
+                            move |d, v| d.bg(wash.opacity(v)),
+                        ),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .bg(accent.opacity(0.))
+                        .with_spring(
+                            crate::motion::eid("cnav-act", label),
+                            crate::motion::spring(act_v),
+                            move |d, v| d.bg(accent.opacity(v)),
+                        ),
+                )
+                .on_hover(cx.listener(move |_this, on: &bool, _, cx| {
+                    crate::motion::set_hovered(label, *on);
+                    cx.notify();
+                }))
                 .when(!compact, |el| {
                     el.child(
                         div()

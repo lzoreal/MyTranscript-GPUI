@@ -2,7 +2,7 @@ use crate::app::*;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
+use gpui::{AnimationExt, AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
 impl AppState {
     pub(crate) fn nav_row(
         &self,
@@ -20,15 +20,24 @@ impl AppState {
             crate::theme::Kind::News => (p.ink.opacity(0.06), p.ink, p.accent_ink),
             _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
         };
+        let radius = if p.sharp { px(0.) } else { px(6.) };
+        let hover_v = crate::motion::hover_target(label);
+        let act_v = if active { 1.0 } else { 0.0 };
+        // 动效闭包必须 'static：颜色先拷成副本
+        let wash = p.wash();
+        let act_bg_owned = act_bg;
         div()
             .id(label)
+            .relative()
             .flex()
             .items_center()
             .gap(px(12.))
             .h(px(30.))
             .mb(px(4.))
             .px(px(12.))
-            .rounded(if p.sharp { px(0.) } else { px(6.) })
+            .rounded(radius)
+            .cursor_pointer()
+            .text_size(px(12.5))
             .when(active, |el| {
                 el.border_l_1()
                     .border_color(if p.kind == crate::theme::Kind::News {
@@ -37,21 +46,49 @@ impl AppState {
                         p.accent
                     })
                     .pl(px(11.))
-                    .bg(act_bg)
                     .text_color(act_fg)
             })
-            .cursor_pointer()
-            .text_size(px(12.5))
-            .when(active, |el| {
-                el.child(icons::icon(icon, 16., act_ico))
-                    .child(label.to_string())
-            })
-            .when(!active, |el| {
-                el.text_color(p.muted)
-                    .hover(|s| s.bg(p.wash()).text_color(p.ink))
-                    .child(icons::icon(icon, 16., p.muted))
-                    .child(label.to_string())
-            })
+            .when(!active, |el| el.text_color(p.muted))
+            // 悬停洗底：弹簧 0→1 渐变（`.hover()` 是瞬时样式，没有过渡）
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .rounded(radius)
+                    .bg(wash.opacity(0.))
+                    .with_spring(
+                        crate::motion::eid("nav-hv", label),
+                        crate::motion::spring(hover_v),
+                        move |d, v| d.bg(wash.opacity(v)),
+                    ),
+            )
+            // 当前页底色：换页时旧格 1→0、新格 0→1，两格交叉淡入淡出
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .rounded(radius)
+                    .bg(act_bg_owned.opacity(0.))
+                    .with_spring(
+                        crate::motion::eid("nav-act", label),
+                        crate::motion::spring(act_v),
+                        move |d, v| d.bg(act_bg_owned.opacity(v)),
+                    ),
+            )
+            .on_hover(cx.listener(move |_this, on: &bool, _, cx| {
+                crate::motion::set_hovered(label, *on);
+                cx.notify();
+            }))
+            // 按下反馈：GPUI 的 .active() 是即时样式（按下即深一档），作为点击确认
+            .active(|s| s.bg(p.ink.opacity(0.04)))
+            .child(icons::icon(icon, 16., if active { act_ico } else { p.muted }))
+            .child(label.to_string())
             .on_click(cx.listener(move |this, _, _, cx| {
                 let target = page.clone();
                 this.go(target, cx);

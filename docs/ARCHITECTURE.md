@@ -128,6 +128,8 @@
 | 浮层（sheet） | 面板 200ms 上浮 14px、背板 160ms 淡入 | `player/sheet.rs`，key 走 `sheet_gen` |
 | toast | 220ms 淡入 + 上浮 10px | `chrome_mini.rs`，key 走 `toast_gen` |
 | 播放进度 | 20fps（`tick_delay` 50ms） | 进度条按 `elapsed` 重绘 |
+| 导航 hover | 临界阻尼 180ms 洗底淡入淡出 | `motion.rs`：`set_hovered` 写全局表 + `with_spring(eid, spring(target))`，`chrome_nav.rs` / `chrome_bar.rs` 用绝对定位 overlay 画底色 |
+| 导航按下 | 即时一档（无过渡） | `.active()` 叠一层 `ink 4%`，只做点击确认 |
 
 规则：
 
@@ -137,6 +139,9 @@
    动画结束态必须与无动画时**像素一致**（`opacity=1`、偏移归零），否则门禁会漂。
 3. 新增浮层必须给唯一的 animation key（带 `sheet_gen`），否则同一浮层开着会反复播。
 4. 动画默认 `< 250ms`，不做弹簧过冲（门禁按像素比对，过冲会扫到相邻元素）。
+5. **hover 渐变不能用 `.hover()`**（它是样式瞬切）：走 `motion::set_hovered(key, on)` + `cx.notify()`，
+   元素自身 `.relative()` 后先铺绝对定位 overlay，再对 overlay 的 `bg` 跑 `with_spring(motion::eid(...))`。
+   闭包必须 `'static`：颜色先拷成局部 `Hsla`，不能把 `&Palette` 借进去。
 
 ## 8. 测试金字塔
 

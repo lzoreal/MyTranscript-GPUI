@@ -11,6 +11,7 @@ pub mod form;
 pub mod icons;
 pub mod layout;
 pub mod log;
+pub mod motion;
 pub mod pages;
 pub mod place;
 pub mod player;
