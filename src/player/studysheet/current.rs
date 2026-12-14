@@ -259,11 +259,16 @@ impl AppState {
                 .child(if in_vocab {
                     Self::study_badge(p, "已在生词本").into_any_element()
                 } else {
-                    self.study_btn(p, format!("study-add-{i}"), "＋ 生词本", false)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.study_add_from_note(&note, cx);
-                        }))
-                        .into_any_element()
+                    self.study_btn(
+                        p,
+                        format!("study-add-{i}"),
+                        "＋ 生词本（含原句音频）",
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.study_add_from_note(&note, cx);
+                    }))
+                    .into_any_element()
                 }),
         );
         card

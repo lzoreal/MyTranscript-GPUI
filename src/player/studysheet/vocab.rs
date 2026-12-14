@@ -163,13 +163,14 @@ impl AppState {
         ));
 
         let word = v.word.clone();
-        let start = v.start;
         let known = v.status == crate::store::STATUS_KNOWN;
         let mut acts = div().flex().flex_wrap().gap(px(8.)).mt(px(9.));
-        if start > 0. {
+        // 「▶ 听本句」：真壳 `studyPlayItem` —— 有句尾就播一段再停，跨集/缺时间各有提示
+        if v.start > 0. {
+            let w1 = word.clone();
             acts = acts.child(
-                self.study_btn(p, format!("study-go-{i}"), "▶ 原句", false)
-                    .on_click(cx.listener(move |this, _, _, cx| this.study_play(start, cx))),
+                self.study_btn(p, format!("study-go-{i}"), "▶ 听本句", false)
+                    .on_click(cx.listener(move |this, _, _, cx| this.study_play_item(&w1, cx))),
             );
         }
         let w2 = word.clone();

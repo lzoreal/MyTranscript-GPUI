@@ -111,10 +111,17 @@ impl AppState {
 
         let mut acts = div().flex().flex_wrap().gap(px(8.)).my(px(11.));
         if v.start > 0. {
-            let start = v.start;
+            let (start, end) = (v.start, v.end);
             acts = acts.child(
                 self.study_btn(p, "study-rev-play", "▶ 听原句", false)
-                    .on_click(cx.listener(move |this, _, _, cx| this.study_play(start, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        // 有句尾就播一段（播完自动停），没有就退回只定位起点
+                        if end > start {
+                            this.study_play_range(start, end, 1, cx);
+                        } else {
+                            this.study_play(start, cx);
+                        }
+                    })),
             );
         }
         if !reveal {

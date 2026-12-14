@@ -122,6 +122,29 @@ impl AppState {
                 dirty = true;
             }
         }
+        // 复读（真壳 `playRange(start, end, loops)`）：到 end 要么倒回去再播一遍，要么停
+        // 起播阶段（`loop_armed`）由下面「音频位置覆盖」之后统一处理 ——
+        // 那里的 `pos()` 会把 elapsed 拉回去，必须先覆盖再纠偏。
+        if self.ui.study.loop_armed.is_none() {
+            if let Some((start, end, left)) = self.ui.study.loop_range {
+                if self.library.playing && self.library.elapsed >= end - 0.06 {
+                    if left > 1 {
+                        crate::log_debug!(
+                            "study",
+                            "复读重播 {start:.2}..{end:.2}，还剩 {} 遍",
+                            left - 1
+                        );
+                        self.ui.study.loop_range = Some((start, end, left - 1));
+                        self.set_elapsed(start.max(0.));
+                    } else {
+                        crate::log_debug!("study", "复读结束 {start:.2}..{end:.2}");
+                        self.ui.study.loop_range = None;
+                        self.set_playing(false);
+                    }
+                    dirty = true;
+                }
+            }
+        }
         if self.library.playing {
             if self.rt.audio.shared.is_playing() {
                 // 真实解码线程给的位置（可被拖动/暂停）
@@ -145,6 +168,18 @@ impl AppState {
                 && self.library.elapsed >= duration - 1.
             {
                 self.next_episode();
+            }
+        }
+        // 复读起播：音频线程真起来前先把时间钉在起点（`pos()` 会把 elapsed 拉回开头，
+        // 练习的 key 就会当场被判成换句），真起来了再 seek 过去。
+        if let Some(at) = self.ui.study.loop_armed {
+            if self.library.playing {
+                self.library.elapsed = at.max(0.);
+                if self.rt.audio.shared.is_playing() {
+                    self.set_elapsed(at.max(0.));
+                    self.ui.study.loop_armed = None;
+                }
+                dirty = true;
             }
         }
         if let Some(at) = self.ui.toast_hide_at {

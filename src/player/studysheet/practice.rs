@@ -129,15 +129,21 @@ impl AppState {
 
     /// 听本句：播到句尾自动停（真壳 `studyPlayCue(cue, 1)`）。
     pub(super) fn study_play_cue(&mut self, cx: &mut Context<Self>) {
+        self.study_play_cue_loops(1, cx);
+    }
+
+    /// 听本句连播 `loops` 遍（真壳练习屏的「循环 3 次」）。
+    pub(super) fn study_play_cue_loops(&mut self, loops: u8, cx: &mut Context<Self>) {
         let Some((_, ci, cue)) = self.practice_ctx() else {
             return;
         };
-        let start = cue.t as f32;
-        let end = start + self.cue_span_at(ci);
-        crate::log_info!("study", "听本句 {:.2}..{:.2}", start, end);
-        self.set_elapsed(start);
-        self.set_playing(true);
-        self.ui.practice.stop_at = Some(end);
+        // 落点比句首多 20ms：`cue_index_at` 在句与句的交界上按 `t >= start` 取句，
+        // 正好等于边界时会被判回上一句，练习的 key 随之重建、题面当场作废。
+        let start = cue.t as f32 + 0.02;
+        let end = cue.t as f32 + self.cue_span_at(ci);
+        crate::log_info!("study", "听本句 {start:.2}..{end:.2} ×{loops}");
+        self.ui.practice.stop_at = None;
+        self.study_play_range(start, end, loops, cx);
         cx.notify();
     }
 
@@ -247,6 +253,11 @@ impl AppState {
                 .child(
                     self.study_btn(p, "study-ex-play", "▶ 听本句", false)
                         .on_click(cx.listener(|this, _, _, cx| this.study_play_cue(cx))),
+                )
+                // 真壳练习屏的复读按钮：同一句连播 3 遍再停
+                .child(
+                    self.study_btn(p, "study-ex-loop", "循环 3 次", false)
+                        .on_click(cx.listener(|this, _, _, cx| this.study_play_cue_loops(3, cx))),
                 )
                 .child(
                     self.study_btn(p, "study-ex-next", "换一句", false)

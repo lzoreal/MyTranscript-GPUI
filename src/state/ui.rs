@@ -86,6 +86,12 @@ pub struct StudySheet {
     pub reveal: bool,
     /// 当前句视图：隐藏译文（真壳 `studyHideZh`）
     pub hide_zh: bool,
+    /// 复读区间：`(start, end, 剩余次数)`，tick 里到 `end` 就重头或停
+    /// （真壳 `studyRuntime.playRange(start, end, loops)` + `audioTick` 的 loop 分支）
+    pub loop_range: Option<(f32, f32, u8)>,
+    /// 待落点：音频线程还没真正起播时 `seek` 会被丢掉（首次出声要 4–9 秒），
+    /// 所以先把目标记下来，等 `playing` 起来的第一帧再跳到 `start`。
+    pub loop_armed: Option<f32>,
 }
 
 impl Default for StudySheet {
@@ -95,6 +101,8 @@ impl Default for StudySheet {
             view: StudyView::Vocab,
             reveal: false,
             hide_zh: false,
+            loop_range: None,
+            loop_armed: None,
         }
     }
 }

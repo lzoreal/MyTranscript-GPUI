@@ -142,6 +142,51 @@ impl AppState {
         cx.notify();
     }
 
+    /// ▶ 听本句 / 循环 3 次：播 `[start, end]` 这一小段，`loops` 次后自动停
+    /// （真壳 `studyRuntime.playRange` → `audioTick`：`t >= end-0.06` 就该收）。
+    pub fn study_play_range(&mut self, start: f32, end: f32, loops: u8, cx: &mut Context<Self>) {
+        // 真壳同一处校验：时间戳不可用就直说，不要静悄悄定位到 0
+        if !(start.is_finite() && end.is_finite()) || end <= start {
+            self.toast("这一句没有可用的音频时间。", cx);
+            return;
+        }
+        self.ui.practice.stop_at = None;
+        self.ui.study.loop_range = Some((start, end, loops.max(1)));
+        // 起播第一帧再跳：音频线程没起来时的 seek 会被丢掉（首次出声要 4–9 秒），
+        // 直接 seek 会让 elapsed 被音频位置拉回 0，练习的 key 当场被判成换句。
+        self.ui.study.loop_armed = Some(start);
+        if !self.library.playing {
+            self.set_playing(true);
+        }
+        cx.notify();
+    }
+
+    /// 生词条目 → ▶ 听本句（真壳 `studyPlayItem`）：跨集与缺时间戳各有专属文案。
+    pub fn study_play_item(&mut self, word: &str, cx: &mut Context<Self>) {
+        let Some(v) = self
+            .library
+            .study
+            .vocab
+            .iter()
+            .find(|v| v.word == word)
+            .cloned()
+        else {
+            return;
+        };
+        // 生词记的是别的一集：切过去才能听（真壳同款提示，不做隐式切集）
+        if let Some(cur) = self.current_episode() {
+            if !v.episode_id.is_empty() && v.episode_id != cur.id {
+                self.toast("这条来自另一集，切到该集后可以听原句。", cx);
+                return;
+            }
+        }
+        if v.end <= v.start {
+            self.toast("这条还没有绑定原句音频。", cx);
+            return;
+        }
+        self.study_play_range(v.start, v.end, 1, cx);
+    }
+
     /// 导出 CSV（真壳 `studyExportCsv`）：存到存档目录 `exports/`，文件名同真壳。
     pub fn study_export(&mut self, cx: &mut Context<Self>) {
         if self.library.study.vocab.is_empty() {
@@ -238,7 +283,6 @@ impl AppState {
             StudyView::Practice => self.study_practice_view(p, cx),
             StudyView::Ask => self.study_ask_view(p, cx),
             StudyView::Episode => self.study_episode_view(p, cx),
-            other => self.study_ai_todo(p, other, cx),
         };
         div()
             .flex()
@@ -412,35 +456,6 @@ impl AppState {
                 })
                 .unwrap_or(0),
         )
-    }
-
-    /// 需要模型的三屏：说清真实状态，而不是画一个点不动的按钮。
-    fn study_ai_todo(
-        &mut self,
-        p: &Palette,
-        view: StudyView,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let what = match view {
-            StudyView::Episode => "整集总结 / 章节 / 金句",
-            StudyView::Ask => "就这一集提问",
-            _ => "逐句练习（填空、复述、造句）",
-        };
-        div()
-            .id("study-body")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(px(14.))
-            .pt(px(12.))
-            .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
-            .text_color(p.muted)
-            .child(Self::study_empty(format!(
-                "{what}要靠模型：设置 › AI 接口里配好地址与 Key，分析链路接上后这一屏才会出内容。"
-            )))
-            .child(self.study_ai_status(p, cx))
     }
 
     /// AI 配置状态（真壳 `syncStudySettings` 的 status 文案），点击跳设置页。
