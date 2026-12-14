@@ -21,11 +21,11 @@
 
 ```
 ┌──────────────────────────────────────────────┐
-│ src/app.rs · pages/ · settings.rs · player.rs │  外壳与页面（唯一能碰 Context/Window）
+│ src/app/ · pages/ · src/settings/ · src/player/  │  外壳与页面（唯一能碰 Context/Window）
 ├──────────────────────────────────────────────┤
 │ theme · ui · icons · layout · place · form    │  UI 基础设施（无业务状态）
 ├──────────────────────────────────────────────┤
-│ feed · audio · asr · translate · video · art  │  服务（线程/网络/解码，用通道回传）
+│ services/feed · audio · asr · translate · video │  服务（线程/网络/解码，用通道回传）
 ├──────────────────────────────────────────────┤
 │ data.rs · store.rs（IO 边界）                 │  只决定「读哪、写哪、坏了怎么办」
 ├──────────────────────────────────────────────┤
@@ -128,7 +128,7 @@
 
 ## 9. 调试与诊断
 
-- 启动分段：`new()` 打 `[T] catalog/state/...`，看首帧卡在哪。
+- 启动分段：`MYT_LOG=info` 看 `[INFO] app: ...`；`MYT_LOG=debug` 额外看 `feed` 条数、写档结果。
 - 版心：`MYT_GEO=1` 打印 `vw/side/own_pad/avail/width`。
 - 落位：`MYT_PAGE/THEME/PACK/SHEET/SEC/AT/...`（完整表见 README），注入值不写回存档。
 - 坏档：`.bad-<ts>` 原文保留；`.bak` 是上一版。

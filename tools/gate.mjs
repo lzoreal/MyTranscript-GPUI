@@ -68,7 +68,7 @@ const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const rows = [];
 let failed = 0;
 
-for (const { page, ref, limit, sec, sheet, crop, player } of pages) {
+for (const { page, ref, limit, sec, sheet, crop, player, note } of pages) {
   if (only && !ref.includes(only)) continue;
   const ours = sheet || player ? `${OUT}/g-${ref}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
   const reference = `shots/${ref}-1120.png`;
@@ -92,7 +92,7 @@ for (const { page, ref, limit, sec, sheet, crop, player } of pages) {
   const avg = m ? parseFloat(m[1]) : null;
   const ok = avg !== null && avg <= limit;
   if (!ok) failed += 1;
-  rows.push({ page, ref, avg, limit, ok });
+  rows.push({ page, ref, avg, limit, ok, note });
 }
 
 console.log('item             page/ref   avg/255 limit  status');
