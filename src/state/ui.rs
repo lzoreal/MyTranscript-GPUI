@@ -193,12 +193,49 @@ impl AiEpisode {
     }
 }
 
+/// 一章 / 一句金句这类「一个动作一份列表」的结果（章节 `ch:<id>`、金句 `q:<id>`）。
+#[derive(Clone, Debug)]
+pub struct AiList<T> {
+    pub key: String,
+    pub busy: bool,
+    /// 已经算完的块数 / 总块数
+    pub done: usize,
+    pub total: usize,
+    pub error: Option<String>,
+    pub data: Option<Vec<T>>,
+}
+
+impl<T> Default for AiList<T> {
+    fn default() -> Self {
+        Self {
+            key: String::new(),
+            busy: false,
+            done: 0,
+            total: 0,
+            error: None,
+            data: None,
+        }
+    }
+}
+
+impl<T> AiList<T> {
+    pub fn at(&self, key: &str) -> Option<&Vec<T>> {
+        if self.key == key {
+            self.data.as_ref()
+        } else {
+            None
+        }
+    }
+}
+
 /// AI 学英语里所有「需要打网络」的状态，集中一处，页面只读。
 #[derive(Clone, Debug, Default)]
 pub struct StudyAi {
     pub card: AiCard,
     pub ask: AskBoard,
     pub ep: AiEpisode,
+    pub chapters: AiList<mt_core::study_ai::Chapter>,
+    pub quotes: AiList<mt_core::study_ai::Quote>,
 }
 
 pub struct Ui {

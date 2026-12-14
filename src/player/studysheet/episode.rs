@@ -50,7 +50,12 @@ impl AppState {
             None
         };
 
-        let mut row = div().flex().flex_wrap().items_center().gap(px(8.)).my(px(9.));
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .my(px(9.));
         row = row.child(
             self.study_btn(
                 p,
@@ -85,6 +90,49 @@ impl AppState {
                 "按 3 块请求".to_string()
             },
         ));
+        // 章节 / 金句：各自一份缓存（`ch:<id>` / `q:<id>`），有缓存就变「重新生成」
+        let ch_key = format!("ch:{}", ep.id);
+        let q_key = format!("q:{}", ep.id);
+        let ch_has = self.ui.study_ai.chapters.at(&ch_key).is_some()
+            || self.study_cached_chapters().is_some();
+        let q_has =
+            self.ui.study_ai.quotes.at(&q_key).is_some() || self.study_cached_quotes().is_some();
+        let ch_busy = self.ui.study_ai.chapters.busy;
+        let q_busy = self.ui.study_ai.quotes.busy;
+        row = row.child(
+            self.study_btn(
+                p,
+                "study-ep-ch",
+                if ch_busy {
+                    "章节生成中…"
+                } else if ch_has {
+                    "重新生成章节"
+                } else {
+                    "生成章节"
+                },
+                false,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.study_analyze_chapters(cx);
+            })),
+        );
+        row = row.child(
+            self.study_btn(
+                p,
+                "study-ep-quote",
+                if q_busy {
+                    "金句挑选中…"
+                } else if q_has {
+                    "重新挑金句"
+                } else {
+                    "挑金句"
+                },
+                false,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.study_analyze_quotes(cx);
+            })),
+        );
         body = body.child(row);
 
         if busy {
@@ -111,9 +159,10 @@ impl AppState {
                         .text_color(p.muted)
                         .child(e),
                 )
-                .child(self.study_btn(p, "study-ep-retry", "重试", false).on_click(
-                    cx.listener(|this, _, _, cx| this.study_analyze_episode(cx)),
-                ));
+                .child(
+                    self.study_btn(p, "study-ep-retry", "重试", false)
+                        .on_click(cx.listener(|this, _, _, cx| this.study_analyze_episode(cx))),
+                );
         }
 
         let Some(d) = self.ui.study_ai.ep.at(&key).cloned() else {
@@ -135,15 +184,13 @@ impl AppState {
     ) -> Div {
         let mut out = div().flex().flex_col();
         if !d.summary.is_empty() {
-            out = out
-                .child(Self::study_h4(p, "内容摘要"))
-                .child(
-                    div()
-                        .text_size(px(FS))
-                        .line_height(px(LH))
-                        .text_color(p.ink)
-                        .child(d.summary.clone()),
-                );
+            out = out.child(Self::study_h4(p, "内容摘要")).child(
+                div()
+                    .text_size(px(FS))
+                    .line_height(px(LH))
+                    .text_color(p.ink)
+                    .child(d.summary.clone()),
+            );
         }
         if !d.ads.is_empty() {
             let mut block = div().flex().flex_col().child(Self::study_h4(p, "广告点"));
@@ -151,52 +198,57 @@ impl AppState {
                 let (Some(s), Some(e)) = (ad.start, ad.end) else {
                     continue;
                 };
-                block = block.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .py(px(5.))
-                        .child(
-                            self.study_btn(p, format!("study-ad-{i}"), "跳过", false).on_click(
-                                cx.listener(move |this, _, _, cx| this.study_play(e as f32, cx)),
+                block =
+                    block.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .py(px(5.))
+                            .child(
+                                self.study_btn(p, format!("study-ad-{i}"), "跳过", false)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.study_play(e as f32, cx)
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(p.bright)
+                                            .child(if ad.label.is_empty() {
+                                                "广告".to_string()
+                                            } else {
+                                                ad.label.clone()
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(MONO)
+                                            .text_size(px(10.5))
+                                            .text_color(p.dim)
+                                            .child(format!(
+                                                "{} – {}",
+                                                mt_core::clock(s as f32),
+                                                mt_core::clock(e as f32)
+                                            )),
+                                    ),
                             ),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .child(
-                                    div()
-                                        .text_size(px(12.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(p.bright)
-                                        .child(if ad.label.is_empty() {
-                                            "广告".to_string()
-                                        } else {
-                                            ad.label.clone()
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .font_family(MONO)
-                                        .text_size(px(10.5))
-                                        .text_color(p.dim)
-                                        .child(format!(
-                                            "{} – {}",
-                                            mt_core::clock(s as f32),
-                                            mt_core::clock(e as f32)
-                                        )),
-                                ),
-                        ),
-                );
+                    );
             }
             out = out.child(block);
         }
         if !d.topics.is_empty() {
-            let mut block = div().flex().flex_col().child(Self::study_h4(p, "主题时间戳"));
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .child(Self::study_h4(p, "主题时间戳"));
             for (i, t) in d.topics.iter().enumerate() {
                 let at = t.start.unwrap_or(0.0) as f32;
                 let mut line = div().flex().items_start().gap(px(8.)).py(px(5.));
@@ -283,7 +335,10 @@ impl AppState {
             out = out.child(block);
         }
         if !d.questions.is_empty() {
-            let mut block = div().flex().flex_col().child(Self::study_h4(p, "可以想一下"));
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .child(Self::study_h4(p, "可以想一下"));
             for q in &d.questions {
                 block = block.child(
                     div()
@@ -297,16 +352,126 @@ impl AppState {
             out = out.child(block);
         }
         if !d.vocabulary.is_empty() {
-            let mut block = div().flex().flex_col().child(Self::study_h4(p, "词汇与表达"));
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .child(Self::study_h4(p, "词汇与表达"));
             for (i, v) in d.vocabulary.iter().enumerate() {
                 block = block.child(self.study_note_card(p, i, v, cx));
             }
             out = out.child(block);
         }
         if !d.phrases.is_empty() {
-            let mut block = div().flex().flex_col().child(Self::study_h4(p, "俚语与固定搭配"));
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .child(Self::study_h4(p, "俚语与固定搭配"));
             for (i, ph) in d.phrases.iter().enumerate() {
                 block = block.child(self.study_phrase_card(p, i, ph, cx));
+            }
+            out = out.child(block);
+        }
+        // 章节（真壳 `studyChaptersHTML`）：▶ mm:ss + 标题 + 摘要
+        let chs = self.ui.study_ai.chapters.data.clone().unwrap_or_default();
+        if !chs.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "章节"));
+            for (i, c) in chs.iter().enumerate() {
+                let at = self
+                    .rt
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.cues.get(c.ci))
+                    .map(|x| x.t)
+                    .unwrap_or(0.0) as f32;
+                let mut line = div().flex().items_start().gap(px(8.)).py(px(5.));
+                line = line.child(
+                    self.study_btn(
+                        p,
+                        format!("study-ch-{i}"),
+                        &format!("▶ {}", mt_core::clock(at)),
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.study_play(at, cx);
+                    })),
+                );
+                let mut col = div().flex_1().min_w_0().flex().flex_col();
+                col = col.child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.bright)
+                        .child(c.title.clone()),
+                );
+                if !c.summary.is_empty() {
+                    col = col.child(
+                        div()
+                            .mt(px(2.))
+                            .text_size(px(FS))
+                            .line_height(px(LH))
+                            .text_color(p.muted)
+                            .child(c.summary.clone()),
+                    );
+                }
+                block = block.child(line.child(col));
+            }
+            out = out.child(block);
+        }
+        // 金句（真壳 `studyQuotesHTML`）：原文 + 译文 + 理由 + 跳转 + 生成卡片
+        let qs = self.ui.study_ai.quotes.data.clone().unwrap_or_default();
+        if !qs.is_empty() {
+            let mut block = div().flex().flex_col().child(Self::study_h4(p, "金句卡片"));
+            for (i, q) in qs.iter().enumerate() {
+                let Some(cue) = self.rt.doc.as_ref().and_then(|d| d.cues.get(q.ci).cloned()) else {
+                    continue;
+                };
+                let at = cue.t as f32;
+                let mut card = div()
+                    .flex()
+                    .flex_col()
+                    .rounded(p.r(8.))
+                    .border_1()
+                    .border_color(p.line2)
+                    .px(px(10.))
+                    .py(px(9.))
+                    .mt(px(7.))
+                    .bg(p.panel2.opacity(0.6))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .line_height(px(18.))
+                            .font_family(p.font())
+                            .text_color(p.bright)
+                            .child(cue.en.clone()),
+                    );
+                if let Some(zh) = cue.zh.clone() {
+                    if !zh.trim().is_empty() {
+                        card = card.child(Self::study_small(p, zh));
+                    }
+                }
+                if !q.reason.is_empty() {
+                    card = card.child(Self::study_small(p, q.reason.clone()));
+                }
+                let ci = q.ci;
+                let mut row = div().flex().items_center().gap(px(8.)).mt(px(6.));
+                row = row.child(
+                    self.study_btn(
+                        p,
+                        format!("study-q-{i}"),
+                        &format!("▶ {}", mt_core::clock(at)),
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.study_play(at, cx);
+                    })),
+                );
+                row = row.child(
+                    self.study_btn(p, format!("study-qcard-{i}"), "生成卡片", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.study_quote_card(ci, cx);
+                        })),
+                );
+                block = block.child(card.child(row));
             }
             out = out.child(block);
         }

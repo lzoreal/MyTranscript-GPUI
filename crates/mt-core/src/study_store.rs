@@ -356,7 +356,10 @@ mod tests {
         let turns = a.turns("ep1");
         assert_eq!(turns.len(), ASK_MAX_TURNS);
         assert_eq!(turns[0].q, "q4", "丢最早的四轮");
-        assert_eq!(turns[ASK_MAX_TURNS - 1].q, format!("q{}", ASK_MAX_TURNS + 3));
+        assert_eq!(
+            turns[ASK_MAX_TURNS - 1].q,
+            format!("q{}", ASK_MAX_TURNS + 3)
+        );
     }
 
     #[test]
@@ -417,7 +420,11 @@ mod tests {
         assert_eq!(a.threads.len(), ASK_MAX_EPISODES);
         assert!(a.threads.get("ep0").is_none());
         assert!(a.threads.get("ep2").is_none());
-        assert!(a.threads.get(&format!("ep{}", ASK_MAX_EPISODES + 2)).is_some());
+        assert!(
+            a.threads
+                .get(&format!("ep{}", ASK_MAX_EPISODES + 2))
+                .is_some()
+        );
     }
 
     #[test]
@@ -426,8 +433,10 @@ mod tests {
             v: V,
             ..Default::default()
         };
-        s.cache
-            .put("cur:e1:3:abc", Entry::new(json!({ "translation": "你好" }), 7));
+        s.cache.put(
+            "cur:e1:3:abc",
+            Entry::new(json!({ "translation": "你好" }), 7),
+        );
         s.ask.push(
             "e1",
             Turn {
@@ -455,8 +464,10 @@ mod tests {
 
     #[test]
     fn normalize_drops_blank_threads() {
-        let mut s = StudyStore::parse(r#"{"ask":{"e1":{"at":1,"turns":[]},"e2":{"at":2,"turns":[{"q":"x"}]}}}"#)
-            .unwrap();
+        let mut s = StudyStore::parse(
+            r#"{"ask":{"e1":{"at":1,"turns":[]},"e2":{"at":2,"turns":[{"q":"x"}]}}}"#,
+        )
+        .unwrap();
         s.normalize();
         assert!(s.ask.threads.get("e1").is_none());
         assert!(s.ask.threads.get("e2").is_some());

@@ -13,8 +13,8 @@
 //! 为什么 `sig` 里要塞模型和口径版本：换模型或改提示词后，旧结果不该再被当成
 //! 「已缓存」——真壳把 `ads-v1` / `phrases-v1` 也拼进签名，就是这个意思。
 
-use crate::app::*;
 use crate::ai::LlmConfig;
+use crate::app::*;
 use crate::state::ui::{AiCard, AiEpisode, AskTurn};
 use gpui::Context;
 use mt_core::study_ai::{self, Current, Episode};
@@ -168,7 +168,12 @@ impl AppState {
             cx.notify();
             return;
         }
-        let cues = self.rt.doc.as_ref().map(|d| d.cues.clone()).unwrap_or_default();
+        let cues = self
+            .rt
+            .doc
+            .as_ref()
+            .map(|d| d.cues.clone())
+            .unwrap_or_default();
         let target = cues.get(ci).map(|c| c.en.clone()).unwrap_or_default();
         let prev = if ci > 0 {
             cues.get(ci - 1).map(|c| c.en.clone()).unwrap_or_default()
@@ -414,7 +419,12 @@ impl AppState {
             cx.notify();
             return;
         }
-        let cues = self.rt.doc.as_ref().map(|d| d.cues.clone()).unwrap_or_default();
+        let cues = self
+            .rt
+            .doc
+            .as_ref()
+            .map(|d| d.cues.clone())
+            .unwrap_or_default();
         if cues.is_empty() {
             self.ui.study_ai.ep = AiEpisode {
                 key,
@@ -437,10 +447,19 @@ impl AppState {
         let mut resume = 0usize;
         let mut kept: Option<Episode> = None;
         if !force {
-            if let Some(entry) = self.library.study_store.cache.get(&format!("{key}:partial")) {
+            if let Some(entry) = self
+                .library
+                .study_store
+                .cache
+                .get(&format!("{key}:partial"))
+            {
                 resume = entry.resume(&sig, total);
                 if resume > 0 {
-                    if let Some(ep_part) = entry.data.get("ep").and_then(|v| serde_json::from_value::<Episode>(v.clone()).ok()) {
+                    if let Some(ep_part) = entry
+                        .data
+                        .get("ep")
+                        .and_then(|v| serde_json::from_value::<Episode>(v.clone()).ok())
+                    {
                         acc = study_ai::EpisodeAcc::restore(&ep_part);
                         kept = Some(ep_part);
                     } else {
@@ -472,7 +491,10 @@ impl AppState {
                         acc.push(study_ai::parse_episode(&raw));
                         // 每完成一块就把快照发回去：界面能立刻看到前两块的内容，
                         // 主线程收到就写一次断点（崩溃/关窗最多重算最后一块）。
-                        if tx.send((key.clone(), done, Ok(acc.clone().finish()))).is_err() {
+                        if tx
+                            .send((key.clone(), done, Ok(acc.clone().finish())))
+                            .is_err()
+                        {
                             return;
                         }
                     }
@@ -482,6 +504,231 @@ impl AppState {
                             done.saturating_sub(1),
                             Err(format!("第 {} 块失败：{e}", done)),
                         ));
+                        return;
+                    }
+                }
+            }
+        });
+        cx.notify();
+    }
+
+    /// 「生成卡片」：把这一句画成 1080×1080 卡片（真壳 `studyQuoteCard` 的 canvas 等价物）。
+    ///
+    /// 平台能力声明：GPUI 没有 canvas 2D，光栅化走 `sharecard`（Windows System.Drawing）；
+    /// 非 Windows 返回 Err，由这里降级成 toast 说明，不静默失败。
+    pub fn study_quote_card(&mut self, ci: usize, cx: &mut Context<Self>) {
+        let Some(cue) = self.rt.doc.as_ref().and_then(|d| d.cues.get(ci).cloned()) else {
+            return;
+        };
+        let show = self
+            .current_episode()
+            .map(|e| e.show.clone())
+            .unwrap_or_default();
+        let time = mt_core::clock(cue.t as f32);
+        let card = crate::sharecard::Card {
+            show: &show,
+            en: &cue.en,
+            zh: cue.zh.as_deref().unwrap_or(""),
+            time: &time,
+            stem: format!("study-quote-{}", cue.t as u32),
+        };
+        let msg = match crate::sharecard::render(&card) {
+            Ok(p) => format!("已生成金句卡：{}", p.display()),
+            Err(e) => format!("生成失败：{e}"),
+        };
+        self.toast(msg, cx);
+    }
+
+    // ——————————————————————— 章节 / 金句 ———————————————————————
+
+    fn study_ch_key(&self) -> Option<String> {
+        Some(format!("ch:{}", self.current_episode()?.id))
+    }
+
+    fn study_quote_key(&self) -> Option<String> {
+        Some(format!("q:{}", self.current_episode()?.id))
+    }
+
+    /// 缓存里的章节（`ch:<epId>`，`data.version == 1`）。
+    pub fn study_cached_chapters(&self) -> Option<Vec<study_ai::Chapter>> {
+        let e = self.library.study_store.cache.get(&self.study_ch_key()?)?;
+        if !e.is_ver(1) {
+            return None;
+        }
+        e.data
+            .get("chapters")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// 缓存里的金句（`q:<epId>`，`data.version == 1`）。
+    pub fn study_cached_quotes(&self) -> Option<Vec<study_ai::Quote>> {
+        let e = self
+            .library
+            .study_store
+            .cache
+            .get(&self.study_quote_key()?)?;
+        if !e.is_ver(1) {
+            return None;
+        }
+        e.data
+            .get("quotes")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// 打开整集屏时把章节/金句的缓存搬进 UI。
+    pub fn study_open_extra(&mut self) {
+        if !self.ui.study_ai.chapters.busy {
+            if let (Some(key), Some(list)) = (self.study_ch_key(), self.study_cached_chapters()) {
+                self.ui.study_ai.chapters = crate::state::ui::AiList {
+                    key,
+                    busy: false,
+                    done: 1,
+                    total: 1,
+                    error: None,
+                    data: Some(list),
+                };
+            }
+        }
+        if !self.ui.study_ai.quotes.busy {
+            if let (Some(key), Some(list)) = (self.study_quote_key(), self.study_cached_quotes()) {
+                self.ui.study_ai.quotes = crate::state::ui::AiList {
+                    key,
+                    busy: false,
+                    done: 1,
+                    total: 1,
+                    error: None,
+                    data: Some(list),
+                };
+            }
+        }
+    }
+
+    /// 生成章节：按字数切 1–3 块串行请求，每块完成就回一份合并结果。
+    pub fn study_analyze_chapters(&mut self, cx: &mut Context<Self>) {
+        if self.ui.study_ai.chapters.busy {
+            return;
+        }
+        let Some(ep) = self.current_episode().cloned() else {
+            return;
+        };
+        let key = format!("ch:{}", ep.id);
+        let cues = self
+            .rt
+            .doc
+            .as_ref()
+            .map(|d| d.cues.clone())
+            .unwrap_or_default();
+        if cues.is_empty() {
+            self.toast("这一集没有文字稿，无法生成章节。", cx);
+            return;
+        }
+        if !self.study_ready() {
+            self.toast("请先在「设置 → AI 学英语」填写 API Key 和模型。", cx);
+            return;
+        }
+        let lines: Vec<String> = cues
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("#{i} [{}] {}", mt_core::clock(c.t as f32), c.en))
+            .collect();
+        let total_len: usize = lines.iter().map(|l| l.len()).sum();
+        let chunks = study_ai::chunk_count(total_len);
+        let spans = study_ai::chunk_spans(lines.len(), chunks);
+        let total = spans.len().max(1);
+        let cfg = self.llm_config();
+        let lang = self.study_lang_name().to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rt.study_ch_rx = Some(rx);
+        self.ui.study_ai.chapters = crate::state::ui::AiList {
+            key: key.clone(),
+            busy: true,
+            done: 0,
+            total,
+            error: None,
+            data: None,
+        };
+        std::thread::spawn(move || {
+            let system = study_ai::chapters_system(&lang);
+            let mut acc: Vec<study_ai::Chapter> = Vec::new();
+            for (i, (from, to)) in spans.iter().enumerate() {
+                let user = study_ai::chapter_user(i, total, *from, *to, &lines);
+                match crate::ai::chat(&cfg, &system, &user) {
+                    Ok(raw) => {
+                        acc.extend(study_ai::parse_chapters(&raw, *from, *to, lines.len()));
+                        let snap = study_ai::merge_chapters(acc.clone(), 18);
+                        if tx.send((key.clone(), i + 1, Ok(snap))).is_err() {
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send((key.clone(), i, Err(format!("第 {} 块失败：{e}", i + 1))));
+                        return;
+                    }
+                }
+            }
+        });
+        cx.notify();
+    }
+
+    /// 挑金句：与章节同一套切块，只是提示词与条数不同（最多 8 句）。
+    pub fn study_analyze_quotes(&mut self, cx: &mut Context<Self>) {
+        if self.ui.study_ai.quotes.busy {
+            return;
+        }
+        let Some(ep) = self.current_episode().cloned() else {
+            return;
+        };
+        let key = format!("q:{}", ep.id);
+        let cues = self
+            .rt
+            .doc
+            .as_ref()
+            .map(|d| d.cues.clone())
+            .unwrap_or_default();
+        if cues.is_empty() {
+            self.toast("这一集没有文字稿。", cx);
+            return;
+        }
+        if !self.study_ready() {
+            self.toast("请先在「设置 → AI 学英语」填写 API Key 和模型。", cx);
+            return;
+        }
+        let lines: Vec<String> = cues
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("#{i} [{}] {}", mt_core::clock(c.t as f32), c.en))
+            .collect();
+        let total_len: usize = lines.iter().map(|l| l.len()).sum();
+        let chunks = study_ai::chunk_count(total_len);
+        let spans = study_ai::chunk_spans(lines.len(), chunks);
+        let total = spans.len().max(1);
+        let cfg = self.llm_config();
+        let lang = self.study_lang_name().to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rt.study_q_rx = Some(rx);
+        self.ui.study_ai.quotes = crate::state::ui::AiList {
+            key: key.clone(),
+            busy: true,
+            done: 0,
+            total,
+            error: None,
+            data: None,
+        };
+        std::thread::spawn(move || {
+            let system = study_ai::quotes_system(&lang);
+            let mut acc: Vec<study_ai::Quote> = Vec::new();
+            for (i, (from, to)) in spans.iter().enumerate() {
+                let user = study_ai::chapter_user(i, total, *from, *to, &lines);
+                match crate::ai::chat(&cfg, &system, &user) {
+                    Ok(raw) => {
+                        acc.extend(study_ai::parse_quotes(&raw, *from, *to, lines.len()));
+                        let snap = study_ai::merge_quotes(acc.clone(), 8);
+                        if tx.send((key.clone(), i + 1, Ok(snap))).is_err() {
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send((key.clone(), i, Err(format!("第 {} 块失败：{e}", i + 1))));
                         return;
                     }
                 }

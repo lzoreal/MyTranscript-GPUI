@@ -19,9 +19,8 @@ pub struct LlmConfig {
 impl LlmConfig {
     /// 服务商解析：别名与默认值都在 `mt_core::llm::provider`。
     pub fn provider(&self) -> AppResult<&'static Provider> {
-        llm::provider(&self.provider).ok_or_else(|| {
-            AppError::ai(format!("未知 AI 服务商：{}", self.provider.trim()))
-        })
+        llm::provider(&self.provider)
+            .ok_or_else(|| AppError::ai(format!("未知 AI 服务商：{}", self.provider.trim())))
     }
 
     /// 模型名：留空就落到服务商默认（真壳首次进入时也是默认值）。
@@ -76,9 +75,7 @@ pub fn chat(cfg: &LlmConfig, system: &str, user: &str) -> AppResult<String> {
     for (k, v) in llm::auth_headers(p, cfg.key.trim()) {
         req = req.set(k, &v);
     }
-    let resp = req
-        .send_string(&text)
-        .map_err(|e| http_err("AI 服务", e))?;
+    let resp = req.send_string(&text).map_err(|e| http_err("AI 服务", e))?;
     let raw = read_body(resp, "AI 服务")?;
     llm::parse_chat(p, &raw).map_err(AppError::ai)
 }

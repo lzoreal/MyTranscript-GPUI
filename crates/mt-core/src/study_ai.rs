@@ -32,7 +32,10 @@ fn s(v: &Value, key: &str) -> String {
 }
 
 fn arr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+    v.get(key)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 
 /// 同根词：真壳接受 `[{word, meaning}]`，也容忍 `["word"]`。
@@ -314,7 +317,11 @@ pub fn parse_current(text: &str) -> Current {
             .filter_map(VocabNote::from)
             .take(6)
             .collect(),
-        phrases: arr(&v, "phrases").iter().filter_map(Phrase::from).take(3).collect(),
+        phrases: arr(&v, "phrases")
+            .iter()
+            .filter_map(Phrase::from)
+            .take(3)
+            .collect(),
         raw: String::new(),
     }
 }
@@ -440,13 +447,7 @@ Do not invent facts about the episode."
 }
 
 /// 当前句分析的 user 消息：真壳传的是 `{target, previous, next, show, episode}`。
-pub fn current_user(
-    target: &str,
-    previous: &str,
-    next: &str,
-    show: &str,
-    episode: &str,
-) -> String {
+pub fn current_user(target: &str, previous: &str, next: &str, show: &str, episode: &str) -> String {
     serde_json::json!({
         "target": target,
         "previous": previous,
@@ -475,10 +476,7 @@ pub fn ask_context(cues: &[(f64, String)], question: &str) -> AskContext {
     };
     let total_chars: usize = cues.iter().map(|(_, t)| t.chars().count()).sum();
     if total_chars <= 12000 || cues.len() <= 360 {
-        let text = (0..cues.len())
-            .map(line_of)
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = (0..cues.len()).map(line_of).collect::<Vec<_>>().join("\n");
         return AskContext {
             full: true,
             count: cues.len(),
@@ -545,12 +543,7 @@ pub fn ask_context(cues: &[(f64, String)], question: &str) -> AskContext {
     picked.sort_by_key(|x| x.0);
     let text = picked
         .iter()
-        .map(|&(from, to)| {
-            (from..to)
-                .map(line_of)
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
+        .map(|&(from, to)| (from..to).map(line_of).collect::<Vec<_>>().join("\n"))
         .collect::<Vec<_>>()
         .join("\n…\n");
     AskContext {
@@ -688,11 +681,12 @@ impl EpisodeAcc {
                 continue;
             }
             let k = (start.round() as i64, end.round() as i64);
-            if self
-                .ads
-                .iter()
-                .any(|x| (x.start.unwrap_or(-1.0).round() as i64, x.end.unwrap_or(-1.0).round() as i64) == k)
-            {
+            if self.ads.iter().any(|x| {
+                (
+                    x.start.unwrap_or(-1.0).round() as i64,
+                    x.end.unwrap_or(-1.0).round() as i64,
+                ) == k
+            }) {
                 continue;
             }
             self.ads.push(Ad {
@@ -835,6 +829,193 @@ pub fn split_chunks(lines: &[String], chunks: usize) -> Vec<String> {
     out
 }
 
+// ——————————————————— 章节 / 金句（真壳 `ui.js:1564` / `:1644`） ————————————————————
+
+/// 一章：`ci` 是句下标（正文/起点都从 cues 取，所以这里不存 start）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Chapter {
+    pub ci: usize,
+    pub title: String,
+    pub summary: String,
+}
+
+/// 一句金句：正文取 `cues[ci]`，这里只存模型给的理由。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Quote {
+    pub ci: usize,
+    pub reason: String,
+}
+
+/// 按字数算块数（真壳 `max(1, min(3, ceil(len / 7000)))`）。
+pub fn chunk_count(total_len: usize) -> usize {
+    if total_len == 0 {
+        return 1;
+    }
+    ((total_len + 6999) / 7000).clamp(1, 3)
+}
+
+/// 把 `lines` 行切成 `chunks` 段，返回每段半开区间 `[from, to)`（真壳 `per = ceil(lines/chunks)`）。
+pub fn chunk_spans(lines: usize, chunks: usize) -> Vec<(usize, usize)> {
+    if lines == 0 {
+        return Vec::new();
+    }
+    let n = chunks.max(1);
+    let per = lines.div_ceil(n);
+    let mut out = Vec::new();
+    let mut from = 0;
+    while from < lines {
+        let to = (from + per).min(lines);
+        out.push((from, to));
+        from = to;
+    }
+    out
+}
+
+/// 章节的系统提示词（逐字照抄真壳）。
+pub fn chapters_system(lang: &str) -> String {
+    format!(
+        "You build a chapter list for one podcast episode. \
+Transcript lines are prefixed \"#<line number> [mm:ss]\". \
+Return ONLY a JSON object, no markdown fences: {{\"chapters\":[{{\"cue\": integer line number, \
+\"title\": string in {lang}, \"summary\": string in {lang}}}]}}. \
+Each chapter must start at a natural topic boundary, never inside a sentence. \
+Only use line numbers that literally appear in the given lines. Produce 2-6 chronological chapters for this chunk. \
+Titles must be <= 18 characters, summaries <= 40 characters. Never invent content that is not in the transcript."
+    )
+}
+
+/// 金句的系统提示词（逐字照抄真壳）。
+pub fn quotes_system(lang: &str) -> String {
+    format!(
+        "You pick memorable quotes from one podcast episode for study cards. \
+Transcript lines are prefixed \"#<line number> [mm:ss]\". \
+Return ONLY a JSON object, no markdown fences: {{\"quotes\":[{{\"cue\": integer line number, \
+\"reason\": string in {lang}}}]}}. \
+Pick 2-3 lines per chunk that are self-contained, insightful, vivid or useful. \
+Only use line numbers that literally appear in the given lines. Reason must be <= 24 characters. \
+Never invent content that is not in the transcript."
+    )
+}
+
+/// 块的 user 串（真壳两者同一格式）。
+pub fn chapter_user(
+    index: usize,
+    chunks: usize,
+    from: usize,
+    to: usize,
+    lines: &[String],
+) -> String {
+    let body = lines.get(from..to).unwrap_or(&[]).join("\n");
+    format!(
+        "Chunk {} of {} (lines #{} to #{}):\n{}",
+        index + 1,
+        chunks,
+        from,
+        to.saturating_sub(1),
+        body
+    )
+}
+
+/// 解析一章：行号必须落在本块 ±2 内、标题非空、同块去重（真壳 1600 的口径）。
+pub fn parse_chapters(text: &str, from: usize, to: usize, cue_len: usize) -> Vec<Chapter> {
+    let Some(v) = parse_object(text) else {
+        return Vec::new();
+    };
+    let lo = from.saturating_sub(2);
+    let hi = (to + 2).min(cue_len);
+    let mut out: Vec<Chapter> = Vec::new();
+    for item in v
+        .get("chapters")
+        .and_then(|x| x.as_array())
+        .cloned()
+        .unwrap_or_default()
+    {
+        let Some(ci) = item
+            .get("cue")
+            .or_else(|| item.get("line"))
+            .or_else(|| item.get("index"))
+            .and_then(|x| x.as_u64())
+        else {
+            continue;
+        };
+        let ci = ci as usize;
+        if ci < lo || ci >= hi || out.iter().any(|c| c.ci == ci) {
+            continue;
+        }
+        let title = item
+            .get("title")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if title.is_empty() {
+            continue;
+        }
+        let summary = item
+            .get("summary")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        out.push(Chapter { ci, title, summary });
+    }
+    out.sort_by_key(|c| c.ci);
+    out
+}
+
+/// 解析金句：行号必须落在本块 ±2 内、同块去重（理由允许为空）。
+pub fn parse_quotes(text: &str, from: usize, to: usize, cue_len: usize) -> Vec<Quote> {
+    let Some(v) = parse_object(text) else {
+        return Vec::new();
+    };
+    let lo = from.saturating_sub(2);
+    let hi = (to + 2).min(cue_len);
+    let mut out: Vec<Quote> = Vec::new();
+    for item in v
+        .get("quotes")
+        .and_then(|x| x.as_array())
+        .cloned()
+        .unwrap_or_default()
+    {
+        let Some(ci) = item
+            .get("cue")
+            .or_else(|| item.get("line"))
+            .or_else(|| item.get("index"))
+            .and_then(|x| x.as_u64())
+        else {
+            continue;
+        };
+        let ci = ci as usize;
+        if ci < lo || ci >= hi || out.iter().any(|q| q.ci == ci) {
+            continue;
+        }
+        let reason = item
+            .get("reason")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        out.push(Quote { ci, reason });
+    }
+    out.sort_by_key(|q| q.ci);
+    out
+}
+
+/// 合并多块结果并按时间升序截断（真壳：章节 18、金句 8）。
+pub fn merge_chapters(mut parts: Vec<Chapter>, max: usize) -> Vec<Chapter> {
+    parts.sort_by_key(|c| c.ci);
+    parts.dedup_by_key(|c| c.ci);
+    parts.truncate(max);
+    parts
+}
+
+pub fn merge_quotes(mut parts: Vec<Quote>, max: usize) -> Vec<Quote> {
+    parts.sort_by_key(|q| q.ci);
+    parts.dedup_by_key(|q| q.ci);
+    parts.truncate(max);
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -880,7 +1061,9 @@ mod tests {
             items.push_str(&format!(",{{\"word\":\"w{i}\"}}"));
         }
         items.push(']');
-        let raw = format!("{{\"vocabulary\":{items},\"phrases\":[{{\"phrase\":\"a\"}},{{\"phrase\":\"b\"}},{{\"phrase\":\"c\"}},{{\"phrase\":\"d\"}}]}}");
+        let raw = format!(
+            "{{\"vocabulary\":{items},\"phrases\":[{{\"phrase\":\"a\"}},{{\"phrase\":\"b\"}},{{\"phrase\":\"c\"}},{{\"phrase\":\"d\"}}]}}"
+        );
         let c = parse_current(&raw);
         assert_eq!(c.vocabulary.len(), 6, "真壳限 6 个词");
         assert_eq!(c.phrases.len(), 3, "真壳限 3 条短语");
@@ -900,7 +1083,10 @@ mod tests {
     fn clock_accepts_numbers_and_colons() {
         assert_eq!(clock_seconds(&serde_json::json!(83)), Some(83.0));
         assert_eq!(clock_seconds(&serde_json::json!("1:23")), Some(83.0));
-        assert_eq!(clock_seconds(&serde_json::json!("[01:02:03]")), Some(3723.0));
+        assert_eq!(
+            clock_seconds(&serde_json::json!("[01:02:03]")),
+            Some(3723.0)
+        );
         assert_eq!(clock_seconds(&serde_json::json!("随便")), None);
         assert_eq!(clock_seconds(&serde_json::json!(-5)), Some(0.0));
     }
@@ -974,7 +1160,10 @@ mod tests {
         let cues: Vec<(f64, String)> = (0..400)
             .map(|i| {
                 if i == 200 {
-                    (i as f64, "unique topic about sourdough starter and how it rises".to_string())
+                    (
+                        i as f64,
+                        "unique topic about sourdough starter and how it rises".to_string(),
+                    )
                 } else {
                     (
                         i as f64,
@@ -988,7 +1177,12 @@ mod tests {
         assert_eq!(ctx.count, 400);
         assert!(ctx.text.contains("sourdough"), "{}", &ctx.text[..200]);
         // 命中段必在，且 8 段按行号还原顺序（真壳先按分排序再 sort by from）
-        assert!(ctx.text.contains("#200 [03:20] unique topic about sourdough"), "{}", &ctx.text[..80]);
+        assert!(
+            ctx.text
+                .contains("#200 [03:20] unique topic about sourdough"),
+            "{}",
+            &ctx.text[..80]
+        );
         assert!(ctx.text.contains("\n…\n"));
     }
 
@@ -1055,10 +1249,26 @@ mod tests {
     #[test]
     fn ad_ranges_merge_within_three_seconds() {
         let ads = vec![
-            Ad { start: Some(10.0), end: Some(20.0), label: "赞助口播".into() },
-            Ad { start: Some(22.0), end: Some(30.0), label: String::new() },
-            Ad { start: Some(60.0), end: Some(70.0), label: "优惠码".into() },
-            Ad { start: Some(30.0), end: Some(20.0), label: "反的".into() },
+            Ad {
+                start: Some(10.0),
+                end: Some(20.0),
+                label: "赞助口播".into(),
+            },
+            Ad {
+                start: Some(22.0),
+                end: Some(30.0),
+                label: String::new(),
+            },
+            Ad {
+                start: Some(60.0),
+                end: Some(70.0),
+                label: "优惠码".into(),
+            },
+            Ad {
+                start: Some(30.0),
+                end: Some(20.0),
+                label: "反的".into(),
+            },
         ];
         let out = merge_ad_ranges(ads);
         assert_eq!(out.len(), 2);
@@ -1079,5 +1289,52 @@ mod tests {
         assert!(split_chunks(&[], 3).is_empty());
         // 行数少于块数时按行数分
         assert_eq!(split_chunks(&lines[..2], 3).len(), 2);
+    }
+    #[test]
+    fn chapter_chunks_and_parse() {
+        let lines: Vec<String> = (0..20)
+            .map(|i| format!("#{i} [0{}:{:02}] L{i}", i / 60, i % 60))
+            .collect();
+        assert_eq!(chunk_count(0), 1);
+        assert_eq!(chunk_count(6000), 1);
+        assert_eq!(chunk_count(14001), 3);
+        let spans = chunk_spans(20, 3);
+        assert_eq!(spans, vec![(0, 7), (7, 14), (14, 20)]);
+        // 行号越界（block 1 只认 5..=16）→ 丢掉；标题空的丢掉
+        let raw = r#"{"chapters":[{"cue":7,"title":"开场","summary":"报名字"},{"cue":19,"title":"越界"},{"cue":8,"title":""}]}"#;
+        let got = parse_chapters(raw, 7, 14, 20);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].ci, 7);
+        assert_eq!(got[0].title, "开场");
+        assert_eq!(got[0].summary, "报名字");
+    }
+
+    #[test]
+    fn quote_parse_and_merge() {
+        let raw = r#"{"quotes":[{"cue":3,"reason":"金句"},{"cue":3,"reason":"重复"},{"cue":99,"reason":"越界"}]}"#;
+        let got = parse_quotes(raw, 1, 6, 10);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].reason, "金句");
+        let merged = merge_quotes(
+            vec![
+                Quote {
+                    ci: 5,
+                    reason: "b".into(),
+                },
+                Quote {
+                    ci: 2,
+                    reason: "a".into(),
+                },
+                Quote {
+                    ci: 5,
+                    reason: "dup".into(),
+                },
+            ],
+            8,
+        );
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].ci, 2);
+        assert_eq!(merged[1].reason, "b");
+        assert_eq!(merge_chapters(Vec::new(), 18).len(), 0);
     }
 }

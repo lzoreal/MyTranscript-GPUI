@@ -224,7 +224,8 @@
 | P2 | 真壳 `vocab-mark` / `study-kind-*`（生词在正文加粗+按类型着色）未做 | 这一层的数据来自 AI 逐句分析缓存（`studyCache`），不是本地词典 | 跟「逐句学习面板 / AI 研究」一起做，别单独硬凑 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 | ~~P2~~ | ~~AI 学英语只有外壳（生词本/复习）~~ | — | 已完成：`mt-core/llm.rs` 协议层 + `mt-core/study_ai.rs`（提示词/解析/`EpisodeAcc`/`ask_context`）+ `src/ai.rs` HTTP 层 + `studysheet/{current,ask,episode}` + 设置面「AI 接口」pane；54 条 mt-core 单测、mock LLM 端到端验收 |
-| P2 | AI 学英语还缺「章节 / 金句」与结果落盘 | 换句/重启要重算；整集断点续做靠内存 | 章节/金句补两屏；`mt-core/study_store.rs` 统一缓存与问答线程（`study-cache.json`），一次改完 |
+| ~~P2~~ | ~~AI 学英语还缺「章节 / 金句」与结果落盘~~ | — | 已完成：`mt-core/study_store.rs`（`Cache`/`AskStore`，300 集上限 / 40 集问答 / 16 轮）统一落 `study-cache.json`；整集按块写 partial、重开自动续做；`study_ai.rs` 的 `chunk_count`/`chunk_spans`/`parse_chapters`/`parse_quotes`/`merge_*` 对齐真壳 `studyAnalyzeChapters`/`studyAnalyzeQuotes`（键 `ch:` / `q:`，±2 range，截断 18/8）|
+| P3 | 金句卡版式用 `sharecard` 通道（Windows `System.Drawing`，1080×1080），与真壳 `studyQuoteCard` 的 canvas 版式未逐像素对齐 | 跨平台时降级为 toast（已注释声明平台能力）| 真壳画法是圆角卡 + 金色引号 + 底部站点名；要 1:1 得在 `sharecard` 里加 templates，而不是另写一堆 GDI+ |
 
 ## 11. 仓库卫生
 

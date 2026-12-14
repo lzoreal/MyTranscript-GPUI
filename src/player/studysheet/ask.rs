@@ -37,10 +37,7 @@ impl AppState {
         let turns = self.ui.study_ai.ask.turns.clone();
         let busy = turns.iter().any(|t| t.busy);
         if turns.is_empty() {
-            let cur = self
-                .study_current_cue()
-                .map(|c| c.en)
-                .unwrap_or_default();
+            let cur = self.study_current_cue().map(|c| c.en).unwrap_or_default();
             let mut row = div().flex().flex_wrap().gap(px(8.)).my(px(9.));
             for (i, q) in study_ai::ask_suggestions(&cur).into_iter().enumerate() {
                 let short = if q.chars().count() > 20 {
@@ -50,9 +47,8 @@ impl AppState {
                 };
                 let ask = q.clone();
                 row = row.child(
-                    self.study_btn(p, format!("study-ask-s{i}"), &short, false).on_click(
-                        cx.listener(move |this, _, _, cx| this.study_ask(&ask, cx)),
-                    ),
+                    self.study_btn(p, format!("study-ask-s{i}"), &short, false)
+                        .on_click(cx.listener(move |this, _, _, cx| this.study_ask(&ask, cx))),
                 );
             }
             body = body.child(row);
@@ -62,23 +58,20 @@ impl AppState {
         for (i, t) in turns.iter().enumerate() {
             // 用户气泡
             log = log.child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .child(
-                        div()
-                            .max_w(px(280.))
-                            .px(px(10.))
-                            .py(px(7.))
-                            .rounded(p.r(8.))
-                            .bg(p.accent.opacity(0.14))
-                            .border_1()
-                            .border_color(p.accent.opacity(0.28))
-                            .text_size(px(FS))
-                            .line_height(px(LH))
-                            .text_color(p.ink)
-                            .child(t.q.clone()),
-                    ),
+                div().flex().justify_end().child(
+                    div()
+                        .max_w(px(280.))
+                        .px(px(10.))
+                        .py(px(7.))
+                        .rounded(p.r(8.))
+                        .bg(p.accent.opacity(0.14))
+                        .border_1()
+                        .border_color(p.accent.opacity(0.28))
+                        .text_size(px(FS))
+                        .line_height(px(LH))
+                        .text_color(p.ink)
+                        .child(t.q.clone()),
+                ),
             );
             // 机器人气泡
             let mut bubble = div()
@@ -112,9 +105,11 @@ impl AppState {
                                 &format!("▶ {}", mt_core::clock(at)),
                                 false,
                             )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.study_play(at, cx);
-                            })),
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.study_play(at, cx);
+                                },
+                            )),
                         );
                     }
                     bubble = bubble
@@ -151,12 +146,11 @@ impl AppState {
                 .mt(px(10.))
                 .child(input)
                 .child(
-                    self.study_btn(p, "study-ask-send", "提问", true).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    self.study_btn(p, "study-ask-send", "提问", true)
+                        .on_click(cx.listener(|this, _, _, cx| {
                             let q = this.ui.study_ai.ask.input.clone();
                             this.study_ask(&q, cx);
-                        },
-                    )),
+                        })),
                 )
                 .when(busy, |d| d.opacity(0.5)),
         );

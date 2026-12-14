@@ -218,9 +218,8 @@ impl AppState {
                 self.rt.ai_probe = None;
                 dirty = true;
                 self.ui.toast = Some(msg);
-                self.ui.toast_hide_at = Some(
-                    std::time::Instant::now() + std::time::Duration::from_millis(2600),
-                );
+                self.ui.toast_hide_at =
+                    Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
             }
         }
         // AI 学英语：模型列表
@@ -411,6 +410,130 @@ impl AppState {
                     }
                 }
                 self.study_save();
+            }
+        }
+        // AI 学英语：章节 / 金句（同一套「每块回一份合并结果」的收法）
+        if self.rt.study_ch_rx.is_some() {
+            let mut ended = false;
+            let mut got: Vec<(
+                String,
+                usize,
+                Result<Vec<mt_core::study_ai::Chapter>, String>,
+            )> = Vec::new();
+            if let Some(rx) = self.rt.study_ch_rx.as_ref() {
+                loop {
+                    match rx.try_recv() {
+                        Ok(v) => got.push(v),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            ended = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            for (key, done, r) in got {
+                if self.ui.study_ai.chapters.key != key {
+                    continue;
+                }
+                dirty = true;
+                match r {
+                    Ok(list) => {
+                        self.ui.study_ai.chapters.data = Some(list);
+                        self.ui.study_ai.chapters.done = done;
+                        self.ui.study_ai.chapters.error = None;
+                    }
+                    Err(e) => self.ui.study_ai.chapters.error = Some(e),
+                }
+            }
+            if ended {
+                self.rt.study_ch_rx = None;
+                self.ui.study_ai.chapters.busy = false;
+                dirty = true;
+                let ok = self.ui.study_ai.chapters.error.is_none();
+                let done = self.ui.study_ai.chapters.done;
+                let total = self.ui.study_ai.chapters.total;
+                let data = self.ui.study_ai.chapters.data.clone();
+                let key = self.ui.study_ai.chapters.key.clone();
+                let bad = self.ui.study_ai.chapters.error.clone();
+                if ok && total > 0 && done >= total {
+                    if let Some(list) = data {
+                        if !list.is_empty() {
+                            let sig = self.study_sig("chapter-v1");
+                            let entry = mt_core::study_store::Entry::signed(
+                                serde_json::json!({ "version": 1, "chapters": list }),
+                                crate::app::study_ai::now_ms(),
+                                &sig,
+                            );
+                            self.library.study_store.cache.put(key, entry);
+                            self.study_save();
+                        }
+                    }
+                } else if let Some(e) = bad {
+                    self.ui.toast = Some(format!("章节生成失败：{e}"));
+                    self.ui.toast_hide_at =
+                        Some(std::time::Instant::now() + std::time::Duration::from_millis(5000));
+                }
+            }
+        }
+        if self.rt.study_q_rx.is_some() {
+            let mut ended = false;
+            let mut got: Vec<(String, usize, Result<Vec<mt_core::study_ai::Quote>, String>)> =
+                Vec::new();
+            if let Some(rx) = self.rt.study_q_rx.as_ref() {
+                loop {
+                    match rx.try_recv() {
+                        Ok(v) => got.push(v),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            ended = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            for (key, done, r) in got {
+                if self.ui.study_ai.quotes.key != key {
+                    continue;
+                }
+                dirty = true;
+                match r {
+                    Ok(list) => {
+                        self.ui.study_ai.quotes.data = Some(list);
+                        self.ui.study_ai.quotes.done = done;
+                        self.ui.study_ai.quotes.error = None;
+                    }
+                    Err(e) => self.ui.study_ai.quotes.error = Some(e),
+                }
+            }
+            if ended {
+                self.rt.study_q_rx = None;
+                self.ui.study_ai.quotes.busy = false;
+                dirty = true;
+                let ok = self.ui.study_ai.quotes.error.is_none();
+                let done = self.ui.study_ai.quotes.done;
+                let total = self.ui.study_ai.quotes.total;
+                let data = self.ui.study_ai.quotes.data.clone();
+                let key = self.ui.study_ai.quotes.key.clone();
+                let bad = self.ui.study_ai.quotes.error.clone();
+                if ok && total > 0 && done >= total {
+                    if let Some(list) = data {
+                        if !list.is_empty() {
+                            let sig = self.study_sig("quote-v1");
+                            let entry = mt_core::study_store::Entry::signed(
+                                serde_json::json!({ "version": 1, "quotes": list }),
+                                crate::app::study_ai::now_ms(),
+                                &sig,
+                            );
+                            self.library.study_store.cache.put(key, entry);
+                            self.study_save();
+                        }
+                    }
+                } else if let Some(e) = bad {
+                    self.ui.toast = Some(format!("金句生成失败：{e}"));
+                    self.ui.toast_hide_at =
+                        Some(std::time::Instant::now() + std::time::Duration::from_millis(5000));
+                }
             }
         }
         // 真壳 `trPrimeCues` 是按「当前句变化」触发，暂停在阅读页也照翻，不只播放时

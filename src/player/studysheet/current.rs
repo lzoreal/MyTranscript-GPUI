@@ -26,15 +26,16 @@ impl AppState {
     }
 
     /// 分析按钮 + 缓存徽标 + 失败重试（真壳 785-797）。
-    pub(super) fn study_analysis_actions(
-        &mut self,
-        p: &Palette,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(super) fn study_analysis_actions(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let key = self.study_card_key().map(|(k, _)| k).unwrap_or_default();
         let busy = self.ui.study_ai.card.busy;
         let has = self.ui.study_ai.card.at(&key).is_some();
-        let mut row = div().flex().flex_wrap().items_center().gap(px(8.)).mt(px(2.));
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .mt(px(2.));
         row = row.child(
             self.study_btn(
                 p,
@@ -76,20 +77,18 @@ impl AppState {
         if self.ui.study_ai.card.key == key
             && let Some(err) = self.ui.study_ai.card.error.clone()
         {
-            out = out
-                .child(Self::study_h4(p, "分析失败"))
-                .child(
-                    div()
-                        .text_size(px(FS))
-                        .line_height(px(LH))
-                        .text_color(p.muted)
-                        .child(err),
-                )
-                .child(
-                    self.study_btn(p, "study-retry", "重试", false).on_click(
+            out =
+                out.child(Self::study_h4(p, "分析失败"))
+                    .child(
+                        div()
+                            .text_size(px(FS))
+                            .line_height(px(LH))
+                            .text_color(p.muted)
+                            .child(err),
+                    )
+                    .child(self.study_btn(p, "study-retry", "重试", false).on_click(
                         cx.listener(|this, _, _, cx| this.study_analyze_current(true, cx)),
-                    ),
-                );
+                    ));
             return out;
         }
         let Some(data) = self.ui.study_ai.card.at(&key).cloned() else {
@@ -102,15 +101,13 @@ impl AppState {
     fn study_card_sections(&self, p: &Palette, d: &Current, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         if !d.raw.is_empty() {
-            return out
-                .child(Self::study_h4(p, "模型原文"))
-                .child(
-                    div()
-                        .text_size(px(FS))
-                        .line_height(px(LH))
-                        .text_color(p.muted)
-                        .child(d.raw.clone()),
-                );
+            return out.child(Self::study_h4(p, "模型原文")).child(
+                div()
+                    .text_size(px(FS))
+                    .line_height(px(LH))
+                    .text_color(p.muted)
+                    .child(d.raw.clone()),
+            );
         }
         let mut section = |title: &str, body: &str| {
             div()
@@ -165,14 +162,20 @@ impl AppState {
             out = out.child(block);
         }
         if !d.vocabulary.is_empty() {
-            let mut block = div().flex().flex_col().child(Self::study_h4(p, "词汇与表达"));
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .child(Self::study_h4(p, "词汇与表达"));
             for (i, v) in d.vocabulary.iter().enumerate() {
                 block = block.child(self.study_note_card(p, i, v, cx));
             }
             out = out.child(block);
         }
         if !d.phrases.is_empty() {
-            let mut block = div().flex().flex_col().child(Self::study_h4(p, "俚语与固定搭配"));
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .child(Self::study_h4(p, "俚语与固定搭配"));
             for (i, ph) in d.phrases.iter().enumerate() {
                 block = block.child(self.study_phrase_card(p, i, ph, cx));
             }
@@ -248,15 +251,20 @@ impl AppState {
         }
         let note = v.clone();
         card = card.child(
-            div().flex().flex_wrap().gap(px(8.)).mt(px(9.)).child(if in_vocab {
-                Self::study_badge(p, "已在生词本").into_any_element()
-            } else {
-                self.study_btn(p, format!("study-add-{i}"), "＋ 生词本", false)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.study_add_from_note(&note, cx);
-                    }))
-                    .into_any_element()
-            }),
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(8.))
+                .mt(px(9.))
+                .child(if in_vocab {
+                    Self::study_badge(p, "已在生词本").into_any_element()
+                } else {
+                    self.study_btn(p, format!("study-add-{i}"), "＋ 生词本", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.study_add_from_note(&note, cx);
+                        }))
+                        .into_any_element()
+                }),
         );
         card
     }
@@ -417,22 +425,27 @@ impl AppState {
         }
         let phrase = ph.clone();
         card = card.child(
-            div().flex().flex_wrap().gap(px(8.)).mt(px(9.)).child(if in_vocab {
-                Self::study_badge(p, "已在生词本").into_any_element()
-            } else {
-                self.study_btn(p, format!("study-add-p{i}"), "＋ 收入复习", false)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let note = VocabNote {
-                            word: phrase.phrase.clone(),
-                            meaning: phrase.meaning.clone(),
-                            example: phrase.example.clone(),
-                            example_zh: phrase.example_zh.clone(),
-                            ..Default::default()
-                        };
-                        this.study_add_from_note(&note, cx);
-                    }))
-                    .into_any_element()
-            }),
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(8.))
+                .mt(px(9.))
+                .child(if in_vocab {
+                    Self::study_badge(p, "已在生词本").into_any_element()
+                } else {
+                    self.study_btn(p, format!("study-add-p{i}"), "＋ 收入复习", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let note = VocabNote {
+                                word: phrase.phrase.clone(),
+                                meaning: phrase.meaning.clone(),
+                                example: phrase.example.clone(),
+                                example_zh: phrase.example_zh.clone(),
+                                ..Default::default()
+                            };
+                            this.study_add_from_note(&note, cx);
+                        }))
+                        .into_any_element()
+                }),
         );
         card
     }

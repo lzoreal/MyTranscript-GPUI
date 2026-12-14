@@ -62,6 +62,17 @@ pub struct Runtime {
     pub study_ask_rx: Option<Receiver<(usize, Result<mt_core::study_ai::Answer, String>)>>,
     /// 整集：(ep id, 已完成块数, 结果)；每完成一块发一次，界面据此显示进度
     pub study_ep_rx: Option<Receiver<(String, usize, Result<mt_core::study_ai::Episode, String>)>>,
+    /// 章节：`(key, 已完成块数, 合并后的列表)`
+    pub study_ch_rx: Option<
+        Receiver<(
+            String,
+            usize,
+            Result<Vec<mt_core::study_ai::Chapter>, String>,
+        )>,
+    >,
+    /// 金句：`(key, 已完成块数, 合并后的列表)`
+    pub study_q_rx:
+        Option<Receiver<(String, usize, Result<Vec<mt_core::study_ai::Quote>, String>)>>,
 
     // —— 视频 ——
     pub vid: Option<Frames>,
@@ -129,6 +140,8 @@ impl Runtime {
             study_card_rx: None,
             study_ask_rx: None,
             study_ep_rx: None,
+            study_ch_rx: None,
+            study_q_rx: None,
 
             vid: None,
             vid_img: None,

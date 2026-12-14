@@ -16,8 +16,8 @@
 
 mod ask;
 mod card;
-mod episode;
 mod current;
+mod episode;
 mod practice;
 mod review;
 mod vocab;
@@ -73,7 +73,10 @@ impl AppState {
         match self.ui.study.view {
             StudyView::Card => self.study_open_current(),
             StudyView::Ask => self.study_load_ask(),
-            StudyView::Episode => self.study_open_episode(),
+            StudyView::Episode => {
+                self.study_open_episode();
+                self.study_open_extra();
+            }
             _ => {}
         }
     }
@@ -411,7 +414,12 @@ impl AppState {
     }
 
     /// 需要模型的三屏：说清真实状态，而不是画一个点不动的按钮。
-    fn study_ai_todo(&mut self, p: &Palette, view: StudyView, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn study_ai_todo(
+        &mut self,
+        p: &Palette,
+        view: StudyView,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let what = match view {
             StudyView::Episode => "整集总结 / 章节 / 金句",
             StudyView::Ask => "就这一集提问",

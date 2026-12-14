@@ -5,7 +5,7 @@
 //! 请求体、响应与模型列表解析。真正的网络 IO 在 `src/ai.rs`，本模块只有
 //! `std + serde_json`，可脱网单测。
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 三种线上协议。同一协议下换服务商只变端点与默认模型。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -257,7 +257,12 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
         Protocol::Claude => {
             let joined: String = parsed["content"]
                 .as_array()
-                .map(|parts| parts.iter().filter_map(|part| part["text"].as_str()).collect())
+                .map(|parts| {
+                    parts
+                        .iter()
+                        .filter_map(|part| part["text"].as_str())
+                        .collect()
+                })
                 .unwrap_or_default();
             if joined.is_empty() {
                 return Err(format!("Claude 响应缺少 content 文本：{}", snippet(raw)));
@@ -267,7 +272,12 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
         Protocol::Gemini => {
             let joined: String = parsed["candidates"][0]["content"]["parts"]
                 .as_array()
-                .map(|parts| parts.iter().filter_map(|part| part["text"].as_str()).collect())
+                .map(|parts| {
+                    parts
+                        .iter()
+                        .filter_map(|part| part["text"].as_str())
+                        .collect()
+                })
                 .unwrap_or_default();
             if joined.is_empty() {
                 let reason = parsed["promptFeedback"]["blockReason"]
@@ -287,8 +297,8 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
 
 /// 模型列表：返回 `(id, 显示名)`，按 id 排序，空列表视为错误（真壳同）。
 pub fn parse_models(p: &Provider, raw: &str) -> Result<Vec<(String, String)>, String> {
-    let parsed: Value =
-        serde_json::from_str(raw).map_err(|_| format!("模型列表响应不是 JSON：{}", snippet(raw)))?;
+    let parsed: Value = serde_json::from_str(raw)
+        .map_err(|_| format!("模型列表响应不是 JSON：{}", snippet(raw)))?;
     let mut out: Vec<(String, String)> = Vec::new();
     if p.proto == Protocol::Gemini {
         let arr = parsed["models"]
@@ -415,7 +425,12 @@ mod tests {
         );
         // 真壳先判 `:generateContent`，用户自己填全了就原样用
         assert_eq!(
-            chat_url(gemini, "https://g/v1beta/models/{model}:generateContent", "x").unwrap(),
+            chat_url(
+                gemini,
+                "https://g/v1beta/models/{model}:generateContent",
+                "x"
+            )
+            .unwrap(),
             "https://g/v1beta/models/{model}:generateContent"
         );
         // `{model}` 分支只做替换，不补 `:generateContent`（真壳原样）
@@ -488,11 +503,15 @@ mod tests {
     fn parse_models_sorts_and_filters() {
         let o = r#"{"data":[{"id":"b"},{"id":"a","display_name":"A"},{"id":""}]}"#;
         let list = parse_models(p("openai"), o).unwrap();
-        assert_eq!(list, vec![("a".into(), "A".into()), ("b".into(), "b".into())]);
+        assert_eq!(
+            list,
+            vec![("a".into(), "A".into()), ("b".into(), "b".into())]
+        );
         let g = r#"{"models":[{"name":"models/x","displayName":"X","supportedGenerationMethods":["generateContent"]},{"name":"models/y","supportedGenerationMethods":["embedContent"]}]}"#;
         let list = parse_models(p("gemini"), g).unwrap();
         assert_eq!(list, vec![("x".into(), "X".into())]);
-        let bad = r#"{"models":[{"name":"models/y","supportedGenerationMethods":["embedContent"]}]}"#;
+        let bad =
+            r#"{"models":[{"name":"models/y","supportedGenerationMethods":["embedContent"]}]}"#;
         assert!(parse_models(p("gemini"), bad).is_err());
     }
 

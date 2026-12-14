@@ -20,6 +20,8 @@
   [string]$Click2 = "",
   [string]$Click3 = "",
   [string]$Keys = "",
+[string]$ScrollAt = "",
+[switch]$ScrollFirst,
   [int]$ClickWait = 2500
 )
 
@@ -131,6 +133,28 @@ if ($Pause) {
   [void][Snap]::PostMessage($h, 0x101, [IntPtr]0x20, [IntPtr]0xC0390001)  # WM_KEYUP
   Start-Sleep -Milliseconds 900
 }
+# 滚轮：把鼠标放到 (x,y)（逻辑像素）后滚 times 次。长列表里的按钮要先滚再点，
+# 所以抽成函数：-ScrollFirst 在点击前滚，-Scroll 在最后滚。
+function Invoke-Scroll($h, $times, $at) {
+  $cr = New-Object Snap+RECT
+  [void][Snap]::GetClientRect($h, [ref]$cr)
+  $cp = New-Object Snap+POINT
+  if ($at -ne "") {
+    $sp = $at.Split(',')
+    $cp.X = [int]([double]$sp[0] * 1.5)
+    $cp.Y = [int]([double]$sp[1] * 1.5)
+  } else {
+    $cp.X = [int](($cr.Right - $cr.Left) / 2)
+    $cp.Y = [int](($cr.Bottom - $cr.Top) / 2)
+  }
+  $lp = [IntPtr](($cp.Y -shl 16) -bor ($cp.X -band 0xFFFF))
+  for ($i = 0; $i -lt $times; $i++) {
+    [void][Snap]::PostMessage($h, 0x20A, [IntPtr](-120 -shl 16), $lp)
+    Start-Sleep -Milliseconds 60
+  }
+  Start-Sleep -Milliseconds 500
+}
+if ($ScrollFirst -and $Scroll -gt 0) { Invoke-Scroll $h $Scroll $ScrollAt }
 if ($Click -ne "") { Send-ClickAt $h $Click $ClickWait }
 if ($Click2 -ne "") { Send-ClickAt $h $Click2 $ClickWait }
 
@@ -144,20 +168,8 @@ if ($Keys -ne "") {
 }
 if ($Click3 -ne "") { Send-ClickAt $h $Click3 $ClickWait }
 
-# 滚到指定位置（截图看首屏之外的内容）
-if ($Scroll -gt 0) {
-  $cr = New-Object Snap+RECT
-  [void][Snap]::GetClientRect($h, [ref]$cr)
-  $cp = New-Object Snap+POINT
-  $cp.X = [int](($cr.Right - $cr.Left) / 2)
-  $cp.Y = [int](($cr.Bottom - $cr.Top) / 2)
-  $lp = [IntPtr](($cp.Y -shl 16) -bor ($cp.X -band 0xFFFF))
-  for ($i = 0; $i -lt $Scroll; $i++) {
-    [void][Snap]::PostMessage($h, 0x20A, [IntPtr](-120 -shl 16), $lp)
-    Start-Sleep -Milliseconds 60
-  }
-  Start-Sleep -Milliseconds 500
-}
+# 滚到指定位置（截图看首屏之外的内容）；-ScrollFirst 已经在点击前滚过
+if ($Scroll -gt 0 -and -not $ScrollFirst) { Invoke-Scroll $h $Scroll $ScrollAt }
 
 # PrintWindow 画的是整扇窗（含标题栏），按客户区偏移裁掉外框
 $c = New-Object Snap+RECT

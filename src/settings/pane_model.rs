@@ -25,7 +25,9 @@ impl AppState {
         } else if self.study_model().is_empty() {
             ("还缺模型".to_string(), true)
         } else {
-            let name = llm::provider(provider_id).map(|x| x.label).unwrap_or("自定义");
+            let name = llm::provider(provider_id)
+                .map(|x| x.label)
+                .unwrap_or("自定义");
             (format!("已配置 · {name} / {}", self.study_model()), false)
         };
         out = out.child(row(
@@ -128,7 +130,10 @@ impl AppState {
                 .text_color(crate::motion::hover_color("ai-models-pull", p.muted, p.ink))
                 .cursor_pointer()
                 .relative()
-                .child(crate::motion::hover_probe("ai-models-pull", "ai-models-pull"))
+                .child(crate::motion::hover_probe(
+                    "ai-models-pull",
+                    "ai-models-pull",
+                ))
                 .child(if busy { "拉取中…" } else { "拉取列表" })
                 .on_click(cx.listener(|this, _, _, cx| this.pull_models(cx))),
         );

@@ -18,10 +18,10 @@ pub fn set_proxy(s: &str) {
 
 fn agent() -> ureq::Agent {
     let mut b = ureq::AgentBuilder::new().timeout(Duration::from_secs(25));
-    if let Some(p) = PROXY.lock().unwrap().clone() {
-        if let Ok(px) = ureq::Proxy::new(&p) {
-            b = b.proxy(px);
-        }
+    if let Some(p) = PROXY.lock().unwrap().clone()
+        && let Ok(px) = ureq::Proxy::new(&p)
+    {
+        b = b.proxy(px);
     }
     b.build()
 }
@@ -32,8 +32,7 @@ fn http_get(url: &str, range: Option<(u64, u64)>) -> io::Result<ureq::Response> 
         Some((a, b)) => req.set("Range", &format!("bytes={}-{}", a, b)),
         None => req,
     };
-    req.call()
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))
+    req.call().map_err(|e| io::Error::other(e.to_string()))
 }
 
 /// 以 HTTP Range 为后端的媒体源：读多少取多少，seek 只是改下一次请求的起点。
@@ -82,10 +81,10 @@ impl HttpSource {
         let end = at + CHUNK - 1;
         let resp = http_get(&self.url, Some((at, end)))?;
         if resp.status() != 206 {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("服务器不支持分段读取（HTTP {}）", resp.status()),
-            ));
+            return Err(io::Error::other(format!(
+                "服务器不支持分段读取（HTTP {}）",
+                resp.status()
+            )));
         }
         let mut body = Vec::new();
         resp.into_reader().read_to_end(&mut body)?;
@@ -120,7 +119,7 @@ impl Read for HttpSource {
 impl Seek for HttpSource {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
         if !self.seekable {
-            return Err(io::Error::new(io::ErrorKind::Other, "该流不支持拖动"));
+            return Err(io::Error::other("该流不支持拖动"));
         }
         let target = match from {
             SeekFrom::Start(v) => v as i64,
