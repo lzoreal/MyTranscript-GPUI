@@ -54,9 +54,9 @@
 | `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
 | `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()` | schema 不在这里 |
-| `src/feed.rs` | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析 | 缓存/线程协调在 `services/feed.rs` |
+| `src/feed.rs`（+`feed/{radio,search}.rs`） | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析、检索槽位 | 缓存/线程协调在 `services/feed.rs` |
 | `src/services/feed.rs` | `FeedService`：榜单/电台/搜索三份缓存 + 后台线程（owned by `Runtime.feed`） | 唯一持有可变缓存的地方 |
-| `src/audio.rs` | symphonia 解码线程、变速、进度 | 通过 `Shared` 原子量回传 |
+| `src/audio.rs`（+`audio/{source,engine}.rs`） | 音源（HTTP Range/本地文件）、播放引擎（命令/输出线程）、解码会话 | 通过 `Shared` 原子量回传 |
 | `src/asr.rs` / `translate.rs` / `video.rs` / `audiograph.rs` | 本机模型/翻译/抽帧/音频图 | 结果走 `mpsc`，由 `tick` 消费 |
 | `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
@@ -64,7 +64,7 @@
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
 | `src/player/`（15 文件） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)` | `sheet_overlay` 拆成 title/body(13 arms)/frame |
 | `src/settings/`（9 文件） | `mod`（PANES/PAGE_MODULES + model_*）、`layout`、`page`、`ops` + 5 个 `pane_*` | 原 2914 行按 pane 切分 |
-| `src/theme.rs` / `ui.rs` / `layout.rs` | 语义色板、组件、命名几何常量 | 页面禁止裸色值/裸宽度 |
+| `src/theme.rs`（+`theme/{pack,css,impls}.rs`）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text}.rs`） | 语义色板、主题包、组件、命名几何常量、文本输入 | 页面禁止裸色值/裸宽度；输入法只走 `form::ime` |
 
 ## 4. `AppState` 的域划分（核心重构）
 
@@ -178,7 +178,8 @@
 | ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
 | ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块，pages 下最大文件 `search.rs 596` |
-| P1 | 仍有 5 个基础设施文件 >600 行：`form.rs 973`、`audio.rs 737`、`theme.rs 693`、`ui.rs 662`、`feed.rs 646` | agent 定位仍偏慢 | 按同一手法切（form 先按「输入/选区/IME」拆，audio 按「解码/音源/缓存」拆） |
+| ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
+| P2 | `form.rs` 仍 636 行（几何与渲染同文件） | 几何改动与输入框渲染互相牵扯 | 下一步按「几何 / 渲染」再切一次，把 `Geom` 与绘制分离 |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
 | P2 | hover 仍有 ~100 处 `.hover()` 瞬切（页面级 chip/卡片描边） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色等叠图门禁允许再逐通道插值；新代码不许裸 `.hover()` 做底色 |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |

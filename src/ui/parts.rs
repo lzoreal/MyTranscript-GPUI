@@ -1,0 +1,160 @@
+//! 开关、键值卡、进度线、分隔线与胶囊按钮。
+
+use gpui::prelude::*;
+use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+
+use super::*;
+use crate::icons;
+use crate::theme::{self, Palette};
+
+pub fn switch(p: &Palette, on: bool) -> Div {
+    let knob = div()
+        .size(px(14.))
+        .rounded_full()
+        .bg(if on { p.on_accent } else { p.muted })
+        .mt(px(1.));
+    div()
+        .flex()
+        .items_center()
+        .w(px(34.))
+        .h(px(18.))
+        .px(px(2.))
+        .rounded_full()
+        .border_1()
+        .border_color(if on { p.accent } else { p.line })
+        .bg(if on { p.accent } else { p.panel })
+        .when(on, |el| el.justify_end())
+        .when(!on, |el| el.justify_start())
+        .child(knob)
+}
+
+/// 细进度线：底轨 + 已播段。
+/// 官方 `.stat` 小卡：上标签、大数字、下说明，三张并排（历史 / 统计页头下面那排）。
+pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .p(px(16.))
+        // 真壳 `.stat`：radius 20（console 也是 20，不是直角）
+        .rounded(if p.kind == crate::theme::Kind::Console {
+            px(20.)
+        } else {
+            p.r(12.)
+        })
+        .border_1()
+        .border_color(p.line)
+        .bg(p.panel)
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(p.muted)
+                .child(label.to_string()),
+        )
+        .child(
+            div()
+                .mt(px(6.))
+                .text_size(px(20.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(p.ink)
+                .child(value.to_string()),
+        )
+        .child(
+            div()
+                .mt(px(8.))
+                .text_size(px(11.))
+                .text_color(p.muted)
+                .child(sub.to_string()),
+        )
+}
+
+pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
+    let frac = frac.clamp(0., 1.);
+    div()
+        .flex()
+        .w_full()
+        .h(px(height))
+        .rounded_full()
+        .bg(p.line2)
+        .overflow_hidden()
+        .child(div().h_full().flex_grow(frac).bg(p.accent))
+        .child(div().h_full().flex_grow(1. - frac))
+}
+
+/// 会「补间」的进度条：两次 tick 之间沿上一帧比例线性插值，视觉上不再一格一格跳。
+/// `key` 必须在这个进度条上唯一且稳定（同 key 被两处复用会互相抢上一帧值）。
+/// 播控条这类长期可见的进度用它；列表里的静态进度仍用 `meter`（不做无谓动画）。
+pub fn meter_anim(
+    p: &Palette,
+    frac: f32,
+    height: f32,
+    key: &'static str,
+) -> impl gpui::IntoElement {
+    let anim = crate::motion::ratio(key, frac);
+    let (from, to) = (anim.from, anim.to);
+    div()
+        .flex()
+        .w_full()
+        .h(px(height))
+        .rounded_full()
+        .bg(p.line2)
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .flex_grow(to)
+                .bg(p.accent)
+                .with_animation(
+                    anim.id,
+                    gpui::Animation::new(std::time::Duration::from_millis(50))
+                        .with_easing(|d| d),
+                    move |d, t| d.flex_grow(from + (to - from) * t),
+                ),
+        )
+        .child(div().h_full().flex_grow(1. - to))
+}
+
+pub fn hairline(p: &Palette) -> Div {
+    div().h(px(1.)).w_full().bg(p.line)
+}
+
+pub fn pill_button(p: &Palette, label: &str, filled: bool) -> Div {
+    // 官方 `player.css`：`.btn{height:var(--ctl-h) 36px;padding:0 14px;border-radius:8px;
+    // font-size:var(--fs-caption) 12.5;font-weight:700;border:1px solid transparent;gap:8px}`
+    let base = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .h(px(36.))
+        .px(px(14.))
+        // 主题各自覆盖 `.btn` 圆角：apple / spotify 是 999px 胶囊，news / plate 是直角
+        .rounded(px(match p.kind {
+            crate::theme::Kind::Apple | crate::theme::Kind::Spotify => 999.,
+            crate::theme::Kind::News | crate::theme::Kind::Plate => 0.,
+            _ => 8.,
+        }))
+        .border_1()
+        .text_size(px(12.5))
+        .font_weight(FontWeight::BOLD)
+        .cursor_pointer()
+        .child(label_node(p, label));
+    if filled {
+        // `.btn.primary`：accent 实心；news 是 ink 实心
+        let (bg, fg) = match p.kind {
+            crate::theme::Kind::News => (p.ink, p.panel),
+            _ => (p.accent, p.on_accent),
+        };
+        base.bg(bg).border_color(bg).text_color(fg).hover(|s| {
+            s.bg(p.accent2)
+                .border_color(p.accent2)
+                .text_color(p.on_accent)
+        })
+    } else {
+        base.bg(rgba(0x00000000))
+            .border_color(p.line)
+            .text_color(p.muted)
+            .hover(|s| s.border_color(p.ink).text_color(p.ink))
+    }
+}

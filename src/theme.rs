@@ -6,6 +6,14 @@
 
 use gpui::{Pixels, Rgba, px, rgb, rgba};
 
+mod css;
+mod impls;
+mod pack;
+
+pub use pack::Pack;
+pub(crate) use css::css_color;
+pub use impls::gradient_for;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Prototype,
@@ -256,96 +264,6 @@ impl Kind {
         }
     }
 }
-
-/// 随包主题包（`ct-pack-*`）。和 6 套基础主题不是一回事：包里带整段 CSS，
-/// 动的是外壳形状、纹理和字体，配色只是其中一部分。
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pack {
-    None,
-    LiquidGlass,
-    Glass2,
-    MinimalMaxi,
-    MonoTech,
-    Surveillance,
-    FoliaPoster,
-}
-
-impl Pack {
-    /// 桌面端可用的六个包（青瓷 / 玻璃唱片 / 封面染色是 `mobileOnly`，这里不收）。
-    pub const ALL: [Pack; 7] = [
-        Pack::None,
-        Pack::LiquidGlass,
-        Pack::Glass2,
-        Pack::MinimalMaxi,
-        Pack::MonoTech,
-        Pack::Surveillance,
-        Pack::FoliaPoster,
-    ];
-    pub const PACKS: [Pack; 6] = [
-        Pack::LiquidGlass,
-        Pack::Glass2,
-        Pack::MinimalMaxi,
-        Pack::MonoTech,
-        Pack::Surveillance,
-        Pack::FoliaPoster,
-    ];
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Pack::None => "",
-            Pack::LiquidGlass => "liquid-glass",
-            Pack::Glass2 => "glass2",
-            Pack::MinimalMaxi => "minimal-maxi",
-            Pack::MonoTech => "mono-tech",
-            Pack::Surveillance => "surveillance",
-            Pack::FoliaPoster => "folia-poster",
-        }
-    }
-
-    pub fn from_id(s: &str) -> Pack {
-        match s.trim_start_matches("ct-pack-") {
-            "liquid-glass" => Pack::LiquidGlass,
-            "glass2" => Pack::Glass2,
-            "minimal-maxi" => Pack::MinimalMaxi,
-            "mono-tech" => Pack::MonoTech,
-            "surveillance" => Pack::Surveillance,
-            "folia-poster" => Pack::FoliaPoster,
-            _ => Pack::None,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Pack::None => "基础",
-            Pack::LiquidGlass => "液态玻璃",
-            Pack::Glass2 => "玻璃拟态 2.0",
-            Pack::MinimalMaxi => "极简放大",
-            Pack::MonoTech => "技术单色",
-            Pack::Surveillance => "监控美学",
-            Pack::FoliaPoster => "海报墙",
-        }
-    }
-
-    /// 侧栏是否浮成小岛（液态玻璃 / 玻璃拟态 2.0 的浮岛侧栏）。
-    pub fn island(self) -> bool {
-        matches!(self, Pack::LiquidGlass | Pack::Glass2)
-    }
-
-    /// CRT 纹理（扫描线 / 荫罩格栅 / 刷新带 / 四角机位框）。
-    pub fn crt(self) -> bool {
-        matches!(self, Pack::Surveillance)
-    }
-
-    pub fn poster(self) -> bool {
-        matches!(self, Pack::FoliaPoster)
-    }
-
-    /// 全站等宽（技术单色 / 监控美学）。
-    pub fn mono(self) -> bool {
-        matches!(self, Pack::MonoTech | Pack::Surveillance)
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub kind: Kind,
@@ -376,35 +294,6 @@ pub struct Palette {
     pub serif: bool,
     pub sharp: bool,
     pub shell: Shell,
-}
-
-/// 只认 CSS 变量式的换肤：`--accent: #7c5cff;`
-fn css_color(v: &str) -> Option<gpui::Rgba> {
-    let v = v.trim().trim_end_matches(';').trim();
-    let hex = v.strip_prefix('#')?;
-    let h = |s: &str| u8::from_str_radix(s, 16).ok();
-    match hex.len() {
-        3 => {
-            let r = h(&hex[0..1].repeat(2))?;
-            let g = h(&hex[1..2].repeat(2))?;
-            let b = h(&hex[2..3].repeat(2))?;
-            Some(rgba(u32::from_be_bytes([r, g, b, 0xff])))
-        }
-        6 => {
-            let r = h(&hex[0..2])?;
-            let g = h(&hex[2..4])?;
-            let b = h(&hex[4..6])?;
-            Some(rgba(u32::from_be_bytes([r, g, b, 0xff])))
-        }
-        8 => {
-            let r = h(&hex[0..2])?;
-            let g = h(&hex[2..4])?;
-            let b = h(&hex[4..6])?;
-            let a = h(&hex[6..8])?;
-            Some(rgba(u32::from_be_bytes([r, g, b, a])))
-        }
-        _ => None,
-    }
 }
 
 impl Palette {
@@ -613,81 +502,4 @@ impl Palette {
         }
         p
     }
-}
-
-impl Palette {
-    /// 圆角：报纸 / 影集 / 播控台一律直角。
-    pub fn r(&self, v: f32) -> Pixels {
-        px(if self.sharp { 0. } else { v })
-    }
-
-    /// 标题字体：报纸 / 影集用衬线，其余主题跟着系统无衬线（对应各主题覆盖 --serif）。
-    pub fn font(&self) -> &'static str {
-        if self.pack == Pack::Surveillance {
-            return "Bahnschrift";
-        }
-        if self.pack.mono() {
-            return "Consolas";
-        }
-        if self.serif { "Georgia" } else { "Segoe UI" }
-    }
-
-    /// 悬浮/按压用的浅洗色。
-    pub fn wash(&self) -> Rgba {
-        if self.dark {
-            rgba(0xffffff0a)
-        } else {
-            rgba(0x14130f0a)
-        }
-    }
-
-    pub fn wash_strong(&self) -> Rgba {
-        if self.dark {
-            rgba(0xffffff14)
-        } else {
-            rgba(0x14130f14)
-        }
-    }
-
-    pub fn hair(&self) -> Rgba {
-        self.line
-    }
-
-    pub fn shadow(&self) -> Rgba {
-        if self.dark {
-            rgba(0x000000a6)
-        } else {
-            rgba(0x14130f2e)
-        }
-    }
-
-    pub fn shade(&self) -> Rgba {
-        if self.dark {
-            rgba(0x00000066)
-        } else {
-            rgba(0x14130f14)
-        }
-    }
-}
-
-/// 生成封面用的八组渐变（照原版「渐变 + 首字母」的兜底封面配色）。
-pub const COVER_GRADIENTS: [(u32, u32); 8] = [
-    (0x2f4f4a, 0x0f2a26),
-    (0x4a2f4a, 0x1b1220),
-    (0x8a5a15, 0x3b2a12),
-    (0x2b3a5c, 0x121a2c),
-    (0x6b2f2f, 0x2a1212),
-    (0x3f4a2f, 0x1a1f12),
-    (0x53306b, 0x1e1226),
-    (0x7a4a2a, 0x2e1a0f),
-];
-
-/// 稳定的封面配色下标（对 slug 做 FNV-1a，避免每次渲染跳色）。
-pub fn gradient_for(seed: &str) -> (u32, u32) {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in seed.as_bytes() {
-        h ^= *b as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    COVER_GRADIENTS[(h % COVER_GRADIENTS.len() as u64) as usize]
 }

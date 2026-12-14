@@ -1,0 +1,201 @@
+//! 芯片：选项 chips、迷你胶囊、跳过按钮。
+
+use gpui::prelude::*;
+use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+
+use super::*;
+use crate::icons;
+use crate::theme::{self, Palette};
+
+/// 按钮/芯片文字：console 主题是等宽 + 加字距的小标签（`.btn` 的 mono/uppercase 覆盖）。
+pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
+    if p.kind == crate::theme::Kind::Console {
+        div()
+            .font_family("Consolas")
+            .text_size(px(10.5))
+            .child(tracked(label))
+    } else {
+        div().child(label.to_string())
+    }
+}
+
+pub fn chip(p: &Palette, label: &str, active: bool) -> Div {
+    let base = div()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .h(px(28.))
+        .px(px(11.))
+        .rounded(if p.sharp { px(0.) } else { px(999.) })
+        .border_1()
+        .text_size(px(11.5))
+        .cursor_pointer()
+        .child(label_node(p, label));
+    if active {
+        // `.chip.active`：默认 accent 实心；news 是 ink 实心；console 是透明底 + accent 描边
+        match p.kind {
+            crate::theme::Kind::News => base.border_color(p.ink).bg(p.ink).text_color(p.panel),
+            crate::theme::Kind::Console => base
+                .border_color(p.accent_ink)
+                .bg(p.accent.opacity(0.1))
+                .text_color(p.bright),
+            _ => base
+                .border_color(p.accent)
+                .bg(p.accent)
+                .text_color(p.on_accent),
+        }
+    } else {
+        base.border_color(p.line)
+            .bg(p.panel)
+            .text_color(p.muted)
+            .hover(|s| s.border_color(p.accent).text_color(p.ink))
+    }
+}
+
+/// 原型 `#pv-cover` 的芯片：`.pv-sec .chip{height:40px;padding:0 14px;border-radius:14px;
+/// background:color-mix(in oklab, var(--t1) 6%, transparent);font-size:13px;font-weight:500;gap:7px}`。
+/// 播放器覆盖层的八枚芯片按它做，别跟页面上的小 chip 混用。
+/// `#pv-cover` 底部那条里的小芯片（真壳底部播放器：−15″ / +30″ / 摘录 这类 26 高的描边钮）。
+/// 播放器覆盖层右下那排速控芯片（真壳 `.dockquickbtn`）。
+/// 原型/苹果/Spotify 是 999 胶囊（32 高、透明边框、hover 才描边），
+/// 报纸/影集/播控台是直角（28/28/26 高、常驻 line2 边框、mono 大写 + 字距）。
+/// `on` 对应真壳 `.dockquickbtn.on`：accent 字色 + 52% accent 描边 + 7% accent 底。
+pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpui::Stateful<Div> {
+    let pill = matches!(
+        p.kind,
+        crate::theme::Kind::Prototype | crate::theme::Kind::Apple | crate::theme::Kind::Spotify
+    );
+    let h = match p.kind {
+        crate::theme::Kind::Console | crate::theme::Kind::News | crate::theme::Kind::Plate => 26.,
+        _ => 32.,
+    };
+    let r = if pill { px(999.) } else { px(0.) };
+    let mut c = div()
+        .id(id)
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(h))
+        .px(px(8.))
+        .rounded(r)
+        .border_1()
+        .border_color(if on {
+            p.accent.opacity(0.52)
+        } else if pill {
+            rgba(0x00000000)
+        } else {
+            p.line2
+        })
+        .text_size(px(11.))
+        .font_family(crate::pages::MONO)
+        .text_color(if on { p.accent } else { p.muted })
+        .cursor_pointer()
+        .hover(|s| s.border_color(p.line).text_color(p.ink))
+        .child(crate::motion::hover_wash(
+            id,
+            gpui::Hsla::from(p.wash()),
+            r,
+        ))
+        .child(label.to_string());
+    if on {
+        c = c.bg(p.accent.opacity(0.07));
+    }
+    c
+}
+
+/// 真壳 `.skipbtn`（−15″ / +30″）：36×36、直角、边框透明（console 主题连底都没有），
+/// mono 11、dim 字色，hover 才上 accent。
+pub fn skip_btn(p: &Palette, id: &'static str, label: &str) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(36.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(
+            if p.kind == crate::theme::Kind::Console
+                || p.kind == crate::theme::Kind::News
+                || p.kind == crate::theme::Kind::Plate
+            {
+                px(0.)
+            } else {
+                px(999.)
+            },
+        )
+        .border_1()
+        .border_color(rgba(0x00000000))
+        .text_size(px(11.))
+        .font_family(crate::pages::MONO)
+        .text_color(p.muted)
+        .cursor_pointer()
+        .hover(|s| s.text_color(p.accent).border_color(p.accent.opacity(0.5)))
+        .child(label.to_string())
+}
+
+pub fn mini_chip(p: &Palette, id: &'static str, label: &str) -> gpui::Stateful<Div> {
+    mini_chip_on(p, id, label, false)
+}
+
+pub fn pv_chip(p: &Palette, icon: &str, label: &str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .h(px(40.))
+        .px(px(14.))
+        .rounded(px(14.))
+        .bg(p.ink.opacity(0.06))
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.ink)
+        .cursor_pointer()
+        .hover(|s| s.bg(p.ink.opacity(0.12)))
+        .child(icons::icon(icon, 18., p.ink))
+        .child(label.to_string())
+}
+
+pub fn mini_chip_icon(
+    p: &Palette,
+    id: &'static str,
+    icon: &str,
+    label: &str,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .h(px(34.))
+        .px(px(14.))
+        .rounded(if p.sharp { px(0.) } else { px(4.) })
+        .border_1()
+        .border_color(p.line)
+        .text_size(px(11.))
+        .text_color(p.muted)
+        .cursor_pointer()
+        .hover(|s| s.border_color(p.ink).text_color(p.ink))
+        .child(icons::icon(icon, 13., p.muted))
+        .child(label.to_string())
+}
+
+pub fn ghost_chip(p: &Palette, icon: &str, label: &str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .h(px(28.))
+        .px(px(10.))
+        .rounded(if p.sharp { px(0.) } else { px(999.) })
+        .border_1()
+        .border_color(p.line)
+        .text_size(px(11.5))
+        .text_color(p.muted)
+        .cursor_pointer()
+        .hover(|s| s.border_color(p.accent).text_color(p.ink))
+        .child(icons::icon(icon, 13., p.muted))
+        .child(label_node(p, label))
+}
+
+
