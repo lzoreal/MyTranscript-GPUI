@@ -134,6 +134,7 @@ impl AppState {
                 list = list.child(
                     div()
                         .id(format!("tr-{}", slug))
+                        .relative()
                         .flex()
                         .items_center()
                         .gap(px(14.))
@@ -141,7 +142,11 @@ impl AppState {
                         .border_b_1()
                         .border_color(p.line2)
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("tr-{}", slug),
+                            gpui::Hsla::from(p.wash()),
+                            px(0.),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_reader_latest(&slug, cx);
                         }))

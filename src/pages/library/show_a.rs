@@ -239,6 +239,7 @@ impl AppState {
             rows = rows.child(
                 div()
                     .id(("show-row", i))
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(12.))
@@ -247,7 +248,11 @@ impl AppState {
                     .border_t_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("show-row-{i}"),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| this.play_episode(e2.clone(), cx)))
                     .child(
                         div()

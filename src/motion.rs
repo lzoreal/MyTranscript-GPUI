@@ -12,21 +12,23 @@ use gpui::{AnimationExt, Div, Hsla, Pixels, SpringAnimation, SpringConfig, div};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-fn table() -> &'static Mutex<HashMap<&'static str, bool>> {
-    static T: OnceLock<Mutex<HashMap<&'static str, bool>>> = OnceLock::new();
+/// hover 表用 `String` 键：页面里的行/卡按 `id` 生成 key（`chome-row-<id>`），
+/// 只要同一个元素每帧用同一个串，弹簧状态就连续；元素消失后留下的键不影响渲染。
+fn table() -> &'static Mutex<HashMap<String, bool>> {
+    static T: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
     T.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn hovered(key: &'static str) -> bool {
+pub fn hovered(key: &str) -> bool {
     table().lock().map(|g| *g.get(key).unwrap_or(&false)).unwrap_or(false)
 }
 
-pub fn set_hovered(key: &'static str, on: bool) {
+pub fn set_hovered(key: &str, on: bool) {
     let changed = table()
         .lock()
         .map(|mut g| {
             let old = *g.get(key).unwrap_or(&false);
-            g.insert(key, on);
+            g.insert(key.to_string(), on);
             old != on
         })
         .unwrap_or(false);
@@ -44,7 +46,7 @@ pub fn spring(target: f32) -> SpringAnimation<f32> {
 }
 
 /// hover 渐变用的目标值：当前是否悬停在该 key 上。
-pub fn hover_target(key: &'static str) -> f32 {
+pub fn hover_target(key: &str) -> f32 {
     if hovered(key) {
         1.0
     } else {
@@ -85,10 +87,16 @@ pub fn tween(from: Hsla, to: Hsla, v: f32) -> Hsla {
 /// 用法：父元素 `.relative()`，把这个 layer 作为**第一个 child**（画在内容下面）。
 /// 只有背景会渐变；描边/字色仍由 `.hover()` 瞬切——叠图门禁按像素比对，
 /// 逐通道插值要等所有站点都迁完再统一，别一半渐变一半瞬切造成「更怪」的观感。
-pub fn hover_wash(key: &'static str, color: Hsla, radius: Pixels) -> impl gpui::IntoElement {
-    let hit = eid("wash-hit", key);
-    let anim = eid("wash-bg", key);
-    let target = hover_target(key);
+pub fn hover_wash(
+    key: impl Into<String>,
+    color: Hsla,
+    radius: Pixels,
+) -> impl gpui::IntoElement {
+    let key: String = key.into();
+    let hit = eid("wash-hit", &key);
+    let anim = eid("wash-bg", &key);
+    let target = hover_target(&key);
+    let hover_key = key.clone();
     div()
         .id(hit)
         .absolute()
@@ -97,7 +105,7 @@ pub fn hover_wash(key: &'static str, color: Hsla, radius: Pixels) -> impl gpui::
         .size_full()
         .rounded(radius)
         .on_hover(move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
-            set_hovered(key, *on);
+            set_hovered(&hover_key, *on);
         })
         .with_spring(anim, spring(target), move |d, v| {
             d.bg(color.opacity(color.a * v))

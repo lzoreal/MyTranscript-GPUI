@@ -175,6 +175,7 @@ impl AppState {
             rail = rail.child(
                 div()
                     .id(format!("prec-{}", ep.id))
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(10.))
@@ -183,7 +184,11 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("prec-{}", ep.id),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library

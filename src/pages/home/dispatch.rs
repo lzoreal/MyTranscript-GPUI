@@ -240,6 +240,7 @@ impl AppState {
             recent_col = recent_col.child(
                 div()
                     .id(format!("rec-{}", ep_id))
+                    .relative()
                     .flex()
                     .flex_col()
                     .justify_center()
@@ -249,7 +250,11 @@ impl AppState {
                     })
                     .px(px(if p.kind == Kind::Console { 14. } else { 0. }))
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("rec-{}", ep_id),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(ep) = this
                             .library

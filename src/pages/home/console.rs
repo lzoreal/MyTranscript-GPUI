@@ -203,6 +203,7 @@ impl AppState {
             list = list.child(
                 div()
                     .id(format!("chome-row-{}", ep.id))
+                    .relative()
                     .flex()
                     .flex_col()
                     .justify_center()
@@ -213,7 +214,11 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .child(crate::motion::hover_wash(
+                        format!("chome-row-{}", ep.id),
+                        gpui::Hsla::from(p.wash()),
+                        px(0.),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
@@ -284,6 +289,7 @@ impl AppState {
                     grid = grid.child(
                         div()
                             .id(format!("home-grid-{}", slug))
+                            .relative()
                             .flex()
                             .flex_col()
                             .w(px(169.))
@@ -292,7 +298,11 @@ impl AppState {
                             .px(px(14.))
                             .pb(px(18.))
                             .cursor_pointer()
-                            .hover(|el| el.bg(p.wash()))
+                            .child(crate::motion::hover_wash(
+                                format!("home-grid-{}", slug),
+                                gpui::Hsla::from(p.wash()),
+                                px(0.),
+                            ))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_show(&slug, cx);
                             }))

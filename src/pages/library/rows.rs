@@ -23,6 +23,7 @@ impl AppState {
             .unwrap_or(false);
         div()
             .id(format!("eprow-{}", id))
+            .relative()
             .flex()
             .items_center()
             .gap(px(14.))
@@ -30,7 +31,11 @@ impl AppState {
             .border_b_1()
             .border_color(p.line2)
             .cursor_pointer()
-            .hover(|s| s.bg(p.wash()))
+            .child(crate::motion::hover_wash(
+                format!("eprow-{}", id),
+                gpui::Hsla::from(p.wash()),
+                px(0.),
+            ))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(found) = this
                     .library
