@@ -43,6 +43,10 @@ impl AppState {
             .h(px(14.));
         for k in 0..20 {
             let target = (k as f32 + 0.5) / 20.;
+            // 分段样式不变（原型就是 20 格刻度），只让「正在播放的那一格」按比例渐变填满：
+            // 进度落在第 k 格内时 a=(ratio*20-k)，颜色从轨道色插值到 ink，跨格时没有硬跳。
+            let a = ((ratio * 20. - k as f32) as f32).clamp(0., 1.);
+            let fill = crate::motion::tween(p.line2.into(), p.ink.into(), a);
             segments = segments.child(
                 div()
                     .id(("seg", k as usize))
@@ -50,11 +54,7 @@ impl AppState {
                     .h(px(3.))
                     .when(k == 0, |el| el.rounded_l(px(2.)))
                     .when(k == 19, |el| el.rounded_r(px(2.)))
-                    .bg(if target <= ratio + 0.001 {
-                        p.ink
-                    } else {
-                        p.line2
-                    })
+                    .bg(fill)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let d = this
