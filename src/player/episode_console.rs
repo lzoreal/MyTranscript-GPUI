@@ -312,6 +312,7 @@ impl AppState {
             );
         }
 
+        let p20 = self.p20_panel(p, cx);
         let ad_panel = self.ad_panel(p, cx);
 
         div()
@@ -322,6 +323,7 @@ impl AppState {
             .pb(px(46.))
             .child(head)
             .child(hero)
+            .children(p20)
             .children(ad_panel)
             .child(ui::section_head(p, "章节", "点击跳转", false).mt(px(22.)))
             .child(chapters)

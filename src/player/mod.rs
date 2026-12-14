@@ -9,6 +9,7 @@ mod episode;
 mod episode_console;
 mod live;
 mod overlay;
+mod p20panel;
 mod reader_full;
 mod reader_page;
 mod reader_top;

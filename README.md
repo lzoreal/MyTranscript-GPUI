@@ -214,6 +214,7 @@ tools/            截图（snap/shot）、叠图门禁（gate）、导入审计�
 | 正文生词标记 | **真做**：AI 分析出的 `vocabulary`/`phrases` 落到正文，按 `slang/idiom/phrasal/collocation/phrase` 五色下划线（`site/player.css` 原色，85% 透明），2–6 词短语整段覆盖；key 用宿主 `cleanWord` 口径（去非字母 → 短语连写），与生词本三态共存 |
 | 精听复读 | **真做**：`playRange(start, end, loops)` 到句尾倒回重播 / 播完即停（`StudySheet.loop_range`）；练习屏「循环 3 次」、生词卡「▶ 听本句」、复习屏「▶ 听原句」、当前句「＋ 生词本（含原句音频）」。起播阶段用 `loop_armed` 把时间钉在起点——音频线程未起来时的 `seek` 会被丢掉，否则 `elapsed` 被拉回 0 会让练习当场换句 |
 | 摘录本 | **真做**：播放器 dock「✎ 摘录」把当前句前后各一句收进摘录本（`mt_core::excerpt` 取窗 + 压空白）；`state.json` 存 `excerpts`（上限 500）；独立页 `#/excerpts`（DISTILL 报头 / 导出 JSON / 清空确认 / 行内删除 / 点行跳集 seek），空态两段文案与真壳逐字一致 |
+| Podcasting 2.0 | **真做**：`podcast:person` → 单集页「谁在这集里」（name + role 药丸），`podcast:alternateEnclosure` → 「这一集的其他音源」（音频/视频标 + 标题/类型 + 大小 + 复制直链 → 「已复制直链」） |
 | 整集下载 | **真做**：单集页「⤓ 下载」把 udio_url 落本机 media/<id>.<ext>（后台线程 + tick 收结果 + toast 大小），落盘后 downloaded 才为真——soundbite 的切片就读这份文件 |
 | 广告区间 | **真做**：`mt_core::adscan` 用真壳那 13 条赞助句式（`sponsored by` / `本节目由…赞助` / `优惠码` 等，无 regex 依赖手写判定）扫字幕，间隔 ≤8s 合并、丢短弱段、最多 5 段、两侧外扩 1s；单集页 `episode.body.before` 位置挂面板（疑似 N 段 / 没找到明显的赞助句式 + 自动跳过 + 「跳过这段」「听开头」），tick 里 1s 轮询自动跳过（同一段只跳一次，防无音频源时 `pos()` 回拉反复跳） |
 | 安卓 | 不做：gpui 上游只有 Linux/Windows/macOS，安卓要第三方后端，且与 Tauri 版 Kotlin 桥/权限/分享入口不兼容 |
@@ -604,4 +605,5 @@ py16.5 时句距 64（真壳 64）、双句 95；时间码左缘与真壳一致�
 - 复核：封面 artwork、发现页在线搜索、OPML 导入导出**本来就是真接的**（art.rs / itunes_search / rfd），
   旧清单里那两条描述有误，已在 `COMPARE-1TO1.md` 第四节更正。
 - gate 现 32 项（19 页 + 13 pane），全绿。
+
 

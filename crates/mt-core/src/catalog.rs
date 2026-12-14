@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use crate::models::{Episode, Show};
+use crate::models::{Alternate, Episode, Person, Show};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalog {
@@ -59,6 +59,94 @@ pub const LIB_ORDER: &[&str] = &[
     "the-taproot-podcast",
     "the-daily",
 ];
+
+/// 一集的 `podcast:person` 列表。字段名两种写法都认：`persons` / `person`。
+fn parse_persons(e: &Value) -> Vec<Person> {
+    let mut out = Vec::new();
+    for key in ["persons", "person"] {
+        if let Some(arr) = e.get(key).and_then(|x| x.as_array()) {
+            for p in arr {
+                let name = p
+                    .get("name")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if name.is_empty() {
+                    continue;
+                }
+                out.push(Person {
+                    name,
+                    role: p
+                        .get("role")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                    group: p
+                        .get("group")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                });
+            }
+            if !out.is_empty() {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// 一集的 `podcast:alternateEnclosure`。字段名两种写法都认。
+fn parse_alternates(e: &Value) -> Vec<Alternate> {
+    let mut out = Vec::new();
+    for key in ["alternates", "alternateEnclosure", "alternate_enclosure"] {
+        if let Some(arr) = e.get(key).and_then(|x| x.as_array()) {
+            for a in arr {
+                let kind = a
+                    .get("type")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let uri = a
+                    .get("uri")
+                    .and_then(|x| x.as_str())
+                    .or_else(|| a.get("url").and_then(|x| x.as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                let title = a
+                    .get("title")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if uri.is_empty() && title.is_empty() {
+                    continue;
+                }
+                out.push(Alternate {
+                    video: kind.to_lowercase().contains("video"),
+                    title,
+                    kind,
+                    bytes: a
+                        .get("length")
+                        .and_then(|x| x.as_u64())
+                        .or_else(|| {
+                            a.get("length")
+                                .and_then(|x| x.as_str())
+                                .and_then(|s| s.parse().ok())
+                        })
+                        .unwrap_or(0),
+                    uri,
+                });
+            }
+            if !out.is_empty() {
+                break;
+            }
+        }
+    }
+    out
+}
 
 pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
     let arr = v.get("shows")?.as_array()?;
@@ -126,6 +214,8 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
                         .collect(),
                     audio_url,
                     transcript_url,
+                    persons: parse_persons(e),
+                    alternates: parse_alternates(e),
                 });
             }
         }
@@ -197,6 +287,8 @@ pub fn demo() -> Catalog {
                 desc: "演示数据：没有读到 catalog.json 时使用，界面保持可浏览。".into(),
                 audio_url: String::new(),
                 transcript_url: String::new(),
+                persons: Vec::new(),
+                alternates: Vec::new(),
             });
         }
     }

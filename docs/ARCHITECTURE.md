@@ -228,6 +228,7 @@
 | ~~P2~~ | ~~精听复读（`playRange` 循环 / 听本句 / 听原句）~~ | — | 已完成：`StudySheet.loop_range`/`loop_armed` + `tick` 复读分支（对齐 `study/runtime.js:101-149`）+ `study_play_range`/`study_play_item`。**起播阶段必须钉住 `elapsed`**：音频线程未起来时 `seek` 会丢，`pos()=0` 把 `elapsed` 拉回开头会让练习 key 被判成换句（`loop7.log` 已无「换句重建」）。另修：打开整集屏按需从缓存回填章节 / 金句（真壳渲染即读 `studyChapterEntry()`），失败态文案对齐真壳 `第 N / T 块失败。已保留前 K / T 块。点「继续剩余块」只重试第 M 块。` + 「从头开始」（`study_episode_fresh` 删 `ep:<id>:partial` 后重算）；`status_label` 的 ignored 改「已忽略」；章节空标题兜底「未命名章节」 |
 | ~~P2~~ | ~~摘录本（distill 插件）整块没做，播放器「摘录」按钮误接分享卡~~ | — | 已完成：`mt-core/excerpt.rs`（`cue_index_at` + `window` 取窗，4 条单测）+ `mt-core/store.rs::Excerpt`（`excerpts` 带 `serde(default)`，老档兼容，上限 500）+ `src/app/excerpts.rs`（捕获/删除/清空/导出/跳集）+ `src/pages/excerpts.rs`（DISTILL 页 + 清空确认层）。**顺带修掉一个真 bug**：`render.rs` 里 reader 分支的外层 wrapper 少了 `.flex().flex_col()`，`reader_full` 的 `flex_1` 失效 → 贴底 95 dock 一直被推出视口（截图 `dx2.png` 无 dock、`dx3.png` 修复后出现），修完 player 门禁反而从 9.80 降到 9.29（更贴真壳）。验收：`dx4.log`（摘录 4.11..9.41）、`dx5/dx10.png`（列表）、导出 566B、`dx7`（跳集 + 00:04）、`dx8.png`（确认层）、`dx11.log`（删单条） |
 | ~~P2~~ | ~~广告区间（adscan 插件）：只有设置页三个开关，没有扫描/面板/自动跳过~~ | — | 已完成：`mt-core/adscan.rs`（13 条赞助句式的无 regex 等价判定 + 强句式 + 合并/过滤/截断/外扩，5 条单测）+ `src/app/adscan.rs`（`ad_ranges`/`ad_skip_range`/`ad_jump_range`/`ad_auto_toggle`/`ad_auto_tick`）+ `src/player/adspanel.rs`（单集页 `episode.body.before` 面板）。**防重复跳**：`rt.ad_skipped` 记住刚跳过的区间，无音频源时 `pos()` 会把 `elapsed` 拉回起点，否则同一段会来回跳（真壳有音频不存在这条路）。验收：`ads3.png`（2 段）、`ads6.png`（自动跳过开 + toast）、`ads7.png`（跳过 → 00:23 + toast「已跳过 00:20」）、`ads8_time.png`（听开头 → 00:02）、`ads11.log`（自动跳过只打一次）、`ads15.png`（无赞助句空态）、`ads16.png`（单集页空态按真壳重画） |
+| ~~P2~~ | ~~Podcasting 2.0 扩展（podcast20）：嘉宾/其他音源整块没做~~ | — | 已完成：`mt-core` 的 `Person`/`Alternate` + `catalog::parse_persons`/`parse_alternates`（两种字段名都认，老 catalog 无字段时为空）+ `src/player/p20panel.rs`（单集页 `episode.body.before`：谁在这集里 / 这一集的其他音源 / 复制直链）。两样都没有时整块不渲染，与真壳 `innerHTML=''` 同口径。验收：`p20_1.png`（三颗人物药丸 + 三条音源，视频源带 accent 标签）、`p20_2.log`（复制直链 → toast「已复制直链」） |
 | P3 | 金句卡版式用 `sharecard` 通道（Windows `System.Drawing`，1080×1080），与真壳 `studyQuoteCard` 的 canvas 版式未逐像素对齐 | 跨平台时降级为 toast（已注释声明平台能力）| 真壳画法是圆角卡 + 金色引号 + 底部站点名；要 1:1 得在 `sharecard` 里加 templates，而不是另写一堆 GDI+ |
 
 ## 11. 仓库卫生
@@ -264,3 +265,4 @@
 | 读档坏档 | `crate::log_warn!("store", "坏档 {path}: {e}")`（原文另存 `.bad-<ts>`） |
 | 后台抓取结果 | `crate::log_debug!("feed", "榜单 cn/{genre} -> {} 条", rows.len())` |
 | 想看 debug | 启动前 `$env:MYT_LOG='debug'`（或 `info/warn/error/off`） |
+

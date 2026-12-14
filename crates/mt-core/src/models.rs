@@ -34,6 +34,30 @@ pub struct Episode {
     pub desc: String,
     pub audio_url: String,
     pub transcript_url: String,
+    /// Podcasting 2.0 的 `podcast:person`（谁在这集里）
+    pub persons: Vec<Person>,
+    /// Podcasting 2.0 的 `podcast:alternateEnclosure`（其他音源 / 视频源）
+    pub alternates: Vec<Alternate>,
+}
+
+/// 一集里的嘉宾（真壳 `podcast:person` → `{name, role, group}`）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Person {
+    pub name: String,
+    pub role: String,
+    pub group: String,
+}
+
+/// 一集的替代音源（真壳 `podcast:alternateEnclosure`）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Alternate {
+    /// 是否视频源（真壳按 `type` 里是否带 video 判定）
+    pub video: bool,
+    /// 标题（缺省时真壳退回 `type`，UI 再兜「未命名音源」）
+    pub title: String,
+    pub kind: String,
+    pub bytes: u64,
+    pub uri: String,
 }
 
 // —— 用户自己加的订阅 ——
@@ -105,6 +129,8 @@ impl CustomShow {
                 desc: it.desc.chars().take(240).collect(),
                 audio_url: it.audio.clone(),
                 transcript_url: String::new(),
+                persons: Vec::new(),
+                alternates: Vec::new(),
             })
             .collect()
     }
