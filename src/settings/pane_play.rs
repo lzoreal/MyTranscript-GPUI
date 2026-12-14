@@ -12,73 +12,24 @@ impl AppState {
         let mut out = div().flex().flex_col();
         out = out.child(self.pick_row(p, Pick::Speed, cx));
         let auto_next = self.prefs.auto_next;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::AutoNext,
-            "自动连续播放",
-            "等于「播完之后：连续播放」，关掉就是播完即停",
-            auto_next,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::AutoNext, auto_next, cx));
         let remember = self.prefs.remember;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::Remember,
-            "记住播放位置",
-            "下次打开单集从上次位置继续",
-            remember,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::Remember, remember, cx));
         out = out.child(self.pick_row(p, Pick::Lang, cx));
         out = out.child(self.pick_row(p, Pick::Advance, cx));
         let single = self.prefs.single_stream;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::SingleStream,
-            "单流播放",
-            "播放和识别共用同一份音频字节；视频集只下音轨",
-            single,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::SingleStream, single, cx));
         out = out.child(self.pick_row(p, Pick::QueueOrder, cx));
         out = out.child(self.pick_row(p, Pick::VolCap, cx));
         let ads = self.prefs.skip_ads;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::SkipAds,
-            "自动跳过广告（实验）",
-            "总开关：按逐句标签和广告区间跳过；只对「离线音频 + 本机文字稿」的单集生效，可能误判",
-            ads,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::SkipAds, ads, cx));
         out = out.child(self.pick_row(p, Pick::SkipLevel, cx));
         let sil = self.prefs.skip_silence;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::SkipSilence,
-            "跳过静音（实验）",
-            "仅本地/离线音频可分析；静音超过 1.2 秒时跳过，可能吃掉停顿",
-            sil,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::SkipSilence, sil, cx));
         let loud = self.prefs.loudness;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::Loudness,
-            "响度均衡（实验）",
-            "用动态压缩压低忽大忽小；仅本地/离线音频，跨域音频不启用",
-            loud,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::Loudness, loud, cx));
         let chad = self.prefs.skip_chapter_ads;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::SkipChapterAds,
-            "跳过广告章节（实验）",
-            "章节标题包含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章",
-            chad,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::SkipChapterAds, chad, cx));
         out
     }
     pub(crate) fn pane_modules(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -86,7 +37,7 @@ impl AppState {
         out = out.child(section(p, "页面模块", "关闭后侧边栏入口和整页一起隐藏"));
         for (id, name, sub) in PAGE_MODULES {
             let on = self.module_on(id);
-            out = out.child(self.toggle_row(p, Togg::Module(id), name, sub, on, cx));
+            out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
         }
         out = out.child(div().mt(px(18.)).child(section(
             p,
@@ -96,7 +47,7 @@ impl AppState {
         for (id, name, sub, wired) in PLAYER_MODULES {
             let on = self.module_on(id);
             if wired {
-                out = out.child(self.toggle_row(p, Togg::Module(id), name, sub, on, cx));
+                out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
             } else {
                 out = out.child(row(p, name, sub, unsupported(p, "本机没有对应引擎")));
             }

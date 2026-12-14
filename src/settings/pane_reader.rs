@@ -10,40 +10,19 @@ impl AppState {
     pub(crate) fn pane_reader(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         let scale = format!("{:.0}%", self.prefs.reader_scale);
-        out = out.child(self.slider_row(p, Slide::Scale, "字号", "文字稿缩放", &scale, cx));
+        out = out.child(self.slider_row(p, Slide::Scale, &scale, cx));
         let lh = format!("{:.2}", self.prefs.reader_lh);
-        out = out.child(self.slider_row(p, Slide::Lh, "行距", "行与行之间的距离", &lh, cx));
+        out = out.child(self.slider_row(p, Slide::Lh, &lh, cx));
         let w = format!("{:.0}", self.prefs.reader_w);
-        out = out.child(self.slider_row(p, Slide::Width, "阅读宽度", "正文最大宽度", &w, cx));
+        out = out.child(self.slider_row(p, Slide::Width, &w, cx));
         let gap = format!("{:.0}", self.prefs.reader_gap);
-        out = out.child(self.slider_row(p, Slide::Gap, "段间距", "句子之间的空隙", &gap, cx));
+        out = out.child(self.slider_row(p, Slide::Gap, &gap, cx));
         let pend = format!("{:.0}%", self.prefs.reader_pending);
-        out = out.child(self.slider_row(
-            p,
-            Slide::Pending,
-            "未读文字强度",
-            "未读词的不透明度",
-            &pend,
-            cx,
-        ));
+        out = out.child(self.slider_row(p, Slide::Pending, &pend, cx));
         let bi = self.prefs.bilingual;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::Bilingual,
-            "双语对照",
-            "中文行来自词级稿的 zh 字段",
-            bi,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::Bilingual, bi, cx));
         let subs = self.prefs.subtitles_on;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::Subtitles,
-            "实时字幕",
-            "播放器的逐词滚动条",
-            subs,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::Subtitles, subs, cx));
         let models_n = model_dirs().len();
         out = out.child(row(
             p,
@@ -80,14 +59,7 @@ impl AppState {
                 ),
         ));
         let tr = self.prefs.translate_auto;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::Translate,
-            "自动翻译",
-            "实时识别与缺失中文的句子自动译成目标语言（桌面版可用，网页版受跨域限制）",
-            tr,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::Translate, tr, cx));
         // ---- 翻译引擎（真壳 `TR.engine`：mymemory / google / azure / openai 兼容）----
         let engines: [(&str, &str); 4] = [
             ("mymemory", "MyMemory"),

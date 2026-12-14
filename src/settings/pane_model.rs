@@ -410,7 +410,7 @@ impl AppState {
             ("offline", "离线下载", "下载按钮与离线列表"),
         ] {
             let on = self.module_on(id);
-            out = out.child(self.toggle_row(p, Togg::Module(id), name, sub, on, cx));
+            out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
         }
         // 广告区间 ADSCAN：真壳把这三项放在插件里（纯文本启发式，不碰音频指纹）。
         out = out.child(section(
@@ -419,24 +419,10 @@ impl AppState {
             "用字幕里的赞助句式找出疑似广告区间；纯文本启发式，不碰音频指纹",
         ));
         let skip_ads = self.prefs.skip_ads;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::SkipAds,
-            "自动跳过广告（实验）",
-            "总开关：按逐句标签和广告区间跳过；只对「离线音频 + 本机文字稿」的单集生效，可能误判",
-            skip_ads,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::SkipAds, skip_ads, cx));
         out = out.child(self.pick_row(p, Pick::SkipLevel, cx));
         let skip_chapters = self.prefs.skip_chapter_ads;
-        out = out.child(self.toggle_row(
-            p,
-            Togg::SkipChapterAds,
-            "跳过广告章节（实验）",
-            "章节标题包含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章",
-            skip_chapters,
-            cx,
-        ));
+        out = out.child(self.toggle_row(p, Togg::SkipChapterAds, skip_chapters, cx));
         out.child(note(
             p,
             "插件状态跟播放器模块共用一份开关，改完立刻生效，不需要重新加载。",

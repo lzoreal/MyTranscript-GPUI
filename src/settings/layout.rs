@@ -83,11 +83,10 @@ impl AppState {
         &mut self,
         p: &Palette,
         s: Slide,
-        title: &'static str,
-        sub: &'static str,
         value: &str,
         cx: &mut Context<Self>,
     ) -> Div {
+        let (title, sub) = crate::settings::slide_spec(s);
         let steps = slide_steps(s);
         let n = steps.len();
         let idx = self.slide_now(s);
@@ -378,15 +377,8 @@ impl AppState {
         }
         row(p, title, sub, control)
     }
-    pub(crate) fn toggle_row(
-        &mut self,
-        p: &Palette,
-        t: Togg,
-        title: &'static str,
-        sub: &'static str,
-        on: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(crate) fn toggle_row(&mut self, p: &Palette, t: Togg, on: bool, cx: &mut Context<Self>) -> Div {
+        let (title, sub) = crate::settings::togg_spec(&t).unwrap_or(("", ""));
         let sw = ui::switch(p, on)
             .id(title)
             .cursor_pointer()
@@ -394,5 +386,23 @@ impl AppState {
                 this.apply_togg(t.clone(), cx);
             }));
         row(p, title, sub, sw)
+    }
+    /// 模块开关：文案来自 `PAGE_MODULES` / `PLAYER_MODULES`，不进静态表。
+    pub(crate) fn toggle_row_module(
+        &mut self,
+        p: &Palette,
+        id: &'static str,
+        name: &'static str,
+        sub: &'static str,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let sw = ui::switch(p, on)
+            .id(name)
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.apply_togg(Togg::Module(id), cx);
+            }));
+        row(p, name, sub, sw)
     }
 }

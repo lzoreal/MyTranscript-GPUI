@@ -123,7 +123,7 @@ pub enum Pick {
 }
 
 /// 滑杆的键：官方阅读面板的五根 range。
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Slide {
     Scale,
     Lh,
@@ -145,7 +145,7 @@ pub(crate) fn slide_steps(s: Slide) -> &'static [f32] {
 }
 
 /// 开关项的键。
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Togg {
     AutoNext,
     Remember,
@@ -351,7 +351,9 @@ mod pane_reader;
 mod pane_theme;
 mod spec;
 
-pub(crate) use spec::{PickSpec, index_of, pick_spec, read as pick_read, write as pick_write};
+pub(crate) use spec::{
+    PickSpec, index_of, pick_spec, read as pick_read, slide_spec, togg_spec, write as pick_write,
+};
 
 /// 真壳的模型目录（与探针共用同一份）。
 pub fn model_root() -> std::path::PathBuf {

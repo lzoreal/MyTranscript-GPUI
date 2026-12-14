@@ -7,7 +7,7 @@
 //! 落盘值统一用字符串表示（`"1.25"`、`"shuffle"`、`"both"`），比较时先试数值
 //! （容差 1e-3，兜住 `1` 与 `1.0`），否则按字符串相等。
 
-use crate::settings::Pick;
+use crate::settings::{Pick, Slide, Togg};
 use crate::state::prefs::Prefs;
 
 pub struct PickSpec {
@@ -189,6 +189,56 @@ pub fn index_of(f: Pick, p: &Prefs) -> usize {
         .unwrap_or(0)
 }
 
+/// 滑杆的文案。档位值在 `settings::slide_steps`（那是纯数据，早就在一处）。
+pub fn slide_spec(s: Slide) -> (&'static str, &'static str) {
+    match s {
+        Slide::Scale => ("字号", "文字稿缩放"),
+        Slide::Lh => ("行距", "行与行之间的距离"),
+        Slide::Width => ("阅读宽度", "正文最大宽度"),
+        Slide::Gap => ("段间距", "句子之间的空隙"),
+        Slide::Pending => ("未读文字强度", "未读词的不透明度"),
+    }
+}
+
+/// 开关的文案。`Togg::Module(id)` 的标题来自模块表（`PAGE_MODULES` / `PLAYER_MODULES`），
+/// 不能进静态表，所以返回 `None`，由 `toggle_row_module` 那条入口接。
+pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
+    Some(match t {
+        Togg::AutoNext => (
+            "自动连续播放",
+            "等于「播完之后：连续播放」，关掉就是播完即停",
+        ),
+        Togg::Remember => ("记住播放位置", "下次打开单集从上次位置继续"),
+        Togg::SkipAds => (
+            "自动跳过广告（实验）",
+            "总开关：按逐句标签和广告区间跳过；只对「离线音频 + 本机文字稿」的单集生效，可能误判",
+        ),
+        Togg::SkipChapterAds => (
+            "跳过广告章节（实验）",
+            "章节标题包含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章",
+        ),
+        Togg::SkipSilence => (
+            "跳过静音（实验）",
+            "仅本地/离线音频可分析；静音超过 1.2 秒时跳过，可能吃掉停顿",
+        ),
+        Togg::Loudness => (
+            "响度均衡（实验）",
+            "用动态压缩压低忽大忽小；仅本地/离线音频，跨域音频不启用",
+        ),
+        Togg::SingleStream => (
+            "单流播放",
+            "播放和识别共用同一份音频字节；视频集只下音轨",
+        ),
+        Togg::Bilingual => ("双语对照", "中文行来自词级稿的 zh 字段"),
+        Togg::Subtitles => ("实时字幕", "播放器的逐词滚动条"),
+        Togg::Translate => (
+            "自动翻译",
+            "实时识别与缺失中文的句子自动译成目标语言（桌面版可用，网页版受跨域限制）",
+        ),
+        Togg::Module(_) => return None,
+    })
+}
+
 fn same(a: &str, b: &str) -> bool {
     if a == b {
         return true;
@@ -255,5 +305,36 @@ mod tests {
         // 落盘被外部写成 1.0 也要认成「1×」
         p.speed = 1.0;
         assert_eq!(index_of(Pick::Speed, &p), 1);
+    }
+
+    #[test]
+    fn slide_and_toggle_specs_are_filled() {
+        for s in [
+            Slide::Scale,
+            Slide::Lh,
+            Slide::Width,
+            Slide::Gap,
+            Slide::Pending,
+        ] {
+            let (t, sub) = slide_spec(s);
+            assert!(!t.is_empty() && !sub.is_empty(), "{s:?} 文案缺失");
+        }
+        for t in [
+            Togg::AutoNext,
+            Togg::Remember,
+            Togg::SkipAds,
+            Togg::SkipChapterAds,
+            Togg::SkipSilence,
+            Togg::Loudness,
+            Togg::SingleStream,
+            Togg::Bilingual,
+            Togg::Subtitles,
+            Togg::Translate,
+        ] {
+            let (title, sub) = togg_spec(&t).expect("固定变体必须在表里");
+            assert!(!title.is_empty() && !sub.is_empty(), "{t:?} 文案缺失");
+        }
+        // 模块开关的文案来自模块表，不该在这张表里
+        assert!(togg_spec(&Togg::Module("compass")).is_none());
     }
 }
