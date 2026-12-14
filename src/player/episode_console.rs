@@ -147,8 +147,7 @@ impl AppState {
                         .on_click(cx.listener({
                             let id = ep.id.clone();
                             move |this, _, _, cx| {
-                                this.library.downloaded.insert(id.clone());
-                                this.toast("已加入离线下载队列", cx);
+                                this.ep_download(&id, cx);
                             }
                         })),
                 ),

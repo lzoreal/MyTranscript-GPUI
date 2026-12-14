@@ -632,6 +632,25 @@ impl AppState {
             }
         }
         self.apply_loudness();
+        // 自动化钩子：MYT_BITE_TEST 等下载落地后裁一个片段
+        if self.rt.bite_want {
+            let done = self
+                .current_episode()
+                .map(|e| self.library.downloaded.contains(e.id.as_str()))
+                .unwrap_or(false);
+            if done {
+                self.rt.bite_want = false;
+                self.bite_cut(cx);
+            }
+        }
+        // 自动化钩子：MYT_DL_TEST 起来就下当前这一集
+        if let Some(id) = self.rt.dl_want.take() {
+            self.ep_download(&id, cx);
+        }
+        // 整集下载：后台线程回报（成功即标已下载 + toast 大小）
+        if self.ep_download_poll() {
+            dirty = true;
+        }
         // 广告区间自动跳过（真壳 adscan：1 秒轮询，命中就静默 seek 到区间末 +0.2）
         if self.ad_auto_tick() {
             dirty = true;

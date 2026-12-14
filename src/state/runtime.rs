@@ -98,6 +98,13 @@ pub struct Runtime {
     pub art_seen: usize,
     pub chrome_for: Option<(u8, u8, u8)>,
     pub sleep_until: Option<Instant>,
+    /// 整集下载：后台线程回传（集 id, 结果）
+    pub dl_rx: Option<Receiver<(String, Result<u64, String>)>>,
+    /// 自动化钩子：进 tick 后立刻下载这一集（MYT_DL_TEST）
+    pub dl_want: Option<String>,
+    /// 自动化钩子：下载完成后立刻裁一个片段（`MYT_BITE_TEST`）
+    pub bite_want: bool,
+
     /// 广告区间自动跳过的下一次轮询时刻（真壳 `setInterval(..., 1000)`）
     pub ad_scan_at: Option<Instant>,
     /// 刚自动跳过的那一段：同一段只跳一次。没有音频源时 `pos()` 会把 elapsed
@@ -169,6 +176,9 @@ impl Runtime {
             art_seen: 0,
             chrome_for: None,
             sleep_until: None,
+            dl_rx: None,
+            dl_want: None,
+            bite_want: false,
             ad_scan_at: None,
             ad_skipped: None,
             last_save: Instant::now(),

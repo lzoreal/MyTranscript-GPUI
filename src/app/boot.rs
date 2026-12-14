@@ -258,6 +258,15 @@ impl AppState {
         if std::env::var("MYT_PLAYER").is_ok() {
             self.play_current();
         }
+        // 截图/自动化用：起来就把当前这一集整集下载一遍（验收下载链路，不用手点）。
+        if std::env::var("MYT_DL_TEST").is_ok() {
+            if let Some(ep) = self.current_episode().map(|e| e.id.clone()) {
+                self.rt.dl_want = Some(ep);
+            }
+        }
+        if std::env::var("MYT_BITE_TEST").is_ok() {
+            self.rt.bite_want = true;
+        }
         if let Ok(tab) = std::env::var("MYT_TAB") {
             if let Ok(t) = tab.parse::<usize>() {
                 self.ui.tab = t;
