@@ -54,7 +54,10 @@ impl AppState {
             );
         };
         let fav = self.library.favorites.contains(&ep.id);
-        let got = self.library.downloaded.contains(&ep.id);
+        // 以磁盘上的 media 文件为准（重启后标记集合可能还没读回来）；用扫描缓存，别每帧打 IO
+        let safe = crate::app::soundbite::safe_id(&ep.id);
+        let got = self.library.downloaded.contains(&ep.id)
+            || self.library.dl_files.iter().any(|f| f.id == safe);
         let in_queue = self.library.queue.iter().any(|e| e.id == ep.id);
         let chapter_list = self.chapters();
         let chapter_n = chapter_list.len().max(1);

@@ -62,6 +62,8 @@ pub enum Field {
     StudyAnswer,
     /// AI 学英语 › 问答的输入框（真壳 `#studyAskInput`）
     AskInput,
+    /// 下载管理页的过滤框（真壳 `#downloadsFilter`）
+    DlQ,
 }
 
 impl Field {
@@ -90,6 +92,7 @@ impl Field {
             Field::PlaylistName => "pl_name",
             Field::StudyAnswer => "study_answer",
             Field::AskInput => "ask_input",
+            Field::DlQ => "dl_q",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -117,6 +120,7 @@ impl Field {
             Field::PlaylistName => "新列表名，例如「通勤」「睡前」",
             Field::StudyAnswer => "填入被挖掉的词",
             Field::AskInput => "例如：这集说的三个方法是什么？",
+            Field::DlQ => "搜索节目或单集…",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -129,6 +133,7 @@ impl Field {
                 | Field::StUrl
                 | Field::StudyAnswer
                 | Field::AskInput
+                | Field::DlQ
         )
     }
 
@@ -165,6 +170,7 @@ impl Field {
             Field::IntNote,
             Field::StudyAnswer,
             Field::AskInput,
+            Field::DlQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -218,6 +224,7 @@ impl AppState {
             Field::PlaylistName => &self.ui.pl_name,
             Field::StudyAnswer => &self.ui.practice.input,
             Field::AskInput => &self.ui.study_ai.ask.input,
+            Field::DlQ => &self.ui.dl_q,
         }
     }
 
@@ -246,6 +253,7 @@ impl AppState {
             Field::PlaylistName => &mut self.ui.pl_name,
             Field::StudyAnswer => &mut self.ui.practice.input,
             Field::AskInput => &mut self.ui.study_ai.ask.input,
+            Field::DlQ => &mut self.ui.dl_q,
         }
     }
 

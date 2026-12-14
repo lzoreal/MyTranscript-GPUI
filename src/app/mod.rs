@@ -83,7 +83,7 @@ mod boot;
 mod chrome_bar;
 mod chrome_mini;
 mod chrome_nav;
-mod download;
+pub(crate) mod download;
 mod excerpts;
 mod feed_ops;
 mod float;

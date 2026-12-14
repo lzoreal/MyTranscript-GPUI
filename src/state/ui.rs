@@ -287,6 +287,8 @@ pub struct Ui {
     pub disc_tab: u8,
     pub disc_cat: u8,
     pub disc_q: String,
+    /// 下载管理页的过滤词（真壳 `#downloadsFilter`）
+    pub dl_q: String,
     pub radio_tab: u8,
     pub search_tab: u8,
     pub query: String,
@@ -371,6 +373,7 @@ impl Ui {
             disc_tab: 0,
             disc_cat: 0,
             disc_q: String::new(),
+            dl_q: String::new(),
             radio_tab: 0,
             search_tab: 0,
             query: String::new(),

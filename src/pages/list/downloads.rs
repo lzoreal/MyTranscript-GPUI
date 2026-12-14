@@ -1,4 +1,8 @@
-//! 本地文件、下载、视频集这几类「列表型」页面。
+//! 「下载管理」页（真壳 `page-downloads` + downloads 插件 `renderDownloads`）。
+//!
+//! 数据一律以 `media/` 实际落盘为准（`library.dl_files` 是它的扫描缓存）：
+//! 不再看 `downloaded` 标记自说自话，删文件也会真的删磁盘。
+//! 分组 / 排序 / 文案与真壳 `downloadInfo` + `downloadsHTML` 对齐。
 
 use super::super::*;
 use crate::app::{AppState, Page, short};
@@ -8,60 +12,113 @@ use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 
+/// 一集的展示信息（真壳 `downloadInfo`）：节目名 + 集标题 + 封面种子。
+#[derive(Clone)]
+struct Row {
+    id: String,
+    show: String,
+    title: String,
+    bytes: u64,
+    tr_bytes: u64,
+    has_tr: bool,
+}
+
 impl AppState {
+    /// 按 id 反查目录里的这一集；没有（例如 feed 换过）就返回 None。
+    fn ep_by_id(&self, id: &str) -> Option<Episode> {
+        self.library
+            .episodes
+            .iter()
+            .find(|e| e.id == id)
+            .cloned()
+            .or_else(|| self.library.queue.iter().find(|e| e.id == id).cloned())
+    }
+
+    fn dl_rows(&self) -> Vec<Row> {
+        self.library
+            .dl_files
+            .iter()
+            .map(|f| {
+                let ep = self.ep_by_id(&f.id);
+                Row {
+                    id: f.id.clone(),
+                    show: ep
+                        .as_ref()
+                        .map(|e| e.show.clone())
+                        .unwrap_or_else(|| "未知节目".into()),
+                    title: ep
+                        .as_ref()
+                        .map(|e| e.title.clone())
+                        .unwrap_or_else(|| format!("单集 {}", short(&f.id, 12))),
+                    bytes: f.bytes,
+                    tr_bytes: f.tr_bytes,
+                    has_tr: f.has_tr,
+                }
+            })
+            .collect()
+    }
+
+    /// 在飞 / 失败行的标题（真壳 `downloadInfo().groupName + title`）。
+    /// 这些行还没有落盘文件，所以不能走 `dl_rows()`，直接查目录。
+    fn dl_label(&self, id: &str) -> String {
+        match self.ep_by_id(id) {
+            Some(ep) => format!("{} · {}", ep.show, ep.title),
+            None => format!("单集 {}", short(id, 12)),
+        }
+    }
+
     pub(in crate::pages) fn downloads_console(
         &mut self,
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let eps: Vec<Episode> = self
-            .library
-            .episodes
-            .iter()
-            .filter(|e| self.library.downloaded.contains(&e.id))
-            .cloned()
-            .collect();
-        let shows: usize = {
-            let mut set = std::collections::HashSet::new();
-            for e in &eps {
-                set.insert(e.show.clone());
+        let rows = self.dl_rows();
+        let total_bytes: u64 = rows.iter().map(|r| r.bytes + r.tr_bytes).sum();
+        let mut shows: Vec<&str> = rows.iter().map(|r| r.show.as_str()).collect();
+        shows.sort_unstable();
+        shows.dedup();
+        let show_n = shows.len();
+        let in_flight = self.rt.dl_progress.is_some();
+        let failed = self.rt.dl_err.is_some();
+
+        // 真壳 `downloadsHint`：段落按「有条目 → 下载中 → 转写中 → 失败」拼
+        let hint = {
+            let mut parts: Vec<String> = Vec::new();
+            if !rows.is_empty() {
+                parts.push(format!(
+                    "{} 集 · {} 个节目 · 共 {}",
+                    rows.len(),
+                    show_n,
+                    crate::app::soundbite::bytes_label(total_bytes)
+                ));
             }
-            set.len()
+            if in_flight {
+                parts.push("1 个下载中".into());
+            }
+            if failed {
+                parts.push("1 个失败".into());
+            }
+            if parts.is_empty() {
+                "离线下载的单集会按节目分组列在这里。".to_string()
+            } else {
+                parts.join(" · ")
+            }
         };
+
         let head = Self::con_head(
             p,
             "OFFLINE LIBRARY",
             "下载管理",
-            &format!(
-                "{} 集 · {} 个节目 · 共 {} 分钟",
-                eps.len(),
-                shows,
-                eps.iter().map(|e| e.seconds).sum::<u32>() / 60
-            ),
-            ui::pill_button(p, "⟳ 刷新", false)
+            &hint,
+            ui::pill_button(p, "↻ 刷新", false)
                 .id("dl-console-refresh")
                 .on_click(cx.listener(|this, _, _, cx| {
+                    this.refresh_media();
                     this.toast("已重新核对离线文件", cx);
                 })),
         );
 
-        let field = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .h(px(44.))
-            .px(px(14.))
-            .border_1()
-            .border_color(p.line)
-            .rounded(p.r(8.))
-            .bg(p.bg)
-            .child(icons::icon("search", 14., p.muted))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(p.dim)
-                    .child("搜索节目或单集…"),
-            );
+        let field = self.input_row(p, crate::form::Field::DlQ, "", "", 560., cx);
 
         let mut card = div()
             .flex()
@@ -75,7 +132,130 @@ impl AppState {
             .gap(px(10.))
             .child(field);
 
-        if eps.is_empty() {
+        let q = self.ui.dl_q.trim().to_lowercase();
+        let match_q = |r: &Row| {
+            q.is_empty()
+                || format!("{} {}", r.show, r.title)
+                    .to_lowercase()
+                    .contains(&q)
+        };
+
+        // —— 失败行（真壳 `dl-error-row`）——
+        if let Some((id, msg)) = self.rt.dl_err.clone() {
+            let label = self.dl_label(&id);
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .py(px(10.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(div().text_size(px(13.)).text_color(p.ink).child(label))
+                            .child(div().text_size(px(10.5)).text_color(p.muted).child(msg)),
+                    )
+                    .child(div().text_size(px(10.5)).text_color(p.accent).child("失败"))
+                    .child(
+                        div()
+                            .id("dl-retry")
+                            .ml(px(10.))
+                            .px(px(9.))
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(crate::motion::hover_color("dl-retry", p.line, p.line2))
+                            .text_size(px(11.))
+                            .text_color(p.ink)
+                            .cursor_pointer()
+                            .relative()
+                            .child(crate::motion::hover_probe("dl-retry", "dl-retry"))
+                            .child(crate::motion::hover_wash(
+                                "dl-retry",
+                                gpui::Hsla::from(p.soft),
+                                px(6.),
+                            ))
+                            .child("↻ 重试")
+                            .on_click(cx.listener({
+                                let id = id.clone();
+                                move |this, _, _, cx| {
+                                    this.rt.dl_err = None;
+                                    this.ep_download(&id, cx);
+                                }
+                            })),
+                    ),
+            );
+        }
+
+        // —— 下载中行（真壳 `dl-active-row`：进度条 + 已收/总量）——
+        if let Some((id, got, total)) = self.rt.dl_progress.clone() {
+            let label = self.dl_label(&id);
+            let pct = if total > 0 {
+                (got as f32 / total as f32) * 100.
+            } else {
+                0.
+            };
+            let size = if total > 0 {
+                format!(
+                    "{} / {}",
+                    crate::app::soundbite::bytes_label(got),
+                    crate::app::soundbite::bytes_label(total)
+                )
+            } else {
+                "准备中".to_string()
+            };
+            let state = if total > 0 {
+                format!("下载中 {}% · {}", pct.round() as u32, size)
+            } else {
+                format!("正在准备 · {}", size)
+            };
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .py(px(10.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(5.))
+                            .child(div().text_size(px(13.)).text_color(p.ink).child(label))
+                            .child(div().text_size(px(10.5)).text_color(p.muted).child(state))
+                            .child(
+                                div().h(px(4.)).w_full().rounded(px(2.)).bg(p.line).child(
+                                    div()
+                                        .h(px(4.))
+                                        .w(gpui::relative(pct / 100.))
+                                        .rounded(px(2.))
+                                        .bg(p.accent),
+                                ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .text_color(p.accent)
+                            .child("下载中"),
+                    ),
+            );
+        }
+
+        // —— 分组列表 / 空态 ——
+        // 真壳：有在飞/失败的行时不再显示空态（否则「还没有下载」和进度行会同时出现）
+        if rows.is_empty() && !in_flight && !failed {
             card = card.child(
                 div()
                     .flex()
@@ -84,19 +264,34 @@ impl AppState {
                     .h(px(180.))
                     .text_size(px(11.5))
                     .text_color(p.muted)
-                    .child("还没有离线单集。在单集页点「下载」，整集音频与文字稿会存到本机。"),
+                    .child("还没有下载到本机的单集。在单集页点「⤓ 整集下载」。"),
             );
-        } else {
-            // 按节目分组：组头（封面 40 + 节目名 + 「N 集」）+ 单集行
-            let mut groups: Vec<(String, Vec<Episode>)> = Vec::new();
-            for e in &eps {
-                if let Some(g) = groups.iter_mut().find(|(n, _)| *n == e.show) {
-                    g.1.push(e.clone());
-                } else {
-                    groups.push((e.show.clone(), vec![e.clone()]));
+        } else if !rows.is_empty() {
+            let visible: Vec<Row> = rows.iter().filter(|r| match_q(r)).cloned().collect();
+            if visible.is_empty() {
+                card = card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .h(px(140.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child("没有匹配的下载。换个关键词试试。"),
+                );
+            }
+            // 按节目分组（真壳：组名 localeCompare(zh) 排序，组内按集标题排序）
+            let mut groups: Vec<(String, Vec<Row>)> = Vec::new();
+            for r in visible {
+                match groups.iter_mut().find(|(n, _)| *n == r.show) {
+                    Some(g) => g.1.push(r),
+                    None => groups.push((r.show.clone(), vec![r])),
                 }
             }
-            for (show, list) in groups {
+            groups.sort_by(|a, b| a.0.cmp(&b.0));
+            for (show, mut list) in groups {
+                list.sort_by(|a, b| a.title.cmp(&b.title));
+                let gtotal: u64 = list.iter().map(|r| r.bytes + r.tr_bytes).sum();
                 card = card.child(
                     div()
                         .flex()
@@ -116,19 +311,29 @@ impl AppState {
                                         .text_color(p.ink)
                                         .child(show.clone()),
                                 )
-                                .child(
-                                    div()
-                                        .text_size(px(10.5))
-                                        .text_color(p.muted)
-                                        .child(format!("{} 集", list.len())),
-                                ),
+                                .child(div().text_size(px(10.5)).text_color(p.muted).child(
+                                    format!(
+                                        "{} 集 · {}",
+                                        list.len(),
+                                        crate::app::soundbite::bytes_label(gtotal)
+                                    ),
+                                )),
                         ),
                 );
-                for ep in list {
-                    let id = ep.id.clone();
+                for r in list {
+                    let id = r.id.clone();
+                    let meta = if r.has_tr {
+                        format!(
+                            "{} · 文字稿 {}",
+                            crate::app::soundbite::bytes_label(r.bytes),
+                            crate::app::soundbite::bytes_label(r.tr_bytes)
+                        )
+                    } else {
+                        format!("{} · 仅音频", crate::app::soundbite::bytes_label(r.bytes))
+                    };
                     card = card.child(
                         div()
-                            .id(format!("dl-row-{}", ep.id))
+                            .id(format!("dl-row-{}", r.id))
                             .flex()
                             .items_center()
                             .gap(px(12.))
@@ -148,13 +353,10 @@ impl AppState {
                                             .text_color(p.ink)
                                             .whitespace_nowrap()
                                             .overflow_hidden()
-                                            .child(ep.title.clone()),
+                                            .child(r.title.clone()),
                                     )
                                     .child(
-                                        div()
-                                            .text_size(px(10.5))
-                                            .text_color(p.muted)
-                                            .child(format!("{} 分钟 · 已离线", ep.seconds / 60)),
+                                        div().text_size(px(10.5)).text_color(p.muted).child(meta),
                                     ),
                             )
                             .child(
@@ -164,7 +366,6 @@ impl AppState {
                                     .items_center()
                                     .gap(px(5.))
                                     .text_size(px(11.5))
-                                    .text_color(p.soft)
                                     .relative()
                                     .cursor_pointer()
                                     .text_color(crate::motion::hover_color(
@@ -179,9 +380,18 @@ impl AppState {
                                     .child(icons::icon("play", 10., p.soft))
                                     .child("播放")
                                     .on_click(cx.listener({
-                                        let ep = ep.clone();
+                                        let id = id.clone();
                                         move |this, _, _, cx| {
-                                            this.play_episode(ep.clone(), cx);
+                                            // 已离线的集直接放本机文件（真壳 playOffline）
+                                            let ep =
+                                                this.ep_by_id(&id).unwrap_or_else(|| Episode {
+                                                    id: id.clone(),
+                                                    title: format!("单集 {}", short(&id, 12)),
+                                                    ..Default::default()
+                                                });
+                                            this.play_episode(ep, cx);
+                                            this.ui.page = Page::Reader;
+                                            cx.notify();
                                         }
                                     })),
                             )
@@ -193,7 +403,6 @@ impl AppState {
                                     .gap(px(5.))
                                     .ml(px(16.))
                                     .text_size(px(11.5))
-                                    .text_color(p.muted)
                                     .relative()
                                     .cursor_pointer()
                                     .text_color(crate::motion::hover_color(
@@ -209,8 +418,7 @@ impl AppState {
                                     .on_click(cx.listener({
                                         let id = id.clone();
                                         move |this, _, _, cx| {
-                                            this.library.downloaded.remove(&id);
-                                            cx.notify();
+                                            this.dl_remove(&id, cx);
                                         }
                                     })),
                             ),

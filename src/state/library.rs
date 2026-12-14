@@ -18,6 +18,16 @@ pub struct NoteItem {
     pub at: String,
 }
 
+/// 本机 `media/` 里的一集（真壳 `app.offline` 的等价物：key + 大小 + 文字稿）。
+#[derive(Clone, Debug)]
+pub struct DlFile {
+    pub id: String,
+    pub path: std::path::PathBuf,
+    pub bytes: u64,
+    pub has_tr: bool,
+    pub tr_bytes: u64,
+}
+
 #[derive(Clone, Debug)]
 pub struct Library {
     // —— 目录与队列 ——
@@ -33,6 +43,8 @@ pub struct Library {
     pub bookmarks: Vec<Bookmark>,
     pub subscribed: HashSet<String>,
     pub downloaded: HashSet<String>,
+    /// `media/` 实际落盘的文件（每次下载完成 / 删除 / 点刷新时重扫）
+    pub dl_files: Vec<DlFile>,
     pub videos: Vec<(String, String)>,
     pub video_i: usize,
     pub local_files: Vec<(String, u64)>,
@@ -96,6 +108,7 @@ impl Default for Library {
             bookmarks: Vec::new(),
             subscribed: HashSet::new(),
             downloaded: HashSet::new(),
+            dl_files: Vec::new(),
             videos: Vec::new(),
             video_i: 0,
             local_files: Vec::new(),

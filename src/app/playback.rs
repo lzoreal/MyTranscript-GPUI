@@ -46,7 +46,11 @@ impl AppState {
         };
         self.library.live = false;
         self.load_doc_for(&ep);
-        let src = ep_audio(&ep.audio_url);
+        // 已下到本机的优先放本地文件（真壳 playOffline：断网也能听）
+        let src = match crate::app::download::local_media(&ep.id) {
+            Some(p) => p.to_string_lossy().to_string(),
+            None => ep_audio(&ep.audio_url),
+        };
         if src.is_empty() {
             self.rt.audio.stop();
             self.library.playing = false;

@@ -99,7 +99,11 @@ pub struct Runtime {
     pub chrome_for: Option<(u8, u8, u8)>,
     pub sleep_until: Option<Instant>,
     /// 整集下载：后台线程回传（集 id, 结果）
-    pub dl_rx: Option<Receiver<(String, Result<u64, String>)>>,
+    pub dl_rx: Option<Receiver<(String, crate::app::download::DlMsg)>>,
+    /// 在飞下载的进度（集 id, 已收字节, 总字节；总字节 0 表示未知）
+    pub dl_progress: Option<(String, u64, u64)>,
+    /// 上一次失败的下载（集 id, 错误文案），供下载管理页显示「失败 + ↻ 重试」
+    pub dl_err: Option<(String, String)>,
     /// 自动化钩子：进 tick 后立刻下载这一集（MYT_DL_TEST）
     pub dl_want: Option<String>,
     /// 自动化钩子：下载完成后立刻裁一个片段（`MYT_BITE_TEST`）
@@ -177,6 +181,8 @@ impl Runtime {
             chrome_for: None,
             sleep_until: None,
             dl_rx: None,
+            dl_progress: None,
+            dl_err: None,
             dl_want: None,
             bite_want: false,
             ad_scan_at: None,

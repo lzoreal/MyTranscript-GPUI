@@ -255,6 +255,8 @@ impl AppState {
         if let Some(ep) = self.current_episode().cloned() {
             self.load_doc_for(&ep);
         }
+        // `media/` 是离线事实来源：「下载管理」按实际文件列，重启也不丢
+        self.refresh_media();
         if std::env::var("MYT_PLAYER").is_ok() {
             self.play_current();
         }
