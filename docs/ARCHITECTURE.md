@@ -54,13 +54,16 @@
 | `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
 | `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()` | schema 不在这里 |
-| `src/feed.rs` | RSS 解析、Apple 搜索、radio-browser | **全局缓存是历史债**（见 §10） |
+| `src/feed.rs` | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析 | 缓存/线程协调在 `services/feed.rs` |
+| `src/services/feed.rs` | `FeedService`：榜单/电台/搜索三份缓存 + 后台线程（owned by `Runtime.feed`） | 唯一持有可变缓存的地方 |
 | `src/audio.rs` | symphonia 解码线程、变速、进度 | 通过 `Shared` 原子量回传 |
 | `src/asr.rs` / `translate.rs` / `video.rs` / `audiograph.rs` | 本机模型/翻译/抽帧/音频图 | 结果走 `mpsc`，由 `tick` 消费 |
-| `src/app.rs` | `AppState`、`Page/Sheet`、路由、顶栏侧栏、`tick`、`save/restore` | 待拆（见 §4） |
+| `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
+| `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
+| `src/app/`（16 文件） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`persist`、`share`、`playback`、`float`、`playlists`、`marks`、`render` | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
-| `src/player.rs` | 播放器覆盖层、阅读页、单集页、浮层 | 待拆 |
-| `src/settings.rs` | 设置页 13 pane + OPML | 待拆 |
+| `src/player/`（15 文件） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)` | `sheet_overlay` 拆成 title/body(13 arms)/frame |
+| `src/settings/`（9 文件） | `mod`（PANES/PAGE_MODULES + model_*）、`layout`、`page`、`ops` + 5 个 `pane_*` | 原 2914 行按 pane 切分 |
 | `src/theme.rs` / `ui.rs` / `layout.rs` | 语义色板、组件、命名几何常量 | 页面禁止裸色值/裸宽度 |
 
 ## 4. `AppState` 的域划分（核心重构）
@@ -83,8 +86,10 @@
 3. 搬完后再收紧可见性：页面只读 `pub(crate)`，写入统一走方法（`fn enqueue(&mut self, ...)`）。
 4. `save()`/`restore()` 是 `prefs+data` 与 `Saved` 的唯一映射点，禁止别处拼 JSON。
 
-> 当前状态（2026-12-14）：`prefs`、`library` 两域已落地，`save()/restore()` 已各收敛到
-> `Prefs::fill_saved / from_saved` 一处；`ui`、`runtime` 仍是扁平字段（下一步，见 §10 路线图）。
+> 当前状态（2026-12-14）：四域全部落地（`prefs` 55 字段 / `library` 39 / `ui` 50 / `runtime` 44），
+> `AppState = prefs + library + ui + rt`。`ui` 由 `Ui::new(cx)` 构造，`runtime` 由 `Runtime::new()` 构造并持有
+> `feed: FeedService`（线程与缓存不再是全局 `static`）。`save()/restore()` 仍只经 `Prefs::fill_saved / from_saved`
+> 与 `Saved` 映射，别处禁止拼 JSON。
 
 ## 5. 状态变更与异步
 
@@ -116,7 +121,7 @@
 | L1 领域单测 | `cargo test -p mt-core` | 解析、迁移、格式化、哈希、重排 | <1s |
 | L1b UI 纯函数 | `cargo test --lib` | `place`、`layout`、`form` UTF-16、`reorder` | 秒级 |
 | L2 叠图门禁 | `node tools/gate.mjs --reuse` | 每页/每 pane 对真壳的平均差 | 几秒（复用） |
-| L2b 全量门禁 | `node tools/gate.mjs` | 重截 31 项 | ~10 分钟 |
+| L2b 全量门禁 | `node tools/gate.mjs` | 重截 39 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/3 浮层） | ~5–10 分钟 |
 | L3 交互 | `tools/shot.ps1` + 坐标点击 | 「点了有反应、值变了、浮层开合」 | 分钟级 |
 
 提交门槛：L1 全绿 + L2 不劣化；改视觉必须附 `out/gate/` 截图说明。
@@ -133,11 +138,12 @@
 
 | 优先级 | 债 | 影响 | 处理 |
 |---|---|---|---|
-| P0 | `AppState` 186 扁平字段 | 改名牵动全仓、无法构造测试 | 按 §4 分四域，逐域搬 |
-| P1 | `app.rs 4.6k / player.rs 3.9k / settings.rs 2.9k / inbox.rs 2.0k` | agent 难以局部修改 | 按功能拆子模块，单文件 ≤600 行 |
-| P1 | `feed.rs` 4 个 `OnceLock<Mutex>` 全局缓存 | 测试串扰、无法注入 | 收进 `FeedService`（owned by runtime） |
-| P2 | 无统一错误类型 / 无 `tracing` | 失败只有 `String`，无字段上下文 | 引入 `AppError` + `log` facade（feature 开关） |
-| P2 | `settings.rs` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
+| ~~P0~~ | ~~`AppState` 186 扁平字段~~ | — | 已完成：四域 `prefs/library/ui/rt`（ADR 0002） |
+| ~~P1~~ | ~~`app.rs 4.6k / player.rs 3.9k / settings.rs 2.9k`~~ | — | 已完成：`src/app/`、`src/player/`、`src/settings/`，全部 ≤600 行 |
+| ~~P1~~ | ~~`feed.rs` 全局缓存~~ | — | 已完成：`FeedService`（ADR 0003） |
+| ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
+| P1 | 仍有 10 个页面/基础设施文件 >600 行：`pages/inbox.rs 2180`、`pages/home.rs 1934`、`pages/discover.rs 1604`、`pages/library.rs 1122`、`form.rs 973`、`pages/list.rs 831`、`feed.rs 755`、`audio.rs 737`、`theme.rs 693`、`ui.rs 622` | agent 定位仍偏慢 | 按 app/player 的同一手法继续切（先 inbox，再 home/discover） |
+| P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 
 ## 11. 仓库卫生
@@ -163,4 +169,14 @@
 ## 13. ADR
 
 - [0001 — 引入 mt-core 并把 IO 留在应用层](adr/0001-mt-core.md)
-- [0002 — AppState 四域拆分（待落地）](adr/0002-appstate-domains.md)
+- [0002 — AppState 四域拆分（已落地）](adr/0002-appstate-domains.md)
+- [0003 — 服务门面：FeedService / AppError / 日志](adr/0003-services-and-observability.md)
+
+## 14. 日志与错误速查
+
+| 场景 | 写法 |
+|---|---|
+| 写档失败 | `if let Err(e) = store::save(&saved) { crate::log_error!("store", "写档失败：{e}"); }` |
+| 读档坏档 | `crate::log_warn!("store", "坏档 {path}: {e}")`（原文另存 `.bad-<ts>`） |
+| 后台抓取结果 | `crate::log_debug!("feed", "榜单 cn/{genre} -> {} 条", rows.len())` |
+| 想看 debug | 启动前 `$env:MYT_LOG='debug'`（或 `info/warn/error/off`） |
