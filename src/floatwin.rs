@@ -243,10 +243,15 @@ fn pin_mini() {}
 impl Mini {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let tick = cx.spawn(async move |this, cx| {
+            // 迷你窗是独立窗口，主窗的 tick 跑不到这里；hover 渐变必须自己推。
+            // 空闲 120ms 一轮（文案/进度够用），有渐变在跑时收到 16ms。
+            let mut dt = 0.12f32;
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(120))
+                    .timer(Duration::from_secs_f32(dt))
                     .await;
+                let moving = crate::motion::advance(dt);
+                dt = if moving { 0.016 } else { 0.12 };
                 if this.update(cx, |_, cx| cx.notify()).is_err() {
                     break;
                 }
@@ -368,6 +373,7 @@ impl Render for Mini {
                             .gap(px(2.))
                             .child(
                                 div()
+                                    .relative()
                                     .w(px(24.))
                                     .h(px(16.))
                                     .rounded(px(4.))
@@ -376,7 +382,11 @@ impl Render for Mini {
                                     .justify_center()
                                     .text_size(px(10.))
                                     .when(!cap_on, |d| d.opacity(0.55))
-                                    .hover(|d| d.bg(p.panel2))
+                                    .child(crate::motion::hover_wash(
+                                        "fw-cap",
+                                        gpui::Hsla::from(p.panel2),
+                                        px(4.),
+                                    ))
                                     .on_mouse_down(gpui::MouseButton::Left, |_, _, _| {
                                         let v = CAP.load(Ordering::Relaxed);
                                         CAP.store(!v, Ordering::Relaxed);
@@ -385,6 +395,7 @@ impl Render for Mini {
                             )
                             .child(
                                 div()
+                                    .relative()
                                     .w(px(24.))
                                     .h(px(16.))
                                     .rounded(px(4.))
@@ -392,7 +403,16 @@ impl Render for Mini {
                                     .items_center()
                                     .justify_center()
                                     .text_size(px(11.))
-                                    .hover(|d| d.bg(rgb(0xd13438)).text_color(rgb(0xffffff)))
+                                    .text_color(crate::motion::hover_color(
+                                        "fw-close",
+                                        p.muted,
+                                        rgb(0xffffff),
+                                    ))
+                                    .child(crate::motion::hover_wash(
+                                        "fw-close",
+                                        gpui::Hsla::from(rgb(0xd13438)),
+                                        px(4.),
+                                    ))
                                     .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
                                         OPEN.store(false, Ordering::Relaxed);
                                         window.remove_window();

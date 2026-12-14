@@ -199,25 +199,29 @@ impl AppState {
                                 .spawn();
                         }),
                 )
-                .child(
-                    div()
-                        .id(("md-use", i))
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(p.line)
-                        .text_size(px(11.))
-                        .text_color(if on { p.muted } else { p.ink })
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(p.ink))
-                        .child(if on { "已选用" } else { "设为实时" })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.prefs.asr_model = pick_name.clone();
-                            this.save();
-                            cx.notify();
-                        })),
-                );
+                .child({
+                    // 「已选用 / 设为实时」是条件态：字色随 on 变，所以只让描边渐变，
+                    // 字色 from/to 传同一个值（`hover_fade` 就退化成常量）
+                    let fg = if on { p.muted } else { p.ink };
+                    crate::motion::hover_fade(format!("md-use-{i}"), p.line, p.ink, fg, fg)(
+                        div()
+                            .id(("md-use", i))
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded(p.r(6.))
+                            .border_1()
+                            .border_color(p.line)
+                            .text_size(px(11.))
+                            .text_color(fg)
+                            .cursor_pointer()
+                            .child(if on { "已选用" } else { "设为实时" }),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.prefs.asr_model = pick_name.clone();
+                        this.save();
+                        cx.notify();
+                    }))
+                });
             out = out.child(row(
                 p,
                 &title,
@@ -242,27 +246,29 @@ impl AppState {
                 .child(asr_txt),
         );
         if eng.ok {
-            asr_right = asr_right.child(
-                div()
-                    .id("asr-run")
-                    .px(px(10.))
-                    .py(px(5.))
-                    .rounded(p.r(6.))
-                    .border_1()
-                    .border_color(p.line)
-                    .text_size(px(11.))
-                    .text_color(if self.rt.asr_busy { p.dim } else { p.ink })
-                    .cursor_pointer()
-                    .hover(|s| s.border_color(p.ink))
-                    .child(if self.rt.asr_busy {
-                        "转写中…"
-                    } else {
-                        "转写当前集"
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.transcribe_current(cx);
-                    })),
-            );
+            asr_right = asr_right.child({
+                let fg = if self.rt.asr_busy { p.dim } else { p.ink };
+                crate::motion::hover_fade("asr-run", p.line, p.ink, fg, fg)(
+                    div()
+                        .id("asr-run")
+                        .px(px(10.))
+                        .py(px(5.))
+                        .rounded(p.r(6.))
+                        .border_1()
+                        .border_color(p.line)
+                        .text_size(px(11.))
+                        .text_color(fg)
+                        .cursor_pointer()
+                        .child(if self.rt.asr_busy {
+                            "转写中…"
+                        } else {
+                            "转写当前集"
+                        }),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.transcribe_current(cx);
+                }))
+            });
         }
         out = out.child(row(
             p,

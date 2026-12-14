@@ -32,12 +32,12 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [[bin]]
-name = "home"
-path = "src/bin/home.rs"
-
-[[bin]]
 name = "app"
 path = "src/bin/app.rs"
+
+[[bin]]
+name = "sharesmoke"
+path = "src/bin/sharesmoke.rs"
 
 [[bin]]
 name = "at"

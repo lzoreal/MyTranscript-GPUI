@@ -170,7 +170,13 @@ impl AppState {
                 } else {
                     "仅移动端渲染 · 桌面用左侧工作台切换"
                 },
-                div()
+                crate::motion::hover_fade(
+                    format!("nav-slot-{i}"),
+                    p.line,
+                    p.ink,
+                    p.muted,
+                    p.ink,
+                )(div()
                     .id(("nav-slot", i))
                     .px(px(10.))
                     .py(px(5.))
@@ -180,18 +186,17 @@ impl AppState {
                     .text_size(px(11.))
                     .text_color(p.muted)
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.ink).text_color(p.ink))
-                    .child(name.to_string())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toast(
-                            if fixed {
-                                "底栏第 4 槽固定是「更多」，桌面形态不渲染底栏。"
-                            } else {
-                                "底栏只在手机形态渲染；桌面请在左侧工作台切换页面。"
-                            },
-                            cx,
-                        );
-                    })),
+                    .child(name.to_string()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.toast(
+                        if fixed {
+                            "底栏第 4 槽固定是「更多」，桌面形态不渲染底栏。"
+                        } else {
+                            "底栏只在手机形态渲染；桌面请在左侧工作台切换页面。"
+                        },
+                        cx,
+                    );
+                })),
             ));
         }
         out.child(note(
@@ -230,6 +235,7 @@ impl AppState {
                 .child(
                     div()
                         .id(("up", pos))
+                        .relative()
                         .size(px(24.))
                         .flex()
                         .items_center()
@@ -238,7 +244,11 @@ impl AppState {
                         .border_1()
                         .border_color(p.line)
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("up-{pos}"),
+                            gpui::Hsla::from(p.wash()),
+                            p.r(6.),
+                        ))
                         .child(div().text_size(px(12.)).text_color(p.muted).child("↑"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(i) =
@@ -255,6 +265,7 @@ impl AppState {
                 .child(
                     div()
                         .id(("dn", pos))
+                        .relative()
                         .size(px(24.))
                         .flex()
                         .items_center()
@@ -263,7 +274,11 @@ impl AppState {
                         .border_1()
                         .border_color(p.line)
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("dn-{pos}"),
+                            gpui::Hsla::from(p.wash()),
+                            p.r(6.),
+                        ))
                         .child(div().text_size(px(12.)).text_color(p.muted).child("↓"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let n = this.prefs.sidebar_order.len();

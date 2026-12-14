@@ -154,7 +154,10 @@ pub fn mini_chip(p: &Palette, id: &'static str, label: &str) -> gpui::Stateful<D
 }
 
 pub fn pv_chip(p: &Palette, icon: &str, label: &str) -> Div {
+    // 无 id 的纯视觉 chip：键取 icon+label，同屏重复同名会一起亮，故调用处不要放两个一样的
+    let key = format!("pv-{icon}-{label}");
     div()
+        .relative()
         .flex()
         .items_center()
         .gap(px(7.))
@@ -166,7 +169,12 @@ pub fn pv_chip(p: &Palette, icon: &str, label: &str) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.ink)
         .cursor_pointer()
-        .hover(|s| s.bg(p.ink.opacity(0.12)))
+        // 洗底叠在常态底色上：0.06 over 0.06 ≈ 0.116（官方 hover 是 0.12，误差在抗锯齿内）
+        .child(crate::motion::hover_wash(
+            key,
+            gpui::Hsla::from(p.ink.opacity(0.06)),
+            px(14.),
+        ))
         .child(icons::icon(icon, 18., p.ink))
         .child(label.to_string())
 }

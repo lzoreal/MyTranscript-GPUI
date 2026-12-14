@@ -150,6 +150,11 @@
    `motion::ratio` 的 key 在同一屏只能对应一个进度条，复用了会互相抢「上一帧值」。
 7. **列表内的 hover 键必须带索引或标签**：`hover_wash` 的 key 是全局表，循环里共用同一个键会让整列同时点亮
    （`format!("cs-item-{i}")`、`format!("tool-{label}")`）。
+8. **条件态按钮只渐变描边，字色别跟着动**：`text_color` 由 `if on {..} else {..}` 决定时，
+   字色的 from/to 传同一个值即可，`hover_fade(key, line, ink, fg, fg)` 退化成常量插值
+   （`settings/pane_model.rs` 的「已选用/设为实时」、「转写当前集」）。
+9. **独立窗口自己推渐变**：`floatwin` 迷你窗不在主窗 `tick` 里，`Mini::new` 的循环里自己调
+   `motion::advance(dt)`，并把间隔从 120ms 收到 16ms —— 少了这步，窗口内的 hover 永远停在 0。
 
 ## 8. 测试金字塔
 
@@ -189,9 +194,9 @@
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
 | ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
 | ~~P2~~ | ~~`pages` 下 hover 瞬切~~ | — | 已完成：`src/pages` 的 `.hover(` 归零（32 处 → `hover_wash` / `hover_color`+`hover_probe`，`7649843`） |
-| P2 | 壳层仍有约 20 处裸 `.hover()`（`app`、`floatwin`、`ui`、若干 `player` 边角） | 手感不统一 | 已迁：`app/chrome_{bar,mini,nav}` 14 处、`player/` 全部 41 处、`settings/pane_*` 14 处；剩余按文件清，规则同上（底色 `hover_wash`、描边/字色 `hover_color`+`hover_probe`，循环内键带索引） |
+| ~~P2~~ | ~~壳层裸 `.hover()`~~ | — | 已完成：`src` 全域 `.hover(` 归零（只剩 `motion.rs` 工厂内部 3 处 + `chrome_nav.rs` 一行注释）。最后一轮清 22 处：`floatwin` 2（迷你窗自推 `advance`）、`settings/{page,layout,pane_model,pane_play}` 9、`player/{sheet,episode_console}` 2、`ui/{parts,chips}` 3（`pill_button` / `pv_chip` 工厂，键 `pill-{label}` / `pv-{icon}-{label}`）；顺手删掉 `src/bin/home.rs`、`src/bin/player.rs` 两个早期探针 bin（前者与 `pages/home` 重复，后者连 `[[bin]]` 都没有、从不编译） |
 | ~~P3~~ | ~~子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告）~~ | — | 已完成：`import-audit` 增「提供者保护」档（子模块靠 `super::*` 取符号的文件不删），glob 34→0、非提供者文件 unused 导入 43→0，unused 告警 121→60（余下是变量/不可达） |
-| P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
+| P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处（enum 变体 / `pick_now`+`apply_pick` / 13 个 pane 的调用参数） | 定稿方案：在 `settings/spec.rs` 建三张表 `Pick` / `Slide` / `Togg` → `{title, sub, opts}` 的 `const` 表，`pick_row/slider_row/toggle_row` 只吃枚举、自己查表取文案；再加一条 `#[test] spec_cover_all`（`for v in ALL { spec(v) }` 防漏）。**pane 里不要再出现标题字符串**。迁移顺序：先 `pane_play`（7 处 pick + 8 处 togg）→ `pane_reader`（5 处 slide）→ 其余，每个 pane 跑一次 `--only=set` |
 | ~~P1~~ | ~~`pages/search.rs 575` / `pages/discover/console.rs 574`~~ | — | 已完成：`pages/search/{mod,search_console,page_search}.rs`（311/303）、`pages/discover/console/{mod,head,rank,search,catalog}.rs`（286 最大） |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |

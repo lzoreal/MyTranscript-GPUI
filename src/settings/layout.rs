@@ -350,7 +350,16 @@ impl AppState {
             .text_size(px(12.5))
             .text_color(p.ink)
             .cursor_pointer()
-            .hover(|s| s.border_color(p.dim))
+            // 描边渐变靠探针写表 + 每帧重绘取值（探针放在最前面，命中落在文字上层）
+            .border_color(crate::motion::hover_color(
+                format!("pick-sel-{id}"),
+                p.line,
+                p.dim,
+            ))
+            .child(crate::motion::hover_probe(
+                format!("pick-sel-{id}"),
+                format!("pick-sel-{id}"),
+            ))
             .child(div().flex_1().child(label.clone()))
             .child(icons::icon("chev-d", 10., p.muted))
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
@@ -407,7 +416,12 @@ impl AppState {
                             .text_color(if on { p.accent } else { p.ink })
                             .when(on, |d| d.bg(p.accent.opacity(0.12)))
                             .cursor_pointer()
-                            .hover(|s| s.bg(p.wash()))
+                            .relative()
+                            .child(crate::motion::hover_wash(
+                                format!("pick-opt-{id}-{i}"),
+                                gpui::Hsla::from(p.wash()),
+                                p.r(0.),
+                            ))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.apply_pick(f, i);
                                 this.ui.sel_menu = None;

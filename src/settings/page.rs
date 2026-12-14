@@ -49,6 +49,7 @@ impl AppState {
                     .gap(px(8.))
                     .rounded(p.r(if hard { 0. } else { 8. }))
                     .cursor_pointer()
+                    .relative()
                     .text_size(px(if menu_card {
                         13.5
                     } else if p.kind == Kind::Console {
@@ -75,12 +76,20 @@ impl AppState {
                             })
                     })
                     .when(!on, |d| {
-                        d.text_color(if matches!(p.kind, Kind::Plate | Kind::Console) {
+                        // 字色走表驱动插值（tick 每帧 advance → 每帧重绘时重新取值）；
+                        // 洗底用绝对层叠在透明底上，与原来的 `.bg(p.wash())` 等价。
+                        let key = format!("set-sec-{i}");
+                        let base = if matches!(p.kind, Kind::Plate | Kind::Console) {
                             p.dim
                         } else {
                             p.muted
-                        })
-                        .hover(|s| s.text_color(p.ink).bg(p.wash()))
+                        };
+                        d.text_color(crate::motion::hover_color(&key, base, p.ink))
+                            .child(crate::motion::hover_wash(
+                                key,
+                                gpui::Hsla::from(p.wash()),
+                                p.r(if hard { 0. } else { 8. }),
+                            ))
                     })
                     .child(name.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {

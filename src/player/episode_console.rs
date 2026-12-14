@@ -180,13 +180,18 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.wash()))
+                    .relative()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
                         this.set_playing(true);
                         this.ui.player_open = true;
                         cx.notify();
                     }))
+                    .child(crate::motion::hover_wash(
+                        format!("epc-chap-{i}"),
+                        gpui::Hsla::from(p.wash()),
+                        p.r(0.),
+                    ))
                     .child(
                         div()
                             .w(px(52.))

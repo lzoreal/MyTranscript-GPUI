@@ -135,23 +135,38 @@ pub fn pill_button(p: &Palette, label: &str, filled: bool) -> Div {
         .border_1()
         .text_size(px(12.5))
         .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .child(label_node(p, label));
+        .cursor_pointer();
     if filled {
         // `.btn.primary`：accent 实心；news 是 ink 实心
         let (bg, fg) = match p.kind {
             crate::theme::Kind::News => (p.ink, p.panel),
             _ => (p.accent, p.on_accent),
         };
-        base.bg(bg).border_color(bg).text_color(fg).hover(|s| {
-            s.bg(p.accent2)
-                .border_color(p.accent2)
-                .text_color(p.on_accent)
-        })
+        // 实心钮 hover 是「底色换成 accent2」，描边同色跟着走；底色也用 wash 叠一层，
+        // 保证按下瞬间不出白闪（透明 wash 在 0 进度时不可见）。
+        crate::motion::hover_fade(
+            format!("pill-fill-{label}"),
+            bg,
+            p.accent2,
+            fg,
+            p.on_accent,
+        )(base
+            .relative()
+            .bg(bg)
+            .border_color(bg)
+            .text_color(fg)
+            .child(crate::motion::hover_wash(
+                format!("pill-fill-bg-{label}"),
+                gpui::Hsla::from(p.accent2),
+                px(999.),
+            ))
+            .child(label_node(p, label)))
     } else {
-        base.bg(rgba(0x00000000))
-            .border_color(p.line)
-            .text_color(p.muted)
-            .hover(|s| s.border_color(p.ink).text_color(p.ink))
+        crate::motion::hover_fade(format!("pill-{label}"), p.line, p.ink, p.muted, p.ink)(
+            base.bg(rgba(0x00000000))
+                .border_color(p.line)
+                .text_color(p.muted)
+                .child(label_node(p, label)),
+        )
     }
 }

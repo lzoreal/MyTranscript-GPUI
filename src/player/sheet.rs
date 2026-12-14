@@ -149,22 +149,23 @@ impl AppState {
                             ),
                     )
                     .child(
-                        div()
-                            .id("sheet-x")
-                            .size(px(26.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(p.line)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(|s| s.border_color(p.ink))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.sheet = None;
-                                cx.notify();
-                            }))
-                            .child(icons::icon("x", 12., p.muted)),
+                        crate::motion::hover_fade("sheet-x", p.line, p.ink, p.muted, p.muted)(
+                            div()
+                                .id("sheet-x")
+                                .size(px(26.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(p.line)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .child(icons::icon("x", 12., p.muted)),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ui.sheet = None;
+                            cx.notify();
+                        })),
                     ),
             )
             .child(body);
