@@ -78,6 +78,13 @@ impl AppState {
                 }
             })),
         );
+        // 「复制总结」只在有完整缓存时出现（真壳 `cached && cached.data` 才渲染）
+        if has {
+            row = row.child(
+                self.study_btn(p, "study-ep-copy", "复制总结", false)
+                    .on_click(cx.listener(|this, _, _, cx| this.study_copy_episode(cx))),
+            );
+        }
         row = row.child(Self::study_badge(
             p,
             if has {

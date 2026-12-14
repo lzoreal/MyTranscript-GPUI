@@ -238,6 +238,20 @@ pub struct StudyAi {
     pub quotes: AiList<mt_core::study_ai::Quote>,
 }
 
+/// 金句卡预览（真壳 `#quoteCardWrap`）：生成后先看，再决定下载 / 复制文字。
+///
+/// 会话内状态，不进存档：`path` 是预览用的 PNG 缓存路径。
+#[derive(Clone, Debug)]
+pub struct QuoteCard {
+    pub path: std::path::PathBuf,
+    /// 「复制文字」要写进剪贴板的成品文本（真壳 `cue.text / cue.zh / — 节目 · 集 · 时间`）
+    pub text: String,
+    /// 标题行：`MM:SS · 节目名`
+    pub stamp: String,
+    /// 下载用的文件名（`myt-quote-<秒>.png`）
+    pub stem: String,
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     pub page: Page,
@@ -300,6 +314,8 @@ pub struct Ui {
     pub practice: Practice,
     /// 当前句分析 / 问答 / 整集（模型侧状态，不进存档）
     pub study_ai: StudyAi,
+    /// 金句卡预览浮层（真壳 `#quoteCardWrap`），不进存档
+    pub quote_card: Option<QuoteCard>,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
     pub note_title: String,
@@ -373,6 +389,7 @@ impl Ui {
             study: StudySheet::default(),
             practice: Practice::default(),
             study_ai: StudyAi::default(),
+            quote_card: None,
 
             note_title: String::new(),
             note_body: String::new(),

@@ -46,15 +46,24 @@ fn b64(s: &str) -> String {
     out
 }
 
-/// 画卡并落盘，返回写出的文件路径。
+/// 画卡并落盘（默认写到「下载」目录，等价真壳浏览器下载），返回写出的文件路径。
 pub fn render(card: &Card<'_>) -> Result<PathBuf, String> {
-    if !cfg!(windows) {
-        return Err("分享图需要 Windows 的 System.Drawing".into());
-    }
     let out = std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
         .map(|h| h.join("Downloads"))
         .unwrap_or_else(std::env::temp_dir);
+    render_to(card, &out)
+}
+
+/// 画卡并落盘到指定目录。
+///
+/// 金句卡要「先预览、再决定下载」（真壳 `#quoteCardWrap` 浮层），
+/// 所以预览阶段落在缓存目录，点「下载 PNG」时才拷进「下载」目录。
+pub fn render_to(card: &Card<'_>, out: &std::path::Path) -> Result<PathBuf, String> {
+    if !cfg!(windows) {
+        return Err("分享图需要 Windows 的 System.Drawing".into());
+    }
+    let out = out.to_path_buf();
     let _ = std::fs::create_dir_all(&out);
     let path = out.join(format!("{}.png", card.stem));
 

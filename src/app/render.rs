@@ -159,7 +159,10 @@ impl Render for AppState {
                         cx.notify();
                     }
                     "escape" => {
-                        if this.ui.study.open {
+                        // 金句卡预览是最上层浮层（真壳 `studyQuoteEsc` 先吃 Esc）
+                        if this.ui.quote_card.is_some() {
+                            this.quote_card_close(cx);
+                        } else if this.ui.study.open {
                             this.study_close(cx);
                         } else if this.ui.word.is_some() {
                             this.word_close(cx);
@@ -202,6 +205,8 @@ impl Render for AppState {
             root = root.child(self.word_panel_layer(&p, cx));
             // AI 学英语浮层同样是 position:fixed（真壳 .study-sheet）
             root = root.child(self.study_sheet_layer(&p, cx));
+            // 金句卡预览是最上层（真壳 #quoteCardWrap，全屏遮罩），盖住学英语浮层
+            root = root.child(self.quote_card_layer(&p, cx));
             if let Some(toast) = self.toast_layer(&p) {
                 root = root.child(toast);
             }
@@ -305,6 +310,8 @@ impl Render for AppState {
         }
         // AI 学英语浮层（任何页面都能开，真壳是全局 fixed 面板）
         root = root.child(self.study_sheet_layer(&p, cx));
+        // 金句卡预览（真壳 #quoteCardWrap）同样全局，且压在最上
+        root = root.child(self.quote_card_layer(&p, cx));
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);
         }

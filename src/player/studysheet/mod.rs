@@ -19,6 +19,7 @@ mod card;
 mod current;
 mod episode;
 mod practice;
+mod quote_card;
 mod review;
 mod vocab;
 

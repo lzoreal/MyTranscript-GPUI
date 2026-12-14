@@ -846,6 +846,102 @@ pub struct Quote {
     pub reason: String,
 }
 
+/// 整集总结的纯文本形态（真壳 `studyEpisodeText`，`ui.js` 的「复制总结」）。
+///
+/// 版式逐行照抄：`# 标题` / `## 内容摘要` / `## 广告点`（`MM:SS–MM:SS label`）/
+/// `## 主题时间戳`（`[MM:SS] 标题 — 摘要`）/ `## 重点`。字段名兼容两套写法
+/// （真壳驼峰 `keyPoints` 与我们早期蛇形 `key_points`），旧缓存也能复制出来。
+pub fn episode_text(data: &serde_json::Value, title: &str) -> String {
+    let text_of = |v: Option<&serde_json::Value>| -> String {
+        match v {
+            Some(serde_json::Value::String(s)) => s.trim().to_string(),
+            Some(serde_json::Value::Null) | None => String::new(),
+            Some(other) => other.to_string().trim().to_string(),
+        }
+    };
+    let arr = |camel: &str, snake: &str| -> Vec<serde_json::Value> {
+        data.get(camel)
+            .or_else(|| data.get(snake))
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default()
+    };
+    let head = if title.trim().is_empty() {
+        "当前单集"
+    } else {
+        title.trim()
+    };
+    let mut lines: Vec<String> = vec![format!("# {head}")];
+    let summary = text_of(data.get("summary"));
+    lines.push(String::new());
+    lines.push("## 内容摘要".to_string());
+    if !summary.is_empty() {
+        lines.push(summary);
+    }
+    let ads = arr("ads", "ads");
+    if !ads.is_empty() {
+        lines.push(String::new());
+        lines.push("## 广告点".to_string());
+        for ad in ads {
+            let start = ad.get("start").and_then(|v| v.as_f64()).unwrap_or(0.);
+            let end = ad.get("end").and_then(|v| v.as_f64()).unwrap_or(0.);
+            let label = ad
+                .get("label")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("广告");
+            lines.push(format!(
+                "- {}–{} {}",
+                crate::clock(start as f32),
+                crate::clock(end as f32),
+                label
+            ));
+        }
+    }
+    let topics = arr("topics", "topics");
+    if !topics.is_empty() {
+        lines.push(String::new());
+        lines.push("## 主题时间戳".to_string());
+        for topic in topics {
+            // 与真壳 `studyClockSeconds` 同一套换算（数字秒 / `MM:SS` / `H:MM:SS`）
+            let when = clock_seconds(topic.get("start").unwrap_or(&serde_json::Value::Null))
+                .map(|s| crate::clock(s as f32));
+            let name = topic
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let desc = text_of(topic.get("summary"));
+            let mut line = String::from("- ");
+            if let Some(w) = when.as_deref() {
+                line.push_str(&format!("[{w}] "));
+            }
+            line.push_str(&name);
+            if !desc.is_empty() {
+                line.push_str(" — ");
+                line.push_str(&desc);
+            }
+            lines.push(line);
+        }
+    }
+    let points = arr("keyPoints", "key_points");
+    if !points.is_empty() {
+        lines.push(String::new());
+        lines.push("## 重点".to_string());
+        for point in points {
+            let p = match &point {
+                serde_json::Value::String(s) => s.trim().to_string(),
+                other => other.to_string().trim().to_string(),
+            };
+            lines.push(format!("- {p}"));
+        }
+    }
+    // 真壳最后 `.join('\n').trim()`：尾部空行不留
+    lines.join("\n").trim_end().to_string()
+}
+
 /// 按字数算块数（真壳 `max(1, min(3, ceil(len / 7000)))`）。
 pub fn chunk_count(total_len: usize) -> usize {
     if total_len == 0 {
@@ -1114,6 +1210,53 @@ pub fn match_terms(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn episode_text_matches_shell_layout() {
+        // 真壳 `studyEpisodeText` 的版式：五段 + 时间码行；驼峰与蛇形字段都要能读
+        let v: Value = serde_json::json!({
+            "summary": "  这一集聊了办公室里的派对委员会。 ",
+            "ads": [
+                { "start": 12.0, "end": 47.0, "label": "赞助口播" },
+                { "start": 61.0, "end": 75.0 }
+            ],
+            "topics": [
+                { "start": 0.0, "title": "开场", "summary": "互相介绍" },
+                { "start": "12:30", "title": "派对筹备" }
+            ],
+            "keyPoints": ["三个方法", "两个例子"]
+        });
+        let text = episode_text(&v, "The Party Planning Committee");
+        let want = "\
+# The Party Planning Committee
+
+## 内容摘要
+这一集聊了办公室里的派对委员会。
+
+## 广告点
+- 00:12–00:47 赞助口播
+- 01:01–01:15 广告
+
+## 主题时间戳
+- [00:00] 开场 — 互相介绍
+- [12:30] 派对筹备
+
+## 重点
+- 三个方法
+- 两个例子";
+        assert_eq!(text, want);
+
+        // 蛇形老档（我们早期的 hard_sentences/key_points）也能读
+        let old: Value = serde_json::json!({ "summary": "s", "key_points": ["p"] });
+        assert!(episode_text(&old, "").contains("## 重点\n- p"));
+        assert!(episode_text(&old, "").starts_with("# 当前单集"));
+
+        // 空数据只留骨架，不 panic
+        assert_eq!(
+            episode_text(&serde_json::json!({}), "T"),
+            "# T\n\n## 内容摘要"
+        );
+    }
 
     #[test]
     fn current_parses_full_payload() {
