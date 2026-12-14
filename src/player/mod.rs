@@ -1,6 +1,7 @@
 //! 播放器覆盖层、底部浮层、单集页。
 use crate::app::AppState;
 use gpui::prelude::*;
+mod adspanel;
 mod chapters;
 mod drawer_episodes;
 mod drawer_tools;

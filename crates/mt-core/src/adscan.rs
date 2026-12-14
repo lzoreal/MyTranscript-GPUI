@@ -1,0 +1,211 @@
+//! 广告区间（真壳 `builtin-plugins/adscan/main.js`）：**纯文本启发式**，不碰音频指纹。
+//!
+//! 真壳用 13 条正则扫字幕里的赞助句式，命中后按「间隔 ≤ 8 秒」合并成区间，
+//! 再丢掉「时长 < 6 秒且不是强句式」的段，最多留 5 段，最后两侧各外扩 1 秒。
+//! 这里不引 regex 依赖（mt-core 只允许 std/serde），逐条用字符串判断等价实现。
+
+/// 一段疑似广告。
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdRange {
+    pub start: f32,
+    pub end: f32,
+    /// 命中的那句原文（前 42 个字符 + 省略号）
+    pub why: String,
+    /// 强句式（sponsored by / brought to you by / 本节目由…赞助 / this episode is sponsored）
+    pub strong: bool,
+}
+
+/// 命中标记：真壳 `PATTERNS.find(...)` 只关心「有没有命中」，不区分哪条。
+pub fn hit(text: &str) -> bool {
+    let low = text.to_lowercase();
+    // 1 sponsored by / 2 brought to you by / 7 this episode is sponsored / 8 advertisement / 9 we'll be right back
+    if low.contains("sponsored by")
+        || low.contains("brought to you by")
+        || low.contains("this episode is sponsored")
+        || low.contains("advertisement")
+        || low.contains("we'll be right back")
+        || low.contains("we’ll be right back")
+    {
+        return true;
+    }
+    // 3 support for this (podcast|episode) (comes|is provided)
+    if low.contains("support for this")
+        && (low.contains("podcast") || low.contains("episode"))
+        && (low.contains("comes") || low.contains("is provided"))
+    {
+        return true;
+    }
+    // 4 our (sponsor|partners?) (is|are)
+    for key in ["our sponsor", "our partner"] {
+        if let Some(i) = low.find(key) {
+            let rest = &low[i + key.len()..];
+            if rest.starts_with(" is")
+                || rest.starts_with(" are")
+                || rest.starts_with("s is")
+                || rest.starts_with("s are")
+            {
+                return true;
+            }
+        }
+    }
+    // 5 use (the )?(promo )?code
+    if let Some(ci) = low.find("code") {
+        if low[..ci].contains("use ") {
+            return true;
+        }
+    }
+    // 6 promo code
+    if low.contains("promo code") {
+        return true;
+    }
+    // 10 本节目由…（20 字内）赞助 / 支持
+    if let Some(i) = text.find("本节目由") {
+        let tail: String = text[i + "本节目由".len()..].chars().take(20).collect();
+        if tail.contains("赞助") || tail.contains("支持") {
+            return true;
+        }
+    }
+    // 11 （感谢|由）…（16 字内）赞助 / 冠名
+    for key in ["感谢", "由"] {
+        let mut from = 0;
+        while let Some(i) = text[from..].find(key) {
+            let at = from + i + key.len();
+            let tail: String = text[at..].chars().take(16).collect();
+            if tail.contains("赞助") || tail.contains("冠名") {
+                return true;
+            }
+            from = at;
+        }
+    }
+    // 12 优惠码 / 折扣码 / 专属链接；13 广告时间 / 广告之后
+    text.contains("优惠码")
+        || text.contains("折扣码")
+        || text.contains("专属链接")
+        || text.contains("广告时间")
+        || text.contains("广告之后")
+}
+
+/// 强句式（决定「短段也保留」）。
+pub fn strong(text: &str) -> bool {
+    let low = text.to_lowercase();
+    if low.contains("sponsored by")
+        || low.contains("brought to you by")
+        || low.contains("this episode is sponsored")
+    {
+        return true;
+    }
+    if let Some(i) = text.find("本节目由") {
+        let tail: String = text[i + "本节目由".len()..].chars().take(20).collect();
+        return tail.contains("赞助") || tail.contains("支持");
+    }
+    false
+}
+
+fn why(text: &str) -> String {
+    let head: String = text.chars().take(42).collect();
+    if text.chars().count() > 42 {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+/// 扫一遍字幕找出疑似广告区间（`cues` 为 `(start, end, text)`）。
+pub fn analyze(cues: &[(f32, f32, &str)]) -> Vec<AdRange> {
+    let mut hits: Vec<AdRange> = Vec::new();
+    for (start, end, text) in cues {
+        if !hit(text) {
+            continue;
+        }
+        hits.push(AdRange {
+            start: *start,
+            end: *end,
+            why: why(text),
+            strong: strong(text),
+        });
+    }
+    // 间隔 ≤ 8 秒的合成一段
+    let mut merged: Vec<AdRange> = Vec::new();
+    for h in hits {
+        match merged.last_mut() {
+            Some(last) if h.start - last.end <= 8. => {
+                last.end = last.end.max(h.end);
+                last.strong = last.strong || h.strong;
+            }
+            _ => merged.push(h),
+        }
+    }
+    merged
+        .into_iter()
+        .filter(|r| (r.end - r.start) >= 6. || r.strong)
+        .take(5)
+        .map(|r| AdRange {
+            start: (r.start - 1.).max(0.),
+            end: r.end + 1.,
+            why: r.why,
+            strong: r.strong,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spots_sponsor_sentences() {
+        assert!(hit("This episode is sponsored by Squarespace."));
+        assert!(hit("Brought to you by BetterHelp."));
+        assert!(hit("本节目由某某品牌赞助播出。"));
+        assert!(hit("使用优惠码 OFFICE 立减。"));
+        assert!(hit("广告时间，马上回来。"));
+        assert!(!hit(
+            "We were on The Office together, and we're best friends."
+        ));
+    }
+
+    #[test]
+    fn strong_ones_kept_even_if_short() {
+        assert!(strong("Sponsored by Acme."));
+        assert!(!strong("Our sponsors are here."));
+    }
+
+    #[test]
+    fn merges_nearby_and_pads_one_second() {
+        // 三句命中且间隔 ≤8 → 合成一段；外扩 1 秒
+        let cues = [
+            (10., 12., "This episode is sponsored by Acme."),
+            (13., 15., "Use the promo code SAVE."),
+            (16., 20., "We'll be right back."),
+        ];
+        let r = analyze(&cues);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].start, 9.);
+        assert_eq!(r[0].end, 21.);
+        assert!(r[0].strong);
+        assert!(r[0].why.ends_with('.'));
+    }
+
+    #[test]
+    fn drops_short_weak_and_caps_five() {
+        // 弱句式且只有 2 秒 → 丢掉
+        let short = [(5., 7., "Our sponsor is Acme.")];
+        assert!(analyze(&short).is_empty());
+        // 6 段互不相邻 → 只留前 5 段
+        let mut cues = Vec::new();
+        for i in 0..6 {
+            let s = i as f32 * 100.;
+            cues.push((s, s + 10., "This episode is sponsored by Acme."));
+        }
+        assert_eq!(analyze(&cues).len(), 5);
+    }
+
+    #[test]
+    fn why_is_truncated_at_42_chars() {
+        let long = "This episode is sponsored by Acme and also by a very long list of other partners indeed.";
+        let cues = [(0., 10., long)];
+        let r = analyze(&cues);
+        assert_eq!(r[0].why.chars().count(), 43); // 42 + 省略号
+        assert!(r[0].why.ends_with('…'));
+    }
+}

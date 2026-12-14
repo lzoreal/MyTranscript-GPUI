@@ -75,6 +75,7 @@ pub struct AppState {
     pub rt: Runtime,
 }
 
+mod adscan;
 mod ai;
 mod boot;
 mod chrome_bar;

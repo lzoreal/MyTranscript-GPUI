@@ -13,12 +13,54 @@ impl AppState {
     /// 操作条 36 —— 都在 1120 宽实测过。
     pub fn page_episode_console(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let Some(ep) = self.current_episode().cloned() else {
-            return div().px(px(26.)).pt(px(26.)).child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(p.muted)
-                    .child("找不到这一集"),
-            );
+            // 真壳空态：一整块 1068 卡片 + 圆点 + 「找不到这一集。」+ 「返回节目」
+            return div()
+                .px(px(26.))
+                .pt(px(26.))
+                .pb(px(46.))
+                .child(
+                    div()
+                        .w_full()
+                        .py(px(120.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(14.))
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(p.line)
+                        .bg(p.panel)
+                        .child(
+                            div()
+                                .size(px(30.))
+                                .rounded(px(999.))
+                                .border_1()
+                                .border_color(p.line)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    div()
+                                        .size(px(6.))
+                                        .rounded(px(999.))
+                                        .bg(p.accent2),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(p.ink)
+                                .child("找不到这一集。"),
+                        )
+                        .child(
+                            ui::ghost_chip(p, "arrow_left", "返回节目")
+                                .id("epc-missing-back")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Library, cx);
+                                })),
+                        ),
+                );
         };
         let fav = self.library.favorites.contains(&ep.id);
         let got = self.library.downloaded.contains(&ep.id);
@@ -246,6 +288,8 @@ impl AppState {
             );
         }
 
+        let ad_panel = self.ad_panel(p, cx);
+
         div()
             .flex()
             .flex_col()
@@ -254,6 +298,7 @@ impl AppState {
             .pb(px(46.))
             .child(head)
             .child(hero)
+            .children(ad_panel)
             .child(ui::section_head(p, "章节", "点击跳转", false).mt(px(22.)))
             .child(chapters)
             .child(

@@ -98,6 +98,11 @@ pub struct Runtime {
     pub art_seen: usize,
     pub chrome_for: Option<(u8, u8, u8)>,
     pub sleep_until: Option<Instant>,
+    /// 广告区间自动跳过的下一次轮询时刻（真壳 `setInterval(..., 1000)`）
+    pub ad_scan_at: Option<Instant>,
+    /// 刚自动跳过的那一段：同一段只跳一次。没有音频源时 `pos()` 会把 elapsed
+    /// 拉回起点，不记这一笔就会在区间里反复跳（真壳有音频，不存在这种回拉）。
+    pub ad_skipped: Option<(f32, f32)>,
     pub last_save: Instant,
     pub keys_ready: bool,
 }
@@ -164,6 +169,8 @@ impl Runtime {
             art_seen: 0,
             chrome_for: None,
             sleep_until: None,
+            ad_scan_at: None,
+            ad_skipped: None,
             last_save: Instant::now(),
             keys_ready: false,
         }

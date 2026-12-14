@@ -632,6 +632,10 @@ impl AppState {
             }
         }
         self.apply_loudness();
+        // 广告区间自动跳过（真壳 adscan：1 秒轮询，命中就静默 seek 到区间末 +0.2）
+        if self.ad_auto_tick() {
+            dirty = true;
+        }
         // 跳过广告章节：章节标题含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章
         if self.library.playing && self.prefs.skip_chapter_ads {
             let chs = self.chapters();

@@ -12,6 +12,7 @@
 //! - 禁止 `use gpui`、`ureq`、`std::fs`、全局可变状态；
 //! - 新增字段先加 `#[serde(default)]`，语义变化必须升 [`store::SCHEMA`]。
 
+pub mod adscan;
 pub mod catalog;
 pub mod excerpt;
 pub mod hash;
