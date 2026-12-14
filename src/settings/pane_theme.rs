@@ -186,9 +186,10 @@ impl AppState {
             .gap(px(4.))
             .rounded(p.r(if p.sharp { 0. } else { 11. }))
             .border_1()
-            .border_color(p.line2)
+            .border_color(crate::motion::hover_color("set-存为自定义主题", p.line2, p.muted))
             .cursor_pointer()
-            .hover(|s| s.border_color(p.muted))
+            .relative()
+            .child(crate::motion::hover_probe("set-存为自定义主题", "set-存为自定义主题"))
             .child(div().text_size(px(20.)).text_color(p.muted).child("＋"))
             .child(
                 div()

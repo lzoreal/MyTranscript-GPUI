@@ -66,11 +66,12 @@ impl AppState {
                         .py(px(5.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(p.line)
+                        .border_color(crate::motion::hover_color("set-模型管理", p.line, p.ink))
                         .text_size(px(11.))
-                        .text_color(p.muted)
+                        .text_color(crate::motion::hover_color("set-模型管理", p.muted, p.ink))
                         .cursor_pointer()
-                        .hover(|s| s.border_color(p.ink).text_color(p.ink))
+                        .relative()
+                        .child(crate::motion::hover_probe("set-模型管理", "set-模型管理"))
                         .child("模型管理")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ui.set_sec = 5;
@@ -236,11 +237,12 @@ impl AppState {
                         .py(px(5.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(p.line)
+                        .border_color(crate::motion::hover_color("set-清空", p.line, p.ink))
                         .text_size(px(11.))
-                        .text_color(p.muted)
+                        .text_color(crate::motion::hover_color("set-清空", p.muted, p.ink))
                         .cursor_pointer()
-                        .hover(|s| s.border_color(p.ink).text_color(p.ink))
+                        .relative()
+                        .child(crate::motion::hover_probe("set-清空", "set-清空"))
                         .child("清空")
                         .on_click(cx.listener(|this, _, _, cx| {
                             crate::translate::clear_cache();

@@ -303,11 +303,12 @@ impl AppState {
                     .py(px(7.))
                     .rounded(p.r(6.))
                     .border_1()
-                    .border_color(p.line)
+                    .border_color(crate::motion::hover_color("set-恢复默认", p.line, p.ink))
                     .text_size(px(11.5))
-                    .text_color(p.muted)
+                    .text_color(crate::motion::hover_color("set-恢复默认", p.muted, p.ink))
                     .cursor_pointer()
-                    .hover(|s| s.border_color(p.ink).text_color(p.ink))
+                    .relative()
+                    .child(crate::motion::hover_probe("set-恢复默认", "set-恢复默认"))
                     .child("恢复默认")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.prefs.sidebar_order.clear();
