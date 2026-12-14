@@ -10,14 +10,7 @@ use crate::settings::*;
 impl AppState {
     pub(crate) fn pane_play(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
-        out = out.child(self.pick_row(
-            p,
-            Pick::Speed,
-            "默认播放速度",
-            "新单集开始播放时使用",
-            &["0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"],
-            cx,
-        ));
+        out = out.child(self.pick_row(p, Pick::Speed, cx));
         let auto_next = self.prefs.auto_next;
         out = out.child(self.toggle_row(
             p,
@@ -36,29 +29,8 @@ impl AppState {
             remember,
             cx,
         ));
-        out = out.child(self.pick_row(
-            p,
-            Pick::Lang,
-            "默认文字稿语言",
-            "进入播放器时显示的语言",
-            &["English", "中文", "双语"],
-            cx,
-        ));
-        out = out.child(self.pick_row(
-            p,
-            Pick::Advance,
-            "实时字幕提前量",
-            "识别跑到播放前面多少秒；0 表示只跟随播放",
-            &[
-                "0 秒（跟随播放）",
-                "15 秒",
-                "30 秒",
-                "1 分钟",
-                "2 分钟",
-                "5 分钟",
-            ],
-            cx,
-        ));
+        out = out.child(self.pick_row(p, Pick::Lang, cx));
+        out = out.child(self.pick_row(p, Pick::Advance, cx));
         let single = self.prefs.single_stream;
         out = out.child(self.toggle_row(
             p,
@@ -68,22 +40,8 @@ impl AppState {
             single,
             cx,
         ));
-        out = out.child(self.pick_row(
-            p,
-            Pick::QueueOrder,
-            "队列顺序",
-            "自动续播和队列取集时的顺序",
-            &["顺序", "优先未听", "随机"],
-            cx,
-        ));
-        out = out.child(self.pick_row(
-            p,
-            Pick::VolCap,
-            "音量上限（均衡）",
-            "把过大音量压到统一上限；不改变单集响度曲线",
-            &["100%", "90%", "80%", "70%"],
-            cx,
-        ));
+        out = out.child(self.pick_row(p, Pick::QueueOrder, cx));
+        out = out.child(self.pick_row(p, Pick::VolCap, cx));
         let ads = self.prefs.skip_ads;
         out = out.child(self.toggle_row(
             p,
@@ -93,14 +51,7 @@ impl AppState {
             ads,
             cx,
         ));
-        out = out.child(self.pick_row(
-            p,
-            Pick::SkipLevel,
-            "跳过级别",
-            "1 只跳广告；2 加自我推广（订阅/周边/巡演）；3 再加寒暄跑题（高误判档）",
-            &["1 · 只跳广告", "2 · 广告 + 推广", "3 · 再加寒暄"],
-            cx,
-        ));
+        out = out.child(self.pick_row(p, Pick::SkipLevel, cx));
         let sil = self.prefs.skip_silence;
         out = out.child(self.toggle_row(
             p,
@@ -170,23 +121,19 @@ impl AppState {
                 } else {
                     "仅移动端渲染 · 桌面用左侧工作台切换"
                 },
-                crate::motion::hover_fade(
-                    format!("nav-slot-{i}"),
-                    p.line,
-                    p.ink,
-                    p.muted,
-                    p.ink,
-                )(div()
-                    .id(("nav-slot", i))
-                    .px(px(10.))
-                    .py(px(5.))
-                    .rounded(p.r(6.))
-                    .border_1()
-                    .border_color(p.line)
-                    .text_size(px(11.))
-                    .text_color(p.muted)
-                    .cursor_pointer()
-                    .child(name.to_string()))
+                crate::motion::hover_fade(format!("nav-slot-{i}"), p.line, p.ink, p.muted, p.ink)(
+                    div()
+                        .id(("nav-slot", i))
+                        .px(px(10.))
+                        .py(px(5.))
+                        .rounded(p.r(6.))
+                        .border_1()
+                        .border_color(p.line)
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .cursor_pointer()
+                        .child(name.to_string()),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toast(
                         if fixed {

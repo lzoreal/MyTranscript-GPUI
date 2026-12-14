@@ -109,7 +109,8 @@ pub(crate) fn sw_of_pack(k: Pack) -> (u32, u32, u32) {
 }
 
 /// 单选项的键：点一下就落到 `apply_pick` 里对应的状态字段。
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// 文案/选项/落盘值在 `settings/spec.rs` 的表里，这里只留「有哪几项」。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pick {
     Speed,
     QueueOrder,
@@ -348,6 +349,9 @@ mod pane_model;
 mod pane_play;
 mod pane_reader;
 mod pane_theme;
+mod spec;
+
+pub(crate) use spec::{PickSpec, index_of, pick_spec, read as pick_read, write as pick_write};
 
 /// 真壳的模型目录（与探针共用同一份）。
 pub fn model_root() -> std::path::PathBuf {

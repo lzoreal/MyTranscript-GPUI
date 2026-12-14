@@ -1,6 +1,5 @@
 //! 开关、键值卡、进度线、分隔线与胶囊按钮。
 
-
 use super::*;
 use crate::theme::{self};
 
@@ -97,18 +96,11 @@ pub fn meter_anim(
         .rounded_full()
         .bg(p.line2)
         .overflow_hidden()
-        .child(
-            div()
-                .h_full()
-                .flex_grow(to)
-                .bg(p.accent)
-                .with_animation(
-                    anim.id,
-                    gpui::Animation::new(std::time::Duration::from_millis(50))
-                        .with_easing(|d| d),
-                    move |d, t| d.flex_grow(from + (to - from) * t),
-                ),
-        )
+        .child(div().h_full().flex_grow(to).bg(p.accent).with_animation(
+            anim.id,
+            gpui::Animation::new(std::time::Duration::from_millis(50)).with_easing(|d| d),
+            move |d, t| d.flex_grow(from + (to - from) * t),
+        ))
         .child(div().h_full().flex_grow(1. - to))
 }
 
@@ -144,23 +136,18 @@ pub fn pill_button(p: &Palette, label: &str, filled: bool) -> Div {
         };
         // 实心钮 hover 是「底色换成 accent2」，描边同色跟着走；底色也用 wash 叠一层，
         // 保证按下瞬间不出白闪（透明 wash 在 0 进度时不可见）。
-        crate::motion::hover_fade(
-            format!("pill-fill-{label}"),
-            bg,
-            p.accent2,
-            fg,
-            p.on_accent,
-        )(base
-            .relative()
-            .bg(bg)
-            .border_color(bg)
-            .text_color(fg)
-            .child(crate::motion::hover_wash(
-                format!("pill-fill-bg-{label}"),
-                gpui::Hsla::from(p.accent2),
-                px(999.),
-            ))
-            .child(label_node(p, label)))
+        crate::motion::hover_fade(format!("pill-fill-{label}"), bg, p.accent2, fg, p.on_accent)(
+            base.relative()
+                .bg(bg)
+                .border_color(bg)
+                .text_color(fg)
+                .child(crate::motion::hover_wash(
+                    format!("pill-fill-bg-{label}"),
+                    gpui::Hsla::from(p.accent2),
+                    px(999.),
+                ))
+                .child(label_node(p, label)),
+        )
     } else {
         crate::motion::hover_fade(format!("pill-{label}"), p.line, p.ink, p.muted, p.ink)(
             base.bg(rgba(0x00000000))

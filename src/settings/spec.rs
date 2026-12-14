@@ -1,0 +1,259 @@
+//! 设置控件的声明式表：一个 `Pick` 的「标题 / 说明 / 选项文字 / 落盘值」只有这一处。
+//!
+//! 以前同一份选项要在三个地方各写一遍——pane 里的调用参数、`pick_now` 的匹配、
+//! `apply_pick` 的回写数组——漏改一处就是「下拉能选了但值没变」或「选项文字与序号错位」。
+//! 现在：`PICK_SPECS` 是唯一事实源，pane 只传枚举，`pick_now` / `apply_pick` 从表里取。
+//!
+//! 落盘值统一用字符串表示（`"1.25"`、`"shuffle"`、`"both"`），比较时先试数值
+//! （容差 1e-3，兜住 `1` 与 `1.0`），否则按字符串相等。
+
+use crate::settings::Pick;
+use crate::state::prefs::Prefs;
+
+pub struct PickSpec {
+    pub title: &'static str,
+    pub sub: &'static str,
+    /// (显示文字, 落盘值)，顺序即选项下标。
+    pub opts: &'static [(&'static str, &'static str)],
+}
+
+/// 下标必须与 `Pick` 的声明顺序一致（`#[test] pick_specs_cover_all` 把关）。
+pub const PICK_SPECS: [PickSpec; 8] = [
+    PickSpec {
+        title: "默认播放速度",
+        sub: "新单集开始播放时使用",
+        opts: &[
+            ("0.75×", "0.75"),
+            ("1×", "1"),
+            ("1.25×", "1.25"),
+            ("1.5×", "1.5"),
+            ("1.75×", "1.75"),
+            ("2×", "2"),
+        ],
+    },
+    PickSpec {
+        title: "队列顺序",
+        sub: "自动续播和队列取集时的顺序",
+        opts: &[
+            ("顺序", "sequential"),
+            ("优先未听", "unplayed"),
+            ("随机", "shuffle"),
+        ],
+    },
+    PickSpec {
+        title: "音量上限（均衡）",
+        sub: "把过大音量压到统一上限；不改变单集响度曲线",
+        opts: &[
+            ("100%", "1"),
+            ("90%", "0.9"),
+            ("80%", "0.8"),
+            ("70%", "0.7"),
+        ],
+    },
+    PickSpec {
+        title: "跳过级别",
+        sub: "1 只跳广告；2 加自我推广（订阅/周边/巡演）；3 再加寒暄跑题（高误判档）",
+        opts: &[
+            ("1 · 只跳广告", "1"),
+            ("2 · 广告 + 推广", "2"),
+            ("3 · 再加寒暄", "3"),
+        ],
+    },
+    PickSpec {
+        title: "默认文字稿语言",
+        sub: "进入播放器时显示的语言",
+        opts: &[("English", "en"), ("中文", "zh"), ("双语", "both")],
+    },
+    PickSpec {
+        title: "实时字幕提前量",
+        sub: "识别跑到播放前面多少秒；0 表示只跟随播放",
+        opts: &[
+            ("0 秒（跟随播放）", "0"),
+            ("15 秒", "15"),
+            ("30 秒", "30"),
+            ("1 分钟", "60"),
+            ("2 分钟", "120"),
+            ("5 分钟", "300"),
+        ],
+    },
+    // 真壳把正文字号并进了阅读缩放（`Slide::Scale`），这里保留变体只为读旧档，
+    // 暂时没有 UI 入口；`pick_spec` 仍要有它，否则 `specs_cover_all` 会拦下来。
+    PickSpec {
+        title: "正文字号",
+        sub: "旧版设置项；阅读面板的字号已并入「缩放」",
+        opts: &[
+            ("15", "15"),
+            ("16", "16"),
+            ("17", "17"),
+            ("18", "18"),
+            ("19", "19"),
+        ],
+    },
+    PickSpec {
+        title: "定时刷新订阅",
+        sub: "按间隔在后台读取 feed，新单集进入收件箱；关闭则不自动刷新",
+        opts: &[
+            ("关闭", "0"),
+            ("每 1 小时", "1"),
+            ("每 2 小时", "2"),
+            ("每 4 小时", "4"),
+            ("每 8 小时", "8"),
+            ("每 12 小时", "12"),
+            ("每天", "24"),
+            ("每 3 天", "72"),
+        ],
+    },
+];
+
+pub fn pick_spec(f: Pick) -> &'static PickSpec {
+    &PICK_SPECS[f as usize]
+}
+
+impl PickSpec {
+    /// 只取显示文字（`pick_row` 量宽度、画下拉都用它）。
+    pub fn labels(&self) -> Vec<&'static str> {
+        self.opts.iter().map(|(l, _)| *l).collect()
+    }
+    pub fn value(&self, i: usize) -> Option<&'static str> {
+        self.opts.get(i).map(|(_, v)| *v)
+    }
+}
+
+/// 当前落盘值的字符串形式（与 `PickSpec::opts` 的 value 同构）。
+pub fn read(f: Pick, p: &Prefs) -> String {
+    match f {
+        Pick::Speed => fmt_num(p.speed as f64),
+        Pick::QueueOrder => p.queue_order.clone(),
+        Pick::VolCap => fmt_num(p.vol_cap as f64),
+        Pick::SkipLevel => (p.skip_level.max(1)).to_string(),
+        Pick::Lang => p.lang.clone(),
+        Pick::Advance => p.advance_secs.to_string(),
+        Pick::Font => fmt_num(p.font_size as f64),
+        Pick::Refresh => p.auto_refresh_h.to_string(),
+    }
+}
+
+/// 回写落盘值。副作用（音量、速度下发到音频线程、双语联动）留在 `apply_pick` 里，
+/// 这张表只碰 `Prefs`，所以能单测。
+pub fn write(f: Pick, p: &mut Prefs, v: &str) {
+    match f {
+        Pick::Speed => {
+            if let Ok(x) = v.parse::<f32>() {
+                p.speed = x;
+            }
+        }
+        Pick::QueueOrder => p.queue_order = v.to_string(),
+        Pick::VolCap => {
+            if let Ok(x) = v.parse::<f32>() {
+                p.vol_cap = x;
+            }
+        }
+        Pick::SkipLevel => {
+            if let Ok(x) = v.parse::<u8>() {
+                p.skip_level = x.clamp(1, 3);
+            }
+        }
+        Pick::Lang => p.lang = v.to_string(),
+        Pick::Advance => {
+            if let Ok(x) = v.parse::<u32>() {
+                p.advance_secs = x;
+            }
+        }
+        Pick::Font => {
+            if let Ok(x) = v.parse::<f32>() {
+                p.font_size = x;
+            }
+        }
+        Pick::Refresh => {
+            if let Ok(x) = v.parse::<u32>() {
+                p.auto_refresh_h = x;
+            }
+        }
+    }
+}
+
+/// 表里哪一项等于当前值：先按数值近似，再按字符串相等；都对不上就取最近的一档。
+pub fn index_of(f: Pick, p: &Prefs) -> usize {
+    let spec = pick_spec(f);
+    let cur = read(f, p);
+    if let Some(i) = spec.opts.iter().position(|(_, v)| same(&cur, v)) {
+        return i;
+    }
+    let want = cur.parse::<f64>().unwrap_or(f64::NAN);
+    spec.opts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (_, v))| v.parse::<f64>().ok().map(|x| (i, (x - want).abs())))
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(i, _)| i)
+        .unwrap_or(0)
+}
+
+fn same(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a.parse::<f64>(), b.parse::<f64>()) {
+        (Ok(x), Ok(y)) => (x - y).abs() < 1e-3,
+        _ => false,
+    }
+}
+
+/// `1.0` 打成 `"1"`，避免和表里的 `"1"` 对不上。
+fn fmt_num(x: f64) -> String {
+    if (x - x.round()).abs() < 1e-6 {
+        format!("{}", x.round() as i64)
+    } else {
+        format!("{x}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Pick; 8] = [
+        Pick::Speed,
+        Pick::QueueOrder,
+        Pick::VolCap,
+        Pick::SkipLevel,
+        Pick::Lang,
+        Pick::Advance,
+        Pick::Font,
+        Pick::Refresh,
+    ];
+
+    #[test]
+    fn specs_cover_all_variants() {
+        // 表的下标必须与枚举顺序对齐：任何一项错位都会在这里炸
+        for f in ALL {
+            let spec = pick_spec(f);
+            assert!(!spec.title.is_empty(), "{f:?} 没有标题");
+            assert!(!spec.opts.is_empty(), "{f:?} 没有选项");
+        }
+    }
+
+    #[test]
+    fn every_option_round_trips() {
+        // 点第 i 项 → 再读回来必须是 i（这是「下拉能选但值没变」的守门测试）
+        for f in ALL {
+            for (i, (_, v)) in pick_spec(f).opts.iter().enumerate() {
+                let mut p = Prefs::default();
+                write(f, &mut p, v);
+                assert_eq!(index_of(f, &p), i, "{f:?} 第 {i} 项无法回读");
+            }
+        }
+    }
+
+    #[test]
+    fn float_values_match_without_decimal() {
+        let mut p = Prefs::default();
+        write(Pick::Speed, &mut p, "1");
+        assert_eq!(index_of(Pick::Speed, &p), 1);
+        write(Pick::Speed, &mut p, "1.5");
+        assert_eq!(index_of(Pick::Speed, &p), 3);
+        // 落盘被外部写成 1.0 也要认成「1×」
+        p.speed = 1.0;
+        assert_eq!(index_of(Pick::Speed, &p), 1);
+    }
+}

@@ -26,86 +26,23 @@ impl AppState {
         PANES.get(self.ui.set_sec).map(|x| x.0).unwrap_or("play")
     }
     pub(crate) fn pick_now(&self, f: Pick) -> usize {
-        match f {
-            Pick::Speed => [0.75f32, 1., 1.25, 1.5, 1.75, 2.]
-                .iter()
-                .position(|s| (self.prefs.speed - s).abs() < 0.01)
-                .unwrap_or(1),
-            Pick::QueueOrder => match self.prefs.queue_order.as_str() {
-                "unplayed" => 1,
-                "shuffle" => 2,
-                _ => 0,
-            },
-            Pick::VolCap => [1.0f32, 0.9, 0.8, 0.7]
-                .iter()
-                .position(|v| (self.prefs.vol_cap - v).abs() < 0.01)
-                .unwrap_or(0),
-            Pick::SkipLevel => (self.prefs.skip_level.max(1) - 1) as usize,
-            Pick::Advance => match self.prefs.advance_secs {
-                0 => 0,
-                15 => 1,
-                30 => 2,
-                120 => 4,
-                300 => 5,
-                _ => 3,
-            },
-            Pick::Lang => match self.prefs.lang.as_str() {
-                "en" => 0,
-                "zh" => 1,
-                _ => 2,
-            },
-            Pick::Font => [15.0f32, 16., 17., 18., 19.]
-                .iter()
-                .position(|v| (self.prefs.font_size - v).abs() < 0.01)
-                .unwrap_or(2),
-            Pick::Refresh => match self.prefs.auto_refresh_h {
-                1 => 1,
-                2 => 2,
-                4 => 3,
-                8 => 4,
-                12 => 5,
-                24 => 6,
-                72 => 7,
-                _ => 0,
-            },
-        }
+        // 表在 `settings/spec.rs`：文案、选项、落盘值同一份（以前三处数组各写一遍）
+        crate::settings::index_of(f, &self.prefs)
     }
     pub(crate) fn apply_pick(&mut self, f: Pick, i: usize) {
+        let Some((_, v)) = crate::settings::pick_spec(f).opts.get(i).copied() else {
+            return;
+        };
+        crate::settings::pick_write(f, &mut self.prefs, v);
+        // 落盘之外还要通知下游的，都挂在下面（表本身只碰 Prefs，所以能单测）
         match f {
-            Pick::Speed => {
-                self.prefs.speed = [0.75f32, 1., 1.25, 1.5, 1.75, 2.]
-                    .get(i)
-                    .copied()
-                    .unwrap_or(1.);
-                self.rt.audio.set_speed(self.prefs.speed);
-            }
-            Pick::QueueOrder => {
-                self.prefs.queue_order = ["sequential", "unplayed", "shuffle"]
-                    .get(i)
-                    .unwrap_or(&"sequential")
-                    .to_string()
-            }
+            Pick::Speed => self.rt.audio.set_speed(self.prefs.speed),
             Pick::VolCap => {
-                self.prefs.vol_cap = [1.0f32, 0.9, 0.8, 0.7].get(i).copied().unwrap_or(1.);
-                let v = self.rt.volume.min(self.prefs.vol_cap);
-                self.rt.audio.set_volume(v);
+                let cap = self.rt.volume.min(self.prefs.vol_cap);
+                self.rt.audio.set_volume(cap);
             }
-            Pick::SkipLevel => self.prefs.skip_level = (i as u8 + 1).min(3),
-            Pick::Lang => {
-                self.prefs.lang = ["en", "zh", "both"].get(i).unwrap_or(&"both").to_string();
-                self.prefs.bilingual = self.prefs.lang != "en";
-            }
-            Pick::Font => {
-                self.prefs.font_size = [15.0f32, 16., 17., 18., 19.].get(i).copied().unwrap_or(17.)
-            }
-            Pick::Advance => {
-                self.prefs.advance_secs =
-                    [0u32, 15, 30, 60, 120, 300].get(i).copied().unwrap_or(60);
-            }
-            Pick::Refresh => {
-                self.prefs.auto_refresh_h =
-                    [0u32, 1, 2, 4, 8, 12, 24, 72].get(i).copied().unwrap_or(0)
-            }
+            Pick::Lang => self.prefs.bilingual = self.prefs.lang != "en",
+            _ => {}
         }
     }
     pub(crate) fn slide_now(&self, s: Slide) -> usize {
@@ -318,15 +255,15 @@ impl AppState {
 
     /// 单选项：真壳是原生 `<select>`（58×32、字 12.5、padding 9/11、无圆角、右侧小箭头），
     /// 点开在下方弹一列选项。这里按同一尺寸画 select 壳，选项用 deferred 浮层。
-    pub(crate) fn pick_row(
-        &mut self,
-        p: &Palette,
-        f: Pick,
-        title: &'static str,
-        sub: &'static str,
-        opts: &[&'static str],
-        cx: &mut Context<Self>,
-    ) -> Div {
+    ///
+    /// 标题、说明、选项文字全部来自 `settings/spec.rs` 的表——pane 里只写枚举，
+    /// 加一项不用再改调用点。
+    pub(crate) fn pick_row(&mut self, p: &Palette, f: Pick, cx: &mut Context<Self>) -> Div {
+        let spec = crate::settings::pick_spec(f);
+        let title = spec.title;
+        let sub = spec.sub;
+        let labels = spec.labels();
+        let opts: &[&'static str] = &labels;
         let now = self.pick_now(f);
         let label = opts.get(now).copied().unwrap_or("").to_string();
         let id = f as u8;

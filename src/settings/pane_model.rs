@@ -353,12 +353,23 @@ impl AppState {
                         .py(px(7.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(crate::motion::hover_color("set-打开插件目录", p.line, p.ink))
+                        .border_color(crate::motion::hover_color(
+                            "set-打开插件目录",
+                            p.line,
+                            p.ink,
+                        ))
                         .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color("set-打开插件目录", p.muted, p.ink))
+                        .text_color(crate::motion::hover_color(
+                            "set-打开插件目录",
+                            p.muted,
+                            p.ink,
+                        ))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe("set-打开插件目录", "set-打开插件目录"))
+                        .child(crate::motion::hover_probe(
+                            "set-打开插件目录",
+                            "set-打开插件目录",
+                        ))
                         .child("打开插件目录")
                         .on_click(cx.listener(|this, _, _, cx| {
                             let dir = plugins_dir();
@@ -416,14 +427,7 @@ impl AppState {
             skip_ads,
             cx,
         ));
-        out = out.child(self.pick_row(
-            p,
-            Pick::SkipLevel,
-            "跳过级别",
-            "1 只跳广告；2 加自我推广（订阅/周边/巡演）；3 再加寒暄跑题（高误判档）",
-            &["1 · 只跳广告", "2 · 广告 + 推广", "3 · 再加寒暄"],
-            cx,
-        ));
+        out = out.child(self.pick_row(p, Pick::SkipLevel, cx));
         let skip_chapters = self.prefs.skip_chapter_ads;
         out = out.child(self.toggle_row(
             p,

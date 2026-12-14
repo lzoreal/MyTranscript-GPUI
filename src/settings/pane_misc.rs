@@ -9,23 +9,7 @@ use crate::settings::*;
 impl AppState {
     pub(crate) fn pane_auto(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
-        out = out.child(self.pick_row(
-            p,
-            Pick::Refresh,
-            "定时刷新订阅",
-            "按间隔在后台读取 feed，新单集进入收件箱；关闭则不自动刷新",
-            &[
-                "关闭",
-                "每 1 小时",
-                "每 2 小时",
-                "每 4 小时",
-                "每 8 小时",
-                "每 12 小时",
-                "每天",
-                "每 3 天",
-            ],
-            cx,
-        ));
+        out = out.child(self.pick_row(p, Pick::Refresh, cx));
         let subs = self.library.subscribed.len();
         out = out.child(row(
             p,
@@ -106,10 +90,17 @@ impl AppState {
                         .border_1()
                         .border_color(crate::motion::hover_color("set-⇧ OPML 导入", p.line, p.ink))
                         .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color("set-⇧ OPML 导入", p.muted, p.ink))
+                        .text_color(crate::motion::hover_color(
+                            "set-⇧ OPML 导入",
+                            p.muted,
+                            p.ink,
+                        ))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe("set-⇧ OPML 导入", "set-⇧ OPML 导入"))
+                        .child(crate::motion::hover_probe(
+                            "set-⇧ OPML 导入",
+                            "set-⇧ OPML 导入",
+                        ))
                         .child("⇧ OPML 导入")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_import(cx))),
                 )
@@ -122,10 +113,17 @@ impl AppState {
                         .border_1()
                         .border_color(crate::motion::hover_color("set-⇩ OPML 导出", p.line, p.ink))
                         .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color("set-⇩ OPML 导出", p.muted, p.ink))
+                        .text_color(crate::motion::hover_color(
+                            "set-⇩ OPML 导出",
+                            p.muted,
+                            p.ink,
+                        ))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe("set-⇩ OPML 导出", "set-⇩ OPML 导出"))
+                        .child(crate::motion::hover_probe(
+                            "set-⇩ OPML 导出",
+                            "set-⇩ OPML 导出",
+                        ))
                         .child("⇩ OPML 导出")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_export(cx))),
                 ),

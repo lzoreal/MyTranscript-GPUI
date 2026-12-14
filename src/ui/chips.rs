@@ -1,6 +1,5 @@
 //! 芯片：选项 chips、迷你胶囊、跳过按钮。
 
-
 use super::*;
 
 /// 按钮/芯片文字：console 主题是等宽 + 加字距的小标签（`.btn` 的 mono/uppercase 覆盖）。
@@ -41,13 +40,9 @@ pub fn chip(p: &Palette, label: &str, active: bool) -> Div {
                 .text_color(p.on_accent),
         }
     } else {
-        crate::motion::hover_fade(
-            format!("chip-{label}"),
-            p.line,
-            p.accent,
-            p.muted,
-            p.ink,
-        )(base.border_color(p.line).bg(p.panel).text_color(p.muted))
+        crate::motion::hover_fade(format!("chip-{label}"), p.line, p.accent, p.muted, p.ink)(
+            base.border_color(p.line).bg(p.panel).text_color(p.muted),
+        )
     }
 }
 
@@ -89,11 +84,7 @@ pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpu
         .font_family(crate::pages::MONO)
         .text_color(if on { p.accent } else { p.muted })
         .cursor_pointer()
-        .child(crate::motion::hover_wash(
-            id,
-            gpui::Hsla::from(p.wash()),
-            r,
-        ))
+        .child(crate::motion::hover_wash(id, gpui::Hsla::from(p.wash()), r))
         .child(label.to_string());
     if on {
         c = c.bg(p.accent.opacity(0.07));
@@ -204,8 +195,7 @@ pub fn mini_chip_icon(
             crate::motion::hover_color(id, p.muted, p.ink).into(),
         ))
         .child(label.to_string());
-    crate::motion::hover_fade(id, p.line, p.ink, p.muted, p.ink)(base)
-        .id(id)
+    crate::motion::hover_fade(id, p.line, p.ink, p.muted, p.ink)(base).id(id)
 }
 
 pub fn ghost_chip(p: &Palette, icon: &str, label: &str) -> Div {
@@ -230,6 +220,3 @@ pub fn ghost_chip(p: &Palette, icon: &str, label: &str) -> Div {
         .child(label_node(p, label));
     crate::motion::hover_fade(&key, p.line, p.accent, p.muted, p.ink)(base)
 }
-
-
-
