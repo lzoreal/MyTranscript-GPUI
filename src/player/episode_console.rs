@@ -101,10 +101,12 @@ impl AppState {
             .child(
                 ui::pill_button(p, "▶  播放", true)
                     .id("epc-play")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.player_open = true;
-                        this.set_playing(true);
-                        cx.notify();
+                    .on_click(cx.listener({
+                        // 桌面壳点播放进「阅读页」（逐句稿 + 底部 dock），不是覆盖层
+                        let e = ep.clone();
+                        move |this, _, _, cx| {
+                            this.play_episode(e.clone(), cx);
+                        }
                     })),
             )
             .child(
@@ -248,9 +250,11 @@ impl AppState {
                     .cursor_pointer()
                     .relative()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        // 从章节进播放：同样是阅读页（真壳 body.player-open 的逐句稿）
+                        this.ui.player_open = false;
                         this.set_elapsed(at);
                         this.set_playing(true);
-                        this.ui.player_open = true;
+                        this.ui.page = Page::Reader;
                         cx.notify();
                     }))
                     .child(crate::motion::hover_wash(

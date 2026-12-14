@@ -115,8 +115,7 @@ impl AppState {
                                 .justify_center()
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.ui.player_open = true;
-                                    cx.notify();
+                                    this.open_player(cx);
                                 }))
                                 .child(ui::cover(ui::initial_of(&ep.show), 44., &ep.slug, 0.)),
                         )
@@ -130,8 +129,7 @@ impl AppState {
                                 .min_w_0()
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.ui.player_open = true;
-                                    cx.notify();
+                                    this.open_player(cx);
                                 }))
                                 .child(
                                     div()
@@ -272,8 +270,7 @@ impl AppState {
             })
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
-                this.ui.player_open = true;
-                cx.notify();
+                this.open_player(cx);
             }))
             .child(crate::motion::hover_probe("mini-player", "mini-player"))
             .child(

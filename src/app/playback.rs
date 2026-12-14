@@ -247,6 +247,17 @@ impl AppState {
             self.library.elapsed = 0.;
         }
     }
+    /// 打开播放页：桌面壳是「阅读页」（逐句稿 + 底 dock），覆盖层只在 MYT_KEEP_OVERLAY 下用于设计比对。
+    pub fn open_player(&mut self, cx: &mut Context<Self>) {
+        if std::env::var("MYT_KEEP_OVERLAY").is_ok() {
+            self.ui.player_open = true;
+        } else {
+            self.ui.player_open = false;
+            self.ui.page = Page::Reader;
+        }
+        cx.notify();
+    }
+
     pub fn play_index(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.library.queue.len() {
             self.library.current = index;
