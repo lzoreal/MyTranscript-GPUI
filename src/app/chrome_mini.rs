@@ -50,12 +50,17 @@ impl AppState {
             let step = |id: &'static str, icon: &'static str| {
                 div()
                     .id(id)
+                    .relative()
                     .size(px(30.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.line2))
+                    .child(crate::motion::hover_wash(
+                        id,
+                        gpui::Hsla::from(p.line2),
+                        px(0.),
+                    ))
                     .child(icons::icon(icon, 13., p.muted))
             };
 
@@ -170,6 +175,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .id("mini-toggle")
+                                        .relative()
                                         .size(px(36.))
                                         .rounded_full()
                                         .bg(p.accent)
@@ -177,7 +183,11 @@ impl AppState {
                                         .items_center()
                                         .justify_center()
                                         .cursor_pointer()
-                                        .hover(|s| s.opacity(0.88))
+                                        .child(crate::motion::hover_wash(
+                                            "mini-toggle",
+                                            gpui::Hsla::from(p.bg).opacity(0.12),
+                                            px(999.),
+                                        ))
                                         .child(icons::icon(
                                             if self.library.playing {
                                                 "pause"
@@ -224,13 +234,18 @@ impl AppState {
                         .child(
                             div()
                                 .id("mini-open")
+                                .relative()
                                 .size(px(28.))
                                 .flex_none()
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(p.line2))
+                                .child(crate::motion::hover_wash(
+                                    "mini-open",
+                                    gpui::Hsla::from(p.line2),
+                                    px(0.),
+                                ))
                                 .child(icons::icon("chevron_down", 14., p.dim))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.ui.player_open = false;
@@ -249,18 +264,18 @@ impl AppState {
             .rounded(p.r(10.))
             .bg(p.panel)
             .border_1()
-            .border_color(p.hair())
+            .border_color(crate::motion::hover_color("mini-player", p.hair(), p.line))
             .shadow(if !p.sharp {
                 vec![gpui::BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(28.))]
             } else {
                 Vec::new()
             })
             .cursor_pointer()
-            .hover(|s| s.border_color(p.line))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.ui.player_open = true;
                 cx.notify();
             }))
+            .child(crate::motion::hover_probe("mini-player", "mini-player"))
             .child(
                 div()
                     .flex()
@@ -313,7 +328,12 @@ impl AppState {
                             })),
                     ),
             )
-            .child(div().px(px(12.)).pb(px(8.)).child(ui::meter_anim(p, ratio, 2., "mini-meter-b")))
+            .child(
+                div()
+                    .px(px(12.))
+                    .pb(px(8.))
+                    .child(ui::meter_anim(p, ratio, 2., "mini-meter-b")),
+            )
             .into_any_element()
     }
     pub(crate) fn toast_layer(&self, p: &Palette) -> Option<Div> {

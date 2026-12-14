@@ -87,7 +87,11 @@ impl AppState {
             }))
             // 按下反馈：GPUI 的 .active() 是即时样式（按下即深一档），作为点击确认
             .active(|s| s.bg(p.ink.opacity(0.04)))
-            .child(icons::icon(icon, 16., if active { act_ico } else { p.muted }))
+            .child(icons::icon(
+                icon,
+                16.,
+                if active { act_ico } else { p.muted },
+            ))
             .child(label.to_string())
             .on_click(cx.listener(move |this, _, _, cx| {
                 let target = page.clone();
@@ -242,6 +246,7 @@ impl AppState {
                 div().mt(px(12.)).px(px(8.)).child(
                     div()
                         .id("add-rss")
+                        .relative()
                         .w_full()
                         .py(px(9.))
                         .border_1()
@@ -252,9 +257,18 @@ impl AppState {
                         .gap(px(6.))
                         .text_size(px(12.))
                         .font_weight(FontWeight::BOLD)
+                        .text_color(crate::motion::hover_color("add-rss", p.ink, p.bg))
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.ink).text_color(p.bg))
-                        .child(icons::icon("plus", 13., p.ink))
+                        .child(crate::motion::hover_wash(
+                            "add-rss",
+                            gpui::Hsla::from(p.ink),
+                            px(0.),
+                        ))
+                        .child(icons::icon(
+                            "plus",
+                            13.,
+                            gpui::Rgba::from(crate::motion::hover_color("add-rss", p.ink, p.bg)),
+                        ))
                         .child("添加 RSS")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ui.sheet = Some(Sheet::AddRss);

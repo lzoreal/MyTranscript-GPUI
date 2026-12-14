@@ -159,6 +159,7 @@ impl AppState {
                     .child(
                         div()
                             .id("cnav-rss")
+                            .relative()
                             .h(px(24.))
                             .px(px(10.))
                             .border_1()
@@ -167,9 +168,17 @@ impl AppState {
                             .items_center()
                             .font_family("Consolas")
                             .text_size(px(11.))
-                            .text_color(p.muted)
+                            .text_color(crate::motion::hover_color(
+                                "cnav-rss",
+                                p.muted,
+                                p.on_accent,
+                            ))
                             .cursor_pointer()
-                            .hover(|s| s.bg(p.accent).text_color(p.on_accent))
+                            .child(crate::motion::hover_wash(
+                                "cnav-rss",
+                                gpui::Hsla::from(p.accent),
+                                px(0.),
+                            ))
                             .child("＋ 添加 RSS")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.ui.sheet = Some(Sheet::AddRss);
@@ -177,7 +186,13 @@ impl AppState {
                             })),
                     )
                     .when(!compact, |el| {
-                        el.child(
+                        el.child(crate::motion::hover_fade(
+                            "cnav-theme",
+                            p.line2,
+                            p.accent_ink,
+                            p.muted,
+                            p.accent_ink,
+                        )(
                             div()
                                 .id("cnav-theme")
                                 .size(px(26.))
@@ -187,17 +202,20 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.border_color(p.accent_ink).text_color(p.accent_ink))
                                 .child(icons::icon(
                                     if p.dark { "sun" } else { "moon" },
                                     13.,
-                                    p.muted,
+                                    gpui::Rgba::from(crate::motion::hover_color(
+                                        "cnav-theme",
+                                        p.muted,
+                                        p.accent_ink,
+                                    )),
                                 ))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cycle_theme();
                                     cx.notify();
                                 })),
-                        )
+                        ))
                     })
                     .when(!compact, |el| {
                         el.child(
@@ -242,15 +260,20 @@ impl AppState {
         let icon_button = |id: &'static str, icon: &'static str| {
             div()
                 .id(id)
+                .relative()
                 .size(px(28.))
                 .rounded_full()
                 .border_1()
-                .border_color(p.line)
+                .border_color(crate::motion::hover_color(id, p.line, p.ink))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.border_color(p.ink).bg(p.wash()))
+                .child(crate::motion::hover_wash(
+                    id,
+                    gpui::Hsla::from(p.wash()),
+                    px(999.),
+                ))
                 .child(icons::icon(icon, 14., p.muted))
         };
 
@@ -300,19 +323,27 @@ impl AppState {
                             d.child(
                                 div()
                                     .id("tb-console-search")
+                                    .relative()
                                     .w(px(392.))
                                     .h(px(32.))
                                     .mr(px(6.))
                                     .rounded(p.r(8.))
                                     .border_1()
-                                    .border_color(p.line)
                                     .flex()
                                     .items_center()
                                     .gap(px(8.))
                                     .px(px(10.))
                                     .cursor_pointer()
-                                    .hover(|s| s.border_color(p.dim))
+                                    .border_color(crate::motion::hover_color(
+                                        "tb-console-search",
+                                        p.line,
+                                        p.dim,
+                                    ))
                                     .child(icons::icon("search", 12., p.muted))
+                                    .child(crate::motion::hover_probe(
+                                        "tb-console-search",
+                                        "tb-console-search",
+                                    ))
                                     .child(
                                         div()
                                             .text_size(px(11.5))
@@ -328,6 +359,7 @@ impl AppState {
                         .child(
                             div()
                                 .id("tb-console-info")
+                                .relative()
                                 .size(px(26.))
                                 .rounded_full()
                                 .border_1()
@@ -336,7 +368,11 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(p.wash()))
+                                .child(crate::motion::hover_wash(
+                                    "tb-console-info",
+                                    gpui::Hsla::from(p.wash()),
+                                    px(999.),
+                                ))
                                 .child(icons::icon("info", 13., p.muted))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toast("本地目录 · 无账号 · 数据留在本机", cx)
@@ -345,15 +381,19 @@ impl AppState {
                         .child(
                             div()
                                 .id("tb-console-pill")
+                                .relative()
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
                                 .h(px(26.))
                                 .px(px(8.))
                                 .border_1()
-                                .border_color(p.line)
+                                .border_color(crate::motion::hover_color(
+                                    "tb-console-pill",
+                                    p.line,
+                                    p.accent_ink,
+                                ))
                                 .cursor_pointer()
-                                .hover(|s| s.border_color(p.accent_ink))
                                 .child(
                                     div()
                                         .text_size(px(11.))
@@ -370,32 +410,46 @@ impl AppState {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cycle_theme();
                                     cx.notify();
-                                })),
+                                }))
+                                .child(crate::motion::hover_probe(
+                                    "tb-console-pill",
+                                    "tb-console-pill",
+                                )),
                         )
                         .child(div().w(px(1.)).h(px(18.)).bg(p.line2))
                         .child(
                             div()
                                 .id("tb-win-min")
+                                .relative()
                                 .w(px(34.))
                                 .h_full()
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(p.wash()))
+                                .child(crate::motion::hover_wash(
+                                    "tb-win-min",
+                                    gpui::Hsla::from(p.wash()),
+                                    px(0.),
+                                ))
                                 .child(icons::icon("win_min", 12., p.dim))
                                 .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
                         )
                         .child(
                             div()
                                 .id("tb-win-max")
+                                .relative()
                                 .w(px(34.))
                                 .h_full()
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(p.wash()))
+                                .child(crate::motion::hover_wash(
+                                    "tb-win-max",
+                                    gpui::Hsla::from(p.wash()),
+                                    px(0.),
+                                ))
                                 .child(icons::icon("win_max", 11., p.dim))
                                 .on_click(cx.listener(|_, _, window, _| {
                                     window.toggle_fullscreen();
@@ -404,13 +458,18 @@ impl AppState {
                         .child(
                             div()
                                 .id("tb-win-close")
+                                .relative()
                                 .w(px(40.))
                                 .h_full()
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(rgb(0xc4503c)))
+                                .child(crate::motion::hover_wash(
+                                    "tb-win-close",
+                                    gpui::Hsla::from(rgb(0xc4503c)),
+                                    px(0.),
+                                ))
                                 .child(icons::icon("x", 12., p.dim))
                                 .on_click(cx.listener(|_, _, _, cx| cx.quit())),
                         ),
