@@ -206,7 +206,7 @@ impl AppState {
                                 .flex()
                                 .flex_col()
                                 .gap(px(3.))
-                                .child(ui::meter(p, ratio, 3.))
+                                .child(ui::meter_anim(p, ratio, 3., "mini-meter-a"))
                                 .child(
                                     div().flex().justify_end().child(
                                         div()
@@ -313,7 +313,7 @@ impl AppState {
                             })),
                     ),
             )
-            .child(div().px(px(12.)).pb(px(8.)).child(ui::meter(p, ratio, 2.)))
+            .child(div().px(px(12.)).pb(px(8.)).child(ui::meter_anim(p, ratio, 2., "mini-meter-b")))
             .into_any_element()
     }
     pub(crate) fn toast_layer(&self, p: &Palette) -> Option<Div> {

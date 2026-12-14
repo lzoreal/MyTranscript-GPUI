@@ -130,6 +130,7 @@
 | 播放进度 | 20fps（`tick_delay` 50ms） | 进度条按 `elapsed` 重绘 |
 | 导航 hover | 临界阻尼 180ms 洗底淡入淡出 | `motion.rs`：`set_hovered` 写全局表 + `with_spring(eid, spring(target))`，`chrome_nav.rs` / `chrome_bar.rs` 用绝对定位 overlay 画底色 |
 | 导航按下 | 即时一档（无过渡） | `.active()` 叠一层 `ink 4%`，只做点击确认 |
+| 播放进度条 | 50ms 线性补间（两次 tick 之间插值） | `ui::meter_anim`：上一帧比例 → 本次比例，`motion::ratio` 存状态并给每次变化一个新的 animation id |
 
 规则：
 
@@ -142,6 +143,8 @@
 5. **hover 渐变不能用 `.hover()`**（它是样式瞬切）：走 `motion::set_hovered(key, on)` + `cx.notify()`，
    元素自身 `.relative()` 后先铺绝对定位 overlay，再对 overlay 的 `bg` 跑 `with_spring(motion::eid(...))`。
    闭包必须 `'static`：颜色先拷成局部 `Hsla`，不能把 `&Palette` 借进去。
+6. **进度条别用裸 `flex_grow` 逐 tick 跳**：播控条一律用 `ui::meter_anim`（线性补间，结束态与 `meter` 像素一致）。
+   `motion::ratio` 的 key 在同一屏只能对应一个进度条，复用了会互相抢「上一帧值」。
 
 ## 8. 测试金字塔
 
@@ -175,6 +178,8 @@
 | ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
 | P1 | 仍有 10 个页面/基础设施文件 >600 行：`pages/inbox.rs 2180`、`pages/home.rs 1934`、`pages/discover.rs 1604`、`pages/library.rs 1122`、`form.rs 973`、`pages/list.rs 831`、`feed.rs 755`、`audio.rs 737`、`theme.rs 693`、`ui.rs 622` | agent 定位仍偏慢 | 按 app/player 的同一手法继续切（先 inbox，再 home/discover） |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
+| P2 | hover 仍有 ~120 处 `.hover()` 瞬切（页面级 chip/卡片） | 细节手感不统一 | 按页面迁移到 `motion::hover_wash`；新代码一律不许裸 `.hover()` 做底色 |
+| P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 
 ## 11. 仓库卫生

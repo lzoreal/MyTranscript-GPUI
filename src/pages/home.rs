@@ -6,7 +6,7 @@ use crate::data::{Episode, clock, duration_label};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgb, rgba};
+use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
 
 impl AppState {
     pub(super) fn page_home(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
@@ -530,7 +530,18 @@ impl AppState {
                                     .h(px(2.))
                                     .w(px(520.))
                                     .bg(p.line2)
-                                    .child(div().h(px(2.)).w(px(520. * ratio)).bg(p.accent)),
+                                    .child({
+                                        let ra = crate::motion::ratio("home-hero-bar", ratio);
+                                        let (from, to) = (ra.from, ra.to);
+                                        div().h(px(2.)).w(px(520. * to)).bg(p.accent).with_animation(
+                                            ra.id,
+                                            gpui::Animation::new(std::time::Duration::from_millis(50))
+                                                .with_easing(|d| d),
+                                            move |d, t| {
+                                                d.w(px(520. * (from + (to - from) * t)))
+                                            },
+                                        )
+                                    }),
                             )
                             .child(
                                 div()

@@ -1,7 +1,7 @@
 //! 复用件：字距、眉标、分区标题、芯片、生成封面、开关、进度线。
 
 use gpui::prelude::*;
-use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 use crate::icons;
 use crate::theme::{self, Palette};
@@ -297,14 +297,16 @@ pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpu
         crate::theme::Kind::Console | crate::theme::Kind::News | crate::theme::Kind::Plate => 26.,
         _ => 32.,
     };
+    let r = if pill { px(999.) } else { px(0.) };
     let mut c = div()
         .id(id)
+        .relative()
         .flex()
         .items_center()
         .justify_center()
         .h(px(h))
         .px(px(8.))
-        .rounded(if pill { px(999.) } else { px(0.) })
+        .rounded(r)
         .border_1()
         .border_color(if on {
             p.accent.opacity(0.52)
@@ -317,7 +319,12 @@ pub fn mini_chip_on(p: &Palette, id: &'static str, label: &str, on: bool) -> gpu
         .font_family(crate::pages::MONO)
         .text_color(if on { p.accent } else { p.muted })
         .cursor_pointer()
-        .hover(|s| s.border_color(p.line).text_color(p.ink).bg(p.wash()))
+        .hover(|s| s.border_color(p.line).text_color(p.ink))
+        .child(crate::motion::hover_wash(
+            id,
+            gpui::Hsla::from(p.wash()),
+            r,
+        ))
         .child(label.to_string());
     if on {
         c = c.bg(p.accent.opacity(0.07));
@@ -575,6 +582,39 @@ pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
         .overflow_hidden()
         .child(div().h_full().flex_grow(frac).bg(p.accent))
         .child(div().h_full().flex_grow(1. - frac))
+}
+
+/// 会「补间」的进度条：两次 tick 之间沿上一帧比例线性插值，视觉上不再一格一格跳。
+/// `key` 必须在这个进度条上唯一且稳定（同 key 被两处复用会互相抢上一帧值）。
+/// 播控条这类长期可见的进度用它；列表里的静态进度仍用 `meter`（不做无谓动画）。
+pub fn meter_anim(
+    p: &Palette,
+    frac: f32,
+    height: f32,
+    key: &'static str,
+) -> impl gpui::IntoElement {
+    let anim = crate::motion::ratio(key, frac);
+    let (from, to) = (anim.from, anim.to);
+    div()
+        .flex()
+        .w_full()
+        .h(px(height))
+        .rounded_full()
+        .bg(p.line2)
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .flex_grow(to)
+                .bg(p.accent)
+                .with_animation(
+                    anim.id,
+                    gpui::Animation::new(std::time::Duration::from_millis(50))
+                        .with_easing(|d| d),
+                    move |d, t| d.flex_grow(from + (to - from) * t),
+                ),
+        )
+        .child(div().h_full().flex_grow(1. - to))
 }
 
 pub fn hairline(p: &Palette) -> Div {

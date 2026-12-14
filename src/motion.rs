@@ -7,7 +7,8 @@
 //! - key 用元素自己的稳定标识（导航 label、控件 id），不要每帧变化，否则弹簧每次重建。
 //! - `on_hover` 只在 enter/leave 各触发一次，`notify` 一次即可，不会随鼠标移动刷帧。
 
-use gpui::{Hsla, SpringAnimation, SpringConfig};
+use gpui::prelude::*;
+use gpui::{AnimationExt, Div, Hsla, Pixels, SpringAnimation, SpringConfig, div};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -59,4 +60,82 @@ pub fn eid(prefix: &str, key: &str) -> gpui::ElementId {
 /// 把 `color` 按弹簧值 0..1 叠成一层背景 alpha（用于「无底色 → hover 洗底」的过渡）。
 pub fn fade_bg(color: Hsla, v: f32) -> Hsla {
     color.opacity(color.a * v)
+}
+
+/// 颜色线性插值（h 走最短弧），用于「常态色 → hover 色」的过渡；v=1 必须等于目标色，
+/// 否则动画结束态与无动画时像素不一致，叠图门禁会漂。
+#[allow(dead_code)]
+pub fn tween(from: Hsla, to: Hsla, v: f32) -> Hsla {
+    let v = v.clamp(0., 1.);
+    let mut dh = to.h - from.h;
+    if dh > 0.5 {
+        dh -= 1.0;
+    } else if dh < -0.5 {
+        dh += 1.0;
+    }
+    Hsla {
+        h: (from.h + dh * v).rem_euclid(1.0),
+        s: from.s + (to.s - from.s) * v,
+        l: from.l + (to.l - from.l) * v,
+        a: from.a + (to.a - from.a) * v,
+    }
+}
+
+/// 通用「hover 洗底」层：绝对定位铺满父元素，自管 hover 状态并让背景 alpha 走弹簧。
+/// 用法：父元素 `.relative()`，把这个 layer 作为**第一个 child**（画在内容下面）。
+/// 只有背景会渐变；描边/字色仍由 `.hover()` 瞬切——叠图门禁按像素比对，
+/// 逐通道插值要等所有站点都迁完再统一，别一半渐变一半瞬切造成「更怪」的观感。
+pub fn hover_wash(key: &'static str, color: Hsla, radius: Pixels) -> impl gpui::IntoElement {
+    let hit = eid("wash-hit", key);
+    let anim = eid("wash-bg", key);
+    let target = hover_target(key);
+    div()
+        .id(hit)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .rounded(radius)
+        .on_hover(move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
+            set_hovered(key, *on);
+        })
+        .with_spring(anim, spring(target), move |d, v| {
+            d.bg(color.opacity(color.a * v))
+        })
+}
+
+/// 进度条的插值状态：记住上一帧的比例，变化时生成新的 animation id（GPUI 靠 id 重启动画）。
+struct RatioState {
+    last: f32,
+    generation: u64,
+}
+
+fn ratio_table() -> &'static Mutex<HashMap<&'static str, RatioState>> {
+    static T: OnceLock<Mutex<HashMap<&'static str, RatioState>>> = OnceLock::new();
+    T.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 一次进度动画：`from` 是上一帧比例，`to` 是这一次算出来的比例，`id` 每次变化都换。
+pub struct RatioAnim {
+    pub from: f32,
+    pub to: f32,
+    pub id: gpui::ElementId,
+}
+
+/// 读取/推进某个进度条的插值状态。key 必须在这个进度条上稳定且唯一
+/// （同一个 key 只能对应一个元素，否则两个条会互抢上一帧值）。
+pub fn ratio(key: &'static str, to: f32) -> RatioAnim {
+    let to = to.clamp(0., 1.);
+    let mut g = ratio_table().lock().expect("ratio table poisoned");
+    let st = g.entry(key).or_insert(RatioState { last: to, generation: 0 });
+    if (st.last - to).abs() > 0.0002 {
+        st.generation += 1;
+    }
+    let from = st.last;
+    st.last = to;
+    RatioAnim {
+        from,
+        to,
+        id: gpui::ElementId::Name(format!("ratio-{key}-{}", st.generation).into()),
+    }
 }
