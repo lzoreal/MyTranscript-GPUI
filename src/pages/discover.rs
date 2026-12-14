@@ -5,8 +5,7 @@ use crate::app::{AppState, Page, Sheet, short};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::prelude::*;
-use gpui::{AppContext, Div, FontWeight, div, px, rgba};
+use gpui::{Div, FontWeight, div, px, rgba};
 
 impl AppState {
     pub(super) fn discover_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

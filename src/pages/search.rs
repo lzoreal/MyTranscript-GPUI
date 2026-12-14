@@ -6,8 +6,7 @@ use crate::data::Episode;
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::prelude::*;
-use gpui::{AppContext, Div, IntoElement, KeyDownEvent, div, px, rgba};
+use gpui::{Div, IntoElement, KeyDownEvent, div, px, rgba};
 
 impl AppState {
     pub(super) fn search_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

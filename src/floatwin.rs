@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    App, AppContext, Context, MouseDownEvent, StyledImage as _, Task, Window, WindowBounds,
-    WindowKind, WindowOptions, div, img, point, px, relative, rgb, size,
+    App, AppContext, Context, MouseDownEvent, Task, Window, WindowBounds, WindowKind,
+    WindowOptions, div, img, point, px, relative, rgb, size,
 };
 
 use crate::theme::{Kind, Pack};

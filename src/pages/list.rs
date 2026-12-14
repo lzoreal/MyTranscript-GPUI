@@ -6,8 +6,7 @@ use crate::data::{Episode, clock, duration_label};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::prelude::*;
-use gpui::{AnyElement, AppContext, Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 
 impl AppState {
     pub(super) fn downloads_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

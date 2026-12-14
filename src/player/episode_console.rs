@@ -1,0 +1,281 @@
+//! 播放器覆盖层、底部浮层、单集页。
+use crate::app::{AppState, Page, short};
+use crate::data::{clock, duration_label};
+use crate::icons;
+use crate::player::*;
+use crate::theme::Palette;
+use crate::ui::{self};
+use gpui::{Context, Div, div, px};
+impl AppState {
+    /// 单集页（console）按真壳 `#/podcast/<slug>` 的 `.detail-hero` 骨架重画：
+    /// 页头 78（eyebrow 11/800 accent、h1 26 衬线、副标 12.5）+ 右侧一颗 36 的 ghost，
+    /// hero 卡 1068 宽 / pad 22 / 封面 150 / 元信息 11 mono / 标题 24 衬线 / 摘要 598 宽 /
+    /// 操作条 36 —— 都在 1120 宽实测过。
+    pub fn page_episode_console(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let Some(ep) = self.current_episode().cloned() else {
+            return div().px(px(26.)).pt(px(26.)).child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(p.muted)
+                    .child("找不到这一集"),
+            );
+        };
+        let fav = self.library.favorites.contains(&ep.id);
+        let got = self.library.downloaded.contains(&ep.id);
+        let in_queue = self.library.queue.iter().any(|e| e.id == ep.id);
+        let chapter_list = self.chapters();
+        let chapter_n = chapter_list.len().max(1);
+
+        let head = ui::page_head(
+            p,
+            "EPISODE",
+            &ep.show,
+            &format!("{} · {} · 词级双语", ep.date, duration_label(ep.seconds)),
+            ui::pill_button(p, "‹ 播客库", false)
+                .id("ep-back-c")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.go(Page::Library, cx);
+                })),
+        );
+
+        let meta = div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(10.5))
+                    .text_color(p.muted)
+                    .child(ui::tracked(&format!(
+                        "{} · #{} · {} 章",
+                        short(&ep.slug.to_uppercase(), 26),
+                        chapter_n,
+                        chapter_n
+                    ))),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(if got { p.accent } else { p.dim })
+                    .child(if got { "已下载" } else { "未下载" }),
+            );
+
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                ui::pill_button(p, "▶  播放", true)
+                    .id("epc-play")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.ui.player_open = true;
+                        this.set_playing(true);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                ui::ghost_chip(
+                    p,
+                    "list",
+                    if in_queue {
+                        "已在队列"
+                    } else {
+                        "加入队列"
+                    },
+                )
+                .id("epc-queue")
+                .on_click(cx.listener({
+                    let e = ep.clone();
+                    move |this, _, _, cx| {
+                        if !this.library.queue.iter().any(|x| x.id == e.id) {
+                            this.library.queue.push(e.clone());
+                        }
+                        cx.notify();
+                    }
+                })),
+            )
+            .child(
+                ui::ghost_chip(p, "star", if fav { "已收藏" } else { "收藏" })
+                    .id("epc-fav")
+                    .on_click(cx.listener({
+                        let id = ep.id.clone();
+                        move |this, _, _, cx| {
+                            this.toggle_fav(&id);
+                            cx.notify();
+                        }
+                    })),
+            )
+            .child(
+                self.gate(
+                    self.module_on("offline"),
+                    ui::ghost_chip(p, "download", if got { "已下载" } else { "下载" })
+                        .id("epc-dl")
+                        .on_click(cx.listener({
+                            let id = ep.id.clone();
+                            move |this, _, _, cx| {
+                                this.library.downloaded.insert(id.clone());
+                                this.toast("已加入离线下载队列", cx);
+                            }
+                        })),
+                ),
+            );
+
+        let hero = div()
+            .w_full()
+            .p(px(22.))
+            .flex()
+            .gap(px(20.))
+            .bg(p.panel)
+            .border_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .flex_none()
+                    .child(ui::cover(ui::initial_of(&ep.show), 150., &ep.slug, 0.)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .gap(px(10.))
+                    .child(meta)
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(24.))
+                            .line_height(px(29.))
+                            .text_color(p.ink)
+                            .child(ep.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .max_w(px(598.))
+                            .text_size(px(12.5))
+                            .line_height(px(19.))
+                            .text_color(p.muted)
+                            .child(short(
+                                if ep.desc.is_empty() {
+                                    "这一集还没有简介；文字稿与章节仍可正常使用。"
+                                } else {
+                                    ep.desc.as_str()
+                                },
+                                220,
+                            )),
+                    )
+                    .child(actions),
+            );
+
+        let mut chapters = div().flex().flex_col().mt(px(18.));
+        for (i, (at, name)) in chapter_list.into_iter().enumerate() {
+            chapters = chapters.child(
+                div()
+                    .id(("epc-chap", i))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .h(px(42.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.wash()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_elapsed(at);
+                        this.set_playing(true);
+                        this.ui.player_open = true;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .w(px(52.))
+                            .font_family("Consolas")
+                            .text_size(px(10.5))
+                            .text_color(p.accent)
+                            .child(clock(at)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(p.ink)
+                            .child(name.to_string()),
+                    )
+                    .child(div().flex_1())
+                    .child(icons::icon("play", 11., p.muted)),
+            );
+        }
+
+        let cues: Vec<(String, String)> = self
+            .cues()
+            .iter()
+            .take(6)
+            .map(|c| (clock(c.t as f32), c.en.clone()))
+            .collect();
+        let mut transcript = div().flex().flex_col();
+        for (i, (t, en)) in cues.iter().enumerate() {
+            transcript = transcript.child(
+                div()
+                    .flex()
+                    .gap(px(14.))
+                    .py(px(9.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .child(
+                        div()
+                            .w(px(52.))
+                            .font_family("Consolas")
+                            .text_size(px(10.5))
+                            .text_color(if i == 0 { p.accent } else { p.dim })
+                            .child(t.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .text_size(px(13.))
+                            .line_height(px(20.))
+                            .text_color(if i == 0 { p.ink } else { p.muted })
+                            .child(en.to_string()),
+                    ),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .px(px(26.))
+            .pt(px(26.))
+            .pb(px(46.))
+            .child(head)
+            .child(hero)
+            .child(ui::section_head(p, "章节", "点击跳转", false).mt(px(22.)))
+            .child(chapters)
+            .child(
+                div()
+                    .mt(px(22.))
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .child(ui::section_head(p, "文字稿", "", false).flex_1())
+                    .child(
+                        div()
+                            .id("epc-reader")
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
+                            .pb(px(6.))
+                            .text_size(px(10.5))
+                            .text_color(p.accent2)
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ui.page = Page::Reader;
+                                cx.notify();
+                            }))
+                            .child("进入阅读")
+                            .child(icons::icon("chevron_right", 11., p.accent2)),
+                    ),
+            )
+            .child(transcript)
+    }
+}

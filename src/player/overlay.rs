@@ -1,0 +1,334 @@
+//! 播放器覆盖层、底部浮层、单集页。
+use crate::app::{AppState, Page};
+use crate::data::clock;
+use crate::icons;
+use crate::pages::MONO;
+use crate::player::*;
+use crate::theme::Palette;
+use crate::ui::{self};
+use gpui::{Context, Div, Window, div, px, rgba};
+impl AppState {
+    /// 全屏播放器：封面 + 八枚芯片 + 可点的进度线 + 运输键 + 文字稿条。
+    pub fn player_overlay(
+        &mut self,
+        p: &Palette,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let Some(ep) = self.current_episode().cloned() else {
+            return div().absolute().top_0().left_0().size_full().bg(p.bg);
+        };
+        if self.library.live {
+            return self.live_overlay(p, cx);
+        }
+        let duration = ep.seconds.max(1) as f32;
+        let ratio = (self.library.elapsed / duration).clamp(0., 1.);
+        let _fav = self.library.favorites.contains(&ep.id);
+        let _got = self.library.downloaded.contains(&ep.id);
+        let _sleeping = self.prefs.sleep_min > 0;
+        let buffering = self
+            .rt
+            .audio
+            .shared
+            .loading
+            .load(std::sync::atomic::Ordering::Relaxed);
+
+        // 真壳 `#pv-cover`：贴底的一条播放器（不是整页卡片）。
+        // 结构：进度线一行（两端时间） → 信息行（60 封面 + 标题/来源 + 控件）。
+        let mut segments = div()
+            .flex()
+            .items_center()
+            .flex_grow(1.)
+            .flex_basis(px(0.))
+            .h(px(14.));
+        for k in 0..20 {
+            let target = (k as f32 + 0.5) / 20.;
+            segments = segments.child(
+                div()
+                    .id(("seg", k as usize))
+                    .flex_1()
+                    .h(px(3.))
+                    .when(k == 0, |el| el.rounded_l(px(2.)))
+                    .when(k == 19, |el| el.rounded_r(px(2.)))
+                    .bg(if target <= ratio + 0.001 {
+                        p.ink
+                    } else {
+                        p.line2
+                    })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let d = this
+                            .current_episode()
+                            .map(|e| e.seconds.max(1) as f32)
+                            .unwrap_or(1.);
+                        this.set_elapsed(target * d);
+                        cx.notify();
+                    })),
+            );
+        }
+
+        // 控件：−15 / 播放 / +30 / 分隔 / 1.0× / 逐词 / EN / 摘录 / ⋯
+        let transport = div()
+            .flex()
+            .items_center()
+            .gap(px(18.))
+            .child(
+                // 真壳 `#pv-cover` 顺序：‹ / −15″ / 播放 / +30″ / › / 分隔 / 逐词 / 1× / EN / 摘录 / ⋯
+                div()
+                    .id("pv-prev")
+                    .size(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.75))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.prev_episode();
+                        cx.notify();
+                    }))
+                    .child(icons::icon("chevron_left", 16., p.muted)),
+            )
+            .child(
+                ui::skip_btn(p, "pv-back15", "−15″").on_click(cx.listener(|this, _, _, cx| {
+                    this.skip_by(-15.);
+                    cx.notify();
+                })),
+            )
+            .child({
+                let (btn_bg, btn_fg) = if p.kind == crate::theme::Kind::Console {
+                    (p.accent, p.bg)
+                } else {
+                    (p.ink, p.bg)
+                };
+                div()
+                    .id("pv-play")
+                    .size(px(44.))
+                    .rounded(if p.sharp { px(0.) } else { px(999.) })
+                    .bg(btn_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent2))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_play();
+                        cx.notify();
+                    }))
+                    .child(icons::icon(
+                        if self.library.playing {
+                            "pause"
+                        } else {
+                            "play"
+                        },
+                        18.,
+                        btn_fg,
+                    ))
+            })
+            .child(
+                ui::skip_btn(p, "pv-fwd30", "+30″").on_click(cx.listener(|this, _, _, cx| {
+                    this.library.elapsed += 30.;
+                    cx.notify();
+                })),
+            )
+            .child(
+                div()
+                    .id("pv-next")
+                    .size(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.75))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.next_episode();
+                        cx.notify();
+                    }))
+                    .child(icons::icon("chevron_right", 16., p.muted)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .pl(px(12.))
+                    .border_l_1()
+                    .border_color(p.hair())
+                    .child(
+                        // 真壳 dockModeBtn：不是「双语」，是「逐词/逐句」高亮粒度切换，
+                        // 标签跟着模式变，切到逐句时按钮点亮（aria-pressed=true → .on）。
+                        ui::mini_chip_on(
+                            p,
+                            "pv-words",
+                            if self.prefs.word_mode {
+                                "逐词"
+                            } else {
+                                "逐句"
+                            },
+                            !self.prefs.word_mode,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.prefs.word_mode = !this.prefs.word_mode;
+                            this.save();
+                            cx.notify();
+                        })),
+                    )
+                    .child({
+                        // 真壳 dockRateBtn：点一下在 DOCK_RATES 里循环，没有弹层。
+                        let label = if (self.prefs.speed - self.prefs.speed.round()).abs() < 0.01 {
+                            format!("{}×", self.prefs.speed.round() as i32)
+                        } else {
+                            format!("{}×", self.prefs.speed)
+                        };
+                        ui::mini_chip(p, "pv-speed", &label).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                const RATES: [f32; 6] = [1., 1.25, 1.5, 1.75, 2., 0.75];
+                                let at = RATES
+                                    .iter()
+                                    .position(|r| (this.prefs.speed - r).abs() < 0.01);
+                                this.prefs.speed =
+                                    RATES[(at.map(|i| i + 1).unwrap_or(0)) % RATES.len()];
+                                this.save();
+                                cx.notify();
+                            },
+                        ))
+                    })
+                    .child({
+                        let label = if self.prefs.bilingual {
+                            "双语".to_string()
+                        } else if self.prefs.lang == "zh" {
+                            "中文".to_string()
+                        } else {
+                            "EN".to_string()
+                        };
+                        ui::mini_chip_on(p, "pv-lang", &label, self.prefs.bilingual).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.prefs.bilingual = !this.prefs.bilingual;
+                                this.save();
+                                cx.notify();
+                            }),
+                        )
+                    })
+                    .child(
+                        ui::mini_chip_icon(p, "pv-excerpt", "bookmark", "摘录").on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.share_cue_card(cx);
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .id("pv-more")
+                            .size(px(26.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(p.line)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(|s| s.border_color(p.ink))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ui.page = Page::Episode;
+                                cx.notify();
+                            }))
+                            .child(icons::icon("more", 13., p.muted)),
+                    ),
+            );
+
+        let dock = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .bg(if p.kind == crate::theme::Kind::Console {
+                rgba(0x0e0f11ff)
+            } else {
+                p.bg
+            })
+            .border_t_1()
+            .border_color(p.hair())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .h(px(24.))
+                    .px(px(18.))
+                    .child(
+                        div()
+                            .font_family(MONO)
+                            .text_size(px(10.))
+                            .text_color(p.muted)
+                            .child(clock(self.library.elapsed)),
+                    )
+                    .child(segments)
+                    .child(
+                        div()
+                            .font_family(MONO)
+                            .text_size(px(10.))
+                            .text_color(p.muted)
+                            .when(buffering && self.library.playing, |el| {
+                                el.child(ui::tracked(" · 缓冲中"))
+                            })
+                            .child(clock(duration - self.library.elapsed)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .px(px(18.))
+                    .pb(px(8.))
+                    .child(ui::cover(ui::initial_of(&ep.show), 56., &ep.slug, 2.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_family("Segoe UI")
+                                    .text_size(px(15.))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .child(ep.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(3.))
+                                    .text_size(px(9.5))
+                                    .text_color(p.muted)
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .child(ui::tracked(&format!(
+                                                "{} · {}",
+                                                ep.show.to_uppercase(),
+                                                ep.date
+                                            )))
+                                            .child(
+                                                div()
+                                                    .text_size(px(9.5))
+                                                    .text_color(p.accent2)
+                                                    .child("词级"),
+                                            ),
+                                    ),
+                            ),
+                    )
+                    .child(div().flex_shrink_0().child(transport)),
+            );
+
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1())
+            .child(dock)
+    }
+}

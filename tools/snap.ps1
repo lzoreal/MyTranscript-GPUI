@@ -33,6 +33,8 @@ public class Snap {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 }
 "@
 
@@ -82,7 +84,24 @@ while ((Get-Date) -lt $deadline) {
 }
 if ($h -eq [IntPtr]::Zero) { throw "no main window" }
 
+[void][Snap]::ShowWindow($h, 5)
+[void][Snap]::SetForegroundWindow($h)
+
 Start-Sleep -Milliseconds $SettleMs
+
+# GPU 合成偶尔还没把首帧推进窗口 DC，PrintWindow 会得到一张纯白。重试到有内容为止。
+function Test-Blank([System.Drawing.Bitmap]$bmp) {
+  $step = 40
+  $white = 0; $total = 0
+  for ($y = 0; $y -lt $bmp.Height; $y += $step) {
+    for ($x = 0; $x -lt $bmp.Width; $x += $step) {
+      $c = $bmp.GetPixel($x, $y)
+      if ($c.R -gt 245 -and $c.G -gt 245 -and $c.B -gt 245) { $white++ }
+      $total++
+    }
+  }
+  return ($white / [double]$total) -gt 0.98
+}
 
 # 滚到指定位置（截图看首屏之外的内容）
 if ($Scroll -gt 0) {
@@ -111,11 +130,16 @@ $pt = New-Object Snap+POINT
 $ox = $pt.X - $wr.Left
 $oy = $pt.Y - $wr.Top
 $full = New-Object System.Drawing.Bitmap ($wr.Right - $wr.Left), ($wr.Bottom - $wr.Top)
-$g = [System.Drawing.Graphics]::FromImage($full)
-$hdc = $g.GetHdc()
-$ok = [Snap]::PrintWindow($h, $hdc, 2)
-$g.ReleaseHdc($hdc)
-$g.Dispose()
+$ok = $false
+for ($try = 0; $try -lt 4; $try++) {
+  $g = [System.Drawing.Graphics]::FromImage($full)
+  $hdc = $g.GetHdc()
+  $ok = [Snap]::PrintWindow($h, $hdc, 2)
+  $g.ReleaseHdc($hdc)
+  $g.Dispose()
+  if (-not (Test-Blank $full)) { break }
+  if ($try -lt 3) { Start-Sleep -Milliseconds 1500 }
+}
 $crop = New-Object System.Drawing.Rectangle $ox, $oy, $w, $hh
 $bmp = $full.Clone($crop, $full.PixelFormat)
 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)

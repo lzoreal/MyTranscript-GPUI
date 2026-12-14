@@ -1,9 +1,7 @@
 //! 复用件：字距、眉标、分区标题、芯片、生成封面、开关、进度线。
 
 use gpui::prelude::*;
-use gpui::{
-    Div, FontWeight, StyledImage as _, div, linear_color_stop, linear_gradient, px, rgb, rgba,
-};
+use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 use crate::icons;
 use crate::theme::{self, Palette};

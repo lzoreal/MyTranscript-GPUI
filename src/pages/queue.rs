@@ -5,7 +5,6 @@ use crate::app::{AppState, short};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::prelude::*;
 use gpui::{AppContext, Div, FontWeight, div, px};
 
 impl AppState {

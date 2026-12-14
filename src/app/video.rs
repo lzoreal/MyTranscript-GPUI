@@ -1,0 +1,200 @@
+use crate::app::*;
+use gpui::Context;
+use std::time::Duration;
+impl AppState {
+    pub(crate) fn start_clock(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let alive = this.update(cx, |this, cx| {
+                    this.tick(cx);
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    // ---------------- 视频播放页（真壳 #page-video / renderVideo） ----------------
+
+    /// 当前视频：(路径, 名字)。
+    pub fn video_current(&self) -> Option<(String, String)> {
+        self.library.videos.get(self.library.video_i).cloned()
+    }
+
+    /// 真壳的 `myt-video-progress:<id>`，这里用 (路径, 秒) 存。
+    pub(crate) fn video_saved_pos(&self, path: &str) -> f64 {
+        self.rt
+            .saved
+            .video_pos
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, s)| *s as f64)
+            .unwrap_or(0.)
+    }
+
+    /// 导入一个视频（真壳是本地文件页拖入；这边用系统文件对话框）。
+    pub fn video_import(&mut self, cx: &mut Context<Self>) {
+        let mut dlg = rfd::FileDialog::new().set_title("导入视频");
+        for e in ["mp4", "m4v", "mov", "webm", "mkv", "avi"] {
+            dlg = dlg.add_filter(e.to_uppercase(), &[e]);
+        }
+        let picked = dlg.pick_file();
+        let Some(path) = picked else {
+            if let Ok(v) = std::env::var("MYT_VIDEO") {
+                if !v.is_empty() {
+                    let name = std::path::Path::new(&v)
+                        .file_name()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_else(|| v.clone());
+                    if !self.library.videos.iter().any(|(p, _)| p == &v) {
+                        self.library.videos.push((v, name));
+                        self.library.video_i = self.library.videos.len() - 1;
+                        self.video_open(cx);
+                    }
+                }
+            }
+            return;
+        };
+        let p = path.to_string_lossy().to_string();
+        let name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| p.clone());
+        if !self.library.videos.iter().any(|(q, _)| q == &p) {
+            self.library.videos.push((p, name));
+        }
+        self.library.video_i = self.library.videos.len() - 1;
+        self.video_open(cx);
+    }
+
+    /// 选中某条视频并开播（真壳 renderVideo + bindVideoExtras 的合并动作）。
+    pub fn video_open(&mut self, cx: &mut Context<Self>) {
+        self.rt.vid = None;
+        self.rt.vid_img = None;
+        self.rt.vid_cues.clear();
+        self.rt.vid_err = None;
+        self.rt.vid_dur = 0.;
+        let Some((path, _)) = self.video_current() else {
+            return;
+        };
+        if !std::path::Path::new(&path).exists() {
+            self.rt.vid_err = Some("这个本地视频文件不见了，请重新导入。".into());
+            cx.notify();
+            return;
+        }
+        let base = self.video_saved_pos(&path);
+        let wav = crate::video::prepare_audio(&path)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.clone());
+        self.rt.audio.stop();
+        self.rt.audio.play(&wav, "video", 0);
+        self.rt.vid = crate::video::Frames::open(&path, base, 640, 360);
+        self.rt.vid_playing = true;
+        if base >= 8. && self.video_saved_pos(&path) > 0. {
+            self.toast(&format!("从 {} 继续", crate::data::clock(base as f32)), cx);
+        }
+        self.start_video_asr();
+        cx.notify();
+    }
+
+    /// 视频页暂停 / 继续：画面流跟着停 / 从当前时钟重开。
+    pub fn video_toggle(&mut self, cx: &mut Context<Self>) {
+        let Some((path, _)) = self.video_current() else {
+            return;
+        };
+        if self.rt.vid_playing {
+            self.rt.audio.pause();
+            self.rt.vid_playing = false;
+            self.rt.vid = None;
+        } else {
+            let at = if self.rt.vid_dur > 1. {
+                self.rt.audio.shared.pos()
+            } else {
+                self.video_saved_pos(&path)
+            };
+            if self.rt.vid_dur <= 1. {
+                let wav = crate::video::prepare_audio(&path)
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.clone());
+                self.rt.audio.play(&wav, "video", 0);
+                self.rt.audio.seek((at * 1000.) as u64);
+            } else {
+                self.rt.audio.resume();
+            }
+            self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
+            self.rt.vid_img = None;
+            self.rt.vid_playing = true;
+            self.start_video_asr();
+        }
+        cx.notify();
+    }
+    pub fn video_seek(&mut self, secs: f64, cx: &mut Context<Self>) {
+        let Some((path, _)) = self.video_current() else {
+            return;
+        };
+        self.rt.audio.seek((secs.max(0.) * 1000.) as u64);
+        if self.rt.vid_playing {
+            self.rt.vid = crate::video::Frames::open(&path, secs, 640, 360);
+            self.rt.vid_img = None;
+        }
+        cx.notify();
+    }
+
+    /// 本机模型整条转写（真壳是 `video_asr_start` 流式；这里一次出结果，
+    /// 状态行写清楚，符合「字幕晚一两句出现」的口径）。
+    pub(crate) fn start_video_asr(&mut self) {
+        if self.rt.vid_asr.is_some() || !self.rt.vid_cues.is_empty() || self.rt.vid_asr_rx.is_some()
+        {
+            return;
+        }
+        let Some((path, _)) = self.video_current() else {
+            return;
+        };
+        if !crate::asr::engine().ok {
+            self.rt.vid_asr = Some(("本机识别模型未就绪（设置 › 模型管理）".into(), true));
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        // 存档里的模型名是界面口径（en-mini / en-standard），faster-whisper 只认尺寸名
+        let model = match self.prefs.asr_model.as_str() {
+            "en-standard" | "whisper-base-en" => "base.en",
+            "zh-standard" => "medium",
+            _ => "small.en",
+        }
+        .to_string();
+        // 视频是现场音，语言交给模型自己判（真壳也是浏览器侧模型自适应）
+        let lang = "auto".to_string();
+        std::thread::spawn(move || {
+            // 转写用抽出来的音轨（WAV），避免再依赖视频容器解码器
+            let wav = crate::video::prepare_audio(&path);
+            let target = wav.unwrap_or_else(|| std::path::PathBuf::from(path));
+            let r = crate::asr::transcribe(&target, &model, &lang, 0.);
+            let _ = tx.send(r);
+        });
+        self.rt.vid_asr_rx = Some(rx);
+        self.rt.vid_asr = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
+    }
+    pub fn video_clock(&self) -> f64 {
+        if self.rt.vid_dur > 0.5 && self.rt.audio.shared.len() > 0.5 {
+            self.rt.audio.shared.pos()
+        } else {
+            self.rt.vid.as_ref().map(|v| v.pos()).unwrap_or(0.)
+        }
+    }
+    pub fn video_total(&self) -> f64 {
+        let a = self.rt.audio.shared.len();
+        if a > 0.5 { a } else { self.rt.vid_dur }
+    }
+
+    /// 当前句字幕（按时间轴取，和阅读页同一套 cue 语义）。
+    pub fn video_cue(&self, t: f64) -> Option<String> {
+        let i = self.rt.vid_cues.iter().rposition(|c| c.t <= t + 0.05)?;
+        self.rt.vid_cues.get(i).map(|c| c.text.clone())
+    }
+}
