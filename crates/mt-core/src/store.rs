@@ -92,6 +92,59 @@ pub struct Excerpt {
 /// 摘录本上限（真壳 `DST_MAX = 500`）
 pub const EXCERPT_MAX: usize = 500;
 
+/// 片段收藏一条（真壳 soundbite 插件 `bites`）：
+/// `{id, showKey, showName, episodeId, title, t, end, seconds, bytes, path, createdAt}`。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Bite {
+    /// `sbt-<36 进制时间>-<4 位随机>`，与真壳同形
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub show: String,
+    #[serde(default)]
+    pub show_name: String,
+    #[serde(default)]
+    pub ep: String,
+    #[serde(default)]
+    pub title: String,
+    /// 片段起点（秒，整秒）
+    #[serde(default)]
+    pub t: u32,
+    /// 片段终点（秒）
+    #[serde(default)]
+    pub end: u32,
+    /// 实际时长（秒，ffmpeg 返回）
+    #[serde(default)]
+    pub seconds: u32,
+    /// 文件大小（字节）
+    #[serde(default)]
+    pub bytes: u64,
+    /// 本机片段路径（绝对路径，方便复制分享）
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub at: u64,
+}
+
+/// 片段上限（真壳 `SBT_MAX = 60`）
+pub const BITE_MAX: usize = 60;
+/// 片段窗口长度（真壳 `SBT_SPAN = 60` 秒）
+pub const BITE_SPAN: u32 = 60;
+
+/// 裁片段的时间窗（真壳 `cutNow` 的算法）：
+/// 默认从当前播放位置往前 20 秒起 60 秒；靠尾部时整体前移，且至少留 5 秒。
+/// 返回 `(start, end)`，单位秒。
+pub fn bite_window(now: f32, duration: f32) -> (u32, u32) {
+    let span = BITE_SPAN as f32;
+    let mut start = (now - span / 3.).max(0.);
+    let mut end = start + span;
+    if duration > 0. && end > duration - 1. {
+        end = (start + 5.).max(duration - 1.);
+        start = (end - span).max(0.);
+    }
+    (start.round() as u32, end.round() as u32)
+}
+
 /// 播放列表（真壳 `app.playlists`，localStorage key `myt-playlists`）
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PlaylistSaved {
@@ -135,6 +188,9 @@ pub struct Saved {
     /// 摘录本（真壳 distill 插件；版本迁移：老档没有这个字段就走 default 空表）
     #[serde(default)]
     pub excerpts: Vec<Excerpt>,
+    /// 片段收藏（真壳 soundbite 插件；老档没有这个字段就走 default 空表）
+    #[serde(default)]
+    pub bites: Vec<Bite>,
     /// 导入到本机的视频：(绝对路径, 显示名)
     #[serde(default)]
     pub videos: Vec<(String, String)>,
@@ -385,6 +441,7 @@ impl Default for Saved {
             favorites: vec![],
             bookmarks: vec![],
             excerpts: vec![],
+            bites: vec![],
             subscribed: vec![],
             downloaded: vec![],
             queue: vec![],
@@ -508,6 +565,21 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 裁片段窗口：正常位置往前 20 秒起 60 秒；靠尾部时整体前移，至少 5 秒。
+    #[test]
+    fn bite_window_matches_shell() {
+        assert_eq!(bite_window(100., 3600.), (80, 140));
+        assert_eq!(bite_window(5., 3600.), (0, 60), "开头不能为负");
+        // 尾部：end 夹到 duration-1，start 前移一整个窗口
+        let (s, e) = bite_window(3595., 3600.);
+        assert_eq!(e, 3599);
+        assert_eq!(s, 3539);
+        // 很短的集：至少留 5 秒
+        let (s2, e2) = bite_window(0., 10.);
+        assert_eq!(e2, 9);
+        assert_eq!(s2, 0);
+    }
 
     /// 老档（v1，无 `subtitles_on`、无 `v`）要能完整读出来，且其余字段不能被默认值吃掉。
     #[test]

@@ -14,6 +14,12 @@ use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 /// 又不会把 gpui 的图片上传通道打满。
 pub const FPS: f64 = 12.;
 
+/// 本机媒体能力（抽帧 / 裁音频）都靠同一个 ffmpeg。
+/// `soundbite` 插件要显式声明这条能力：没有就按真壳网页版的文案降级。
+pub fn ffmpeg_path() -> Option<PathBuf> {
+    ffmpeg()
+}
+
 fn ffmpeg() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("MYT_FFMPEG") {
         let p = PathBuf::from(p);

@@ -57,6 +57,8 @@ pub struct Library {
     pub notes: Vec<NoteItem>,
     /// 摘录本（真壳 distill 插件；落 `state.json` 的 `excerpts`）
     pub excerpts: Vec<crate::store::Excerpt>,
+    /// 片段收藏（真壳 soundbite 插件；落 `state.json` 的 `bites`）
+    pub bites: Vec<crate::store::Bite>,
     pub cue_favs: Vec<(String, String, String)>,
     /// 生词本 + 三态（真壳 study 插件的 vocab/status；规则在 mt_core::study）
     pub study: Study,
@@ -111,6 +113,7 @@ impl Default for Library {
             intensive_note: String::new(),
             notes: Vec::new(),
             excerpts: Vec::new(),
+            bites: Vec::new(),
             cue_favs: Vec::new(),
             study: Study::default(),
             study_store: Default::default(),

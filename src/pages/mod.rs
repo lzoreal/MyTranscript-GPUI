@@ -6,6 +6,7 @@ use crate::ui::{self};
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, FontWeight, IntoElement, Window, div, px};
 
+mod bites;
 mod common;
 mod discover;
 mod excerpts;
@@ -100,6 +101,7 @@ impl AppState {
             Page::Modes => self.page_modes(p, cx).into_any_element(),
             Page::Subs => self.page_subs_console(p, cx).into_any_element(),
             Page::Excerpts => self.page_excerpts(p, cx).into_any_element(),
+            Page::Bites => self.page_bites(p, cx).into_any_element(),
             Page::Settings => self.page_settings(p, cx).into_any_element(),
             Page::Episode => self.page_episode(p, cx).into_any_element(),
             Page::Reader => self.page_reader(p, cx).into_any_element(),

@@ -32,6 +32,8 @@ pub enum Page {
     Subs,
     /// 摘录本（真壳 `#/plugin/distill`，distill 插件页）
     Excerpts,
+    /// 片段库（真壳 `#/plugin/soundbite`，soundbite 插件页）
+    Bites,
     Settings,
     Episode,
     Reader,
@@ -90,6 +92,7 @@ mod playback;
 mod playlists;
 mod render;
 mod share;
+pub(crate) mod soundbite;
 mod study_ai;
 mod theme;
 mod tick;

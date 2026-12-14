@@ -10,6 +10,7 @@ impl AppState {
         self.library.playlists = saved.playlists.clone();
         self.library.bookmarks = saved.bookmarks.clone();
         self.library.excerpts = saved.excerpts.clone();
+        self.library.bites = saved.bites.clone();
         self.library.videos = saved.videos.clone();
         self.library.downloaded = saved.downloaded.iter().cloned().collect();
         if !saved.subscribed.is_empty() {
@@ -119,6 +120,7 @@ impl AppState {
             favorites: self.library.favorites.iter().cloned().collect(),
             bookmarks: self.library.bookmarks.clone(),
             excerpts: self.library.excerpts.clone(),
+            bites: self.library.bites.clone(),
             videos: self.library.videos.clone(),
             video_pos: {
                 let mut v = self.rt.saved.video_pos.clone();

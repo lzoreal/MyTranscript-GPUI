@@ -253,6 +253,7 @@ impl AppState {
             Page::Modes => "收听模式",
             Page::Subs => "字幕中心",
             Page::Excerpts => "摘录本",
+            Page::Bites => "片段库",
             Page::Settings => "设置",
             Page::Episode => "单集",
             Page::Reader => "阅读",
