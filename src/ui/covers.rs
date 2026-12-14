@@ -2,8 +2,7 @@
 
 
 use super::*;
-use crate::icons;
-use crate::theme::{self, Palette};
+use crate::theme::{self};
 
 /// 封面：真站画的是 feed artwork（`.podart img`），本地没有时退回渐变 + 首字母。
 /// `seed` 是节目 slug / 在线结果的 key；`art::` 里登记过就画 `<img>`，否则画生成封面。

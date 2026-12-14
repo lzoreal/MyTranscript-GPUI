@@ -3,8 +3,7 @@
 use super::super::*;
 use crate::app::{AppState, NoteItem, Page, short};
 use crate::data::{Episode, clock};
-use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
 use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
 use mt_core::time::{fmt_hours, ymd};

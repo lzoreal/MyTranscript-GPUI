@@ -3,7 +3,7 @@
 use super::super::*;
 use crate::app::{AppState, Page, Sheet, short};
 use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px, rgba};
 

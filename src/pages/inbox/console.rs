@@ -2,11 +2,11 @@
 
 use super::super::*;
 use crate::app::{AppState, NoteItem, Page, short};
-use crate::data::{Episode, clock};
+use crate::data::{Episode};
 use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
-use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{Div, IntoElement, div, px, rgba};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {

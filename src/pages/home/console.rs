@@ -1,10 +1,10 @@
 //! 首页五种形态：原型 / 苹果 / Spotify / 报纸 / 播控台，按主题包分派。
 
 use super::super::*;
-use crate::app::{AppState, Page, short};
-use crate::data::{Episode, clock, duration_label};
+use crate::app::{AppState, short};
+use crate::data::{Episode, clock};
 use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
 use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
 

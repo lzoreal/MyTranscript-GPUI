@@ -1,11 +1,10 @@
 //! 发现页、电台页（含自建电台 / 订阅面板）。
 
 use super::super::*;
-use crate::app::{AppState, Page, Sheet, short};
-use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::app::{AppState, Page, short};
+use crate::theme::{Palette};
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgba};
+use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_subs_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

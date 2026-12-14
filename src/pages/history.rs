@@ -1,12 +1,10 @@
 //! 收听历史：按天分组的流水。
 
 use super::*;
-use crate::app::{AppState, short};
+use crate::app::{short};
 use crate::data::clock;
 use crate::icons;
-use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub(super) fn page_history(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

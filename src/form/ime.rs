@@ -2,8 +2,6 @@
 
 
 
-use crate::app::AppState;
-use crate::theme::Palette;
 use super::*;
 
 impl EntityInputHandler for AppState {

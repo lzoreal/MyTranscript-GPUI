@@ -1,12 +1,12 @@
 //! 收件箱 / 收藏 / 书签 / 笔记 / 模式 / 统计 六个次级页面。
 
 use super::super::*;
-use crate::app::{AppState, NoteItem, Page, short};
+use crate::app::{AppState, Page, short};
 use crate::data::{Episode, clock};
 use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
-use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{Div, FontWeight, div, px, rgba};
 
 use super::modes_parts::{big_card, indep_card, preview, sechead};
 use mt_core::time::{fmt_hours, ymd};

@@ -2,8 +2,7 @@
 
 
 use super::*;
-use crate::icons;
-use crate::theme::{self, Palette};
+use crate::theme::{self};
 
 pub fn switch(p: &Palette, on: bool) -> Div {
     let knob = div()

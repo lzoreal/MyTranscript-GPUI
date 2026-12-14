@@ -2,8 +2,6 @@
 
 
 
-use crate::app::AppState;
-use crate::theme::Palette;
 use super::*;
 
 pub fn hint(p: &Palette, text: impl Into<String>) -> Div {

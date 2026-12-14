@@ -1,11 +1,6 @@
 //! 搜索页：顶栏 + 结果列表（订阅/单集/节目）。
 
-use super::super::*;
-use crate::app::short;
-use crate::data::Episode;
-use crate::icons;
-use crate::theme::Kind;
-use gpui::{KeyDownEvent, rgba};
+use super::*;
 
 impl AppState {
     pub(in crate::pages) fn page_search(

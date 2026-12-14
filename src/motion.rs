@@ -8,7 +8,7 @@
 //! - `on_hover` 只在 enter/leave 各触发一次，`notify` 一次即可，不会随鼠标移动刷帧。
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Div, Hsla, InteractiveElement, Pixels, SpringAnimation, SpringConfig, div};
+use gpui::{AnimationExt, Hsla, InteractiveElement, Pixels, SpringAnimation, SpringConfig, div};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 

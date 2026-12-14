@@ -2,8 +2,6 @@
 
 
 use super::*;
-use crate::icons;
-use crate::theme::{ Palette };
 
 /// 按钮/芯片文字：console 主题是等宽 + 加字距的小标签（`.btn` 的 mono/uppercase 覆盖）。
 pub(crate) fn label_node(p: &Palette, label: &str) -> Div {

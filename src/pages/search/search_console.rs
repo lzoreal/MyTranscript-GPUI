@@ -1,11 +1,6 @@
 //! 检索台：输入框、命中分组、键盘上下选择。
 
-use super::super::*;
-use crate::app::short;
-use crate::data::Episode;
-use crate::icons;
-use crate::theme::Kind;
-use gpui::{KeyDownEvent, rgba};
+use super::*;
 
 impl AppState {
     pub(in crate::pages) fn search_console(

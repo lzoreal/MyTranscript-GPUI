@@ -4,7 +4,7 @@ use super::super::*;
 use crate::app::{AppState, Page, short};
 use crate::data::{Episode, clock, duration_label};
 use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 

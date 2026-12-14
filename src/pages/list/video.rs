@@ -1,10 +1,10 @@
 //! 本地文件、下载、视频集这几类「列表型」页面。
 
 use super::super::*;
-use crate::app::{AppState, Page, short};
+use crate::app::{AppState, Page};
 use crate::data::{Episode, clock, duration_label};
 use crate::icons;
-use crate::theme::{Kind, Palette};
+use crate::theme::{Palette};
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 

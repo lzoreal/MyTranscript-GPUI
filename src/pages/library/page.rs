@@ -5,7 +5,7 @@ use crate::app::{AppState, Page, Sheet, short};
 use crate::data::{Episode, duration_label};
 use crate::icons;
 use crate::theme::{Kind, Palette};
-use crate::ui::{self, SERIF};
+use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
 
 impl AppState {
