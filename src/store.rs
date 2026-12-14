@@ -42,24 +42,27 @@ pub fn load_from(p: &std::path::Path) -> Option<Saved> {
                 .unwrap_or(0);
             let bad = p.with_extension(format!("json.bad-{stamp}"));
             let _ = fs::write(&bad, &raw);
-            eprintln!("state.json 解析失败（{e}），原档保留在 {}", bad.display());
+            crate::log_warn!(
+                "store",
+                "state.json 解析失败（{e}），原档保留在 {}",
+                bad.display()
+            );
             None
         }
     }
 }
 
-pub fn save(v: &Saved) {
-    if let Ok(raw) = serde_json::to_string_pretty(v) {
-        let tmp = path().with_extension("json.tmp");
-        if fs::write(&tmp, raw).is_ok() {
-            // 覆盖前留一份上一版，坏档也能回退
-            let p = path();
-            if p.exists() {
-                let _ = fs::copy(&p, p.with_extension("json.bak"));
-            }
-            let _ = fs::rename(&tmp, p);
-        }
+pub fn save(v: &Saved) -> crate::error::AppResult<()> {
+    let raw = serde_json::to_string_pretty(v)?;
+    let p = path();
+    let tmp = p.with_extension("json.tmp");
+    fs::write(&tmp, raw)?;
+    // 覆盖前留一份上一版，坏档也能回退
+    if p.exists() {
+        fs::copy(&p, p.with_extension("json.bak"))?;
     }
+    fs::rename(&tmp, p)?;
+    Ok(())
 }
 
 #[cfg(test)]

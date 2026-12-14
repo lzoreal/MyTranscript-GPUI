@@ -276,6 +276,7 @@ impl AppState {
         *page == self.ui.page || (*page == Page::Library && self.ui.page == Page::Show)
     }
     pub fn run() {
+        crate::log::init_from_env();
         gpui_platform::application().run(|cx: &mut App| {
             // MYT_SIZE=宽x高（逻辑像素）用于按 1440×900 或其它版心出图
             let (w, h) = match std::env::var("MYT_SIZE") {

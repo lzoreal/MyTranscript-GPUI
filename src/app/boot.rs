@@ -234,7 +234,7 @@ impl AppState {
             // 截图/门禁用：预填发现页关键词并立刻真检索
             if !q.trim().is_empty() {
                 self.ui.disc_q = q.trim().to_string();
-                crate::feed::run_search(q.trim());
+                self.rt.feed.run_search(q.trim());
             }
         }
         if let Ok(at) = std::env::var("MYT_AT") {

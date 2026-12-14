@@ -1,12 +1,9 @@
 //! 设置页：1:1 对齐官方 `#page-settings` —— 左侧 `.settings-menu`（200px 列，13 个 pane 按钮）
 //! + 右侧 `.card.card-pad` 面板。行样式取 `.setting-row`（上下 14px、下 1px 线、左 strong 右控件）。
 
-use gpui::prelude::*;
-use gpui::*;
-
 use crate::app::AppState;
 use crate::icons;
-use crate::theme::{Kind, Pack, Palette};
+use crate::theme::Palette;
 use crate::ui;
 
 use crate::settings::*;

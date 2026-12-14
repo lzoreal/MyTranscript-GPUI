@@ -17,6 +17,8 @@ use crate::video::Frames;
 pub struct Runtime {
     // —— 音频与音频图 ——
     pub audio: audio::Audio,
+    /// 在线目录缓存（榜单/电台/搜索）。
+    pub feed: crate::services::feed::FeedService,
     pub volume: f32,
     pub graph_env_forced: bool,
     pub graph: Option<Graph>,
@@ -76,6 +78,7 @@ impl Runtime {
     pub fn new() -> Self {
         Self {
             audio: audio::Audio::new(),
+            feed: crate::services::feed::FeedService::new(),
             volume: 0.8,
             graph_env_forced: false,
             graph: None,

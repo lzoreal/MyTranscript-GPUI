@@ -390,19 +390,6 @@ mod tests {
     }
 }
 
-// —— Apple 榜单（发现页 排行榜） ——
-
-/// 榜单缓存：`None` 表示还没拉过，`Some(vec![])` 表示拉过但失败/为空。
-static TOP: std::sync::OnceLock<std::sync::Mutex<Option<Vec<Rank>>>> = std::sync::OnceLock::new();
-
-fn top_slot() -> &'static std::sync::Mutex<Option<Vec<Rank>>> {
-    TOP.get_or_init(|| std::sync::Mutex::new(None))
-}
-
-pub fn top_cached() -> Option<Vec<Rank>> {
-    top_slot().lock().ok().and_then(|g| g.clone())
-}
-
 /// 官方「排行榜」用的是 Apple Marketing Tools 的公开 top 榜（无需 key）。
 pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
     let mut url = format!(
@@ -475,77 +462,7 @@ pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
     out
 }
 
-/// 正在拉榜单（UI 用来区分「加载中」和「拉完了但空」）。
-static TOP_LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// 已经拉过的分类（0 = 总榜），用来判断 chip 切换后要不要重拉。
-static TOP_GENRE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
-
-pub fn top_loading() -> bool {
-    TOP_LOADING.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// 首次进发现页 / 换分类时后台拉一次（失败也记成空，不要每次重试）。
-pub fn ensure_top(genre: u32) {
-    let done =
-        top_cached().is_some() && TOP_GENRE.load(std::sync::atomic::Ordering::Relaxed) == genre;
-    if done || top_loading() {
-        return;
-    }
-    if TOP_LOADING
-        .compare_exchange(
-            false,
-            true,
-            std::sync::atomic::Ordering::SeqCst,
-            std::sync::atomic::Ordering::SeqCst,
-        )
-        .is_err()
-    {
-        return;
-    }
-    TOP_GENRE.store(genre, std::sync::atomic::Ordering::Relaxed);
-    if let Ok(mut g) = top_slot().lock() {
-        *g = None; // 换分类时先清空，UI 回到「正在读取」
-    }
-    std::thread::spawn(move || {
-        let rows = fetch_top("cn", genre);
-        for r in rows.iter().take(6) {
-            if !r.art.is_empty() {
-                let _ = crate::art::fetch_one(&r.name, &r.art);
-            }
-        }
-        if let Ok(mut g) = top_slot().lock() {
-            *g = Some(rows);
-        }
-        TOP_LOADING.store(false, std::sync::atomic::Ordering::Relaxed);
-        crate::art::bump();
-    });
-}
-/// 「刷新」：清掉缓存强制重拉（分类 0 = 总榜）。
-pub fn force_top(genre: u32) {
-    if let Ok(mut g) = top_slot().lock() {
-        *g = None;
-    }
-    TOP_GENRE.store(u32::MAX, std::sync::atomic::Ordering::Relaxed);
-    ensure_top(genre);
-}
-
 // —— 电台（radio-browser 公开目录） ——
-
-static RADIO: std::sync::OnceLock<std::sync::Mutex<Option<Vec<Station>>>> =
-    std::sync::OnceLock::new();
-static RADIO_LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn radio_slot() -> &'static std::sync::Mutex<Option<Vec<Station>>> {
-    RADIO.get_or_init(|| std::sync::Mutex::new(None))
-}
-
-pub fn radio_cached() -> Option<Vec<Station>> {
-    radio_slot().lock().ok().and_then(|g| g.clone())
-}
-
-pub fn radio_loading() -> bool {
-    RADIO_LOADING.load(std::sync::atomic::Ordering::Relaxed)
-}
 
 const RADIO_BASE: &str = "https://de1.api.radio-browser.info/json/stations";
 
@@ -649,31 +566,6 @@ pub fn fetch_radio_url(url: &str) -> Vec<Station> {
         }
     }
     out
-}
-
-pub fn ensure_radio() {
-    if radio_cached().is_some() || radio_loading() {
-        return;
-    }
-    if RADIO_LOADING
-        .compare_exchange(
-            false,
-            true,
-            std::sync::atomic::Ordering::SeqCst,
-            std::sync::atomic::Ordering::SeqCst,
-        )
-        .is_err()
-    {
-        return;
-    }
-    std::thread::spawn(move || {
-        let rows = fetch_radio();
-        if let Ok(mut g) = radio_slot().lock() {
-            *g = Some(rows);
-        }
-        RADIO_LOADING.store(false, std::sync::atomic::Ordering::Relaxed);
-        crate::art::bump();
-    });
 }
 
 // ---------------- 全网搜索（Apple Podcasts 目录） ----------------

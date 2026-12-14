@@ -10,7 +10,7 @@ use gpui::{Div, FontWeight, div, px, rgba};
 impl AppState {
     pub(super) fn discover_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let tab = self.ui.disc_tab as usize;
-        crate::feed::ensure_top(Self::disc_genre(self.ui.disc_cat));
+        self.rt.feed.ensure_top(Self::disc_genre(self.ui.disc_cat));
 
         let head = div()
             .flex()
@@ -188,8 +188,8 @@ impl AppState {
                             .child(status),
                     );
 
-                    let loading = crate::feed::top_loading();
-                    let rows = crate::feed::top_cached().unwrap_or_default();
+                    let loading = self.rt.feed.top_loading();
+                    let rows = self.rt.feed.top_cached().unwrap_or_default();
                     if loading {
                         list_col = list_col.child(
                             div()
@@ -357,7 +357,7 @@ impl AppState {
                                         .child("刷新")
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.ui.disc_cat = 0;
-                                            crate::feed::force_top(0);
+                                            this.rt.feed.force_top(0);
                                             cx.notify();
                                         })),
                                 ),
@@ -378,7 +378,7 @@ impl AppState {
                                 this.toast("先输入关键词", cx);
                                 return;
                             }
-                            crate::feed::run_search(&q);
+                            this.rt.feed.run_search(&q);
                             this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
                         }));
                     let mut body = div().flex().flex_col().p(px(16.)).gap(px(12.)).child(
@@ -390,9 +390,9 @@ impl AppState {
                             .child(go),
                     );
 
-                    let busy = crate::feed::search_busy();
-                    let hits = crate::feed::search_cached().unwrap_or_default();
-                    let term = crate::feed::search_term();
+                    let busy = self.rt.feed.search_busy();
+                    let hits = self.rt.feed.search_cached().unwrap_or_default();
+                    let term = self.rt.feed.search_term();
                     if busy {
                         body = body.child(
                             div()
@@ -721,7 +721,7 @@ impl AppState {
                     this.toast("先输入关键词", cx);
                     return;
                 }
-                crate::feed::run_search(&q);
+                this.rt.feed.run_search(&q);
                 this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
             }));
         let mut online_body = div()
@@ -771,16 +771,16 @@ impl AppState {
                                 .child(label)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ui.disc_q = label.to_string();
-                                    crate::feed::run_search(label);
+                                    this.rt.feed.run_search(label);
                                     cx.notify();
                                 }))
                         }),
                     ),
             );
 
-        let busy = crate::feed::search_busy();
-        let hits = crate::feed::search_cached().unwrap_or_default();
-        let term = crate::feed::search_term();
+        let busy = self.rt.feed.search_busy();
+        let hits = self.rt.feed.search_cached().unwrap_or_default();
+        let term = self.rt.feed.search_term();
         if busy {
             online_body = online_body.child(
                 div()
@@ -1068,11 +1068,11 @@ impl AppState {
     }
 
     pub(super) fn radio_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        crate::feed::ensure_radio();
+        self.rt.feed.ensure_radio();
         let tab = self.ui.radio_tab as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
         if self.library.radio_rows.is_empty() {
-            if let Some(rows) = crate::feed::radio_cached() {
+            if let Some(rows) = self.rt.feed.radio_cached() {
                 if !rows.is_empty() {
                     self.library.radio_rows = rows;
                     self.library.radio_key = "top".into();

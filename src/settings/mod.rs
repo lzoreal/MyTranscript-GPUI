@@ -4,8 +4,6 @@
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::app::AppState;
-use crate::icons;
 use crate::theme::{Kind, Pack, Palette};
 use crate::ui;
 

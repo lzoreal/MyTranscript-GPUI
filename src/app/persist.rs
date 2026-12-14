@@ -168,7 +168,11 @@ impl AppState {
             saved.skip_silence = false;
             saved.loudness = false;
         }
-        store::save(&saved);
+        if let Err(e) = store::save(&saved) {
+            crate::log_error!("store", "写档失败：{e}");
+            return;
+        }
+        crate::log_debug!("store", "写档完成");
         self.rt.saved = saved;
         self.rt.last_save = std::time::Instant::now();
     }
