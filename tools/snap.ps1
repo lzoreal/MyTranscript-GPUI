@@ -1,9 +1,10 @@
-param(
+﻿param(
   [string]$Out = "D:\gpui-probe\snap.png",
   [string]$Page = "home",
   [string]$Theme = "prototype",
   [string]$At = "",
   [switch]$Player,
+  [switch]$Pause,
   [string]$Sheet = "",
   [string]$Station = "",
   [string]$Sec = "",
@@ -17,6 +18,8 @@ param(
   [int]$Scroll = 0,
   [string]$Click = "",
   [string]$Click2 = "",
+  [string]$Click3 = "",
+  [string]$Keys = "",
   [int]$ClickWait = 2500
 )
 
@@ -121,8 +124,25 @@ function Send-ClickAt([IntPtr]$handle, [string]$xy, [int]$wait) {
   [void][Snap]::PostMessage($handle, 0x202, [IntPtr]0, $lp2)  # WM_LBUTTONUP
   Start-Sleep -Milliseconds $wait
 }
+# 先暂停（空格）：作答类验收要求当前句不变
+if ($Pause) {
+  [void][Snap]::PostMessage($h, 0x100, [IntPtr]0x20, [IntPtr]0x00390001)  # WM_KEYDOWN VK_SPACE
+  Start-Sleep -Milliseconds 60
+  [void][Snap]::PostMessage($h, 0x101, [IntPtr]0x20, [IntPtr]0xC0390001)  # WM_KEYUP
+  Start-Sleep -Milliseconds 900
+}
 if ($Click -ne "") { Send-ClickAt $h $Click $ClickWait }
 if ($Click2 -ne "") { Send-ClickAt $h $Click2 $ClickWait }
+
+# 往刚点中的输入框打字（WM_CHAR，逐字符）：验收填空 / 听写 / 问答要能真敲进去。
+if ($Keys -ne "") {
+  foreach ($ch in $Keys.ToCharArray()) {
+    [void][Snap]::PostMessage($h, 0x102, [IntPtr][int]$ch, [IntPtr]1)
+    Start-Sleep -Milliseconds 25
+  }
+  Start-Sleep -Milliseconds 300
+}
+if ($Click3 -ne "") { Send-ClickAt $h $Click3 $ClickWait }
 
 # 滚到指定位置（截图看首屏之外的内容）
 if ($Scroll -gt 0) {

@@ -99,6 +99,37 @@ impl Default for StudySheet {
     }
 }
 
+/// 练习类型（真壳 `data-study-ex="cloze" / "dictation"`）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PracticeKind {
+    Cloze,
+    Dictation,
+}
+
+/// 逐句练习的一件事（真壳 `studyExercise`）。`kind == None` 就是「还没点开始」的
+/// 选择态：两个大按钮 + 一句说明。
+#[derive(Clone, Debug, Default)]
+pub struct Practice {
+    pub kind: Option<PracticeKind>,
+    /// 出题时的那一句（`epId:ci`）：换句即视为没开始，和真壳按 key 重建同一口径
+    pub key: String,
+    /// 被挖掉的词（填空的正确答案）
+    pub target: String,
+    /// 挖空后的句子 / 听写时为空
+    pub sentence: String,
+    /// 听写的正确答案（整句）
+    pub answer: String,
+    pub input: String,
+    pub checked: bool,
+    pub correct: bool,
+    /// 听写正确率（0–100）
+    pub pct: u32,
+    /// 「显示答案」把整屏换成答案页（真壳 `studyCheckExercise(true)`）
+    pub show: bool,
+    /// 播到这一秒就自动停：听本句用（真壳 `studyRuntime.playRange` 的 loop 收尾）
+    pub stop_at: Option<f32>,
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     pub page: Page,
@@ -155,6 +186,8 @@ pub struct Ui {
     pub word: Option<WordPanel>,
     /// AI 学英语浮层（真壳 `#studySheet`）。会话内状态：开合、当前视图、复习是否已揭晓。
     pub study: StudySheet,
+    /// 逐句练习（填空 / 听写），不进存档
+    pub practice: Practice,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
     pub note_title: String,
@@ -225,6 +258,7 @@ impl Ui {
             sel_rect: None,
             word: None,
             study: StudySheet::default(),
+            practice: Practice::default(),
 
             note_title: String::new(),
             note_body: String::new(),

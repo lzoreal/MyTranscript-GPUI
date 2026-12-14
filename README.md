@@ -43,6 +43,7 @@ D:\gpui-target\debug\app.exe
 | `MYT_WORD` / `MYT_WORD_AT` | `welcome` / `19` | 启动即打开查词面板（`AT` 给「本词 MM:SS」胶囊的时间戳） |
 | `MYT_STATE_DIR` | `D:\gpui-probe\out\verify-state` | 把存档目录整体指过去，验收不碰 `%LOCALAPPDATA%\myt-gpui` |
 | `MYT_WRITE` | `1` | 验收专用：允许在注入模式下也写档，用来验「点了按钮真的落盘」 |
+| `MYT_PAUSE` | `1` | 起来就停在当前句不自动播：练习/复习这类「作答期间当前句不能变」的验收要用它 |
 
 截图（推荐）：`pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out x.png -SettleMs 6000`
 ——`ProcessStartInfo` 起进程 + `PrintWindow(PW_RENDERFULLCONTENT)` 抓窗口再按客户区偏移裁掉标题栏；

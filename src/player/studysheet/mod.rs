@@ -1,0 +1,515 @@
+//! AI 学英语浮层（真壳 `#studySheet`，`site/player.css` 的 `.study-sheet`）。
+//!
+//! 定位照抄：`position:fixed; right:clamp(12px,2vw,26px); top:58px;
+//! bottom:calc(dock + 14px); width:min(430px,92vw)`；圆角 8、`1px var(--edge)` 描边、
+//! `panel 97%` 底、`0 30px 70px -34px rgba(0,0,0,.9)` 阴影、`overflow:hidden`。
+//!
+//! 六个 tab 与真壳同序：当前句 / 整集 / 问答 / 复习 / 练习 / 生词本。
+//!
+//! 按视图分文件，各有各的真壳出处：
+//! - `vocab.rs`  生词本（`study/ui.js:833`）
+//! - `review.rs` 复习 SRS（`study/ui.js:893`）
+//! - `card.rs`   当前句（`study/ui.js:770`）
+//! - `practice.rs` 填空 / 听写（`study/ui.js:939` / `1000`，纯本地，不调模型）
+//!
+//! 整集 / 问答两屏要模型，等 LLM 通道接上再落到 `ai.rs`。
+
+mod card;
+mod practice;
+mod review;
+mod vocab;
+
+use gpui::prelude::*;
+use gpui::*;
+
+use crate::app::AppState;
+use crate::icons;
+use crate::pages::MONO;
+use crate::state::ui::StudyView;
+use crate::theme::Palette;
+
+/// 面板宽：真壳 `width:min(430px,92vw)`。
+const W: f32 = 430.;
+/// `.study-body` 字号（`--fs-caption`）。
+const FS: f32 = 12.5;
+/// `.study-body` 行高（`1.65`）。
+const LH: f32 = 20.6;
+
+impl AppState {
+    // ——————————————————————— 状态切换 ———————————————————————
+
+    /// 打开面板（真壳 `openStudySheet(view)`）。
+    pub fn study_open(&mut self, view: Option<StudyView>, cx: &mut Context<Self>) {
+        self.ui.study.open = true;
+        if let Some(v) = view {
+            self.ui.study.view = v;
+        }
+        self.ui.study.reveal = false;
+        cx.notify();
+    }
+
+    pub fn study_close(&mut self, cx: &mut Context<Self>) {
+        self.ui.study.open = false;
+        cx.notify();
+    }
+
+    pub fn study_set_view(&mut self, view: StudyView, cx: &mut Context<Self>) {
+        self.ui.study.view = view;
+        // 真壳 `setStudyView`：切走再切回来，揭晓状态要重置
+        self.ui.study.reveal = false;
+        cx.notify();
+    }
+
+    /// 复习视图「显示答案」（真壳 `studyReviewRevealed = true`）。
+    pub fn study_reveal(&mut self, cx: &mut Context<Self>) {
+        self.ui.study.reveal = true;
+        cx.notify();
+    }
+
+    /// 四档评分（真壳 `study-grade` 的 0..3）：忘记 / 模糊 / 记得 / 很简单。
+    pub fn study_grade(&mut self, grade: u8, cx: &mut Context<Self>) {
+        let now = crate::word::now_ms();
+        let Some(word) = self
+            .library
+            .study
+            .due_items(now)
+            .first()
+            .map(|v| v.word.clone())
+        else {
+            return;
+        };
+        if self.library.study.review(&word, grade, now) {
+            self.save();
+            crate::log_info!("study", "复习 {} → 档 {grade}", word);
+        }
+        self.ui.study.reveal = false;
+        cx.notify();
+    }
+
+    /// 生词条目的「标记已掌握 / 恢复学习」（真壳 `data-study-status-vocab`）。
+    pub fn study_toggle_known(&mut self, word: &str, cx: &mut Context<Self>) {
+        let cur = self.library.study.status_of(word).unwrap_or("");
+        let next = if cur == crate::store::STATUS_KNOWN {
+            crate::store::STATUS_LEARNING
+        } else {
+            crate::store::STATUS_KNOWN
+        };
+        self.library.study.mark(word, Some(next));
+        self.save();
+        cx.notify();
+    }
+
+    /// 移出生词本（真壳 `data-study-del-vocab`：只清三态 + 从 vocab 里删掉）。
+    pub fn study_remove(&mut self, word: &str, cx: &mut Context<Self>) {
+        let key = mt_core::study::clean(word);
+        self.library
+            .study
+            .vocab
+            .retain(|v| mt_core::study::clean(&v.word) != key);
+        self.library.study.mark(word, None);
+        self.save();
+        cx.notify();
+    }
+
+    /// ▶ 听原句 / ▶ 原句：定位到该词的起点并开始播。
+    pub fn study_play(&mut self, start: f32, cx: &mut Context<Self>) {
+        self.set_elapsed(start.max(0.));
+        if !self.library.playing {
+            self.set_playing(true);
+        }
+        cx.notify();
+    }
+
+    /// 导出 CSV（真壳 `studyExportCsv`）：存到存档目录 `exports/`，文件名同真壳。
+    pub fn study_export(&mut self, cx: &mut Context<Self>) {
+        if self.library.study.vocab.is_empty() {
+            self.toast("生词本还是空的。".to_string(), cx);
+            return;
+        }
+        let (y, m, d) = mt_core::study::ymd(crate::word::now_ms());
+        let dir = crate::store::dir().join("exports");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!("myt-study-vocab-{y:04}-{m:02}-{d:02}.csv"));
+        let csv = self.study_csv();
+        match std::fs::write(&path, csv) {
+            Ok(()) => {
+                crate::log_info!("study", "导出 {}", path.display());
+                self.toast("已导出生词本 CSV。".to_string(), cx);
+            }
+            Err(e) => self.toast(format!("导出失败：{e}"), cx),
+        }
+    }
+
+    /// CSV 正文：表头与字段顺序照真壳，只保留本机有值的列。
+    fn study_csv(&self) -> String {
+        let cell = |s: &str| {
+            if s.contains([',', '"', '\n']) {
+                format!("\"{}\"", s.replace('"', "\"\""))
+            } else {
+                s.to_string()
+            }
+        };
+        let mut out = String::from(
+            "word,phonetic,meaning,example,exampleZh,source,status,due,interval,ease,reps,lapses,episodeId\n",
+        );
+        for v in &self.library.study.vocab {
+            let due = if v.due > 0 {
+                let (y, m, d) = mt_core::study::ymd(v.due);
+                format!("{y:04}-{m:02}-{d:02}")
+            } else {
+                String::new()
+            };
+            let row = [
+                v.word.clone(),
+                v.phonetic.clone(),
+                v.meaning.clone(),
+                v.example.clone(),
+                v.example_zh.clone(),
+                v.source.clone(),
+                v.status.clone(),
+                due,
+                format!("{}", v.interval),
+                format!("{}", v.ease),
+                v.reps.to_string(),
+                v.lapses.to_string(),
+                v.episode_id.clone(),
+            ]
+            .map(|s| cell(&s))
+            .join(",");
+            out.push_str(&row);
+            out.push('\n');
+        }
+        out
+    }
+
+    // ——————————————————————— 渲染 ———————————————————————
+
+    /// 视口级浮层：真壳 `.study-sheet` 是 `position:fixed`，所以挂窗口根。
+    pub fn study_sheet_layer(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if !self.ui.study.open {
+            return div().into_any_element();
+        }
+        let sheet = self.study_sheet(p, cx);
+        div()
+            .absolute()
+            .right(px(26.))
+            .top(px(58.))
+            .bottom(px(109.))
+            .w(px(W))
+            .child(sheet)
+            // 面板自己吃掉鼠标按下：不然点在按钮之间的空白处会穿透到下面的
+            // 阅读页，正文的「点句跳转」会顺手把播放位置改掉（练习做到一半，
+            // 当前句就跑了）。
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .into_any_element()
+    }
+
+    fn study_sheet(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let view = self.ui.study.view;
+        let body = match view {
+            StudyView::Vocab => self.study_vocab_view(p, cx),
+            StudyView::Review => self.study_review_view(p, cx),
+            StudyView::Card => self.study_card_view(p, cx),
+            StudyView::Practice => self.study_practice_view(p, cx),
+            other => self.study_ai_todo(p, other),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .rounded(p.r(8.))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel.opacity(0.97))
+            .overflow_hidden()
+            .shadow(vec![BoxShadow {
+                color: Hsla::from(rgba(0x000000e6)),
+                blur_radius: px(70.),
+                spread_radius: px(-34.),
+                offset: point(px(0.), px(30.)),
+                inset: false,
+            }])
+            .child(self.study_head(p, cx))
+            .child(self.study_tabs(p, cx))
+            .child(body)
+    }
+
+    /// header：`AI 学英语` 小标题 + 当前句预览 + 关闭。
+    fn study_head(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let now = self.study_now_label();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(14.))
+            .py(px(11.))
+            .border_b_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .font_family(MONO)
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(p.muted)
+                    .child("AI 学英语"),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.accent2)
+                    .overflow_hidden()
+                    .child(now),
+            )
+            .child(
+                div()
+                    .id("study-x")
+                    .relative()
+                    .size(px(24.))
+                    .rounded(p.r(10.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .child(crate::motion::hover_wash(
+                        "study-x",
+                        Hsla::from(p.wash()),
+                        p.r(10.),
+                    ))
+                    .child(icons::icon(
+                        "x",
+                        12.,
+                        gpui::Rgba::from(crate::motion::hover_color("study-x", p.muted, p.ink)),
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| this.study_close(cx))),
+            )
+    }
+
+    /// 六个 tab（真壳 `.study-tabs`）：`flex:1 1 58px`，选中底色 accent 16%。
+    fn study_tabs(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let cur = self.ui.study.view;
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(2.))
+            .px(px(10.))
+            .py(px(7.))
+            .border_b_1()
+            .border_color(p.line2);
+        for v in StudyView::ALL {
+            let on = v == cur;
+            row = row.child(
+                div()
+                    .id(format!("study-tab-{}", v.key()))
+                    .flex_1()
+                    .min_w(px(58.))
+                    .h(px(30.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(p.r(10.))
+                    .text_size(px(11.))
+                    .cursor_pointer()
+                    .when(on, |d| d.bg(p.accent.opacity(0.16)))
+                    .text_color(if on { p.bright } else { p.muted })
+                    .child(v.label())
+                    .on_click(cx.listener(move |this, _, _, cx| this.study_set_view(v, cx))),
+            );
+        }
+        row
+    }
+
+    /// header 里的「当前句」预览：`12:34 · 前 34 字…`（真壳 `studyRenderNow`）。
+    fn study_now_label(&self) -> String {
+        let Some(cue) = self.study_current_cue() else {
+            return "—".to_string();
+        };
+        let text = cue.en.split_whitespace().collect::<Vec<_>>().join(" ");
+        let cut = if text.chars().count() > 34 {
+            // 按词边界截断，别留半截词
+            let head: String = text.chars().take(34).collect();
+            let head = match head.rfind(' ') {
+                Some(i) if i > 0 => head[..i].to_string(),
+                _ => head,
+            };
+            format!(
+                "{}…",
+                head.trim_end_matches([',', '.', ';', ':', '!', '?', '\'', '’', '"', '-'])
+            )
+        } else {
+            text
+        };
+        format!("{} · {}", crate::data::clock(cue.t as f32), cut)
+    }
+
+    /// 当前播放位置所在的句子（真壳 `studyCurrentCue`）。
+    pub(super) fn study_current_cue(&self) -> Option<crate::transcript::Cue> {
+        let cues = self.cues();
+        let at = self.library.elapsed;
+        let ci = self.cue_index_at(at).unwrap_or(0);
+        cues.get(ci).cloned().or_else(|| cues.first().cloned())
+    }
+
+    /// 第 `ci` 句的时长。真壳 `cueBounds` 的口径是 `speechEnd ?? end`，
+    /// 也就是**下一句起点**；只有逐词时间戳真的带词尾时才用词尾。
+    /// （目录里的文字稿多数只存 `[word, start]`，`e` 是 0，直接用词尾会退化成 0.4 秒，
+    /// 一开口就跳句。）
+    pub(super) fn cue_span_at(&self, ci: usize) -> f32 {
+        let cues = self.cues();
+        let Some(c) = cues.get(ci) else {
+            return 4.;
+        };
+        let by_words = c.words.last().map(|w| w.e - c.t).unwrap_or(0.);
+        if by_words > 0.2 {
+            return by_words as f32;
+        }
+        let next = cues.get(ci + 1).map(|n| n.t).unwrap_or(c.t + 4.);
+        (next - c.t).max(0.4) as f32
+    }
+
+    /// 秒 → 句序号。落在所有句子之前就归第 0 句。
+    pub(super) fn cue_index_at(&self, at: f32) -> Option<usize> {
+        let cues = self.cues();
+        if cues.is_empty() {
+            return None;
+        }
+        Some(
+            (0..cues.len())
+                .find(|i| {
+                    let t = cues[*i].t as f32;
+                    t <= at + 0.01 && t + self.cue_span_at(*i) > at
+                })
+                .unwrap_or(0),
+        )
+    }
+
+    /// 需要模型的三屏：说清真实状态，而不是画一个点不动的按钮。
+    fn study_ai_todo(&mut self, p: &Palette, view: StudyView) -> Stateful<Div> {
+        let what = match view {
+            StudyView::Episode => "整集总结 / 章节 / 金句",
+            StudyView::Ask => "就这一集提问",
+            _ => "逐句练习（填空、复述、造句）",
+        };
+        div()
+            .id("study-body")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(14.))
+            .pt(px(12.))
+            .pb(px(18.))
+            .text_size(px(FS))
+            .line_height(px(LH))
+            .text_color(p.muted)
+            .child(Self::study_empty(format!(
+                "{what}要靠模型：设置 › AI 接口里配好地址与 Key，分析链路接上后这一屏才会出内容。"
+            )))
+            .child(self.study_ai_status(p))
+    }
+
+    /// AI 配置状态（真壳 `syncStudySettings` 的 status 文案），点击跳设置页。
+    pub(super) fn study_ai_status(&mut self, p: &Palette) -> Div {
+        let has_key = !self.prefs.ai_key.trim().is_empty();
+        let label = if has_key {
+            "已配置 · 分析链路待接"
+        } else {
+            "还缺 API Key"
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(Self::study_badge(p, label))
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child("设置 › AI 接口"),
+            )
+    }
+
+    // ——————————————————————— 小组件 ———————————————————————
+
+    /// `.study-badge`：mono 11、圆角 999、`1px line2` 描边。
+    pub(super) fn study_badge(p: &Palette, text: impl Into<String>) -> Div {
+        div()
+            .ml(px(6.))
+            .px(px(6.))
+            .py(px(2.))
+            .rounded(px(999.))
+            .border_1()
+            .border_color(p.line2)
+            .font_family(MONO)
+            .text_size(px(11.))
+            .line_height(px(15.4))
+            .text_color(p.muted)
+            .child(text.into())
+    }
+
+    /// `.study-vocab small`
+    pub(super) fn study_small(p: &Palette, text: impl Into<String>) -> Div {
+        div()
+            .mt(px(4.))
+            .text_size(px(FS))
+            .line_height(px(LH))
+            .text_color(p.muted)
+            .child(text.into())
+    }
+
+    /// `.study-empty`
+    pub(super) fn study_empty(text: impl Into<String>) -> Div {
+        div().py(px(8.)).line_height(px(21.3)).child(text.into())
+    }
+
+    /// `.btn.ghost.small` / `.btn.primary.small`：h 32、px 10、字号 11。
+    pub(super) fn study_btn(
+        &self,
+        p: &Palette,
+        key: impl Into<String>,
+        label: &str,
+        primary: bool,
+    ) -> Stateful<Div> {
+        let key: String = key.into();
+        let mut d = div()
+            .id(key.clone())
+            .relative()
+            .h(px(32.))
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(p.r(8.))
+            .border_1()
+            .text_size(px(11.))
+            .cursor_pointer()
+            .child(crate::motion::hover_probe(key.clone(), key));
+        d = if primary {
+            d.bg(p.accent)
+                .border_color(p.accent)
+                .text_color(p.on_accent)
+        } else {
+            d.bg(p.panel).border_color(p.line).text_color(p.muted)
+        };
+        d.child(label.to_string())
+    }
+}
+
+/// 复习四档按钮的描边 hover：`border-color: line2 → accent_ink`（真壳 `.study-grade button:hover`）。
+pub(super) trait GradeHover: Sized {
+    fn hover_fade_border(self, p: &Palette, key: &str) -> Self;
+}
+
+impl GradeHover for Stateful<Div> {
+    fn hover_fade_border(self, p: &Palette, key: &str) -> Self {
+        let border = crate::motion::hover_color(format!("{key}-b"), p.line2, p.accent_ink);
+        let text = crate::motion::hover_color(format!("{key}-t"), p.muted, p.bright);
+        self.border_color(border).text_color(text)
+    }
+}

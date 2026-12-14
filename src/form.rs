@@ -55,6 +55,8 @@ pub enum Field {
     IntNote,
     /// 「加入播放列表」浮层里的新列表名
     PlaylistName,
+    /// AI 学英语 › 练习：填空 / 听写的作答框
+    StudyAnswer,
 }
 
 impl Field {
@@ -81,6 +83,7 @@ impl Field {
             Field::NoteBody => "note_body",
             Field::IntNote => "intensive_note",
             Field::PlaylistName => "pl_name",
+            Field::StudyAnswer => "study_answer",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -106,13 +109,14 @@ impl Field {
             Field::NoteBody => "记录这段播客里的观点、摘录或想法…",
             Field::IntNote => "用一句话复述这一集，保存后进本集笔记…",
             Field::PlaylistName => "新列表名，例如「通勤」「睡前」",
+            Field::StudyAnswer => "填入被挖掉的词",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
     fn inline(self) -> bool {
         matches!(
             self,
-            Field::DiscQ | Field::RadioQ | Field::StName | Field::StUrl
+            Field::DiscQ | Field::RadioQ | Field::StName | Field::StUrl | Field::StudyAnswer
         )
     }
 
@@ -198,6 +202,7 @@ impl AppState {
             Field::NoteBody => &self.ui.note_body,
             Field::IntNote => &self.library.intensive_note,
             Field::PlaylistName => &self.ui.pl_name,
+            Field::StudyAnswer => &self.ui.practice.input,
         }
     }
 
@@ -224,6 +229,7 @@ impl AppState {
             Field::NoteBody => &mut self.ui.note_body,
             Field::IntNote => &mut self.library.intensive_note,
             Field::PlaylistName => &mut self.ui.pl_name,
+            Field::StudyAnswer => &mut self.ui.practice.input,
         }
     }
 
@@ -239,12 +245,50 @@ impl AppState {
         width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
+        self.input_row_full(p, f, Some(title), Some(sub), None, None, width, cx)
+    }
+
+    /// 无外壳的输入框，自带 placeholder 与高度：浮层里的内联作答框用
+    /// （真壳 `.study-input`：`padding:9px 10px` → 高约 38）。
+    pub fn input_row_as(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        ph: &str,
+        width: f32,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        self.input_row_full(
+            p,
+            f,
+            None,
+            None,
+            Some(ph.to_string()),
+            Some(height),
+            width,
+            cx,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn input_row_full(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        title: Option<&'static str>,
+        sub: Option<&'static str>,
+        ph: Option<String>,
+        h_override: Option<f32>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let focused = self.ui.field_focus == Some(f);
         let value = self.field_value(f).clone();
         let _sel = self.ui.field_sel;
         let empty = value.is_empty();
         let shown = if empty {
-            f.placeholder().to_string()
+            ph.unwrap_or_else(|| f.placeholder().to_string())
         } else {
             value.clone()
         };
@@ -252,7 +296,9 @@ impl AppState {
         let handle = self.ui.field_handle.clone();
         let entity = cx.entity();
 
-        let h = if matches!(
+        let h = if let Some(h) = h_override {
+            h
+        } else if matches!(
             f,
             Field::Css | Field::ThemeMobile | Field::Html | Field::Region
         ) {
@@ -468,9 +514,14 @@ impl AppState {
                             .text_size(px(12.5))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(p.ink)
-                            .child(title),
+                            .child(title.unwrap_or_default().to_string()),
                     )
-                    .child(div().text_size(px(11.)).text_color(p.dim).child(sub)),
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(p.dim)
+                            .child(sub.unwrap_or_default().to_string()),
+                    ),
             )
             .child(area)
     }

@@ -114,6 +114,14 @@ impl AppState {
             .current_episode()
             .map(|e| e.seconds.max(1) as f32)
             .unwrap_or(1.);
+        // 听本句：播到句尾就收手（真壳 studyRuntime.audioTick 的 loop 分支）
+        if let Some(end) = self.ui.practice.stop_at {
+            if self.library.playing && self.library.elapsed >= end - 0.05 {
+                self.ui.practice.stop_at = None;
+                self.set_playing(false);
+                dirty = true;
+            }
+        }
         if self.library.playing {
             if self.rt.audio.shared.is_playing() {
                 // 真实解码线程给的位置（可被拖动/暂停）

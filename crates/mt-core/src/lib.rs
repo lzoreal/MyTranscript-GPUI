@@ -15,6 +15,7 @@
 pub mod catalog;
 pub mod hash;
 pub mod models;
+pub mod practice;
 pub mod store;
 pub mod study;
 pub mod time;

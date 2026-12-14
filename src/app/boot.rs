@@ -242,6 +242,13 @@ impl AppState {
                 self.library.elapsed = secs;
             }
         }
+        // 截图/自动化用：`MYT_PAUSE=1` 起来就停在当前句，不自动播。
+        // 练习/复习这类「作答期间当前句不能变」的验收靠它——句子一走远，
+        // 练习的 key 就换了（真壳同款口径），题会被当成换句重建。
+        if std::env::var("MYT_PAUSE").is_ok() {
+            self.library.playing = false;
+            self.rt.audio.pause();
+        }
         // 开场就把当前这集的文字稿挂上（有缓存则同步，没有则后台拉）
         if let Some(ep) = self.current_episode().cloned() {
             self.load_doc_for(&ep);
