@@ -103,8 +103,10 @@ impl AppState {
                     crate::data::clock(r.start),
                     crate::data::clock(r.end)
                 );
+                let skip_key = format!("ads-skip-{i}");
                 let skip = div()
                     .id(("ads-skip", i))
+                    .relative()
                     .flex_none()
                     .flex()
                     .items_center()
@@ -112,17 +114,23 @@ impl AppState {
                     .px(px(9.))
                     .rounded(px(6.))
                     .border_1()
-                    .border_color(p.line)
+                    .border_color(crate::motion::hover_color(&skip_key, p.line, p.line2))
                     .text_size(px(11.5))
                     .text_color(p.ink)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.soft).border_color(p.line2))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_skip_range(i, cx);
                     }))
+                    .child(crate::motion::hover_wash(
+                        &skip_key,
+                        gpui::Hsla::from(p.soft),
+                        px(6.),
+                    ))
                     .child("跳过这段");
+                let jump_key = format!("ads-jump-{i}");
                 let jump = div()
                     .id(("ads-jump", i))
+                    .relative()
                     .flex_none()
                     .flex()
                     .items_center()
@@ -130,14 +138,18 @@ impl AppState {
                     .px(px(9.))
                     .rounded(px(6.))
                     .border_1()
-                    .border_color(p.line)
+                    .border_color(crate::motion::hover_color(&jump_key, p.line, p.line2))
                     .text_size(px(11.5))
                     .text_color(p.ink)
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.soft).border_color(p.line2))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_jump_range(i, cx);
                     }))
+                    .child(crate::motion::hover_wash(
+                        &jump_key,
+                        gpui::Hsla::from(p.soft),
+                        px(6.),
+                    ))
                     .child("听开头");
                 list = list.child(
                     div()
