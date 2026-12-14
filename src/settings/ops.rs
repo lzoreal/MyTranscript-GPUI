@@ -1,0 +1,158 @@
+//! 设置页：1:1 对齐官方 `#page-settings` —— 左侧 `.settings-menu`（200px 列，13 个 pane 按钮）
+//! + 右侧 `.card.card-pad` 面板。行样式取 `.setting-row`（上下 14px、下 1px 线、左 strong 右控件）。
+
+use gpui::prelude::*;
+use gpui::*;
+
+use crate::app::AppState;
+use crate::icons;
+use crate::theme::{Kind, Pack, Palette};
+use crate::ui;
+
+use crate::settings::*;
+
+impl AppState {
+    /// OPML 导入（库页 / 设置页同一个实现）：
+    /// 目录里有的直接订阅；没有的排进后台队列，真去拉 feed、解析出单集。
+    pub fn opml_import(&mut self, cx: &mut gpui::Context<Self>) {
+        let Some(path) = pick_file(&["opml", "xml"], "导入 OPML") else {
+            return;
+        };
+        let xml = match std::fs::read_to_string(&path) {
+            Ok(x) => x,
+            Err(e) => {
+                self.toast(&format!("读不了文件：{e}"), cx);
+                return;
+            }
+        };
+        let pairs = opml_outlines(&xml);
+        let mut hit = 0;
+        let mut queued = 0;
+        for (text, url) in pairs.iter() {
+            let matched = self.library.catalog.shows.iter().find(|sh| {
+                (!sh.feed.is_empty() && url.ends_with(&sh.feed.replace("%25", "%")))
+                    || (!text.is_empty()
+                        && sh.name.to_lowercase().contains(
+                            &text
+                                .to_lowercase()
+                                .trim_end_matches(" (unofficial) - transcripts")
+                                .to_string(),
+                        ))
+            });
+            match matched {
+                Some(sh) => {
+                    self.library.subscribed.insert(sh.slug.clone());
+                    hit += 1;
+                }
+                None => {
+                    if url.starts_with("http") && !self.rt.pending_feeds.iter().any(|u| u == url) {
+                        self.rt.pending_feeds.push(url.clone());
+                        queued += 1;
+                    }
+                }
+            }
+        }
+        self.pump_feed_queue(cx);
+        self.save();
+        self.toast(
+            &format!(
+                "读了 {} 条：{} 档内置源，{} 档在后台拉取",
+                pairs.len(),
+                hit,
+                queued
+            ),
+            cx,
+        );
+    }
+
+    /// OPML 导出（库页 / 设置页同一个实现）：内置订阅 + 自定义订阅都写出去。
+    pub fn opml_export(&mut self, cx: &mut gpui::Context<Self>) {
+        // 验收注入：给了落盘路径就不弹对话框（脚本里没法点原生另存为）
+        let path = match std::env::var("MYT_OPML_OUT") {
+            Ok(p) => std::path::PathBuf::from(p),
+            Err(_) => {
+                let Some(path) = save_file("opml", "myt-subscriptions.opml", "导出 OPML") else {
+                    return;
+                };
+                path
+            }
+        };
+        self.opml_write(&path, cx);
+    }
+    pub fn opml_write(&mut self, path: &std::path::Path, cx: &mut gpui::Context<Self>) {
+        let mut xml = String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n<head><title>MyTranscript 订阅</title></head>\n<body>\n",
+        );
+        let mut n = 0;
+        for sh in self.library.catalog.shows.iter() {
+            if !self.library.subscribed.contains(&sh.slug) || sh.feed.is_empty() {
+                continue;
+            }
+            let abs = if sh.feed.starts_with("http") {
+                sh.feed.clone()
+            } else {
+                format!("{}{}", crate::data::SITE, sh.feed)
+            };
+            xml.push_str(&format!(
+                "  <outline type=\"rss\" text=\"{}\" title=\"{}\" xmlUrl=\"{}\"/>\n",
+                xml_escape(&sh.name),
+                xml_escape(&sh.name),
+                xml_escape(&abs)
+            ));
+            n += 1;
+        }
+        for c in self.library.custom.iter() {
+            if !self.library.subscribed.contains(&c.slug()) {
+                continue;
+            }
+            xml.push_str(&format!(
+                "  <outline type=\"rss\" text=\"{}\" title=\"{}\" xmlUrl=\"{}\"/>\n",
+                xml_escape(&c.name),
+                xml_escape(&c.name),
+                xml_escape(&c.feed)
+            ));
+            n += 1;
+        }
+        xml.push_str("</body>\n</opml>\n");
+        let msg = match std::fs::write(path, xml) {
+            Ok(_) => format!("已导出 {n} 条订阅到 {}", path.display()),
+            Err(e) => format!("写不进去：{e}"),
+        };
+        self.toast(&msg, cx);
+    }
+
+    /// 订阅健康检查（本机、无网络）：重复 feed、非法地址、超过 90 天没更新。
+    /// 90 天线按今天 2026-12-13 往前推，`latest` 是 ISO 日期，按字符串比较足够。
+    pub fn check_subscriptions(&mut self, cx: &mut Context<Self>) {
+        const CUTOFF: &str = "2026-09-14";
+        let shows = self.library.catalog.shows.clone();
+        let mut seen = std::collections::HashSet::new();
+        let mut dup = 0;
+        let mut bad = 0;
+        let mut stale = 0;
+        for s in shows.iter() {
+            if !seen.insert(s.feed.clone()) {
+                dup += 1;
+            }
+            if !s.feed.starts_with("http") {
+                bad += 1;
+            }
+            // 没有 feed 的 lastBuildDate 时用最近一集日期兜底
+            if let Some(ep) = self.library.episodes.iter().find(|e| e.slug == s.slug) {
+                if ep.date.len() >= 10 && ep.date.as_str() < CUTOFF {
+                    stale += 1;
+                }
+            }
+        }
+        self.toast(
+            format!(
+                "{} 个节目：重复 feed {}，非法地址 {}，超过 90 天没更新 {}",
+                shows.len(),
+                dup,
+                bad,
+                stale
+            ),
+            cx,
+        );
+    }
+}

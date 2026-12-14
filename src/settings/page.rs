@@ -1,0 +1,152 @@
+//! 设置页：1:1 对齐官方 `#page-settings` —— 左侧 `.settings-menu`（200px 列，13 个 pane 按钮）
+//! + 右侧 `.card.card-pad` 面板。行样式取 `.setting-row`（上下 14px、下 1px 线、左 strong 右控件）。
+
+use gpui::prelude::*;
+use gpui::*;
+
+use crate::app::AppState;
+use crate::icons;
+use crate::theme::{Kind, Pack, Palette};
+use crate::ui;
+
+use crate::settings::*;
+
+impl AppState {
+    pub fn page_settings(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let head = ui::page_head(
+            p,
+            "SETTINGS",
+            "设置",
+            "播放、文字稿、外观、RSS 与本地数据。",
+            div(),
+        );
+
+        // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
+        let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
+        let mut rail = div()
+            .w(px(200.))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .bg(p.panel)
+            .border_1()
+            .border_color(p.line)
+            .rounded(p.r(if p.sharp { 0. } else { 14. }))
+            .p(px(if menu_card { 8. } else { 10. }))
+            .self_start();
+        for (i, (_, name)) in PANES.iter().enumerate() {
+            let on = self.ui.set_sec == i;
+            let hard = matches!(p.kind, Kind::News | Kind::Plate | Kind::Console);
+            let bar = if p.kind == Kind::News {
+                p.ink
+            } else {
+                p.accent_ink
+            };
+            rail = rail.child(
+                div()
+                    .id(("sec", i))
+                    .h(px(if menu_card { 38. } else { 44. }))
+                    .px(px(if menu_card { 12. } else { 11. }))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(p.r(if hard { 0. } else { 8. }))
+                    .cursor_pointer()
+                    .text_size(px(if menu_card {
+                        13.5
+                    } else if p.kind == Kind::Console {
+                        11.
+                    } else {
+                        12.5
+                    }))
+                    .when(p.kind == Kind::Console, |d| d.font_family("Consolas"))
+                    .when(hard, |d| {
+                        d.border_l_2()
+                            .border_color(if on { bar } else { rgba(0x00000000) })
+                    })
+                    .when(on, |d| {
+                        d.text_color(if hard { p.accent_ink } else { p.accent_ink })
+                            .font_weight(FontWeight::BOLD)
+                            .bg(if p.kind == Kind::News {
+                                p.panel2
+                            } else if p.kind == Kind::Plate {
+                                rgba(0xc8b98f1a)
+                            } else if p.kind == Kind::Console {
+                                rgba(0xd8a33c14)
+                            } else {
+                                p.wash_strong()
+                            })
+                    })
+                    .when(!on, |d| {
+                        d.text_color(if matches!(p.kind, Kind::Plate | Kind::Console) {
+                            p.dim
+                        } else {
+                            p.muted
+                        })
+                        .hover(|s| s.text_color(p.ink).bg(p.wash()))
+                    })
+                    .child(name.to_string())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ui.set_sec = i;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        // ---- 右面板 ----
+        let pane = match self.pane_of() {
+            "play" => self.pane_play(p, cx),
+            "modules" => self.pane_modules(p, cx),
+            "nav" => self.pane_nav(p, cx),
+            "sidebar" => self.pane_sidebar(p, cx),
+            "study" => self.pane_study(p, cx),
+            "models" => self.pane_models(p, cx),
+            "plugins" => self.pane_plugins(p, cx),
+            "reader" => self.pane_reader(p, cx),
+            "theme" => self.pane_theme(p, cx),
+            "auto" => self.pane_auto(p, cx),
+            "rss" => self.pane_rss(p, cx),
+            "data" => self.pane_data(p, cx),
+            _ => Self::pane_about(p),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            // 官方 console：`.page{padding:26px 26px 46px}`（这里是设置页自己画的外层）
+            .px(px(26.))
+            .pt(px(26.))
+            .pb(px(46.))
+            .child(head)
+            .child(
+                div()
+                    .mt(px(0.))
+                    .flex()
+                    .w_full()
+                    .min_w(px(0.))
+                    .items_start()
+                    .gap(px(16.))
+                    .child(rail)
+                    .child({
+                        let name = PANES
+                            .iter()
+                            .find(|(k, _)| *k == self.pane_of())
+                            .map(|(_, n)| *n)
+                            .unwrap_or("");
+                        card(p)
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .line_height(px(20.))
+                                    .mb(px(8.))
+                                    .child(name.to_string()),
+                            )
+                            .child(pane)
+                    }),
+            )
+    }
+}

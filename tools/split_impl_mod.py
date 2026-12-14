@@ -31,7 +31,26 @@ PLANS = {
                              "sheet_arm_type"],
             "reader_page": ["page_reader", "reader_bar"],
             "reader_full": ["reader_full"],
-            "episode": ["page_episode", "page_episode_console"],
+            "episode": ["page_episode"],
+            "episode_console": ["page_episode_console"],
+        },
+    },
+    "settings": {
+        "src": ROOT / "src/settings.rs",
+        "dir": ROOT / "src/settings",
+        "preamble": (1, 10),
+        "modules": {
+            "ops": ["opml_import", "opml_export", "opml_write", "check_subscriptions"],
+            "layout": [
+                "gate", "module_on", "pane_of", "pick_now", "apply_pick", "slide_now",
+                "apply_slide", "slider_row", "apply_togg", "pick_row", "toggle_row",
+            ],
+            "page": ["page_settings"],
+            "pane_play": ["pane_play", "pane_modules", "pane_nav", "pane_sidebar"],
+            "pane_model": ["pane_study", "pane_models", "pane_plugins"],
+            "pane_reader": ["pane_reader"],
+            "pane_theme": ["pane_theme"],
+            "pane_misc": ["pane_auto", "pane_rss", "pane_data", "pane_about"],
         },
     },
 }
@@ -105,6 +124,7 @@ def main(which):
         (chunks[owner[name]] if name in owner else keep).append(c)
 
     preamble = lines[plan["preamble"][0] - 1:plan["preamble"][1]]
+    pre = lines[plan["preamble"][1]:s]
     d = plan["dir"]
     d.mkdir(exist_ok=True)
     mods = []
@@ -112,7 +132,7 @@ def main(which):
         if not cs:
             continue
         mods.append(m)
-        txt = "\n".join(preamble + ["", "use crate::player::*;", "", "impl AppState {"] +
+        txt = "\n".join(preamble + ["", f"use crate::{which}::*;", "", "impl AppState {"] +
                         sum(cs, []) + ["}", ""])
         txt = re.sub(r"^    fn ", "    pub(crate) fn ", txt, flags=re.M)
         txt = re.sub(r"\n{3,}", "\n\n", txt)
@@ -120,7 +140,11 @@ def main(which):
 
     leftover = sum(keep, [])
     tail = lines[e + 1:]
-    txt = "\n".join(preamble + [""] + [f"mod {m};" for m in mods] + ["", "impl AppState {"] + leftover + ["}", ""] + tail)
+    body = preamble + pre + [f"mod {m};" for m in mods] + [""]
+    if leftover:
+        body += ["impl AppState {"] + leftover + ["}", ""]
+    body += tail
+    txt = "\n".join(body)
     txt = re.sub(r"^fn ", "pub(crate) fn ", txt, flags=re.M)
     txt = re.sub(r"\n{3,}", "\n\n", txt)
     (d / "mod.rs").write_text(txt, encoding="utf-8")
