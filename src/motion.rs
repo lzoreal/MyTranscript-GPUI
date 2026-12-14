@@ -20,7 +20,10 @@ fn table() -> &'static Mutex<HashMap<String, bool>> {
 }
 
 pub fn hovered(key: &str) -> bool {
-    table().lock().map(|g| *g.get(key).unwrap_or(&false)).unwrap_or(false)
+    table()
+        .lock()
+        .map(|g| *g.get(key).unwrap_or(&false))
+        .unwrap_or(false)
 }
 
 pub fn set_hovered(key: &str, on: bool) {
@@ -47,11 +50,7 @@ pub fn spring(target: f32) -> SpringAnimation<f32> {
 
 /// hover 渐变用的目标值：当前是否悬停在该 key 上。
 pub fn hover_target(key: &str) -> f32 {
-    if hovered(key) {
-        1.0
-    } else {
-        0.0
-    }
+    if hovered(key) { 1.0 } else { 0.0 }
 }
 
 /// 稳定 element id：`with_spring` 靠它保存弹簧状态，前缀区分「洗底 / 当前页底色」两类弹簧。
@@ -177,20 +176,18 @@ pub fn hover_probe(key: impl Into<String>, id: impl Into<String>) -> impl gpui::
         .top_0()
         .left_0()
         .size_full()
-        .on_hover(move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
-            set_hovered(&key, *on);
-        })
+        .on_hover(
+            move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
+                set_hovered(&key, *on);
+            },
+        )
 }
 
 /// 通用「hover 洗底」层：绝对定位铺满父元素，自管 hover 状态并让背景 alpha 走弹簧。
 /// 用法：父元素 `.relative()`，把这个 layer 作为**第一个 child**（画在内容下面）。
 /// 只有背景会渐变；描边/字色仍由 `.hover()` 瞬切——叠图门禁按像素比对，
 /// 逐通道插值要等所有站点都迁完再统一，别一半渐变一半瞬切造成「更怪」的观感。
-pub fn hover_wash(
-    key: impl Into<String>,
-    color: Hsla,
-    radius: Pixels,
-) -> impl gpui::IntoElement {
+pub fn hover_wash(key: impl Into<String>, color: Hsla, radius: Pixels) -> impl gpui::IntoElement {
     let key: String = key.into();
     let hit = eid("wash-hit", &key);
     let anim = eid("wash-bg", &key);
@@ -203,9 +200,11 @@ pub fn hover_wash(
         .left_0()
         .size_full()
         .rounded(radius)
-        .on_hover(move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
-            set_hovered(&hover_key, *on);
-        })
+        .on_hover(
+            move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
+                set_hovered(&hover_key, *on);
+            },
+        )
         .with_spring(anim, spring(target), move |d, v| {
             d.bg(color.opacity(color.a * v))
         })
@@ -234,7 +233,10 @@ pub struct RatioAnim {
 pub fn ratio(key: &'static str, to: f32) -> RatioAnim {
     let to = to.clamp(0., 1.);
     let mut g = ratio_table().lock().expect("ratio table poisoned");
-    let st = g.entry(key).or_insert(RatioState { last: to, generation: 0 });
+    let st = g.entry(key).or_insert(RatioState {
+        last: to,
+        generation: 0,
+    });
     if (st.last - to).abs() > 0.0002 {
         st.generation += 1;
     }

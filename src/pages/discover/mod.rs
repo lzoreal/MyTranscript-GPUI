@@ -5,5 +5,5 @@
 mod console;
 mod page;
 mod radio;
-mod subs;
 mod radio_page;
+mod subs;

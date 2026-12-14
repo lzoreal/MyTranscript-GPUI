@@ -4,7 +4,7 @@ use super::super::*;
 use crate::app::{AppState, Page, short};
 use crate::data::{Episode, clock};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px, rgba};
 
@@ -12,7 +12,11 @@ use super::modes_parts::{big_card, indep_card, preview, sechead};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
-    pub(in crate::pages) fn modes_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn modes_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         // 官方 #page-listening 的骨架：
         //   界面（2 张卡：默认界面 / 简洁驾驶）
         //   播完行为（3 张卡：播完即停 / 连续播放 / 节目电台）
@@ -535,5 +539,4 @@ impl AppState {
             .child(playlists)
             .child(offline)
     }
-
 }

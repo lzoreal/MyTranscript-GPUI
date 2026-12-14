@@ -3,13 +3,17 @@
 use super::super::*;
 use crate::app::{AppState, NoteItem, Page, short};
 use crate::data::{Episode, clock};
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
-    pub(in crate::pages) fn page_stats(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_stats(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         // 官方 renderStats()：三张 .stat → 「听最多的节目」卡 → 「最近 7 天」卡 → 年度回顾
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -508,5 +512,4 @@ impl AppState {
     }
 
     // —— 收藏 ——
-
 }

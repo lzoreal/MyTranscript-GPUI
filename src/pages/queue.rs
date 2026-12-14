@@ -1,10 +1,10 @@
 //! 播放队列：拖动排序与位置换算。
 
 use super::*;
-use crate::app::{short};
+use crate::app::short;
 use crate::icons;
 use crate::ui::{self};
-use gpui::{AppContext};
+use gpui::AppContext;
 
 impl AppState {
     pub(super) fn page_queue(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

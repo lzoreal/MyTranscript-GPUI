@@ -2,12 +2,16 @@
 
 use super::super::*;
 use crate::app::{AppState, Page, short};
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
-    pub(in crate::pages) fn page_subs_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_subs_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let (cues, words) = self
             .rt
             .doc
@@ -177,5 +181,4 @@ impl AppState {
             ))
             .child(card)
     }
-
 }

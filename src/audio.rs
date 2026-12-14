@@ -324,4 +324,3 @@ impl Drop for Session {
         }
     }
 }
-

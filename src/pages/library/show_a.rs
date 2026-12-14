@@ -3,7 +3,7 @@
 use super::super::*;
 use crate::app::{AppState, Page, Sheet, short};
 use crate::data::{Episode, duration_label};
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self, SERIF};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
 
@@ -375,27 +375,27 @@ impl AppState {
                             )
                             .child(
                                 crate::motion::hover_fade(
-                                    "show-all",
-                                    p.line,
-                                    p.accent,
-                                    p.muted,
-                                    p.muted,
-                                )(div()
-                                    .id("show-all")
-                                    .h(px(28.))
-                                    .px(px(10.))
-                                    .flex()
-                                    .items_center()
-                                    .border_1()
-                                    .border_color(p.line)
-                                    .text_size(px(11.))
-                                    .text_color(p.muted)
-                                    .cursor_pointer()
-                                    .child("加载全部单集"))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.library.show_all = true;
-                                    cx.notify();
-                                })),
+                                    "show-all", p.line, p.accent, p.muted, p.muted,
+                                )(
+                                    div()
+                                        .id("show-all")
+                                        .h(px(28.))
+                                        .px(px(10.))
+                                        .flex()
+                                        .items_center()
+                                        .border_1()
+                                        .border_color(p.line)
+                                        .text_size(px(11.))
+                                        .text_color(p.muted)
+                                        .cursor_pointer()
+                                        .child("加载全部单集"),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.library.show_all = true;
+                                        cx.notify();
+                                    },
+                                )),
                             ),
                     ),
             )
@@ -461,5 +461,4 @@ impl AppState {
                     .child(right_card),
             )
     }
-
 }

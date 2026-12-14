@@ -118,7 +118,6 @@ pub enum Pick {
     SkipLevel,
     Lang,
     Advance,
-    Font,
     Refresh,
 }
 

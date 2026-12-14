@@ -17,7 +17,7 @@ mod geom;
 mod ime;
 mod text;
 
-pub(crate) use geom::{Geom, FS, LH};
+pub(crate) use geom::{FS, Geom, LH};
 
 pub use text::*;
 

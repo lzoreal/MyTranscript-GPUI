@@ -160,14 +160,14 @@ impl AppState {
             let left = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
             let ep_id = ep.id.clone();
             let click_id = ep_id.clone();
-            continue_col = continue_col.child(
-                crate::motion::hover_fade(
-                    format!("cont-{}", ep_id),
-                    p.line2,
-                    p.line,
-                    p.ink,
-                    p.ink,
-                )(div()
+            continue_col = continue_col.child(crate::motion::hover_fade(
+                format!("cont-{}", ep_id),
+                p.line2,
+                p.line,
+                p.ink,
+                p.ink,
+            )(
+                div()
                     .id(format!("cont-{}", ep_id))
                     .flex()
                     .items_center()
@@ -236,8 +236,7 @@ impl AppState {
                             .justify_center()
                             .child(icons::icon("play", 12., p.bg)),
                     ),
-                ),
-            );
+            ));
         }
 
         let mut recent_col = div()
@@ -377,5 +376,4 @@ impl AppState {
 
         div().flex().flex_col().child(mast).child(grid)
     }
-
 }

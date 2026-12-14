@@ -377,7 +377,13 @@ impl AppState {
         }
         row(p, title, sub, control)
     }
-    pub(crate) fn toggle_row(&mut self, p: &Palette, t: Togg, on: bool, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn toggle_row(
+        &mut self,
+        p: &Palette,
+        t: Togg,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let (title, sub) = crate::settings::togg_spec(&t).unwrap_or(("", ""));
         let sw = ui::switch(p, on)
             .id(title)

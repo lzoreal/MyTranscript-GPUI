@@ -9,7 +9,11 @@ use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn page_local_files(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_local_files(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.local_console(p, cx);
         }
@@ -100,7 +104,11 @@ impl AppState {
 
     // —— 下载管理 ——
 
-    pub(in crate::pages) fn page_downloads(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_downloads(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.downloads_console(p, cx);
         }
@@ -188,5 +196,4 @@ impl AppState {
             .child(head)
             .child(list)
     }
-
 }

@@ -2,15 +2,19 @@
 
 use super::super::*;
 use crate::app::{AppState, NoteItem, Page, short};
-use crate::data::{Episode};
+use crate::data::Episode;
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, IntoElement, div, px, rgba};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
-    pub(in crate::pages) fn inbox_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn inbox_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let head = Self::con_head(
             p,
             "INBOX",
@@ -42,7 +46,11 @@ impl AppState {
             .child(empty)
     }
 
-    pub(in crate::pages) fn favorites_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn favorites_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let head = Self::con_head(
             p,
             "FAVORITES",
@@ -164,7 +172,11 @@ impl AppState {
             .child(cues)
     }
 
-    pub(in crate::pages) fn notes_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn notes_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let _active = self.ui.note_field;
         let _title = self.ui.note_title.clone();
         let _body = self.ui.note_body.clone();
@@ -494,5 +506,4 @@ impl AppState {
                     .child(div().flex_1().min_w(px(0.)).child(recent)),
             )
     }
-
 }

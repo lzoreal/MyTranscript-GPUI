@@ -1,7 +1,7 @@
 //! 收听历史：按天分组的流水。
 
 use super::*;
-use crate::app::{short};
+use crate::app::short;
 use crate::data::clock;
 use crate::icons;
 use crate::ui::{self};

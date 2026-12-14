@@ -10,9 +10,9 @@ mod css;
 mod impls;
 mod pack;
 
-pub use pack::Pack;
 pub(crate) use css::css_color;
 pub use impls::gradient_for;
+pub use pack::Pack;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {

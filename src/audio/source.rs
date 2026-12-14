@@ -1,7 +1,5 @@
 //! 音源：HTTP Range 拉流与本地文件，都实现 symphonia 的 `MediaSource`。
 
-
-
 use super::*;
 
 const CHUNK: u64 = 262_144;
@@ -206,4 +204,3 @@ impl Shared {
         self.err.lock().ok().and_then(|mut g| g.take())
     }
 }
-

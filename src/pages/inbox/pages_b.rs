@@ -10,7 +10,11 @@ use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
-    pub(in crate::pages) fn page_favorites(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_favorites(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.favorites_console(p, cx);
         }
@@ -93,7 +97,11 @@ impl AppState {
     /// 行结构照 `renderBookmarks()`：`ep-dur` 时间码 + `ep-body`（“句子” 大标题 /
     /// 节目 · 单集 · 译文 小字）+ 右侧 ✕ 删除；点整行跳回那集的该秒数。
 
-    pub(in crate::pages) fn page_bookmarks(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_bookmarks(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let items = self.library.bookmarks.clone();
         let count = div()
             .text_size(px(11.))
@@ -244,7 +252,11 @@ impl AppState {
 
     // —— 笔记 ——
 
-    pub(in crate::pages) fn page_notes(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_notes(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.notes_console(p, cx);
         }
@@ -342,7 +354,11 @@ impl AppState {
 
     // —— 收听模式 ——
 
-    pub(in crate::pages) fn page_modes(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_modes(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.modes_console(p, cx);
         }
@@ -451,5 +467,4 @@ impl AppState {
 
         div().flex().flex_col().child(head).child(grid)
     }
-
 }

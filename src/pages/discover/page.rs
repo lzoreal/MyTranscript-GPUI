@@ -8,7 +8,11 @@ use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn page_discover(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_discover(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.discover_console(p, cx);
         }
@@ -492,5 +496,4 @@ impl AppState {
             .child(online)
             .child(directory)
     }
-
 }

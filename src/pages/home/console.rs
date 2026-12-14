@@ -4,12 +4,16 @@ use super::super::*;
 use crate::app::{AppState, short};
 use crate::data::{Episode, clock};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn home_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn home_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         // 几何全部照真壳 1120×700 实测：页内 26 内距 → ledger 报头 h48（pad 0 22 / gap 32）→
         // 左列 flex（继续收听 2 条 186 高、推荐播客 4 列 169 宽）+ 右列固定 392（最近更新 54 行）。
         let shows = self.library.catalog.shows.clone();
@@ -321,5 +325,4 @@ impl AppState {
                 grid
             })
     }
-
 }

@@ -30,4 +30,3 @@ pub(crate) fn css_color(v: &str) -> Option<gpui::Rgba> {
         _ => None,
     }
 }
-

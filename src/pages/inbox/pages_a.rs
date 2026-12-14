@@ -10,7 +10,11 @@ use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
-    pub(in crate::pages) fn page_inbox(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_inbox(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.inbox_console(p, cx);
         }
@@ -114,5 +118,4 @@ impl AppState {
         div().flex().flex_col().child(head).child(list)
     }
     // —— 统计 ——
-
 }

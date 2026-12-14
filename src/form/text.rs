@@ -1,7 +1,5 @@
 //! 文本工具：占位提示、编辑区间套用、HTML 段落切分。
 
-
-
 use super::*;
 
 pub fn hint(p: &Palette, text: impl Into<String>) -> Div {

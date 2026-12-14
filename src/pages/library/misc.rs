@@ -21,7 +21,11 @@ impl AppState {
 
     /// 直接进阅读页（左列双语文字稿 + 右侧 rail + 底部控制条）。
 
-    pub(in crate::pages) fn open_reader_latest(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {
+    pub(in crate::pages) fn open_reader_latest(
+        &mut self,
+        slug: &str,
+        cx: &mut gpui::Context<Self>,
+    ) {
         if let Some(ep) = self
             .library
             .episodes
@@ -73,5 +77,4 @@ impl AppState {
             self.toast(format!("已索引 {added} 集，共 {total} 集"), cx);
         }
     }
-
 }

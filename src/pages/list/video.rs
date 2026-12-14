@@ -4,12 +4,16 @@ use super::super::*;
 use crate::app::{AppState, Page};
 use crate::data::{Episode, clock, duration_label};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn page_video(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_video(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let sub = match self.video_current() {
             Some((_, name)) => name,
             None => "没有可播放的视频".to_string(),
@@ -244,5 +248,4 @@ impl AppState {
             .child(head)
             .child(body)
     }
-
 }

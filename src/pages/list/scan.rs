@@ -7,7 +7,11 @@ use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn scan_audio(dir: &std::path::Path, depth: u32, out: &mut Vec<(String, u64)>) {
+    pub(in crate::pages) fn scan_audio(
+        dir: &std::path::Path,
+        depth: u32,
+        out: &mut Vec<(String, u64)>,
+    ) {
         if depth == 0 {
             return;
         }
@@ -34,5 +38,4 @@ impl AppState {
             }
         }
     }
-
 }

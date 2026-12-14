@@ -90,4 +90,3 @@ impl Pack {
         matches!(self, Pack::MonoTech | Pack::Surveillance)
     }
 }
-

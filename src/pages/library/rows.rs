@@ -4,7 +4,7 @@ use super::super::*;
 use crate::app::{AppState, Page, short};
 use crate::data::{Episode, duration_label};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
 
@@ -101,5 +101,4 @@ impl AppState {
         self.ui.sheet = None;
         cx.notify();
     }
-
 }

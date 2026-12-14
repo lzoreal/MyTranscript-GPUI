@@ -3,7 +3,7 @@
 use super::super::*;
 use crate::app::{AppState, Page, Sheet, short};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px, rgba};
 
@@ -19,7 +19,11 @@ impl AppState {
         }
     }
 
-    pub(in crate::pages) fn radio_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn radio_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         self.rt.feed.ensure_radio();
         let tab = self.ui.radio_tab as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
@@ -407,5 +411,4 @@ impl AppState {
             .child(add_form)
             .child(grid)
     }
-
 }

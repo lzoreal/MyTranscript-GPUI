@@ -4,12 +4,16 @@ use super::super::*;
 use crate::app::{AppState, Page, short};
 use crate::data::{Episode, clock, duration_label};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn home_plate(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn home_plate(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let shows = self.library.catalog.shows.clone();
         let episodes = self.library.episodes.clone();
         let _subscribed = self.library.subscribed.clone();
@@ -308,5 +312,4 @@ impl AppState {
             .child(rail);
         div().flex().flex_col().child(mast).child(row)
     }
-
 }

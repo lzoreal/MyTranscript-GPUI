@@ -1,6 +1,5 @@
 //! 生成封面：用名字首字和种子色画块。
 
-
 use super::*;
 use crate::theme::{self};
 
@@ -86,4 +85,3 @@ pub fn initial_of(name: &str) -> &str {
         .map(|(i, c)| &name[i..i + c.len_utf8()])
         .unwrap_or("?")
 }
-

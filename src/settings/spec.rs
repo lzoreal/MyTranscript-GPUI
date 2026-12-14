@@ -18,7 +18,7 @@ pub struct PickSpec {
 }
 
 /// 下标必须与 `Pick` 的声明顺序一致（`#[test] pick_specs_cover_all` 把关）。
-pub const PICK_SPECS: [PickSpec; 8] = [
+pub const PICK_SPECS: [PickSpec; 7] = [
     PickSpec {
         title: "默认播放速度",
         sub: "新单集开始播放时使用",
@@ -76,19 +76,6 @@ pub const PICK_SPECS: [PickSpec; 8] = [
             ("5 分钟", "300"),
         ],
     },
-    // 真壳把正文字号并进了阅读缩放（`Slide::Scale`），这里保留变体只为读旧档，
-    // 暂时没有 UI 入口；`pick_spec` 仍要有它，否则 `specs_cover_all` 会拦下来。
-    PickSpec {
-        title: "正文字号",
-        sub: "旧版设置项；阅读面板的字号已并入「缩放」",
-        opts: &[
-            ("15", "15"),
-            ("16", "16"),
-            ("17", "17"),
-            ("18", "18"),
-            ("19", "19"),
-        ],
-    },
     PickSpec {
         title: "定时刷新订阅",
         sub: "按间隔在后台读取 feed，新单集进入收件箱；关闭则不自动刷新",
@@ -128,7 +115,6 @@ pub fn read(f: Pick, p: &Prefs) -> String {
         Pick::SkipLevel => (p.skip_level.max(1)).to_string(),
         Pick::Lang => p.lang.clone(),
         Pick::Advance => p.advance_secs.to_string(),
-        Pick::Font => fmt_num(p.font_size as f64),
         Pick::Refresh => p.auto_refresh_h.to_string(),
     }
 }
@@ -157,11 +143,6 @@ pub fn write(f: Pick, p: &mut Prefs, v: &str) {
         Pick::Advance => {
             if let Ok(x) = v.parse::<u32>() {
                 p.advance_secs = x;
-            }
-        }
-        Pick::Font => {
-            if let Ok(x) = v.parse::<f32>() {
-                p.font_size = x;
             }
         }
         Pick::Refresh => {
@@ -225,10 +206,7 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
             "响度均衡（实验）",
             "用动态压缩压低忽大忽小；仅本地/离线音频，跨域音频不启用",
         ),
-        Togg::SingleStream => (
-            "单流播放",
-            "播放和识别共用同一份音频字节；视频集只下音轨",
-        ),
+        Togg::SingleStream => ("单流播放", "播放和识别共用同一份音频字节；视频集只下音轨"),
         Togg::Bilingual => ("双语对照", "中文行来自词级稿的 zh 字段"),
         Togg::Subtitles => ("实时字幕", "播放器的逐词滚动条"),
         Togg::Translate => (
@@ -262,14 +240,13 @@ fn fmt_num(x: f64) -> String {
 mod tests {
     use super::*;
 
-    const ALL: [Pick; 8] = [
+    const ALL: [Pick; 7] = [
         Pick::Speed,
         Pick::QueueOrder,
         Pick::VolCap,
         Pick::SkipLevel,
         Pick::Lang,
         Pick::Advance,
-        Pick::Font,
         Pick::Refresh,
     ];
 

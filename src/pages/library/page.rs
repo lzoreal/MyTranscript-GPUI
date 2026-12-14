@@ -9,7 +9,11 @@ use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
 
 impl AppState {
-    pub(in crate::pages) fn page_library(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_library(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.kind == Kind::Console {
             return self.library_console(p, cx);
         }
@@ -276,5 +280,4 @@ impl AppState {
             .child(div().mb(px(14.)).child(tabs))
             .child(div().mt(px(16.)).child(body))
     }
-
 }

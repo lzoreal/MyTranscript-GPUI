@@ -4,12 +4,16 @@ use super::super::*;
 use crate::app::{AppState, Page, Sheet, short};
 use crate::data::{Episode, duration_label};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
 
 impl AppState {
-    pub(in crate::pages) fn library_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn library_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let mut shows = self.library.catalog.shows.clone();
         for c in self.library.custom.iter() {
             shows.push(c.as_show());
@@ -43,19 +47,21 @@ impl AppState {
                 p.accent_ink,
                 if primary { p.on_accent } else { p.muted },
                 if primary { p.on_accent } else { p.muted },
-            )(div()
-                .h(px(36.))
-                .px(px(14.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .border_1()
-                .border_color(if primary { p.accent } else { p.line })
-                .bg(if primary { p.accent } else { p.panel })
-                .text_color(if primary { p.on_accent } else { p.muted })
-                .text_size(px(12.))
-                .cursor_pointer()
-                .child(label))
+            )(
+                div()
+                    .h(px(36.))
+                    .px(px(14.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .border_1()
+                    .border_color(if primary { p.accent } else { p.line })
+                    .bg(if primary { p.accent } else { p.panel })
+                    .text_color(if primary { p.on_accent } else { p.muted })
+                    .text_size(px(12.))
+                    .cursor_pointer()
+                    .child(label),
+            )
         };
 
         let head =
@@ -156,14 +162,14 @@ impl AppState {
             let slug = show.slug.clone();
             let on = self.library.subscribed.contains(&slug);
             let cats = show.categories.join(" · ");
-            grid = grid.child(
-                crate::motion::hover_fade(
-                    format!("lib-{slug}"),
-                    p.line2,
-                    p.line,
-                    p.ink,
-                    p.ink,
-                )(div()
+            grid = grid.child(crate::motion::hover_fade(
+                format!("lib-{slug}"),
+                p.line2,
+                p.line,
+                p.ink,
+                p.ink,
+            )(
+                div()
                     .id(format!("lib-{}", slug))
                     .flex()
                     .flex_col()
@@ -252,8 +258,7 @@ impl AppState {
                                 })),
                             ),
                     ),
-                )
-            );
+            ));
         }
 
         div()
@@ -277,5 +282,4 @@ impl AppState {
                     .child(grid),
             )
     }
-
 }

@@ -4,12 +4,16 @@ use super::super::*;
 use crate::app::{AppState, Page, short};
 use crate::data::{Episode, clock, duration_label};
 use crate::icons;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn local_console(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn local_console(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         let head = div()
             .flex()
             .items_end()
@@ -186,5 +190,4 @@ impl AppState {
             .child(head)
             .child(body)
     }
-
 }

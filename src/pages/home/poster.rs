@@ -3,12 +3,16 @@
 use super::super::*;
 use crate::app::{AppState, short};
 use crate::data::{Episode, clock, duration_label};
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
 
 impl AppState {
-    pub(in crate::pages) fn home_poster(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn home_poster(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         const PAPER: u32 = 0xf2ece1;
         const INK: u32 = 0x14120f;
         const RED: u32 = 0xfd5c47;
@@ -362,5 +366,4 @@ impl AppState {
                     ),
             )
     }
-
 }

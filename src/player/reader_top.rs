@@ -28,7 +28,11 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(crate::motion::hover_wash(id, gpui::Hsla::from(p.wash()), px(0.)))
+                .child(crate::motion::hover_wash(
+                    id,
+                    gpui::Hsla::from(p.wash()),
+                    px(0.),
+                ))
                 .child(icons::icon(icon, size, p.dim))
         };
         let top = div()
@@ -62,9 +66,7 @@ impl AppState {
                                 "chevron_left",
                                 13.,
                                 gpui::Rgba::from(crate::motion::hover_color(
-                                    "rdx-back",
-                                    p.soft,
-                                    p.ink,
+                                    "rdx-back", p.soft, p.ink,
                                 )),
                             ))
                             .child("主页")

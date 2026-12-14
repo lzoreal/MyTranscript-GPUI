@@ -3,7 +3,7 @@
 use super::super::*;
 use crate::app::{AppState, short};
 use crate::data::{Episode, clock, duration_label};
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
 
@@ -176,24 +176,20 @@ impl AppState {
                                     .text_color(p.ink)
                                     .child(title),
                             )
-                            .child(
+                            .child(div().h(px(2.)).w(px(520.)).bg(p.line2).child({
+                                let ra = crate::motion::ratio("home-hero-bar", ratio);
+                                let (from, to) = (ra.from, ra.to);
                                 div()
                                     .h(px(2.))
-                                    .w(px(520.))
-                                    .bg(p.line2)
-                                    .child({
-                                        let ra = crate::motion::ratio("home-hero-bar", ratio);
-                                        let (from, to) = (ra.from, ra.to);
-                                        div().h(px(2.)).w(px(520. * to)).bg(p.accent).with_animation(
-                                            ra.id,
-                                            gpui::Animation::new(std::time::Duration::from_millis(50))
-                                                .with_easing(|d| d),
-                                            move |d, t| {
-                                                d.w(px(520. * (from + (to - from) * t)))
-                                            },
-                                        )
-                                    }),
-                            )
+                                    .w(px(520. * to))
+                                    .bg(p.accent)
+                                    .with_animation(
+                                        ra.id,
+                                        gpui::Animation::new(std::time::Duration::from_millis(50))
+                                            .with_easing(|d| d),
+                                        move |d, t| d.w(px(520. * (from + (to - from) * t))),
+                                    )
+                            }))
                             .child(
                                 div()
                                     .flex()
@@ -272,5 +268,4 @@ impl AppState {
                     ),
             )
     }
-
 }

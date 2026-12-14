@@ -7,5 +7,5 @@ mod console;
 mod modes;
 mod modes_parts;
 mod pages_a;
-mod stats;
 mod pages_b;
+mod stats;
