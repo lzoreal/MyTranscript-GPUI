@@ -22,6 +22,8 @@
   [string]$Keys = "",
 [string]$ScrollAt = "",
 [switch]$ScrollFirst,
+[switch]$Enter,
+[int]$EnterWait = 1500,
   [int]$ClickWait = 2500
 )
 
@@ -80,6 +82,7 @@ if ($Extra -ne "") {
 $psi = New-Object System.Diagnostics.ProcessStartInfo "D:\gpui-target\debug\app.exe"
 $psi.UseShellExecute = $false
 $psi.WorkingDirectory = "D:\gpui-probe"
+# 不重定向 stdout/stderr：调用方用 `2> file` 继承句柄即可拿到日志门面的输出。
 $proc = [System.Diagnostics.Process]::Start($psi)
 
 $deadline = (Get-Date).AddSeconds(20)
@@ -166,6 +169,14 @@ if ($Keys -ne "") {
   }
   Start-Sleep -Milliseconds 300
 }
+# 回车键：验收「Enter 提交」（问答提问 / 练习检查）。WM_KEYDOWN + WM_KEYUP，
+# 中间隔 60ms，让 gpui 把 keystroke 派发成一次正常的按键。
+if ($Enter) {
+  [void][Snap]::PostMessage($h, 0x100, [IntPtr]13, [IntPtr]1)
+  Start-Sleep -Milliseconds 60
+  [void][Snap]::PostMessage($h, 0x101, [IntPtr]13, [IntPtr]1)
+  Start-Sleep -Milliseconds $EnterWait
+}
 if ($Click3 -ne "") { Send-ClickAt $h $Click3 $ClickWait }
 
 # 滚到指定位置（截图看首屏之外的内容）；-ScrollFirst 已经在点击前滚过
@@ -199,5 +210,6 @@ $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose(); $full.Dispose()
 $proc.Refresh()
 $mem = [math]::Round($proc.WorkingSet64 / 1MB, 1)
+
 Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
 "$Page/$Theme ${w}x${hh} pw=$ok ws=${mem}MB -> $Out"

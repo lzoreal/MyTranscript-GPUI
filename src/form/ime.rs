@@ -53,6 +53,13 @@ impl EntityInputHandler for AppState {
         cx: &mut Context<Self>,
     ) {
         let Some(f) = self.ui.field_focus else { return };
+        crate::log_debug!(
+            "form",
+            "ime replace focus={:?} range={:?} text={:?}",
+            f.key(),
+            range_utf16,
+            text
+        );
         let cur = self.field_value(f).clone();
         let range = range_utf16.map(|r| (r.start, r.end));
         let (next, caret) = apply_edit(&cur, range, text);

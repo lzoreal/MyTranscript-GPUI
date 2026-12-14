@@ -18,6 +18,23 @@ impl Render for AppState {
             self.ui.toast_last = self.ui.toast.clone();
             self.ui.toast_gen += 1;
         }
+        // 输入焦点同步到窗口：`MYT_FIELD` 注入只改 `field_focus`，不走点击路径，
+        // 而字符/IME 只有窗口焦点落在 `field_handle` 上才会送进 handler ——
+        // 不补这一下，自动化打字全部丢失。
+        if self.ui.field_focus != self.ui.field_focus_last {
+            self.ui.field_focus_last = self.ui.field_focus;
+            if self.ui.field_focus.is_some() {
+                let handle = self.ui.field_handle.clone();
+                crate::log_debug!(
+                    "form",
+                    "sync focus -> {:?} before={}",
+                    self.ui.field_focus.map(|f| f.key()),
+                    handle.is_focused(window)
+                );
+                window.focus(&handle, cx);
+                crate::log_debug!("form", "after focus={}", handle.is_focused(window));
+            }
+        }
         let wb = window.bounds();
         self.ui.win_box = (
             wb.origin.x.as_f32(),
@@ -98,6 +115,33 @@ impl Render for AppState {
             // 全局快捷键：空格 播放/暂停，←/→ 后退/前进，Esc 关浮层或收起播放器。
             // 搜索框拿到焦点时让位（那边要接收空格与字符）。
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                // 输入框里的 Enter：真壳有两处提交，都在 onkeydown 上。
+                //  - `bindStudyAskForm`（ui.js:1476）：Enter 且非 Shift、非输入法组合 → 提问
+                //  - 逐句练习（ui.js:994）：Enter → 检查
+                // 组合输入期间的 Enter 归输入法（`isComposing`），这里用 marked 区间判断。
+                if ev.keystroke.key.as_str() == "enter" && this.ui.study.open {
+                    let plain = !ev.keystroke.modifiers.shift && this.ui.field_marked.is_none();
+                    if plain {
+                        match (this.ui.study.view, this.ui.field_focus) {
+                            (
+                                crate::state::ui::StudyView::Ask,
+                                Some(crate::form::Field::AskInput),
+                            ) => {
+                                let q = this.ui.study_ai.ask.input.clone();
+                                this.study_ask(&q, cx);
+                                return;
+                            }
+                            (
+                                crate::state::ui::StudyView::Practice,
+                                Some(crate::form::Field::StudyAnswer),
+                            ) => {
+                                this.study_check_exercise(false, cx);
+                                return;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 if this.ui.page == Page::Search && this.ui.focus.is_focused(window) {
                     return;
                 }

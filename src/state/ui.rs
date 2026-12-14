@@ -273,6 +273,8 @@ pub struct Ui {
 
     // —— 输入与焦点 ——
     pub field_focus: Option<Field>,
+    /// 上一次同步到窗口的字段焦点：render 里据此补 `window.focus`（注入路径不走点击）
+    pub field_focus_last: Option<Field>,
     pub field_sel: (usize, usize),
     pub field_box: Option<(f32, f32)>,
     pub field_rect: Option<(f32, f32, f32, f32)>,
@@ -351,6 +353,7 @@ impl Ui {
             t_first: false,
 
             field_focus: None,
+            field_focus_last: None,
             field_sel: (0, 0),
             field_box: None,
             field_rect: None,

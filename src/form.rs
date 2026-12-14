@@ -17,6 +17,9 @@ mod geom;
 mod ime;
 mod text;
 
+/// 上一帧是否已把输入框的 handler 交给平台（只给日志去抖用：挂上/摘掉各打一行）。
+static PAINT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) use geom::{FS, Geom, LH};
 
 pub use text::*;
@@ -364,6 +367,9 @@ impl AppState {
             .bg(if focused { p.panel } else { p.panel2 })
             .overflow_hidden()
             .id(f.key())
+            // 必须 track_focus：gpui 只让「焦点路径里」的元素持有焦点，不注册则
+            // `window.focus(&handle)` 会被丢弃（is_focused 一直 false，字符/IME 全进不来）。
+            .track_focus(&handle)
             .child(
                 div()
                     .absolute()
@@ -418,11 +424,36 @@ impl AppState {
                         let scroll = if f.tall() { scroll } else { 0. };
                         let on = entity.read(cx).ui.field_focus == Some(f);
                         if on {
+                            // 焦点必须落在本元素上，否则 `handle_input` 不注册、字符/IME 全丢。
+                            // 窗口失活/别的窗口抢焦点都会把它清掉，所以每帧绘制时对齐一次
+                            // （只在真的不等时才 focus，不会反复抖动）。
+                            if !handle.is_focused(window) {
+                                window.focus(&handle, cx);
+                                crate::log_debug!(
+                                    "form",
+                                    "paint refocus field={:?} focused={}",
+                                    f.key(),
+                                    handle.is_focused(window)
+                                );
+                            }
+                            // 记录「本帧是否真的把 input handler 交给平台」：字符/IME 只有挂上
+                            // handler 才会进来，调不到 `replace_text_in_range` 时先看这一行。
+                            if !PAINT_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                                PAINT_ON.store(true, std::sync::atomic::Ordering::Relaxed);
+                                crate::log_debug!(
+                                    "form",
+                                    "paint on field={:?} focused={}",
+                                    f.key(),
+                                    handle.is_focused(window)
+                                );
+                            }
                             window.handle_input(
                                 &handle,
                                 ElementInputHandler::new(bounds, entity.clone()),
                                 cx,
                             );
+                        } else if PAINT_ON.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                            crate::log_debug!("form", "paint off field={:?}", f.key());
                         }
                         let field_sel = entity.read(cx).ui.field_sel;
                         if value.is_empty() {

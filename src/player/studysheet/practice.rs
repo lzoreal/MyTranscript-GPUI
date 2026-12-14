@@ -70,7 +70,7 @@ impl AppState {
     }
 
     /// 检查答案 / 显示答案（真壳 `studyCheckExercise(showOnly)`）。
-    pub(super) fn study_check_exercise(&mut self, show_only: bool, cx: &mut Context<Self>) {
+    pub(crate) fn study_check_exercise(&mut self, show_only: bool, cx: &mut Context<Self>) {
         if self.ui.practice.kind.is_none() {
             return;
         }
