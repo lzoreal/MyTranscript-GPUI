@@ -21,13 +21,14 @@ impl AppState {
         let winbtn = |id: &'static str, icon: &'static str, size: f32, w: f32| {
             div()
                 .id(id)
+                .relative()
                 .w(px(w))
                 .h_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(p.wash()))
+                .child(crate::motion::hover_wash(id, gpui::Hsla::from(p.wash()), px(0.)))
                 .child(icons::icon(icon, size, p.dim))
         };
         let top = div()
@@ -47,16 +48,25 @@ impl AppState {
                     .child(
                         div()
                             .id("rdx-back")
+                            .relative()
                             .flex()
                             .items_center()
                             .gap(px(6.))
                             .px(px(22.))
                             .h_full()
                             .text_size(px(12.5))
-                            .text_color(p.soft)
+                            .text_color(crate::motion::hover_color("rdx-back", p.soft, p.ink))
                             .cursor_pointer()
-                            .hover(|s| s.text_color(p.ink))
-                            .child(icons::icon("chevron_left", 13., p.soft))
+                            .child(crate::motion::hover_probe("rdx-back", "rdx-back"))
+                            .child(icons::icon(
+                                "chevron_left",
+                                13.,
+                                gpui::Rgba::from(crate::motion::hover_color(
+                                    "rdx-back",
+                                    p.soft,
+                                    p.ink,
+                                )),
+                            ))
                             .child("主页")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.ui.page = Page::Home;
@@ -118,13 +128,18 @@ impl AppState {
                     .child(
                         div()
                             .id("rdx-close")
+                            .relative()
                             .w(px(46.))
                             .h_full()
                             .flex()
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .hover(|s| s.bg(rgba(0xc4503cff)))
+                            .child(crate::motion::hover_wash(
+                                "rdx-close",
+                                gpui::Hsla::from(rgba(0xc4503cff)),
+                                px(0.),
+                            ))
                             .child(icons::icon("x", 12., p.dim))
                             .on_click(cx.listener(|_, _, _, cx| cx.quit())),
                     ),

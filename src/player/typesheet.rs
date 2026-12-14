@@ -53,12 +53,13 @@ impl AppState {
                 .child(
                     div()
                         .id("ts-reset")
+                        .relative()
                         .px(px(7.))
                         .py(px(4.))
                         .text_size(px(11.))
-                        .text_color(p.muted)
+                        .text_color(crate::motion::hover_color("ts-reset", p.muted, p.ink))
                         .cursor_pointer()
-                        .hover(|s| s.text_color(p.ink))
+                        .child(crate::motion::hover_probe("ts-reset", "ts-reset"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.prefs.reader_scale = 100.;
                             this.prefs.reader_lh = 1.78;
@@ -74,13 +75,18 @@ impl AppState {
                 .child(
                     div()
                         .id("ts-close")
+                        .relative()
                         .size(px(22.))
                         .rounded_full()
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            "ts-close",
+                            gpui::Hsla::from(p.wash()),
+                            px(999.),
+                        ))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ui.sheet = None;
                             cx.notify();
@@ -325,11 +331,12 @@ impl AppState {
                     .child(
                         div()
                             .id("ts-import")
+                            .relative()
                             .px(px(6.))
                             .text_size(px(11.5))
-                            .text_color(p.muted)
+                            .text_color(crate::motion::hover_color("ts-import", p.muted, p.ink))
                             .cursor_pointer()
-                            .hover(|s| s.text_color(p.ink))
+                            .child(crate::motion::hover_probe("ts-import", "ts-import"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toast("可从本地文件页导入 VTT / JSON 文字稿", cx);
                             }))

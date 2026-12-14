@@ -28,14 +28,19 @@ impl AppState {
             .child(
                 div()
                     .id("live-back")
+                    .relative()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(11.5))
-                    .text_color(p.muted)
+                    .text_color(crate::motion::hover_color("live-back", p.muted, p.ink))
                     .cursor_pointer()
-                    .hover(|s| s.text_color(p.ink))
-                    .child(icons::icon("chevron_left", 13., p.muted))
+                    .child(crate::motion::hover_probe("live-back", "live-back"))
+                    .child(icons::icon(
+                        "chevron_left",
+                        13.,
+                        gpui::Rgba::from(crate::motion::hover_color("live-back", p.muted, p.ink)),
+                    ))
                     .child("电台")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.ui.player_open = false;
@@ -132,6 +137,7 @@ impl AppState {
                             .child(
                                 div()
                                     .id("live-play")
+                                    .relative()
                                     .size(px(62.))
                                     .rounded_full()
                                     .bg(p.ink)
@@ -139,7 +145,11 @@ impl AppState {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(p.accent))
+                                    .child(crate::motion::hover_wash(
+                                        "live-play",
+                                        gpui::Hsla::from(p.accent),
+                                        px(999.),
+                                    ))
                                     .child(icons::icon(
                                         if self.library.playing {
                                             "pause"

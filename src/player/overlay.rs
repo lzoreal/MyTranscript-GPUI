@@ -76,17 +76,22 @@ impl AppState {
                 // 真壳 `#pv-cover` 顺序：‹ / −15″ / 播放 / +30″ / › / 分隔 / 逐词 / 1× / EN / 摘录 / ⋯
                 div()
                     .id("pv-prev")
+                    .relative()
                     .size(px(26.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|s| s.opacity(0.75))
+                    .child(crate::motion::hover_probe("pv-prev", "pv-prev"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.prev_episode();
                         cx.notify();
                     }))
-                    .child(icons::icon("chevron_left", 16., p.muted)),
+                    .child(icons::icon(
+                        "chevron_left",
+                        16.,
+                        gpui::Rgba::from(crate::motion::hover_color("pv-prev", p.muted, p.dim)),
+                    )),
             )
             .child(
                 ui::skip_btn(p, "pv-back15", "−15″").on_click(cx.listener(|this, _, _, cx| {
@@ -102,6 +107,7 @@ impl AppState {
                 };
                 div()
                     .id("pv-play")
+                    .relative()
                     .size(px(44.))
                     .rounded(if p.sharp { px(0.) } else { px(999.) })
                     .bg(btn_bg)
@@ -109,7 +115,11 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|s| s.bg(p.accent2))
+                    .child(crate::motion::hover_wash(
+                        "pv-play",
+                        gpui::Hsla::from(p.accent2),
+                        if p.sharp { px(0.) } else { px(999.) },
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.toggle_play();
                         cx.notify();
@@ -133,17 +143,22 @@ impl AppState {
             .child(
                 div()
                     .id("pv-next")
+                    .relative()
                     .size(px(26.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|s| s.opacity(0.75))
+                    .child(crate::motion::hover_probe("pv-next", "pv-next"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.next_episode();
                         cx.notify();
                     }))
-                    .child(icons::icon("chevron_right", 16., p.muted)),
+                    .child(icons::icon(
+                        "chevron_right",
+                        16.,
+                        gpui::Rgba::from(crate::motion::hover_color("pv-next", p.muted, p.dim)),
+                    )),
             )
             .child(
                 div()
@@ -219,15 +234,16 @@ impl AppState {
                     .child(
                         div()
                             .id("pv-more")
+                            .relative()
                             .size(px(26.))
                             .rounded(px(4.))
                             .border_1()
-                            .border_color(p.line)
+                            .border_color(crate::motion::hover_color("pv-more", p.line, p.ink))
                             .flex()
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .hover(|s| s.border_color(p.ink))
+                            .child(crate::motion::hover_probe("pv-more", "pv-more"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.ui.page = Page::Episode;
                                 cx.notify();

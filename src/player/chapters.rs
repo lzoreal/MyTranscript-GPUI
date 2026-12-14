@@ -45,6 +45,7 @@ impl AppState {
                 body = body.child(
                     div()
                         .id(("cs-item", i))
+                        .relative()
                         .flex()
                         .items_baseline()
                         .gap(px(8.))
@@ -53,7 +54,11 @@ impl AppState {
                         .rounded(p.r(8.))
                         .cursor_pointer()
                         .when(on, |d| d.bg(rgba(0xd8a33c26)))
-                        .hover(|s| s.bg(p.wash()))
+                        .child(crate::motion::hover_wash(
+                            format!("cs-item-{i}"),
+                            gpui::Hsla::from(p.wash()),
+                            p.r(8.),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.set_elapsed(at);
                             this.ui.sheet = None;
@@ -152,13 +157,18 @@ impl AppState {
                             .child(
                                 div()
                                     .id("chapter-x")
+                                    .relative()
                                     .size(px(24.))
                                     .rounded(p.r(6.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(p.wash()))
+                                    .child(crate::motion::hover_wash(
+                                        "chapter-x",
+                                        gpui::Hsla::from(p.wash()),
+                                        p.r(6.),
+                                    ))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.ui.sheet = None;
                                         cx.notify();
