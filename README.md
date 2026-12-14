@@ -40,10 +40,13 @@ D:\gpui-target\debug\app.exe
 | `MYT_REGION` | `{"home.title":"Listen. Note."}` | 注入区域覆盖（也支持 `catalog.order`） |
 | `MYT_AI_BASE` / `MYT_AI_KEY` / `MYT_PROXY` | 任意字符串 | 只用于截图验收；**这些注入值不会写回 `state.json`** |
 | `MYT_FIELD` / `MYT_SEL` | `ai_base` / `8,21` | 预聚焦某个文本框并给出 UTF-16 选区（验收光标与选区高亮） |
+| `MYT_WORD` / `MYT_WORD_AT` | `welcome` / `19` | 启动即打开查词面板（`AT` 给「本词 MM:SS」胶囊的时间戳） |
 
 截图（推荐）：`pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out x.png -SettleMs 6000`
 ——`ProcessStartInfo` 起进程 + `PrintWindow(PW_RENDERFULLCONTENT)` 抓窗口再按客户区偏移裁掉标题栏；
 不依赖前台、不依赖可见。可选 `-Player / -Sheet chapters / -Sec 2 / -Station 1 / -W 2160 -H 1350`。
+交互验收用 `-Click "700,300" -ClickWait 2500`：按逻辑像素点一次再截图（内部换算到物理像素发
+`WM_LBUTTONDOWN/UP`），用来验「点了有反应」——只比像素的门禁看不见面板和浮层。
 
 键盘：`space` 播放/暂停、`←` −15″、`→` +30″、`Esc` 关浮层/收播放器（根节点 `track_focus` 持有焦点，
 搜索框聚焦时让位给输入）。

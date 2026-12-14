@@ -15,6 +15,7 @@ mod sheet;
 mod sheet_arms_a;
 mod sheet_arms_b;
 mod typesheet;
+mod wordpanel;
 
 impl AppState {}
 

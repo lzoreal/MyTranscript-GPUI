@@ -62,7 +62,8 @@
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
 | `src/app/`（16 文件） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`persist`、`share`、`playback`、`float`、`playlists`、`marks`、`render` | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
-| `src/player/`（15 文件） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)` | `sheet_overlay` 拆成 title/body(13 arms)/frame |
+| `src/player/`（16 文件） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根） | `sheet_overlay` 拆成 title/body(13 arms)/frame |
+| `src/word.rs` | 查词客户端 + 词典响应解析 + `vocab.json`（`clean_word`/`lookup`/`parse`/`add_vocab`） | 12s 超时；解析可脱离网络单测 |
 | `src/settings/`（9 文件） | `mod`（PANES/PAGE_MODULES + model_*）、`layout`、`page`、`ops` + 5 个 `pane_*` | 原 2914 行按 pane 切分 |
 | `src/theme.rs`（+`theme/{pack,css,impls}.rs`）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text}.rs`） | 语义色板、主题包、组件、命名几何常量、文本输入 | 页面禁止裸色值/裸宽度；输入法只走 `form::ime` |
 
@@ -155,6 +156,13 @@
    （`settings/pane_model.rs` 的「已选用/设为实时」、「转写当前集」）。
 9. **独立窗口自己推渐变**：`floatwin` 迷你窗不在主窗 `tick` 里，`Mini::new` 的循环里自己调
    `motion::advance(dt)`，并把间隔从 120ms 收到 16ms —— 少了这步，窗口内的 hover 永远停在 0。
+10. **`position:fixed` 语义的浮层挂窗口根，不挂页面内**：阅读页的长稿会把页面根撑到内容高，
+    挂在里面的 `bottom:109px` 会落到视口外（查词面板第一版就是这么丢的）。做法：浮层由
+    `render()` 在最外层 `root.child(self.xxx_layer(...))` 挂载，页面函数里不出现它。
+11. **子元素要吃掉一次点击，就在 `on_mouse_down` 里 `stop_propagation`**：GPUI 的 `ClickEvent`
+    没有 `stop_propagation`，父级的 `on_click` 靠自己的 mouse-down 记录判定；子元素停掉 down，
+    父级就不会 emit click（点单词查词不 seek 整句，就是靠这条）。
+    浮层本身要接住内部点击，也在自己的根上挂一张 `on_mouse_down` + `stop_propagation`。
 
 ## 8. 测试金字塔
 
@@ -178,6 +186,9 @@
   `tick` 超过 1.5ms 也会打点。排查「卡」的顺序：帧构建时长 → 写档线程 → 空闲唤醒频率。
 - 版心：`MYT_GEO=1` 打印 `vw/side/own_pad/avail/width`。
 - 落位：`MYT_PAGE/THEME/PACK/SHEET/SEC/AT/...`（完整表见 README），注入值不写回存档。
+- 交互验收：`tools/snap.ps1 -Click "x,y" -ClickWait 2500` 按**逻辑像素**点一次再截图
+  （内部乘 1.5 转发 `WM_LBUTTONDOWN/UP`），用于「点了有反应」类验证；纯视觉门禁抓不到面板/浮层。
+  查词面板另有 `MYT_WORD=<word> [MYT_WORD_AT=<秒>]` 启动即打开，省掉一次点击。
 - 坏档：`.bad-<ts>` 原文保留；`.bak` 是上一版。
 - 崩溃：`run()` 里的 panic 钩子（待补）应把 `backtrace` 写 `out/logs/`，并保留窗口日志。
 
@@ -200,6 +211,8 @@
 | ~~P1~~ | ~~`pages/search.rs 575` / `pages/discover/console.rs 574`~~ | — | 已完成：`pages/search/{mod,search_console,page_search}.rs`（311/303）、`pages/discover/console/{mod,head,rank,search,catalog}.rs`（286 最大） |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
+| ~~P1~~ | ~~阅读页没有查词（点单词无反应）~~ | — | 已完成：`src/word.rs`（dictionaryapi.dev + 解析 + `vocab.json` 落盘，4 条单测）+ `player/wordpanel.rs`（面板 UI）+ 窗口根挂载（`word_panel_layer`）。点词不触发整句 seek（`on_mouse_down` 停冒泡）、点面板外关闭、`本词 MM:SS` 胶囊 seek 并关面板、`查不到这个词（离线词典源不可用）。`/`这个词在词典里没有释义。` 与真壳逐字一致 |
+| P2 | 查词面板缺「生词本 / 学习状态」一行 | 真壳这一行由 study 插件渲染（`wordStatusHTML`：学习中/已掌握/忽略 + ＋生词本），本机没有插件宿主，面板里暂时是空的 | 要么先做插件宿主（大头），要么把这一行内建进 `wordpanel`（`study` 状态栏 + `vocab.json` 已有写入能力，只差 UI 与三态存储）。选后者更省，但要在文档里写明「这不是插件，是内建降级」 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 
 ## 11. 仓库卫生

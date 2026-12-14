@@ -120,13 +120,30 @@ impl AppState {
                                     .children(words.iter().enumerate().map(|(wi, w)| {
                                         let spoken = is_active && wi < lit;
                                         let current = is_active && wi + 1 == lit;
+                                        // 点词查词（真壳长按/选中 → lookupWord(raw, at)）：
+                                        // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
+                                        let text = w.0.clone();
+                                        let at = w.1;
                                         div()
+                                            .id(("rdx-w", wi))
                                             .py(px(3.))
                                             .text_color(if spoken { p.ink } else { p.soft })
                                             .when(current, |d| {
                                                 d.bg(p.wash()).border_b_2().border_color(p.accent)
                                             })
+                                            .cursor_pointer()
                                             .child(format!("{} ", w.0))
+                                            .on_mouse_down(
+                                                gpui::MouseButton::Left,
+                                                cx.listener(
+                                                    |_, _: &gpui::MouseDownEvent, _, cx| {
+                                                        cx.stop_propagation()
+                                                    },
+                                                ),
+                                            )
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.word_open(&text, Some(at), cx);
+                                            }))
                                     })),
                             )
                             .when(self.prefs.bilingual && !zh.is_empty(), |d| {
@@ -512,6 +529,7 @@ impl AppState {
             );
 
         div()
+            .relative()
             .flex()
             .flex_col()
             .flex_1()

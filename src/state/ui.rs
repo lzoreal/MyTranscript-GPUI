@@ -8,6 +8,22 @@ use gpui::{FocusHandle, ScrollHandle};
 use crate::app::{Page, Sheet};
 use crate::form::Field;
 
+/// 查词面板的一次会话（真壳 `#wordPanel` + `wordCurrent`）。
+/// `at` 是这个词在时间轴上的起点，有值时标题行给一个「本词 12:45」胶囊，点了跳播。
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordPanel {
+    pub word: String,
+    pub at: Option<f64>,
+    pub state: WordState,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum WordState {
+    Loading,
+    Ready(crate::word::Entry),
+    Failed(String),
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     pub page: Page,
@@ -59,6 +75,9 @@ pub struct Ui {
     // —— 设置页下拉 ——
     pub sel_menu: Option<(u8, f32, f32)>,
     pub sel_rect: Option<(f32, f32, f32, f32)>,
+
+    // —— 查词面板（真壳 `#wordPanel`）——
+    pub word: Option<WordPanel>,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
     pub note_title: String,
@@ -127,6 +146,7 @@ impl Ui {
 
             sel_menu: None,
             sel_rect: None,
+            word: None,
 
             note_title: String::new(),
             note_body: String::new(),

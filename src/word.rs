@@ -1,0 +1,186 @@
+//! 查词（真壳 `lookupWord` + `captions_lookup_word`）。
+//!
+//! 数据源是 `api.dictionaryapi.dev` 的英文词典条目，**没有本地离线词典**——真壳
+//! 失败文案写的是「离线词典源不可用」，实际也是这个公开接口挂了。这里照同一句话，
+//! 免得用户以为是本机缺文件。
+//!
+//! 与 UI 的分工：本模块只做「清洗 / 请求 / 解析 / 生词本落盘」，不碰 `AppState`；
+//! 面板状态与渲染在 `player/wordpanel.rs`。
+
+use std::io::Read;
+use std::path::PathBuf;
+
+/// 一条释义：词性 + 最多两条定义（真壳 `meanings.slice(0,4)`，每条 `definitions.slice(0,2)`）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sense {
+    pub pos: String,
+    pub defs: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Entry {
+    pub word: String,
+    pub phonetic: String,
+    pub senses: Vec<Sense>,
+}
+
+/// 真壳 `cleanWord`：只留 ASCII 字母、`'`、`-`，转小写。
+/// 返回 `None` 表示这一下点到的不是英文单词（数字、标点、空）。
+pub fn clean_word(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    for c in raw.chars() {
+        if c.is_ascii_alphabetic() || c == '\'' || c == '-' {
+            out.push(c.to_ascii_lowercase());
+        } else if c.is_whitespace() {
+            // 真壳是逐词点击，传进来的本来就该是单词；带空格直接判废
+            return None;
+        }
+    }
+    let t = out.trim_matches(|c| c == '-' || c == '\'').to_string();
+    if t.is_empty() { None } else { Some(t) }
+}
+
+/// 同步查一次。给后台线程用，**不要在 UI 线程直接调**（最坏 12 秒）。
+pub fn lookup(word: &str) -> Result<Entry, String> {
+    let url = format!("https://api.dictionaryapi.dev/api/v2/entries/en/{word}");
+    let body = match ureq::get(&url)
+        .timeout(std::time::Duration::from_secs(12))
+        .call()
+    {
+        Ok(resp) => {
+            let mut s = String::new();
+            resp.into_reader()
+                .take(512 * 1024)
+                .read_to_string(&mut s)
+                .map_err(|e| format!("读响应失败：{e}"))?;
+            s
+        }
+        Err(ureq::Error::Status(code, _)) if code == 404 => {
+            return Err("查不到这个词（离线词典源不可用）。".to_string());
+        }
+        Err(e) => return Err(format!("查词请求失败：{e}")),
+    };
+    parse(word, &body)
+}
+
+/// 解析词典 JSON。抽出来是为了能单测（真壳 `lookupWord` 里那段 `meanings` 映射）。
+pub fn parse(word: &str, body: &str) -> Result<Entry, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| format!("解析词典结果失败：{e}"))?;
+    let first = v.get(0).cloned().unwrap_or(serde_json::Value::Null);
+    if first.is_null() {
+        return Err("查不到这个词（离线词典源不可用）。".to_string());
+    }
+    // 音标：先 `/…/` 字段，再 `phonetics[].text` 里第一个非空（真壳同序）
+    let phonetic = first["phonetic"]
+        .as_str()
+        .map(|s| s.to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            first["phonetics"].as_array().and_then(|a| {
+                a.iter()
+                    .find_map(|p| p["text"].as_str().map(|s| s.to_string()))
+            })
+        })
+        .unwrap_or_default();
+
+    let mut senses = Vec::new();
+    if let Some(arr) = first["meanings"].as_array() {
+        for m in arr.iter().take(4) {
+            let pos = m["partOfSpeech"].as_str().unwrap_or("").to_string();
+            let mut defs = Vec::new();
+            if let Some(d) = m["definitions"].as_array() {
+                for def in d.iter().take(2) {
+                    if let Some(text) = def["definition"].as_str() {
+                        if !text.is_empty() {
+                            defs.push(text.to_string());
+                        }
+                    }
+                }
+            }
+            if !defs.is_empty() {
+                senses.push(Sense { pos, defs });
+            }
+        }
+    }
+    Ok(Entry {
+        word: word.to_string(),
+        phonetic,
+        senses,
+    })
+}
+
+/// 生词本文件：`%LOCALAPPDATA%\myt-gpui\vocab.json`（与 state.json 同目录）。
+pub fn vocab_path() -> PathBuf {
+    crate::store::dir().join("vocab.json")
+}
+
+/// 加一个生词：去重（同词不重复），返回当前总数。真壳 `captions_add_vocab` 同语义。
+pub fn add_vocab(word: &str, meaning: &str) -> Result<usize, String> {
+    let file = vocab_path();
+    let mut arr: Vec<serde_json::Value> = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    if arr.iter().any(|v| v["word"].as_str() == Some(word)) {
+        return Ok(arr.len());
+    }
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    arr.push(serde_json::json!({ "word": word, "meaning": meaning, "at": at }));
+    std::fs::write(
+        &file,
+        serde_json::to_string_pretty(&arr).unwrap_or_default(),
+    )
+    .map_err(|e| format!("写生词本失败：{e}"))?;
+    Ok(arr.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_word_keeps_letters_and_strips_junk() {
+        assert_eq!(clean_word("Hello,").as_deref(), Some("hello"));
+        assert_eq!(clean_word("don't").as_deref(), Some("don't"));
+        assert_eq!(clean_word("well-known").as_deref(), Some("well-known"));
+        assert_eq!(clean_word("123"), None);
+        assert_eq!(clean_word("——"), None);
+        assert_eq!(clean_word("").as_deref(), None);
+        assert_eq!(clean_word("two words").as_deref(), None);
+    }
+
+    #[test]
+    fn parse_takes_four_senses_two_defs_each() {
+        let body = r#"[{"word":"hello","phonetic":"/həˈləʊ/",
+            "meanings":[
+              {"partOfSpeech":"noun","definitions":[{"definition":"a"},{"definition":"b"},{"definition":"c"}]},
+              {"partOfSpeech":"verb","definitions":[{"definition":"d"}]},
+              {"partOfSpeech":"adj","definitions":[{"definition":"e"}]},
+              {"partOfSpeech":"int","definitions":[{"definition":"f"}]},
+              {"partOfSpeech":"adv","definitions":[{"definition":"g"}]}
+            ]}]"#;
+        let e = parse("hello", body).expect("能解析");
+        assert_eq!(e.phonetic, "/həˈləʊ/");
+        assert_eq!(e.senses.len(), 4, "最多 4 条义项");
+        assert_eq!(e.senses[0].defs.len(), 2, "每条义项最多 2 个定义");
+        assert_eq!(e.senses[0].pos, "noun");
+    }
+
+    #[test]
+    fn parse_falls_back_to_phonetics_array() {
+        let body = r#"[{"phonetics":[{"text":"/x/"},{"text":"/y/"}],
+            "meanings":[{"partOfSpeech":"n","definitions":[{"definition":"z"}]}]}]"#;
+        let e = parse("w", body).unwrap();
+        assert_eq!(e.phonetic, "/x/");
+    }
+
+    #[test]
+    fn parse_flags_empty_body() {
+        assert!(parse("w", "{}").is_err());
+        assert!(parse("w", "not json").is_err());
+    }
+}

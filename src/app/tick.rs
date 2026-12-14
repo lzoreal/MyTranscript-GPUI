@@ -155,6 +155,21 @@ impl AppState {
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
             }
         }
+        // 查词结果（真壳 `lookupWord` 的 await 回来）：只有当前面板的词才收
+        if let Some(rx) = self.rt.word_rx.as_ref() {
+            if let Ok((w, res)) = rx.try_recv() {
+                self.rt.word_rx = None;
+                if let Some(panel) = self.ui.word.as_mut() {
+                    if panel.word == w {
+                        panel.state = match res {
+                            Ok(e) => crate::state::ui::WordState::Ready(e),
+                            Err(msg) => crate::state::ui::WordState::Failed(msg),
+                        };
+                        dirty = true;
+                    }
+                }
+            }
+        }
         if self.rt.tr_autotest {
             self.rt.tr_autotest = false;
             self.probe_translate(cx);

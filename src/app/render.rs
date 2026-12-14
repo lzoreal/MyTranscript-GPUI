@@ -88,6 +88,11 @@ impl Render for AppState {
                     } else if menu {
                         cx.notify();
                     }
+                    // 点面板外部关词面板（真壳 capture 阶段 `!closest('#wordPanel,.word')`）。
+                    // 面板内部自己 stop_propagation，所以这里收到的一定是外部点击。
+                    if this.ui.word.is_some() {
+                        this.word_close(cx);
+                    }
                 }),
             )
             // 全局快捷键：空格 播放/暂停，←/→ 后退/前进，Esc 关浮层或收起播放器。
@@ -131,6 +136,9 @@ impl Render for AppState {
             let reader = div()
                 .w_full()
                 .min_w_0()
+                // 不给 flex_1 + min_h_0，长稿会把这一层撑到内容高，贴底 dock 和浮层都会被推出视口
+                .flex_1()
+                .min_h_0()
                 .child(self.reader_full(&p, window, cx))
                 .with_animation(
                     ("reader-in", self.ui.page_gen),
@@ -142,6 +150,8 @@ impl Render for AppState {
             if self.ui.sheet.is_some() {
                 root = root.child(self.sheet_overlay(&p, cx));
             }
+            // 查词面板是 position:fixed，挂窗口根（不能挂阅读页内部）
+            root = root.child(self.word_panel_layer(&p, cx));
             if let Some(toast) = self.toast_layer(&p) {
                 root = root.child(toast);
             }
@@ -238,6 +248,10 @@ impl Render for AppState {
         }
         if self.ui.sheet.is_some() {
             root = root.child(self.sheet_overlay(&p, cx));
+        }
+        // 阅读页的查词面板（position:fixed 语义，挂在窗口根）
+        if self.ui.page == Page::Reader || self.ui.word.is_some() {
+            root = root.child(self.word_panel_layer(&p, cx));
         }
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);

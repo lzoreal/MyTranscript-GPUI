@@ -26,3 +26,4 @@ pub mod translate;
 pub mod ui;
 pub mod video;
 pub mod winchrome;
+pub mod word;

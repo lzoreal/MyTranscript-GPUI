@@ -191,6 +191,15 @@ impl AppState {
         if std::env::var("MYT_MINI").is_ok() {
             this.toggle_float(cx);
         }
+        // 验收注入：启动即查一个词（面板要跑真实网络请求，截图门禁抓不到）
+        if let Ok(w) = std::env::var("MYT_WORD") {
+            let at = std::env::var("MYT_WORD_AT")
+                .ok()
+                .and_then(|v| v.parse::<f64>().ok());
+            if !w.is_empty() {
+                this.word_open(&w, at, cx);
+            }
+        }
         if std::env::var("MYT_OPML_EXPORT").is_ok() {
             match std::env::var("MYT_OPML_OUT") {
                 Ok(p) => this.opml_write(std::path::Path::new(&p), cx),

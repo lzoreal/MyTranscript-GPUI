@@ -14,7 +14,9 @@ param(
   [string]$Query = "",
   [string[]]$Set = @(),
   [string]$Extra = "",
-  [int]$Scroll = 0
+  [int]$Scroll = 0,
+  [string]$Click = "",
+  [int]$ClickWait = 2500
 )
 
 # 无交互桌面时（用户切到手机、会话锁屏）屏幕捕获还能用，
@@ -101,6 +103,21 @@ function Test-Blank([System.Drawing.Bitmap]$bmp) {
     }
   }
   return ($white / [double]$total) -gt 0.98
+}
+
+# 点一下客户区坐标（逻辑像素，会按 1.5 倍缩放换算），用于交互验收：
+# `-Click "700,300"` 点单词、点按钮；`-ClickWait` 点完再等多久出结果
+if ($Click -ne "") {
+  $parts = $Click.Split(",")
+  $cxpx = [int]([double]$parts[0] * 1.5)
+  $cypx = [int]([double]$parts[1] * 1.5)
+  $lp2 = [IntPtr](($cypx -shl 16) -bor ($cxpx -band 0xFFFF))
+  [void][Snap]::PostMessage($h, 0x200, [IntPtr]1, $lp2)  # WM_MOUSEMOVE
+  Start-Sleep -Milliseconds 80
+  [void][Snap]::PostMessage($h, 0x201, [IntPtr]1, $lp2)  # WM_LBUTTONDOWN
+  Start-Sleep -Milliseconds 60
+  [void][Snap]::PostMessage($h, 0x202, [IntPtr]0, $lp2)  # WM_LBUTTONUP
+  Start-Sleep -Milliseconds $ClickWait
 }
 
 # 滚到指定位置（截图看首屏之外的内容）

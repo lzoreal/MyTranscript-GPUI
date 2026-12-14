@@ -37,6 +37,8 @@ pub struct Runtime {
     pub ai_probe: Option<Receiver<String>>,
     pub tr_status: Option<(String, bool)>,
     pub tr_probe: Option<Receiver<Result<String, String>>>,
+    /// 查词结果（后台线程 → UI）：(词, 结果)；None 表示这次请求已作废（面板关了）。
+    pub word_rx: Option<Receiver<(String, Result<crate::word::Entry, String>)>>,
     pub tr_inflight: HashSet<String>,
     pub tr_rx: Option<Receiver<Vec<(String, String)>>>,
     pub tr_last_prime: Instant,
@@ -95,6 +97,7 @@ impl Runtime {
             ai_probe: None,
             tr_status: None,
             tr_probe: None,
+            word_rx: None,
             tr_inflight: HashSet::new(),
             tr_rx: None,
             tr_last_prime: Instant::now(),
