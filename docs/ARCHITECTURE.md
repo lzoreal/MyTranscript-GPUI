@@ -181,7 +181,8 @@
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
 | P2 | `form.rs` 仍 636 行（几何与渲染同文件） | 几何改动与输入框渲染互相牵扯 | 下一步按「几何 / 渲染」再切一次，把 `Geom` 与绘制分离 |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
-| P2 | hover 仍有 ~100 处 `.hover()` 瞬切（页面级 chip/卡片描边） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色等叠图门禁允许再逐通道插值；新代码不许裸 `.hover()` 做底色 |
+| P2 | hover 仍有 ~129 处 `.hover()` 瞬切（页面级 chip/卡片描边） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色需要一个能保留 `Div` 返回型的 `hover_fade` 工厂（`with_spring` 返回 `AnyElement`，直接替换 `chip` 会打断调用方的 `.id()/.on_click()` 链，需先把弹簧值改由 tick 驱动的表来算）；新代码不许裸 `.hover()` 做底色 |
+| ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 
