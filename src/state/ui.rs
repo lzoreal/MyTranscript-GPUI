@@ -278,6 +278,8 @@ pub struct Ui {
     pub set_sec: usize,
     pub toast: Option<String>,
     pub toast_hide_at: Option<std::time::Instant>,
+    /// 摘录本「清空」的确认态（真壳 `confirm()`，我们画一个浮层）
+    pub excerpt_clear_ask: bool,
 
     // —— 发现 / 搜索 / 电台的页内 tab ——
     pub disc_sort: u8,
@@ -362,6 +364,7 @@ impl Ui {
             set_sec: 0,
             toast: None,
             toast_hide_at: None,
+            excerpt_clear_ask: false,
 
             disc_sort: 0,
             disc_sub: 0,

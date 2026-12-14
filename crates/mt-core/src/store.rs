@@ -54,6 +54,44 @@ pub struct Bookmark {
     pub at: u64,
 }
 
+/// 摘录本一条（真壳 distill 插件 `cards`）：`{id, showKey, showName, episodeId,
+/// title, t, end, text, createdAt, clipPath}`，最多 500 条，新的在前。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Excerpt {
+    /// `dst-<36 进制时间>-<4 位随机>`，与真壳同形
+    #[serde(default)]
+    pub id: String,
+    /// 节目 slug（真壳 `showKey`）
+    #[serde(default)]
+    pub show: String,
+    /// 节目显示名（真壳 `showName`）
+    #[serde(default)]
+    pub show_name: String,
+    /// 单集 id（真壳 `episodeId`）
+    #[serde(default)]
+    pub ep: String,
+    #[serde(default)]
+    pub title: String,
+    /// 摘录窗口第一句的起点（秒）
+    #[serde(default)]
+    pub t: f32,
+    /// 摘录窗口最后一句的终点（秒）
+    #[serde(default)]
+    pub end: f32,
+    /// 窗口内三句拼接、空白压成一个空格后的原文
+    #[serde(default)]
+    pub text: String,
+    /// 毫秒时间戳（真壳 `createdAt`）
+    #[serde(default)]
+    pub at: u64,
+    /// 本机裁好的音频片段路径（真壳 `clipPath`，没有能力时留空）
+    #[serde(default)]
+    pub clip: String,
+}
+
+/// 摘录本上限（真壳 `DST_MAX = 500`）
+pub const EXCERPT_MAX: usize = 500;
+
 /// 播放列表（真壳 `app.playlists`，localStorage key `myt-playlists`）
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PlaylistSaved {
@@ -94,6 +132,9 @@ pub struct Saved {
     /// 句级书签（「书签」页与阅读页 ☆ 同源）
     #[serde(default)]
     pub bookmarks: Vec<Bookmark>,
+    /// 摘录本（真壳 distill 插件；版本迁移：老档没有这个字段就走 default 空表）
+    #[serde(default)]
+    pub excerpts: Vec<Excerpt>,
     /// 导入到本机的视频：(绝对路径, 显示名)
     #[serde(default)]
     pub videos: Vec<(String, String)>,
@@ -343,6 +384,7 @@ impl Default for Saved {
             v: SCHEMA,
             favorites: vec![],
             bookmarks: vec![],
+            excerpts: vec![],
             subscribed: vec![],
             downloaded: vec![],
             queue: vec![],

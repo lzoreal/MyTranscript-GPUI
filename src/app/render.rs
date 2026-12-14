@@ -162,6 +162,9 @@ impl Render for AppState {
                         // 金句卡预览是最上层浮层（真壳 `studyQuoteEsc` 先吃 Esc）
                         if this.ui.quote_card.is_some() {
                             this.quote_card_close(cx);
+                        } else if this.ui.excerpt_clear_ask {
+                            this.ui.excerpt_clear_ask = false;
+                            cx.notify();
                         } else if this.ui.study.open {
                             this.study_close(cx);
                         } else if this.ui.word.is_some() {
@@ -187,7 +190,10 @@ impl Render for AppState {
             let reader = div()
                 .w_full()
                 .min_w_0()
-                // 不给 flex_1 + min_h_0，长稿会把这一层撑到内容高，贴底 dock 和浮层都会被推出视口
+                // 这一层必须是 flex 容器：`reader_full` 自己是 `flex_1` 的列，
+                // 父级不带 `.flex()` 时 flex_1 失效、按内容撑高，贴底 dock 会被推出视口。
+                .flex()
+                .flex_col()
                 .flex_1()
                 .min_h_0()
                 .child(self.reader_full(&p, window, cx))
@@ -312,6 +318,10 @@ impl Render for AppState {
         root = root.child(self.study_sheet_layer(&p, cx));
         // 金句卡预览（真壳 #quoteCardWrap）同样全局，且压在最上
         root = root.child(self.quote_card_layer(&p, cx));
+        // 摘录本「清空全部？」确认层（真壳走 confirm()，这里画同语义卡片）
+        if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
+            root = root.child(ask);
+        }
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);
         }

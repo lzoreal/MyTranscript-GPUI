@@ -13,6 +13,7 @@
 //! - 新增字段先加 `#[serde(default)]`，语义变化必须升 [`store::SCHEMA`]。
 
 pub mod catalog;
+pub mod excerpt;
 pub mod hash;
 pub mod llm;
 pub mod models;
@@ -25,6 +26,6 @@ pub mod time;
 
 pub use catalog::{Catalog, clock, duration_label, relative_day};
 pub use models::{CustomItem, CustomShow, Episode, Hit, Rank, Show, Station};
-pub use store::{Bookmark, PlItemSaved, PlaylistSaved, SCHEMA, Saved};
+pub use store::{Bookmark, EXCERPT_MAX, Excerpt, PlItemSaved, PlaylistSaved, SCHEMA, Saved};
 pub use study::{Stats, Study, VocabItem};
 pub use study_store::{AskStore, Cache, Entry, StudyStore, Turn};

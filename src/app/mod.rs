@@ -30,6 +30,8 @@ pub enum Page {
     Modes,
     /// 字幕中心（真壳 `#/plugin/subtitles/center`，是插件页不是核心页）
     Subs,
+    /// 摘录本（真壳 `#/plugin/distill`，distill 插件页）
+    Excerpts,
     Settings,
     Episode,
     Reader,
@@ -78,6 +80,7 @@ mod boot;
 mod chrome_bar;
 mod chrome_mini;
 mod chrome_nav;
+mod excerpts;
 mod feed_ops;
 mod float;
 mod marks;
@@ -247,6 +250,7 @@ impl AppState {
             Page::Notes => Some("note"),
             Page::Modes => Some("modes"),
             Page::Subs => Some("subs"),
+            Page::Excerpts => Some("text"),
             _ => None,
         }
     }

@@ -519,18 +519,16 @@ impl AppState {
                             .text_color(p.soft)
                             .cursor_pointer()
                             .child(crate::motion::hover_probe("rdx-clip", "rdx-clip"))
-                            .child(icons::icon(
-                                "bookmark",
-                                12.,
-                                if self.bookmark_on() { p.accent } else { p.soft },
-                            ))
-                            .child(if self.bookmark_on() {
-                                "已摘录"
+                            .child(icons::icon("note", 12., p.soft))
+                            .child(if self.library.excerpts.is_empty() {
+                                "摘录".to_string()
                             } else {
-                                "摘录"
+                                format!("摘录 {}", self.library.excerpts.len())
                             })
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_bookmark_cue(cx);
+                                // 真壳这里是 distill 插件的「✂ 摘录」（收进摘录本），
+                                // 不是句级书签（书签在句旁 ☆）
+                                this.excerpt_capture(cx);
                                 cx.notify();
                             })),
                     )

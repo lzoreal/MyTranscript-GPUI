@@ -9,7 +9,8 @@ use std::fs;
 use std::path::PathBuf;
 
 pub use mt_core::store::{
-    Bookmark, NoteSaved, PlItemSaved, PlaylistSaved, SCHEMA, Saved, migrate, parse,
+    Bookmark, EXCERPT_MAX, Excerpt, NoteSaved, PlItemSaved, PlaylistSaved, SCHEMA, Saved, migrate,
+    parse,
 };
 pub use mt_core::study::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING, Stats, Study, VocabItem};
 

@@ -86,6 +86,7 @@ impl AppState {
                 "notes" => Page::Notes,
                 "modes" | "listening" => Page::Modes,
                 "subs" => Page::Subs,
+                "excerpts" | "distill" => Page::Excerpts,
                 "settings" => Page::Settings,
                 "episode" => Page::Episode,
                 "reader" => Page::Reader,

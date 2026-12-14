@@ -224,12 +224,21 @@ impl AppState {
                         )
                     })
                     .child(
-                        ui::mini_chip_icon(p, "pv-excerpt", "bookmark", "摘录").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.share_cue_card(cx);
-                                cx.notify();
-                            }),
-                        ),
+                        ui::mini_chip_icon(
+                            p,
+                            "pv-excerpt",
+                            "bookmark",
+                            if self.library.excerpts.is_empty() {
+                                "摘录".to_string()
+                            } else {
+                                format!("摘录 {}", self.library.excerpts.len())
+                            }
+                            .as_str(),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.excerpt_capture(cx);
+                            cx.notify();
+                        })),
                     )
                     .child(
                         div()

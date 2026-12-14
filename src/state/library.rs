@@ -55,6 +55,8 @@ pub struct Library {
     pub intensive: HashMap<String, Vec<bool>>,
     pub intensive_note: String,
     pub notes: Vec<NoteItem>,
+    /// 摘录本（真壳 distill 插件；落 `state.json` 的 `excerpts`）
+    pub excerpts: Vec<crate::store::Excerpt>,
     pub cue_favs: Vec<(String, String, String)>,
     /// 生词本 + 三态（真壳 study 插件的 vocab/status；规则在 mt_core::study）
     pub study: Study,
@@ -108,6 +110,7 @@ impl Default for Library {
             intensive: HashMap::new(),
             intensive_note: String::new(),
             notes: Vec::new(),
+            excerpts: Vec::new(),
             cue_favs: Vec::new(),
             study: Study::default(),
             study_store: Default::default(),
