@@ -21,6 +21,31 @@ use crate::theme::Palette;
 /// 面板宽：真壳 `width:min(330px,86vw)`。桌面版内容宽固定，取 330。
 const W: f32 = 330.;
 
+/// 真壳 `.word.study-learning{text-decoration-color:color-mix(#d9a15b 80%)}` 与
+/// `.word.study-known{...#6fbf8f 75%}`、`.word.study-ignored{opacity:.55}`。
+/// 正文单词和词卡用的是同一份三态表，所以记号只在一个地方定义。
+/// `opacity` 是调用处原本的透明度（当前句未读到的词会被压暗），忽略态在它基础上再乘 0.55。
+pub fn word_decoration<E: Styled>(d: E, status: Option<&str>, opacity: f32) -> E {
+    use crate::store::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING};
+    let dim = if status == Some(STATUS_IGNORED) {
+        opacity * 0.55
+    } else {
+        opacity
+    };
+    let d = d.opacity(dim);
+    match status {
+        Some(STATUS_LEARNING) => d
+            .text_decoration_solid()
+            .text_decoration_1()
+            .text_decoration_color(rgba(0xd9a15bcc)),
+        Some(STATUS_KNOWN) => d
+            .text_decoration_solid()
+            .text_decoration_1()
+            .text_decoration_color(rgba(0x6fbf8fbf)),
+        _ => d,
+    }
+}
+
 impl AppState {
     /// 点单词 → 开面板（真壳 `lookupWord(raw, at)`）。
     /// 词不合法（数字/标点）直接忽略，与真壳 `if (!word) return` 同义。
@@ -53,6 +78,146 @@ impl AppState {
         self.ui.word = None;
         self.rt.word_rx = None;
         cx.notify();
+    }
+
+    /// 标三态（真壳 `studyMarkWord`）：学习中没有 `aria-pressed` 之外的效果，
+    /// 生词本里若有同词，`Study::mark` 会把它的 `status` 一起改掉。
+    pub fn word_mark(&mut self, raw: &str, status: &str, cx: &mut Context<Self>) {
+        self.library.study.mark(raw, Some(status));
+        self.save();
+        cx.notify();
+    }
+
+    /// 加进生词本（真壳 `studyAddVocab`）：去重、插队首、标 learning、两条 toast 文案逐字一致。
+    pub fn word_add_vocab(&mut self, cx: &mut Context<Self>) {
+        let Some(panel) = self.ui.word.clone() else {
+            return;
+        };
+        let now = crate::word::now_ms();
+        let mut item = crate::store::VocabItem::new(panel.word.clone(), now);
+        if let WordState::Ready(e) = &panel.state {
+            item.phonetic = e.phonetic.clone();
+            item.meaning = crate::word::meaning_of(e);
+        }
+        item.source = "本集".to_string();
+        if let Some(at) = panel.at {
+            item.start = at as f32;
+            item.end = at as f32;
+            if let Some(cue) = self
+                .cues()
+                .into_iter()
+                .find(|c| (c.t as f64 - at).abs() < 0.5)
+            {
+                item.end = item.start.max(0.);
+                item.example = cue.en.clone();
+                item.example_zh = cue.zh.clone().unwrap_or_default();
+            }
+            if let Some(ep) = self.current_episode() {
+                item.episode_id = ep.id.clone();
+                item.episode_title = ep.title.clone();
+                item.show_slug = self.library.show_slug.clone();
+            }
+        }
+        if self.library.study.add(item) {
+            self.save();
+            let msg = format!("已加入生词本：{}（已排入复习）", panel.word);
+            self.toast(msg, cx);
+        } else {
+            let msg = format!("生词本里已经有「{}」了。", panel.word);
+            self.toast(msg, cx);
+        }
+        cx.notify();
+    }
+
+    /// 词义卡底部状态行（真壳 `.word-status`）：学习中 / 已掌握 / 忽略 + 「＋ 生词本」或「已在生词本」徽标。
+    fn word_status_row(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let Some(panel) = self.ui.word.clone() else {
+            return div();
+        };
+        let word = panel.word.clone();
+        let cur = self
+            .library
+            .study
+            .status_of(&word)
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        let in_vocab = self.library.study.in_vocab(&word);
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(4.))
+            .mt(px(10.))
+            .pt(px(9.))
+            .border_t_1()
+            .border_color(p.line2);
+        // 三个三态胶囊：pressed 时描边走 accent_ink、字走 bright、底 12% accent
+        for st in [
+            crate::store::STATUS_LEARNING,
+            crate::store::STATUS_KNOWN,
+            crate::store::STATUS_IGNORED,
+        ] {
+            let on = cur == st;
+            let label = crate::store::Study::status_label(st);
+            let key = format!("word-st-{st}");
+            let w2 = word.clone();
+            let st2 = st.to_string();
+            let mut b = div()
+                .id(key.clone())
+                .relative()
+                .h(px(30.))
+                .px(px(9.))
+                .flex()
+                .items_center()
+                .rounded(p.r(10.))
+                .border_1()
+                .text_size(px(11.))
+                .text_color(if on { p.bright } else { p.muted })
+                .cursor_pointer()
+                .child(crate::motion::hover_probe(key.clone(), key))
+                .child(label);
+            b = if on {
+                b.border_color(p.accent_ink).bg(p.accent.opacity(0.12))
+            } else {
+                b.border_color(p.line2)
+            };
+            row = row.child(b.on_click(cx.listener(move |this, _, _, cx| {
+                this.word_mark(&w2, &st2, cx);
+            })));
+        }
+        if in_vocab {
+            row = row.child(
+                div()
+                    .ml(px(6.))
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(999.))
+                    .border_1()
+                    .border_color(p.line2)
+                    .font_family(crate::pages::MONO)
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(p.muted)
+                    .child("已在生词本"),
+            );
+        } else {
+            row = row.child(
+                div()
+                    .id("word-add")
+                    .h(px(30.))
+                    .px(px(9.))
+                    .flex()
+                    .items_center()
+                    .rounded(p.r(10.))
+                    .border_1()
+                    .border_color(p.line2)
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .child("＋ 生词本")
+                    .on_click(cx.listener(|this, _, _, cx| this.word_add_vocab(cx))),
+            );
+        }
+        row
     }
 
     /// 视口级浮层：真壳 `#wordPanel` 是 `position:fixed`，必须挂在窗口根上，
@@ -241,7 +406,9 @@ impl AppState {
                     // 真壳 `.word-body{max-height:240px;overflow:auto}`
                     .max_h(px(240.))
                     .overflow_y_scroll()
-                    .child(body),
+                    .child(body)
+                    // 状态行也在滚动区里（真壳 `wordStatusHTML` 拼进 wordBody）
+                    .child(self.word_status_row(p, cx)),
             )
             .on_mouse_down(
                 gpui::MouseButton::Left,

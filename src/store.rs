@@ -11,8 +11,16 @@ use std::path::PathBuf;
 pub use mt_core::store::{
     Bookmark, NoteSaved, PlItemSaved, PlaylistSaved, SCHEMA, Saved, migrate, parse,
 };
+pub use mt_core::study::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING, Stats, Study, VocabItem};
 
+/// 存档目录。`MYT_STATE_DIR` 可把它整体指到别处 —— 自动化验收要验「点了真的落盘」，
+/// 不能拿用户自己的存档当靶子（配合 `MYT_WRITE=1` 才允许在注入模式下写档）。
 pub fn dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("MYT_STATE_DIR") {
+        let p = PathBuf::from(d);
+        let _ = fs::create_dir_all(&p);
+        return p;
+    }
     let base = std::env::var("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|_| std::env::temp_dir());

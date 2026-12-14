@@ -27,17 +27,31 @@ pub struct Entry {
 /// 真壳 `cleanWord`：只留 ASCII 字母、`'`、`-`，转小写。
 /// 返回 `None` 表示这一下点到的不是英文单词（数字、标点、空）。
 pub fn clean_word(raw: &str) -> Option<String> {
-    let mut out = String::new();
-    for c in raw.chars() {
-        if c.is_ascii_alphabetic() || c == '\'' || c == '-' {
-            out.push(c.to_ascii_lowercase());
-        } else if c.is_whitespace() {
-            // 真壳是逐词点击，传进来的本来就该是单词；带空格直接判废
-            return None;
-        }
+    // 真壳是逐词点击，传进来的本来就该是单词；带空格直接判废（否则会被拼成一个怪词）
+    if raw.chars().any(|c| c.is_whitespace()) {
+        return None;
     }
-    let t = out.trim_matches(|c| c == '-' || c == '\'').to_string();
-    if t.is_empty() { None } else { Some(t) }
+    // 词形归一与 mt-core 的生词本共用一套规则，避免「查的词」和「存的词」对不上
+    mt_core::study::clean(raw)
+}
+
+/// 存进生词本的那段释义：第一条义项的第一条定义（真壳 `wordCurrentMeaning`）。
+pub fn meaning_of(entry: &Entry) -> String {
+    entry
+        .senses
+        .iter()
+        .flat_map(|s| s.defs.iter())
+        .next()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// 当前毫秒时间戳（真壳 `Date.now()`）。系统时钟倒退时给 0，不让 `due` 变成负数。
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// 同步查一次。给后台线程用，**不要在 UI 线程直接调**（最坏 12 秒）。
@@ -110,32 +124,38 @@ pub fn parse(word: &str, body: &str) -> Result<Entry, String> {
     })
 }
 
-/// 生词本文件：`%LOCALAPPDATA%\myt-gpui\vocab.json`（与 state.json 同目录）。
-pub fn vocab_path() -> PathBuf {
+/// 老生词本文件：`%LOCALAPPDATA%\myt-gpui\vocab.json`。
+///
+/// 第一版查词把生词写在这里；现在生词本是存档里的 `mt_core::study::Study`（要带 SRS 字段）。
+/// 这个文件只在升级时读一次，读完改名 `vocab.json.imported` —— 不删用户数据，也不再写它。
+pub fn legacy_vocab_path() -> PathBuf {
     crate::store::dir().join("vocab.json")
 }
 
-/// 加一个生词：去重（同词不重复），返回当前总数。真壳 `captions_add_vocab` 同语义。
-pub fn add_vocab(word: &str, meaning: &str) -> Result<usize, String> {
-    let file = vocab_path();
-    let mut arr: Vec<serde_json::Value> = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    if arr.iter().any(|v| v["word"].as_str() == Some(word)) {
-        return Ok(arr.len());
+/// 把老的 `vocab.json`（`[{word, meaning, at}]`，`at` 是秒）并进 `study`，返回导入条数。
+pub fn import_legacy_vocab(study: &mut crate::store::Study) -> usize {
+    let file = legacy_vocab_path();
+    let Ok(raw) = std::fs::read_to_string(&file) else {
+        return 0;
+    };
+    let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) else {
+        return 0;
+    };
+    let mut n = 0;
+    for v in arr {
+        let Some(word) = v["word"].as_str() else {
+            continue;
+        };
+        let at_ms = v["at"].as_u64().unwrap_or(0) * 1000;
+        let mut item = crate::store::VocabItem::new(word, at_ms);
+        item.meaning = v["meaning"].as_str().unwrap_or("").to_string();
+        item.source = "旧生词本".to_string();
+        if study.add(item) {
+            n += 1;
+        }
     }
-    let at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    arr.push(serde_json::json!({ "word": word, "meaning": meaning, "at": at }));
-    std::fs::write(
-        &file,
-        serde_json::to_string_pretty(&arr).unwrap_or_default(),
-    )
-    .map_err(|e| format!("写生词本失败：{e}"))?;
-    Ok(arr.len())
+    let _ = std::fs::rename(&file, file.with_extension("json.imported"));
+    n
 }
 
 #[cfg(test)]

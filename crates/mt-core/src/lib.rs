@@ -16,8 +16,10 @@ pub mod catalog;
 pub mod hash;
 pub mod models;
 pub mod store;
+pub mod study;
 pub mod time;
 
 pub use catalog::{Catalog, clock, duration_label, relative_day};
 pub use models::{CustomItem, CustomShow, Episode, Hit, Rank, Show, Station};
 pub use store::{Bookmark, PlItemSaved, PlaylistSaved, SCHEMA, Saved};
+pub use study::{Stats, Study, VocabItem};

@@ -115,7 +115,9 @@ impl Render for AppState {
                         cx.notify();
                     }
                     "escape" => {
-                        if this.ui.sel_menu.take().is_some() {
+                        if this.ui.word.is_some() {
+                            this.word_close(cx);
+                        } else if this.ui.sel_menu.take().is_some() {
                             cx.notify();
                         } else if this.ui.sheet.take().is_some() {
                             cx.notify();

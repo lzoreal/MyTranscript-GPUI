@@ -41,6 +41,8 @@ D:\gpui-target\debug\app.exe
 | `MYT_AI_BASE` / `MYT_AI_KEY` / `MYT_PROXY` | 任意字符串 | 只用于截图验收；**这些注入值不会写回 `state.json`** |
 | `MYT_FIELD` / `MYT_SEL` | `ai_base` / `8,21` | 预聚焦某个文本框并给出 UTF-16 选区（验收光标与选区高亮） |
 | `MYT_WORD` / `MYT_WORD_AT` | `welcome` / `19` | 启动即打开查词面板（`AT` 给「本词 MM:SS」胶囊的时间戳） |
+| `MYT_STATE_DIR` | `D:\gpui-probe\out\verify-state` | 把存档目录整体指过去，验收不碰 `%LOCALAPPDATA%\myt-gpui` |
+| `MYT_WRITE` | `1` | 验收专用：允许在注入模式下也写档，用来验「点了按钮真的落盘」 |
 
 截图（推荐）：`pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out x.png -SettleMs 6000`
 ——`ProcessStartInfo` 起进程 + `PrintWindow(PW_RENDERFULLCONTENT)` 抓窗口再按客户区偏移裁掉标题栏；

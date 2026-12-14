@@ -272,33 +272,37 @@ impl AppState {
                                                 // 所以点词只开词面板、不 seek 整句（句子的 on_click 收不到这次 up）
                                                 let raw = w.0.clone();
                                                 let at = *start as f64;
-                                                div()
-                                                    .id(("rd-w", wi))
-                                                    .text_color(if is_active {
-                                                        p.ink
-                                                    } else {
-                                                        p.muted
-                                                    })
-                                                    .opacity(if is_active && !on {
-                                                        pending
-                                                    } else {
-                                                        1.
-                                                    })
-                                                    .cursor_pointer()
-                                                    .child(format!("{} ", w.0))
-                                                    // 真壳 v.stopPropagation()：GPUI 里必须在 mousedown 阶段停掉，
-                                                    // 父级（整句 seek）才不会记录这次按下、更不会 emit click
-                                                    .on_mouse_down(
-                                                        gpui::MouseButton::Left,
-                                                        cx.listener(
-                                                            |_, _: &gpui::MouseDownEvent, _, cx| {
-                                                                cx.stop_propagation()
-                                                            },
-                                                        ),
-                                                    )
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                                        this.word_open(&raw, Some(at), cx);
-                                                    }))
+                                                // 生词本三态（真壳 .word.study-learning/-known/-ignored）：
+                                                // 琥珀/绿下划线画在词上，忽略态整体再暗一档
+                                                let st = self.library.study.status_of(&raw);
+                                                let base_op =
+                                                    if is_active && !on { pending } else { 1. };
+                                                super::wordpanel::word_decoration(
+                                                    div()
+                                                        .id(("rd-w", wi))
+                                                        .text_color(if is_active {
+                                                            p.ink
+                                                        } else {
+                                                            p.muted
+                                                        })
+                                                        .cursor_pointer()
+                                                        .child(format!("{} ", w.0)),
+                                                    st,
+                                                    base_op,
+                                                )
+                                                // 真壳 v.stopPropagation()：GPUI 里必须在 mousedown 阶段停掉，
+                                                // 父级（整句 seek）才不会记录这次按下、更不会 emit click
+                                                .on_mouse_down(
+                                                    gpui::MouseButton::Left,
+                                                    cx.listener(
+                                                        |_, _: &gpui::MouseDownEvent, _, cx| {
+                                                            cx.stop_propagation()
+                                                        },
+                                                    ),
+                                                )
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.word_open(&raw, Some(at), cx);
+                                                }))
                                             })),
                                     )
                                     .child(

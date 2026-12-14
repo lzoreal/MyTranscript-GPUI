@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::models::{CustomShow, Station};
+use crate::study::Study;
 
 /// v1：扁平 `Saved`，无版本号；v2：写入 `v`，并修 `subtitles_on` 缺字段导致整档失败的问题。
 pub const SCHEMA: u32 = 2;
@@ -254,6 +255,9 @@ pub struct Saved {
     /// 用户自己加的订阅（OPML / 手填 RSS / 在线搜索解析出来的）
     #[serde(default)]
     pub custom: Vec<CustomShow>,
+    /// 生词本 + 三态（真壳 study 插件的 vocab/status 两份 localStorage，合成一份存档）
+    #[serde(default)]
+    pub study: Study,
     #[serde(default)]
     pub last_id: String,
     #[serde(default)]
@@ -406,6 +410,7 @@ impl Default for Saved {
             region_json: String::new(),
             listen_log: vec![],
             custom: vec![],
+            study: Study::default(),
             last_id: String::new(),
             last_pos: 0.,
         }

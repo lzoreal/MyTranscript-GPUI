@@ -19,6 +19,9 @@ impl AppState {
         self.library.radio_favs = saved.radio_favs.clone();
         self.library.my_stations = saved.my_stations.clone();
         self.library.intensive = saved.intensive.clone();
+        self.library.study = saved.study.clone();
+        self.library.study.normalize();
+        self.import_legacy_vocab();
         self.library.custom = saved.custom.clone();
         self.library.listen_log = saved.listen_log.clone();
         self.sync_custom_episodes();
@@ -61,18 +64,33 @@ impl AppState {
         }
     }
 
+    /// 老生词本（`vocab.json`）并进存档里的 `study`。只在升级时跑一次，导入后文件改名保留。
+    fn import_legacy_vocab(&mut self) {
+        let n = crate::word::import_legacy_vocab(&mut self.library.study);
+        if n > 0 {
+            crate::log_info!("study", "旧生词本导入 {n} 条");
+        }
+    }
+
     /// 落盘：只存 id，不存整集。
     pub fn save(&mut self) {
         // 只有「注入页/主题/浮层/查询」这类截图开关会污染状态；日志级别、几何打印是只读的，
         // 不能因为它们把写档一起关掉（否则 MYT_LOG=debug 下根本看不到写档耗时）。
-        if std::env::vars_os().any(|(k, _)| {
-            let k = k.to_string_lossy();
-            k.starts_with("MYT_")
-                && !matches!(
-                    k.as_ref(),
-                    "MYT_LOG" | "MYT_GEO" | "MYT_STATE" | "MYT_STATE_DIR"
-                )
-        }) {
+        // `MYT_WRITE=1` 是验收专用：要验「点了按钮真的落盘」时，允许在注入模式下也写档，
+        // 配合 `MYT_STATE_DIR` 指到临时目录，不会碰用户自己的存档。
+        let force_write = std::env::var("MYT_WRITE")
+            .map(|v| v == "1")
+            .unwrap_or(false);
+        if !force_write
+            && std::env::vars_os().any(|(k, _)| {
+                let k = k.to_string_lossy();
+                k.starts_with("MYT_")
+                    && !matches!(
+                        k.as_ref(),
+                        "MYT_LOG" | "MYT_GEO" | "MYT_STATE" | "MYT_STATE_DIR" | "MYT_WRITE"
+                    )
+            })
+        {
             return;
         }
         // 收听流水：这一段（同一集、同一播放位置）只记一次，增量 >= 15 秒才落
@@ -162,6 +180,7 @@ impl AppState {
             radio_favs: self.library.radio_favs.clone(),
             my_stations: self.library.my_stations.clone(),
             intensive: self.library.intensive.clone(),
+            study: self.library.study.clone(),
             custom: self.library.custom.clone(),
             listen_log: self.library.listen_log.clone(),
             last_id: self
