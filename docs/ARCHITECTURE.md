@@ -176,10 +176,11 @@
 | ~~P1~~ | ~~`app.rs 4.6k / player.rs 3.9k / settings.rs 2.9k`~~ | — | 已完成：`src/app/`、`src/player/`、`src/settings/`，全部 ≤600 行 |
 | ~~P1~~ | ~~`feed.rs` 全局缓存~~ | — | 已完成：`FeedService`（ADR 0003） |
 | ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
-| ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：拆成 `pages/inbox/{console,modes,pages_a,pages_b,stats}.rs`；`modes.rs 681` 仍略超，因为 `modes_console` 本身是 668 行的单函数，下一步按内部区块抽 helper |
-| P1 | 仍有 8 个文件 >600 行：`pages/home.rs 1934`、`pages/discover.rs 1604`、`pages/library.rs 1122`、`form.rs 973`、`pages/list.rs 831`、`feed.rs 755`、`audio.rs 737`、`theme.rs 693`、`ui.rs 622` | agent 定位仍偏慢 | 按 inbox 的同一手法继续切（先 home，再 discover/library） |
+| ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
+| ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块，pages 下最大文件 `search.rs 596` |
+| P1 | 仍有 5 个基础设施文件 >600 行：`form.rs 973`、`audio.rs 737`、`theme.rs 693`、`ui.rs 662`、`feed.rs 646` | agent 定位仍偏慢 | 按同一手法切（form 先按「输入/选区/IME」拆，audio 按「解码/音源/缓存」拆） |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处 | 抽声明式控件表 |
-| P2 | hover 仍有 ~120 处 `.hover()` 瞬切（页面级 chip/卡片） | 细节手感不统一 | 按页面迁移到 `motion::hover_wash`；新代码一律不许裸 `.hover()` 做底色 |
+| P2 | hover 仍有 ~100 处 `.hover()` 瞬切（页面级 chip/卡片描边） | 细节手感不统一 | 底色一律迁 `motion::hover_wash`；描边/字色等叠图门禁允许再逐通道插值；新代码不许裸 `.hover()` 做底色 |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
 | P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
 

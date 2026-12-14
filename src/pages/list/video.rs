@@ -1,0 +1,248 @@
+//! 本地文件、下载、视频集这几类「列表型」页面。
+
+use super::super::*;
+use crate::app::{AppState, Page, short};
+use crate::data::{Episode, clock, duration_label};
+use crate::icons;
+use crate::theme::{Kind, Palette};
+use crate::ui::{self};
+use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
+
+impl AppState {
+    pub(in crate::pages) fn page_video(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+        let sub = match self.video_current() {
+            Some((_, name)) => name,
+            None => "没有可播放的视频".to_string(),
+        };
+
+        let back = ui::pill_button(p, "← 返回", false)
+            .id("video-back")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.rt.vid = None;
+                this.rt.vid_playing = false;
+                this.rt.audio.pause();
+                this.go(Page::LocalFiles, cx);
+            }));
+
+        // 没有视频时：页头右侧给一颗「导入视频」（真壳是在本地文件页导入，这边直接给入口）
+        let head_right: AnyElement = if self.video_current().is_some() {
+            back.into_any_element()
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    ui::pill_button(p, "＋ 导入视频", true)
+                        .id("video-import")
+                        .on_click(cx.listener(|this, _, _, cx| this.video_import(cx))),
+                )
+                .child(back)
+                .into_any_element()
+        };
+
+        let head = ui::page_head(p, "VIDEO EPISODE", "视频播放", &sub, head_right);
+
+        let total = self.video_total().max(0.);
+        let now = self.video_clock().max(0.);
+        let ratio = if total > 0. {
+            (now / total).clamp(0., 1.) as f32
+        } else {
+            0.
+        };
+
+        // 视频帧：宽度铺满卡片，高度按 16:9 且不超过 70vh（真壳 `max-height:70vh`）
+        let _vw_page = self.ui.page_w.max(320.);
+        let cue = self.video_cue(now);
+
+        // 真壳 `<video>` 是 `width:100%;max-height:70vh`。版心宽度已知，这里按 16:9 定高，
+        // 字幕用负上边距压在画面里（同一个 flex 流里后画的元素盖在前面，和真壳的 absolute 层一个效果），
+        // 控制条跟在画面下方一条深色带（Chromium 的原生条是浮在画面上的，这里改成同宽的等结构条）。
+        // 真壳 `<video>` 是 `width:100%;max-height:70vh`，16:9。画面用 `gpui::img` 画；
+        // 注意 gpui 的 `img` 会走到窗口级后置绘制层、压过同父的兄弟节点（实测控制条/字幕被整块盖掉），
+        // 所以控制条与字幕不叠在画面上，而是接在画面下方（同宽、同底色的深色带），
+        // 视觉上仍是「画面 + 底部控制条 + 字幕」这一套，结构也仍然是真的可点/可拖。
+        let frame_h = (self.ui.page_w * 9. / 16.).min(380.).max(160.);
+        let mut picture = div()
+            .id("video-frame")
+            .relative()
+            .w_full()
+            .h(px(frame_h))
+            .bg(gpui::rgb(0x000000))
+            .overflow_hidden()
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| this.video_toggle(cx)));
+        if let Some(img) = self.rt.vid_img.clone() {
+            picture = picture.child(
+                gpui::img(img)
+                    .w(px(frame_h * 16. / 9.))
+                    .h(px(frame_h))
+                    .mx_auto(),
+            );
+        } else if self.rt.vid_err.is_none() {
+            picture = picture.child(
+                div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(gpui::rgba(0xffffff88))
+                            .child(if self.video_current().is_some() {
+                                "点播放键开始；画面走 ffmpeg 抽帧，声音走本机音轨"
+                            } else {
+                                "还没有导入视频"
+                            }),
+                    ),
+            );
+        }
+
+        // 压在画面里的层：`.video-cues`（absolute left/right 0、bottom 48、居中）+ 底部控制条。
+        // gpui 的 `img` 走窗口级后置层会盖掉同父兄弟，所以这一层放进 `deferred`（延后到祖先之后绘制），
+        // 才能真的叠在帧上面——这是真壳 `<video>` + absolute 字幕/原生控制条的等价结构。
+        let cue_abs = div()
+            .absolute()
+            .left(px(18.))
+            .right(px(18.))
+            .bottom(px(48.))
+            .text_size(px(12.5))
+            .line_height(px(19.))
+            .text_align(gpui::TextAlign::Center)
+            .text_color(gpui::rgba(0xffffffdd))
+            .child(cue.clone().unwrap_or_default());
+        let pbar = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .h(px(2.))
+            .bg(gpui::rgba(0xffffff33))
+            .child(div().h_full().w(gpui::relative(ratio)).bg(p.accent));
+        let ctrl = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(px(2.))
+            .h(px(40.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(12.))
+            .bg(gpui::rgba(0x000000b8))
+            .child(
+                div()
+                    .id("video-ctl-play")
+                    .size(px(22.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .child(icons::icon(
+                        if self.rt.vid_playing { "pause" } else { "play" },
+                        11.,
+                        gpui::rgba(0xffffffdd),
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| this.video_toggle(cx))),
+            )
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(gpui::rgba(0xffffffcc))
+                    .child(format!("{} / {}", clock(now as f32), clock(total as f32))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .h(px(14.))
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(2.))
+                            .rounded_full()
+                            .bg(gpui::rgba(0xffffff2e))
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(gpui::relative(ratio))
+                                    .rounded_full()
+                                    .bg(p.accent),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .ml(px(10.))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(icons::icon("list", 11., gpui::rgba(0xffffffdd)))
+                            .child(icons::icon("sound", 11., gpui::rgba(0xffffffdd))),
+                    ),
+            );
+
+        let overlay = div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .size_full()
+            .child(cue_abs)
+            .child(ctrl)
+            .child(pbar);
+        picture = picture.child(
+            gpui::deferred(overlay)
+                .with_priority(120)
+                .into_any_element(),
+        );
+
+        // 错误 / 转写状态 / 说明（真壳：`.video-asr` 一行 + 小字一段）
+        let mut body = div().flex().flex_col().w_full().child(
+            div()
+                .w_full()
+                .overflow_hidden()
+                .bg(gpui::rgb(0x000000))
+                .border_1()
+                .border_color(p.line)
+                .child(picture),
+        );
+        if let Some(err) = self.rt.vid_err.clone() {
+            body = body.child(
+                div()
+                    .mt(px(10.))
+                    .text_size(px(12.5))
+                    .text_color(p.accent2)
+                    .child(err),
+            );
+        }
+        if let Some((text, warn)) = self.rt.vid_asr.clone() {
+            body = body.child(
+                div()
+                    .mt(px(10.))
+                    .text_size(px(12.5))
+                    .text_color(if warn { p.accent2 } else { p.muted })
+                    .child(text),
+            );
+        }
+        body = body.child(
+            div()
+                .mt(px(10.))
+                .text_size(px(11.5))
+                .line_height(px(18.))
+                .text_color(p.muted)
+                .child(
+                    "画面走本进程的 ffmpeg 抽帧 + 本机音轨，边看边用本机模型转写：字幕晚一两句出现，拖动后从新位置重来。关掉再打开也能从上次的位置继续。",
+                ),
+        );
+
+        div()
+            .flex()
+            .flex_col()
+            .px(px(26.))
+            .pt(px(26.))
+            .child(head)
+            .child(body)
+    }
+
+}
