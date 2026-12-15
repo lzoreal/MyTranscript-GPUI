@@ -262,102 +262,113 @@ pub struct QuoteCard {
 
 pub struct Ui {
     // —— 路由与浮层 ——
-    pub page: Page,
-    pub sheet: Option<Sheet>,
+    page: Page,
+    sheet: Option<Sheet>,
     /// 动画世代：页面/浮层/toast 每次「换内容」自增，充当 `with_animation` 的 element id。
     /// 元素重新 mount 才重播一次入场动画；同一浮层开着期间不会反复播。
-    pub page_gen: u64,
-    pub page_last: Page,
-    pub sheet_gen: u64,
-    pub sheet_last: Option<Sheet>,
-    pub toast_gen: u64,
-    pub toast_last: Option<String>,
-    pub player_open: bool,
-    pub float_open: bool,
-    pub tab: usize,
-    pub set_sec: usize,
-    pub toast: Option<String>,
-    pub toast_hide_at: Option<std::time::Instant>,
+    page_gen: u64,
+    page_last: Page,
+    sheet_gen: u64,
+    sheet_last: Option<Sheet>,
+    toast_gen: u64,
+    toast_last: Option<String>,
+    player_open: bool,
+    float_open: bool,
+    tab: usize,
+    set_sec: usize,
+    toast: Option<String>,
+    toast_hide_at: Option<std::time::Instant>,
     /// 摘录本「清空」的确认态（真壳 `confirm()`，我们画一个浮层）
-    pub excerpt_clear_ask: bool,
+    excerpt_clear_ask: bool,
 
     // —— 发现 / 搜索 / 电台的页内 tab ——
-    pub disc_sort: u8,
-    pub disc_sub: u8,
-    pub disc_tab: u8,
-    pub disc_cat: u8,
-    pub disc_q: String,
+    disc_sort: u8,
+    disc_sub: u8,
+    disc_tab: u8,
+    disc_cat: u8,
+    disc_q: String,
     /// 下载管理页的过滤词（真壳 `#downloadsFilter`）
-    pub dl_q: String,
-    pub radio_tab: u8,
-    pub search_tab: u8,
-    pub query: String,
-    pub search_hits: Vec<crate::feed::Hit>,
-    pub searching: bool,
-    pub search_err: Option<String>,
-    pub t_first: bool,
+    dl_q: String,
+    radio_tab: u8,
+    search_tab: u8,
+    query: String,
+    search_hits: Vec<crate::feed::Hit>,
+    searching: bool,
+    search_err: Option<String>,
+    t_first: bool,
 
     // —— 输入与焦点 ——
-    pub field_focus: Option<Field>,
+    field_focus: Option<Field>,
     /// 上一次同步到窗口的字段焦点：render 里据此补 `window.focus`（注入路径不走点击）
-    pub field_focus_last: Option<Field>,
-    pub field_sel: (usize, usize),
-    pub field_box: Option<(f32, f32)>,
-    pub field_rect: Option<(f32, f32, f32, f32)>,
-    pub field_family: &'static str,
-    pub field_marked: Option<(usize, usize)>,
-    pub field_scroll: f32,
-    pub field_anchor: usize,
-    pub field_drag: Option<Field>,
-    pub field_handle: FocusHandle,
-    pub caret: usize,
-    pub focus: FocusHandle,
-    pub keys: FocusHandle,
+    field_focus_last: Option<Field>,
+    field_sel: (usize, usize),
+    field_box: Option<(f32, f32)>,
+    field_rect: Option<(f32, f32, f32, f32)>,
+    field_family: &'static str,
+    field_marked: Option<(usize, usize)>,
+    field_scroll: f32,
+    field_anchor: usize,
+    field_drag: Option<Field>,
+    field_handle: FocusHandle,
+    caret: usize,
+    focus: FocusHandle,
+    keys: FocusHandle,
 
     // —— 设置页下拉 ——
-    pub sel_menu: Option<(u8, f32, f32)>,
-    pub sel_rect: Option<(f32, f32, f32, f32)>,
+    sel_menu: Option<(u8, f32, f32)>,
+    sel_rect: Option<(f32, f32, f32, f32)>,
 
     // —— 查词面板（真壳 `#wordPanel`）——
-    pub word: Option<WordPanel>,
+    word: Option<WordPanel>,
     /// AI 学英语浮层（真壳 `#studySheet`）。会话内状态：开合、当前视图、复习是否已揭晓。
-    pub study: StudySheet,
+    study: StudySheet,
     /// 逐句练习（填空 / 听写），不进存档
-    pub practice: Practice,
+    practice: Practice,
     /// 当前句分析 / 问答 / 整集（模型侧状态，不进存档）
-    pub study_ai: StudyAi,
+    study_ai: StudyAi,
     /// 单集页「本集问答」面板状态（真壳 ask 插件；不进存档，换集重置）
-    pub ask: crate::app::ask::AskPanel,
+    ask: crate::app::ask::AskPanel,
     /// 「本集问答」输入框的文本
-    pub ask_input: String,
+    ask_input: String,
     /// 金句卡预览浮层（真壳 `#quoteCardWrap`），不进存档
-    pub quote_card: Option<QuoteCard>,
+    quote_card: Option<QuoteCard>,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
-    pub note_title: String,
-    pub note_body: String,
-    pub note_field: u8,
-    pub note_show: String,
-    pub note_show_open: bool,
-    pub history_clear: bool,
-    pub feed_url: String,
-    pub pl_name: String,
-    pub st_name: String,
-    pub st_url: String,
+    note_title: String,
+    note_body: String,
+    note_field: u8,
+    note_show: String,
+    note_show_open: bool,
+    history_clear: bool,
+    feed_url: String,
+    pl_name: String,
+    st_name: String,
+    st_url: String,
 
     // —— 窗口几何 ——
-    pub scroll: ScrollHandle,
+    scroll: ScrollHandle,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
-    pub reader_scroll: ScrollHandle,
+    reader_scroll: ScrollHandle,
     /// 上一帧跟着滚过的句子下标：换句才认一次，别每帧抢用户的手动滚动
-    pub reader_cue: Option<usize>,
+    reader_cue: Option<usize>,
     /// 待按锚点摆正的句子下标。首帧还没量过行几何，得等下一帧 `bounds_for_item`
     /// 有值了再落位；摆正后清空，避免和用户手动滚动打架。
-    pub reader_anchor: Option<usize>,
-    pub win_box: (f32, f32, f32, f32),
-    pub narrow: bool,
-    pub content_w: f32,
-    pub page_w: f32,
+    reader_anchor: Option<usize>,
+    /// 每句的实测行高（0 = 还没量到）。阅读页一屏只摆二十来行，靠它算
+    /// 「哪几行在视口里」+ 用等高占位撑住上下，滚动行程与全量渲染完全一致。
+    reader_rows: Vec<f32>,
+    /// 上面那张表对应的「单集 id + 视口宽」：换集或改窗口尺寸就作废重来
+    reader_rows_for: String,
+    /// 上一帧实际摆出来的行区间（左闭右开）：下一帧据此把量到的行高回填
+    reader_rows_span: (usize, usize),
+    /// 阅读页正文列的几何句柄（不滚动，只用来量「列在哪、每行多高」）：
+    /// 页级滚动条是 `#scroller`，正文列本身没有自己的滚动，但 `track_scroll`
+    /// 照样会记下子节点 bounds —— 播放器覆盖层的虚拟化靠它判断哪几行真的在视口里。
+    reader_col: ScrollHandle,
+    win_box: (f32, f32, f32, f32),
+    narrow: bool,
+    content_w: f32,
+    page_w: f32,
 }
 
 impl Ui {
@@ -433,10 +444,455 @@ impl Ui {
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
             reader_anchor: None,
+            reader_rows: Vec::new(),
+            reader_rows_for: String::new(),
+            reader_rows_span: (0, 0),
+            reader_col: ScrollHandle::new(),
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
             narrow: false,
             content_w: crate::layout::CONTENT_W,
             page_w: crate::layout::CONTENT_W,
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 访问器：字段私有，读写一律走方法（getter / `_mut`），外部模块不能绕过方法直接动状态。
+// ---------------------------------------------------------------------------
+impl Ui {
+    pub fn page(&self) -> Page {
+        self.page
+    }
+    pub fn page_mut(&mut self) -> &mut Page {
+        &mut self.page
+    }
+    pub fn sheet(&self) -> Option<Sheet> {
+        self.sheet
+    }
+    pub fn sheet_mut(&mut self) -> &mut Option<Sheet> {
+        &mut self.sheet
+    }
+    pub fn page_gen(&self) -> u64 {
+        self.page_gen
+    }
+    pub fn page_gen_mut(&mut self) -> &mut u64 {
+        &mut self.page_gen
+    }
+    pub fn page_last(&self) -> Page {
+        self.page_last
+    }
+    pub fn page_last_mut(&mut self) -> &mut Page {
+        &mut self.page_last
+    }
+    pub fn sheet_gen(&self) -> u64 {
+        self.sheet_gen
+    }
+    pub fn sheet_gen_mut(&mut self) -> &mut u64 {
+        &mut self.sheet_gen
+    }
+    pub fn sheet_last(&self) -> Option<Sheet> {
+        self.sheet_last
+    }
+    pub fn sheet_last_mut(&mut self) -> &mut Option<Sheet> {
+        &mut self.sheet_last
+    }
+    pub fn toast_gen(&self) -> u64 {
+        self.toast_gen
+    }
+    pub fn toast_gen_mut(&mut self) -> &mut u64 {
+        &mut self.toast_gen
+    }
+    pub fn toast_last(&self) -> &Option<String> {
+        &self.toast_last
+    }
+    pub fn toast_last_mut(&mut self) -> &mut Option<String> {
+        &mut self.toast_last
+    }
+    pub fn player_open(&self) -> bool {
+        self.player_open
+    }
+    pub fn player_open_mut(&mut self) -> &mut bool {
+        &mut self.player_open
+    }
+    pub fn float_open(&self) -> bool {
+        self.float_open
+    }
+    pub fn float_open_mut(&mut self) -> &mut bool {
+        &mut self.float_open
+    }
+    pub fn tab(&self) -> usize {
+        self.tab
+    }
+    pub fn tab_mut(&mut self) -> &mut usize {
+        &mut self.tab
+    }
+    pub fn set_sec(&self) -> usize {
+        self.set_sec
+    }
+    pub fn set_sec_mut(&mut self) -> &mut usize {
+        &mut self.set_sec
+    }
+    pub fn toast(&self) -> &Option<String> {
+        &self.toast
+    }
+    pub fn toast_mut(&mut self) -> &mut Option<String> {
+        &mut self.toast
+    }
+    pub fn toast_hide_at(&self) -> Option<std::time::Instant> {
+        self.toast_hide_at
+    }
+    pub fn toast_hide_at_mut(&mut self) -> &mut Option<std::time::Instant> {
+        &mut self.toast_hide_at
+    }
+    pub fn excerpt_clear_ask(&self) -> bool {
+        self.excerpt_clear_ask
+    }
+    pub fn excerpt_clear_ask_mut(&mut self) -> &mut bool {
+        &mut self.excerpt_clear_ask
+    }
+    pub fn disc_sort(&self) -> u8 {
+        self.disc_sort
+    }
+    pub fn disc_sort_mut(&mut self) -> &mut u8 {
+        &mut self.disc_sort
+    }
+    pub fn disc_sub(&self) -> u8 {
+        self.disc_sub
+    }
+    pub fn disc_sub_mut(&mut self) -> &mut u8 {
+        &mut self.disc_sub
+    }
+    pub fn disc_tab(&self) -> u8 {
+        self.disc_tab
+    }
+    pub fn disc_tab_mut(&mut self) -> &mut u8 {
+        &mut self.disc_tab
+    }
+    pub fn disc_cat(&self) -> u8 {
+        self.disc_cat
+    }
+    pub fn disc_cat_mut(&mut self) -> &mut u8 {
+        &mut self.disc_cat
+    }
+    pub fn disc_q(&self) -> &String {
+        &self.disc_q
+    }
+    pub fn disc_q_mut(&mut self) -> &mut String {
+        &mut self.disc_q
+    }
+    pub fn dl_q(&self) -> &String {
+        &self.dl_q
+    }
+    pub fn dl_q_mut(&mut self) -> &mut String {
+        &mut self.dl_q
+    }
+    pub fn radio_tab(&self) -> u8 {
+        self.radio_tab
+    }
+    pub fn radio_tab_mut(&mut self) -> &mut u8 {
+        &mut self.radio_tab
+    }
+    pub fn search_tab(&self) -> u8 {
+        self.search_tab
+    }
+    pub fn search_tab_mut(&mut self) -> &mut u8 {
+        &mut self.search_tab
+    }
+    pub fn query(&self) -> &String {
+        &self.query
+    }
+    pub fn query_mut(&mut self) -> &mut String {
+        &mut self.query
+    }
+    pub fn search_hits(&self) -> &Vec<crate::feed::Hit> {
+        &self.search_hits
+    }
+    pub fn search_hits_mut(&mut self) -> &mut Vec<crate::feed::Hit> {
+        &mut self.search_hits
+    }
+    pub fn searching(&self) -> bool {
+        self.searching
+    }
+    pub fn searching_mut(&mut self) -> &mut bool {
+        &mut self.searching
+    }
+    pub fn search_err(&self) -> &Option<String> {
+        &self.search_err
+    }
+    pub fn search_err_mut(&mut self) -> &mut Option<String> {
+        &mut self.search_err
+    }
+    pub fn t_first(&self) -> bool {
+        self.t_first
+    }
+    pub fn t_first_mut(&mut self) -> &mut bool {
+        &mut self.t_first
+    }
+    pub fn field_focus(&self) -> Option<Field> {
+        self.field_focus
+    }
+    pub fn field_focus_mut(&mut self) -> &mut Option<Field> {
+        &mut self.field_focus
+    }
+    pub fn field_focus_last(&self) -> Option<Field> {
+        self.field_focus_last
+    }
+    pub fn field_focus_last_mut(&mut self) -> &mut Option<Field> {
+        &mut self.field_focus_last
+    }
+    pub fn field_sel(&self) -> (usize, usize) {
+        self.field_sel
+    }
+    pub fn field_sel_mut(&mut self) -> &mut (usize, usize) {
+        &mut self.field_sel
+    }
+    pub fn field_box(&self) -> Option<(f32, f32)> {
+        self.field_box
+    }
+    pub fn field_box_mut(&mut self) -> &mut Option<(f32, f32)> {
+        &mut self.field_box
+    }
+    pub fn field_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        self.field_rect
+    }
+    pub fn field_rect_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
+        &mut self.field_rect
+    }
+    pub fn field_family(&self) -> &'static str {
+        self.field_family
+    }
+    pub fn field_family_mut(&mut self) -> &mut &'static str {
+        &mut self.field_family
+    }
+    pub fn field_marked(&self) -> Option<(usize, usize)> {
+        self.field_marked
+    }
+    pub fn field_marked_mut(&mut self) -> &mut Option<(usize, usize)> {
+        &mut self.field_marked
+    }
+    pub fn field_scroll(&self) -> f32 {
+        self.field_scroll
+    }
+    pub fn field_scroll_mut(&mut self) -> &mut f32 {
+        &mut self.field_scroll
+    }
+    pub fn field_anchor(&self) -> usize {
+        self.field_anchor
+    }
+    pub fn field_anchor_mut(&mut self) -> &mut usize {
+        &mut self.field_anchor
+    }
+    pub fn field_drag(&self) -> Option<Field> {
+        self.field_drag
+    }
+    pub fn field_drag_mut(&mut self) -> &mut Option<Field> {
+        &mut self.field_drag
+    }
+    pub fn field_handle(&self) -> &FocusHandle {
+        &self.field_handle
+    }
+    pub fn field_handle_mut(&mut self) -> &mut FocusHandle {
+        &mut self.field_handle
+    }
+    pub fn caret(&self) -> usize {
+        self.caret
+    }
+    pub fn caret_mut(&mut self) -> &mut usize {
+        &mut self.caret
+    }
+    pub fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+    pub fn focus_mut(&mut self) -> &mut FocusHandle {
+        &mut self.focus
+    }
+    pub fn keys(&self) -> &FocusHandle {
+        &self.keys
+    }
+    pub fn keys_mut(&mut self) -> &mut FocusHandle {
+        &mut self.keys
+    }
+    pub fn sel_menu(&self) -> Option<(u8, f32, f32)> {
+        self.sel_menu
+    }
+    pub fn sel_menu_mut(&mut self) -> &mut Option<(u8, f32, f32)> {
+        &mut self.sel_menu
+    }
+    pub fn sel_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        self.sel_rect
+    }
+    pub fn sel_rect_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
+        &mut self.sel_rect
+    }
+    pub fn word(&self) -> &Option<WordPanel> {
+        &self.word
+    }
+    pub fn word_mut(&mut self) -> &mut Option<WordPanel> {
+        &mut self.word
+    }
+    pub fn study(&self) -> &StudySheet {
+        &self.study
+    }
+    pub fn study_mut(&mut self) -> &mut StudySheet {
+        &mut self.study
+    }
+    pub fn practice(&self) -> &Practice {
+        &self.practice
+    }
+    pub fn practice_mut(&mut self) -> &mut Practice {
+        &mut self.practice
+    }
+    pub fn study_ai(&self) -> &StudyAi {
+        &self.study_ai
+    }
+    pub fn study_ai_mut(&mut self) -> &mut StudyAi {
+        &mut self.study_ai
+    }
+    pub fn ask(&self) -> &crate::app::ask::AskPanel {
+        &self.ask
+    }
+    pub fn ask_mut(&mut self) -> &mut crate::app::ask::AskPanel {
+        &mut self.ask
+    }
+    pub fn ask_input(&self) -> &String {
+        &self.ask_input
+    }
+    pub fn ask_input_mut(&mut self) -> &mut String {
+        &mut self.ask_input
+    }
+    pub fn quote_card(&self) -> &Option<QuoteCard> {
+        &self.quote_card
+    }
+    pub fn quote_card_mut(&mut self) -> &mut Option<QuoteCard> {
+        &mut self.quote_card
+    }
+    pub fn note_title(&self) -> &String {
+        &self.note_title
+    }
+    pub fn note_title_mut(&mut self) -> &mut String {
+        &mut self.note_title
+    }
+    pub fn note_body(&self) -> &String {
+        &self.note_body
+    }
+    pub fn note_body_mut(&mut self) -> &mut String {
+        &mut self.note_body
+    }
+    pub fn note_field(&self) -> u8 {
+        self.note_field
+    }
+    pub fn note_field_mut(&mut self) -> &mut u8 {
+        &mut self.note_field
+    }
+    pub fn note_show(&self) -> &String {
+        &self.note_show
+    }
+    pub fn note_show_mut(&mut self) -> &mut String {
+        &mut self.note_show
+    }
+    pub fn note_show_open(&self) -> bool {
+        self.note_show_open
+    }
+    pub fn note_show_open_mut(&mut self) -> &mut bool {
+        &mut self.note_show_open
+    }
+    pub fn history_clear(&self) -> bool {
+        self.history_clear
+    }
+    pub fn history_clear_mut(&mut self) -> &mut bool {
+        &mut self.history_clear
+    }
+    pub fn feed_url(&self) -> &String {
+        &self.feed_url
+    }
+    pub fn feed_url_mut(&mut self) -> &mut String {
+        &mut self.feed_url
+    }
+    pub fn pl_name(&self) -> &String {
+        &self.pl_name
+    }
+    pub fn pl_name_mut(&mut self) -> &mut String {
+        &mut self.pl_name
+    }
+    pub fn st_name(&self) -> &String {
+        &self.st_name
+    }
+    pub fn st_name_mut(&mut self) -> &mut String {
+        &mut self.st_name
+    }
+    pub fn st_url(&self) -> &String {
+        &self.st_url
+    }
+    pub fn st_url_mut(&mut self) -> &mut String {
+        &mut self.st_url
+    }
+    pub fn scroll(&self) -> &ScrollHandle {
+        &self.scroll
+    }
+    pub fn scroll_mut(&mut self) -> &mut ScrollHandle {
+        &mut self.scroll
+    }
+    pub fn reader_scroll(&self) -> &ScrollHandle {
+        &self.reader_scroll
+    }
+    pub fn reader_scroll_mut(&mut self) -> &mut ScrollHandle {
+        &mut self.reader_scroll
+    }
+    pub fn reader_cue(&self) -> Option<usize> {
+        self.reader_cue
+    }
+    pub fn reader_cue_mut(&mut self) -> &mut Option<usize> {
+        &mut self.reader_cue
+    }
+    pub fn reader_anchor(&self) -> Option<usize> {
+        self.reader_anchor
+    }
+    pub fn reader_anchor_mut(&mut self) -> &mut Option<usize> {
+        &mut self.reader_anchor
+    }
+    pub fn reader_rows(&self) -> &Vec<f32> {
+        &self.reader_rows
+    }
+    pub fn reader_rows_mut(&mut self) -> &mut Vec<f32> {
+        &mut self.reader_rows
+    }
+    pub fn reader_rows_for(&self) -> &String {
+        &self.reader_rows_for
+    }
+    pub fn reader_rows_for_mut(&mut self) -> &mut String {
+        &mut self.reader_rows_for
+    }
+    pub fn reader_rows_span(&self) -> (usize, usize) {
+        self.reader_rows_span
+    }
+    pub fn reader_rows_span_mut(&mut self) -> &mut (usize, usize) {
+        &mut self.reader_rows_span
+    }
+    pub fn reader_col(&self) -> &ScrollHandle {
+        &self.reader_col
+    }
+    pub fn win_box(&self) -> (f32, f32, f32, f32) {
+        self.win_box
+    }
+    pub fn win_box_mut(&mut self) -> &mut (f32, f32, f32, f32) {
+        &mut self.win_box
+    }
+    pub fn narrow(&self) -> bool {
+        self.narrow
+    }
+    pub fn narrow_mut(&mut self) -> &mut bool {
+        &mut self.narrow
+    }
+    pub fn content_w(&self) -> f32 {
+        self.content_w
+    }
+    pub fn content_w_mut(&mut self) -> &mut f32 {
+        &mut self.content_w
+    }
+    pub fn page_w(&self) -> f32 {
+        self.page_w
+    }
+    pub fn page_w_mut(&mut self) -> &mut f32 {
+        &mut self.page_w
     }
 }

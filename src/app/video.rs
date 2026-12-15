@@ -4,12 +4,20 @@ impl AppState {
     pub(crate) fn start_clock(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let mut idle = 0u32;
+            // 轮次的「起点」：按起点算下一轮该在什么时候醒，而不是「睡满 X ms 再干活」——
+            // 后者把本帧花掉的时间叠在间隔上（睡 50 + 干 15 就是 15fps），
+            // 阅读页那种重构树页面尤其吃亏。扣掉干活时间，节奏才是真的 50ms/轮。
+            let mut turn = std::time::Instant::now();
             loop {
-                // 先按「上一 tick 之后的节奏」睡：播放/迷你窗 33ms，空闲 200ms。
                 let delay = this
                     .update(cx, |this, _| this.tick_delay())
                     .unwrap_or(std::time::Duration::from_millis(200));
-                cx.background_executor().timer(delay).await;
+                let due = turn + delay;
+                let now = std::time::Instant::now();
+                if due > now {
+                    cx.background_executor().timer(due - now).await;
+                }
+                turn = due.max(now);
 
                 let res = this.update(cx, |this, cx| {
                     let t0 = std::time::Instant::now();
@@ -18,7 +26,8 @@ impl AppState {
                     if us > 1500 {
                         crate::log_debug!("tick", "{}us", us);
                     }
-                    let busy = this.library.playing || this.rt.vid_playing || this.ui.float_open;
+                    let busy =
+                        this.library.playing() || this.rt.vid_playing() || this.ui.float_open();
                     (dirty, busy)
                 });
                 let Ok((dirty, busy)) = res else { break };
@@ -41,15 +50,15 @@ impl AppState {
     /// 当前视频：(路径, 名字)。
     pub fn video_current(&self) -> Option<(String, String)> {
         self.library
-            .videos
-            .get(self.library.video_i)
+            .videos()
+            .get(self.library.video_i())
             .map(|v| (v.path.clone(), v.name.clone()))
     }
 
     /// 真壳的 `myt-video-progress:<id>`，这里用 (路径, 秒) 存。
     pub(crate) fn video_saved_pos(&self, path: &str) -> f64 {
         self.rt
-            .saved
+            .saved()
             .video_pos
             .iter()
             .find(|x| x.id == path)
@@ -72,11 +81,11 @@ impl AppState {
                     .file_name()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or_else(|| v.clone());
-                if !self.library.videos.iter().any(|x| x.path == v) {
+                if !self.library.videos().iter().any(|x| x.path == v) {
                     self.library
-                        .videos
+                        .videos_mut()
                         .push(crate::store::VideoItem { path: v, name });
-                    self.library.video_i = self.library.videos.len() - 1;
+                    *self.library.video_i_mut() = self.library.videos().len() - 1;
                     self.video_open(cx);
                 }
             }
@@ -87,27 +96,27 @@ impl AppState {
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| p.clone());
-        if !self.library.videos.iter().any(|x| x.path == p) {
+        if !self.library.videos().iter().any(|x| x.path == p) {
             self.library
-                .videos
+                .videos_mut()
                 .push(crate::store::VideoItem { path: p, name });
         }
-        self.library.video_i = self.library.videos.len() - 1;
+        *self.library.video_i_mut() = self.library.videos().len() - 1;
         self.video_open(cx);
     }
 
     /// 选中某条视频并开播（真壳 renderVideo + bindVideoExtras 的合并动作）。
     pub fn video_open(&mut self, cx: &mut Context<Self>) {
-        self.rt.vid = None;
-        self.rt.vid_img = None;
-        self.rt.vid_cues.clear();
-        self.rt.vid_err = None;
-        self.rt.vid_dur = 0.;
+        *self.rt.vid_mut() = None;
+        *self.rt.vid_img_mut() = None;
+        self.rt.vid_cues_mut().clear();
+        *self.rt.vid_err_mut() = None;
+        *self.rt.vid_dur_mut() = 0.;
         let Some((path, _)) = self.video_current() else {
             return;
         };
         if !std::path::Path::new(&path).exists() {
-            self.rt.vid_err = Some("这个本地视频文件不见了，请重新导入。".into());
+            *self.rt.vid_err_mut() = Some("这个本地视频文件不见了，请重新导入。".into());
             cx.notify();
             return;
         }
@@ -115,10 +124,10 @@ impl AppState {
         let wav = crate::video::prepare_audio(&path)
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| path.clone());
-        self.rt.audio.stop();
-        self.rt.audio.play(&wav, "video", 0);
-        self.rt.vid = crate::video::Frames::open(&path, base, 640, 360);
-        self.rt.vid_playing = true;
+        self.rt.audio().stop();
+        self.rt.audio().play(&wav, "video", 0);
+        *self.rt.vid_mut() = crate::video::Frames::open(&path, base, 640, 360);
+        *self.rt.vid_playing_mut() = true;
         if base >= 8. && self.video_saved_pos(&path) > 0. {
             self.toast(format!("从 {} 继续", crate::data::clock(base as f32)), cx);
         }
@@ -131,28 +140,28 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
-        if self.rt.vid_playing {
-            self.rt.audio.pause();
-            self.rt.vid_playing = false;
-            self.rt.vid = None;
+        if self.rt.vid_playing() {
+            self.rt.audio().pause();
+            *self.rt.vid_playing_mut() = false;
+            *self.rt.vid_mut() = None;
         } else {
-            let at = if self.rt.vid_dur > 1. {
-                self.rt.audio.shared.pos()
+            let at = if self.rt.vid_dur() > 1. {
+                self.rt.audio().shared.pos()
             } else {
                 self.video_saved_pos(&path)
             };
-            if self.rt.vid_dur <= 1. {
+            if self.rt.vid_dur() <= 1. {
                 let wav = crate::video::prepare_audio(&path)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|| path.clone());
-                self.rt.audio.play(&wav, "video", 0);
-                self.rt.audio.seek((at * 1000.) as u64);
+                self.rt.audio().play(&wav, "video", 0);
+                self.rt.audio().seek((at * 1000.) as u64);
             } else {
-                self.rt.audio.resume();
+                self.rt.audio().resume();
             }
-            self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
-            self.rt.vid_img = None;
-            self.rt.vid_playing = true;
+            *self.rt.vid_mut() = crate::video::Frames::open(&path, at, 640, 360);
+            *self.rt.vid_img_mut() = None;
+            *self.rt.vid_playing_mut() = true;
             self.start_video_asr();
         }
         cx.notify();
@@ -161,10 +170,10 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
-        self.rt.audio.seek((secs.max(0.) * 1000.) as u64);
-        if self.rt.vid_playing {
-            self.rt.vid = crate::video::Frames::open(&path, secs, 640, 360);
-            self.rt.vid_img = None;
+        self.rt.audio().seek((secs.max(0.) * 1000.) as u64);
+        if self.rt.vid_playing() {
+            *self.rt.vid_mut() = crate::video::Frames::open(&path, secs, 640, 360);
+            *self.rt.vid_img_mut() = None;
         }
         cx.notify();
     }
@@ -172,8 +181,8 @@ impl AppState {
     /// 本机模型整条转写（真壳是 `video_asr_start` 流式；这里一次出结果，
     /// 状态行写清楚，符合「字幕晚一两句出现」的口径）。
     pub(crate) fn start_video_asr(&mut self) {
-        if self.rt.vid_asr.is_some()
-            || !self.rt.vid_cues.is_empty()
+        if self.rt.vid_asr().is_some()
+            || !self.rt.vid_cues().is_empty()
             || self.busy(crate::events::Task::VidAsr)
         {
             return;
@@ -181,14 +190,15 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
-        if !crate::asr::engine().ok {
-            self.rt.vid_asr = Some(("本机识别模型未就绪（设置 › 模型管理）".into(), true));
+        let eng = self.rt.asr_engine();
+        if !eng.ok {
+            *self.rt.vid_asr_mut() = Some(("本机识别模型未就绪（设置 › 模型管理）".into(), true));
             return;
         }
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         let asr_path = path.clone();
         // 存档里的模型名是界面口径（en-mini / en-standard），faster-whisper 只认尺寸名
-        let model = match self.prefs.asr_model.as_str() {
+        let model = match self.prefs.asr_model().as_str() {
             "en-standard" | "whisper-base-en" => "base.en",
             "zh-standard" => "medium",
             _ => "small.en",
@@ -200,30 +210,30 @@ impl AppState {
             // 转写用抽出来的音轨（WAV），避免再依赖视频容器解码器
             let wav = crate::video::prepare_audio(&path);
             let target = wav.unwrap_or_else(|| std::path::PathBuf::from(path));
-            let r = crate::asr::transcribe(&target, &model, &lang, 0.);
+            let r = crate::asr::transcribe(&eng, &target, &model, &lang, 0.);
             let _ = tx.send(crate::events::AppEvent::VidAsr {
                 path: asr_path,
                 res: r,
             });
         });
         self.claim(crate::events::Task::VidAsr);
-        self.rt.vid_asr = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
+        *self.rt.vid_asr_mut() = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
     }
     pub fn video_clock(&self) -> f64 {
-        if self.rt.vid_dur > 0.5 && self.rt.audio.shared.len() > 0.5 {
-            self.rt.audio.shared.pos()
+        if self.rt.vid_dur() > 0.5 && self.rt.audio().shared.len() > 0.5 {
+            self.rt.audio().shared.pos()
         } else {
-            self.rt.vid.as_ref().map(|v| v.pos()).unwrap_or(0.)
+            self.rt.vid().as_ref().map(|v| v.pos()).unwrap_or(0.)
         }
     }
     pub fn video_total(&self) -> f64 {
-        let a = self.rt.audio.shared.len();
-        if a > 0.5 { a } else { self.rt.vid_dur }
+        let a = self.rt.audio().shared.len();
+        if a > 0.5 { a } else { self.rt.vid_dur() }
     }
 
     /// 当前句字幕（按时间轴取，和阅读页同一套 cue 语义）。
     pub fn video_cue(&self, t: f64) -> Option<String> {
-        let i = self.rt.vid_cues.iter().rposition(|c| c.t <= t + 0.05)?;
-        self.rt.vid_cues.get(i).map(|c| c.text.clone())
+        let i = self.rt.vid_cues().iter().rposition(|c| c.t <= t + 0.05)?;
+        self.rt.vid_cues().get(i).map(|c| c.text.clone())
     }
 }

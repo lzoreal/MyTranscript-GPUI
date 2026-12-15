@@ -34,7 +34,7 @@ impl AppState {
                 .child("问这一集的内容。答案只依据本集文字稿，引用按钮直接跳到原句；文字稿里没有的内容它会直说不知道。"),
         );
 
-        let turns = self.ui.study_ai.ask.turns.clone();
+        let turns = self.ui.study_ai().ask.turns.clone();
         let busy = turns.iter().any(|t| t.busy);
         if turns.is_empty() {
             let cur = self.study_current_cue().map(|c| c.en).unwrap_or_default();
@@ -91,13 +91,17 @@ impl AppState {
             } else {
                 bubble = bubble.child(t.a.clone());
                 if !t.cites.is_empty() {
-                    let cues = self.cues();
+                    // 只取要用的句号与起点，别 clone 整份稿子（907 句深拷贝）
+                    let cites: Vec<(u32, f32)> = {
+                        let cues = self.cues_ref();
+                        t.cites
+                            .iter()
+                            .filter_map(|ci| cues.get(*ci as usize).map(|c| (*ci, c.t as f32)))
+                            .collect()
+                    };
                     let mut src = div().flex().flex_wrap().gap(px(6.)).mt(px(7.));
-                    for (j, ci) in t.cites.iter().enumerate() {
-                        let Some(cue) = cues.get(*ci as usize).cloned() else {
-                            continue;
-                        };
-                        let at = cue.t as f32;
+                    for (j, (_ci, at)) in cites.iter().enumerate() {
+                        let at = *at;
                         src = src.child(
                             self.study_btn(
                                 p,
@@ -148,7 +152,7 @@ impl AppState {
                 .child(
                     self.study_btn(p, "study-ask-send", "提问", true)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let q = this.ui.study_ai.ask.input.clone();
+                            let q = this.ui.study_ai().ask.input.clone();
                             this.study_ask(&q, cx);
                         })),
                 )

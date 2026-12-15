@@ -17,17 +17,17 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let now = crate::word::now_ms();
-        let stats = self.library.study.stats(now);
+        let stats = self.library.study().stats(now);
         let words: Vec<String> = self
             .library
-            .study
+            .study()
             .vocab
             .iter()
             .map(|v| v.word.clone())
             .collect();
         let cov = {
-            let cues = self.cues();
-            self.library.study.coverage(
+            let cues = self.cues_ref();
+            self.library.study().coverage(
                 cues.iter()
                     .flat_map(|c| c.words.iter())
                     .map(|w| w.text.as_str()),
@@ -76,7 +76,7 @@ impl AppState {
         for (i, word) in words.into_iter().enumerate() {
             let Some(item) = self
                 .library
-                .study
+                .study()
                 .vocab
                 .iter()
                 .find(|v| v.word == word)

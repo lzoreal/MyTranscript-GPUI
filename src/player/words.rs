@@ -14,19 +14,24 @@
 //! 没有词级时间的稿子（演示字幕、老稿）真壳整句点亮；这里给一条更细的兜底：
 //! 按句内进度把词均匀点亮，至少让「逐词」这件事在缺数据时也成立。
 
+use crate::transcript::Word;
+
 /// 真壳 `--motion-fast`：160ms。
 pub const FADE: f64 = 0.16;
 
 /// 一句话的词级视图：给定「现在」和句内进度，回答「读到第几个词、每个词亮到几成」。
+///
+/// 直接借 `transcript::Word`（稿子自己的类型）：阅读页每帧过一万个词，
+/// 中间插一层 `(String, f64, f64)` 就等于每帧复制一万个字符串。
 pub struct Words<'a> {
-    words: &'a [(String, f64, f64)],
+    words: &'a [Word],
     t: f32,
     /// 句内进度 0..1（句首到下一句句首）。只在缺词级时间时兜底用。
     frac: f32,
 }
 
 impl<'a> Words<'a> {
-    pub fn new(words: &'a [(String, f64, f64)], t: f32, frac: f32) -> Self {
+    pub fn new(words: &'a [Word], t: f32, frac: f32) -> Self {
         Self {
             words,
             t,
@@ -36,7 +41,7 @@ impl<'a> Words<'a> {
 
     /// 这份稿子有没有真的词级时间（`e > 0`）。
     pub fn timed(&self) -> bool {
-        self.words.iter().any(|(_, _, e)| *e > 0.)
+        self.words.iter().any(|w| w.e > 0.)
     }
 
     /// 当前正在读的词：最后一个 `s <= t` 的词；一个都还没到 → `None`。
@@ -46,7 +51,7 @@ impl<'a> Words<'a> {
         }
         if self.timed() {
             let now = self.t as f64;
-            return self.words.iter().rposition(|(_, s, _)| *s <= now);
+            return self.words.iter().rposition(|w| w.s <= now);
         }
         // 无词级时间：句内进度落在第几个词上
         let n = self.words.len();
@@ -60,7 +65,7 @@ impl<'a> Words<'a> {
     /// - 没词级时间：句内进度扫过第 `i` 个词时 0→1，形成连续的逐词推进。
     pub fn level(&self, i: usize) -> f32 {
         if self.timed() {
-            let s = self.words.get(i).map(|(_, s, _)| *s).unwrap_or(0.);
+            let s = self.words.get(i).map(|w| w.s).unwrap_or(0.);
             (((self.t as f64) - s) / FADE).clamp(0., 1.) as f32
         } else {
             let n = self.words.len() as f32;
@@ -73,14 +78,9 @@ impl<'a> Words<'a> {
 ///
 /// 真壳 `locateCue` 用它判「当前句是否已经读完」：`t > speechEnd + 0.35` 就不再算当前句。
 /// 少这一条，播到稿子末尾之后最后一句会一直亮着，下划线也就永远停在那儿。
-pub fn speech_end(
-    words: &[(String, f64, f64)],
-    start: f32,
-    next_start: Option<f32>,
-    dur: f32,
-) -> f32 {
-    if let Some((_, _, e)) = words.iter().rev().find(|(_, _, e)| *e > 0.) {
-        return *e as f32;
+pub fn speech_end(words: &[Word], start: f32, next_start: Option<f32>, dur: f32) -> f32 {
+    if let Some(w) = words.iter().rev().find(|w| w.e > 0.) {
+        return w.e as f32;
     }
     next_start.unwrap_or({
         // 末句没有下一句：给它整集时长的余量，别把尾句当成无限长
@@ -92,8 +92,12 @@ pub fn speech_end(
 mod tests {
     use super::*;
 
-    fn w(text: &str, s: f64, e: f64) -> (String, f64, f64) {
-        (text.to_string(), s, e)
+    fn w(text: &str, s: f64, e: f64) -> Word {
+        Word {
+            text: text.to_string(),
+            s,
+            e,
+        }
     }
 
     /// 词表第三值是时长：`[t, s, dur]` 抬成 `(t, s, s+dur)` 之后，当前词必须跟着时间走。
@@ -152,7 +156,7 @@ mod tests {
     fn speech_end_uses_last_word_then_next_cue() {
         let words = vec![w("a", 10., 10.4), w("b", 10.4, 11.0)];
         assert!((speech_end(&words, 10., Some(12.), 99.) - 11.0).abs() < 0.001);
-        let none: Vec<(String, f64, f64)> = Vec::new();
+        let none: Vec<Word> = Vec::new();
         assert_eq!(speech_end(&none, 10., Some(12.), 99.), 12.);
         assert_eq!(speech_end(&none, 10., None, 99.), 99.);
     }

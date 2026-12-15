@@ -3,8 +3,8 @@ use crate::data::Episode;
 use gpui::Context;
 impl AppState {
     pub fn toggle_fav(&mut self, id: &str) {
-        if !self.library.favorites.remove(id) {
-            self.library.favorites.insert(id.to_string());
+        if !self.library.favorites_mut().remove(id) {
+            self.library.favorites_mut().insert(id.to_string());
         }
     }
 
@@ -12,27 +12,27 @@ impl AppState {
     pub(crate) fn bookmark_secs(&self) -> u32 {
         let t = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .and_then(|d| {
                 d.cues
                     .iter()
                     .rev()
-                    .find(|c| c.t <= self.library.elapsed as f64)
+                    .find(|c| c.t <= self.library.elapsed() as f64)
             })
             .map(|c| c.t as f32)
-            .unwrap_or(self.library.elapsed);
+            .unwrap_or(self.library.elapsed());
         t.round().max(0.) as u32
     }
 
     /// 真壳 `syncBookmarkBtn`：同一集里 ±2 秒内已有书签就算「已收藏」。
     pub fn bookmark_on(&self) -> bool {
-        let (Some(ep), Some(_)) = (self.current_episode(), self.rt.doc.as_ref()) else {
+        let (Some(ep), Some(_)) = (self.current_episode(), self.rt.doc().as_ref()) else {
             return false;
         };
         let t = self.bookmark_secs() as i64;
         self.library
-            .bookmarks
+            .bookmarks()
             .iter()
             .any(|b| b.key == ep.slug && b.ep == ep.id && (b.t as i64 - t).abs() <= 2)
     }
@@ -45,26 +45,26 @@ impl AppState {
         };
         let Some(cue) = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .and_then(|d| {
                 d.cues
                     .iter()
                     .rev()
-                    .find(|c| c.t <= self.library.elapsed as f64)
+                    .find(|c| c.t <= self.library.elapsed() as f64)
             })
-            .or_else(|| self.rt.doc.as_ref().and_then(|d| d.cues.first()))
+            .or_else(|| self.rt.doc().as_ref().and_then(|d| d.cues.first()))
         else {
             self.toast("当前没有可收藏的句子。", cx);
             return;
         };
         let t = self.bookmark_secs();
         let id = format!("{}|{}|{}", ep.slug, ep.id, t);
-        if self.library.bookmarks.iter().any(|b| b.id == id) {
-            self.library.bookmarks.retain(|b| b.id != id);
+        if self.library.bookmarks().iter().any(|b| b.id == id) {
+            self.library.bookmarks_mut().retain(|b| b.id != id);
             self.toast("已移除书签。", cx);
         } else {
-            self.library.bookmarks.insert(
+            self.library.bookmarks_mut().insert(
                 0,
                 crate::store::Bookmark {
                     id,
@@ -90,44 +90,45 @@ impl AppState {
     pub fn jump_to_bookmark(&mut self, slug: &str, ep_id: &str, secs: f32) -> bool {
         let at = self
             .library
-            .episodes
+            .episodes()
             .iter()
             .position(|e| e.id == ep_id)
             .or_else(|| {
                 self.library
-                    .queue
+                    .queue()
                     .iter()
                     .position(|e| e.id == ep_id)
                     .map(|i| {
-                        if let Some(e) = self.library.queue.get(i).cloned() {
-                            if !self.library.episodes.iter().any(|x| x.id == e.id) {
-                                self.library.episodes.push(e);
+                        if let Some(e) = self.library.queue().get(i).cloned() {
+                            if !self.library.episodes().iter().any(|x| x.id == e.id) {
+                                self.library.episodes_mut().push(e);
                             }
-                            self.library.episodes.len() - 1
+                            self.library.episodes().len() - 1
                         } else {
                             0
                         }
                     })
             });
         let Some(index) = at else { return false };
-        self.library.current = index;
+        *self.library.current_mut() = index;
         if !slug.is_empty() {
-            self.library.show_slug = slug.to_string();
+            *self.library.show_slug_mut() = slug.to_string();
         }
         self.play_current();
         self.set_elapsed(secs);
-        self.rt.audio.seek((secs as u64) * 1000);
-        self.library.playing = true;
-        self.ui.page = Page::Reader;
+        self.rt.audio().seek((secs as u64) * 1000);
+        *self.library.playing_mut() = true;
+        *self.ui.page_mut() = Page::Reader;
         true
     }
     /// 章节：有文字稿就从句子时间轴上均分六段，标签取该段第一句的前半句；
     /// 没有文字稿就按总时长均分，标签写「第 N 段」。不再用写死的假章节。
     pub fn chapters(&self) -> Vec<(f32, String)> {
-        if self.rt.no_chapters {
+        if self.rt.no_chapters() {
             return Vec::new();
         }
-        let cues = self.cues();
+        // 借句子（不 clone 整份稿子）：这张表 dock 每帧都要算一次
+        let cues = self.cues_ref();
         let duration = self.current_episode().map(|e| e.seconds).unwrap_or(2400) as f32;
         if cues.len() >= 6 {
             let step = cues.len() / 6;
@@ -167,16 +168,16 @@ impl AppState {
             .collect()
     }
     pub fn ratio(&self, ep: &Episode) -> f32 {
-        if let Some((_, v)) = self.library.continued.iter().find(|(id, _)| *id == ep.id) {
+        if let Some((_, v)) = self.library.continued().iter().find(|(id, _)| *id == ep.id) {
             if self.current_episode().map(|e| e.id.as_str()) == Some(ep.id.as_str()) {
                 let d = ep.seconds.max(1) as f32;
-                return (self.library.elapsed / d).max(*v);
+                return (self.library.elapsed() / d).max(*v);
             }
             return *v;
         }
         if self.current_episode().map(|e| e.id.as_str()) == Some(ep.id.as_str()) {
             let d = ep.seconds.max(1) as f32;
-            return (self.library.elapsed / d).clamp(0., 1.);
+            return (self.library.elapsed() / d).clamp(0., 1.);
         }
         0.
     }

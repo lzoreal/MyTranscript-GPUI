@@ -3,11 +3,25 @@
 
 use super::*;
 
+/// 第 `ci` 句的时长（借句子算，不 clone 整份稿子）。口径见 `cue_span_at`。
+pub(crate) fn cue_span(cues: &[crate::transcript::Cue], ci: usize) -> f32 {
+    let Some(c) = cues.get(ci) else {
+        return 4.;
+    };
+    let by_words = c.words.last().map(|w| w.e - c.t).unwrap_or(0.);
+    if by_words > 0.2 {
+        return by_words as f32;
+    }
+    let next = cues.get(ci + 1).map(|n| n.t).unwrap_or(c.t + 4.);
+    (next - c.t).max(0.4) as f32
+}
+
 impl AppState {
     pub(super) fn study_current_cue(&self) -> Option<crate::transcript::Cue> {
-        let cues = self.cues();
-        let at = self.library.elapsed;
+        let at = self.library.elapsed();
         let ci = self.cue_index_at(at).unwrap_or(0);
+        // 只带出这一句，别把整份稿子 clone 出来（`cues()` 是 907 句深拷贝）
+        let cues = self.cues_ref();
         cues.get(ci).cloned().or_else(|| cues.first().cloned())
     }
 
@@ -16,29 +30,23 @@ impl AppState {
     /// （目录里的文字稿多数只存 `[word, start]`，`e` 是 0，直接用词尾会退化成 0.4 秒，
     /// 一开口就跳句。）
     pub(crate) fn cue_span_at(&self, ci: usize) -> f32 {
-        let cues = self.cues();
-        let Some(c) = cues.get(ci) else {
-            return 4.;
-        };
-        let by_words = c.words.last().map(|w| w.e - c.t).unwrap_or(0.);
-        if by_words > 0.2 {
-            return by_words as f32;
-        }
-        let next = cues.get(ci + 1).map(|n| n.t).unwrap_or(c.t + 4.);
-        (next - c.t).max(0.4) as f32
+        cue_span(self.cues_ref(), ci)
     }
 
     /// 秒 → 句序号。落在所有句子之前就归第 0 句。
+    ///
+    /// **不要在这里 clone 稿子**：`cues()` 是整份 907 句的深拷贝，而 `study_card_key`
+    /// 每次读屏都要调一次，加上逐句 `cue_span_at` 再来一遍，实测单帧 186ms。
     pub(crate) fn cue_index_at(&self, at: f32) -> Option<usize> {
-        let cues = self.cues();
+        let cues = self.cues_ref();
         if cues.is_empty() {
             return None;
         }
         Some(
             (0..cues.len())
-                .find(|i| {
-                    let t = cues[*i].t as f32;
-                    t <= at + 0.01 && t + self.cue_span_at(*i) > at
+                .find(|&i| {
+                    let t = cues[i].t as f32;
+                    t <= at + 0.01 && t + cue_span(cues, i) > at
                 })
                 .unwrap_or(0),
         )
@@ -46,8 +54,8 @@ impl AppState {
 
     /// AI 配置状态（真壳 `syncStudySettings` 的 status 文案），点击跳设置页。
     pub(super) fn study_ai_status(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let has_key = !self.prefs.ai_key.trim().is_empty();
-        let name = mt_core::llm::provider(&self.prefs.ai_provider)
+        let has_key = !self.prefs.ai_key().trim().is_empty();
+        let name = mt_core::llm::provider(self.prefs.ai_provider())
             .map(|x| x.label)
             .unwrap_or("自定义");
         let label = if has_key {
@@ -55,12 +63,12 @@ impl AppState {
         } else {
             "还缺 API Key".to_string()
         };
-        let model = if self.prefs.ai_model.trim().is_empty() {
-            mt_core::llm::provider(&self.prefs.ai_provider)
+        let model = if self.prefs.ai_model().trim().is_empty() {
+            mt_core::llm::provider(self.prefs.ai_provider())
                 .map(|x| x.model.to_string())
                 .unwrap_or_default()
         } else {
-            self.prefs.ai_model.clone()
+            self.prefs.ai_model().clone()
         };
         div()
             .flex()
@@ -81,15 +89,15 @@ impl AppState {
                     .id("study-ai-set")
                     .cursor_pointer()
                     .text_size(px(11.))
-                    .text_color(gpui::Rgba::from(crate::motion::hover_color(
+                    .text_color(gpui::Rgba::from(self.rt.motion().hover_color(
                         "study-ai-set",
                         p.muted,
                         p.ink,
                     )))
                     .child("设置 › AI 学英语")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.study.open = false;
-                        this.ui.page = crate::app::Page::Settings;
+                        this.ui.study_mut().open = false;
+                        *this.ui.page_mut() = crate::app::Page::Settings;
                         cx.notify();
                     })),
             )
@@ -186,7 +194,7 @@ impl AppState {
             .border_1()
             .text_size(px(11.))
             .cursor_pointer()
-            .child(crate::motion::hover_probe(key.clone(), key));
+            .child(self.rt.motion().hover_probe(key.clone(), key));
         d = if primary {
             d.bg(p.accent)
                 .border_color(p.accent)
@@ -200,13 +208,13 @@ impl AppState {
 
 /// 复习四档按钮的描边 hover：`border-color: line2 → accent_ink`（真壳 `.study-grade button:hover`）。
 pub(crate) trait GradeHover: Sized {
-    fn hover_fade_border(self, p: &Palette, key: &str) -> Self;
+    fn hover_fade_border(self, motion: &crate::motion::Motion, p: &Palette, key: &str) -> Self;
 }
 
 impl GradeHover for Stateful<Div> {
-    fn hover_fade_border(self, p: &Palette, key: &str) -> Self {
-        let border = crate::motion::hover_color(format!("{key}-b"), p.line2, p.accent_ink);
-        let text = crate::motion::hover_color(format!("{key}-t"), p.muted, p.bright);
+    fn hover_fade_border(self, motion: &crate::motion::Motion, p: &Palette, key: &str) -> Self {
+        let border = motion.hover_color(format!("{key}-b"), p.line2, p.accent_ink);
+        let text = motion.hover_color(format!("{key}-t"), p.muted, p.bright);
         self.border_color(border).text_color(text)
     }
 }

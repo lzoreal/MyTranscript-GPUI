@@ -105,7 +105,7 @@ fn b64(s: &str) -> String {
 }
 
 /// 画卡并落盘（默认写到「下载」目录，等价真壳浏览器下载），返回写出的文件路径。
-pub fn render(card: &Card<'_>) -> Result<PathBuf, String> {
+pub fn render(card: &Card<'_>) -> crate::error::AppResult<PathBuf> {
     let out = std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
         .map(|h| h.join("Downloads"))
@@ -117,7 +117,7 @@ pub fn render(card: &Card<'_>) -> Result<PathBuf, String> {
 ///
 /// 金句卡要「先预览、再决定下载」（真壳 `#quoteCardWrap` 浮层），
 /// 所以预览阶段落在缓存目录，「下载 PNG」时才拷进「下载」目录。
-pub fn render_to(card: &Card<'_>, out: &Path) -> Result<PathBuf, String> {
+pub fn render_to(card: &Card<'_>, out: &Path) -> crate::error::AppResult<PathBuf> {
     if !cfg!(windows) {
         return Err("分享图需要 Windows 的 System.Drawing".into());
     }
@@ -315,9 +315,28 @@ $bmp.Dispose()
     )
 }
 
+/// 找 PowerShell 解释器。
+///
+/// 不能只靠 `Command::new("powershell")`：从某些宿主（精简 PATH 的启动器、
+/// 带自己 PATH 的 IDE / 沙箱终端）拉起来时 PATH 里没有 System32，直接报
+/// `program not found`。先试绝对路径，再退回 PATH 查找。
+fn powershell() -> std::ffi::OsString {
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let p = std::path::PathBuf::from(root)
+            .join("System32")
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe");
+        if p.is_file() {
+            return p.into_os_string();
+        }
+    }
+    "powershell".into()
+}
+
 /// 跑一次 PowerShell。脚本落临时目录，**带 BOM**：PowerShell 5.1 按 ANSI 读 `.ps1`，
 /// 不带 BOM 时中文用户目录会乱码成非法路径。
-fn run(script: &str) -> Result<(), String> {
+fn run(script: &str) -> crate::error::AppResult<()> {
     let dir = std::env::temp_dir().join("myt-share");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let ps1 = dir.join("card.ps1");
@@ -325,7 +344,7 @@ fn run(script: &str) -> Result<(), String> {
     bytes.extend_from_slice(script.as_bytes());
     std::fs::write(&ps1, bytes).map_err(|e| e.to_string())?;
 
-    let st = std::process::Command::new("powershell")
+    let st = std::process::Command::new(powershell())
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -344,7 +363,8 @@ fn run(script: &str) -> Result<(), String> {
             .lines()
             .next()
             .unwrap_or("System.Drawing 失败")
-            .to_string());
+            .to_string()
+            .into());
     }
     Ok(())
 }

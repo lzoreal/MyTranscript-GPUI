@@ -3,32 +3,35 @@ use crate::theme::{Kind, Shell};
 use gpui::{Animation, AnimationExt, Context, IntoElement, KeyDownEvent, Window, div, px};
 impl Render for AppState {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t0 = std::time::Instant::now();
+        // 构树耗时探针：`MYT_PROF=1` 每帧一行，平时只在超过 3ms 时打。
+        // 为什么用 Drop 而不是在函数末尾打：阅读页那条分支是提前 `return root` 的，
+        // 末尾那句永远走不到——曾经因此以为「阅读页构树很快」，其实是没在量。
+        let _build = BuildTimer::new(self.ui.page());
         // 入场动画的「世代」：内容一换就自增，元素 id 变了才会重新 mount 并重播一次动画。
         // 放在 render 头部而不是每个 `ui.page = ...` 调用点，是为了不漏掉任何路由入口。
-        if self.ui.page != self.ui.page_last {
-            self.ui.page_last = self.ui.page.clone();
-            self.ui.page_gen += 1;
+        if self.ui.page() != self.ui.page_last() {
+            *self.ui.page_last_mut() = self.ui.page();
+            *self.ui.page_gen_mut() += 1;
         }
-        if self.ui.sheet != self.ui.sheet_last {
-            self.ui.sheet_last = self.ui.sheet;
-            self.ui.sheet_gen += 1;
+        if self.ui.sheet() != self.ui.sheet_last() {
+            *self.ui.sheet_last_mut() = self.ui.sheet();
+            *self.ui.sheet_gen_mut() += 1;
         }
-        if self.ui.toast != self.ui.toast_last {
-            self.ui.toast_last = self.ui.toast.clone();
-            self.ui.toast_gen += 1;
+        if self.ui.toast() != self.ui.toast_last() {
+            *self.ui.toast_last_mut() = self.ui.toast().clone();
+            *self.ui.toast_gen_mut() += 1;
         }
         // 输入焦点同步到窗口：`MYT_FIELD` 注入只改 `field_focus`，不走点击路径，
         // 而字符/IME 只有窗口焦点落在 `field_handle` 上才会送进 handler ——
         // 不补这一下，自动化打字全部丢失。
-        if self.ui.field_focus != self.ui.field_focus_last {
-            self.ui.field_focus_last = self.ui.field_focus;
-            if self.ui.field_focus.is_some() {
-                let handle = self.ui.field_handle.clone();
+        if self.ui.field_focus() != self.ui.field_focus_last() {
+            *self.ui.field_focus_last_mut() = self.ui.field_focus();
+            if self.ui.field_focus().is_some() {
+                let handle = self.ui.field_handle().clone();
                 crate::log_debug!(
                     "form",
                     "sync focus -> {:?} before={}",
-                    self.ui.field_focus.map(|f| f.key()),
+                    self.ui.field_focus().map(|f| f.key()),
                     handle.is_focused(window)
                 );
                 window.focus(&handle, cx);
@@ -36,15 +39,15 @@ impl Render for AppState {
             }
         }
         let wb = window.bounds();
-        self.ui.win_box = (
+        *self.ui.win_box_mut() = (
             wb.origin.x.as_f32(),
             wb.origin.y.as_f32(),
             wb.size.width.as_f32(),
             wb.size.height.as_f32(),
         );
-        if !self.rt.keys_ready {
-            self.rt.keys_ready = true;
-            self.ui.keys.focus(window, cx);
+        if !self.rt.keys_ready() {
+            *self.rt.keys_ready_mut() = true;
+            self.ui.keys().focus(window, cx);
         }
         let p = self.palette();
         // 标题栏 / 窗口描边按当前主题染色（默认跟随系统，浅色系统会在顶上留一条白带）
@@ -53,8 +56,8 @@ impl Render for AppState {
             (p.bg.g * 255.).round() as u8,
             (p.bg.b * 255.).round() as u8,
         );
-        if self.rt.chrome_for != Some(bg8) {
-            self.rt.chrome_for = Some(bg8);
+        if self.rt.chrome_for() != Some(bg8) {
+            *self.rt.chrome_for_mut() = Some(bg8);
             let ink8 = (
                 (p.ink.r * 255.).round() as u8,
                 (p.ink.g * 255.).round() as u8,
@@ -81,33 +84,33 @@ impl Render for AppState {
             .bg(p.bg)
             .text_color(p.ink)
             .font_family(p.font())
-            .track_focus(&self.ui.keys)
+            .track_focus(self.ui.keys())
             // 点页面空白处让文本框失焦（字段自己会 stop_propagation，所以只清别人的）
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     // 点空白收起设置页的下拉（select 自绘菜单）。注意必须判别落点：
                     // 按下时先收到 mousedown、再收到菜单项的 click；无脑清空会让选项永远点不中。
-                    let inside = this.ui.sel_rect.is_some_and(|r| {
+                    let inside = this.ui.sel_rect().is_some_and(|r| {
                         let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
                         x >= r.0 && x <= r.0 + r.2 && y >= r.1 && y <= r.1 + r.3
                     });
-                    let menu = if this.ui.sel_menu.is_some() && !inside {
-                        this.ui.sel_menu = None;
-                        this.ui.sel_rect = None;
+                    let menu = if this.ui.sel_menu().is_some() && !inside {
+                        *this.ui.sel_menu_mut() = None;
+                        *this.ui.sel_rect_mut() = None;
                         true
                     } else {
                         false
                     };
-                    if this.ui.field_focus.take().is_some() {
-                        this.ui.field_drag = None;
+                    if this.ui.field_focus_mut().take().is_some() {
+                        *this.ui.field_drag_mut() = None;
                         cx.notify();
                     } else if menu {
                         cx.notify();
                     }
                     // 点面板外部关词面板（真壳 capture 阶段 `!closest('#wordPanel,.word')`）。
                     // 面板内部自己 stop_propagation，所以这里收到的一定是外部点击。
-                    if this.ui.word.is_some() {
+                    if this.ui.word().is_some() {
                         this.word_close(cx);
                     }
                 }),
@@ -119,15 +122,15 @@ impl Render for AppState {
                 //  - `bindStudyAskForm`（ui.js:1476）：Enter 且非 Shift、非输入法组合 → 提问
                 //  - 逐句练习（ui.js:994）：Enter → 检查
                 // 组合输入期间的 Enter 归输入法（`isComposing`），这里用 marked 区间判断。
-                if ev.keystroke.key.as_str() == "enter" && this.ui.study.open {
-                    let plain = !ev.keystroke.modifiers.shift && this.ui.field_marked.is_none();
+                if ev.keystroke.key.as_str() == "enter" && this.ui.study().open {
+                    let plain = !ev.keystroke.modifiers.shift && this.ui.field_marked().is_none();
                     if plain {
-                        match (this.ui.study.view, this.ui.field_focus) {
+                        match (this.ui.study().view, this.ui.field_focus()) {
                             (
                                 crate::state::ui::StudyView::Ask,
                                 Some(crate::form::Field::AskInput),
                             ) => {
-                                let q = this.ui.study_ai.ask.input.clone();
+                                let q = this.ui.study_ai().ask.input.clone();
                                 this.study_ask(&q, cx);
                                 return;
                             }
@@ -142,7 +145,7 @@ impl Render for AppState {
                         }
                     }
                 }
-                if this.ui.page == Page::Search && this.ui.focus.is_focused(window) {
+                if this.ui.page() == Page::Search && this.ui.focus().is_focused(window) {
                     return;
                 }
                 match ev.keystroke.key.as_str() {
@@ -160,23 +163,23 @@ impl Render for AppState {
                     }
                     "escape" => {
                         // 金句卡预览是最上层浮层（真壳 `studyQuoteEsc` 先吃 Esc）
-                        if this.ui.quote_card.is_some() {
+                        if this.ui.quote_card().is_some() {
                             this.quote_card_close(cx);
-                        } else if this.ui.excerpt_clear_ask {
-                            this.ui.excerpt_clear_ask = false;
+                        } else if this.ui.excerpt_clear_ask() {
+                            *this.ui.excerpt_clear_ask_mut() = false;
                             cx.notify();
-                        } else if this.ui.study.open {
+                        } else if this.ui.study().open {
                             this.study_close(cx);
-                        } else if this.ui.word.is_some() {
+                        } else if this.ui.word().is_some() {
                             this.word_close(cx);
                         } else {
                             // 选词菜单与浮层谁在就关谁；两个都要 take 掉，不能写成 `||` 短路
-                            let menu = this.ui.sel_menu.take().is_some();
-                            let sheet = this.ui.sheet.take().is_some();
+                            let menu = this.ui.sel_menu_mut().take().is_some();
+                            let sheet = this.ui.sheet_mut().take().is_some();
                             if menu || sheet {
                                 cx.notify();
-                            } else if this.ui.player_open {
-                                this.ui.player_open = false;
+                            } else if this.ui.player_open() {
+                                *this.ui.player_open_mut() = false;
                                 cx.notify();
                             }
                         }
@@ -187,7 +190,7 @@ impl Render for AppState {
 
         // 播控台的播放页是独立一屏：真壳 body.player-open 会把通道条 / 顶栏 / 侧栏一起让位，
         // 只留 44 顶部条 + 逐句稿 + 95 dock（几何实测见 reader_full 的注释）。
-        if self.prefs.kind == Kind::Console && self.ui.page == Page::Reader {
+        if self.prefs.kind() == Kind::Console && self.ui.page() == Page::Reader {
             // 真壳 player-open 时通道条仍然在（它在 .app 之外），下面再压一条 44 的阅读器条
             root = root.child(self.console_strip(&p, vw, cx));
             let reader = div()
@@ -201,13 +204,13 @@ impl Render for AppState {
                 .min_h_0()
                 .child(self.reader_full(&p, window, cx))
                 .with_animation(
-                    ("reader-in", self.ui.page_gen),
+                    ("reader-in", self.ui.page_gen()),
                     Animation::new(std::time::Duration::from_millis(220))
                         .with_easing(gpui::ease_out_quint()),
                     |el, t| el.opacity(t).relative().top(px(10.0 * (1.0 - t))),
                 );
             root = root.child(reader);
-            if self.ui.sheet.is_some() {
+            if self.ui.sheet().is_some() {
                 root = root.child(self.sheet_overlay(&p, cx));
             }
             // 查词面板是 position:fixed，挂窗口根（不能挂阅读页内部）
@@ -224,7 +227,7 @@ impl Render for AppState {
 
         if top_shell {
             root = root.child(self.console_strip(&p, vw, cx));
-        } else if self.prefs.sidebar {
+        } else if self.prefs.sidebar() {
             let bar = self.sidebar(&p, cx);
             if p.pack.island() {
                 // 浮岛侧栏：外层留 12px 边，岛自己圆角
@@ -255,7 +258,7 @@ impl Render for AppState {
         // 静置时时钟不再无脑 10Hz 重绘（见 app/video.rs start_clock）。
         // page_body 是 AnyElement（没有样式方法），所以外面包一层同宽的 div 做动画载体。
         let body = div().w_full().min_w_0().child(body).with_animation(
-            ("page-in", self.ui.page_gen),
+            ("page-in", self.ui.page_gen()),
             Animation::new(std::time::Duration::from_millis(180))
                 .with_easing(gpui::ease_out_quint()),
             |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
@@ -274,13 +277,13 @@ impl Render for AppState {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&self.ui.scroll)
+                    .track_scroll(self.ui.scroll())
                     .flex()
                     .flex_col()
                     .items_stretch()
                     .child(
                         div()
-                            .h(px(if self.prefs.kind == Kind::Console {
+                            .h(px(if self.prefs.kind() == Kind::Console {
                                 0.
                             } else {
                                 30.
@@ -289,32 +292,32 @@ impl Render for AppState {
                     )
                     .child(div().flex().w_full().min_w_0().flex_none().child(body))
                     // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
-                    .when(self.prefs.kind == Kind::Console, |d| d.pb(px(0.))),
+                    .when(self.prefs.kind() == Kind::Console, |d| d.pb(px(0.))),
             );
-        if !self.ui.player_open && self.ui.page != Page::Reader {
+        if !self.ui.player_open() && self.ui.page() != Page::Reader {
             main = main.child(self.mini_player(&p, cx));
         }
-        if self.ui.page == Page::Reader && !self.ui.player_open {
-            let left = if self.prefs.sidebar { 220. } else { 0. };
+        if self.ui.page() == Page::Reader && !self.ui.player_open() {
+            let left = if self.prefs.sidebar() { 220. } else { 0. };
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
         root = root.child(main);
 
-        if self.ui.player_open {
+        if self.ui.player_open() {
             let overlay = self.player_overlay(&p, window, cx).with_animation(
-                ("player-in", self.ui.page_gen),
+                ("player-in", self.ui.page_gen()),
                 Animation::new(std::time::Duration::from_millis(220))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).relative().top(px(12.0 * (1.0 - t))),
             );
             root = root.child(overlay);
         }
-        if self.ui.sheet.is_some() {
+        if self.ui.sheet().is_some() {
             root = root.child(self.sheet_overlay(&p, cx));
         }
         // 阅读页的查词面板（position:fixed 语义，挂在窗口根）
-        if self.ui.page == Page::Reader || self.ui.word.is_some() {
+        if self.ui.page() == Page::Reader || self.ui.word().is_some() {
             root = root.child(self.word_panel_layer(&p, cx));
         }
         // AI 学英语浮层（任何页面都能开，真壳是全局 fixed 面板）
@@ -329,10 +332,32 @@ impl Render for AppState {
             root = root.child(toast);
         }
         // MYT_LOG=debug 下能直接看到「哪一页构树超过 3ms」：排查卡顿时先看这里。
-        let us = t0.elapsed().as_micros();
-        if us > 3000 || crate::probe::on("MYT_PROF") {
-            crate::log_debug!("render", "{:?} build {}us", self.ui.page, us);
-        }
         root
+    }
+}
+
+/// 一帧构树耗时：`Drop` 里结算，任何提前 `return` 都不会漏。
+struct BuildTimer {
+    page: crate::app::Page,
+    t0: std::time::Instant,
+    always: bool,
+}
+
+impl BuildTimer {
+    fn new(page: crate::app::Page) -> Self {
+        Self {
+            page,
+            t0: std::time::Instant::now(),
+            always: crate::probe::on("MYT_PROF"),
+        }
+    }
+}
+
+impl Drop for BuildTimer {
+    fn drop(&mut self) {
+        let us = self.t0.elapsed().as_micros();
+        if self.always || us > 3000 {
+            crate::log_debug!("render", "{:?} build {}us", self.page, us);
+        }
     }
 }

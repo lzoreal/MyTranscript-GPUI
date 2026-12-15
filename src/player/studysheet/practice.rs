@@ -18,19 +18,13 @@ use crate::theme::Palette;
 
 /// `.study-ok` / `.study-bad` 的固定色（真壳写死十六进制，不走主题变量）。
 /// GPUI 的 `rgba()` 吃 `0xRRGGBBAA`，所以末尾带 `ff` 表示不透明。
-const OK: u32 = 0x6fbf8fff;
-const BAD: u32 = 0xc96363ff;
-
 impl AppState {
     /// 当前句的练习上下文：`(key, 句序号, 句子)`。没有字幕时给 `None`。
     fn practice_ctx(&self) -> Option<(String, usize, crate::transcript::Cue)> {
         let ep = self.current_episode()?;
-        let cues = self.cues();
-        if cues.is_empty() {
-            return None;
-        }
-        let ci = self.cue_index_at(self.library.elapsed)?;
-        let cue = cues.get(ci)?.clone();
+        let ci = self.cue_index_at(self.library.elapsed())?;
+        // 只 clone 这一句（原来 clone 整份 907 句稿子）
+        let cue = self.cues_ref().get(ci)?.clone();
         Some((format!("{}:{}", ep.id, ci), ci, cue))
     }
 
@@ -45,7 +39,7 @@ impl AppState {
             PracticeKind::Cloze => mt_core::practice::cloze(&cue.en, &target),
             PracticeKind::Dictation => String::new(),
         };
-        let p = &mut self.ui.practice;
+        let p = self.ui.practice_mut();
         p.kind = Some(kind);
         p.key = key;
         p.target = target.clone();
@@ -61,26 +55,26 @@ impl AppState {
             "开题 {:?} 挖空词 {} elapsed={:.1} playing={}",
             kind,
             target,
-            self.library.elapsed,
-            self.library.playing
+            self.library.elapsed(),
+            self.library.playing()
         );
         // 输入框换一份草稿：真壳每次出题都是空 input
-        self.ui.field_sel = (0, 0);
+        *self.ui.field_sel_mut() = (0, 0);
         cx.notify();
     }
 
     /// 检查答案 / 显示答案（真壳 `studyCheckExercise(showOnly)`）。
     pub(crate) fn study_check_exercise(&mut self, show_only: bool, cx: &mut Context<Self>) {
-        if self.ui.practice.kind.is_none() {
+        if self.ui.practice().kind.is_none() {
             return;
         }
         if show_only {
-            self.ui.practice.show = true;
-            self.ui.practice.checked = false;
+            self.ui.practice_mut().show = true;
+            self.ui.practice_mut().checked = false;
             cx.notify();
             return;
         }
-        let p = self.ui.practice.clone();
+        let p = self.ui.practice().clone();
         let (correct, pct) = match p.kind {
             Some(PracticeKind::Cloze) => {
                 let ok = mt_core::practice::check_cloze(&p.input, &p.target);
@@ -95,17 +89,17 @@ impl AppState {
         crate::log_info!(
             "study",
             "检查 input={:?} 判定 correct={} pct={}",
-            self.ui.practice.input,
+            self.ui.practice().input,
             correct,
             pct
         );
-        self.ui.practice.correct = correct;
-        self.ui.practice.pct = pct;
-        self.ui.practice.checked = true;
+        self.ui.practice_mut().correct = correct;
+        self.ui.practice_mut().pct = pct;
+        self.ui.practice_mut().checked = true;
         // 填空错了把目标词标成「学习中」（真壳 `studyMarkWord(target,'learning')`）
         if !correct && p.kind == Some(PracticeKind::Cloze) && !p.target.is_empty() {
             self.library
-                .study
+                .study_mut()
                 .mark(&p.target, Some(crate::store::STATUS_LEARNING));
             self.save();
         }
@@ -118,8 +112,8 @@ impl AppState {
             return;
         };
         crate::log_info!("study", "换一句");
-        let next = self.cues().get(ci + 1).cloned();
-        self.ui.practice = Default::default();
+        let next = self.cues_ref().get(ci + 1).cloned();
+        *self.ui.practice_mut() = Default::default();
         if let Some(next) = next {
             let at = next.t as f32;
             self.set_elapsed(at);
@@ -142,7 +136,7 @@ impl AppState {
         let start = cue.t as f32 + 0.02;
         let end = cue.t as f32 + self.cue_span_at(ci);
         crate::log_info!("study", "听本句 {start:.2}..{end:.2} ×{loops}");
-        self.ui.practice.stop_at = None;
+        self.ui.practice_mut().stop_at = None;
         self.study_play_range(start, end, loops, cx);
         cx.notify();
     }
@@ -174,12 +168,12 @@ impl AppState {
         };
 
         // 换句之后原来的题作废（真壳按 key 重建 `studyExercise`）
-        if self.ui.practice.kind.is_some() && self.ui.practice.key != key {
-            crate::log_info!("study", "换句重建 {} -> {}", self.ui.practice.key, key);
-            self.ui.practice = Default::default();
+        if self.ui.practice().kind.is_some() && self.ui.practice().key != key {
+            crate::log_info!("study", "换句重建 {} -> {}", self.ui.practice().key, key);
+            *self.ui.practice_mut() = Default::default();
         }
 
-        if self.ui.practice.kind.is_none() {
+        if self.ui.practice().kind.is_none() {
             body = body.child(
                 div()
                     .flex()
@@ -205,11 +199,11 @@ impl AppState {
         }
 
         // 显示答案：整屏换成答案页（真壳 `studyCheckExercise(true)`）
-        if self.ui.practice.show {
-            let answer = if self.ui.practice.kind == Some(PracticeKind::Cloze) {
-                self.ui.practice.target.clone()
+        if self.ui.practice().show {
+            let answer = if self.ui.practice().kind == Some(PracticeKind::Cloze) {
+                self.ui.practice().target.clone()
             } else {
-                self.ui.practice.answer.clone()
+                self.ui.practice().answer.clone()
             };
             return body
                 .child(Self::study_section_title(p, "答案"))
@@ -218,15 +212,15 @@ impl AppState {
                     div().flex().items_center().child(
                         self.study_btn(p, "study-ex-back", "继续练习", false)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.practice.show = false;
-                                this.ui.practice.checked = false;
+                                this.ui.practice_mut().show = false;
+                                this.ui.practice_mut().checked = false;
                                 cx.notify();
                             })),
                     ),
                 );
         }
 
-        let kind = self.ui.practice.kind.unwrap_or(PracticeKind::Cloze);
+        let kind = self.ui.practice().kind.unwrap_or(PracticeKind::Cloze);
         let cloze_on = kind == PracticeKind::Cloze;
 
         body = body.child(
@@ -273,7 +267,7 @@ impl AppState {
                     .text_size(px(14.))
                     .line_height(px(22.4))
                     .text_color(p.bright)
-                    .child(self.ui.practice.sentence.clone()),
+                    .child(self.ui.practice().sentence.clone()),
             );
         } else {
             body = body.child(Self::study_empty(
@@ -308,11 +302,11 @@ impl AppState {
                 ),
         );
 
-        if self.ui.practice.checked {
+        if self.ui.practice().checked {
             let (correct, pct, kind_t) = (
-                self.ui.practice.correct,
-                self.ui.practice.pct,
-                self.ui.practice.kind,
+                self.ui.practice().correct,
+                self.ui.practice().pct,
+                self.ui.practice().kind,
             );
             let verdict = if correct {
                 "✓ 正确".to_string()
@@ -321,11 +315,15 @@ impl AppState {
             } else {
                 "再试一次".to_string()
             };
-            let color = if correct { OK } else { BAD };
-            let answer = if kind_t == Some(PracticeKind::Cloze) {
-                self.ui.practice.target.clone()
+            let color = if correct {
+                crate::theme::tokens::practice_ok()
             } else {
-                self.ui.practice.answer.clone()
+                crate::theme::tokens::practice_bad()
+            };
+            let answer = if kind_t == Some(PracticeKind::Cloze) {
+                self.ui.practice().target.clone()
+            } else {
+                self.ui.practice().answer.clone()
             };
             body = body.child(
                 div()
@@ -339,7 +337,7 @@ impl AppState {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgba(color))
+                            .text_color(color)
                             .child(verdict),
                     )
                     .child(

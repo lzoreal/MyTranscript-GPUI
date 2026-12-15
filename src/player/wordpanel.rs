@@ -43,10 +43,10 @@ pub fn word_term_mark<E: Styled>(
     let kind = term.and_then(|(_, k)| mt_core::study_ai::kind_class(k));
     let color: Option<gpui::Rgba> = match kind {
         // 真壳 site/player.css:552-556 的五个色（85% 透明）
-        Some("slang") => Some(rgba(0xd9a15bd9)),
-        Some("idiom") => Some(rgba(0xb48ad6d9)),
-        Some("phrasal") => Some(rgba(0x74a9d8d9)),
-        Some("collocation") => Some(rgba(0x6fbf8fd9)),
+        Some("slang") => Some(crate::theme::tokens::term_slang()),
+        Some("idiom") => Some(crate::theme::tokens::term_idiom()),
+        Some("phrasal") => Some(crate::theme::tokens::term_phrasal()),
+        Some("collocation") => Some(crate::theme::tokens::term_collocation()),
         Some(_) => Some(p.accent2.opacity(0.8)),
         None => {
             if term.is_some() {
@@ -54,8 +54,8 @@ pub fn word_term_mark<E: Styled>(
                 Some(p.accent.opacity(0.72))
             } else {
                 match status {
-                    Some(STATUS_LEARNING) => Some(rgba(0xd9a15bcc)),
-                    Some(STATUS_KNOWN) => Some(rgba(0x6fbf8fbf)),
+                    Some(STATUS_LEARNING) => Some(crate::theme::tokens::term_learning()),
+                    Some(STATUS_KNOWN) => Some(crate::theme::tokens::term_known()),
                     _ => None,
                 }
             }
@@ -78,19 +78,19 @@ impl AppState {
             return;
         };
         // 同一个词再点一次：面板已经开着且已就绪，就不重复请求（真壳有 wordCache）
-        if let Some(p) = self.ui.word.as_ref()
+        if let Some(p) = self.ui.word().as_ref()
             && p.word == word
             && matches!(p.state, WordState::Ready(_))
         {
             cx.notify();
             return;
         }
-        self.ui.word = Some(WordPanel {
+        *self.ui.word_mut() = Some(WordPanel {
             word: word.clone(),
             at,
             state: WordState::Loading,
         });
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         crate::task::spawn("word-lookup", move || {
             let res = crate::word::lookup(&word);
             let _ = tx.send(crate::events::AppEvent::Word { word, res });
@@ -99,21 +99,21 @@ impl AppState {
     }
 
     pub fn word_close(&mut self, cx: &mut Context<Self>) {
-        self.ui.word = None;
+        *self.ui.word_mut() = None;
         cx.notify();
     }
 
     /// 标三态（真壳 `studyMarkWord`）：学习中没有 `aria-pressed` 之外的效果，
     /// 生词本里若有同词，`Study::mark` 会把它的 `status` 一起改掉。
     pub fn word_mark(&mut self, raw: &str, status: &str, cx: &mut Context<Self>) {
-        self.library.study.mark(raw, Some(status));
+        self.library.study_mut().mark(raw, Some(status));
         self.save();
         cx.notify();
     }
 
     /// 加进生词本（真壳 `studyAddVocab`）：去重、插队首、标 learning、两条 toast 文案逐字一致。
     pub fn word_add_vocab(&mut self, cx: &mut Context<Self>) {
-        let Some(panel) = self.ui.word.clone() else {
+        let Some(panel) = self.ui.word().clone() else {
             return;
         };
         let now = crate::word::now_ms();
@@ -126,7 +126,7 @@ impl AppState {
         if let Some(at) = panel.at {
             item.start = at as f32;
             item.end = at as f32;
-            if let Some(cue) = self.cues().into_iter().find(|c| (c.t - at).abs() < 0.5) {
+            if let Some(cue) = self.cues_ref().iter().find(|c| (c.t - at).abs() < 0.5) {
                 item.end = item.start.max(0.);
                 item.example = cue.en.clone();
                 item.example_zh = cue.zh.clone().unwrap_or_default();
@@ -134,10 +134,10 @@ impl AppState {
             if let Some(ep) = self.current_episode() {
                 item.episode_id = ep.id.clone();
                 item.episode_title = ep.title.clone();
-                item.show_slug = self.library.show_slug.clone();
+                item.show_slug = self.library.show_slug().clone();
             }
         }
-        if self.library.study.add(item) {
+        if self.library.study_mut().add(item) {
             self.save();
             let msg = format!("已加入生词本：{}（已排入复习）", panel.word);
             self.toast(msg, cx);
@@ -150,17 +150,17 @@ impl AppState {
 
     /// 词义卡底部状态行（真壳 `.word-status`）：学习中 / 已掌握 / 忽略 + 「＋ 生词本」或「已在生词本」徽标。
     fn word_status_row(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let Some(panel) = self.ui.word.clone() else {
+        let Some(panel) = self.ui.word().clone() else {
             return div();
         };
         let word = panel.word.clone();
         let cur = self
             .library
-            .study
+            .study()
             .status_of(&word)
             .map(|s| s.to_string())
             .unwrap_or_default();
-        let in_vocab = self.library.study.in_vocab(&word);
+        let in_vocab = self.library.study().in_vocab(&word);
         let mut row = div()
             .flex()
             .flex_wrap()
@@ -192,7 +192,7 @@ impl AppState {
                 .text_size(px(11.))
                 .text_color(if on { p.bright } else { p.muted })
                 .cursor_pointer()
-                .child(crate::motion::hover_probe(key.clone(), key))
+                .child(self.rt.motion().hover_probe(key.clone(), key))
                 .child(label);
             b = if on {
                 b.border_color(p.accent_ink).bg(p.accent.opacity(0.12))
@@ -242,7 +242,7 @@ impl AppState {
     /// 视口级浮层：真壳 `#wordPanel` 是 `position:fixed`，必须挂在窗口根上，
     /// 不能挂在阅读页根里——那一层会被长稿撑高，`bottom:109px` 会落到视口外面。
     pub fn word_panel_layer(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        if self.ui.word.is_none() {
+        if self.ui.word().is_none() {
             return div().into_any_element();
         }
         div()
@@ -256,7 +256,7 @@ impl AppState {
 
     /// 面板本体。`None` 时返回空元素，调用处直接 `.child(...)` 即可。
     pub fn word_panel(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(panel) = self.ui.word.clone() else {
+        let Some(panel) = self.ui.word().clone() else {
             return div().into_any_element();
         };
         let bright = p.ink;
@@ -307,12 +307,12 @@ impl AppState {
             );
         }
         // 关闭钮：24×24、圆角 ctl、字色 muted→bright（真壳 `header button:hover{color:var(--bright)}`）
-        let icon_color = crate::motion::hover_color("word-close", p.muted, p.ink);
+        let icon_color = self.rt.motion().hover_color("word-close", p.muted, p.ink);
         head = head.child(
-            crate::motion::hover_fade(
+            self.rt.motion().hover_fade(
                 "word-close",
-                rgba(0x00000000),
-                rgba(0x00000000),
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::clear(),
                 p.muted,
                 p.ink,
             )(
@@ -409,7 +409,7 @@ impl AppState {
             .text_color(p.muted)
             // 真壳 `box-shadow: 0 28px 56px -28px rgba(0,0,0,.85)`
             .shadow(vec![gpui::BoxShadow {
-                color: gpui::Hsla::from(gpui::rgba(0x000000d9)),
+                color: gpui::Hsla::from(crate::theme::tokens::black_85()),
                 offset: gpui::point(px(0.), px(28.)),
                 blur_radius: px(56.),
                 spread_radius: px(-28.),

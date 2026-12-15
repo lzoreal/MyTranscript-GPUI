@@ -164,7 +164,20 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
 }
 
 /// 演示用：没有网络也没有缓存时，至少让阅读页有内容。
+///
+/// 草稿只造一次（`OnceLock` 是纯不可变初始化闩，不持有可变全局状态）：阅读页每帧
+/// 都要过一遍句子，`demo_cues()` 原来每帧重建一遍结构体，空档期白烧 CPU。
 pub fn demo_cues() -> Doc {
+    demo_doc().clone()
+}
+
+/// 借用版演示稿：`cues_ref()` 需要 `&[Cue]`，不能返回临时值。
+pub fn demo_doc() -> &'static Doc {
+    static DEMO: std::sync::OnceLock<Doc> = std::sync::OnceLock::new();
+    DEMO.get_or_init(build_demo)
+}
+
+fn build_demo() -> Doc {
     let raw = [
         (
             "Design is everywhere in our lives, especially where we stopped noticing.",

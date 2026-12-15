@@ -26,11 +26,11 @@ impl AppState {
                     map.entry(k).or_insert_with(|| kind.to_string());
                 }
             };
-            for v in &self.library.study.vocab {
+            for v in &self.library.study().vocab {
                 add(&v.word, "");
             }
             if let Some((key, _)) = self.study_card_key()
-                && let Some(e) = self.library.study_store.cache.get(&key)
+                && let Some(e) = self.library.study_store().cache.get(&key)
             {
                 for (t, k) in mt_core::study_ai::terms_of_data(&e.data) {
                     add(&t, &k);
@@ -38,10 +38,12 @@ impl AppState {
             }
             if let Some((full, partial)) = self.study_ep_key() {
                 for k in [full, partial] {
-                    if let Some(e) = self.library.study_store.cache.get(&k) {
-                        // 整集旧档是 `{version, ep:{…}}`，词汇在 `ep` 里
-                        let d = e.data.get("ep").cloned().unwrap_or_else(|| e.data.clone());
-                        for (t, kind) in mt_core::study_ai::terms_of_data(&d) {
+                    if let Some(e) = self.library.study_store().cache.get(&k) {
+                        // 整集旧档是 `{version, ep:{…}}`，词汇在 `ep` 里。
+                        // **借用**：整集档是逐句分析（几百 KB 到几 MB），这个函数阅读页每帧
+                        // 都要调一次，clone 一次就是一次整档深拷贝。
+                        let d = e.data.get("ep").unwrap_or(&e.data);
+                        for (t, kind) in mt_core::study_ai::terms_of_data(d) {
                             add(&t, &kind);
                         }
                     }
@@ -54,7 +56,7 @@ impl AppState {
     /// 缓存里的整集结果（`data.version == 4` 才算完整）。
     pub fn study_cached_episode(&self) -> Option<Episode> {
         let (key, _) = self.study_ep_key()?;
-        let e = self.library.study_store.cache.get(&key)?;
+        let e = self.library.study_store().cache.get(&key)?;
         if !e.is_ver(4) {
             return None;
         }
@@ -66,12 +68,12 @@ impl AppState {
         let Some((key, partial_key)) = self.study_ep_key() else {
             return;
         };
-        if self.ui.study_ai.ep.busy {
+        if self.ui.study_ai().ep.busy {
             return;
         }
         if let Some(ep) = self.study_cached_episode() {
             let total = ep_topics_total(&ep);
-            self.ui.study_ai.ep = AiEpisode {
+            self.ui.study_ai_mut().ep = AiEpisode {
                 key,
                 busy: false,
                 done: total,
@@ -84,11 +86,11 @@ impl AppState {
         // 断点：签名与块数都对上才认（与真正续做时同一口径，不会「显示能续、点了从头」）
         let sig = self.study_sig("ads-v1|phrases-v1");
         let total = study_ai::EPISODE_CHUNKS;
-        if let Some(entry) = self.library.study_store.cache.get(&partial_key) {
+        if let Some(entry) = self.library.study_store().cache.get(&partial_key) {
             let done = entry.resume(&sig, total);
             if done > 0 {
                 let part = episode_from_data(&entry.data);
-                self.ui.study_ai.ep = AiEpisode {
+                self.ui.study_ai_mut().ep = AiEpisode {
                     key,
                     busy: false,
                     done,
@@ -113,14 +115,14 @@ impl AppState {
     /// 「从头开始」：直接扔掉断点再重算（真壳 `studyRestartEpisodeSummary`
     /// = `delete studyCache['ep:<id>:partial']` → `studyAnalyzeEpisode()`）。
     pub fn study_episode_fresh(&mut self, cx: &mut Context<Self>) {
-        if self.ui.study_ai.ep.busy {
+        if self.ui.study_ai().ep.busy {
             return;
         }
         if let Some((key, partial_key)) = self.study_ep_key() {
-            self.library.study_store.cache.remove(&partial_key);
+            self.library.study_store_mut().cache.remove(&partial_key);
             crate::log_info!("study", "丢弃断点 {key}，从头重算");
-            self.ui.study_ai.ep.done = 0;
-            self.ui.study_ai.ep.error = None;
+            self.ui.study_ai_mut().ep.done = 0;
+            self.ui.study_ai_mut().ep.error = None;
             self.study_save();
         }
         self.study_episode_go(true, cx);
@@ -131,12 +133,12 @@ impl AppState {
             self.toast("先选一集", cx);
             return;
         };
-        if self.ui.study_ai.ep.busy {
+        if self.ui.study_ai().ep.busy {
             return;
         }
         let key = format!("ep:{}", ep.id);
         if !force && let Some(data) = self.study_cached_episode() {
-            self.ui.study_ai.ep = AiEpisode {
+            self.ui.study_ai_mut().ep = AiEpisode {
                 key,
                 busy: false,
                 total: ep_topics_total(&data),
@@ -148,7 +150,7 @@ impl AppState {
             return;
         }
         if !self.study_ready() {
-            self.ui.study_ai.ep = AiEpisode {
+            self.ui.study_ai_mut().ep = AiEpisode {
                 key,
                 error: Some("请先在「设置 → AI 学英语」填写 API Key 和模型。".into()),
                 ..Default::default()
@@ -158,12 +160,12 @@ impl AppState {
         }
         let cues = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| d.cues.clone())
             .unwrap_or_default();
         if cues.is_empty() {
-            self.ui.study_ai.ep = AiEpisode {
+            self.ui.study_ai_mut().ep = AiEpisode {
                 key,
                 error: Some("这一集没有文字稿，无法分析整集。".into()),
                 ..Default::default()
@@ -186,7 +188,7 @@ impl AppState {
         if !force
             && let Some(entry) = self
                 .library
-                .study_store
+                .study_store()
                 .cache
                 .get(&format!("{key}:partial"))
         {
@@ -202,9 +204,9 @@ impl AppState {
         }
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyEp);
-        self.ui.study_ai.ep = AiEpisode {
+        self.ui.study_ai_mut().ep = AiEpisode {
             key: key.clone(),
             busy: true,
             done: resume,
@@ -241,7 +243,7 @@ impl AppState {
                         let _ = tx.send(crate::events::AppEvent::StudyEp {
                             key: key.clone(),
                             done: done.saturating_sub(1),
-                            res: Err(format!("第 {} 块失败：{e}", done)),
+                            res: Err(format!("第 {} 块失败：{e}", done).into()),
                         });
                         return;
                     }
@@ -257,7 +259,7 @@ impl AppState {
         let Some((key, _partial)) = self.study_ep_key() else {
             return;
         };
-        let Some(entry) = self.library.study_store.cache.get(&key) else {
+        let Some(entry) = self.library.study_store().cache.get(&key) else {
             self.toast("还没有整集总结。", cx);
             return;
         };
