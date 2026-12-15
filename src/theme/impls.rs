@@ -55,6 +55,25 @@ impl Palette {
             rgba(0x14130f14)
         }
     }
+
+    /// 阅读页「当前词」的高亮带。
+    ///
+    /// 真壳 `.word.active` 的 `background-image: linear-gradient(..., color-mix(in srgb,
+    /// var(--accent) 52%, #fff4dc) ...)`：accent 先往奶油色 #fff4dc 提一档，整条带再压半透明。
+    /// 落在深底上约 `rgb(113,97,61)`——`shots/player-1120.png` 里 "used" 下面那条实测就是这个值。
+    /// 注意：换词那 160ms 里整个词还带淡入系数（`--motion-fast`），别在词首那一刻量色，会叠暗。
+    pub fn word_band(&self) -> Rgba {
+        // 与 #fff4dc 按 25% 相混：小比例就够，多了在浅色主题上会糊掉
+        const CREAM: (f32, f32, f32) = (1.0, 0.957, 0.863);
+        const T: f32 = 0.25;
+        let mix = |c: f32, k: f32| c * (1. - T) + k * T;
+        Rgba {
+            r: mix(self.accent.r, CREAM.0),
+            g: mix(self.accent.g, CREAM.1),
+            b: mix(self.accent.b, CREAM.2),
+            a: 0.48,
+        }
+    }
 }
 
 /// 生成封面用的八组渐变（照原版「渐变 + 首字母」的兜底封面配色）。

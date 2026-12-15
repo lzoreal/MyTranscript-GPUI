@@ -204,6 +204,7 @@ impl AppState {
                                                 .cursor_pointer()
                                                 .child(
                                                     div()
+                                                        .relative()
                                                         .py(px(3.))
                                                         .text_color(if on {
                                                             p.bright
@@ -212,12 +213,20 @@ impl AppState {
                                                         } else {
                                                             p.soft
                                                         })
+                                                        .child(w.0.clone())
+                                                        // 高亮带用**实心块**而不是 border：1px 级的边框在
+                                                        // 150% 缩放下会被分摊成三行半透明，看起来很脏
                                                         .when(on, |d| {
-                                                            d.border_b_2().border_color(
-                                                                p.accent.opacity(0.62),
+                                                            d.child(
+                                                                div()
+                                                                    .absolute()
+                                                                    .left(px(0.))
+                                                                    .right(px(0.))
+                                                                    .bottom(px(2.))
+                                                                    .h(px(2.))
+                                                                    .bg(p.word_band()),
                                                             )
-                                                        })
-                                                        .child(w.0.clone()),
+                                                        }),
                                                 ),
                                             p,
                                             st,

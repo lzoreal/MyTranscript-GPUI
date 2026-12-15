@@ -298,6 +298,7 @@ impl AppState {
                                                         .cursor_pointer()
                                                         .child(
                                                             div()
+                                                                .relative()
                                                                 .text_color(if cur {
                                                                     p.bright
                                                                 } else if is_active {
@@ -305,12 +306,19 @@ impl AppState {
                                                                 } else {
                                                                     p.muted
                                                                 })
+                                                                .child(w.0.clone())
+                                                                // 与 `reader_full` 同一口径：实心条，别用 1px 边框
                                                                 .when(cur, |d| {
-                                                                    d.border_b_2().border_color(
-                                                                        p.accent.opacity(0.62),
+                                                                    d.child(
+                                                                        div()
+                                                                            .absolute()
+                                                                            .left(px(0.))
+                                                                            .right(px(0.))
+                                                                            .bottom(px(-1.))
+                                                                            .h(px(2.))
+                                                                            .bg(p.word_band()),
                                                                     )
-                                                                })
-                                                                .child(w.0.clone()),
+                                                                }),
                                                         ),
                                                     p,
                                                     st,
