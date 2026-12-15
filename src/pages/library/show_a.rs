@@ -1,11 +1,10 @@
 //! 播客库 + 单集页：卡片网格、单集信息、单集/章节列表。
 
 use super::super::*;
-use crate::app::{AppState, Page, Sheet, short};
-use crate::data::{Episode, duration_label};
+use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui::{self, SERIF};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
+use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_show(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

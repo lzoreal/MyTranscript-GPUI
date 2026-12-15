@@ -5,7 +5,6 @@
 //! + note（11px，一行说明「宁可漏，不误杀」）。
 
 use crate::app::AppState;
-use crate::icons;
 use crate::theme::Palette;
 use crate::ui;
 use gpui::prelude::*;

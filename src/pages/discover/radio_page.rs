@@ -1,10 +1,8 @@
 //! 发现页、电台页（含自建电台 / 订阅面板）。
 
-use super::super::*;
-use crate::app::{AppState, Page, Sheet, short};
+use crate::app::AppState;
 use crate::theme::Palette;
-use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgba};
+use gpui::Div;
 
 impl AppState {
     pub(in crate::pages) fn page_radio(

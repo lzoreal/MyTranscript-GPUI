@@ -22,9 +22,3 @@ mod typesheet;
 mod wordpanel;
 
 impl AppState {}
-
-pub(crate) fn trim_num(v: f32) -> String {
-    let s = format!("{:.2}", v);
-    let s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-    s
-}

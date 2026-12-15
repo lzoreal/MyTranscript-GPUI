@@ -7,7 +7,6 @@ use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, IntoElement, div, px, rgba};
-use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
     pub(in crate::pages) fn inbox_console(

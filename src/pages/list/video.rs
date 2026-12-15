@@ -2,11 +2,11 @@
 
 use super::super::*;
 use crate::app::{AppState, Page};
-use crate::data::{Episode, clock, duration_label};
+use crate::data::clock;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{AnyElement, Div, IntoElement, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_video(

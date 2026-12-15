@@ -7,7 +7,7 @@
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::app::{AppState, short, *};
+use crate::app::{AppState, short};
 use crate::pages::{MONO, empty_card};
 use crate::theme::{Kind, Palette};
 use crate::ui;

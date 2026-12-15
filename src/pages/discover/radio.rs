@@ -1,7 +1,7 @@
 //! 发现页、电台页（含自建电台 / 订阅面板）。
 
 use super::super::*;
-use crate::app::{AppState, Page, Sheet, short};
+use crate::app::{AppState, short};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};

@@ -6,11 +6,11 @@
 
 use super::super::*;
 use crate::app::{AppState, Page, short};
-use crate::data::{Episode, clock, duration_label};
+use crate::data::Episode;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{Div, FontWeight, div, px, rgba};
 
 /// 一集的展示信息（真壳 `downloadInfo`）：节目名 + 集标题 + 封面种子。
 #[derive(Clone)]

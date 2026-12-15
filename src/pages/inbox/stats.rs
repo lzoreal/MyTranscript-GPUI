@@ -1,11 +1,10 @@
 //! 收件箱 / 收藏 / 书签 / 笔记 / 模式 / 统计 六个次级页面。
 
 use super::super::*;
-use crate::app::{AppState, NoteItem, Page, short};
-use crate::data::{Episode, clock};
+use crate::app::{AppState, short};
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{Div, FontWeight, div, px};
 use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
@@ -306,7 +305,7 @@ impl AppState {
                 p,
                 "这一年听了",
                 &fmt_hours(year_sec),
-                &format!("{} 集有记录", year_eps.len()),
+                &format!("{} 集有记录", year_count),
             ))
             .child(ui::kv_card(
                 p,

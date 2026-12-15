@@ -1,10 +1,6 @@
 //! 本地文件、下载、视频集这几类「列表型」页面。
 
-use crate::app::{AppState, Page, short};
-use crate::data::{Episode, clock, duration_label};
-use crate::theme::{Kind, Palette};
-use crate::ui::{self};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
+use crate::app::AppState;
 
 impl AppState {
     pub(in crate::pages) fn scan_audio(

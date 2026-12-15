@@ -6,7 +6,7 @@ use crate::data::{Episode, duration_label};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
+use gpui::{AnyElement, IntoElement, div, px};
 
 impl AppState {
     pub(in crate::pages) fn episode_row(

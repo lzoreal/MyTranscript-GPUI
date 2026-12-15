@@ -5,7 +5,7 @@ use crate::app::{AppState, Page, Sheet, short};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgba};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_discover(

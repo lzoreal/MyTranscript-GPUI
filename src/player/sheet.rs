@@ -77,8 +77,6 @@ impl AppState {
                 ("精听四步", format!("{n}/4"))
             }
             Sheet::Tools => ("更多", "播放工具".to_string()),
-            Sheet::Type => ("阅读排版", String::new()),
-            Sheet::Type => ("阅读排版", String::new()),
         }
     }
     pub(crate) fn sheet_body(&mut self, kind: Sheet, p: &Palette, cx: &mut Context<Self>) -> Div {

@@ -2,11 +2,11 @@
 
 use super::super::*;
 use crate::app::{AppState, short};
-use crate::data::{Episode, clock, duration_label};
+use crate::data::duration_label;
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px, rgba};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_local_files(

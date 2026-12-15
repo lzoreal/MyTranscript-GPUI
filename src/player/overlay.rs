@@ -189,11 +189,7 @@ impl AppState {
                     )
                     .child({
                         // 真壳 dockRateBtn：点一下在 DOCK_RATES 里循环，没有弹层。
-                        let label = if (self.prefs.speed - self.prefs.speed.round()).abs() < 0.01 {
-                            format!("{}×", self.prefs.speed.round() as i32)
-                        } else {
-                            format!("{}×", self.prefs.speed)
-                        };
+                        let label = crate::app::speed_label(self.prefs.speed);
                         ui::mini_chip(p, "pv-speed", &label).on_click(cx.listener(
                             |this, _, _, cx| {
                                 const RATES: [f32; 6] = [1., 1.25, 1.5, 1.75, 2., 0.75];

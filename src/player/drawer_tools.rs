@@ -149,7 +149,7 @@ impl AppState {
             .size_full()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.listener(|this, _ev: &gpui::MouseDownEvent, _, cx| {
                     this.ui.sheet = None;
                     cx.notify();
                 }),
@@ -173,7 +173,7 @@ impl AppState {
                     .child(panel)
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|_, ev: &gpui::MouseDownEvent, _, cx| {
+                        cx.listener(|_, _ev: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
                         }),
                     ),

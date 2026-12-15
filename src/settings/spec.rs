@@ -101,9 +101,7 @@ impl PickSpec {
     pub fn labels(&self) -> Vec<&'static str> {
         self.opts.iter().map(|(l, _)| *l).collect()
     }
-    pub fn value(&self, i: usize) -> Option<&'static str> {
-        self.opts.get(i).map(|(_, v)| *v)
-    }
+
 }
 
 /// 当前落盘值的字符串形式（与 `PickSpec::opts` 的 value 同构）。
@@ -315,3 +313,4 @@ mod tests {
         assert!(togg_spec(&Togg::Module("compass")).is_none());
     }
 }
+

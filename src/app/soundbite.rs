@@ -7,7 +7,7 @@
 //! （「当前壳没有本机媒体能力（网页版不支持裁片段）。」），不假装成功。
 
 use crate::app::*;
-use crate::store::{BITE_MAX, BITE_SPAN, Bite};
+use crate::store::{BITE_MAX, Bite};
 use crate::transcript::cache_dir;
 use std::path::PathBuf;
 
@@ -232,5 +232,5 @@ fn base36(mut n: u64) -> String {
 /// 片段库空态文案（真壳）：只对已下载到本机的单集生效。
 pub const BITES_EMPTY_HINT: &str = "片段只对已下载到本机的单集生效：远程单集先点「⤓ 整集下载」。";
 
-/// 供 UI 用的窗口长度文案（保留常量避免魔法数散落）。
-pub const BITE_SPAN_LABEL: u32 = BITE_SPAN;
+
+

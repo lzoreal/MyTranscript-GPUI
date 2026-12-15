@@ -2,14 +2,12 @@
 
 use super::super::*;
 use crate::app::{AppState, Page, short};
-use crate::data::{Episode, clock};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px, rgba};
 
 use super::modes_parts::{big_card, indep_card, preview, sechead};
-use mt_core::time::{fmt_hours, ymd};
 
 impl AppState {
     pub(in crate::pages) fn modes_console(

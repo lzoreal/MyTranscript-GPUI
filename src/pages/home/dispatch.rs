@@ -2,11 +2,10 @@
 
 use super::super::*;
 use crate::app::{AppState, Page, short};
-use crate::data::{Episode, clock, duration_label};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_home(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {

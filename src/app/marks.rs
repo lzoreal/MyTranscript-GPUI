@@ -24,10 +24,6 @@ impl AppState {
             .unwrap_or(self.library.elapsed);
         t.round().max(0.) as u32
     }
-    pub(crate) fn bookmark_id(&self) -> Option<String> {
-        let ep = self.current_episode()?;
-        Some(format!("{}|{}|{}", ep.slug, ep.id, self.bookmark_secs()))
-    }
 
     /// 真壳 `syncBookmarkBtn`：同一集里 ±2 秒内已有书签就算「已收藏」。
     pub fn bookmark_on(&self) -> bool {
@@ -185,3 +181,4 @@ impl AppState {
         0.
     }
 }
+

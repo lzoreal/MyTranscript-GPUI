@@ -1,10 +1,6 @@
 //! 播客库 + 单集页：卡片网格、单集信息、单集/章节列表。
 
-use crate::app::{AppState, Page, Sheet, short};
-use crate::data::{Episode, duration_label};
-use crate::theme::{Kind, Palette};
-use crate::ui::{self, SERIF};
-use gpui::{AnyElement, Div, FontWeight, IntoElement, div, px};
+use crate::app::{AppState, Page};
 
 impl AppState {
     pub(in crate::pages) fn open_show_latest(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {

@@ -18,7 +18,10 @@ mod list;
 mod queue;
 mod search;
 
-pub(crate) use common::*;
+// 页面通用件（card_shell / empty_card / DragGhost…）在 pages 这一层就地可见：
+// 子模块用 `use super::*` 拿；这里只做私有引入，不对外重导出（`pub(crate) use` 会
+// 因为 `pub(super)` 可见性不够而报「glob import 没导出任何东西」）。
+use common::*;
 
 /// 播控台 / 报纸的「机器读数」用小号等宽。
 pub const MONO: &str = "Consolas";

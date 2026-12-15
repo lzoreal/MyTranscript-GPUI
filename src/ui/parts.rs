@@ -1,7 +1,6 @@
 //! 开关、键值卡、进度线、分隔线与胶囊按钮。
 
 use super::*;
-use crate::theme::{self};
 
 pub fn switch(p: &Palette, on: bool) -> Div {
     let knob = div()

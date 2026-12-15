@@ -6,8 +6,7 @@ use crate::data::{Episode, clock};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{Div, FontWeight, IntoElement, div, px, rgba};
-use mt_core::time::{fmt_hours, ymd};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_favorites(

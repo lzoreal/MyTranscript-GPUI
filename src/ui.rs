@@ -4,7 +4,7 @@ use gpui::prelude::*;
 use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 use crate::icons;
-use crate::theme::{self, Palette};
+use crate::theme::Palette;
 
 mod chips;
 mod covers;

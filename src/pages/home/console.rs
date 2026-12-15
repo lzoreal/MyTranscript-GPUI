@@ -6,7 +6,7 @@ use crate::data::{Episode, clock};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnimationExt, Div, FontWeight, div, px, rgb, rgba};
+use gpui::{Div, FontWeight, div, px, rgb};
 
 impl AppState {
     pub(in crate::pages) fn home_console(

@@ -109,7 +109,7 @@ impl AppState {
                     .child(d.raw.clone()),
             );
         }
-        let mut section = |title: &str, body: &str| {
+        let section = |title: &str, body: &str| {
             div()
                 .flex()
                 .flex_col()
@@ -287,7 +287,7 @@ impl AppState {
             .flex()
             .flex_col()
             .gap(px(3.));
-        let mut line = |tag: &str, body: Div| {
+        let line = |tag: &str, body: Div| {
             div()
                 .flex()
                 .items_baseline()
