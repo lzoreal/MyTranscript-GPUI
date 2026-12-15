@@ -27,21 +27,32 @@ fn pin_mini() {
     };
     static PINNED: AtomicBool = AtomicBool::new(false);
     struct Found(HWND);
+    /// # Safety
+    ///
+    /// 只能当 `EnumWindows` 的回调用：`lparam` 必须是下面 `EnumWindows` 调用传进去的
+    /// `&mut Found`，引用在枚举期间有效（同步回调）。
     unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: lparam 是下层 EnumWindows 里 &mut found 的地址，枚举期间独占且有效。
         let out = unsafe { &mut *(lparam as *mut Found) };
         let mut pid = 0u32;
+        // SAFETY: hwnd 由系统枚举给出；pid 是栈上局部变量。
         unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        // SAFETY: 两个 API 对任意句柄值都安全（无效句柄返回 0），不解引用。
         if pid != unsafe { GetCurrentProcessId() } || unsafe { IsWindowVisible(hwnd) } == 0 {
             return 1;
         }
         // 标题优先（gpui 会用 TitlebarOptions.title 设窗口标题），找不到再按尺寸兜底
         let mut buf = [0u16; 64];
+        // SAFETY: 目标缓冲区是栈上 [u16; 64]，容量如实传给 API（含结尾 NUL），
+        // 返回值 n 已夹到 len 内再用（下面切片也用 [..n]）。
         let n = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
         if n > 0 && String::from_utf16_lossy(&buf[..n as usize]) == "MyTranscript mini" {
             out.0 = hwnd;
             return 0;
         }
+        // SAFETY: RECT 是四个 i32 的 POD，全 0 就是合法值（zeroed 不会构造出非法位模式）。
         let mut r: RECT = unsafe { std::mem::zeroed() };
+        // SAFETY: &mut r 指向上面已初始化的栈变量，API 只写它。
         unsafe { GetWindowRect(hwnd, &mut r) };
         let (w, h) = (r.right - r.left, r.bottom - r.top);
         if (240..700).contains(&w) && (100..400).contains(&h) {
@@ -51,6 +62,7 @@ fn pin_mini() {
         1
     }
     let mut found = Found(std::ptr::null_mut());
+    // SAFETY: 回调与 &mut found 都是活到调用返回的栈数据；EnumWindows 同步遍历且不保存它们。
     unsafe {
         EnumWindows(Some(cb), &mut found as *mut _ as LPARAM);
     }
@@ -59,6 +71,7 @@ fn pin_mini() {
     }
     if PINNED.load(Ordering::Relaxed) {
         // 已无边框/置顶：只轻轻重申一次 z-order，不重复 FRAMECHANGED（会打断呈现）
+        // SAFETY: found.0 是刚枚举到的本进程窗口句柄（非空已判）；只调 z-order，不传任何指针。
         unsafe {
             SetWindowPos(
                 found.0,
@@ -72,6 +85,8 @@ fn pin_mini() {
         }
         return;
     }
+    // SAFETY: found.0 是本进程窗口的有效句柄；这几个调用只读写窗口样式位与 z-order，
+    // 不碰任何外部内存。样式改动后必须重设窗口位置才会生效（下面那次 SetWindowPos 就是干这个）。
     unsafe {
         let st = GetWindowLongPtrW(found.0, GWL_STYLE);
         let st = (st

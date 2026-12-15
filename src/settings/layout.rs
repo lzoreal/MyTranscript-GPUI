@@ -321,6 +321,17 @@ impl AppState {
                 this.ui.sel_rect = Some((pl.x, pl.y, pl.w, pl.h));
                 cx.notify();
             }));
+        // 验收钩子：`MYT_SEL=<Pick 下标>` 把这一项的下拉直接打开（位置固定在右栏中部，
+        // 不是真壳的点击落点）。存在的理由：本机 150% 缩放下合成点击进不了窗口
+        // （`SetCursorPos`/`PostMessage` 都试过，连 hover 都收不到），而"下拉里每行文案对不对"
+        // 必须能被自动化截到，否则 `label_at` 这类改动只能靠人点。
+        if self.ui.sel_menu.is_none()
+            && crate::probe::num::<u32>("MYT_SEL") == Some(u32::from(id))
+        {
+            let (px_, py_) = (760., 150.);
+            self.ui.sel_menu = Some((id, px_, py_));
+            self.ui.sel_rect = Some((px_, py_, sel_w.max(88.), 8. + n as f32 * 27.));
+        }
         if let Some((open_id, x, y)) = self.ui.sel_menu
             && open_id == id
         {

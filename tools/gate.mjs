@@ -38,7 +38,9 @@ const pages = [
   { page: 'subs', ref: 'subs4', limit: 16 },
   // 设置页 13 个 pane（真壳 shots/set-<key>-1120.png，按左侧菜单顺序）
   { page: 'settings', sec: 0, ref: 'set-play', limit: 14 },
-  { page: 'settings', sec: 1, ref: 'set-modules', limit: 14 },
+  // 下拉弹层（自基线）：真壳参考帧要靠点击才能出，本机合成点击进不了窗口，
+  // 用 `MYT_SEL=0` 让第一个下拉自开，只守「菜单里每行文案/高亮/宽度」不回归。
+  { page: 'settings', sec: 0, ref: 'set-select', limit: 3, self: true, env: 'MYT_SEL=0', settle: 7500 },  { page: 'settings', sec: 1, ref: 'set-modules', limit: 14 },
   { page: 'settings', sec: 2, ref: 'set-nav', limit: 14 },
   { page: 'settings', sec: 3, ref: 'set-sidebar', limit: 14 },
   { page: 'settings', sec: 4, ref: 'set-study', limit: 14 },

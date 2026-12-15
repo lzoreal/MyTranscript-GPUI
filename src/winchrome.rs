@@ -22,10 +22,18 @@ mod imp {
 
     struct Found(HWND);
 
+    /// # Safety
+    ///
+    /// 只能当 `EnumWindows` 的回调用：`lparam` 必须是 `own_window()` 传进来的
+    /// `&mut Found`，且那个引用在 `EnumWindows` 返回前一直有效（系统是同步回调）。
     unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: 见函数文档——lparam 是 own_window() 里 &mut found 的地址，调用期间活着且独占。
         let out = unsafe { &mut *(lparam as *mut Found) };
         let mut pid = 0u32;
+        // SAFETY: hwnd 由系统枚举给出（可能是别的进程的窗口，但一定是个句柄值）；
+        // pid 是栈上局部变量，写入范围就是它自己。
         unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        // SAFETY: 两个 API 对任意句柄值都安全——无效句柄只会返回 0 / 空，不会解引用。
         if pid == unsafe { GetCurrentProcessId() } && unsafe { IsWindowVisible(hwnd) } != 0 {
             out.0 = hwnd;
             return 0; // 停
@@ -35,6 +43,8 @@ mod imp {
 
     fn own_window() -> Option<HWND> {
         let mut found = Found(std::ptr::null_mut());
+        // SAFETY: 回调与 &mut found 都是活到本次调用返回的栈数据；EnumWindows 同步遍历、
+        // 不保存回调指针，返回后 found 的所有权回到这里。
         unsafe {
             EnumWindows(Some(cb), &mut found as *mut _ as LPARAM);
         }
@@ -55,6 +65,8 @@ mod imp {
     fn strip_frame(hwnd: HWND) {
         const WS_CAPTION_BIT: i32 = 0x00C0_0000;
         const WS_THICK_BIT: i32 = 0x0004_0000;
+        // SAFETY: hwnd 来自 own_window()（本进程的窗口）；RECT 全字段初始化，API 只写这块栈内存。
+        // 调用方保证在**创建窗口的那个线程**上调这个函数（SetWindowLongW 的约束）。
         unsafe {
             let mut c = RECT {
                 left: 0,
@@ -90,6 +102,8 @@ mod imp {
         use windows_sys::Win32::Foundation::POINT;
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
         use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        // SAFETY: 这里只取一个句柄，不持有引用——窗口随时可能被销毁，
+        // 所以线程里每次调用都按「失败就收工」处理（返回值判 0），不会对失效句柄解引用。
         unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.is_null() {
@@ -153,6 +167,8 @@ mod imp {
         let cap = colorref(bg);
         let text = colorref(ink);
         let border = COLOR_NONE;
+        // SAFETY: 每个属性值的指针都指向本作用域内活着的 BOOL/u32，长度按 size_of 传；
+        // 调用是同步的，返回前这些值不会失效。失败（老系统不认属性）只返回错误码，忽略即可。
         unsafe {
             let _ = DwmSetWindowAttribute(
                 hwnd,

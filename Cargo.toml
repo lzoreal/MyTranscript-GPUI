@@ -9,6 +9,7 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 dbg_macro = "deny"
+undocumented_unsafe_blocks = "deny"   # 每个 unsafe 块都要有真实的 SAFETY 说明
 print_stdout = "deny"        # 日志一律走 crate::log_*（stderr + MYT_LOG），stdout 留给 `--json` 类输出
 todo = "deny"
 unimplemented = "deny"

@@ -199,8 +199,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("myt-writer-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        // SAFETY: 单测进程里只有这一处读写该变量；测试结束时复原。
         let old = std::env::var_os("MYT_STATE_DIR");
+        // SAFETY: 单测进程里只有这一处读写该变量；测试结束时复原（见下面的 match）。
         unsafe { std::env::set_var("MYT_STATE_DIR", &dir) };
 
         push_state(Saved::default());
@@ -213,9 +213,14 @@ mod tests {
         let state_file = dir.join("state.json").exists();
         let study_file = dir.join("study-cache.json").exists();
 
-        match old {
-            Some(v) => unsafe { std::env::set_var("MYT_STATE_DIR", v) },
-            None => unsafe { std::env::remove_var("MYT_STATE_DIR") },
+        // SAFETY: 与上面那次设置成对——同一个测试体里改、同一个测试体里复原。
+        // 已知局限：进程环境变量是全局的，和别的并行测试里的读取存在理论竞态，
+        // 根治要把路径注入成 `StorePaths`（见 docs/ARCHITECTURE.md §10）。
+        unsafe {
+            match old {
+                Some(v) => std::env::set_var("MYT_STATE_DIR", v),
+                None => std::env::remove_var("MYT_STATE_DIR"),
+            }
         }
         let _ = std::fs::remove_dir_all(&dir);
 

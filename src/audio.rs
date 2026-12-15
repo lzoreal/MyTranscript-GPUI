@@ -105,6 +105,8 @@ impl Session {
             cb_size: 0,
         };
         let mut handle: *mut std::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: fmt 是本作用域完整初始化的 WaveFormatEx（采样率/声道/位宽都来自实际解码器）；
+        // handle 是栈上输出位；回调参数传 0 表示不要回调；WAVE_MAPPER 不需要事先枚举设备。
         let rc = unsafe { sys::waveOutOpen(&mut handle, sys::WAVE_MAPPER, &fmt, 0, 0, 0) };
         if rc != 0 {
             return Err(format!("声卡打不开（waveOut 错误 {}）", rc));
@@ -114,6 +116,8 @@ impl Session {
         for i in 0..NBUF {
             hdrs[i].lp_data = bufs[i].as_mut_ptr();
             hdrs[i].dw_buffer_length = BUFSZ as u32;
+            // SAFETY: hdrs[i].lp_data 指向 bufs[i]（Session 持有到 Drop，Vec 不扩容、不搬移），
+            // 长度如实填 BUFSZ；headers 与 buffers 生命周期一致，prepare 只在 open 之后调一次。
             unsafe {
                 sys::waveOutPrepareHeader(
                     handle,
@@ -153,11 +157,14 @@ impl Session {
     }
 
     fn pause(&self) {
+        // SAFETY: self.out 是 waveOutOpen 成功返回的设备句柄，只在 Drop 里 close 一次；
+        // 这两个 API 只影响该设备句柄的状态。
         unsafe {
             sys::waveOutPause(self.out);
         }
     }
     fn resume(&self) {
+        // SAFETY: 同 pause——句柄在整个 Session 生命周期内有效。
         unsafe {
             sys::waveOutRestart(self.out);
         }
@@ -167,6 +174,8 @@ impl Session {
         if !self.seekable {
             return;
         }
+        // SAFETY: 句柄有效（见 pause）。reset 会立刻把缓冲区全部标记为 WHDR_DONE，
+        // 所以紧接着把 headers 的 DONE 位与缓冲区长度重置成待投递状态。
         unsafe {
             sys::waveOutReset(self.out);
         }
@@ -256,11 +265,15 @@ impl Session {
             }
             let n = self.pending.len().min(BUFSZ / 2);
             let chunk: Vec<i16> = self.pending.drain(..n).collect();
+            // SAFETY: 把 &[i16] 按字节重解释：元素是 16bit PCM，字节长度恰为 len*2；
+            // 得到的 &[u8] 只用于下面这次 copy_from_slice，chunk 在此之前不会被释放。
             let bytes: &[u8] =
                 unsafe { std::slice::from_raw_parts(chunk.as_ptr() as *const u8, chunk.len() * 2) };
             self.bufs[slot][..bytes.len()].copy_from_slice(bytes);
             self.hdrs[slot].dw_buffer_length = bytes.len() as u32;
             self.hdrs[slot].dw_flags &= !sys::WHDR_DONE;
+            // SAFETY: header 与它指向的 bufs[slot] 都归 Session 所有（活到 Drop），
+            // 长度刚按实际写入字节数更新，且该 header 一定是 prepare 过的空闲槽（free_slot）。
             unsafe {
                 sys::waveOutWrite(
                     self.out,
@@ -318,6 +331,8 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        // SAFETY: 这是句柄唯一的 close 位置；Session 一旦 drop 就不会再被其他方法访问
+        // （所有方法都取 &self/&mut self），所以 close 之后不存在 use-after-close。
         unsafe {
             sys::waveOutReset(self.out);
             sys::waveOutClose(self.out);
