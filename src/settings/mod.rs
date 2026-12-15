@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::theme::{Kind, Pack, Palette};
+use crate::theme::{Kind, Palette};
 use crate::ui;
 
 /// 官方面板顺序（`#settingsMenu button[data-pane]`）
@@ -82,31 +82,6 @@ pub const PLAYER_MODULES: [(&str, &str, &str, bool); 7] = [
     ),
     ("floatWindow", "悬浮窗", "桌面悬浮文字稿窗口", true),
 ];
-
-/// 主题卡缩略图取真壳自己的 `--sw-bg` / `--sw-accent`（`site/player.css` 的
-/// `.swatch[data-theme=…]` 与骨架里自定义包的内联色），不是「近似调色板」。
-pub(crate) fn sw_of_kind(k: Kind) -> (u32, u32) {
-    match k {
-        Kind::Prototype => (0xf5f6fb, 0x6558ee),
-        Kind::Apple => (0xffffff, 0x7d2bbd),
-        Kind::Spotify => (0x121212, 0x1db954),
-        Kind::News => (0xfaf8f3, 0x8a5a15),
-        Kind::Plate => (0x15140f, 0xc8b98f),
-        Kind::Console => (0x0f1112, 0xd8a33c),
-    }
-}
-
-pub(crate) fn sw_of_pack(k: Pack) -> (u32, u32, u32) {
-    match k {
-        Pack::None => (0x0f1112, 0xd8a33c, 0x8fa8c8),
-        Pack::LiquidGlass => (0x060a13, 0x8fe3ff, 0xc9b4ff),
-        Pack::Glass2 => (0xe9eef7, 0x3356ff, 0xff9ec7),
-        Pack::MinimalMaxi => (0xfafaf7, 0xe10d00, 0x0b0b0c),
-        Pack::MonoTech => (0x08090a, 0xc6ff3d, 0x8fa8c8),
-        Pack::Surveillance => (0x0a0d0c, 0xff3b30, 0x9fb3a8),
-        Pack::FoliaPoster => (0x070708, 0xfd5c47, 0x6a48ff),
-    }
-}
 
 /// 单选项的键：点一下就落到 `apply_pick` 里对应的状态字段。
 /// 文案/选项/落盘值在 `settings/spec.rs` 的表里，这里只留「有哪几项」。

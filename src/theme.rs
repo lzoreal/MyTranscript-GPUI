@@ -79,6 +79,18 @@ impl Kind {
         Kind::ALL[(i + 1) % Kind::ALL.len()]
     }
 
+    /// 主题卡缩略图配色：真壳 `.swatch[data-theme=…]` 的 `--sw-bg` / `--sw-accent`
+    /// （`site/player.css`），**不是** `palette()` 的近似值——有的主题带纹理，两者并不相等。
+    pub fn swatch(self) -> (u32, u32) {
+        match self {
+            Kind::Prototype => (0xf5f6fb, 0x6558ee),
+            Kind::Apple => (0xffffff, 0x7d2bbd),
+            Kind::Spotify => (0x121212, 0x1db954),
+            Kind::News => (0xfaf8f3, 0x8a5a15),
+            Kind::Plate => (0x15140f, 0xc8b98f),
+            Kind::Console => (0x0f1112, 0xd8a33c),
+        }
+    }
     pub fn palette(self) -> Palette {
         match self {
             // --bg:#f5f6fb  --accent:#6558ee

@@ -14,6 +14,18 @@ pub enum Pack {
 }
 
 impl Pack {
+    /// 主题包缩略图配色：真壳自定义包骨架里的内联三色（底 / 主 / 次）。
+    pub fn swatch(self) -> (u32, u32, u32) {
+        match self {
+            Pack::None => (0x0f1112, 0xd8a33c, 0x8fa8c8),
+            Pack::LiquidGlass => (0x060a13, 0x8fe3ff, 0xc9b4ff),
+            Pack::Glass2 => (0xe9eef7, 0x3356ff, 0xff9ec7),
+            Pack::MinimalMaxi => (0xfafaf7, 0xe10d00, 0x0b0b0c),
+            Pack::MonoTech => (0x08090a, 0xc6ff3d, 0x8fa8c8),
+            Pack::Surveillance => (0x0a0d0c, 0xff3b30, 0x9fb3a8),
+            Pack::FoliaPoster => (0x070708, 0xfd5c47, 0x6a48ff),
+        }
+    }
     /// 桌面端可用的六个包（青瓷 / 玻璃唱片 / 封面染色是 `mobileOnly`，这里不收）。
     pub const ALL: [Pack; 7] = [
         Pack::None,

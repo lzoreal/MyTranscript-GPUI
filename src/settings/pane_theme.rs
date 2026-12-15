@@ -52,11 +52,11 @@ impl AppState {
             let pp = *pp;
             let (sw_bg, sw_accent, sw_a2) = match (kk, pp) {
                 (Some(k), _) => {
-                    let (b, a) = sw_of_kind(k);
+                    let (b, a) = k.swatch();
                     (b, a, a)
                 }
-                (_, Some(pk)) => sw_of_pack(pk),
-                _ => sw_of_pack(Pack::None),
+                (_, Some(pk)) => pk.swatch(),
+                _ => Pack::None.swatch(),
             };
             // 官方两套外观：
             //  - 基础主题卡 = `.theme-card`，底色 `--panel`、边线 `--line`、名字 `--muted` 全部取该主题自己的变量；
