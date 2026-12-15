@@ -271,6 +271,24 @@
 | P1 | 裸色值仍有 42 处 / 18 文件（`player/wordpanel.rs` 9、`app/chrome_nav.rs` 5、`ui/chips.rs` 4、`settings/page.rs` 3…） | 主题换肤时会漂 | 已收敛主题域两份色表；下一轮按「术语标记 → 芯片 → 窗壳」顺序提进 `Palette`，每页迁完跑 `--only` |
 | P1 | `tick()` 仍 352 行（原 460） | 顺序敏感、难读 | 2026-12-15 已切出 `poll_video`（`tick_video.rs`）、`poll_ads` / `poll_sleep` / `poll_audio_error`（`tick_poll.rs`），`dirty` 显式外传。**剩余段落**（按现有注释边界，可直接照搬）：`MYT_QUOTE` 注入 → `doc_rx` → 听本句/复读（`practice.stop_at` + `loop_armed`，**顺序敏感，最后动**）→ 查词 `word_rx` → ASR → `study_tick` / 翻译 → 音频图 `graph_rx` → 自动化钩子与下载轮询 → 搜索/榜单 → 封面 → hover 表 → 自动存盘 |
 | P2 | 状态封装只做了一半：`prefs/library/ui/rt` 仍全 `pub`；`skip_level`/`cont_mode`/`study_lang` 用 `u8`，`Saved` 里 `kind/pack/queue_order/lang` 用 `String` 存枚举 | 新代码容易绕过方法写状态 | 已有 clamp 兜底；新代码一律枚举 + `#[serde(rename)]`，老字段等第 4 次拆域时一起收 |
+
+**2026-12-15 Rust 机制评审落地（借用 / 解析 / 类型 / lint）**
+
+| 优先级 | 债 | 影响 | 处理 |
+|---|---|---|---|
+| ~~P1~~ | ~~渲染期每帧 `catalog.shows.clone()`（评审说 13+ 处）~~ | — | 已完成：全仓实测只有 **2 处**（`sheet_arms_b.rs`、`settings/ops.rs`），都改成借 `&self.library.catalog.shows`。没有引入 `Arc<Vec<Show>>`——`mt-core` 的 serde 没开 `rc`，而 2 处克隆都不在热路径上，为它改领域层类型不划算。**判断口径**：先用 `grep` 数量验证评审的"13+"，不要照抄 |
+| ~~P2~~ | ~~`PickSpec::labels() -> Vec<&'static str>` 每次调用建 Vec~~ | — | 已完成：换成 `label_at(i)` / `len()` / `widest_chars()`，`settings/layout.rs` 的 select 壳与弹层都改成按下标查表，渲染期零分配 |
+| ~~P2~~ | ~~`Library` 派生 `Clone` 却全仓 0 次调用~~ | — | 已完成：删掉 `Clone`，并在结构体注释写明"误克隆一次就是全量深拷贝，快照一律走 `persist::fill_saved`"。编译器从此拦住误用 |
+| ~~P1~~ | ~~`store::parse` 每次都先建 `Value` 树再 `from_value`（双次解析）~~ | — | 已完成：加快速路径——`from_str::<Saved>` 成功且 `v == SCHEMA` 直接返回，失配才回落 `Value + migrate`。`store/tests.rs` 增 `parse_fast_path_keeps_current_schema`（当前档原样读、v1 仍迁移） |
+| ~~P1~~ | ~~`motion.rs` 的 `ratio_table().lock().expect("poisoned")` 会让渲染路径 panic；`fade`/`hover` 表只增不删~~ | — | 已完成：毒锁降级 `unwrap_or_else(|p| p.into_inner())`；两张 `String` 键表加 `ANIM_TABLE_CAP = 4096`，超限整体 `clear()`（代价只是少量元素动画落终态，远优于长会话一直涨） |
+| ~~P1~~ | ~~`Cargo.toml` 无 `[workspace.lints]`/`[profile.release]`，`rust-toolchain.toml` 无 `components`~~ | — | 已完成：`[workspace.lints]` 钉 `unsafe_op_in_unsafe_fn` 与 `clippy::{dbg_macro, print_stdout, todo, unimplemented} = "deny"`（`print_stdout` 逼停了 4 处调试 `println!`：2 处删、2 处 `#[allow]` 在 `src/bin/` 诊断工具上显式破例）；`[profile.release]` 加 thin LTO + `codegen-units=1` + `strip`；工具链补 `components = ["rustfmt","clippy"]` |
+| ~~P1~~ | ~~`mt-core` 无集成测试，改内部模块时公共契约无人守~~ | — | 已完成：新增 `crates/mt-core/tests/public_api.rs`（6 条，只走 `pub`）：v1 档迁移不丢 `listen_log`、当前档 roundtrip、`{}` 当空档、坏 JSON 报错而非 panic、落盘字段名稳定、`clock`/`duration_label` 口径 |
+| P1 | 27 个 `unsafe` 块只有 1 条 `SAFETY` | FFI 契约只活在作者记忆里 | **本轮决定不引 `undocumented_unsafe_blocks`**：它会把 26 处 Win32/waveOut 全部变成错误，而"块级 SAFETY 一句话"写不出真契约（有效前提是窗口句柄有效、`lparam` 指向存活的 `Found`）。改为下一轮按文件逐个补**真实不变量**（`winchrome.rs` 的回调生命周期、`audio.rs` 的 buffer 生命周期），补完再开 lint |
+| P2 | 13 个 `Option<Receiver<T>>` 各自 `try_recv`；`Result<_, String>` 与 `AppResult` 并行 | 新增异步任务要动 `Runtime` + `tick` 两处，漏一个就永远收不到 | 收敛成 1 条 `AppEvent` 通道 + 一个 `while let Ok(ev)` 分发；属结构性改动，单独一轮做 |
+| P2 | 27 个匿名 `thread::spawn`（只有 `writer` 具名） | 线程 panic 时日志无线索 | 封装 `spawn_task(name, f)`（`Builder::new().name(..)`）后全仓替换 |
+| P2 | `Saved` 每 5s 全量构造 + `to_string_pretty` | 落盘有一次性深拷贝 | 先测真实体积再决定（当前档 <100KB，pretty 的可读性值这个钱）；若上千条流水再换 `to_writer` 紧凑写 |
+| P2 | `Saved` 的 `progress`/`videos`/`cue_favs`/`listen_log` 仍是元组 | 加字段要动 `deserialize_with` | 升 `SCHEMA=3` 时一起换具名结构体 + 迁移测试 |
+
 ## 11. 仓库卫生
 
 - 根目录只允许：`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`README.md`、`AGENTS.md`、`src/`、`crates/`、`docs/`、`tools/`、`scripts/`、`data/`、`shots/`。

@@ -1,3 +1,4 @@
+#![allow(clippy::print_stdout)] // 命令行诊断工具：stdout 就是它唯一的输出通道
 // 冒烟：直接调 sharecard::render 落一张样张，验证 System.Drawing 管线可用。
 // 用法：`cargo run --bin sharesmoke [share|quote] [输出目录]`（默认 share，落到「下载」）。
 fn main() {

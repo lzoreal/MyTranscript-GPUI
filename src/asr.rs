@@ -235,6 +235,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::print_stdout)] // 手工跑 `--ignored --nocapture`，stdout 就是这个测试的产物
     fn engine_reports_reason() {
         let e = engine();
         println!("engine ok={} why={}", e.ok, e.why);
@@ -247,6 +248,7 @@ mod tests {
     /// 需要 `MYT_ASR_AUDIO` 指向一段人声 wav/mp3。
     #[test]
     #[ignore]
+    #[allow(clippy::print_stdout)] // 手工跑 `--ignored --nocapture`，stdout 就是这个测试的产物
     fn asr_live() {
         let p = crate::probe::var("MYT_ASR_AUDIO").expect("设 MYT_ASR_AUDIO=<音频路径>");
         let segs = transcribe(Path::new(&p), "small.en", "en", 0.).expect("转写失败");

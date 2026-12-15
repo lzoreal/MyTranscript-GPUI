@@ -261,14 +261,12 @@ impl AppState {
         let spec = crate::settings::pick_spec(f);
         let title = spec.title;
         let sub = spec.sub;
-        let labels = spec.labels();
-        let opts: &[&'static str] = &labels;
         let now = self.pick_now(f);
-        let label = opts.get(now).copied().unwrap_or("").to_string();
+        let label = spec.label_at(now).unwrap_or("").to_string();
         let id = f as u8;
-        let n = opts.len().max(1);
+        let n = spec.len().max(1);
         // 真壳 `.setting-row select` 是内容宽度、`max-width:230px`，不是固定 58
-        let widest = opts.iter().map(|o| o.chars().count()).max().unwrap_or(1) as f32;
+        let widest = spec.widest_chars() as f32;
         let sel_w = (widest * 7.6 + 42.).clamp(58., 230.);
         let mut control = div()
             .id(("pick-sel", id as usize))
@@ -340,7 +338,10 @@ impl AppState {
                     BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(26.)),
                 ]);
             }
-            for (i, opt) in opts.iter().enumerate() {
+            for i in 0..spec.len() {
+                let Some(opt) = spec.label_at(i) else {
+                    continue;
+                };
                 let on = i == now;
                 menu = menu.child(
                     div()
@@ -365,7 +366,7 @@ impl AppState {
                             this.save();
                             cx.notify();
                         }))
-                        .child((*opt).to_string()),
+                        .child(opt.to_string()),
                 );
             }
             // 关闭交给根节点（按真实落点判别，见 app.rs 的 sel_rect），

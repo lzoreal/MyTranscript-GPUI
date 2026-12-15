@@ -22,7 +22,7 @@ impl AppState {
     ) -> Div {
         // 官方 `.sheet` 里的内置源清单：每行封面 + 名称 + 集数，右侧「导入 / 已订阅」，
         // 点一下真的并入/移出订阅（与库页同一份 subscribed 集合）。
-        let shows: Vec<crate::data::Show> = self.library.catalog.shows.clone();
+        let shows = &self.library.catalog.shows;
         let subs = self.library.subscribed.clone();
         // 真壳：全部订阅后浮层只剩一句「所有内置源都已订阅。」+ 关闭
         let all_on = !shows.is_empty() && shows.iter().all(|x| subs.contains(&x.slug));

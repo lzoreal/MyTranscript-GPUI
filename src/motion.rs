@@ -12,6 +12,12 @@ use gpui::{AnimationExt, Hsla, InteractiveElement, Pixels, SpringAnimation, Spri
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
+/// hover / fade 两张表都是渲染期按 key 生长的（`format!("cs-item-{i}")` 一类），
+/// 元素消失后没人删键，换页翻列表只增不减。上限到了直接清空：
+/// 代价只是少量元素的动画落到终态（`fade` 首见即终态、hover 读到 false），
+/// 比「长会话内存一直涨」划算得多。
+const ANIM_TABLE_CAP: usize = 4096;
+
 /// hover 表用 `String` 键：页面里的行/卡按 `id` 生成 key（`chome-row-<id>`），
 /// 只要同一个元素每帧用同一个串，弹簧状态就连续；元素消失后留下的键不影响渲染。
 fn table() -> &'static Mutex<HashMap<String, bool>> {
@@ -30,6 +36,9 @@ pub fn set_hovered(key: &str, on: bool) {
     let changed = table()
         .lock()
         .map(|mut g| {
+            if g.len() > ANIM_TABLE_CAP {
+                g.clear();
+            }
             let old = *g.get(key).unwrap_or(&false);
             g.insert(key.to_string(), on);
             old != on
@@ -95,7 +104,12 @@ pub fn fade(key: &str) -> f32 {
     let target = hover_target(key);
     fade_table()
         .lock()
-        .map(|mut g| *g.entry(key.to_string()).or_insert(target))
+        .map(|mut g| {
+            if g.len() > ANIM_TABLE_CAP {
+                g.clear();
+            }
+            *g.entry(key.to_string()).or_insert(target)
+        })
         .unwrap_or(target)
 }
 
@@ -232,7 +246,11 @@ pub struct RatioAnim {
 /// （同一个 key 只能对应一个元素，否则两个条会互抢上一帧值）。
 pub fn ratio(key: &'static str, to: f32) -> RatioAnim {
     let to = to.clamp(0., 1.);
-    let mut g = ratio_table().lock().expect("ratio table poisoned");
+    // 毒锁不 panic：ratio 只是进度动画的上一帧比例，读半截脏数据最多闪一帧，
+    // 比「渲染线程直接 panic → 整窗白屏」可接受得多（和 audio/winchrome 的处理一致）。
+    let mut g = ratio_table()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let st = g.entry(key).or_insert(RatioState {
         last: to,
         generation: 0,

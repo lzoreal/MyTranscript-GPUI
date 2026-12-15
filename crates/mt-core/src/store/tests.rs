@@ -54,3 +54,20 @@ fn roundtrip_keeps_version_and_values() {
     assert!(!back.bilingual);
     assert_eq!(back.queue, vec!["ep1".to_string()]);
 }
+
+/// 当前版本走快速路径：`v == SCHEMA` 时不建 `Value` 树。
+/// 这里没法直接断言"没建树"，就钉行为两端：当前档原样读出、老档仍然迁移。
+#[test]
+fn parse_fast_path_keeps_current_schema() {
+    let cur = Saved {
+        v: SCHEMA,
+        ..Default::default()
+    };
+    let raw = serde_json::to_string(&cur).expect("序列化当前档");
+    let back = parse(&raw).expect("当前档应直读");
+    assert_eq!(back.v, SCHEMA);
+    // v1（无 v 字段）仍要走迁移路径，且迁移后版本被抬到 SCHEMA
+    let old = parse(r#"{"catalog_source":"x","subscribed":["a"]}"#).expect("老档应迁移");
+    assert_eq!(old.v, SCHEMA);
+    assert_eq!(old.subscribed, vec!["a".to_string()]);
+}

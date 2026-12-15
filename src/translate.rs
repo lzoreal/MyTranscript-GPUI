@@ -321,6 +321,7 @@ mod tests {
     /// 真网络：手工跑 `cargo test --lib tr_live -- --ignored --nocapture`
     #[test]
     #[ignore]
+    #[allow(clippy::print_stdout)] // 手工跑 `--ignored --nocapture`，stdout 就是这个测试的产物
     fn tr_live_mymemory() {
         let cfg = Config {
             engine: "mymemory".into(),

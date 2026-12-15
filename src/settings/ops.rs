@@ -119,7 +119,7 @@ impl AppState {
     /// 90 天线按今天 2026-12-13 往前推，`latest` 是 ISO 日期，按字符串比较足够。
     pub fn check_subscriptions(&mut self, cx: &mut Context<Self>) {
         const CUTOFF: &str = "2026-09-14";
-        let shows = self.library.catalog.shows.clone();
+        let shows = &self.library.catalog.shows;
         let mut seen = std::collections::HashSet::new();
         let mut dup = 0;
         let mut bad = 0;
@@ -139,13 +139,11 @@ impl AppState {
                 stale += 1;
             }
         }
+        let n = shows.len();
         self.toast(
             format!(
-                "{} 个节目：重复 feed {}，非法地址 {}，超过 90 天没更新 {}",
-                shows.len(),
-                dup,
-                bad,
-                stale
+                "{n} 个节目：重复 feed {}，非法地址 {}，超过 90 天没更新 {}",
+                dup, bad, stale
             ),
             cx,
         );

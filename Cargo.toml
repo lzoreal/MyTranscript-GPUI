@@ -2,6 +2,16 @@
 members = ["crates/mt-core"]
 resolver = "2"
 
+# 少踩坑的组：`-D warnings` 在 CI/verify.ps1 里已经是硬门禁，这里只把**明确是 bug**的
+# 几类钉死成错误，免得它们混在普通告警里被一次 `--fix` 顺手压掉。
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+print_stdout = "deny"        # 日志一律走 crate::log_*（stderr + MYT_LOG），stdout 留给 `--json` 类输出
+todo = "deny"
+unimplemented = "deny"
 [package]
 name = "gpui-probe"
 version = "0.1.0"
@@ -10,6 +20,9 @@ edition = "2024"
 [lib]
 name = "gpui_probe"
 path = "src/lib.rs"
+
+[lints]
+workspace = true
 
 [dependencies]
 mt-core = { path = "crates/mt-core" }
@@ -48,4 +61,12 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# 只给 release 用：LTO 让跨 crate（mt-core ↔ gpui-probe）能内联，strip 掉符号表
+# （现在 40MB+ 的 exe 里大半是符号）。dev 不动，别拿编译时间换。
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
 

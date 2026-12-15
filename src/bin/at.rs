@@ -1,3 +1,4 @@
+#![allow(clippy::print_stdout)] // 命令行诊断工具：stdout 就是它唯一的输出通道
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

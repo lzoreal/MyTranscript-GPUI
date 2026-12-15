@@ -447,15 +447,7 @@ fn marks_on_real_sentence() {
     .map(|s| s.to_string())
     .collect();
     let hits = match_terms(&words, &map);
-    let got: Vec<String> = hits
-        .iter()
-        .enumerate()
-        .map(|(i, h)| match h {
-            Some((k, kind)) => format!("{}:{}|{}", i, k, kind),
-            None => format!("{}:-", i),
-        })
-        .collect();
-    println!("{}", got.join(" "));
+
     assert!(hits[6].is_none(), "and 不该命中");
     assert!(hits[7].is_none(), "we're 不该命中");
 }

@@ -98,8 +98,23 @@ pub fn pick_spec(f: Pick) -> &'static PickSpec {
 
 impl PickSpec {
     /// 只取显示文字（`pick_row` 量宽度、画下拉都用它）。
-    pub fn labels(&self) -> Vec<&'static str> {
-        self.opts.iter().map(|(l, _)| *l).collect()
+    /// 第 `i` 个选项的文字（下标越界返回 `None`，调用方给空串）。
+    pub fn label_at(&self, i: usize) -> Option<&'static str> {
+        self.opts.get(i).map(|(l, _)| *l)
+    }
+
+    /// 选项数（`select` 壳宽与下标钳制用）。
+    pub fn len(&self) -> usize {
+        self.opts.len()
+    }
+
+    /// 最长选项的字符数：真壳 `select` 是内容宽度，量这个定宽。
+    pub fn widest_chars(&self) -> usize {
+        self.opts
+            .iter()
+            .map(|(l, _)| l.chars().count())
+            .max()
+            .unwrap_or(1)
     }
 }
 
@@ -266,6 +281,41 @@ mod tests {
                 write(f, &mut p, v);
                 assert_eq!(index_of(f, &p), i, "{f:?} 第 {i} 项无法回读");
             }
+        }
+    }
+
+    /// 下拉弹层按 `0..len()` 逐项取 `label_at(i)` 画文字（`settings/layout.rs::pick_row`），
+    /// 所以「每个下标都取得到非空文案」是那道渲染路径的等价断言：
+    /// 一旦有空洞，菜单里就会出现一行空白，鼠标点上去等于点了空气。
+    #[test]
+    fn every_index_has_a_label() {
+        for f in ALL {
+            let spec = pick_spec(f);
+            assert_eq!(
+                spec.len(),
+                spec.opts.len(),
+                "{f:?} 的 len() 与 opts 长度不一致"
+            );
+            for i in 0..spec.len() {
+                let label = spec
+                    .label_at(i)
+                    .unwrap_or_else(|| panic!("{f:?} 第 {i} 项没有文案"));
+                assert!(!label.trim().is_empty(), "{f:?} 第 {i} 项文案是空白");
+                assert!(
+                    spec.opts[i].0 == label,
+                    "{f:?} 第 {i} 项 label_at 与 opts 表不一致"
+                );
+            }
+            assert!(spec.label_at(spec.len()).is_none(), "{f:?} 越界应返回 None");
+            // select 壳的宽度按最长项算，别拿空集合算出 0 宽
+            let widest = spec
+                .opts
+                .iter()
+                .map(|(l, _)| l.chars().count())
+                .max()
+                .unwrap();
+            assert_eq!(spec.widest_chars(), widest, "{f:?} widest_chars 与表不符");
+            assert!(widest >= 1, "{f:?} 最长文案算出来是 0");
         }
     }
 

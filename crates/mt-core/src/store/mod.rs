@@ -372,6 +372,14 @@ impl Default for Saved {
 
 /// 解析 + 迁移。抽成纯函数，方便单测喂老档 JSON。
 pub fn parse(raw: &str) -> Result<Saved, serde_json::Error> {
+    // 快速路径：已经是当前版本就直接反序列化。走 `Value` 会为整份档多建一棵树
+    // （`listen_log` 上万条时是实打实的内存与一次全遍历），而这份档 99% 的情况都是自己刚写的。
+    // 快速路径失配（版本旧 / 字段形状变过）才回落到 `Value + migrate`。
+    if let Ok(s) = serde_json::from_str::<Saved>(raw)
+        && s.v == SCHEMA
+    {
+        return Ok(s);
+    }
     let mut val: serde_json::Value = serde_json::from_str(raw)?;
     let from = val.get("v").and_then(|x| x.as_u64()).unwrap_or(1) as u32;
     if let Some(obj) = val.as_object_mut() {

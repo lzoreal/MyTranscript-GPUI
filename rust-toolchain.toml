@@ -1,3 +1,6 @@
 [toolchain]
 channel = "1.100.1"
 profile = "minimal"
+# 显式声明：`verify.ps1` 第一步就调 rustfmt，第二步调 clippy，缺组件时
+# 报错信息（"no such command"）比缺组件本身更难查，所以钉在工具链文件里。
+components = ["rustfmt", "clippy"]

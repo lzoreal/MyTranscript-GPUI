@@ -28,7 +28,9 @@ pub struct DlFile {
     pub tr_bytes: u64,
 }
 
-#[derive(Clone, Debug)]
+/// 内容库：**故意不派生 `Clone`** —— 它是整份目录 + 队列 + 收藏，误克隆一次就是全量深拷贝。
+/// 需要快照就往 `Saved` 走（`persist::fill_saved`），需要只读视图就借 `&self.library.xxx`。
+#[derive(Debug)]
 pub struct Library {
     // —— 目录与队列 ——
     pub catalog: Catalog,
