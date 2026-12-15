@@ -98,6 +98,9 @@ pub struct Runtime {
 
     /// 广告区间自动跳过的下一次轮询时刻（真壳 `setInterval(..., 1000)`）
     ad_scan_at: Option<Instant>,
+    /// 「跳过广告章节」的下一次检查时刻：章节表每算一次都要扫全稿造 6 条标签，
+    /// 原来每 tick（30 次/秒）重算一遍；和广告区间一样按 1 秒节流。
+    ch_ad_at: Option<Instant>,
     /// 刚自动跳过的那一段：同一段只跳一次。没有音频源时 `pos()` 会把 elapsed
     /// 拉回起点，不记这一笔就会在区间里反复跳（真壳有音频，不存在这种回拉）。
     ad_skipped: Option<(f32, f32)>,
@@ -165,6 +168,7 @@ impl Runtime {
             bite_want: false,
             quote_demo: None,
             ad_scan_at: None,
+            ch_ad_at: None,
             ad_skipped: None,
             last_save: Instant::now(),
             motion_at: Instant::now(),
@@ -477,6 +481,12 @@ impl Runtime {
     }
     pub fn ad_scan_at_mut(&mut self) -> &mut Option<Instant> {
         &mut self.ad_scan_at
+    }
+    pub fn ch_ad_at(&self) -> Option<Instant> {
+        self.ch_ad_at
+    }
+    pub fn ch_ad_at_mut(&mut self) -> &mut Option<Instant> {
+        &mut self.ch_ad_at
     }
     pub fn ad_skipped(&self) -> Option<(f32, f32)> {
         self.ad_skipped

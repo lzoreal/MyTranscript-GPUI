@@ -9,20 +9,27 @@ impl AppState {
         if self.ad_auto_tick() {
             dirty = true;
         }
-        // 跳过广告章节：章节标题含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章
+        // 跳过广告章节：章节标题含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章。
+        // 和广告区间一样 1 秒查一次：`chapters()` 要从整份稿子里挑 6 条标签，每 tick 算纯属浪费。
         if self.library.playing() && self.prefs.skip_chapter_ads() {
-            let chs = self.chapters();
-            if chs.len() >= 2
-                && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed())
-            {
-                let title = chs[i].1.to_lowercase();
-                let hit = ["ad", "sponsor", "广告", "赞助", "intro", "outro", "promo"]
-                    .iter()
-                    .any(|k| title.contains(k));
-                if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed() + 1. {
-                    let next = chs[i + 1].0;
-                    self.set_elapsed(next);
-                    *self.ui.toast_mut() = Some("跳过广告章节".into());
+            let now = std::time::Instant::now();
+            let due = self.rt.ch_ad_at().is_none_or(|at| now >= at);
+            if due {
+                *self.rt.ch_ad_at_mut() = Some(now + std::time::Duration::from_secs(1));
+                let chs = self.chapters();
+                if chs.len() >= 2
+                    && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed())
+                {
+                    let title = chs[i].1.to_lowercase();
+                    let hit = ["ad", "sponsor", "广告", "赞助", "intro", "outro", "promo"]
+                        .iter()
+                        .any(|k| title.contains(k));
+                    if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed() + 1. {
+                        let next = chs[i + 1].0;
+                        self.set_elapsed(next);
+                        *self.ui.toast_mut() = Some("跳过广告章节".into());
+                        dirty = true;
+                    }
                 }
             }
         }
