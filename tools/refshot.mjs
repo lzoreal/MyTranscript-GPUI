@@ -15,6 +15,10 @@ const WAIT = Number(argOf('--wait') || 2500);
 const W = Number(argOf('--width') || 1440);
 const H = Number(argOf('--height') || 900);
 const THEME = argOf('--theme') || '';
+/// `--transcript <本地 json>`：把真壳 `catalog.json` 里 `transcript.url`（GitHub raw）
+/// 的响应换成本地文件。web 演示版本身不带字幕，不这么做播放器 `state.cues` 永远是空的，
+/// 学英语浮层会直接被 `studyReady()` 拦住。
+const TRANSCRIPT = argOf('--transcript') || '';
 const SERVE_PORT = 8767;
 const CDP_PORT = 9336;
 
@@ -73,7 +77,22 @@ let seq = 0;
 const pending = new Map();
 ws.addEventListener('message', e => {
   const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+  if (m.method === 'Fetch.requestPaused') {
+    const id = m.params.requestId;
+    const body = fs.readFileSync(TRANSCRIPT).toString('base64');
+    ws.send(JSON.stringify({
+      id: ++seq, method: 'Fetch.fulfillRequest', params: {
+        requestId: id, responseCode: 200,
+        responseHeaders: [
+          { name: 'content-type', value: 'application/json; charset=utf-8' },
+          { name: 'access-control-allow-origin', value: '*' },
+          { name: 'cache-control', value: 'no-store' },
+        ],
+        body,
+      },
+    }));
+  }
 });
 await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
 const send = (method, params = {}) => new Promise(res => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
@@ -82,6 +101,10 @@ const evaluate = async expr => (await send('Runtime.evaluate', { expression: exp
 await send('Page.enable');
 await send('Network.enable');
 await send('Network.setCacheDisabled', { cacheDisabled: true });
+if (TRANSCRIPT) {
+  // 只截字幕那一路请求，其它（本地静态资源）照常放行
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*raw.githubusercontent.com*', requestStage: 'Request' }] });
+}
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 if (THEME) { /* 先把主题塞进 localStorage，页面加载时就会落到 data-theme */ }
 await send('Page.navigate', { url: `http://127.0.0.1:${SERVE_PORT}/player.html` });

@@ -10,7 +10,7 @@
 | `diff.mjs` | 分带平均差，定位「哪一横条不像」 |
 | `gate.mjs` | 逐页 `snap → resize → diff`，输出 `out/gate/gate-report.json`；`--update-self` 重写 `shots/self/` 回归基线；条目可用 `base:` 让多条裁切共用同一张截图 |
 | `measure.mjs` | 用 Edge + CDP 量真壳的盒模型（`page-head`、`card` 等） |
-| `refshot.mjs` | 起静态服务，截真壳参考图（生成 `shots/`）。前置能力：`--pre-file <json>`（批量塞 `localStorage`，值当字符串）、`--pre <js>`（可多次，先塞后重载）、`--js <expr>`（**可多次**，路由落位后按序执行：点按钮、切页签、读状态）、`--scroll <y>`（截图前滚动）、`--theme` / `--wait` / `--width` / `--height` / `--after` |
+| `refshot.mjs` | 起静态服务，截真壳参考图（生成 `shots/`）。前置能力：`--pre-file <json>`（批量塞 `localStorage`，值当字符串）、`--pre <js>`（可多次，先塞后重载）、`--js <expr>`（**可多次**，路由落位后按序执行：点按钮、切页签、读状态）、`--scroll <y>`（截图前滚动）、`--transcript <本地 json>`（把真壳 `transcript.url` 的 GitHub raw 响应用 CDP `Fetch.fulfillRequest` 换成本地文件）、`--theme` / `--wait` / `--width` / `--height` / `--after` |
 | `align.py` | 参考图与实现的边缘对齐分析 |
 | `verify.ps1` | fmt + clippy + test + gate 一条命令 |
 
