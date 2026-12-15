@@ -75,11 +75,11 @@ const pages = [
   // 所以这两条比对的是**我们自己的上一版**（`shots/self/`），闸口 3.0：
   // 只防回归，不证明 1:1。文案与版式仍按真壳 `ui.js` 逐条核对，见 ARCHITECTURE §10。
   {
-    page: 'episode', ref: 'self-study-chapters', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,175,1112,325',
+    page: 'episode', ref: 'self-study-chapters', base: 'self-study-extra', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,175,1112,325',
     env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
   },
   {
-    page: 'episode', ref: 'self-study-quotes', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,335,1112,615',
+    page: 'episode', ref: 'self-study-quotes', base: 'self-study-extra', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,335,1112,615',
     env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
   },
 ];
@@ -89,17 +89,19 @@ const rows = [];
 let failed = 0;
 const updateSelf = process.argv.includes('--update-self');
 
-for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, env, scroll, scrollAt } of pages) {
+for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, base, env, scroll, scrollAt } of pages) {
   if (only && !ref.includes(only)) continue;
-  const ours = self || sheet || player ? `${OUT}/g-${ref}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
-  const reference = self ? `shots/self/${ref}-1120.png` : `shots/${ref}-1120.png`;
+  // 一个条目可以指定 `base`：多条裁切共用同一张截图（学英语章节/金句就是同一屏的两段）
+  const frame = base || ref;
+  const ours = self || sheet || player ? `${OUT}/g-${frame}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
+  const reference = self ? `shots/self/${frame}-1120.png` : `shots/${ref}-1120.png`;
   if (self && updateSelf) {
     // 重新生成基线：截我们的当前版，缩放后直接成为 `shots/self/` 里的新基线
     const extra = env ? ` -Extra "${env}"` : '';
     const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page} -Theme console -W 1680 -H 1050 -Out ${OUT}/g-${ref}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page} -Theme console -W 1680 -H 1050 -Out ${OUT}/g-${frame}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
     fs.mkdirSync('shots/self', { recursive: true });
-    sh(`node tools/resize.mjs ${OUT}/g-${ref}.png ${ours} 1120 700`);
+    sh(`node tools/resize.mjs ${OUT}/g-${frame}.png ${ours} 1120 700`);
     fs.copyFileSync(ours, reference);
     rows.push({ page, ref, avg: 0, limit, ok: true, note: '基线已更新' });
     continue;
@@ -116,7 +118,7 @@ for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, env
     const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
     const secArg = sec === undefined ? "" : ` -Sec ${sec}`;
     const sheetArg = sheet ? ` -Sheet ${sheet}` : "";
-    const snapOut = `${OUT}/` + (self || sheet || player ? `g-${ref}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
+    const snapOut = `${OUT}/` + (self || sheet || player ? `g-${frame}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
     const playerArg = player ? ' -Player' : '';
     sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
     sh(`node tools/resize.mjs ${snapOut}.png ${ours} 1120 700`);
