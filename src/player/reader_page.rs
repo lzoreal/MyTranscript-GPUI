@@ -32,7 +32,14 @@ impl AppState {
         let lead = self.prefs.advance_secs as f32;
         let active = cues
             .iter()
-            .rposition(|(_, start, _, _, _)| *start <= self.library.elapsed + lead);
+            .rposition(|(_, start, _, _, _)| *start <= self.library.elapsed + lead)
+            // 一句读完就不再算当前句（真壳 `locateCue`：`t > speechEnd + 0.35` 返回 -1）。
+            // 少了这一条，播到稿子末尾之后最后一句会一直亮着，逐词下划线就永远停在最后一个词。
+            .filter(|&i| {
+                let (_, start, _, _, tw) = &cues[i];
+                let next = cues.get(i + 1).map(|c| c.1);
+                self.library.elapsed + lead <= words::speech_end(tw, *start, next, duration) + 0.35
+            });
         let first_shown = active.map(|a| a.saturating_sub(2)).unwrap_or(0);
         // 正文标记（真壳 `studyApplyWordMarks`）：术语表取一次，逐句做 1–6 词窗口匹配
         let terms = self.study_term_map();
@@ -202,19 +209,14 @@ impl AppState {
             } else {
                 tw.clone()
             };
-            let timed = words.iter().any(|(_, _, e)| *e > 0.);
             let plain: Vec<String> = words.iter().map(|(w, _, _)| w.clone()).collect();
             let marks = mt_core::study_ai::match_terms(&plain, &terms);
-            let lit = if !self.prefs.word_mode && is_active {
-                // 逐句模式：当前句整句点亮（官方 dock 的「逐句」）
-                words.len()
-            } else if timed {
-                words
-                    .iter()
-                    .take_while(|(_, _, e)| (*e as f32) <= self.library.elapsed)
-                    .count()
+            // 逐词口径同 `reader_full`：当前词 = 最后一个起点已过的词，换词 160ms 渐亮
+            let wstate = words::Words::new(&words, self.library.elapsed, frac);
+            let idx = if is_active && self.prefs.word_mode {
+                wstate.index()
             } else {
-                ((frac * words.len() as f32).ceil() as usize).min(words.len())
+                None
             };
             let seek_to = *start;
             column = column.child(
@@ -273,7 +275,10 @@ impl AppState {
                                             .text_size(px(en_size))
                                             .line_height(px(lh_en))
                                             .children(words.iter().enumerate().map(|(wi, w)| {
-                                                let on = is_active && wi < lit;
+                                                // 真壳 `.word` 三态：已读满亮 / 当前词高亮带 / 未读按 `--pending-op` 压暗
+                                                let cur = Some(wi) == idx;
+                                                let level =
+                                                    if is_active { wstate.level(wi) } else { 1. };
                                                 // 逐词查词：真壳单词 span 上 stopPropagation 后 lookupWord(raw, at)，
                                                 // 所以点词只开词面板、不 seek 整句（句子的 on_click 收不到这次 up）
                                                 let raw = w.0.clone();
@@ -281,18 +286,32 @@ impl AppState {
                                                 // 生词本三态（真壳 .word.study-learning/-known/-ignored）：
                                                 // 琥珀/绿下划线画在词上，忽略态整体再暗一档
                                                 let st = self.library.study.status_of(&raw);
-                                                let base_op =
-                                                    if is_active && !on { pending } else { 1. };
+                                                let base_op = if is_active {
+                                                    pending + (1. - pending) * level
+                                                } else {
+                                                    1.
+                                                };
                                                 super::wordpanel::word_term_mark(
                                                     div()
                                                         .id(("rd-w", wi))
-                                                        .text_color(if is_active {
-                                                            p.ink
-                                                        } else {
-                                                            p.muted
-                                                        })
+                                                        .pr(px(4.))
                                                         .cursor_pointer()
-                                                        .child(format!("{} ", w.0)),
+                                                        .child(
+                                                            div()
+                                                                .text_color(if cur {
+                                                                    p.bright
+                                                                } else if is_active {
+                                                                    p.ink
+                                                                } else {
+                                                                    p.muted
+                                                                })
+                                                                .when(cur, |d| {
+                                                                    d.border_b_2().border_color(
+                                                                        p.accent.opacity(0.62),
+                                                                    )
+                                                                })
+                                                                .child(w.0.clone()),
+                                                        ),
                                                     p,
                                                     st,
                                                     marks.get(wi).and_then(|m| m.as_ref()),

@@ -33,6 +33,11 @@ pub const MIN_PAGE_W: f32 = 320.;
 /// 单列版式的最小可读宽度
 pub const MIN_COL_W: f32 = 720.;
 
+/// 阅读页跟随滚动时，当前句摆在视口高度的哪一档（0=顶、1=底）。
+/// 取 0.38 是中偏上——对照真壳参考帧 `shots/player-1120.png`，当前句在正文区
+/// 中部偏上，视线不用上下追；贴底会出现「下划线快掉到 dock 里」的观感。
+pub const READER_FOLLOW_AT: f32 = 0.38;
+
 /// 非 console 主题的版心目标宽度；console 铺满整幅，没有定宽
 pub fn design_w(kind: Kind) -> Option<f32> {
     match kind {

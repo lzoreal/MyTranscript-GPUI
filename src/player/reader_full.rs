@@ -2,6 +2,7 @@
 use crate::app::{AppState, Sheet};
 use crate::data::clock;
 use crate::icons;
+use crate::layout::READER_FOLLOW_AT;
 use crate::pages::MONO;
 use crate::player::*;
 use crate::theme::Palette;
@@ -42,16 +43,58 @@ impl AppState {
         let active = cues
             .iter()
             .rposition(|(_, start, _, _, _)| *start <= self.library.elapsed);
+        // 读完了就不再算「当前句」（真壳 `locateCue`：`t > speechEnd + 0.35` 返回 -1）。
+        // 少了这一条，播到稿子末尾之后最后一句会一直亮着，下划线也就永远停在那儿。
+        let t = self.library.elapsed;
+        let active = active.filter(|&i| {
+            let (_, start, _, _, tw) = &cues[i];
+            let next = cues.get(i + 1).map(|c| c.1);
+            t <= words::speech_end(tw, *start, next, duration) + 0.35
+        });
+        // 跟随滚动：当前句变了才认一次，别每帧抢用户的手动滚动（真壳 `scrollCue` 的 edge 模式）
+        if self.ui.reader_cue != active {
+            self.ui.reader_cue = active;
+            // 换句时排一个「待摆正」：本帧先最小滚动兜底（首帧行几何还没量），下一帧量到了再落位
+            self.ui.reader_anchor = active;
+        }
+        if self.ui.reader_anchor == active {
+            if let Some(a) = active {
+                // 滚动容器的第 0 个子节点是顶部留白，cues 从 1 开始
+                let ix = a + 1;
+                match self.ui.reader_scroll.bounds_for_item(ix) {
+                    Some(row) => {
+                        // 参考帧里当前句在视口 38% 高度（中偏上），视线不用上下追：
+                        // 屏幕 y = 容器 top + offset.y + 行 top，解 offset.y 即可
+                        let boxr = self.ui.reader_scroll.bounds();
+                        let mut off = self.ui.reader_scroll.offset();
+                        off.y = boxr.top() + boxr.size.height * READER_FOLLOW_AT - row.top();
+                        // `max_offset()` 给的是可滚动的正幅值，真实下界是它的负数
+                        let floor = -self.ui.reader_scroll.max_offset().y;
+                        off.y = off.y.clamp(floor, px(0.));
+                        self.ui.reader_scroll.set_offset(off);
+                        self.ui.reader_anchor = None;
+                    }
+                    None => self.ui.reader_scroll.scroll_to_item(ix),
+                }
+            } else {
+                self.ui.reader_anchor = None;
+            }
+        }
 
         let top = self.reader_full_top(p, cx);
         // ---- 逐句稿 ----
+        // 滚动容器**自己**装 cue 行（不再套一层 column）：`scroll_to_item(i)` 按「滚动容器的第 i 个
+        // 直接子节点」定位，所以顶部留白算第 0 个、cue 从 1 开始，跟随滚动才落得准。
         let mut column = div()
-            .w(px(760.))
-            .flex_none()
+            .id("rdx-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.ui.reader_scroll)
             .flex()
             .flex_col()
-            .pt(px(68.))
-            .pb(px(96.));
+            .items_center();
+        column = column.child(div().h(px(68.)).flex_none());
         for (i, (stamp, start, en, zh, tw)) in cues.iter().enumerate() {
             let is_active = Some(i) == active;
             let words: Vec<(String, f64, f64)> = if tw.is_empty() {
@@ -59,24 +102,29 @@ impl AppState {
             } else {
                 tw.clone()
             };
-            let timed = words.iter().any(|(_, _, e)| *e > 0.);
             let plain: Vec<String> = words.iter().map(|(w, _, _)| w.clone()).collect();
             let marks = mt_core::study_ai::match_terms(&plain, &terms);
-            let lit = if timed {
-                words
-                    .iter()
-                    .take_while(|(_, _, e)| (*e as f32) <= self.library.elapsed)
-                    .count()
-            } else if is_active {
-                words.len()
+            // 句内进度：当前句从自己起点推进到下一句起点；非当前句给 0（不参与逐词）
+            let frac = if is_active {
+                let next = cues.get(i + 1).map(|c| c.1).unwrap_or(duration);
+                ((t - start) / (next - start).max(1.)).clamp(0., 1.)
             } else {
-                0
+                0.
+            };
+            let wstate = words::Words::new(&words, t, frac);
+            // 逐句模式（设置里关掉逐词）：整句点亮、不画词级下划线
+            let idx = if is_active && self.prefs.word_mode {
+                wstate.index()
+            } else {
+                None
             };
             let seek_to = *start;
             column = column.child(
                 div()
                     .id(format!("rdx-cue-{}", i))
                     .relative()
+                    .w(px(760.))
+                    .flex_none()
                     .flex()
                     .py(px(16.5))
                     .pl(px(26.))
@@ -124,8 +172,16 @@ impl AppState {
                                     .font_family("Segoe UI")
                                     .text_size(px(16.))
                                     .children(words.iter().enumerate().map(|(wi, w)| {
-                                        let spoken = is_active && wi < lit;
-                                        let current = is_active && wi + 1 == lit;
+                                        // 真壳 `.word` 三态：已读满亮 / 当前词带高亮带 / 未读降不透明度，
+                                        // 换词时 160ms 线性过渡（`words::Words` 出帧系数，这里插值）
+                                        let on = Some(wi) == idx;
+                                        let level = if is_active { wstate.level(wi) } else { 1. };
+                                        let alpha = if is_active {
+                                            self.prefs.reader_pending / 100.
+                                                + (1. - self.prefs.reader_pending / 100.) * level
+                                        } else {
+                                            1.
+                                        };
                                         // 点词查词（真壳长按/选中 → lookupWord(raw, at)）：
                                         // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
                                         let text = w.0.clone();
@@ -135,19 +191,30 @@ impl AppState {
                                         super::wordpanel::word_term_mark(
                                             div()
                                                 .id(("rdx-w", wi))
-                                                .py(px(3.))
-                                                .text_color(if spoken { p.ink } else { p.soft })
-                                                .when(current, |d| {
-                                                    d.bg(p.wash())
-                                                        .border_b_2()
-                                                        .border_color(p.accent)
-                                                })
+                                                // 词间距用 padding 给，高亮带只罩住词本身（真壳 band 不含空格）
+                                                .pr(px(4.))
                                                 .cursor_pointer()
-                                                .child(format!("{} ", w.0)),
+                                                .child(
+                                                    div()
+                                                        .py(px(3.))
+                                                        .text_color(if on {
+                                                            p.bright
+                                                        } else if is_active {
+                                                            p.ink
+                                                        } else {
+                                                            p.soft
+                                                        })
+                                                        .when(on, |d| {
+                                                            d.border_b_2().border_color(
+                                                                p.accent.opacity(0.62),
+                                                            )
+                                                        })
+                                                        .child(w.0.clone()),
+                                                ),
                                             p,
                                             st,
                                             marks.get(wi).and_then(|m| m.as_ref()),
-                                            1.,
+                                            alpha,
                                         )
                                         .on_mouse_down(
                                             gpui::MouseButton::Left,
@@ -551,17 +618,8 @@ impl AppState {
             .min_h_0()
             .bg(p.bg)
             .child(top)
-            .child(
-                div()
-                    .id("rdx-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(column),
-            )
+            // 列尾留白：最后一句别贴着 dock（原 `.pb(96)`）
+            .child(column.child(div().h(px(96.)).flex_none()))
             .child(dock)
     }
 }

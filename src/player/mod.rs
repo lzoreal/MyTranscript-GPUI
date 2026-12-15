@@ -20,5 +20,6 @@ mod sheet_arms_b;
 mod studysheet;
 mod typesheet;
 mod wordpanel;
+mod words;
 
 impl AppState {}

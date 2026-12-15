@@ -95,7 +95,12 @@ fn parse(raw: &str) -> Option<Doc> {
                         .unwrap_or("")
                         .to_string();
                     let s = arr.get(1).and_then(|x| x.as_f64()).unwrap_or(0.) / 1000.;
-                    let e = arr.get(2).and_then(|x| x.as_f64()).unwrap_or(0.) / 1000.;
+                    // 词表第三位是**时长**（真壳数据形如 ["It's",0,400]：
+                    // `It's` 0ms 起、持续 400ms；下一个词 `June` 正好从 400 起）。
+                    // 以前当成「结束时刻」解析，`e` 就全落在句首附近，逐词高亮一路
+                    // 判定为「已读」，下划线永远停在这句最后一个词上。
+                    let dur = arr.get(2).and_then(|x| x.as_f64()).unwrap_or(0.) / 1000.;
+                    let e = if dur > 0. { s + dur } else { s };
                     if !t.is_empty() {
                         words.push(Word { text: t, s, e });
                     }
@@ -198,5 +203,39 @@ pub fn demo_cues() -> Doc {
                 words: Vec::new(),
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 真壳字幕稿的词表是 `["It's", 0, 400]`：起点 + **时长**。
+    /// 抬成 `(text, s, e)` 时必须是 `s + dur`，否则逐词高亮会一路判定「已读」。
+    #[test]
+    fn words_third_field_is_duration_not_end() {
+        let raw = r#"{"audio_seconds": 60, "segments": [{"start": 0, "text": "It's June 1979.\n那是1979年6月。",
+            "words": [["It's", 0, 400], ["June", 400, 300], ["1979.", 700, 680]]}]}"#;
+        let doc = parse(raw).expect("样例稿要能解析");
+        let w = &doc.cues[0].words;
+        assert_eq!(w.len(), 3);
+        assert_eq!(w[1].s, 0.4);
+        assert!((w[1].e - 0.7).abs() < 1e-6, "e = s + dur");
+        assert!((w[2].e - 1.38).abs() < 1e-6, "e = s + dur");
+        assert!(
+            w.windows(2).all(|p| p[0].e <= p[1].e + 1e-9),
+            "结束时刻要单调"
+        );
+    }
+
+    /// 缺 `words` 的老稿不能因为缺字段整句丢掉。
+    #[test]
+    fn segments_without_words_still_parse() {
+        let raw = r#"{"segments": [{"start": 1234, "text": "Hello there.\n你好。"}]}"#;
+        let doc = parse(raw).expect("老稿要能解析");
+        assert_eq!(doc.cues.len(), 1);
+        assert!((doc.cues[0].t - 1.234).abs() < 1e-6);
+        assert!(doc.cues[0].words.is_empty());
+        assert_eq!(doc.cues[0].zh.as_deref(), Some("你好。"));
     }
 }

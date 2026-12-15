@@ -84,6 +84,12 @@ const pages = [
     page: 'episode', ref: 'self-study-quotes', base: 'self-study-extra', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,335,1112,615',
     env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
   },
+  // 逐词高亮（下划线跟着词走）：真壳侧没法把播放位置钉到 28:10 再抓帧，
+  // 只能锁「我们自己的 1690.0s 一帧」——它会随 1 处回归立刻变样（下划线回到最后一个词、
+  // 跟随滚动丢了、已读/未读两档亮度错了），所以自基线在这里够用。
+  {
+    page: 'reader', ref: 'self-word-follow', self: true, limit: 3, env: 'MYT_AT=1690', settle: 7000,
+  },
 ];
 
 const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });

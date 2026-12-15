@@ -347,6 +347,13 @@ pub struct Ui {
 
     // —— 窗口几何 ——
     pub scroll: ScrollHandle,
+    /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
+    pub reader_scroll: ScrollHandle,
+    /// 上一帧跟着滚过的句子下标：换句才认一次，别每帧抢用户的手动滚动
+    pub reader_cue: Option<usize>,
+    /// 待按锚点摆正的句子下标。首帧还没量过行几何，得等下一帧 `bounds_for_item`
+    /// 有值了再落位；摆正后清空，避免和用户手动滚动打架。
+    pub reader_anchor: Option<usize>,
     pub win_box: (f32, f32, f32, f32),
     pub narrow: bool,
     pub content_w: f32,
@@ -423,6 +430,9 @@ impl Ui {
             st_url: String::new(),
 
             scroll: ScrollHandle::new(),
+            reader_scroll: ScrollHandle::new(),
+            reader_cue: None,
+            reader_anchor: None,
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
             narrow: false,
             content_w: crate::layout::CONTENT_W,
