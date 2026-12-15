@@ -102,6 +102,10 @@ const pages = [
   {
     page: 'reader', ref: 'self-wallpaper-log', self: true, limit: 3, theme: 'surveillance', env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 7000,
   },
+  // 沉浸阅读（真壳 setImmersive）：藏底部 dock 与阅读顶栏动作，左下角浮封面缩略图（点它 / Esc 退出）。
+  {
+    page: 'reader', ref: 'self-immersive', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_IMMERSIVE=1', settle: 7000,
+  },
 ];
 
 const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });

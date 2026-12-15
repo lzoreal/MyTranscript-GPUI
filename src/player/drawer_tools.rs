@@ -6,43 +6,38 @@ use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, BoxShadow, MouseButton, div, px};
 impl AppState {
-    /// 真壳「更多」抽屉：右上角 386 宽，播放 / 视图 / 学习与 AI / 声音与识别 四段双列。
+    /// 真壳「更多」抽屉（`#dockSheet`）：右上角 386 宽，播放 / 视图 / 学习与 AI / 声音与识别
+    /// 四段（前三段双列 tile，最后一段是音量滑杆、实时识别药丸和可展开的快捷键提示）。
     pub(crate) fn tools_drawer(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> AnyElement {
-        let sections: [(&str, &[(&str, &str)]); 4] = [
+        type Tile = (&'static str, &'static str, String);
+        let sleep = self.sleep_tile_label();
+        let sections: Vec<(&str, Vec<Tile>)> = vec![
             (
                 "播放",
-                &[
-                    ("info", "剧集信息"),
-                    ("list", "全部单集"),
-                    ("text", "本集章节"),
-                    ("moon", "睡眠"),
-                    ("headphones", "沉浸阅读"),
+                vec![
+                    ("info", "info", "剧集信息".into()),
+                    ("list", "list", "全部单集".into()),
+                    ("chapters", "text", "本集章节".into()),
+                    ("sleep", "moon", sleep),
+                    ("immersive", "headphones", "沉浸阅读".into()),
                 ],
             ),
             (
                 "视图",
-                &[
-                    ("sliders", "阅读排版"),
-                    ("sun", "外观与主题"),
-                    ("panel", "壁纸模式"),
-                    ("drag", "悬浮窗"),
+                vec![
+                    ("type", "sliders", "阅读排版".into()),
+                    ("theme", "sun", "外观与主题".into()),
+                    ("wallpaper", "panel", "壁纸模式".into()),
+                    ("float", "drag", "悬浮窗".into()),
                 ],
             ),
             (
                 "学习与 AI",
-                &[
-                    ("study", "AI 学英语"),
-                    ("download", "导出字幕"),
-                    ("share", "分享当前句"),
-                    ("bookmark", "收藏句子"),
-                ],
-            ),
-            (
-                "声音与识别",
-                &[
-                    ("speaker", "音量上限"),
-                    ("waves", "实时识别"),
-                    ("globe", "自动翻译"),
+                vec![
+                    ("study", "study", "AI 学英语".into()),
+                    ("export", "download", "导出字幕".into()),
+                    ("share", "share", "分享当前句".into()),
+                    ("bookmark", "bookmark", "收藏句子".into()),
                 ],
             ),
         ];
@@ -99,47 +94,306 @@ impl AppState {
                     .child(ui::tracked(sec)),
             );
             let mut grid = div().flex().flex_wrap().gap(px(8.)).w_full();
-            for (ico, label) in items {
+            for (key, ico, label) in items {
+                let active = match key {
+                    "sleep" => self.prefs.sleep_episode() || self.rt.sleep_until().is_some(),
+                    "immersive" => self.ui.immersive(),
+                    _ => false,
+                };
+                let (fg, bd) = if active {
+                    (p.accent_ink, p.accent.opacity(0.45))
+                } else {
+                    (p.muted, p.line)
+                };
+                let hover_key = format!("tool-{key}");
                 grid = grid.child(
                     div()
-                        .id(format!("tool-{}", label))
+                        .id(format!("tool-{key}"))
                         .relative()
                         .w(px(171.))
                         .h(px(35.))
                         .px(px(10.))
                         .rounded(p.r(8.))
                         .border_1()
-                        .border_color(self.rt.motion().hover_color(
-                            format!("tool-{label}"),
-                            p.line,
-                            p.muted,
-                        ))
+                        .border_color(if active {
+                            gpui::Hsla::from(bd)
+                        } else {
+                            self.rt.motion().hover_color(hover_key.clone(), bd, p.muted)
+                        })
+                        .when(active, |d| d.bg(p.accent.opacity(0.08)))
                         .flex()
                         .items_center()
                         .gap(px(8.))
                         .text_size(px(11.5))
-                        .text_color(p.ink)
+                        .text_color(fg)
                         .cursor_pointer()
                         .child(self.rt.motion().hover_wash(
-                            format!("tool-{label}"),
+                            hover_key,
                             gpui::Hsla::from(p.wash()),
                             p.r(8.),
                         ))
-                        .child(icons::icon(ico, 13., p.muted))
-                        .child(*label)
+                        .child(icons::icon(
+                            ico,
+                            13.,
+                            if active { p.accent_ink } else { p.muted },
+                        ))
+                        .child(label)
                         // down 也停在自己的节点上：只靠面板根 stop 时，click 的落点会被算到
                         // 面板那一层，tile 的 on_click 收不到（第一版就栽在这）
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|_, _, _, cx| cx.stop_propagation()),
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.tools_action(label, cx);
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.tools_action(key, window, cx);
                         })),
                 );
             }
             panel = panel.child(grid);
         }
+
+        // ---- 声音与识别（真壳 `.dsgroup` 最后一段：两行 + 快捷键折叠提示）----
+        panel = panel.child(
+            div()
+                .mt(px(10.))
+                .mb(px(4.))
+                .text_size(px(9.5))
+                .text_color(p.muted)
+                .child(ui::tracked("声音与识别")),
+        );
+        let muted = self.rt.muted();
+        let pct = self.rt.volume().clamp(0., 1.);
+        let mut steps = div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .size_full()
+            .flex()
+            .items_center();
+        for i in 0..=20 {
+            let frac = i as f32 / 20.;
+            steps = steps.child(
+                div()
+                    .id(format!("vol-step-{i}"))
+                    .flex_1()
+                    .h_full()
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_volume(frac);
+                        cx.notify();
+                    })),
+            );
+        }
+        let vol_track = div()
+            .relative()
+            .w(px(112.))
+            .h(px(16.))
+            .flex()
+            .items_center()
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .h(px(3.))
+                    .rounded_full()
+                    .bg(p.track),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .h(px(3.))
+                    .w(px(112. * pct))
+                    .rounded_full()
+                    .bg(if muted { p.dim } else { p.accent_ink }),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px((112. * pct - 5.).clamp(0., 102.)))
+                    .size(px(10.))
+                    .rounded_full()
+                    .bg(if muted { p.muted } else { p.accent_ink }),
+            )
+            .child(steps);
+        let mute_btn = div()
+            .id("tool-mute")
+            .size(px(27.))
+            .rounded_full()
+            .border_1()
+            .border_color(if muted {
+                p.accent2.opacity(0.45)
+            } else {
+                p.line2
+            })
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx)))
+            .child(icons::icon(
+                "speaker",
+                12.,
+                if muted { p.accent2 } else { p.muted },
+            ));
+        let vol_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .py(px(11.))
+            .border_b_1()
+            .border_color(p.line2)
+            .child(div().text_size(px(11.5)).text_color(p.muted).child("音量"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(mute_btn)
+                    .child(vol_track)
+                    .child(
+                        div()
+                            .min_w(px(36.))
+                            .text_size(px(9.5))
+                            .font_family("Consolas")
+                            .text_color(p.muted)
+                            .child(format!("{:.0}%", pct * 100.)),
+                    ),
+            );
+        let live_on = self.module_on("liveAsr");
+        let live_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .py(px(11.))
+            .border_b_1()
+            .border_color(p.line2)
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(p.muted)
+                    .child("实时识别"),
+            )
+            .child(
+                div()
+                    .id("tool-live")
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(12.))
+                    .py(px(7.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if live_on {
+                        p.accent.opacity(0.55)
+                    } else {
+                        p.line2
+                    })
+                    .when(live_on, |d| d.bg(p.accent.opacity(0.08)))
+                    .text_size(px(11.5))
+                    .text_color(if live_on { p.accent_ink } else { p.muted })
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.apply_togg(crate::settings::Togg::Module("liveAsr"), cx);
+                        let on = this.module_on("liveAsr");
+                        this.toast(
+                            if on {
+                                "已开启实时识别"
+                            } else {
+                                "已关闭实时识别"
+                            },
+                            cx,
+                        );
+                    }))
+                    .child(icons::icon(
+                        "waves",
+                        11.5,
+                        if live_on { p.accent_ink } else { p.muted },
+                    ))
+                    .child("实时识别"),
+            );
+        panel = panel.child(vol_row).child(live_row);
+
+        // 快捷键提示（真壳 `<details class="dshint-wrap">`，默认折叠）
+        let hint_open = self.ui.tools_hint_open();
+        let subs = self.prefs.subtitles_on();
+        let study = self.module_on("study");
+        let hint = format!(
+            "空格 播放/暂停 · {}{}{}{} · Esc 关闭面板",
+            if subs { "↑↓ 逐句 · " } else { "" },
+            "←→ −15/+30",
+            if subs { " · / 搜本集" } else { "" },
+            if study { " · S AI 学英语" } else { "" }
+        );
+        let mut hint_wrap = div()
+            .mt(px(4.))
+            .pt(px(9.))
+            .border_t_1()
+            .border_color(p.line2)
+            .child(
+                div()
+                    .id("tools-hint")
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let v = !this.ui.tools_hint_open();
+                        *this.ui.tools_hint_open_mut() = v;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.accent_ink)
+                            .child("⌘"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .font_family("Consolas")
+                            .text_color(p.muted)
+                            .child("快捷键"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .font_family("Consolas")
+                            .text_color(p.dim)
+                            .child(if hint_open { "收起" } else { "展开" }),
+                    ),
+            );
+        if hint_open {
+            hint_wrap = hint_wrap.child(
+                div()
+                    .mt(px(7.))
+                    .text_size(px(9.5))
+                    .font_family("Consolas")
+                    .line_height(px(16.))
+                    .text_color(p.dim)
+                    .child(hint),
+            );
+        }
+        panel = panel.child(hint_wrap);
 
         div()
             .id("tools-backdrop")
@@ -181,57 +435,117 @@ impl AppState {
             .into_any_element()
     }
 
-    pub(crate) fn tools_action(&mut self, label: &'static str, cx: &mut gpui::Context<Self>) {
-        match label {
-            "剧集信息" => {
+    /// 沉浸阅读左下角的封面缩略图（真壳 `#frameBtn.coverframe`）：点它退出沉浸。
+    /// 尺寸 `clamp(64px, 6.2vw, 96px)`，padding 6，accent 42% 描边，hover 右上角浮 `⤢`。
+    pub(crate) fn coverframe_layer(
+        &self,
+        p: &Palette,
+        vw: f32,
+        cx: &mut gpui::Context<Self>,
+    ) -> AnyElement {
+        let Some(ep) = self.current_episode().cloned() else {
+            return div().into_any_element();
+        };
+        let size = (vw * 0.062).clamp(64., 96.);
+        let inner = size - 12.;
+        let hover = self.rt.motion().hovered("coverframe");
+        div()
+            .id("coverframe")
+            .absolute()
+            .left(px(24.))
+            .bottom(px(22.))
+            .size(px(size))
+            .p(px(6.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(p.accent.opacity(if hover { 0.85 } else { 0.42 }))
+            .bg(p.panel.opacity(0.72))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(20.), p.shadow().into()).blur_radius(px(46.)),
+            ])
+            .cursor_pointer()
+            .child(self.rt.motion().hover_probe("coverframe", "coverframe"))
+            .child(ui::cover(
+                self.rt.art(),
+                ui::initial_of(&ep.show),
+                inner,
+                &ep.slug,
+                1.,
+            ))
+            .when(hover, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .right(px(2.))
+                        .top(px(-14.))
+                        .text_size(px(11.5))
+                        .font_family("Consolas")
+                        .text_color(p.accent2)
+                        .child("⤢"),
+                )
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.set_immersive(false, cx)))
+            .into_any_element()
+    }
+
+    pub(crate) fn tools_action(
+        &mut self,
+        key: &'static str,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        match key {
+            "info" => {
                 *self.ui.sheet_mut() = None;
                 *self.ui.page_mut() = crate::app::Page::Episode;
             }
-            "全部单集" => *self.ui.sheet_mut() = Some(Sheet::Queue),
-            "本集章节" => *self.ui.sheet_mut() = Some(Sheet::Chapters),
-            "睡眠" => {
+            "list" => *self.ui.sheet_mut() = Some(Sheet::Queue),
+            "chapters" => *self.ui.sheet_mut() = Some(Sheet::Chapters),
+            "sleep" => {
                 *self.ui.sheet_mut() = None;
                 self.sleep_cycle(cx);
             }
-            "沉浸阅读" => {
-                *self.ui.sheet_mut() = None;
-                *self.ui.player_open_mut() = false;
-                *self.ui.page_mut() = crate::app::Page::Reader;
-            }
-            "阅读排版" => {
-                *self.ui.sheet_mut() = Some(Sheet::Type);
-            }
-            "外观与主题" => {
-                *self.ui.sheet_mut() = None;
-                *self.ui.page_mut() = crate::app::Page::Settings;
-                *self.ui.set_sec_mut() = 8;
-            }
-            "壁纸模式" => {
-                // 真壳 `#wallpaperBtn`：全屏壁纸模式（只留字幕、暂停和退出），与主题包无关
-                *self.ui.sheet_mut() = None;
-                self.wallpaper_toggle(cx);
+            "immersive" => {
+                // 真壳 `#immersiveBtn` → `setImmersive(!state.immersive)`：全屏专注阅读
+                let on = !self.ui.immersive();
+                self.set_immersive(on, cx);
                 return;
             }
-            "悬浮窗" => {
+            "type" => {
+                *self.ui.sheet_mut() = Some(Sheet::Type);
+            }
+            "theme" => {
+                // 真壳 `#themeBtn` → 在当前明暗之间切换，不跳设置页
+                *self.ui.sheet_mut() = None;
+                self.toggle_light_dark(cx);
+                return;
+            }
+            "wallpaper" => {
+                // 真壳 `#wallpaperBtn`：全屏壁纸模式（只留字幕、暂停和退出），与主题包无关
+                *self.ui.sheet_mut() = None;
+                self.wallpaper_toggle(window, cx);
+                return;
+            }
+            "float" => {
                 // 真壳 `#floatBtn` → `invoke('open_mini')`：344×132 置顶迷你窗
                 *self.ui.sheet_mut() = None;
                 self.toggle_float(cx);
             }
-            "导出字幕" => {
+            "export" => {
                 *self.ui.sheet_mut() = None;
                 self.share_action(1, cx);
                 return;
             }
-            "AI 学英语" => {
+            "study" => {
                 // 真壳 `#studyBtn` → `openStudySheet()`：先收抽屉，再开 430 宽浮层
                 *self.ui.sheet_mut() = None;
                 self.study_open(None, cx);
             }
-            "分享当前句" => {
+            "share" => {
                 *self.ui.sheet_mut() = None;
                 self.share_cue_card(cx);
             }
-            "收藏句子" => {
+            "bookmark" => {
                 let Some(ep) = self.current_episode().cloned() else {
                     self.toast("还没有在播的单集", cx);
                     return;
@@ -256,16 +570,6 @@ impl AppState {
                 *self.ui.sheet_mut() = None;
                 self.save();
                 self.toast("这一句已收藏（收藏页可看）", cx);
-            }
-            "音量上限" => {
-                *self.ui.sheet_mut() = None;
-                *self.ui.page_mut() = crate::app::Page::Settings;
-                *self.ui.set_sec_mut() = 0;
-            }
-            "实时识别" | "自动翻译" => {
-                *self.ui.sheet_mut() = None;
-                *self.ui.page_mut() = crate::app::Page::Settings;
-                *self.ui.set_sec_mut() = 1;
             }
             _ => {}
         }

@@ -294,10 +294,28 @@ impl AppState {
         };
         self.toast(msg, cx);
     }
+    /// 把当前音量（静音 / 音量上限 / 响度后的值由调用方处理）推给音频引擎。
+    pub(crate) fn apply_volume(&mut self) {
+        let v = if self.rt.muted() {
+            0.
+        } else {
+            self.rt.volume().min(self.prefs.vol_cap())
+        };
+        self.rt.audio().set_volume(v);
+    }
     pub fn set_volume(&mut self, v: f32) {
         *self.rt.volume_mut() = v.clamp(0., 1.);
-        self.rt.audio().set_volume(self.rt.volume());
+        if v > 0. {
+            *self.rt.muted_mut() = false;
+        }
+        self.apply_volume();
         self.rt.audio().set_speed(self.prefs.speed());
+    }
+    /// 工具抽屉 `#muteBtn`：静音只压输出，不动滑杆记着的音量。
+    pub fn toggle_mute(&mut self, cx: &mut Context<Self>) {
+        *self.rt.muted_mut() = !self.rt.muted();
+        self.apply_volume();
+        cx.notify();
     }
     pub fn current_episode(&self) -> Option<&Episode> {
         self.library.queue().get(self.library.current())

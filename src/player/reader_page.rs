@@ -523,21 +523,25 @@ impl AppState {
             column = column.child(div().h(px(tail_h)).flex_none());
         }
 
-        div()
+        // 沉浸阅读（真壳 `body.immersive`）：藏掉阅读顶栏动作，底部留白收窄（dock 也藏了）
+        let immersive = self.ui.immersive();
+        let mut page = div()
             .flex()
             .flex_col()
             .w_full()
             // 底部控制条 56px + 呼吸空间，别让最后一句压在条子下面
-            .pb(px(184.))
-            .child(top)
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(column),
-            )
+            .pb(px(if immersive { 24. } else { 184. }));
+        if !immersive {
+            page = page.child(top);
+        }
+        page.child(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(column),
+        )
     }
 
     /// 阅读页底部固定控制条（进页面时压在内容上方，不参与滚动）。

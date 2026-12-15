@@ -835,17 +835,24 @@ impl AppState {
                     ))),
             );
 
-        div()
+        let immersive = self.ui.immersive();
+        let mut root_div = div()
             .relative()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .bg(p.bg)
-            .child(top)
-            // 列尾留白：最后一句别贴着 dock（原 `.pb(96)`）
-            .child(column.child(div().h(px(96.)).flex_none()))
-            .child(dock)
+            .bg(p.bg);
+        if !immersive {
+            root_div = root_div.child(top);
+        }
+        // 列尾留白：最后一句别贴着 dock（原 `.pb(96)`）
+        root_div = root_div
+            .child(column.child(div().h(px(if immersive { 24. } else { 96. })).flex_none()));
+        if !immersive {
+            root_div = root_div.child(dock);
+        }
+        root_div
     }
 }

@@ -9,10 +9,13 @@ use gpui::{Pixels, Rgba, px, rgb, rgba};
 mod css;
 mod impls;
 mod pack;
+mod pair;
+pub mod tokens;
 
 pub(crate) use css::css_color;
 pub use impls::gradient_for;
 pub use pack::Pack;
+pub use pair::Pair as ThemePair;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -29,6 +32,18 @@ pub enum Kind {
 pub enum Shell {
     Side,
     Top,
+}
+
+impl From<mt_core::store::ThemeKind> for Kind {
+    fn from(k: mt_core::store::ThemeKind) -> Self {
+        Kind::from_id(k.id())
+    }
+}
+
+impl From<Kind> for mt_core::store::ThemeKind {
+    fn from(k: Kind) -> Self {
+        mt_core::store::ThemeKind::from_id(k.id())
+    }
 }
 
 impl Kind {

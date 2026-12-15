@@ -284,6 +284,10 @@ impl AppState {
                 *self.ui.wp_style_open_mut() = true;
             }
         }
+        // 截图/自动化：`MYT_IMMERSIVE=1` 直接进沉浸阅读（藏 dock/顶栏动作，左下浮封面）
+        if crate::probe::on("MYT_IMMERSIVE") {
+            *self.ui.immersive_mut() = true;
+        }
         // 自动化钩子 `MYT_SCRUB=<0..1>`：模拟「拖进度条松手」，验拖动是不是真跳了位置
         if let Some(f) = crate::probe::var("MYT_SCRUB")
             && let Ok(frac) = f.parse::<f32>()

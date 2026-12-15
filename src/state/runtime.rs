@@ -32,6 +32,8 @@ pub struct Runtime {
     /// 单通道写档器（state.json / study-cache.json 共用后台队列）。
     writer: std::sync::Arc<crate::app::writer::Writer>,
     volume: f32,
+    /// 工具抽屉里的静音开关（真壳 `#muteBtn`）：只压输出，不动用户音量值
+    muted: bool,
     graph_env_forced: bool,
     graph: Option<Graph>,
     graph_key: String,
@@ -120,7 +122,8 @@ impl Runtime {
             motion: crate::motion::Motion::new(),
             tr_cache: crate::translate::TranslateCache::new(crate::store::dir()),
             writer: crate::app::writer::Writer::new(crate::store::dir()),
-            volume: 0.8,
+            volume: 1.0,
+            muted: false,
             graph_env_forced: false,
             graph: None,
             graph_key: String::new(),
@@ -241,6 +244,12 @@ impl Runtime {
     }
     pub fn volume_mut(&mut self) -> &mut f32 {
         &mut self.volume
+    }
+    pub fn muted(&self) -> bool {
+        self.muted
+    }
+    pub fn muted_mut(&mut self) -> &mut bool {
+        &mut self.muted
     }
     pub fn graph_env_forced(&self) -> bool {
         self.graph_env_forced

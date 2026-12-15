@@ -279,6 +279,14 @@ pub struct Ui {
     wp_style_open: bool,
     /// 壁纸样式（字号/行数/对齐/背景/标题），独立存 `wallpaper.json`
     wp_style: crate::player::wallpaper::WpStyle,
+    /// 沉浸阅读（真壳 `body.immersive`）：藏底部 dock 与顶部动作，左下角浮封面
+    immersive: bool,
+    /// 壁纸模式是否由我们切进了系统全屏（退出时只还回自己开的）
+    wp_fs: bool,
+    /// 「外观与主题」快切记住的最近浅色/深色主题
+    theme_pair: crate::theme::ThemePair,
+    /// 工具抽屉底部「快捷键」折叠提示是否展开
+    tools_hint_open: bool,
     float_open: bool,
     tab: usize,
     set_sec: usize,
@@ -404,6 +412,10 @@ impl Ui {
             wallpaper_open: false,
             wp_style_open: false,
             wp_style: crate::player::wallpaper::WpStyle::load(),
+            immersive: false,
+            wp_fs: false,
+            theme_pair: crate::theme::ThemePair::load(),
+            tools_hint_open: false,
             float_open: false,
             tab: 0,
             set_sec: 0,
@@ -560,6 +572,30 @@ impl Ui {
     }
     pub fn wp_style_mut(&mut self) -> &mut crate::player::wallpaper::WpStyle {
         &mut self.wp_style
+    }
+    pub fn immersive(&self) -> bool {
+        self.immersive
+    }
+    pub fn immersive_mut(&mut self) -> &mut bool {
+        &mut self.immersive
+    }
+    pub fn wp_fs(&self) -> bool {
+        self.wp_fs
+    }
+    pub fn wp_fs_mut(&mut self) -> &mut bool {
+        &mut self.wp_fs
+    }
+    pub fn theme_pair(&self) -> &crate::theme::ThemePair {
+        &self.theme_pair
+    }
+    pub fn theme_pair_mut(&mut self) -> &mut crate::theme::ThemePair {
+        &mut self.theme_pair
+    }
+    pub fn tools_hint_open(&self) -> bool {
+        self.tools_hint_open
+    }
+    pub fn tools_hint_open_mut(&mut self) -> &mut bool {
+        &mut self.tools_hint_open
     }
     pub fn float_open_mut(&mut self) -> &mut bool {
         &mut self.float_open

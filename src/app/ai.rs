@@ -7,7 +7,7 @@ impl AppState {
     pub fn after_field_edit(&mut self, f: crate::form::Field) {
         use crate::form::Field;
         if f == Field::Proxy {
-            audio::set_proxy(&self.prefs.proxy)
+            audio::set_proxy(self.prefs.proxy())
         }
         self.save();
     }
@@ -15,7 +15,7 @@ impl AppState {
     /// 真壳 `studyTestConnection`：一句 `OK?` 发过去，回来的前 40 字挂在状态行。
     pub fn probe_ai(&mut self, cx: &mut Context<Self>) {
         let cfg = self.llm_config();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::AiProbe);
         crate::task::spawn("ai-probe", move || {
             let msg = match crate::ai::test_connection(&cfg) {
@@ -33,13 +33,11 @@ impl AppState {
             return;
         }
         let cfg = self.llm_config();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::AiModels);
-        self.rt.ai_models_status = Some(("正在拉模型列表…".to_string(), false));
+        *self.rt.ai_models_status_mut() = Some(("正在拉模型列表…".to_string(), false));
         crate::task::spawn("ai-models", move || {
-            let _ = tx.send(crate::events::AppEvent::AiModels(
-                crate::ai::models(&cfg).map_err(|e| e.to_string()),
-            ));
+            let _ = tx.send(crate::events::AppEvent::AiModels(crate::ai::models(&cfg)));
         });
         cx.notify();
     }
@@ -47,35 +45,36 @@ impl AppState {
     /// 当前翻译配置（真壳 `trConfig()`）。
     pub fn tr_config(&self) -> crate::translate::Config {
         crate::translate::Config {
-            engine: self.prefs.tr_engine.clone(),
-            target: self.prefs.tr_target.clone(),
-            endpoint: self.prefs.tr_endpoint.clone(),
-            key: self.prefs.tr_key.clone(),
-            region: self.prefs.tr_region.clone(),
-            model: self.prefs.tr_model.clone(),
+            engine: self.prefs.tr_engine().clone(),
+            target: self.prefs.tr_target().clone(),
+            endpoint: self.prefs.tr_endpoint().clone(),
+            key: self.prefs.tr_key().clone(),
+            region: self.prefs.tr_region().clone(),
+            model: self.prefs.tr_model().clone(),
         }
     }
 
     /// 真壳 `trReady()`：开关开着、且引擎需要的凭据齐了。
     pub fn tr_ready(&self) -> bool {
-        if !self.prefs.translate_auto {
+        if !self.prefs.translate_auto() {
             return false;
         }
-        match self.prefs.tr_engine.as_str() {
+        match self.prefs.tr_engine().as_str() {
             "mymemory" | "google" => true,
-            _ => !self.prefs.tr_key.trim().is_empty(),
+            _ => !self.prefs.tr_key().trim().is_empty(),
         }
     }
 
     /// 设置页「测试翻译」：真翻一句，结果显示在状态行。
     pub fn probe_translate(&mut self, cx: &mut Context<Self>) {
         let cfg = self.tr_config();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
+        let cache = self.rt.tr_cache().clone();
         self.claim(crate::events::Task::TrProbe);
-        self.rt.tr_status = Some(("正在翻译…".into(), false));
+        *self.rt.tr_status_mut() = Some(("正在翻译…".into(), false));
         crate::task::spawn("tr-probe", move || {
             let _ = tx.send(crate::events::AppEvent::TrProbe(crate::translate::probe(
-                &cfg,
+                &cfg, &cache,
             )));
         });
         cx.notify();
@@ -86,25 +85,25 @@ impl AppState {
     /// 打开「跳过静音 / 响度均衡」时，给当前集算一次音频图（有缓存直读）。
     /// 真壳在 WebAudio 里实时采样；这里解码整条音轨算 50ms RMS，两种实验开关共用。
     pub fn ensure_graph(&mut self, cx: &mut Context<Self>) {
-        if !(self.prefs.skip_silence || self.prefs.loudness) {
-            self.rt.graph = None;
-            self.rt.graph_key.clear();
+        if !(self.prefs.skip_silence() || self.prefs.loudness()) {
+            *self.rt.graph_mut() = None;
+            self.rt.graph_key_mut().clear();
             return;
         }
         let Some(ep) = self.current_episode().cloned() else {
             return;
         };
-        if self.rt.graph_key == ep.id
-            && (self.rt.graph.is_some() || self.busy(crate::events::Task::Graph))
+        if self.rt.graph_key() == &ep.id
+            && (self.rt.graph().is_some() || self.busy(crate::events::Task::Graph))
         {
             return;
         }
-        if self.rt.graph_fail == ep.id {
+        if self.rt.graph_fail() == &ep.id {
             return;
         }
         if let Some(g) = crate::audiograph::load_cached(&ep.id) {
-            self.rt.graph = Some(g);
-            self.rt.graph_key = ep.id;
+            *self.rt.graph_mut() = Some(g);
+            *self.rt.graph_key_mut() = ep.id;
             return;
         }
         if self.busy(crate::events::Task::Graph) {
@@ -112,17 +111,17 @@ impl AppState {
         }
         let src = ep_audio(&ep.audio_url);
         if src.is_empty() {
-            self.rt.graph_key = ep.id;
-            self.rt.graph = None;
+            *self.rt.graph_key_mut() = ep.id;
+            *self.rt.graph_mut() = None;
             return;
         }
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::Graph);
-        self.rt.graph_key = ep.id.clone();
+        *self.rt.graph_key_mut() = ep.id.clone();
         let id = ep.id.clone();
         let url = src;
         crate::task::spawn("audiograph", move || {
-            let r = (|| -> Result<crate::audiograph::Graph, String> {
+            let r = (|| -> crate::error::AppResult<crate::audiograph::Graph> {
                 let g = if url.starts_with("http") {
                     crate::audiograph::analyze_url(&url, &id)?
                 } else {
@@ -138,19 +137,23 @@ impl AppState {
 
     /// 响度均衡：按当前秒的音频图 RMS 算增益，叠加用户音量与音量上限。
     pub(crate) fn apply_loudness(&mut self) {
-        let base = self.rt.volume;
-        let want = if self.prefs.loudness {
-            if let Some(g) = self.rt.graph.as_ref() {
-                (base * g.gain_at(self.library.elapsed)).clamp(0., 1.)
+        let base = if self.rt.muted() {
+            0.
+        } else {
+            self.rt.volume().min(self.prefs.vol_cap())
+        };
+        let want = if self.prefs.loudness() {
+            if let Some(g) = self.rt.graph().as_ref() {
+                (base * g.gain_at(self.library.elapsed())).clamp(0., 1.)
             } else {
                 base
             }
         } else {
             base
         };
-        if (want - self.rt.loud_gain).abs() > 0.02 {
-            self.rt.loud_gain = want;
-            self.rt.audio.set_volume(want);
+        if (want - self.rt.loud_gain()).abs() > 0.02 {
+            *self.rt.loud_gain_mut() = want;
+            self.rt.audio().set_volume(want);
             if crate::probe::on("MYT_GRAPH_DEBUG") {
                 use std::io::Write;
                 if let Ok(mut f) = std::fs::OpenOptions::new()
@@ -159,7 +162,7 @@ impl AppState {
                     .open(crate::store::dir().join("graph-debug.log"))
                 {
                     let _ = f.write_all(
-                        format!("gain {:.2} @ {:.1}s\n", want, self.library.elapsed).as_bytes(),
+                        format!("gain {:.2} @ {:.1}s\n", want, self.library.elapsed()).as_bytes(),
                     );
                 }
             }
@@ -176,37 +179,37 @@ impl AppState {
         if let Some(segs) = crate::asr::load_cached(&ep.id) {
             let n = segs.len();
             self.apply_asr(&ep.id, segs);
-            self.rt.asr_status = Some((format!("已转写 {n} 段（缓存）"), false));
+            *self.rt.asr_status_mut() = Some((format!("已转写 {n} 段（缓存）"), false));
             self.toast(format!("已载入缓存转写 · {n} 段"), cx);
             cx.notify();
             return;
         }
-        let eng = crate::asr::engine();
+        let eng = self.rt.asr_engine();
         if !eng.ok {
             let why = eng.why.clone();
-            self.rt.asr_status = Some((why.clone(), true));
+            *self.rt.asr_status_mut() = Some((why.clone(), true));
             self.toast(&why, cx);
             cx.notify();
             return;
         }
-        let model = match self.prefs.asr_model.as_str() {
+        let model = match self.prefs.asr_model().as_str() {
             "en-standard" | "whisper-base-en" => "base.en",
             _ => "small.en",
         }
         .to_string();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::Asr);
-        self.rt.asr_status = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
+        *self.rt.asr_status_mut() = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
         crate::task::spawn("asr-run", move || {
-            let r = (|| -> Result<Vec<crate::asr::Seg>, String> {
+            let r = (|| -> crate::error::AppResult<Vec<crate::asr::Seg>> {
                 let path = if url.starts_with("http") {
                     crate::asr::fetch_audio(&url, &id)?
                 } else {
                     std::path::PathBuf::from(&url)
                 };
-                crate::asr::transcribe(&path, &model, "en", 0.)
+                crate::asr::transcribe(&eng, &path, &model, "en", 0.)
             })();
             let _ = tx.send(crate::events::AppEvent::Asr { ep: id, res: r });
         });
@@ -217,7 +220,7 @@ impl AppState {
     pub(crate) fn apply_asr(&mut self, id: &str, segs: Vec<crate::asr::Seg>) {
         let audio_secs = self
             .library
-            .episodes
+            .episodes()
             .iter()
             .find(|e| e.id == id)
             .map(|e| e.seconds as f64)
@@ -234,8 +237,8 @@ impl AppState {
         crate::asr::store_cached(id, &segs);
         let is_current = self.current_episode().map(|e| e.id == id).unwrap_or(false);
         if is_current {
-            self.rt.doc = Some(transcript::Doc { cues, audio_secs });
-            self.rt.doc_for = id.to_string();
+            *self.rt.doc_mut() = Some(transcript::Doc { cues, audio_secs });
+            *self.rt.doc_for_mut() = id.to_string();
         }
     }
 
@@ -244,21 +247,22 @@ impl AppState {
         if !self.tr_ready() {
             return;
         }
-        let Some(doc) = self.rt.doc.as_ref() else {
+        let Some(doc) = self.rt.doc().as_ref() else {
             return;
         };
-        let t = self.library.elapsed as f64;
+        let t = self.library.elapsed() as f64;
         let Some(mut i) = doc.cues.iter().rposition(|c| c.t <= t) else {
             return;
         };
         // 缓存命中要立刻回填（真壳 TR_CACHE 命中直接 cue.zh = v，不发请求）
         let mut filled = 0;
-        if let Some(doc) = self.rt.doc.as_mut() {
+        let tr_cache = self.rt.tr_cache().clone();
+        if let Some(doc) = self.rt.doc_mut().as_mut() {
             let mut j = i;
             while j < doc.cues.len() && j < i + 4 {
                 let c = &mut doc.cues[j];
                 if c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true)
-                    && let Some(zh) = crate::translate::cached(c.en.trim())
+                    && let Some(zh) = tr_cache.cached(c.en.trim())
                 {
                     c.zh = Some(zh);
                     filled += 1;
@@ -266,7 +270,7 @@ impl AppState {
                 j += 1;
             }
         }
-        let Some(doc) = self.rt.doc.as_ref() else {
+        let Some(doc) = self.rt.doc().as_ref() else {
             return;
         };
         if filled > 0 {
@@ -279,29 +283,32 @@ impl AppState {
             let missing = c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true);
             if !text.is_empty()
                 && missing
-                && !self.rt.tr_inflight.contains(text)
-                && crate::translate::cached(text).is_none()
+                && !self.rt.tr_inflight().contains(text)
+                && !self.rt.tr_inflight().iter().any(|t| t == text)
+                && self.rt.tr_cache().cached(text).is_none()
             {
                 want.push(text.to_string());
-                self.rt.tr_inflight.insert(text.to_string());
             }
             i += 1;
         }
         if want.is_empty() {
             return;
         }
+        // 先只读地收集（doc 还借着 self.rt），再统一标记在飞
+        self.rt.tr_inflight_mut().extend(want.iter().cloned());
         let cfg = self.tr_config();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
+        let cache = self.rt.tr_cache().clone();
         self.claim(crate::events::Task::TrPrime);
         crate::task::spawn("tr-prime", move || {
             let mut pairs = Vec::new();
             for text in want {
                 if let Ok(out) =
-                    crate::translate::translate_batch(&cfg, std::slice::from_ref(&text))
+                    crate::translate::translate_batch(&cfg, std::slice::from_ref(&text), &cache)
                     && let Some(zh) = out.into_iter().next()
                     && !zh.trim().is_empty()
                 {
-                    crate::translate::put(&text, &zh);
+                    cache.put(&text, &zh);
                     pairs.push((text, zh));
                 }
             }

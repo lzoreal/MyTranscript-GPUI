@@ -752,9 +752,9 @@ fn clamp_v(lo: f32, frac: f32, hi: f32, total: f32) -> f32 {
 impl AppState {
     /// 真壳 `setWallpaper(on)`：进入前要求有字幕稿（`subtitlePluginOn()`），
     /// 收起浮层，再盖上全屏壁纸层。
-    pub(crate) fn wallpaper_toggle(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn wallpaper_toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.ui.wallpaper_open() {
-            self.wallpaper_exit(cx);
+            self.wallpaper_exit(window, cx);
             return;
         }
         if self.cues_ref().is_empty() || !self.prefs.subtitles_on() || !self.module_on("transcript")
@@ -765,16 +765,30 @@ impl AppState {
         *self.ui.sheet_mut() = None;
         *self.ui.player_open_mut() = false;
         *self.ui.wp_style_open_mut() = false;
+        // 真壳 setWallpaper(true) 会先 setImmersive(false)，再切全屏（requestFullscreen）
+        *self.ui.immersive_mut() = false;
         if self.ui.study().open {
             self.study_close(cx);
         }
         *self.ui.wallpaper_open_mut() = true;
+        if !window.is_fullscreen() {
+            window.toggle_fullscreen();
+            *self.ui.wp_fs_mut() = true;
+        } else {
+            *self.ui.wp_fs_mut() = false;
+        }
         cx.notify();
     }
 
-    pub(crate) fn wallpaper_exit(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn wallpaper_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         *self.ui.wallpaper_open_mut() = false;
         *self.ui.wp_style_open_mut() = false;
+        // 只还回自己开的系统全屏（用户本来就是全屏时不越权退出）
+        let owned = *self.ui.wp_fs_mut();
+        *self.ui.wp_fs_mut() = false;
+        if owned && window.is_fullscreen() {
+            window.toggle_fullscreen();
+        }
         cx.notify();
     }
 
@@ -1782,7 +1796,7 @@ impl AppState {
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.stop_propagation()),
             )
-            .on_click(cx.listener(|this, _, _, cx| this.wallpaper_exit(cx)))
+            .on_click(cx.listener(|this, _, window, cx| this.wallpaper_exit(window, cx)))
             .child(crate::icons::icon("x", 14., btn_text))
             .child("退出");
 

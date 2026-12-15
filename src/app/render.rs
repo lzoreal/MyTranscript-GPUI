@@ -166,10 +166,10 @@ impl Render for AppState {
                         if this.ui.wallpaper_open() {
                             if this.ui.wp_style_open() {
                                 *this.ui.wp_style_open_mut() = false;
+                                cx.notify();
                             } else {
-                                *this.ui.wallpaper_open_mut() = false;
+                                this.wallpaper_exit(window, cx);
                             }
-                            cx.notify();
                         } else if this.ui.quote_card().is_some() {
                             this.quote_card_close(cx);
                         } else if this.ui.excerpt_clear_ask() {
@@ -188,6 +188,9 @@ impl Render for AppState {
                             } else if this.ui.player_open() {
                                 *this.ui.player_open_mut() = false;
                                 cx.notify();
+                            } else if this.ui.immersive() {
+                                // 真壳 Esc：面板都关掉之后退出沉浸阅读
+                                this.set_immersive(false, cx);
                             }
                         }
                     }
@@ -226,6 +229,9 @@ impl Render for AppState {
             root = root.child(self.study_sheet_layer(&p, cx));
             // 金句卡预览是最上层（真壳 #quoteCardWrap，全屏遮罩），盖住学英语浮层
             root = root.child(self.quote_card_layer(&p, cx));
+            if self.ui.immersive() {
+                root = root.child(self.coverframe_layer(&p, vw, cx));
+            }
             if self.ui.wallpaper_open() {
                 root = root.child(self.wallpaper_layer(&p, window, cx));
             }
@@ -304,10 +310,10 @@ impl Render for AppState {
                     // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
                     .when(self.prefs.kind() == Kind::Console, |d| d.pb(px(0.))),
             );
-        if !self.ui.player_open() && self.ui.page() != Page::Reader {
+        if !self.ui.player_open() && !self.ui.immersive() && self.ui.page() != Page::Reader {
             main = main.child(self.mini_player(&p, cx));
         }
-        if self.ui.page() == Page::Reader && !self.ui.player_open() {
+        if self.ui.page() == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
             let left = if self.prefs.sidebar() { 220. } else { 0. };
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
@@ -340,6 +346,9 @@ impl Render for AppState {
         // 摘录本「清空全部？」确认层（真壳走 confirm()，这里画同语义卡片）
         if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
             root = root.child(ask);
+        }
+        if self.ui.immersive() {
+            root = root.child(self.coverframe_layer(&p, vw, cx));
         }
         // 全屏壁纸模式（真壳 body.wallpaper-mode 的 #wallpaper 全屏层）：盖在整棵树上，toast 之下
         if self.ui.wallpaper_open() {

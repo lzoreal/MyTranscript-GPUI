@@ -18,12 +18,12 @@ impl AppState {
         }
     }
     pub fn module_on(&self, id: &str) -> bool {
-        !self.prefs.off_modules.iter().any(|m| m == id)
+        !self.prefs.off_modules().iter().any(|m| m == id)
     }
 
     /// 官方 13 个面板顺序里，`set_sec` 是下标；0 是播放设置。
     pub fn pane_of(&self) -> &'static str {
-        PANES.get(self.ui.set_sec).map(|x| x.0).unwrap_or("play")
+        PANES.get(self.ui.set_sec()).map(|x| x.0).unwrap_or("play")
     }
     pub(crate) fn pick_now(&self, f: Pick) -> usize {
         // 表在 `settings/spec.rs`：文案、选项、落盘值同一份（以前三处数组各写一遍）
@@ -36,23 +36,24 @@ impl AppState {
         crate::settings::pick_write(f, &mut self.prefs, v);
         // 落盘之外还要通知下游的，都挂在下面（表本身只碰 Prefs，所以能单测）
         match f {
-            Pick::Speed => self.rt.audio.set_speed(self.prefs.speed),
+            Pick::Speed => self.rt.audio().set_speed(self.prefs.speed()),
             Pick::VolCap => {
-                let cap = self.rt.volume.min(self.prefs.vol_cap);
-                self.rt.audio.set_volume(cap);
+                self.apply_volume();
             }
-            Pick::Lang => self.prefs.bilingual = self.prefs.lang != "en",
+            Pick::Lang => {
+                *self.prefs.bilingual_mut() = self.prefs.lang() != crate::store::LangMode::En
+            }
             _ => {}
         }
     }
     pub(crate) fn slide_now(&self, s: Slide) -> usize {
         let steps = slide_steps(s);
         let cur = match s {
-            Slide::Scale => self.prefs.reader_scale,
-            Slide::Lh => self.prefs.reader_lh,
-            Slide::Width => self.prefs.reader_w,
-            Slide::Gap => self.prefs.reader_gap,
-            Slide::Pending => self.prefs.reader_pending,
+            Slide::Scale => self.prefs.reader_scale(),
+            Slide::Lh => self.prefs.reader_lh(),
+            Slide::Width => self.prefs.reader_w(),
+            Slide::Gap => self.prefs.reader_gap(),
+            Slide::Pending => self.prefs.reader_pending(),
         };
         steps
             .iter()
@@ -69,11 +70,11 @@ impl AppState {
     pub(crate) fn apply_slide(&mut self, s: Slide, i: usize) {
         let v = *slide_steps(s).get(i).unwrap_or(&0.);
         match s {
-            Slide::Scale => self.prefs.reader_scale = v,
-            Slide::Lh => self.prefs.reader_lh = v,
-            Slide::Width => self.prefs.reader_w = v,
-            Slide::Gap => self.prefs.reader_gap = v,
-            Slide::Pending => self.prefs.reader_pending = v,
+            Slide::Scale => *self.prefs.reader_scale_mut() = v,
+            Slide::Lh => *self.prefs.reader_lh_mut() = v,
+            Slide::Width => *self.prefs.reader_w_mut() = v,
+            Slide::Gap => *self.prefs.reader_gap_mut() = v,
+            Slide::Pending => *self.prefs.reader_pending_mut() = v,
         }
     }
 
@@ -161,15 +162,15 @@ impl AppState {
     }
     pub(crate) fn apply_togg(&mut self, t: Togg, cx: &mut Context<Self>) {
         match t {
-            Togg::AutoNext => self.prefs.auto_next = !self.prefs.auto_next,
-            Togg::Remember => self.prefs.remember = !self.prefs.remember,
+            Togg::AutoNext => *self.prefs.auto_next_mut() = !self.prefs.auto_next(),
+            Togg::Remember => *self.prefs.remember_mut() = !self.prefs.remember(),
             Togg::SingleStream => {
-                self.prefs.single_stream = !self.prefs.single_stream;
+                *self.prefs.single_stream_mut() = !self.prefs.single_stream();
             }
             Togg::SkipAds => {
-                self.prefs.skip_ads = !self.prefs.skip_ads;
+                *self.prefs.skip_ads_mut() = !self.prefs.skip_ads();
                 self.toast(
-                    if self.prefs.skip_ads {
+                    if self.prefs.skip_ads() {
                         "已开启跳过：只对「离线音频 + 本机文字稿」的单集生效；误判可在播放器里手动拖回。"
                     } else {
                         "已关闭跳过。"
@@ -181,9 +182,9 @@ impl AppState {
                 return;
             }
             Togg::SkipChapterAds => {
-                self.prefs.skip_chapter_ads = !self.prefs.skip_chapter_ads;
+                *self.prefs.skip_chapter_ads_mut() = !self.prefs.skip_chapter_ads();
                 self.toast(
-                    if self.prefs.skip_chapter_ads {
+                    if self.prefs.skip_chapter_ads() {
                         "已开启广告章节跳过。"
                     } else {
                         "已关闭广告章节跳过。"
@@ -192,12 +193,12 @@ impl AppState {
                 );
             }
             Togg::SkipSilence => {
-                self.prefs.skip_silence = !self.prefs.skip_silence;
-                self.rt.graph = None;
-                self.rt.graph_key.clear();
-                self.rt.graph_fail.clear();
+                *self.prefs.skip_silence_mut() = !self.prefs.skip_silence();
+                *self.rt.graph_mut() = None;
+                self.rt.graph_key_mut().clear();
+                self.rt.graph_fail_mut().clear();
                 self.toast(
-                    if self.prefs.skip_silence {
+                    if self.prefs.skip_silence() {
                         "已开启跳过静音：正在分析当前集音频图。"
                     } else {
                         "已关闭跳过静音。"
@@ -206,15 +207,15 @@ impl AppState {
                 );
             }
             Togg::Loudness => {
-                self.prefs.loudness = !self.prefs.loudness;
-                self.rt.graph = None;
-                self.rt.graph_key.clear();
-                self.rt.graph_fail.clear();
-                if !self.prefs.loudness {
-                    self.rt.audio.set_volume(self.rt.volume);
+                *self.prefs.loudness_mut() = !self.prefs.loudness();
+                *self.rt.graph_mut() = None;
+                self.rt.graph_key_mut().clear();
+                self.rt.graph_fail_mut().clear();
+                if !self.prefs.loudness() {
+                    self.apply_volume();
                 }
                 self.toast(
-                    if self.prefs.loudness {
+                    if self.prefs.loudness() {
                         "已开启响度均衡：正在分析当前集音频图。"
                     } else {
                         "已关闭响度均衡。"
@@ -223,17 +224,21 @@ impl AppState {
                 );
             }
             Togg::Bilingual => {
-                self.prefs.bilingual = !self.prefs.bilingual;
-                self.prefs.lang = if self.prefs.bilingual { "both" } else { "en" }.to_string();
+                *self.prefs.bilingual_mut() = !self.prefs.bilingual();
+                *self.prefs.lang_mut() = if self.prefs.bilingual() {
+                    crate::store::LangMode::Both
+                } else {
+                    crate::store::LangMode::En
+                };
             }
-            Togg::Subtitles => self.prefs.subtitles_on = !self.prefs.subtitles_on,
-            Togg::Translate => self.prefs.translate_auto = !self.prefs.translate_auto,
+            Togg::Subtitles => *self.prefs.subtitles_on_mut() = !self.prefs.subtitles_on(),
+            Togg::Translate => *self.prefs.translate_auto_mut() = !self.prefs.translate_auto(),
             Togg::Module(id) => {
                 let was = self.module_on(id);
                 if was {
-                    self.prefs.off_modules.push(id.to_string());
+                    self.prefs.off_modules_mut().push(id.to_string());
                 } else {
-                    self.prefs.off_modules.retain(|m| m != id);
+                    self.prefs.off_modules_mut().retain(|m| m != id);
                 }
                 // 悬浮窗是「开窗」而不是纯开关：打开时真开迷你窗，关掉时真关窗口
                 if id == "floatWindow" {
@@ -285,15 +290,16 @@ impl AppState {
             .text_color(p.ink)
             .cursor_pointer()
             // 描边渐变靠探针写表 + 每帧重绘取值（探针放在最前面，命中落在文字上层）
-            .border_color(crate::motion::hover_color(
-                format!("pick-sel-{id}"),
-                p.line,
-                p.dim,
-            ))
-            .child(crate::motion::hover_probe(
-                format!("pick-sel-{id}"),
-                format!("pick-sel-{id}"),
-            ))
+            .border_color(
+                self.rt
+                    .motion()
+                    .hover_color(format!("pick-sel-{id}"), p.line, p.dim),
+            )
+            .child(
+                self.rt
+                    .motion()
+                    .hover_probe(format!("pick-sel-{id}"), format!("pick-sel-{id}")),
+            )
             .child(div().flex_1().child(label.clone()))
             .child(icons::icon("chev-d", 10., p.muted))
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
@@ -317,21 +323,22 @@ impl AppState {
                     8.,
                     14.,
                 );
-                this.ui.sel_menu = Some((id, pl.x, pl.y));
-                this.ui.sel_rect = Some((pl.x, pl.y, pl.w, pl.h));
+                *this.ui.sel_menu_mut() = Some((id, pl.x, pl.y));
+                *this.ui.sel_rect_mut() = Some((pl.x, pl.y, pl.w, pl.h));
                 cx.notify();
             }));
         // 验收钩子：`MYT_SEL=<Pick 下标>` 把这一项的下拉直接打开（位置固定在右栏中部，
         // 不是真壳的点击落点）。存在的理由：本机 150% 缩放下合成点击进不了窗口
         // （`SetCursorPos`/`PostMessage` 都试过，连 hover 都收不到），而"下拉里每行文案对不对"
         // 必须能被自动化截到，否则 `label_at` 这类改动只能靠人点。
-        if self.ui.sel_menu.is_none() && crate::probe::num::<u32>("MYT_SEL") == Some(u32::from(id))
+        if self.ui.sel_menu().is_none()
+            && crate::probe::num::<u32>("MYT_SEL") == Some(u32::from(id))
         {
             let (px_, py_) = (760., 150.);
-            self.ui.sel_menu = Some((id, px_, py_));
-            self.ui.sel_rect = Some((px_, py_, sel_w.max(88.), 8. + n as f32 * 27.));
+            *self.ui.sel_menu_mut() = Some((id, px_, py_));
+            *self.ui.sel_rect_mut() = Some((px_, py_, sel_w.max(88.), 8. + n as f32 * 27.));
         }
-        if let Some((open_id, x, y)) = self.ui.sel_menu
+        if let Some((open_id, x, y)) = self.ui.sel_menu()
             && open_id == id
         {
             let mut menu = div()
@@ -365,14 +372,14 @@ impl AppState {
                         .when(on, |d| d.bg(p.accent.opacity(0.12)))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             format!("pick-opt-{id}-{i}"),
                             gpui::Hsla::from(p.wash()),
                             p.r(0.),
                         ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.apply_pick(f, i);
-                            this.ui.sel_menu = None;
+                            *this.ui.sel_menu_mut() = None;
                             this.save();
                             cx.notify();
                         }))
