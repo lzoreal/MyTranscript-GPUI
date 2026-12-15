@@ -542,6 +542,43 @@ impl AppState {
         div().py(px(8.)).line_height(px(21.3)).child(text.into())
     }
 
+    /// 术语高亮（真壳 `studyAnnotateText`）：标题 / 摘要 / 理由里命中术语表的词
+    /// 走 1px accent 62% 下划线，与宿主 `.study-term` 同口径。
+    ///
+    /// 平台能力声明（两处近似，都写在这里而不是散在调用点）：
+    /// - GPUI 没有 `text-decoration-style:dotted` → 用 1px 实线，截图尺度下差别 < 1px；
+    /// - `platform::CursorStyle` 里没有 `help`（只有 Arrow/IBeam/PointingHand 等 21 个）
+    ///   → 不给光标，避免用 `PointingHand` 假装「可点」。
+    ///
+    /// 无命中时原样返回一个纯文本 `Div`，保证中文摘要的换行排版一个字都不动。
+    pub(super) fn study_annotated(
+        &self,
+        p: &Palette,
+        text: &str,
+        terms: &std::collections::HashMap<String, String>,
+    ) -> Div {
+        if text.is_empty() || terms.is_empty() || !text.contains(' ') {
+            return div().child(text.to_string());
+        }
+        let words: Vec<String> = text.split(' ').map(|w| w.to_string()).collect();
+        let hits = mt_core::study_ai::match_terms(&words, terms);
+        if hits.iter().all(|h| h.is_none()) {
+            return div().child(text.to_string());
+        }
+        let mut row = div().flex().flex_wrap().items_start();
+        for (i, w) in words.iter().enumerate() {
+            let mut cell = div().child(format!("{w} "));
+            if hits.get(i).map(|h| h.is_some()).unwrap_or(false) {
+                cell = cell
+                    .text_decoration_solid()
+                    .text_decoration_1()
+                    .text_decoration_color(p.accent.opacity(0.62));
+            }
+            row = row.child(cell);
+        }
+        row
+    }
+
     /// `.btn.ghost.small` / `.btn.primary.small`：h 32、px 10、字号 11。
     pub(super) fn study_btn(
         &self,

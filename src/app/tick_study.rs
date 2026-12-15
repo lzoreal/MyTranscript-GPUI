@@ -253,22 +253,34 @@ impl AppState {
                     let key = self.ui.study_ai.chapters.key.clone();
                     let bad = self.ui.study_ai.chapters.error.clone();
                     if ok && total > 0 && done >= total {
-                        if let Some(list) = data {
-                            if !list.is_empty() {
-                                let sig = self.study_sig("chapter-v1");
-                                let entry = mt_core::study_store::Entry::signed(
-                                    serde_json::json!({ "version": 1, "chapters": list }),
-                                    crate::app::study_ai::now_ms(),
-                                    &sig,
-                                );
-                                self.library.study_store.cache.put(key, entry);
-                                self.study_save();
-                            }
+                        let list = data.unwrap_or_default();
+                        if list.is_empty() {
+                            // 真壳 `studyAnalyzeChapters` 末尾：空结果当失败抛
+                            // 「模型没有返回可用的章节。」（7000ms）
+                            self.ui.study_ai.chapters.error = Some("模型没有返回可用的章节。".into());
+                            self.ui.toast = Some("章节生成失败：模型没有返回可用的章节。".into());
+                            self.ui.toast_hide_at = Some(
+                                std::time::Instant::now() + std::time::Duration::from_millis(7000),
+                            );
+                        } else {
+                            let n = list.len();
+                            let sig = self.study_sig("chapter-v1");
+                            let entry = mt_core::study_store::Entry::signed(
+                                serde_json::json!({ "version": 1, "chapters": list }),
+                                crate::app::study_ai::now_ms(),
+                                &sig,
+                            );
+                            self.library.study_store.cache.put(key, entry);
+                            self.study_save();
+                            self.ui.toast = Some(format!("已生成 {n} 个章节。"));
+                            self.ui.toast_hide_at = Some(
+                                std::time::Instant::now() + std::time::Duration::from_millis(3000),
+                            );
                         }
                     } else if let Some(e) = bad {
                         self.ui.toast = Some(format!("章节生成失败：{e}"));
                         self.ui.toast_hide_at =
-                            Some(std::time::Instant::now() + std::time::Duration::from_millis(5000));
+                            Some(std::time::Instant::now() + std::time::Duration::from_millis(7000));
                     }
                 }
             }
@@ -313,22 +325,34 @@ impl AppState {
                     let key = self.ui.study_ai.quotes.key.clone();
                     let bad = self.ui.study_ai.quotes.error.clone();
                     if ok && total > 0 && done >= total {
-                        if let Some(list) = data {
-                            if !list.is_empty() {
-                                let sig = self.study_sig("quote-v1");
-                                let entry = mt_core::study_store::Entry::signed(
-                                    serde_json::json!({ "version": 1, "quotes": list }),
-                                    crate::app::study_ai::now_ms(),
-                                    &sig,
-                                );
-                                self.library.study_store.cache.put(key, entry);
-                                self.study_save();
-                            }
+                        let list = data.unwrap_or_default();
+                        if list.is_empty() {
+                            // 真壳 `studyAnalyzeQuotes` 末尾：空结果当失败抛
+                            // 「模型没有返回可用的金句。」（7000ms）
+                            self.ui.study_ai.quotes.error = Some("模型没有返回可用的金句。".into());
+                            self.ui.toast = Some("金句生成失败：模型没有返回可用的金句。".into());
+                            self.ui.toast_hide_at = Some(
+                                std::time::Instant::now() + std::time::Duration::from_millis(7000),
+                            );
+                        } else {
+                            let n = list.len();
+                            let sig = self.study_sig("quote-v1");
+                            let entry = mt_core::study_store::Entry::signed(
+                                serde_json::json!({ "version": 1, "quotes": list }),
+                                crate::app::study_ai::now_ms(),
+                                &sig,
+                            );
+                            self.library.study_store.cache.put(key, entry);
+                            self.study_save();
+                            self.ui.toast = Some(format!("已挑出 {n} 句金句。"));
+                            self.ui.toast_hide_at = Some(
+                                std::time::Instant::now() + std::time::Duration::from_millis(3000),
+                            );
                         }
                     } else if let Some(e) = bad {
                         self.ui.toast = Some(format!("金句生成失败：{e}"));
                         self.ui.toast_hide_at =
-                            Some(std::time::Instant::now() + std::time::Duration::from_millis(5000));
+                            Some(std::time::Instant::now() + std::time::Duration::from_millis(7000));
                     }
                 }
             }

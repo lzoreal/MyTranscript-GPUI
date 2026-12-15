@@ -441,7 +441,9 @@ impl AppState {
             }
             out = out.child(block);
         }
-        // 章节（真壳 `studyChaptersHTML`）：▶ mm:ss + 标题 + 摘要
+        // 章节（真壳 `studyChaptersHTML`）：▶ mm:ss + 标题 + 摘要，标题与摘要走
+        // `studyAnnotateText`（术语表命中处下划线），所以这里取一次术语表。
+        let terms = self.study_term_map();
         let chs = self
             .ui
             .study_ai
@@ -472,16 +474,17 @@ impl AppState {
                     })),
                 );
                 let mut col = div().flex_1().min_w_0().flex().flex_col();
+                let title = if c.title.trim().is_empty() {
+                    "未命名章节".to_string()
+                } else {
+                    c.title.clone()
+                };
                 col = col.child(
                     div()
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.bright)
-                        .child(if c.title.trim().is_empty() {
-                            "未命名章节".to_string()
-                        } else {
-                            c.title.clone()
-                        }),
+                        .child(self.study_annotated(p, &title, &terms)),
                 );
                 if !c.summary.is_empty() {
                     col = col.child(
@@ -490,7 +493,7 @@ impl AppState {
                             .text_size(px(FS))
                             .line_height(px(LH))
                             .text_color(p.muted)
-                            .child(c.summary.clone()),
+                            .child(self.study_annotated(p, &c.summary, &terms)),
                     );
                 }
                 block = block.child(line.child(col));
@@ -536,7 +539,14 @@ impl AppState {
                     }
                 }
                 if !q.reason.is_empty() {
-                    card = card.child(Self::study_small(p, q.reason.clone()));
+                    card = card.child(
+                        div()
+                            .mt(px(4.))
+                            .text_size(px(FS))
+                            .line_height(px(LH))
+                            .text_color(p.muted)
+                            .child(self.study_annotated(p, &q.reason, &terms)),
+                    );
                 }
                 let ci = q.ci;
                 let mut row = div().flex().items_center().gap(px(8.)).mt(px(6.));
