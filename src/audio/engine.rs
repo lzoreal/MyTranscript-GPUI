@@ -70,6 +70,12 @@ impl Audio {
     }
 }
 
+impl Default for Audio {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
     let mut cur: Option<Session> = None;
     loop {
@@ -81,7 +87,9 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                     title,
                     fallback_ms,
                 } => {
-                    *shared.title.lock().unwrap() = Some(title);
+                    if let Ok(mut slot) = shared.title.lock() {
+                        *slot = Some(title);
+                    }
                     shared.pos_ms.store(0, Ordering::Relaxed);
                     shared.len_ms.store(fallback_ms, Ordering::Relaxed);
                     shared.paused.store(false, Ordering::Relaxed);
@@ -103,7 +111,9 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                         }
                         Err(e) => {
                             shared.loading.store(false, Ordering::Relaxed);
-                            *shared.err.lock().unwrap() = Some(e);
+                            if let Ok(mut slot) = shared.err.lock() {
+                                *slot = Some(e);
+                            }
                         }
                     }
                 }

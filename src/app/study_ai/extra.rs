@@ -42,29 +42,29 @@ impl AppState {
 
     /// 打开整集屏时把章节/金句的缓存搬进 UI。
     pub fn study_open_extra(&mut self) {
-        if !self.ui.study_ai.chapters.busy {
-            if let (Some(key), Some(list)) = (self.study_ch_key(), self.study_cached_chapters()) {
-                self.ui.study_ai.chapters = crate::state::ui::AiList {
-                    key,
-                    busy: false,
-                    done: 1,
-                    total: 1,
-                    error: None,
-                    data: Some(list),
-                };
-            }
+        if !self.ui.study_ai.chapters.busy
+            && let (Some(key), Some(list)) = (self.study_ch_key(), self.study_cached_chapters())
+        {
+            self.ui.study_ai.chapters = crate::state::ui::AiList {
+                key,
+                busy: false,
+                done: 1,
+                total: 1,
+                error: None,
+                data: Some(list),
+            };
         }
-        if !self.ui.study_ai.quotes.busy {
-            if let (Some(key), Some(list)) = (self.study_quote_key(), self.study_cached_quotes()) {
-                self.ui.study_ai.quotes = crate::state::ui::AiList {
-                    key,
-                    busy: false,
-                    done: 1,
-                    total: 1,
-                    error: None,
-                    data: Some(list),
-                };
-            }
+        if !self.ui.study_ai.quotes.busy
+            && let (Some(key), Some(list)) = (self.study_quote_key(), self.study_cached_quotes())
+        {
+            self.ui.study_ai.quotes = crate::state::ui::AiList {
+                key,
+                busy: false,
+                done: 1,
+                total: 1,
+                error: None,
+                data: Some(list),
+            };
         }
     }
 

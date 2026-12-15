@@ -41,10 +41,12 @@ fn unknown_fields_are_tolerated() {
 /// 新档存进去再读出来，字段与版本都不能漂。
 #[test]
 fn roundtrip_keeps_version_and_values() {
-    let mut s = Saved::default();
-    s.speed = 2.0;
-    s.bilingual = false;
-    s.queue = vec!["ep1".into()];
+    let s = Saved {
+        speed: 2.0,
+        bilingual: false,
+        queue: vec!["ep1".into()],
+        ..Default::default()
+    };
     let raw = serde_json::to_string(&s).unwrap();
     let back = parse(&raw).unwrap();
     assert_eq!(back.v, SCHEMA);

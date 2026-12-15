@@ -219,11 +219,12 @@ impl AskStore {
         {
             let t = self.threads.entry(ep.to_string()).or_default();
             t.at = at;
-            if let Some(last) = t.turns.last_mut() {
-                if last.q == turn.q && last.a.is_empty() {
-                    *last = turn.clone();
-                    filled = true;
-                }
+            if let Some(last) = t.turns.last_mut()
+                && last.q == turn.q
+                && last.a.is_empty()
+            {
+                *last = turn.clone();
+                filled = true;
             }
             if !filled {
                 t.turns.push(turn);
@@ -418,12 +419,11 @@ mod tests {
             );
         }
         assert_eq!(a.threads.len(), ASK_MAX_EPISODES);
-        assert!(a.threads.get("ep0").is_none());
-        assert!(a.threads.get("ep2").is_none());
+        assert!(!a.threads.contains_key("ep0"));
+        assert!(!a.threads.contains_key("ep2"));
         assert!(
             a.threads
-                .get(&format!("ep{}", ASK_MAX_EPISODES + 2))
-                .is_some()
+                .contains_key(&format!("ep{}", ASK_MAX_EPISODES + 2))
         );
     }
 
@@ -469,7 +469,7 @@ mod tests {
         )
         .unwrap();
         s.normalize();
-        assert!(s.ask.threads.get("e1").is_none());
-        assert!(s.ask.threads.get("e2").is_some());
+        assert!(!s.ask.threads.contains_key("e1"));
+        assert!(s.ask.threads.contains_key("e2"));
     }
 }

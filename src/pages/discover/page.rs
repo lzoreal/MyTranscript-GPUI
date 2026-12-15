@@ -49,7 +49,7 @@ impl AppState {
             .cloned()
             .collect();
         match sort {
-            1 => filtered.sort_by(|a, b| b.episodes.cmp(&a.episodes)),
+            1 => filtered.sort_by_key(|s| std::cmp::Reverse(s.episodes)),
             2 => filtered.sort_by(|a, b| a.name.cmp(&b.name)),
             _ => {}
         }
@@ -263,7 +263,7 @@ impl AppState {
                     .custom
                     .iter()
                     .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.rt.pending_feeds.iter().any(|u| *u == feed);
+                    || self.rt.pending_feeds.contains(&feed);
                 let mut row = div()
                     .id(("disc-hit", i))
                     .flex()

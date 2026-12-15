@@ -16,7 +16,6 @@ impl AppState {
     }
 
     /// 直接进阅读页（左列双语文字稿 + 右侧 rail + 底部控制条）。
-
     pub(in crate::pages) fn open_reader_latest(
         &mut self,
         slug: &str,
@@ -41,7 +40,6 @@ impl AppState {
     /// 发现页（真壳）：页头 + 三个 tab（排行榜 / 在线搜索 / 本站目录）+ 一张大卡。
     /// 排行榜走 Apple Marketing Tools 的公开 top50（`feed::ensure_top`），
     /// 行是「序号 + 64 封面 + 名称 + 作者·分类」+ 右侧订阅。
-
     pub(in crate::pages) fn index_episodes(
         &mut self,
         only_slug: Option<String>,
@@ -50,10 +48,10 @@ impl AppState {
         let mut added = 0usize;
         let mut ids = Vec::new();
         for e in self.library.episodes.iter() {
-            if let Some(slug) = only_slug.as_ref() {
-                if &e.slug != slug {
-                    continue;
-                }
+            if let Some(slug) = only_slug.as_ref()
+                && &e.slug != slug
+            {
+                continue;
             }
             if !self.library.subscribed.contains(&e.slug) && only_slug.is_none() {
                 continue;

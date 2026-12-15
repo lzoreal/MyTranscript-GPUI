@@ -48,11 +48,11 @@ impl AppState {
                     cx.notify();
                     return;
                 }
-                if let Some(ch) = &ev.keystroke.key_char {
-                    if ch.chars().all(|c| !c.is_control()) {
-                        this.ui.query.push_str(ch);
-                        cx.notify();
-                    }
+                if let Some(ch) = &ev.keystroke.key_char
+                    && ch.chars().all(|c| !c.is_control())
+                {
+                    this.ui.query.push_str(ch);
+                    cx.notify();
                 }
             }))
             .flex()

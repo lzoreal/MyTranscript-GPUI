@@ -28,10 +28,10 @@ fn cache() -> &'static Mutex<BTreeMap<String, String>> {
     static C: OnceLock<Mutex<BTreeMap<String, String>>> = OnceLock::new();
     C.get_or_init(|| {
         let mut m = BTreeMap::new();
-        if let Ok(s) = std::fs::read_to_string(path()) {
-            if let Ok(v) = serde_json::from_str::<BTreeMap<String, String>>(&s) {
-                m = v;
-            }
+        if let Ok(s) = std::fs::read_to_string(path())
+            && let Ok(v) = serde_json::from_str::<BTreeMap<String, String>>(&s)
+        {
+            m = v;
         }
         Mutex::new(m)
     })
@@ -42,10 +42,10 @@ fn path() -> std::path::PathBuf {
 }
 
 fn flush() {
-    if let Ok(m) = cache().lock() {
-        if let Ok(s) = serde_json::to_string(&*m) {
-            let _ = std::fs::write(path(), s);
-        }
+    if let Ok(m) = cache().lock()
+        && let Ok(s) = serde_json::to_string(&*m)
+    {
+        let _ = std::fs::write(path(), s);
     }
 }
 
@@ -236,10 +236,9 @@ fn one(cfg: &Config, text: &str) -> Result<String, String> {
                 .get("responseData")
                 .and_then(|d| d.get("quotaFinished"))
                 .and_then(|q| q.as_bool())
+                && q
             {
-                if q {
-                    return Err("MyMemory 今日免费额度用完".into());
-                }
+                return Err("MyMemory 今日免费额度用完".into());
             }
             let out = v
                 .get("responseData")
@@ -260,12 +259,11 @@ fn one(cfg: &Config, text: &str) -> Result<String, String> {
 fn extract_array(s: &str) -> Vec<String> {
     let start = s.find('[');
     let end = s.rfind(']');
-    if let (Some(a), Some(b)) = (start, end) {
-        if b > a {
-            if let Ok(v) = serde_json::from_str::<Vec<String>>(&s[a..=b]) {
-                return v;
-            }
-        }
+    if let (Some(a), Some(b)) = (start, end)
+        && b > a
+        && let Ok(v) = serde_json::from_str::<Vec<String>>(&s[a..=b])
+    {
+        return v;
     }
     Vec::new()
 }

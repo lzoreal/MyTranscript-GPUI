@@ -312,9 +312,9 @@ mod tests {
     fn silences_need_1_2s() {
         // 1s 有声 + 1.5s 静音 + 1s 有声 + 0.8s 静音
         let mut rms = vec![0.2f32; 20];
-        rms.extend(std::iter::repeat(0.0).take(30));
-        rms.extend(std::iter::repeat(0.2).take(20));
-        rms.extend(std::iter::repeat(0.0).take(16));
+        rms.extend(std::iter::repeat_n(0.0, 30));
+        rms.extend(std::iter::repeat_n(0.2, 20));
+        rms.extend(std::iter::repeat_n(0.0, 16));
         let g = Graph::from_rms(rms, 0.3);
         assert_eq!(g.silences.len(), 1);
         let (a, b) = g.silences[0];
@@ -364,7 +364,7 @@ mod tests {
         let mn = g.rms.iter().cloned().fold(9f32, f32::min);
         let mx = g.rms.iter().cloned().fold(0f32, f32::max);
         assert!(
-            g.silences.len() >= 1,
+            !g.silences.is_empty(),
             "silences={:?} len={} rms_min={} rms_max={} n={}",
             g.silences,
             g.len_secs(),
@@ -377,7 +377,7 @@ mod tests {
         assert!((b - 3.0).abs() < 0.25, "b={b}");
 
         let g2 = analyze_wav(&path).expect("fallback wav");
-        assert!(g2.silences.len() >= 1);
+        assert!(!g2.silences.is_empty());
         assert!((g2.len_secs() - 4.0).abs() < 0.2);
         let _ = std::fs::remove_file(path);
     }

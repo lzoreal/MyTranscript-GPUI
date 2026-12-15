@@ -88,7 +88,7 @@ impl Render for AppState {
                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     // 点空白收起设置页的下拉（select 自绘菜单）。注意必须判别落点：
                     // 按下时先收到 mousedown、再收到菜单项的 click；无脑清空会让选项永远点不中。
-                    let inside = this.ui.sel_rect.map_or(false, |r| {
+                    let inside = this.ui.sel_rect.is_some_and(|r| {
                         let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
                         x >= r.0 && x <= r.0 + r.2 && y >= r.1 && y <= r.1 + r.3
                     });
@@ -169,13 +169,16 @@ impl Render for AppState {
                             this.study_close(cx);
                         } else if this.ui.word.is_some() {
                             this.word_close(cx);
-                        } else if this.ui.sel_menu.take().is_some() {
-                            cx.notify();
-                        } else if this.ui.sheet.take().is_some() {
-                            cx.notify();
-                        } else if this.ui.player_open {
-                            this.ui.player_open = false;
-                            cx.notify();
+                        } else {
+                            // 选词菜单与浮层谁在就关谁；两个都要 take 掉，不能写成 `||` 短路
+                            let menu = this.ui.sel_menu.take().is_some();
+                            let sheet = this.ui.sheet.take().is_some();
+                            if menu || sheet {
+                                cx.notify();
+                            } else if this.ui.player_open {
+                                this.ui.player_open = false;
+                                cx.notify();
+                            }
                         }
                     }
                     _ => {}
@@ -327,7 +330,7 @@ impl Render for AppState {
         }
         // MYT_LOG=debug 下能直接看到「哪一页构树超过 3ms」：排查卡顿时先看这里。
         let us = t0.elapsed().as_micros();
-        if us > 3000 || std::env::var("MYT_PROF").is_ok() {
+        if us > 3000 || crate::probe::on("MYT_PROF") {
             crate::log_debug!("render", "{:?} build {}us", self.ui.page, us);
         }
         root

@@ -66,7 +66,7 @@ impl AppState {
         // 注意 gpui 的 `img` 会走到窗口级后置绘制层、压过同父的兄弟节点（实测控制条/字幕被整块盖掉），
         // 所以控制条与字幕不叠在画面上，而是接在画面下方（同宽、同底色的深色带），
         // 视觉上仍是「画面 + 底部控制条 + 字幕」这一套，结构也仍然是真的可点/可拖。
-        let frame_h = (self.ui.page_w * 9. / 16.).min(380.).max(160.);
+        let frame_h = (self.ui.page_w * 9. / 16.).clamp(160., 380.);
         let mut picture = div()
             .id("video-frame")
             .relative()

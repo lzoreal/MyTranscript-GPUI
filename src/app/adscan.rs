@@ -14,10 +14,10 @@ use mt_core::adscan::AdRange;
 impl AppState {
     /// 一句的结束时间：词级时间戳 → 下一句起点 → +4 秒。
     fn ad_cue_end(cues: &[Cue], i: usize) -> f32 {
-        if let Some(w) = cues[i].words.last() {
-            if w.e > cues[i].t {
-                return w.e as f32;
-            }
+        if let Some(w) = cues[i].words.last()
+            && w.e > cues[i].t
+        {
+            return w.e as f32;
         }
         if let Some(next) = cues.get(i + 1) {
             return next.t as f32;
@@ -112,10 +112,10 @@ impl AppState {
             return false;
         }
         let now = std::time::Instant::now();
-        if let Some(at) = self.rt.ad_scan_at {
-            if now < at {
-                return false;
-            }
+        if let Some(at) = self.rt.ad_scan_at
+            && now < at
+        {
+            return false;
         }
         self.rt.ad_scan_at = Some(now + std::time::Duration::from_secs(1));
         let t = self.library.elapsed;

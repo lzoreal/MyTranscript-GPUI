@@ -18,7 +18,7 @@ pub const SITE: &str = "https://lzoreal.github.io/MyTranscript/";
 
 pub fn load() -> Catalog {
     let candidates = [
-        std::env::var("MYT_CATALOG").unwrap_or_default(),
+        crate::probe::var("MYT_CATALOG").unwrap_or_default(),
         "D:/MyTranscript/site/catalog.json".to_string(),
         "../MyTranscript/site/catalog.json".to_string(),
         "site/catalog.json".to_string(),
@@ -27,12 +27,11 @@ pub fn load() -> Catalog {
         if !Path::new(path).exists() {
             continue;
         }
-        if let Ok(text) = fs::read_to_string(path) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
-                if let Some(cat) = parse_catalog(&v, path) {
-                    return merge_extra(cat);
-                }
-            }
+        if let Ok(text) = fs::read_to_string(path)
+            && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
+            && let Some(cat) = parse_catalog(&v, path)
+        {
+            return merge_extra(cat);
         }
     }
     merge_extra(demo())
@@ -42,7 +41,7 @@ pub fn load() -> Catalog {
 /// 由 `scripts/fetch-extra.mjs` 抓 RSS 写成 `data/extra-shows.json`，这里并进目录。
 fn merge_extra(mut cat: Catalog) -> Catalog {
     let paths = [
-        std::env::var("MYT_EXTRA").unwrap_or_default(),
+        crate::probe::var("MYT_EXTRA").unwrap_or_default(),
         "data/extra-shows.json".to_string(),
         "D:/gpui-probe/data/extra-shows.json".to_string(),
     ];

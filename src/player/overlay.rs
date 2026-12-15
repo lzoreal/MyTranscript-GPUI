@@ -45,7 +45,7 @@ impl AppState {
             let target = (k as f32 + 0.5) / 20.;
             // 分段样式不变（原型就是 20 格刻度），只让「正在播放的那一格」按比例渐变填满：
             // 进度落在第 k 格内时 a=(ratio*20-k)，颜色从轨道色插值到 ink，跨格时没有硬跳。
-            let a = ((ratio * 20. - k as f32) as f32).clamp(0., 1.);
+            let a = (ratio * 20. - k as f32).clamp(0., 1.);
             let fill = crate::motion::tween(p.line2.into(), p.ink.into(), a);
             segments = segments.child(
                 div()

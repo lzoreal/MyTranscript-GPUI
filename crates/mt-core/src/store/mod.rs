@@ -393,8 +393,11 @@ pub fn migrate(obj: &mut serde_json::Map<String, serde_json::Value>, from: u32) 
 }
 
 /// 收听流水：兼容早期的 3 元组 `[ms, sec, slug]` 与现在的 4 元组，
+/// 收听日志一行：`(时间戳, 秒数, 单集 id, 节目名)`。
+type LogEntry = (u64, u32, String, String);
+
 /// 形状变了也照读，别让整份存档因为一条记录退回默认值。
-fn log_entries<'de, D>(d: D) -> Result<Vec<(u64, u32, String, String)>, D::Error>
+fn log_entries<'de, D>(d: D) -> Result<Vec<LogEntry>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {

@@ -41,16 +41,16 @@ fn shrink_in_background(key: &str, path: PathBuf) {
     drop(set);
     let key = key.to_string();
     std::thread::spawn(move || {
-        if let Ok(bytes) = std::fs::read(&path) {
-            if let Ok(img) = image::load_from_memory(&bytes) {
-                let img = if img.width() > 320 || img.height() > 320 {
-                    img.resize(320, 320, image::imageops::FilterType::Triangle)
-                } else {
-                    img
-                };
-                let _ = img.save_with_format(&path, image::ImageFormat::Png);
-                VERSION.fetch_add(1, Ordering::Relaxed);
-            }
+        if let Ok(bytes) = std::fs::read(&path)
+            && let Ok(img) = image::load_from_memory(&bytes)
+        {
+            let img = if img.width() > 320 || img.height() > 320 {
+                img.resize(320, 320, image::imageops::FilterType::Triangle)
+            } else {
+                img
+            };
+            let _ = img.save_with_format(&path, image::ImageFormat::Png);
+            VERSION.fetch_add(1, Ordering::Relaxed);
         }
         if let Ok(mut s) = shrinking().lock() {
             s.remove(&key);
@@ -62,10 +62,10 @@ fn shrink_in_background(key: &str, path: PathBuf) {
 /// gpui 默认 `AssetSource` 是空的（`impl AssetSource for ()` 永远返回 None），
 /// 所以不能靠 `img(path)` 走资源加载，只能自己解码成 `RenderImage`。
 pub fn bitmap(key: &str) -> Option<Arc<gpui::RenderImage>> {
-    if let Ok(m) = decoded().lock() {
-        if let Some(img) = m.get(key) {
-            return Some(img.clone());
-        }
+    if let Ok(m) = decoded().lock()
+        && let Some(img) = m.get(key)
+    {
+        return Some(img.clone());
     }
     let path = path_of(key)?;
     // 大图先甩给后台缩，这一帧不画（避免 UI 线程卡在 3000px 解码上）
@@ -86,7 +86,7 @@ pub fn bitmap(key: &str) -> Option<Arc<gpui::RenderImage>> {
     let (w, h) = rgba.dimensions();
     let mut buf = rgba.into_raw();
     // RGBA → BGRA（gpui 的 `RenderImage` 注释写的是 BGRA）
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     let buffer = image::RgbaImage::from_raw(w, h, buf)?;
@@ -132,10 +132,10 @@ pub fn path_of(key: &str) -> Option<PathBuf> {
 }
 
 fn remember(key: &str, path: PathBuf) {
-    if let Ok(mut m) = map().lock() {
-        if m.insert(key.to_string(), path).is_none() {
-            VERSION.fetch_add(1, Ordering::Relaxed);
-        }
+    if let Ok(mut m) = map().lock()
+        && m.insert(key.to_string(), path).is_none()
+    {
+        VERSION.fetch_add(1, Ordering::Relaxed);
     }
 }
 

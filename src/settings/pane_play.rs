@@ -151,12 +151,11 @@ impl AppState {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(i) =
                                 this.prefs.sidebar_order.iter().position(|x| x == &id_up)
+                                && i > 0
                             {
-                                if i > 0 {
-                                    this.prefs.sidebar_order.swap(i, i - 1);
-                                    this.save();
-                                    cx.notify();
-                                }
+                                this.prefs.sidebar_order.swap(i, i - 1);
+                                this.save();
+                                cx.notify();
                             }
                         })),
                 )
@@ -182,12 +181,11 @@ impl AppState {
                             let n = this.prefs.sidebar_order.len();
                             if let Some(i) =
                                 this.prefs.sidebar_order.iter().position(|x| x == &id_dn)
+                                && i + 1 < n
                             {
-                                if i + 1 < n {
-                                    this.prefs.sidebar_order.swap(i, i + 1);
-                                    this.save();
-                                    cx.notify();
-                                }
+                                this.prefs.sidebar_order.swap(i, i + 1);
+                                this.save();
+                                cx.notify();
                             }
                         })),
                 )

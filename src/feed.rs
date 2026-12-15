@@ -67,12 +67,12 @@ fn attr_in(seg: &str, tag: &str, attr: &str) -> Option<String> {
     let key = format!("{}=\"", attr);
     if let Some(j) = head.find(&key) {
         let v = &head[j + key.len()..];
-        return v.split('"').next().map(|s| unescape(s));
+        return v.split('"').next().map(unescape);
     }
     let key = format!("{}='", attr);
     if let Some(j) = head.find(&key) {
         let v = &head[j + key.len()..];
-        return v.split('\'').next().map(|s| unescape(s));
+        return v.split('\'').next().map(unescape);
     }
     None
 }
@@ -100,15 +100,13 @@ fn duration_secs(s: &str) -> u32 {
 /// 最近一条大致的日期文案（保留 feed 原文，界面按官方显示 `11月16日` 之类）。
 fn short_date(raw: &str) -> String {
     let raw = raw.trim();
-    if raw.len() >= 10 && raw.as_bytes()[4] == b'-' {
-        if let (Ok(m), Ok(d)) = (raw[5..7].parse::<u32>(), raw[8..10].parse::<u32>()) {
-            return format!("{}月{}日", m, d);
-        }
+    if raw.len() >= 10
+        && raw.as_bytes()[4] == b'-'
+        && let (Ok(m), Ok(d)) = (raw[5..7].parse::<u32>(), raw[8..10].parse::<u32>())
+    {
+        return format!("{}月{}日", m, d);
     }
-    let parts: Vec<&str> = raw
-        .split(|c: char| c == ' ' || c == ',')
-        .filter(|p| !p.is_empty())
-        .collect();
+    let parts: Vec<&str> = raw.split([' ', ',']).filter(|p| !p.is_empty()).collect();
     let month = |t: &str| -> Option<u32> {
         match t.get(0..3)?.to_ascii_lowercase().as_str() {
             "jan" => Some(1),
@@ -363,39 +361,6 @@ fn urlencode(s: &str) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SAMPLE: &str = r#"<rss version="2.0"><channel>
-    <title>Test Show</title>
-    <itunes:author>Someone</itunes:author>
-    <itunes:image href="https://img.example/a.jpg"/>
-    <item><title>Ep 1</title><pubDate>Wed, 30 Sep 2026 20:00:00 +0100</pubDate>
-      <enclosure url="https://cdn.example/1.mp3" type="audio/mpeg"/>
-      <itunes:duration>1:02:03</itunes:duration></item>
-    <item><title>Ep 2</title><pubDate>2026-11-13T08:00:00Z</pubDate>
-      <enclosure url="https://cdn.example/2.mp3"/>
-      <itunes:duration>3723</itunes:duration></item>
-    </channel></rss>"#;
-
-    #[test]
-    fn parses_feed_into_custom_show() {
-        let parsed = parse_feed(SAMPLE, "https://x/feed.xml");
-        assert_eq!(parsed.title, "Test Show");
-        assert_eq!(parsed.art, "https://img.example/a.jpg");
-        assert_eq!(parsed.items.len(), 2);
-        assert_eq!(parsed.items[0].seconds, 3723);
-        assert_eq!(parsed.items[0].date, "9月30日");
-        assert_eq!(parsed.items[1].date, "11月13日");
-        assert_eq!(parsed.items[1].audio, "https://cdn.example/2.mp3");
-        let show = to_custom("https://x/feed.xml", parsed);
-        assert!(show.slug().starts_with("u:"));
-        assert_eq!(show.as_show().episodes, 2);
-        assert_eq!(show.episodes().len(), 2);
-    }
-}
-
 /// 官方「排行榜」用的是 Apple Marketing Tools 的公开 top 榜（无需 key）。
 pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
     let mut url = format!(
@@ -466,4 +431,37 @@ pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"<rss version="2.0"><channel>
+    <title>Test Show</title>
+    <itunes:author>Someone</itunes:author>
+    <itunes:image href="https://img.example/a.jpg"/>
+    <item><title>Ep 1</title><pubDate>Wed, 30 Sep 2026 20:00:00 +0100</pubDate>
+      <enclosure url="https://cdn.example/1.mp3" type="audio/mpeg"/>
+      <itunes:duration>1:02:03</itunes:duration></item>
+    <item><title>Ep 2</title><pubDate>2026-11-13T08:00:00Z</pubDate>
+      <enclosure url="https://cdn.example/2.mp3"/>
+      <itunes:duration>3723</itunes:duration></item>
+    </channel></rss>"#;
+
+    #[test]
+    fn parses_feed_into_custom_show() {
+        let parsed = parse_feed(SAMPLE, "https://x/feed.xml");
+        assert_eq!(parsed.title, "Test Show");
+        assert_eq!(parsed.art, "https://img.example/a.jpg");
+        assert_eq!(parsed.items.len(), 2);
+        assert_eq!(parsed.items[0].seconds, 3723);
+        assert_eq!(parsed.items[0].date, "9月30日");
+        assert_eq!(parsed.items[1].date, "11月13日");
+        assert_eq!(parsed.items[1].audio, "https://cdn.example/2.mp3");
+        let show = to_custom("https://x/feed.xml", parsed);
+        assert!(show.slug().starts_with("u:"));
+        assert_eq!(show.as_show().episodes, 2);
+        assert_eq!(show.episodes().len(), 2);
+    }
 }

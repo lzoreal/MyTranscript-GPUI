@@ -445,7 +445,7 @@ impl AppState {
                                 }
                             }
                             this.toast(
-                                &format!(
+                                format!(
                                     "复制 {copied} 个文件到本机插件目录（共 {}）",
                                     scan_plugins().len()
                                 ),
@@ -482,7 +482,7 @@ impl AppState {
                             let dir = plugins_dir();
                             let _ = std::fs::create_dir_all(&dir);
                             let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-                            this.toast(&format!("已打开 {}", dir.display()), cx);
+                            this.toast(format!("已打开 {}", dir.display()), cx);
                         })),
                 )
                 .child(
@@ -501,7 +501,7 @@ impl AppState {
                         .child("重新加载")
                         .on_click(cx.listener(|this, _, _, cx| {
                             let list = scan_plugins();
-                            this.toast(&format!("扫到 {} 个本机插件文件", list.len()), cx);
+                            this.toast(format!("扫到 {} 个本机插件文件", list.len()), cx);
                         })),
                 ),
         ));

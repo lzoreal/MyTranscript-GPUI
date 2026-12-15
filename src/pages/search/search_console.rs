@@ -28,11 +28,11 @@ impl AppState {
                     cx.notify();
                     return;
                 }
-                if let Some(ch) = &ev.keystroke.key_char {
-                    if ch.chars().all(|c| !c.is_control()) {
-                        this.ui.query.push_str(ch);
-                        cx.notify();
-                    }
+                if let Some(ch) = &ev.keystroke.key_char
+                    && ch.chars().all(|c| !c.is_control())
+                {
+                    this.ui.query.push_str(ch);
+                    cx.notify();
                 }
             }))
             .flex()
@@ -104,11 +104,7 @@ impl AppState {
 
         let total_eps: u32 = self.library.catalog.shows.iter().map(|s| s.episodes).sum();
         let covered = self.library.indexed.len() as u32;
-        let pct = if total_eps == 0 {
-            0
-        } else {
-            (covered * 100 / total_eps).min(100)
-        };
+        let pct = (covered * 100).checked_div(total_eps).unwrap_or(0).min(100);
         let index_row = div()
             .flex()
             .items_center()

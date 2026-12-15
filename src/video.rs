@@ -202,7 +202,7 @@ pub fn prepare_audio(path: &str) -> Option<PathBuf> {
 /// BGRA 裸帧 → `RenderImage`（gpui 这边要的是 RGBA 字节序，和 `art.rs` 反向）。
 pub fn render(buf: &[u8], w: u32, h: u32) -> Option<std::sync::Arc<gpui::RenderImage>> {
     let mut b = buf.to_vec();
-    for px in b.chunks_exact_mut(4) {
+    for px in b.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     let img = image::RgbaImage::from_raw(w, h, b)?;

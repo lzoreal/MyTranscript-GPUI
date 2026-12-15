@@ -239,7 +239,7 @@ impl AppState {
                 if id == "floatWindow" {
                     if was {
                         cx.spawn(async move |_, cx| {
-                            cx.update(|app| crate::floatwin::close(app));
+                            cx.update(crate::floatwin::close);
                         })
                         .detach();
                     } else {
@@ -323,57 +323,57 @@ impl AppState {
                 this.ui.sel_rect = Some((pl.x, pl.y, pl.w, pl.h));
                 cx.notify();
             }));
-        if let Some((open_id, x, y)) = self.ui.sel_menu {
-            if open_id == id {
-                let mut menu = div()
-                    .flex()
-                    .flex_col()
-                    .py(px(4.))
-                    .w(px(sel_w.max(88.)))
-                    .bg(p.panel)
-                    .border_1()
-                    .border_color(p.line)
-                    .rounded(px(if p.sharp { 0. } else { 4. }));
-                if !p.sharp {
-                    menu = menu.shadow(vec![
-                        BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(26.)),
-                    ]);
-                }
-                for (i, opt) in opts.iter().enumerate() {
-                    let on = i == now;
-                    menu = menu.child(
-                        div()
-                            .id(("pick-opt", i))
-                            .h(px(27.))
-                            .px(px(10.))
-                            .flex()
-                            .items_center()
-                            .text_size(px(12.5))
-                            .text_color(if on { p.accent } else { p.ink })
-                            .when(on, |d| d.bg(p.accent.opacity(0.12)))
-                            .cursor_pointer()
-                            .relative()
-                            .child(crate::motion::hover_wash(
-                                format!("pick-opt-{id}-{i}"),
-                                gpui::Hsla::from(p.wash()),
-                                p.r(0.),
-                            ))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.apply_pick(f, i);
-                                this.ui.sel_menu = None;
-                                this.save();
-                                cx.notify();
-                            }))
-                            .child((*opt).to_string()),
-                    );
-                }
-                // 关闭交给根节点（按真实落点判别，见 app.rs 的 sel_rect），
-                // 这里只负责在 place 算好的坐标把菜单画出来。
-                control = control.child(
-                    gpui::deferred(gpui::anchored().position(point(px(x), px(y))).child(menu))
-                        .with_priority(41),
+        if let Some((open_id, x, y)) = self.ui.sel_menu
+            && open_id == id
+        {
+            let mut menu = div()
+                .flex()
+                .flex_col()
+                .py(px(4.))
+                .w(px(sel_w.max(88.)))
+                .bg(p.panel)
+                .border_1()
+                .border_color(p.line)
+                .rounded(px(if p.sharp { 0. } else { 4. }));
+            if !p.sharp {
+                menu = menu.shadow(vec![
+                    BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(26.)),
+                ]);
+            }
+            for (i, opt) in opts.iter().enumerate() {
+                let on = i == now;
+                menu = menu.child(
+                    div()
+                        .id(("pick-opt", i))
+                        .h(px(27.))
+                        .px(px(10.))
+                        .flex()
+                        .items_center()
+                        .text_size(px(12.5))
+                        .text_color(if on { p.accent } else { p.ink })
+                        .when(on, |d| d.bg(p.accent.opacity(0.12)))
+                        .cursor_pointer()
+                        .relative()
+                        .child(crate::motion::hover_wash(
+                            format!("pick-opt-{id}-{i}"),
+                            gpui::Hsla::from(p.wash()),
+                            p.r(0.),
+                        ))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.apply_pick(f, i);
+                            this.ui.sel_menu = None;
+                            this.save();
+                            cx.notify();
+                        }))
+                        .child((*opt).to_string()),
                 );
             }
+            // 关闭交给根节点（按真实落点判别，见 app.rs 的 sel_rect），
+            // 这里只负责在 place 算好的坐标把菜单画出来。
+            control = control.child(
+                gpui::deferred(gpui::anchored().position(point(px(x), px(y))).child(menu))
+                    .with_priority(41),
+            );
         }
         row(p, title, sub, control)
     }

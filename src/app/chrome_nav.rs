@@ -152,10 +152,10 @@ impl AppState {
         let base = Self::nav_items();
         let mut ordered: Vec<(&'static str, &'static str, Page)> = Vec::new();
         for id in self.prefs.sidebar_order.iter() {
-            if let Some(t) = base.iter().find(|(i, _, _)| i == id) {
-                if !ordered.iter().any(|(x, _, _)| *x == t.0) {
-                    ordered.push((t.0, t.1, t.2.clone()));
-                }
+            if let Some(t) = base.iter().find(|(i, _, _)| i == id)
+                && !ordered.iter().any(|(x, _, _)| *x == t.0)
+            {
+                ordered.push((t.0, t.1, t.2.clone()));
             }
         }
         for t in base.iter() {

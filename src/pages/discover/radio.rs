@@ -27,13 +27,12 @@ impl AppState {
         self.rt.feed.ensure_radio();
         let tab = self.ui.radio_tab as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
-        if self.library.radio_rows.is_empty() {
-            if let Some(rows) = self.rt.feed.radio_cached() {
-                if !rows.is_empty() {
-                    self.library.radio_rows = rows;
-                    self.library.radio_key = "top".into();
-                }
-            }
+        if self.library.radio_rows.is_empty()
+            && let Some(rows) = self.rt.feed.radio_cached()
+            && !rows.is_empty()
+        {
+            self.library.radio_rows = rows;
+            self.library.radio_key = "top".into();
         }
 
         let head = div()

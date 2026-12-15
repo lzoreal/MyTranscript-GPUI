@@ -9,16 +9,21 @@ static PROXY: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn set_proxy(s: &str) {
     let v = s.trim();
-    *PROXY.lock().unwrap() = if v.is_empty() {
+    let next = if v.is_empty() {
         None
     } else {
         Some(v.to_string())
     };
+    // 中毒只说明别的线程崩过，设置本身照写，不要把 UI 线程也带走
+    match PROXY.lock() {
+        Ok(mut slot) => *slot = next,
+        Err(poisoned) => *poisoned.into_inner() = next,
+    }
 }
 
 fn agent() -> ureq::Agent {
     let mut b = ureq::AgentBuilder::new().timeout(Duration::from_secs(25));
-    if let Some(p) = PROXY.lock().unwrap().clone()
+    if let Some(p) = PROXY.lock().map(|g| g.clone()).unwrap_or_default()
         && let Ok(px) = ureq::Proxy::new(&p)
     {
         b = b.proxy(px);

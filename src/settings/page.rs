@@ -63,9 +63,8 @@ impl AppState {
                             .border_color(if on { bar } else { rgba(0x00000000) })
                     })
                     .when(on, |d| {
-                        d.text_color(if hard { p.accent_ink } else { p.accent_ink })
-                            .font_weight(FontWeight::BOLD)
-                            .bg(if p.kind == Kind::News {
+                        d.text_color(p.accent_ink).font_weight(FontWeight::BOLD).bg(
+                            if p.kind == Kind::News {
                                 p.panel2
                             } else if p.kind == Kind::Plate {
                                 rgba(0xc8b98f1a)
@@ -73,7 +72,8 @@ impl AppState {
                                 rgba(0xd8a33c14)
                             } else {
                                 p.wash_strong()
-                            })
+                            },
+                        )
                     })
                     .when(!on, |d| {
                         // 字色走表驱动插值（tick 每帧 advance → 每帧重绘时重新取值）；

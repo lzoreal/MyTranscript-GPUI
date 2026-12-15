@@ -8,38 +8,37 @@ impl AppState {
         let mut dirty = false;
         self.float_sync(cx);
         // 截图/自动化：`MYT_QUOTE=<句下标>`，等文字稿到位后生成金句卡并开预览（只做一次）。
-        if let Some(ci) = self.rt.quote_demo {
-            if self
+        if let Some(ci) = self.rt.quote_demo
+            && self
                 .rt
                 .doc
                 .as_ref()
                 .map(|d| ci < d.cues.len())
                 .unwrap_or(false)
-            {
-                self.rt.quote_demo = None;
-                self.study_quote_card(ci, cx);
-                dirty = true;
-            }
+        {
+            self.rt.quote_demo = None;
+            self.study_quote_card(ci, cx);
+            dirty = true;
         }
         // 文字稿后台拉取完成？
-        if let Some(rx) = self.rt.doc_rx.as_ref() {
-            if let Ok(doc) = rx.try_recv() {
-                if doc.is_some() {
-                    self.rt.doc = doc;
-                }
-                // 真壳语义：打开过的单集自动进「文字稿库」索引
-                if self
-                    .rt
-                    .doc
-                    .as_ref()
-                    .map(|d| !d.cues.is_empty())
-                    .unwrap_or(false)
-                {
-                    let id = self.rt.doc_for.clone();
-                    self.library.indexed.insert(id);
-                }
-                self.rt.doc_rx = None;
+        if let Some(rx) = self.rt.doc_rx.as_ref()
+            && let Ok(doc) = rx.try_recv()
+        {
+            if doc.is_some() {
+                self.rt.doc = doc;
             }
+            // 真壳语义：打开过的单集自动进「文字稿库」索引
+            if self
+                .rt
+                .doc
+                .as_ref()
+                .map(|d| !d.cues.is_empty())
+                .unwrap_or(false)
+            {
+                let id = self.rt.doc_for.clone();
+                self.library.indexed.insert(id);
+            }
+            self.rt.doc_rx = None;
         }
         // 视频页：抽帧、时钟对齐、进度落盘、转写结果
         if self.rt.autoplay_video && self.ui.page == Page::Video {
@@ -66,17 +65,18 @@ impl AppState {
                 self.rt.vid_dur = alen;
             }
             let mut reopen: Option<f64> = None;
-            if self.rt.vid_playing && self.rt.vid_dur > 0.5 && apos > 0.5 {
-                if let Some(v) = self.rt.vid.as_ref() {
-                    if (apos - v.pos()).abs() > 0.8 {
-                        reopen = Some(apos);
-                    }
-                }
+            if self.rt.vid_playing
+                && self.rt.vid_dur > 0.5
+                && apos > 0.5
+                && let Some(v) = self.rt.vid.as_ref()
+                && (apos - v.pos()).abs() > 0.8
+            {
+                reopen = Some(apos);
             }
-            if let Some(at) = reopen {
-                if let Some((path, _)) = self.video_current() {
-                    self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
-                }
+            if let Some(at) = reopen
+                && let Some((path, _)) = self.video_current()
+            {
+                self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
             }
             if self.rt.vid_playing
                 && self.rt.vid_dur > 1.
@@ -109,18 +109,18 @@ impl AppState {
                     }
                 }
             }
-            if let Some(rx) = self.rt.vid_asr_rx.as_ref() {
-                if let Ok(res) = rx.try_recv() {
-                    self.rt.vid_asr_rx = None;
-                    match res {
-                        Ok(segs) => {
-                            let n = segs.len();
-                            self.rt.vid_cues = segs;
-                            self.rt.vid_asr =
-                                Some((format!("转写完成 · {n} 句（拖动后从新位置重来）"), false));
-                        }
-                        Err(e) => self.rt.vid_asr = Some((format!("转写失败：{e}"), true)),
+            if let Some(rx) = self.rt.vid_asr_rx.as_ref()
+                && let Ok(res) = rx.try_recv()
+            {
+                self.rt.vid_asr_rx = None;
+                match res {
+                    Ok(segs) => {
+                        let n = segs.len();
+                        self.rt.vid_cues = segs;
+                        self.rt.vid_asr =
+                            Some((format!("转写完成 · {n} 句（拖动后从新位置重来）"), false));
                     }
+                    Err(e) => self.rt.vid_asr = Some((format!("转写失败：{e}"), true)),
                 }
             }
         }
@@ -129,35 +129,36 @@ impl AppState {
             .map(|e| e.seconds.max(1) as f32)
             .unwrap_or(1.);
         // 听本句：播到句尾就收手（真壳 studyRuntime.audioTick 的 loop 分支）
-        if let Some(end) = self.ui.practice.stop_at {
-            if self.library.playing && self.library.elapsed >= end - 0.05 {
-                self.ui.practice.stop_at = None;
-                self.set_playing(false);
-                dirty = true;
-            }
+        if let Some(end) = self.ui.practice.stop_at
+            && self.library.playing
+            && self.library.elapsed >= end - 0.05
+        {
+            self.ui.practice.stop_at = None;
+            self.set_playing(false);
+            dirty = true;
         }
         // 复读（真壳 `playRange(start, end, loops)`）：到 end 要么倒回去再播一遍，要么停
         // 起播阶段（`loop_armed`）由下面「音频位置覆盖」之后统一处理 ——
         // 那里的 `pos()` 会把 elapsed 拉回去，必须先覆盖再纠偏。
-        if self.ui.study.loop_armed.is_none() {
-            if let Some((start, end, left)) = self.ui.study.loop_range {
-                if self.library.playing && self.library.elapsed >= end - 0.06 {
-                    if left > 1 {
-                        crate::log_debug!(
-                            "study",
-                            "复读重播 {start:.2}..{end:.2}，还剩 {} 遍",
-                            left - 1
-                        );
-                        self.ui.study.loop_range = Some((start, end, left - 1));
-                        self.set_elapsed(start.max(0.));
-                    } else {
-                        crate::log_debug!("study", "复读结束 {start:.2}..{end:.2}");
-                        self.ui.study.loop_range = None;
-                        self.set_playing(false);
-                    }
-                    dirty = true;
-                }
+        if self.ui.study.loop_armed.is_none()
+            && let Some((start, end, left)) = self.ui.study.loop_range
+            && self.library.playing
+            && self.library.elapsed >= end - 0.06
+        {
+            if left > 1 {
+                crate::log_debug!(
+                    "study",
+                    "复读重播 {start:.2}..{end:.2}，还剩 {} 遍",
+                    left - 1
+                );
+                self.ui.study.loop_range = Some((start, end, left - 1));
+                self.set_elapsed(start.max(0.));
+            } else {
+                crate::log_debug!("study", "复读结束 {start:.2}..{end:.2}");
+                self.ui.study.loop_range = None;
+                self.set_playing(false);
             }
+            dirty = true;
         }
         if self.library.playing {
             if self.rt.audio.shared.is_playing() {
@@ -186,45 +187,45 @@ impl AppState {
         }
         // 复读起播：音频线程真起来前先把时间钉在起点（`pos()` 会把 elapsed 拉回开头，
         // 练习的 key 就会当场被判成换句），真起来了再 seek 过去。
-        if let Some(at) = self.ui.study.loop_armed {
-            if self.library.playing {
-                self.library.elapsed = at.max(0.);
-                if self.rt.audio.shared.is_playing() {
-                    self.set_elapsed(at.max(0.));
-                    self.ui.study.loop_armed = None;
-                }
-                dirty = true;
+        if let Some(at) = self.ui.study.loop_armed
+            && self.library.playing
+        {
+            self.library.elapsed = at.max(0.);
+            if self.rt.audio.shared.is_playing() {
+                self.set_elapsed(at.max(0.));
+                self.ui.study.loop_armed = None;
             }
+            dirty = true;
         }
-        if let Some(at) = self.ui.toast_hide_at {
-            if std::time::Instant::now() >= at {
-                self.ui.toast = None;
-                self.ui.toast_hide_at = None;
-                dirty = true;
-            }
+        if let Some(at) = self.ui.toast_hide_at
+            && std::time::Instant::now() >= at
+        {
+            self.ui.toast = None;
+            self.ui.toast_hide_at = None;
+            dirty = true;
         }
-        if let Some(rx) = self.rt.ai_probe.as_ref() {
-            if let Ok(msg) = rx.try_recv() {
-                self.rt.ai_probe = None;
-                self.ui.toast = Some(msg);
-                dirty = true;
-                self.ui.toast_hide_at =
-                    Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
-            }
+        if let Some(rx) = self.rt.ai_probe.as_ref()
+            && let Ok(msg) = rx.try_recv()
+        {
+            self.rt.ai_probe = None;
+            self.ui.toast = Some(msg);
+            dirty = true;
+            self.ui.toast_hide_at =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
         }
         // 查词结果（真壳 `lookupWord` 的 await 回来）：只有当前面板的词才收
-        if let Some(rx) = self.rt.word_rx.as_ref() {
-            if let Ok((w, res)) = rx.try_recv() {
-                self.rt.word_rx = None;
-                if let Some(panel) = self.ui.word.as_mut() {
-                    if panel.word == w {
-                        panel.state = match res {
-                            Ok(e) => crate::state::ui::WordState::Ready(e),
-                            Err(msg) => crate::state::ui::WordState::Failed(msg),
-                        };
-                        dirty = true;
-                    }
-                }
+        if let Some(rx) = self.rt.word_rx.as_ref()
+            && let Ok((w, res)) = rx.try_recv()
+        {
+            self.rt.word_rx = None;
+            if let Some(panel) = self.ui.word.as_mut()
+                && panel.word == w
+            {
+                panel.state = match res {
+                    Ok(e) => crate::state::ui::WordState::Ready(e),
+                    Err(msg) => crate::state::ui::WordState::Failed(msg),
+                };
+                dirty = true;
             }
         }
         if self.rt.tr_autotest {
@@ -236,28 +237,26 @@ impl AppState {
             self.transcribe_current(cx);
         }
         // 离线 ASR 结果
-        if let Some(rx) = self.rt.asr_rx.as_ref() {
-            if let Ok((id, res)) = rx.try_recv() {
-                self.rt.asr_rx = None;
-                self.rt.asr_busy = false;
-                dirty = true;
-                match res {
-                    Ok(segs) => {
-                        let n = segs.len();
-                        self.apply_asr(&id, segs);
-                        self.rt.asr_status = Some((format!("转写完成 · {n} 段"), false));
-                        self.ui.toast = Some(format!("离线转写完成 · {n} 段，可继续自动翻译"));
-                        self.ui.toast_hide_at = Some(
-                            std::time::Instant::now() + std::time::Duration::from_millis(3200),
-                        );
-                    }
-                    Err(e) => {
-                        self.rt.asr_status = Some((format!("失败：{e}"), true));
-                        self.ui.toast = Some(format!("离线转写失败：{e}"));
-                        self.ui.toast_hide_at = Some(
-                            std::time::Instant::now() + std::time::Duration::from_millis(4000),
-                        );
-                    }
+        if let Some(rx) = self.rt.asr_rx.as_ref()
+            && let Ok((id, res)) = rx.try_recv()
+        {
+            self.rt.asr_rx = None;
+            self.rt.asr_busy = false;
+            dirty = true;
+            match res {
+                Ok(segs) => {
+                    let n = segs.len();
+                    self.apply_asr(&id, segs);
+                    self.rt.asr_status = Some((format!("转写完成 · {n} 段"), false));
+                    self.ui.toast = Some(format!("离线转写完成 · {n} 段，可继续自动翻译"));
+                    self.ui.toast_hide_at =
+                        Some(std::time::Instant::now() + std::time::Duration::from_millis(3200));
+                }
+                Err(e) => {
+                    self.rt.asr_status = Some((format!("失败：{e}"), true));
+                    self.ui.toast = Some(format!("离线转写失败：{e}"));
+                    self.ui.toast_hide_at =
+                        Some(std::time::Instant::now() + std::time::Duration::from_millis(4000));
                 }
             }
         }
@@ -275,55 +274,43 @@ impl AppState {
         }
         self.library.elapsed = self.library.elapsed.min(duration);
         // 音频图：结果回填 / 开关或单集变化时算一次
-        if let Some(rx) = self.rt.graph_rx.as_ref() {
-            if let Ok((id, res)) = rx.try_recv() {
-                self.rt.graph_rx = None;
-                self.rt.graph_busy = false;
-                match res {
-                    Ok(g) => {
-                        if self.current_episode().map(|e| e.id == id).unwrap_or(false) {
-                            self.rt.graph = Some(g);
-                            self.rt.graph_key = id;
-                        }
-                    }
-                    Err(e) => {
-                        self.rt.graph_fail = id.clone();
-                        self.ui.toast = Some(format!("音频图分析失败：{e}"));
-                        self.ui.toast_hide_at = Some(
-                            std::time::Instant::now() + std::time::Duration::from_millis(3200),
-                        );
+        if let Some(rx) = self.rt.graph_rx.as_ref()
+            && let Ok((id, res)) = rx.try_recv()
+        {
+            self.rt.graph_rx = None;
+            self.rt.graph_busy = false;
+            match res {
+                Ok(g) => {
+                    if self.current_episode().map(|e| e.id == id).unwrap_or(false) {
+                        self.rt.graph = Some(g);
+                        self.rt.graph_key = id;
                     }
                 }
-                dirty = true;
+                Err(e) => {
+                    self.rt.graph_fail = id.clone();
+                    self.ui.toast = Some(format!("音频图分析失败：{e}"));
+                    self.ui.toast_hide_at =
+                        Some(std::time::Instant::now() + std::time::Duration::from_millis(3200));
+                }
             }
+            dirty = true;
         }
         self.ensure_graph(cx);
         // 跳过静音：超过 1.2s 的静音直接跳到区间末尾（真壳 `skipSilence`）
-        if self.library.playing && self.prefs.skip_silence {
-            if let Some(end) = self
+        if self.library.playing
+            && self.prefs.skip_silence
+            && let Some(end) = self
                 .rt
                 .graph
                 .as_ref()
                 .and_then(|g| g.silence_end(self.library.elapsed))
-            {
-                if end > self.library.elapsed + 0.05 {
-                    if std::env::var("MYT_GRAPH_DEBUG").is_ok() {
-                        use std::io::Write;
-                        if let Ok(mut f) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(crate::store::dir().join("graph-debug.log"))
-                        {
-                            let _ = f.write_all(
-                                format!("skip {:.2} -> {:.2}\n", self.library.elapsed, end)
-                                    .as_bytes(),
-                            );
-                        }
-                    }
-                    self.set_elapsed(end);
-                    self.ui.toast = Some("跳过静音".into());
-                }
+            && end > self.library.elapsed + 0.05
+        {
+            if crate::probe::on("MYT_GRAPH_DEBUG") {
+                crate::log_debug!("graph", "skip {:.2} -> {:.2}", self.library.elapsed, end);
             }
+            self.set_elapsed(end);
+            self.ui.toast = Some("跳过静音".into());
         }
         self.apply_loudness();
         // 自动化钩子：MYT_BITE_TEST 等下载落地后裁一个片段
@@ -356,28 +343,28 @@ impl AppState {
         // 跳过广告章节：章节标题含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章
         if self.library.playing && self.prefs.skip_chapter_ads {
             let chs = self.chapters();
-            if chs.len() >= 2 {
-                if let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed) {
-                    let title = chs[i].1.to_lowercase();
-                    let hit = ["ad", "sponsor", "广告", "赞助", "intro", "outro", "promo"]
-                        .iter()
-                        .any(|k| title.contains(k));
-                    if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed + 1. {
-                        let next = chs[i + 1].0;
-                        self.set_elapsed(next);
-                        self.ui.toast = Some("跳过广告章节".into());
-                    }
+            if chs.len() >= 2
+                && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed)
+            {
+                let title = chs[i].1.to_lowercase();
+                let hit = ["ad", "sponsor", "广告", "赞助", "intro", "outro", "promo"]
+                    .iter()
+                    .any(|k| title.contains(k));
+                if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed + 1. {
+                    let next = chs[i + 1].0;
+                    self.set_elapsed(next);
+                    self.ui.toast = Some("跳过广告章节".into());
                 }
             }
         }
-        if let Some(at) = self.rt.sleep_until {
-            if std::time::Instant::now() >= at {
-                self.rt.sleep_until = None;
-                dirty = true;
-                self.prefs.sleep_min = 0;
-                self.set_playing(false);
-                self.ui.toast = Some("睡眠定时到，已暂停".to_string());
-            }
+        if let Some(at) = self.rt.sleep_until
+            && std::time::Instant::now() >= at
+        {
+            self.rt.sleep_until = None;
+            dirty = true;
+            self.prefs.sleep_min = 0;
+            self.set_playing(false);
+            self.ui.toast = Some("睡眠定时到，已暂停".to_string());
         }
         if let Some(err) = self.rt.audio.shared.take_error() {
             self.ui.toast = Some(err);

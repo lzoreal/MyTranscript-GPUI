@@ -108,7 +108,7 @@ impl AppState {
         let __t = std::time::Instant::now();
         T0.set(__t).ok();
         let catalog = data::load();
-        eprintln!("[T] catalog {:?}", __t.elapsed());
+        crate::log_debug!("boot", "catalog {:?}", __t.elapsed());
         let library = Library::bootstrap(catalog);
         let ui = Ui::new(cx);
         let rt = Runtime::new();
@@ -140,32 +140,31 @@ impl AppState {
         crate::art::fetch_missing(art_items);
         // 存档里那一集如果既没音频也没文字稿（比如目录里只有链接的旧集），
         // 启动时落到队列里第一个能真播的集，别让首屏是一片演示句表。
-        if let Some(ep) = this.current_episode() {
-            if ep.audio_url.is_empty() && ep.transcript_url.is_empty() {
-                if let Some(i) = this
-                    .library
-                    .queue
-                    .iter()
-                    .position(|e| !e.audio_url.is_empty())
-                {
-                    this.library.current = i;
-                    this.library.elapsed = 0.;
-                    if let Some(e) = this.current_episode().cloned() {
-                        this.load_doc_for(&e);
-                    }
-                }
+        if let Some(ep) = this.current_episode()
+            && ep.audio_url.is_empty()
+            && ep.transcript_url.is_empty()
+            && let Some(i) = this
+                .library
+                .queue
+                .iter()
+                .position(|e| !e.audio_url.is_empty())
+        {
+            this.library.current = i;
+            this.library.elapsed = 0.;
+            if let Some(e) = this.current_episode().cloned() {
+                this.load_doc_for(&e);
             }
         }
         // 存档里没有笔记时才放一条示例，避免每次启动都叠一遍
-        if this.library.notes.is_empty() {
-            if let Some(e) = this.library.episodes.first() {
-                this.library.notes.push(NoteItem {
-                    title: "开场那句为什么好听".into(),
-                    body: "他把「design」念得很轻，重音落在后半句 —— 先给结论再给故事。".into(),
-                    show: e.show.clone(),
-                    at: "今天 09:41".into(),
-                });
-            }
+        if this.library.notes.is_empty()
+            && let Some(e) = this.library.episodes.first()
+        {
+            this.library.notes.push(NoteItem {
+                title: "开场那句为什么好听".into(),
+                body: "他把「design」念得很轻，重音落在后半句 —— 先给结论再给故事。".into(),
+                show: e.show.clone(),
+                at: "今天 09:41".into(),
+            });
         }
         // 真壳首次启动就是「全部内置节目都已订阅」（15 张卡），这里同样把目录全订阅，
         // 否则播客库只有 3 张卡，叠图和真实使用都对不上。
@@ -181,47 +180,45 @@ impl AppState {
         }
         this.start_clock(cx);
         this.apply_env_defaults();
-        if std::env::var("MYT_TOAST").is_ok() {
+        if crate::probe::on("MYT_TOAST") {
             this.toast("已把第 1 集移到第 4 位", cx);
         }
-        if let Ok(st) = std::env::var("MYT_STATION") {
-            if let Ok(i) = st.parse::<usize>() {
-                this.tune_station(i, cx);
-            }
+        if let Some(st) = crate::probe::var("MYT_STATION")
+            && let Ok(i) = st.parse::<usize>()
+        {
+            this.tune_station(i, cx);
         }
         // 验收注入：真跑一次在线目录搜索 / 拉一次 feed / 导出一份 opml
-        if std::env::var("MYT_GO")
+        if crate::probe::var("MYT_GO")
             .map(|v| v == "online")
             .unwrap_or(false)
         {
             let q = this.ui.query.clone();
             this.online_search(q, cx);
         }
-        if let Ok(url) = std::env::var("MYT_FEED") {
+        if let Some(url) = crate::probe::var("MYT_FEED") {
             this.subscribe_feed(url, cx);
         }
         // 验收注入：启动即开迷你窗
-        if std::env::var("MYT_MINI").is_ok() {
+        if crate::probe::on("MYT_MINI") {
             this.toggle_float(cx);
         }
         // 验收注入：启动即查一个词（面板要跑真实网络请求，截图门禁抓不到）
-        if let Ok(w) = std::env::var("MYT_WORD") {
-            let at = std::env::var("MYT_WORD_AT")
-                .ok()
-                .and_then(|v| v.parse::<f64>().ok());
+        if let Some(w) = crate::probe::var("MYT_WORD") {
+            let at = crate::probe::num("MYT_WORD_AT");
             if !w.is_empty() {
                 this.word_open(&w, at, cx);
             }
         }
         // 验收注入：启动即打开学英语浮层，`MYT_STUDY=vocab|review|card|...` 选视图
-        if let Ok(v) = std::env::var("MYT_STUDY") {
+        if let Some(v) = crate::probe::var("MYT_STUDY") {
             let view = crate::state::ui::StudyView::from_key(&v);
             this.study_open(view, cx);
         }
         // 验收注入：本集问答直接带问题跑，`MYT_ASK_MODE=ai` 走模型，默认只检索
-        if let Ok(q) = std::env::var("MYT_ASK") {
+        if let Some(q) = crate::probe::var("MYT_ASK") {
             this.ui.ask_input = q;
-            if std::env::var("MYT_ASK_MODE")
+            if crate::probe::var("MYT_ASK_MODE")
                 .map(|v| v == "ai")
                 .unwrap_or(false)
             {
@@ -230,10 +227,10 @@ impl AppState {
                 this.ask_search(cx);
             }
         }
-        if std::env::var("MYT_OPML_EXPORT").is_ok() {
-            match std::env::var("MYT_OPML_OUT") {
-                Ok(p) => this.opml_write(std::path::Path::new(&p), cx),
-                Err(_) => this.opml_export(cx),
+        if crate::probe::on("MYT_OPML_EXPORT") {
+            match crate::probe::var("MYT_OPML_OUT") {
+                Some(p) => this.opml_write(std::path::Path::new(&p), cx),
+                None => this.opml_export(cx),
             }
         }
         this
@@ -276,16 +273,16 @@ impl AppState {
         }
     }
     pub fn go(&mut self, page: Page, cx: &mut Context<Self>) {
-        if let Some(m) = Self::page_module(&page) {
-            if !self.module_on(m) {
-                let name = crate::settings::PAGE_MODULES
-                    .iter()
-                    .find(|(id, _, _)| *id == m)
-                    .map(|(_, n, _)| *n)
-                    .unwrap_or("该模块");
-                self.toast(&format!("{name}已在设置里关闭"), cx);
-                return;
-            }
+        if let Some(m) = Self::page_module(&page)
+            && !self.module_on(m)
+        {
+            let name = crate::settings::PAGE_MODULES
+                .iter()
+                .find(|(id, _, _)| *id == m)
+                .map(|(_, n, _)| *n)
+                .unwrap_or("该模块");
+            self.toast(format!("{name}已在设置里关闭"), cx);
+            return;
         }
         self.ui.page = page;
         self.ui.sheet = None;
@@ -319,8 +316,8 @@ impl AppState {
         crate::log::init_from_env();
         gpui_platform::application().run(|cx: &mut App| {
             // MYT_SIZE=宽x高（逻辑像素）用于按 1440×900 或其它版心出图
-            let (w, h) = match std::env::var("MYT_SIZE") {
-                Ok(s) => {
+            let (w, h) = match crate::probe::var("MYT_SIZE") {
+                Some(s) => {
                     let mut it = s.split('x');
                     let w = it
                         .next()
@@ -332,7 +329,7 @@ impl AppState {
                         .unwrap_or(crate::layout::WIN_H);
                     (w, h)
                 }
-                Err(_) => (crate::layout::WIN_W, crate::layout::WIN_H),
+                None => (crate::layout::WIN_W, crate::layout::WIN_H),
             };
             let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
             cx.open_window(
@@ -347,7 +344,7 @@ impl AppState {
                     is_resizable: false,
                     ..Default::default()
                 },
-                |_window, cx| cx.new(|cx| AppState::new(cx)),
+                |_window, cx| cx.new(AppState::new),
             )
             .detach_and_log_err(cx);
             cx.activate(true);
@@ -402,38 +399,6 @@ pub fn reorder<T>(items: &mut Vec<T>, current: &mut usize, from: usize, to: usiz
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::reorder;
-
-    #[test]
-    fn drag_keeps_the_playing_track() {
-        let mut items = vec!["a", "b", "c", "d"];
-        let mut current = 1; // 正在播 b
-        assert!(reorder(&mut items, &mut current, 1, 3));
-        assert_eq!(items, vec!["a", "c", "d", "b"]);
-        assert_eq!(items[current], "b");
-    }
-
-    #[test]
-    fn drag_across_current_shifts_index() {
-        let mut items = vec!["a", "b", "c", "d"];
-        let mut current = 2; // 正在播 c
-        assert!(reorder(&mut items, &mut current, 0, 3));
-        assert_eq!(items, vec!["b", "c", "d", "a"]);
-        assert_eq!(items[current], "c");
-    }
-
-    #[test]
-    fn drag_noop_is_rejected() {
-        let mut items = vec!["a", "b"];
-        let mut current = 0;
-        assert!(!reorder(&mut items, &mut current, 0, 0));
-        assert!(!reorder(&mut items, &mut current, 0, 5));
-        assert_eq!(items, vec!["a", "b"]);
-    }
-}
-
 pub(crate) fn copy_to_clipboard(text: &str) {
     use std::io::Write;
     if let Ok(mut child) = std::process::Command::new("cmd")
@@ -467,5 +432,37 @@ pub(crate) fn dirs_export() -> std::path::PathBuf {
 
 /// 截图/自动化用：`MYT_SKIP_AUDIO` 把当前集音源换成指定位图本地文件。
 pub(crate) fn ep_audio(url: &str) -> String {
-    std::env::var("MYT_SKIP_AUDIO").unwrap_or_else(|_| url.to_string())
+    crate::probe::var("MYT_SKIP_AUDIO").unwrap_or_else(|| url.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reorder;
+
+    #[test]
+    fn drag_keeps_the_playing_track() {
+        let mut items = vec!["a", "b", "c", "d"];
+        let mut current = 1; // 正在播 b
+        assert!(reorder(&mut items, &mut current, 1, 3));
+        assert_eq!(items, vec!["a", "c", "d", "b"]);
+        assert_eq!(items[current], "b");
+    }
+
+    #[test]
+    fn drag_across_current_shifts_index() {
+        let mut items = vec!["a", "b", "c", "d"];
+        let mut current = 2; // 正在播 c
+        assert!(reorder(&mut items, &mut current, 0, 3));
+        assert_eq!(items, vec!["b", "c", "d", "a"]);
+        assert_eq!(items[current], "c");
+    }
+
+    #[test]
+    fn drag_noop_is_rejected() {
+        let mut items = vec!["a", "b"];
+        let mut current = 0;
+        assert!(!reorder(&mut items, &mut current, 0, 0));
+        assert!(!reorder(&mut items, &mut current, 0, 5));
+        assert_eq!(items, vec!["a", "b"]);
+    }
 }

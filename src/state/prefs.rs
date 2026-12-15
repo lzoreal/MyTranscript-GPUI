@@ -353,12 +353,14 @@ mod tests {
 
     #[test]
     fn clamps_are_applied_on_load() {
-        let mut s = Saved::default();
-        s.speed = 9.;
-        s.advance_secs = 9999;
-        s.vol_cap = 0.1;
-        s.skip_level = 9;
-        s.reader_w = 100.;
+        let s = Saved {
+            speed: 9.,
+            advance_secs: 9999,
+            vol_cap: 0.1,
+            skip_level: 9,
+            reader_w: 100.,
+            ..Default::default()
+        };
         let p = Prefs::from_saved(&s);
         assert_eq!(p.speed, 2.);
         assert_eq!(p.advance_secs, 600);

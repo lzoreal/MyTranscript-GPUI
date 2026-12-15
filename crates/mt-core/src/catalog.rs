@@ -36,7 +36,7 @@ impl Catalog {
                 self.episodes.push(e);
             }
         }
-        self.episodes.sort_by(|a, b| b.stamp.cmp(&a.stamp));
+        self.episodes.sort_by_key(|e| std::cmp::Reverse(e.stamp));
     }
 }
 
@@ -240,7 +240,7 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
             art,
         });
     }
-    episodes.sort_by(|a, b| b.stamp.cmp(&a.stamp));
+    episodes.sort_by_key(|e| std::cmp::Reverse(e.stamp));
     Some(Catalog {
         shows,
         episodes,
@@ -283,7 +283,7 @@ pub fn demo() -> Catalog {
                 title: format!("第 {} 集 · 一个关于 {} 的样本标题", 120 - j, name),
                 date: format!("12月{}日", 11 - j),
                 stamp: (2026, 12, 11 - j),
-                seconds: 2400 + j as u32 * 300,
+                seconds: 2400 + j * 300,
                 desc: "演示数据：没有读到 catalog.json 时使用，界面保持可浏览。".into(),
                 audio_url: String::new(),
                 transcript_url: String::new(),
@@ -310,15 +310,13 @@ fn clean_name(raw: &str) -> String {
 
 pub fn short_date(raw: &str) -> String {
     // 支持 ISO（2026-11-13T08:00:00Z）与 RSS（Wed, 30 Sep 2026 20:00:00 +0100）
-    if raw.len() >= 10 && raw.as_bytes()[4] == b'-' {
-        if let (Ok(m), Ok(d)) = (raw[5..7].parse::<u32>(), raw[8..10].parse::<u32>()) {
-            return format!("{}月{}日", m, d);
-        }
+    if raw.len() >= 10
+        && raw.as_bytes()[4] == b'-'
+        && let (Ok(m), Ok(d)) = (raw[5..7].parse::<u32>(), raw[8..10].parse::<u32>())
+    {
+        return format!("{}月{}日", m, d);
     }
-    let parts: Vec<&str> = raw
-        .split(|c: char| c == ' ' || c == ',')
-        .filter(|p| !p.is_empty())
-        .collect();
+    let parts: Vec<&str> = raw.split([' ', ',']).filter(|p| !p.is_empty()).collect();
     for i in 0..parts.len().saturating_sub(2) {
         if let (Ok(d), Some(m)) = (parts[i].parse::<u32>(), month_of(parts[i + 1])) {
             return format!("{}月{}日", m, d);
@@ -347,19 +345,17 @@ fn month_of(token: &str) -> Option<u32> {
 
 /// 把日期统一成可排序的 (年, 月, 日)。
 pub fn stamp_of(raw: &str) -> (i32, u32, u32) {
-    if raw.len() >= 10 && raw.as_bytes()[4] == b'-' {
-        if let (Ok(y), Ok(m), Ok(d)) = (
+    if raw.len() >= 10
+        && raw.as_bytes()[4] == b'-'
+        && let (Ok(y), Ok(m), Ok(d)) = (
             raw[0..4].parse::<i32>(),
             raw[5..7].parse::<u32>(),
             raw[8..10].parse::<u32>(),
-        ) {
-            return (y, m, d);
-        }
+        )
+    {
+        return (y, m, d);
     }
-    let parts: Vec<&str> = raw
-        .split(|c: char| c == ' ' || c == ',')
-        .filter(|p| !p.is_empty())
-        .collect();
+    let parts: Vec<&str> = raw.split([' ', ',']).filter(|p| !p.is_empty()).collect();
     for i in 0..parts.len().saturating_sub(2) {
         if let (Ok(d), Some(m)) = (parts[i].parse::<u32>(), month_of(parts[i + 1])) {
             let y = parts[i + 2].parse::<i32>().unwrap_or(0);

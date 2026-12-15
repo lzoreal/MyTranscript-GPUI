@@ -96,7 +96,9 @@ impl AppState {
         let geom: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
 
         // 点击 / 拖动的落点换算：像素 → 原串字节 → UTF-16
-        let hit: Rc<dyn Fn(&Window, Point<Pixels>, Bounds<Pixels>) -> usize> = {
+        // 命中测试：窗口坐标 → 原串字节 → UTF-16 下标；签名太长，起别名
+        type HitFn = dyn Fn(&Window, Point<Pixels>, Bounds<Pixels>) -> usize;
+        let hit: Rc<HitFn> = {
             let value = value.clone();
             let scroll = if f.tall() { self.ui.field_scroll } else { 0. };
             Rc::new(

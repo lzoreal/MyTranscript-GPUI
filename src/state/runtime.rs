@@ -14,6 +14,17 @@ use crate::store::Saved;
 use crate::transcript::Doc;
 use crate::video::Frames;
 
+/// 后台任务回传通道：`Receiver<...>` 太长，统一在这里起名，字段与签名都不用再展开。
+pub type AiModelsRx = Receiver<Result<Vec<(String, String)>, String>>;
+pub type AsrRx = Receiver<(String, Result<Vec<Seg>, String>)>;
+pub type StudyEpRx = Receiver<(String, usize, Result<mt_core::study_ai::Episode, String>)>;
+pub type StudyChRx = Receiver<(
+    String,
+    usize,
+    Result<Vec<mt_core::study_ai::Chapter>, String>,
+)>;
+pub type StudyQRx = Receiver<(String, usize, Result<Vec<mt_core::study_ai::Quote>, String>)>;
+
 pub struct Runtime {
     // —— 音频与音频图 ——
     pub audio: audio::Audio,
@@ -36,7 +47,7 @@ pub struct Runtime {
     // —— AI / 翻译 / ASR ——
     pub ai_probe: Option<Receiver<String>>,
     /// 「拉模型列表」：(结果)
-    pub ai_models_rx: Option<Receiver<Result<Vec<(String, String)>, String>>>,
+    pub ai_models_rx: Option<AiModelsRx>,
     /// 拉到/点选过的模型清单（只活在本次会话）
     pub ai_models: Vec<(String, String)>,
     pub ai_models_busy: bool,
@@ -53,7 +64,7 @@ pub struct Runtime {
     pub asr_autotest: bool,
     pub asr_busy: bool,
     pub asr_status: Option<(String, bool)>,
-    pub asr_rx: Option<Receiver<(String, Result<Vec<Seg>, String>)>>,
+    pub asr_rx: Option<AsrRx>,
 
     // —— AI 学英语（模型侧请求，一次一个在飞）——
     /// 当前句分析：(key, 结果)
@@ -61,18 +72,11 @@ pub struct Runtime {
     /// 问答：(第几条 turn, 结果)
     pub study_ask_rx: Option<Receiver<(usize, Result<mt_core::study_ai::Answer, String>)>>,
     /// 整集：(ep id, 已完成块数, 结果)；每完成一块发一次，界面据此显示进度
-    pub study_ep_rx: Option<Receiver<(String, usize, Result<mt_core::study_ai::Episode, String>)>>,
+    pub study_ep_rx: Option<StudyEpRx>,
     /// 章节：`(key, 已完成块数, 合并后的列表)`
-    pub study_ch_rx: Option<
-        Receiver<(
-            String,
-            usize,
-            Result<Vec<mt_core::study_ai::Chapter>, String>,
-        )>,
-    >,
+    pub study_ch_rx: Option<StudyChRx>,
     /// 金句：`(key, 已完成块数, 合并后的列表)`
-    pub study_q_rx:
-        Option<Receiver<(String, usize, Result<Vec<mt_core::study_ai::Quote>, String>)>>,
+    pub study_q_rx: Option<StudyQRx>,
 
     // —— 视频 ——
     pub vid: Option<Frames>,

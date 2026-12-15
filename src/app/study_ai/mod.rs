@@ -44,7 +44,7 @@ pub(crate) fn now_ms() -> u64 {
 /// 整集结果的缓存形状有两种：
 /// - 真壳（也是我们现在写盘的形状）：扁平，`version` 与 `summary`/`topics`/… 同层；
 /// - 早期我们自己写的：`{"version":4,"ep":{…}}`。
-/// 读一律走这里，旧档不用迁移，下次写盘自动变成扁平。
+///   读一律走这里，旧档不用迁移，下次写盘自动变成扁平。
 fn episode_from_data(d: &serde_json::Value) -> Option<Episode> {
     let v = d.get("ep").cloned().unwrap_or_else(|| d.clone());
     serde_json::from_value(v).ok()

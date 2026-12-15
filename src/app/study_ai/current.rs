@@ -59,17 +59,15 @@ impl AppState {
         if self.ui.study_ai.card.busy {
             return;
         }
-        if !force {
-            if let Some(data) = self.study_cached_current(&key) {
-                self.ui.study_ai.card = AiCard {
-                    key: key.clone(),
-                    busy: false,
-                    error: None,
-                    data: Some(data),
-                };
-                cx.notify();
-                return;
-            }
+        if !force && let Some(data) = self.study_cached_current(&key) {
+            self.ui.study_ai.card = AiCard {
+                key: key.clone(),
+                busy: false,
+                error: None,
+                data: Some(data),
+            };
+            cx.notify();
+            return;
         }
         if !self.study_ready() {
             self.ui.study_ai.card = AiCard {

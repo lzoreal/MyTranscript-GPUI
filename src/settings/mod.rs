@@ -314,10 +314,10 @@ pub(crate) fn opml_outlines(xml: &str) -> Vec<(String, String)> {
                 .nth(1)
                 .map(|rest| rest.split('"').next().unwrap_or("").to_string())
         };
-        if let Some(url) = attr("xmlUrl") {
-            if !url.is_empty() {
-                out.push((attr("text").unwrap_or_default(), url));
-            }
+        if let Some(url) = attr("xmlUrl")
+            && !url.is_empty()
+        {
+            out.push((attr("text").unwrap_or_default(), url));
         }
     }
     out

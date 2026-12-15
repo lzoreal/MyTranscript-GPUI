@@ -95,7 +95,6 @@ impl AppState {
 
     /// 行结构照 `renderBookmarks()`：`ep-dur` 时间码 + `ep-body`（“句子” 大标题 /
     /// 节目 · 单集 · 译文 小字）+ 右侧 ✕ 删除；点整行跳回那集的该秒数。
-
     pub(in crate::pages) fn page_bookmarks(
         &mut self,
         p: &Palette,
@@ -185,7 +184,7 @@ impl AppState {
                             .font_family("Consolas")
                             .text_size(px(11.))
                             .text_color(p.muted)
-                            .child(clock(secs as f32)),
+                            .child(clock(secs)),
                     )
                     .child(
                         div()

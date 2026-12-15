@@ -22,14 +22,14 @@ impl AppState {
             shows.push(c.as_show());
         }
         // 区域覆盖里的 `"catalog.order": ["slug", …]` 决定播客库顺序（没列到的跟在后头）
-        if let Ok(order) = serde_json::from_str::<serde_json::Value>(&self.prefs.region_json) {
-            if let Some(list) = order.get("catalog.order").and_then(|v| v.as_array()) {
-                let keys: Vec<String> = list
-                    .iter()
-                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                    .collect();
-                shows.sort_by_key(|s| keys.iter().position(|k| k == &s.slug).unwrap_or(usize::MAX));
-            }
+        if let Ok(order) = serde_json::from_str::<serde_json::Value>(&self.prefs.region_json)
+            && let Some(list) = order.get("catalog.order").and_then(|v| v.as_array())
+        {
+            let keys: Vec<String> = list
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect();
+            shows.sort_by_key(|s| keys.iter().position(|k| k == &s.slug).unwrap_or(usize::MAX));
         }
         let episodes = self.library.episodes.clone();
         let tab = self.ui.tab;

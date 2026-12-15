@@ -148,8 +148,9 @@ impl AppState {
                 // 真壳 `renderAnswer`：把 `[m:ss]` 换行内小按钮，文本按行流式排。
                 // gpui 没有 inline-block，所以用 StyledText 高亮 + InteractiveText
                 // 做行内可点引用（下划线 + accent），换行交给文本自身。
-                let mut lines: Vec<(String, Vec<(std::ops::Range<usize>, f64)>)> =
-                    vec![(String::new(), Vec::new())];
+                // 一行文本 + 行内可点引用（字节区间 → 时间码）
+                type RefSpan = (std::ops::Range<usize>, f64);
+                let mut lines: Vec<(String, Vec<RefSpan>)> = vec![(String::new(), Vec::new())];
                 for (part, at) in ask::split_citations(&answer) {
                     match at {
                         Some(at) => {
@@ -203,7 +204,7 @@ impl AppState {
                         ranges,
                         move |ix, _, cx| {
                             if let Some(at) = ats.get(ix).copied() {
-                                let _ = ent.update(cx, |this, cx| this.ask_jump(at, cx));
+                                ent.update(cx, |this, cx| this.ask_jump(at, cx));
                             }
                         },
                     );

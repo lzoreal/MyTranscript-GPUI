@@ -7,14 +7,15 @@ use gpui::{Context, Div, div, px, rgba};
 impl AppState {
     pub(crate) fn reader_full_top(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
         // ---- 顶部 44 条 ----
-        let tab = |label: &'static str, on: bool| {
+        // TODO(1:1)：真壳未选中页签更淡，这里两侧同色，参数先不用（见技术债）
+        let tab = |label: &'static str, _on: bool| {
             div()
                 .px(px(14.))
                 .h(px(44.))
                 .flex()
                 .items_center()
                 .text_size(px(12.5))
-                .text_color(if on { p.ink } else { p.ink })
+                // TODO(1:1)：真壳未选中页签更淡，这里两侧同色，待对照真壳取值
                 .cursor_pointer()
                 .child(label)
         };
@@ -35,7 +36,8 @@ impl AppState {
                 ))
                 .child(icons::icon(icon, size, p.dim))
         };
-        let top = div()
+
+        div()
             .h(px(44.))
             .flex_none()
             .w_full()
@@ -148,7 +150,6 @@ impl AppState {
                                 cx.quit()
                             })),
                     ),
-            );
-        top
+            )
     }
 }

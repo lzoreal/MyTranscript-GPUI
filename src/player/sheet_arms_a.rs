@@ -227,7 +227,7 @@ impl AppState {
             .take(3)
             .cloned()
             .collect::<Vec<_>>();
-        for (_i, ep) in eps.iter().enumerate() {
+        for ep in eps.iter() {
             let done = self.library.downloaded.contains(&ep.id);
             body = body.child(
                 div()

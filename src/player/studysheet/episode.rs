@@ -36,17 +36,17 @@ impl AppState {
 
         // 章节 / 金句：真壳渲染时直接读缓存（`studyChapterEntry()`），所以打开整集屏
         // 就该看见上次的结果；我们的屏读 UI 状态，这里按需从缓存回填一次。
-        if self.ui.study_ai.chapters.data.is_none() {
-            if let Some(chs) = self.study_cached_chapters() {
-                self.ui.study_ai.chapters.key = format!("ch:{}", ep.id);
-                self.ui.study_ai.chapters.data = Some(chs);
-            }
+        if self.ui.study_ai.chapters.data.is_none()
+            && let Some(chs) = self.study_cached_chapters()
+        {
+            self.ui.study_ai.chapters.key = format!("ch:{}", ep.id);
+            self.ui.study_ai.chapters.data = Some(chs);
         }
-        if self.ui.study_ai.quotes.data.is_none() {
-            if let Some(qs) = self.study_cached_quotes() {
-                self.ui.study_ai.quotes.key = format!("q:{}", ep.id);
-                self.ui.study_ai.quotes.data = Some(qs);
-            }
+        if self.ui.study_ai.quotes.data.is_none()
+            && let Some(qs) = self.study_cached_quotes()
+        {
+            self.ui.study_ai.quotes.key = format!("q:{}", ep.id);
+            self.ui.study_ai.quotes.data = Some(qs);
         }
 
         let key = format!("ep:{}", ep.id);
@@ -533,10 +533,10 @@ impl AppState {
                             .text_color(p.bright)
                             .child(cue.en.clone()),
                     );
-                if let Some(zh) = cue.zh.clone() {
-                    if !zh.trim().is_empty() {
-                        card = card.child(Self::study_small(p, zh));
-                    }
+                if let Some(zh) = cue.zh.clone()
+                    && !zh.trim().is_empty()
+                {
+                    card = card.child(Self::study_small(p, zh));
                 }
                 if !q.reason.is_empty() {
                     card = card.child(

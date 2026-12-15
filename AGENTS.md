@@ -18,12 +18,13 @@ D:\gpui-target\debug\app.exe              # 运行（MYT_PAGE / MYT_THEME 等可
 cargo test -p mt-core                     # 领域层单测：0.0s，改逻辑先跑这个
 cargo test --workspace                    # 全部单测
 cargo fmt --all                           # 格式化（提交前必须）
-cargo clippy --workspace --all-targets    # 静态检查
+cargo clippy --workspace --all-targets -- -D warnings   # 静态检查（有告警即失败）
 
 pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out out/probe/x.png -SettleMs 6000
 node tools/gate.mjs --reuse               # 逐页叠图门禁（读 out/gate 已有截图，几秒）
 node tools/gate.mjs                       # 重截全量门禁（约 10 分钟）
-pwsh -File tools/verify.ps1               # fmt + clippy + test + gate 一条命令
+node tools/stale.mjs                      # 截图是否比源码旧（--reuse 绿灯的前提）
+pwsh -File tools/verify.ps1               # fmt + clippy -D warnings + test + audit + stale + gate 一条命令
 ```
 
 ## 3. 目录与依赖方向

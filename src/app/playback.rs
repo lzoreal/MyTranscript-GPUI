@@ -6,7 +6,7 @@ impl AppState {
     /// 取这一集的文字稿：优先磁盘缓存，其次后台拉，最后退回演示句表。
     pub fn load_doc_for(&mut self, ep: &Episode) {
         // 验收钩子：`MYT_NO_DOC=1` 一律当成「还没加载文字稿」（验空态用）
-        if std::env::var("MYT_NO_DOC").is_ok() {
+        if crate::probe::on("MYT_NO_DOC") {
             self.rt.doc_for = ep.id.clone();
             self.rt.doc = None;
             self.rt.doc_rx = None;
@@ -265,7 +265,7 @@ impl AppState {
     }
     /// 打开播放页：桌面壳是「阅读页」（逐句稿 + 底 dock），覆盖层只在 MYT_KEEP_OVERLAY 下用于设计比对。
     pub fn open_player(&mut self, cx: &mut Context<Self>) {
-        if std::env::var("MYT_KEEP_OVERLAY").is_ok() {
+        if crate::probe::on("MYT_KEEP_OVERLAY") {
             self.ui.player_open = true;
         } else {
             self.ui.player_open = false;
@@ -281,7 +281,7 @@ impl AppState {
             self.library.playing = true;
             // 真桌面壳点单集是进「阅读页」（body.player-open 的逐句稿 + 底部 dock），
             // 不是手机原型的 #pv-cover 覆盖层；这里跟桌面走。覆盖层只在 MYT_PLAYER 下用于设计比对。
-            if std::env::var("MYT_KEEP_OVERLAY").is_ok() {
+            if crate::probe::on("MYT_KEEP_OVERLAY") {
                 self.ui.player_open = true;
             } else {
                 self.ui.player_open = false;

@@ -25,7 +25,7 @@ const W: f32 = 330.;
 ///
 /// 颜色优先级与真壳 CSS 的书写顺序一致：分类色（slang/idiom/phrasal/collocation/phrase）
 /// > 术语表 accent（72%）> 三态（learning 金 / known 绿）。`ignored` 只是半透明，
-/// 与下划线共存（真壳 `.word.study-ignored{opacity:.55}`）。
+/// > 与下划线共存（真壳 `.word.study-ignored{opacity:.55}`）。
 pub fn word_term_mark<E: Styled>(
     d: E,
     p: &crate::theme::Palette,
@@ -47,11 +47,11 @@ pub fn word_term_mark<E: Styled>(
         Some("idiom") => Some(rgba(0xb48ad6d9)),
         Some("phrasal") => Some(rgba(0x74a9d8d9)),
         Some("collocation") => Some(rgba(0x6fbf8fd9)),
-        Some(_) => Some(gpui::Rgba::from(p.accent2.opacity(0.8))),
+        Some(_) => Some(p.accent2.opacity(0.8)),
         None => {
             if term.is_some() {
                 // 在术语表但没有分类：accent 72%（真壳 .word.vocab-mark）
-                Some(gpui::Rgba::from(p.accent.opacity(0.72)))
+                Some(p.accent.opacity(0.72))
             } else {
                 match status {
                     Some(STATUS_LEARNING) => Some(rgba(0xd9a15bcc)),
@@ -78,11 +78,12 @@ impl AppState {
             return;
         };
         // 同一个词再点一次：面板已经开着且已就绪，就不重复请求（真壳有 wordCache）
-        if let Some(p) = self.ui.word.as_ref() {
-            if p.word == word && matches!(p.state, WordState::Ready(_)) {
-                cx.notify();
-                return;
-            }
+        if let Some(p) = self.ui.word.as_ref()
+            && p.word == word
+            && matches!(p.state, WordState::Ready(_))
+        {
+            cx.notify();
+            return;
         }
         self.ui.word = Some(WordPanel {
             word: word.clone(),
@@ -127,11 +128,7 @@ impl AppState {
         if let Some(at) = panel.at {
             item.start = at as f32;
             item.end = at as f32;
-            if let Some(cue) = self
-                .cues()
-                .into_iter()
-                .find(|c| (c.t as f64 - at).abs() < 0.5)
-            {
+            if let Some(cue) = self.cues().into_iter().find(|c| (c.t - at).abs() < 0.5) {
                 item.end = item.start.max(0.);
                 item.example = cue.en.clone();
                 item.example_zh = cue.zh.clone().unwrap_or_default();
@@ -276,17 +273,17 @@ impl AppState {
                 .text_color(bright)
                 .child(panel.word.clone()),
         );
-        if let WordState::Ready(e) = &panel.state {
-            if !e.phonetic.is_empty() {
-                head = head.child(
-                    div()
-                        .font_family(mono)
-                        .text_size(px(10.5))
-                        .line_height(px(13.6))
-                        .text_color(p.accent2)
-                        .child(e.phonetic.clone()),
-                );
-            }
+        if let WordState::Ready(e) = &panel.state
+            && !e.phonetic.is_empty()
+        {
+            head = head.child(
+                div()
+                    .font_family(mono)
+                    .text_size(px(10.5))
+                    .line_height(px(13.6))
+                    .text_color(p.accent2)
+                    .child(e.phonetic.clone()),
+            );
         }
         if let Some(at) = panel.at {
             let label = format!("本词 {}", crate::data::clock(at as f32));

@@ -16,6 +16,7 @@ pub mod motion;
 pub mod pages;
 pub mod place;
 pub mod player;
+pub mod probe;
 pub mod services;
 pub mod settings;
 pub mod sharecard;

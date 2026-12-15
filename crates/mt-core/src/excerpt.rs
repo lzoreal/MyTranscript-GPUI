@@ -21,10 +21,10 @@ pub struct CueRef<'a> {
 
 /// 当前时间落在哪一句（真壳 `cueIndexAt`）。`hint` 命中就直接认。
 pub fn cue_index_at(cues: &[CueRef<'_>], time: f32, hint: Option<usize>) -> Option<usize> {
-    if let Some(h) = hint {
-        if h < cues.len() {
-            return Some(h);
-        }
+    if let Some(h) = hint
+        && h < cues.len()
+    {
+        return Some(h);
     }
     let mut idx = None;
     for (i, c) in cues.iter().enumerate() {

@@ -29,11 +29,11 @@ impl AppState {
             for v in &self.library.study.vocab {
                 add(&v.word, "");
             }
-            if let Some((key, _)) = self.study_card_key() {
-                if let Some(e) = self.library.study_store.cache.get(&key) {
-                    for (t, k) in mt_core::study_ai::terms_of_data(&e.data) {
-                        add(&t, &k);
-                    }
+            if let Some((key, _)) = self.study_card_key()
+                && let Some(e) = self.library.study_store.cache.get(&key)
+            {
+                for (t, k) in mt_core::study_ai::terms_of_data(&e.data) {
+                    add(&t, &k);
                 }
             }
             if let Some((full, partial)) = self.study_ep_key() {
@@ -135,19 +135,17 @@ impl AppState {
             return;
         }
         let key = format!("ep:{}", ep.id);
-        if !force {
-            if let Some(data) = self.study_cached_episode() {
-                self.ui.study_ai.ep = AiEpisode {
-                    key,
-                    busy: false,
-                    total: ep_topics_total(&data),
-                    done: ep_topics_total(&data),
-                    error: None,
-                    data: Some(data),
-                };
-                cx.notify();
-                return;
-            }
+        if !force && let Some(data) = self.study_cached_episode() {
+            self.ui.study_ai.ep = AiEpisode {
+                key,
+                busy: false,
+                total: ep_topics_total(&data),
+                done: ep_topics_total(&data),
+                error: None,
+                data: Some(data),
+            };
+            cx.notify();
+            return;
         }
         if !self.study_ready() {
             self.ui.study_ai.ep = AiEpisode {
@@ -185,21 +183,20 @@ impl AppState {
         let mut acc = study_ai::EpisodeAcc::default();
         let mut resume = 0usize;
         let mut kept: Option<Episode> = None;
-        if !force {
-            if let Some(entry) = self
+        if !force
+            && let Some(entry) = self
                 .library
                 .study_store
                 .cache
                 .get(&format!("{key}:partial"))
-            {
-                resume = entry.resume(&sig, total);
-                if resume > 0 {
-                    if let Some(ep_part) = episode_from_data(&entry.data) {
-                        acc = study_ai::EpisodeAcc::restore(&ep_part);
-                        kept = Some(ep_part);
-                    } else {
-                        resume = 0;
-                    }
+        {
+            resume = entry.resume(&sig, total);
+            if resume > 0 {
+                if let Some(ep_part) = episode_from_data(&entry.data) {
+                    acc = study_ai::EpisodeAcc::restore(&ep_part);
+                    kept = Some(ep_part);
+                } else {
+                    resume = 0;
                 }
             }
         }

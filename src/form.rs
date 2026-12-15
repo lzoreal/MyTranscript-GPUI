@@ -278,7 +278,7 @@ impl AppState {
         }
         let value = self.field_value(f).clone();
         let wrap = (w - 18.).max(24.);
-        let g = Geom::build(window, &value, "Consolas", gpui::black().into(), wrap);
+        let g = Geom::build(window, &value, "Consolas", gpui::black(), wrap);
         let caret = g.pos_of(byte_at(&value, self.ui.field_sel.1)).y.as_f32();
         let vis = (h - 16.).max(LH);
         let max = (g.height - vis).max(0.);

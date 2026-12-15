@@ -25,7 +25,7 @@ impl AppState {
                 // 空闲时只保证 0.25Hz 的安全重绘（真正的交互各自 notify），
                 // 这样静置不再每秒重建 10 次整棵树。
                 idle += 1;
-                if dirty || busy || idle % 20 == 0 {
+                if dirty || busy || idle.is_multiple_of(20) {
                     let _ = this.update(cx, |_, cx| cx.notify());
                 }
                 if dirty {
@@ -62,17 +62,17 @@ impl AppState {
         }
         let picked = dlg.pick_file();
         let Some(path) = picked else {
-            if let Ok(v) = std::env::var("MYT_VIDEO") {
-                if !v.is_empty() {
-                    let name = std::path::Path::new(&v)
-                        .file_name()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_else(|| v.clone());
-                    if !self.library.videos.iter().any(|(p, _)| p == &v) {
-                        self.library.videos.push((v, name));
-                        self.library.video_i = self.library.videos.len() - 1;
-                        self.video_open(cx);
-                    }
+            if let Some(v) = crate::probe::var("MYT_VIDEO")
+                && !v.is_empty()
+            {
+                let name = std::path::Path::new(&v)
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| v.clone());
+                if !self.library.videos.iter().any(|(p, _)| p == &v) {
+                    self.library.videos.push((v, name));
+                    self.library.video_i = self.library.videos.len() - 1;
+                    self.video_open(cx);
                 }
             }
             return;
@@ -113,7 +113,7 @@ impl AppState {
         self.rt.vid = crate::video::Frames::open(&path, base, 640, 360);
         self.rt.vid_playing = true;
         if base >= 8. && self.video_saved_pos(&path) > 0. {
-            self.toast(&format!("从 {} 继续", crate::data::clock(base as f32)), cx);
+            self.toast(format!("从 {} 继续", crate::data::clock(base as f32)), cx);
         }
         self.start_video_asr();
         cx.notify();

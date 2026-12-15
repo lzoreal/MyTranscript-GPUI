@@ -53,7 +53,7 @@ impl AppState {
                 .episodes
                 .iter()
                 .find(|e| e.id == id)
-                .map(|e| e.seconds as u32)
+                .map(|e| e.seconds)
                 .unwrap_or(0)
         };
         let finished = ep_secs
@@ -103,7 +103,7 @@ impl AppState {
             .into_iter()
             .map(|(k, (sec, n))| (k, sec, n))
             .collect();
-        top.sort_by(|a, b| b.1.cmp(&a.1));
+        top.sort_by_key(|t| std::cmp::Reverse(t.1));
         let top: Vec<(String, u32, u32)> = top.into_iter().take(6).collect();
         let max_sec = top.first().map(|t| t.1).unwrap_or(0).max(1);
         let shows_card = {
@@ -111,7 +111,7 @@ impl AppState {
             if top.is_empty() {
                 body = body.child(empty_card(p, "还没有足够的收听记录。"));
             }
-            for (_idx, (slug, sec, n)) in top.iter().enumerate() {
+            for (slug, sec, n) in top.iter() {
                 let name = self
                     .library
                     .catalog
@@ -336,7 +336,7 @@ impl AppState {
                 .into_iter()
                 .map(|(k, (sec, n))| (k, sec, n))
                 .collect();
-            tops.sort_by(|a, b| b.1.cmp(&a.1));
+            tops.sort_by_key(|t| std::cmp::Reverse(t.1));
             let tops: Vec<(String, u32, u32)> = tops.into_iter().take(5).collect();
             let max_top = tops.first().map(|t| t.1).unwrap_or(1).max(1);
             echo_body = echo_body.child(sub_title(p, "年度最常听", "按累计播放位置"));

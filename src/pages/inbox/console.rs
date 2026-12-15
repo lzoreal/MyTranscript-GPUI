@@ -205,15 +205,15 @@ impl AppState {
                 cx.notify();
                 return;
             }
-            if let Some(ch) = &ev.keystroke.key_char {
-                if ch.chars().all(|c| !c.is_control()) {
-                    if this.ui.note_field == 1 {
-                        this.ui.note_title.push_str(ch);
-                    } else if this.ui.note_field == 2 {
-                        this.ui.note_body.push_str(ch);
-                    }
-                    cx.notify();
+            if let Some(ch) = &ev.keystroke.key_char
+                && ch.chars().all(|c| !c.is_control())
+            {
+                if this.ui.note_field == 1 {
+                    this.ui.note_title.push_str(ch);
+                } else if this.ui.note_field == 2 {
+                    this.ui.note_body.push_str(ch);
                 }
+                cx.notify();
             }
         };
 

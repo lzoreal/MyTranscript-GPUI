@@ -15,7 +15,7 @@ impl AppState {
         let xml = match std::fs::read_to_string(&path) {
             Ok(x) => x,
             Err(e) => {
-                self.toast(&format!("读不了文件：{e}"), cx);
+                self.toast(format!("读不了文件：{e}"), cx);
                 return;
             }
         };
@@ -49,7 +49,7 @@ impl AppState {
         self.pump_feed_queue(cx);
         self.save();
         self.toast(
-            &format!(
+            format!(
                 "读了 {} 条：{} 档内置源，{} 档在后台拉取",
                 pairs.len(),
                 hit,
@@ -62,9 +62,9 @@ impl AppState {
     /// OPML 导出（库页 / 设置页同一个实现）：内置订阅 + 自定义订阅都写出去。
     pub fn opml_export(&mut self, cx: &mut gpui::Context<Self>) {
         // 验收注入：给了落盘路径就不弹对话框（脚本里没法点原生另存为）
-        let path = match std::env::var("MYT_OPML_OUT") {
-            Ok(p) => std::path::PathBuf::from(p),
-            Err(_) => {
+        let path = match crate::probe::var("MYT_OPML_OUT") {
+            Some(p) => std::path::PathBuf::from(p),
+            None => {
                 let Some(path) = save_file("opml", "myt-subscriptions.opml", "导出 OPML") else {
                     return;
                 };
@@ -132,10 +132,11 @@ impl AppState {
                 bad += 1;
             }
             // 没有 feed 的 lastBuildDate 时用最近一集日期兜底
-            if let Some(ep) = self.library.episodes.iter().find(|e| e.slug == s.slug) {
-                if ep.date.len() >= 10 && ep.date.as_str() < CUTOFF {
-                    stale += 1;
-                }
+            if let Some(ep) = self.library.episodes.iter().find(|e| e.slug == s.slug)
+                && ep.date.len() >= 10
+                && ep.date.as_str() < CUTOFF
+            {
+                stale += 1;
             }
         }
         self.toast(

@@ -30,10 +30,10 @@ fn base36(mut n: u64) -> String {
 impl AppState {
     /// 句尾：词级时间戳给不出就退到下一句起点，再不行按 +4 秒估。
     fn cue_end(cues: &[Cue], i: usize) -> f32 {
-        if let Some(w) = cues[i].words.last() {
-            if w.e > cues[i].t {
-                return w.e as f32;
-            }
+        if let Some(w) = cues[i].words.last()
+            && w.e > cues[i].t
+        {
+            return w.e as f32;
         }
         if let Some(next) = cues.get(i + 1) {
             return next.t as f32;

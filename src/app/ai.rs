@@ -6,9 +6,8 @@ impl AppState {
     /// 文本框改完之后的副作用：代理立刻生效、CSS 立刻重绘、全部落盘。
     pub fn after_field_edit(&mut self, f: crate::form::Field) {
         use crate::form::Field;
-        match f {
-            Field::Proxy => audio::set_proxy(&self.prefs.proxy),
-            _ => {}
+        if f == Field::Proxy {
+            audio::set_proxy(&self.prefs.proxy)
         }
         self.save();
     }
@@ -148,7 +147,7 @@ impl AppState {
         if (want - self.rt.loud_gain).abs() > 0.02 {
             self.rt.loud_gain = want;
             self.rt.audio.set_volume(want);
-            if std::env::var("MYT_GRAPH_DEBUG").is_ok() {
+            if crate::probe::on("MYT_GRAPH_DEBUG") {
                 use std::io::Write;
                 if let Ok(mut f) = std::fs::OpenOptions::new()
                     .create(true)
@@ -174,7 +173,7 @@ impl AppState {
             let n = segs.len();
             self.apply_asr(&ep.id, segs);
             self.rt.asr_status = Some((format!("已转写 {n} 段（缓存）"), false));
-            self.toast(&format!("已载入缓存转写 · {n} 段"), cx);
+            self.toast(format!("已载入缓存转写 · {n} 段"), cx);
             cx.notify();
             return;
         }
@@ -255,11 +254,11 @@ impl AppState {
             let mut j = i;
             while j < doc.cues.len() && j < i + 4 {
                 let c = &mut doc.cues[j];
-                if c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true) {
-                    if let Some(zh) = crate::translate::cached(c.en.trim()) {
-                        c.zh = Some(zh);
-                        filled += 1;
-                    }
+                if c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true)
+                    && let Some(zh) = crate::translate::cached(c.en.trim())
+                {
+                    c.zh = Some(zh);
+                    filled += 1;
                 }
                 j += 1;
             }
@@ -294,13 +293,13 @@ impl AppState {
         std::thread::spawn(move || {
             let mut pairs = Vec::new();
             for text in want {
-                if let Ok(out) = crate::translate::translate_batch(&cfg, &[text.clone()]) {
-                    if let Some(zh) = out.into_iter().next() {
-                        if !zh.trim().is_empty() {
-                            crate::translate::put(&text, &zh);
-                            pairs.push((text, zh));
-                        }
-                    }
+                if let Ok(out) =
+                    crate::translate::translate_batch(&cfg, std::slice::from_ref(&text))
+                    && let Some(zh) = out.into_iter().next()
+                    && !zh.trim().is_empty()
+                {
+                    crate::translate::put(&text, &zh);
+                    pairs.push((text, zh));
                 }
             }
             let _ = tx.send(pairs);

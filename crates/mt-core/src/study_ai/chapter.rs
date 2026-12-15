@@ -43,7 +43,7 @@ pub fn chunk_count(total_len: usize) -> usize {
     if total_len == 0 {
         return 1;
     }
-    ((total_len + 6999) / 7000).clamp(1, 3)
+    total_len.div_ceil(7000).clamp(1, 3)
 }
 
 /// 把 `lines` 行切成 `chunks` 段，返回每段半开区间 `[from, to)`（真壳 `per = ceil(lines/chunks)`）。

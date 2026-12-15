@@ -143,9 +143,10 @@ impl AppState {
         let avail = crate::layout::avail_w(_window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
         self.ui.page_w = width;
-        if std::env::var("MYT_GEO").is_ok() {
-            eprintln!(
-                "[GEO] vw={:.0} side={:.0} own_pad={} avail={:.0} width={:.0}",
+        if crate::probe::on("MYT_GEO") {
+            crate::log_debug!(
+                "geo",
+                "vw={:.0} side={:.0} own_pad={} avail={:.0} width={:.0}",
                 _window.viewport_size().width.as_f32(),
                 side,
                 own_pad,
@@ -242,7 +243,6 @@ impl AppState {
     }
 
     /// console 空态卡：一根 28 的圆圈点 + 一行说明（可带一颗按钮）
-
     pub(super) fn con_empty(
         p: &Palette,
         text: &str,

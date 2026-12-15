@@ -179,7 +179,6 @@ impl AppState {
 
         let mut chapters = div().flex().flex_col();
         for (i, (at, name)) in self.chapters().into_iter().enumerate() {
-            let name = name;
             chapters = chapters.child(
                 div()
                     .id(("echap", i))

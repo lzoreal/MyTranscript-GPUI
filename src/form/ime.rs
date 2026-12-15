@@ -129,13 +129,7 @@ impl EntityInputHandler for AppState {
         let (x, y, w, _h) = self.ui.field_rect?;
         let value = self.field_value(f).clone();
         let wrap = (w - 18.).max(24.);
-        let g = Geom::build(
-            window,
-            &value,
-            self.ui.field_family,
-            gpui::black().into(),
-            wrap,
-        );
+        let g = Geom::build(window, &value, self.ui.field_family, gpui::black(), wrap);
         let pad_y = if f.tall() { 8. } else { 7. };
         let scroll = if f.tall() { self.ui.field_scroll } else { 0. };
         let byte = byte_at(&value, range_utf16.start);
@@ -163,11 +157,7 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        Some(
-            self.ui
-                .field_focus
-                .map(|f| utf16_len(self.field_value(f)))?,
-        )
+        self.ui.field_focus.map(|f| utf16_len(self.field_value(f)))
     }
 
     fn set_selected_text_range(

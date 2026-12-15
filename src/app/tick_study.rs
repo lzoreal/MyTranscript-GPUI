@@ -9,127 +9,126 @@ impl AppState {
     pub(crate) fn study_tick(&mut self) -> bool {
         let mut dirty = false;
         // AI 学英语：连接测试结果（真壳把文案写在设置面的 status 上）
-        if let Some(rx) = self.rt.ai_probe.as_ref() {
-            if let Ok(msg) = rx.try_recv() {
-                self.rt.ai_probe = None;
-                dirty = true;
-                self.ui.toast = Some(msg);
-                self.ui.toast_hide_at =
-                    Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
-            }
+        if let Some(rx) = self.rt.ai_probe.as_ref()
+            && let Ok(msg) = rx.try_recv()
+        {
+            self.rt.ai_probe = None;
+            dirty = true;
+            self.ui.toast = Some(msg);
+            self.ui.toast_hide_at =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
         }
         // AI 学英语：模型列表
-        if let Some(rx) = self.rt.ai_models_rx.as_ref() {
-            if let Ok(res) = rx.try_recv() {
-                self.rt.ai_models_rx = None;
-                self.rt.ai_models_busy = false;
-                dirty = true;
-                match res {
-                    Ok(list) => {
-                        let n = list.len();
-                        self.rt.ai_models = list;
-                        self.rt.ai_models_status = Some((format!("拉到 {n} 个模型"), false));
-                    }
-                    Err(e) => {
-                        self.rt.ai_models = Vec::new();
-                        self.rt.ai_models_status = Some((e, true));
-                    }
+        if let Some(rx) = self.rt.ai_models_rx.as_ref()
+            && let Ok(res) = rx.try_recv()
+        {
+            self.rt.ai_models_rx = None;
+            self.rt.ai_models_busy = false;
+            dirty = true;
+            match res {
+                Ok(list) => {
+                    let n = list.len();
+                    self.rt.ai_models = list;
+                    self.rt.ai_models_status = Some((format!("拉到 {n} 个模型"), false));
+                }
+                Err(e) => {
+                    self.rt.ai_models = Vec::new();
+                    self.rt.ai_models_status = Some((e, true));
                 }
             }
         }
         // 自动翻译：设置页「测试」结果
-        if let Some(rx) = self.rt.tr_probe.as_ref() {
-            if let Ok(res) = rx.try_recv() {
-                self.rt.tr_probe = None;
-                dirty = true;
-                self.rt.tr_status = Some(match res {
-                    Ok(msg) => (format!("可用：{msg}"), false),
-                    Err(e) => (format!("失败：{e}"), true),
-                });
-            }
+        if let Some(rx) = self.rt.tr_probe.as_ref()
+            && let Ok(res) = rx.try_recv()
+        {
+            self.rt.tr_probe = None;
+            dirty = true;
+            self.rt.tr_status = Some(match res {
+                Ok(msg) => (format!("可用：{msg}"), false),
+                Err(e) => (format!("失败：{e}"), true),
+            });
         }
         // 自动翻译：后台译文回填（真壳 `cue.zh = out[i]` 后重绘对应节点）
-        if let Some(rx) = self.rt.tr_rx.as_ref() {
-            if let Ok(pairs) = rx.try_recv() {
-                self.rt.tr_rx = None;
-                for (text, zh) in pairs {
-                    self.rt.tr_inflight.remove(&text);
-                    let mut n = 0;
-                    if let Some(doc) = self.rt.doc.as_mut() {
-                        for c in doc.cues.iter_mut() {
-                            if c.en.trim() == text
-                                && c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true)
-                            {
-                                c.zh = Some(zh.clone());
-                                n += 1;
-                            }
+        if let Some(rx) = self.rt.tr_rx.as_ref()
+            && let Ok(pairs) = rx.try_recv()
+        {
+            self.rt.tr_rx = None;
+            for (text, zh) in pairs {
+                self.rt.tr_inflight.remove(&text);
+                let mut n = 0;
+                if let Some(doc) = self.rt.doc.as_mut() {
+                    for c in doc.cues.iter_mut() {
+                        if c.en.trim() == text
+                            && c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true)
+                        {
+                            c.zh = Some(zh.clone());
+                            n += 1;
                         }
                     }
-                    if n > 0 {
-                        self.ui.toast = Some(format!("已自动翻译 {n} 句"));
-                        self.ui.toast_hide_at = Some(
-                            std::time::Instant::now() + std::time::Duration::from_millis(2200),
-                        );
-                        // 译文写进了 doc：必须主动重绘，否则阅读页停在旧帧
-                        dirty = true;
-                    }
+                }
+                if n > 0 {
+                    self.ui.toast = Some(format!("已自动翻译 {n} 句"));
+                    self.ui.toast_hide_at =
+                        Some(std::time::Instant::now() + std::time::Duration::from_millis(2200));
+                    // 译文写进了 doc：必须主动重绘，否则阅读页停在旧帧
+                    dirty = true;
                 }
             }
         }
         // AI 学英语：当前句分析回来
-        if let Some(rx) = self.rt.study_card_rx.as_ref() {
-            if let Ok((key, r)) = rx.try_recv() {
-                self.rt.study_card_rx = None;
-                dirty = true;
-                let card = &mut self.ui.study_ai.card;
-                if card.key == key {
-                    card.busy = false;
-                    match r {
-                        Ok(data) => {
-                            card.data = Some(data);
-                            card.error = None;
-                        }
-                        Err(e) => {
-                            card.data = None;
-                            card.error = Some(e);
-                        }
+        if let Some(rx) = self.rt.study_card_rx.as_ref()
+            && let Ok((key, r)) = rx.try_recv()
+        {
+            self.rt.study_card_rx = None;
+            dirty = true;
+            let card = &mut self.ui.study_ai.card;
+            if card.key == key {
+                card.busy = false;
+                match r {
+                    Ok(data) => {
+                        card.data = Some(data);
+                        card.error = None;
+                    }
+                    Err(e) => {
+                        card.data = None;
+                        card.error = Some(e);
                     }
                 }
-                // 成功的结果立刻进缓存：换句再回来直接显示（真壳 `studyCache[key] = {at, data}`）
-                if self.ui.study_ai.card.error.is_none() {
-                    if let Some(data) = self.ui.study_ai.card.data.clone() {
-                        self.study_put_current(&key, &data);
-                    }
-                }
+            }
+            // 成功的结果立刻进缓存：换句再回来直接显示（真壳 `studyCache[key] = {at, data}`）
+            if self.ui.study_ai.card.error.is_none()
+                && let Some(data) = self.ui.study_ai.card.data.clone()
+            {
+                self.study_put_current(&key, &data);
             }
         }
         // AI 学英语：问答回来（按 turn 下标回填，防止错位）
-        if let Some(rx) = self.rt.study_ask_rx.as_ref() {
-            if let Ok((idx, r)) = rx.try_recv() {
-                self.rt.study_ask_rx = None;
-                dirty = true;
-                if let Some(turn) = self.ui.study_ai.ask.turns.get_mut(idx) {
-                    turn.busy = false;
-                    match r {
-                        Ok(a) => {
-                            turn.a = if a.answer.is_empty() {
-                                "模型没有返回内容。".to_string()
-                            } else {
-                                a.answer
-                            };
-                            turn.cites = a.cites;
-                            turn.error = None;
-                        }
-                        Err(e) => {
-                            turn.a = format!("回答失败：{e}");
-                            turn.cites.clear();
-                            turn.error = Some(e);
-                        }
+        if let Some(rx) = self.rt.study_ask_rx.as_ref()
+            && let Ok((idx, r)) = rx.try_recv()
+        {
+            self.rt.study_ask_rx = None;
+            dirty = true;
+            if let Some(turn) = self.ui.study_ai.ask.turns.get_mut(idx) {
+                turn.busy = false;
+                match r {
+                    Ok(a) => {
+                        turn.a = if a.answer.is_empty() {
+                            "模型没有返回内容。".to_string()
+                        } else {
+                            a.answer
+                        };
+                        turn.cites = a.cites;
+                        turn.error = None;
+                    }
+                    Err(e) => {
+                        turn.a = format!("回答失败：{e}");
+                        turn.cites.clear();
+                        turn.error = Some(e);
                     }
                 }
-                // 答案回填后立刻落盘（问句在提问那一刻已经写过一次）
-                self.study_persist_turn(idx);
             }
+            // 答案回填后立刻落盘（问句在提问那一刻已经写过一次）
+            self.study_persist_turn(idx);
         }
         // AI 学英语：整集一块一块回来，直到发送端断开才算收工
         if self.rt.study_ep_rx.is_some() {
@@ -190,20 +189,22 @@ impl AppState {
                 let ok = self.ui.study_ai.ep.error.is_none();
                 let data = self.ui.study_ai.ep.data.clone();
                 let key = self.ui.study_ai.ep.key.clone();
-                if ok && total > 0 && done >= total {
-                    if let Some(data) = data {
-                        let sig = self.study_sig("ads-v1|phrases-v1");
-                        let full = mt_core::study_store::Entry::signed(
-                            episode_flat(&data),
-                            crate::app::study_ai::now_ms(),
-                            &sig,
-                        );
-                        self.library.study_store.cache.put(key.clone(), full);
-                        self.library
-                            .study_store
-                            .cache
-                            .remove(&format!("{key}:partial"));
-                    }
+                if ok
+                    && total > 0
+                    && done >= total
+                    && let Some(data) = data
+                {
+                    let sig = self.study_sig("ads-v1|phrases-v1");
+                    let full = mt_core::study_store::Entry::signed(
+                        episode_flat(&data),
+                        crate::app::study_ai::now_ms(),
+                        &sig,
+                    );
+                    self.library.study_store.cache.put(key.clone(), full);
+                    self.library
+                        .study_store
+                        .cache
+                        .remove(&format!("{key}:partial"));
                 }
                 self.study_save();
             }

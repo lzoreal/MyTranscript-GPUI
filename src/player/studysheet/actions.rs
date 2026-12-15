@@ -136,11 +136,12 @@ impl AppState {
             return;
         };
         // 生词记的是别的一集：切过去才能听（真壳同款提示，不做隐式切集）
-        if let Some(cur) = self.current_episode() {
-            if !v.episode_id.is_empty() && v.episode_id != cur.id {
-                self.toast("这条来自另一集，切到该集后可以听原句。", cx);
-                return;
-            }
+        if let Some(cur) = self.current_episode()
+            && !v.episode_id.is_empty()
+            && v.episode_id != cur.id
+        {
+            self.toast("这条来自另一集，切到该集后可以听原句。", cx);
+            return;
         }
         if v.end <= v.start {
             self.toast("这条还没有绑定原句音频。", cx);

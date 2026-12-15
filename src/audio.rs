@@ -95,7 +95,7 @@ impl Session {
             .unwrap_or(fallback_ms);
 
         // waveOut：按文件本身的采样率/声道输出 16bit PCM
-        let mut fmt = sys::WaveFormatEx {
+        let fmt = sys::WaveFormatEx {
             w_format_tag: sys::WAVE_FORMAT_PCM,
             n_channels: channels as u16,
             n_samples_per_sec: rate,
@@ -105,7 +105,7 @@ impl Session {
             cb_size: 0,
         };
         let mut handle: *mut std::ffi::c_void = std::ptr::null_mut();
-        let rc = unsafe { sys::waveOutOpen(&mut handle, sys::WAVE_MAPPER, &mut fmt, 0, 0, 0) };
+        let rc = unsafe { sys::waveOutOpen(&mut handle, sys::WAVE_MAPPER, &fmt, 0, 0, 0) };
         if rc != 0 {
             return Err(format!("声卡打不开（waveOut 错误 {}）", rc));
         }
@@ -186,7 +186,7 @@ impl Session {
                 track_id: Some(self.track),
             },
         );
-        let _ = self.decoder.reset();
+        self.decoder.reset();
         self.pending.clear();
         self.phase = 0.;
         self.finished = false;

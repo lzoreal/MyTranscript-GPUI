@@ -24,7 +24,7 @@ impl AppState {
         }
         let (title, tail) = self.sheet_title(kind);
         let body = self.sheet_body(kind, p, cx);
-        self.sheet_frame(&title, &tail, body, p, cx)
+        self.sheet_frame(title, &tail, body, p, cx)
     }
     pub(crate) fn sheet_title(&self, kind: Sheet) -> (&'static str, String) {
         match kind {

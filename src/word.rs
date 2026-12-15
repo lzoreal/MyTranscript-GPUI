@@ -69,7 +69,7 @@ pub fn lookup(word: &str) -> Result<Entry, String> {
                 .map_err(|e| format!("读响应失败：{e}"))?;
             s
         }
-        Err(ureq::Error::Status(code, _)) if code == 404 => {
+        Err(ureq::Error::Status(404, _)) => {
             return Err("查不到这个词（离线词典源不可用）。".to_string());
         }
         Err(e) => return Err(format!("查词请求失败：{e}")),
@@ -105,10 +105,10 @@ pub fn parse(word: &str, body: &str) -> Result<Entry, String> {
             let mut defs = Vec::new();
             if let Some(d) = m["definitions"].as_array() {
                 for def in d.iter().take(2) {
-                    if let Some(text) = def["definition"].as_str() {
-                        if !text.is_empty() {
-                            defs.push(text.to_string());
-                        }
+                    if let Some(text) = def["definition"].as_str()
+                        && !text.is_empty()
+                    {
+                        defs.push(text.to_string());
                     }
                 }
             }

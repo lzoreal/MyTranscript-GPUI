@@ -28,7 +28,7 @@ impl AppState {
             let name = c.name.clone();
             self.library.subscribed.insert(slug);
             self.save();
-            self.toast(&format!("已在订阅里：{}", name), cx);
+            self.toast(format!("已在订阅里：{}", name), cx);
             return;
         }
         if self.rt.feed_waiting.as_deref() == Some(url.as_str())
@@ -56,10 +56,10 @@ impl AppState {
         self.rt.feed_waiting = Some(url.clone());
         std::thread::spawn(move || {
             let out = crate::feed::fetch_feed(&url);
-            if let Ok(show) = &out {
-                if !show.art.is_empty() {
-                    let _ = crate::art::fetch_one(&show.slug(), &show.art);
-                }
+            if let Ok(show) = &out
+                && !show.art.is_empty()
+            {
+                let _ = crate::art::fetch_one(&show.slug(), &show.art);
             }
             let _ = tx.send(out);
         });
@@ -126,7 +126,7 @@ impl AppState {
             .map(|e| e.id.clone())
             .collect();
         self.save();
-        self.toast(&format!("已订阅「{}」，正在补齐单集…", name), cx);
+        self.toast(format!("已订阅「{}」，正在补齐单集…", name), cx);
         if !self.rt.pending_feeds.iter().any(|u| u == &feed) {
             self.rt.pending_feeds.push(feed);
         }

@@ -46,7 +46,7 @@ impl AppState {
         for (i, (label, eyebrow, kp, on, kk, pp)) in cards.iter().enumerate() {
             let label = *label;
             let eyebrow = *eyebrow;
-            let kp = kp.clone();
+            let kp = *kp;
             let on = *on;
             let kk = *kk;
             let pp = *pp;
@@ -318,8 +318,8 @@ impl AppState {
                         cx.notify();
                     })))
                     .child(btn("导入主题", "thb-in", false).on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(path) = pick_file(&["json"], "导入主题（theme.json）") {
-                            if let Ok(text) = std::fs::read_to_string(&path) {
+                        if let Some(path) = pick_file(&["json"], "导入主题（theme.json）")
+                            && let Ok(text) = std::fs::read_to_string(&path) {
                                 match serde_json::from_str::<serde_json::Value>(&text) {
                                     Ok(v) => {
                                         let get = |k: &str| {
@@ -346,11 +346,10 @@ impl AppState {
                                         this.toast("已导入主题并应用", cx);
                                     }
                                     Err(e) => {
-                                        this.toast(&format!("主题文件解析失败：{e}"), cx);
+                                        this.toast(format!("主题文件解析失败：{e}"), cx);
                                     }
                                 }
                             }
-                        }
                         cx.notify();
                     })))
                     .child(btn("导出主题", "thb-out", false).on_click(cx.listener(|this, _, _, cx| {

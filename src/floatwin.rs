@@ -133,13 +133,13 @@ pub fn open(cx: &mut gpui::AsyncApp, x: f32, y: f32) {
     }
     let opts = options(x, y);
     let t = cx.open_window(opts, |_w, cx| {
-        eprintln!("[mini] build root");
+        crate::log_debug!("mini", "build root");
         cx.new(Mini::new)
     });
     cx.spawn(async move |_cx| match t.await {
-        Ok(_) => eprintln!("[mini] created"),
+        Ok(_) => crate::log_debug!("mini", "created"),
         Err(e) => {
-            eprintln!("[mini] err {e:?}");
+            crate::log_debug!("mini", "err {e:?}");
             OPEN.store(false, Ordering::Relaxed);
         }
     })

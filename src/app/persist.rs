@@ -124,14 +124,16 @@ impl AppState {
             videos: self.library.videos.clone(),
             video_pos: {
                 let mut v = self.rt.saved.video_pos.clone();
-                if let Some((path, _)) = self.library.videos.get(self.library.video_i) {
-                    if self.rt.vid_dur > 1. && !self.rt.vid_playing && !path.is_empty() {
-                        let secs = self.rt.audio.shared.pos() as f32;
-                        if let Some(slot) = v.iter_mut().find(|(p, _)| p == path) {
-                            slot.1 = secs;
-                        } else if secs > 1. {
-                            v.push((path.clone(), secs));
-                        }
+                if let Some((path, _)) = self.library.videos.get(self.library.video_i)
+                    && self.rt.vid_dur > 1.
+                    && !self.rt.vid_playing
+                    && !path.is_empty()
+                {
+                    let secs = self.rt.audio.shared.pos() as f32;
+                    if let Some(slot) = v.iter_mut().find(|(p, _)| p == path) {
+                        slot.1 = secs;
+                    } else if secs > 1. {
+                        v.push((path.clone(), secs));
                     }
                 }
                 self.rt.saved.video_pos = v.clone();
@@ -218,7 +220,7 @@ impl AppState {
 /// 写档许可：注入模式（任何 `MYT_*` 截图开关）默认不写档，避免污染用户存档；
 /// `MYT_WRITE=1` 是验收专用开关，配合 `MYT_STATE_DIR` 把靶子挪到临时目录。
 pub fn write_allowed() -> bool {
-    let force_write = std::env::var("MYT_WRITE")
+    let force_write = crate::probe::var("MYT_WRITE")
         .map(|v| v == "1")
         .unwrap_or(false);
     force_write

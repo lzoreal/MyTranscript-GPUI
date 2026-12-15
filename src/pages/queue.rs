@@ -190,7 +190,6 @@ impl AppState {
     }
 
     /// 队列拖动重排：把第 from 集插到第 to 位（当前播放跟着挪，不换集）。
-
     pub fn move_queue_item(&mut self, from: usize, to: usize, cx: &mut gpui::Context<Self>) {
         if from >= self.library.queue.len() || to >= self.library.queue.len() || from == to {
             return;

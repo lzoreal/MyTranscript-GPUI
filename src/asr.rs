@@ -26,10 +26,10 @@ pub struct Engine {
 
 fn candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Ok(p) = std::env::var("MYT_PY310") {
-        if !p.trim().is_empty() {
-            v.push(PathBuf::from(p));
-        }
+    if let Some(p) = crate::probe::var("MYT_PY310")
+        && !p.trim().is_empty()
+    {
+        v.push(PathBuf::from(p));
     }
     v.push(PathBuf::from(
         r"C:\Users\游梦\AppData\Local\Programs\Python\Python310\python.exe",
@@ -55,15 +55,15 @@ pub fn engine() -> &'static Engine {
                     "import faster_whisper,sys;print(faster_whisper.__version__)",
                 ])
                 .output();
-            if let Ok(o) = out {
-                if o.status.success() {
-                    let ver = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                    return Engine {
-                        python: Some(py),
-                        ok: true,
-                        why: format!("faster-whisper {ver}"),
-                    };
-                }
+            if let Ok(o) = out
+                && o.status.success()
+            {
+                let ver = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                return Engine {
+                    python: Some(py),
+                    ok: true,
+                    why: format!("faster-whisper {ver}"),
+                };
             }
         }
         Engine {
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     #[ignore]
     fn asr_live() {
-        let p = std::env::var("MYT_ASR_AUDIO").expect("设 MYT_ASR_AUDIO=<音频路径>");
+        let p = crate::probe::var("MYT_ASR_AUDIO").expect("设 MYT_ASR_AUDIO=<音频路径>");
         let segs = transcribe(Path::new(&p), "small.en", "en", 0.).expect("转写失败");
         println!("segs = {:#?}", segs);
         assert!(!segs.is_empty());

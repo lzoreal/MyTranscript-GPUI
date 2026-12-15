@@ -94,7 +94,6 @@ impl AppState {
 
     /// 节目页（真壳 `#/podcast/<slug>`）：头图 + 订阅态 + 全部单集列表。
     /// 库页卡片、「管理中」、发现页订阅后的节目都走这里。
-
     pub fn open_show(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {
         self.library.show_slug = slug.to_string();
         self.ui.page = Page::Show;

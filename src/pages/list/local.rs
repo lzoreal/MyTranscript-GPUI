@@ -62,10 +62,7 @@ impl AppState {
                                 Self::scan_audio(&dir, 3, &mut found);
                                 let n = found.len();
                                 this.library.local_files.extend(found);
-                                this.toast(
-                                    &format!("从「{}」导入 {} 个音频", dir.display(), n),
-                                    cx,
-                                );
+                                this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);
                             })),
                     )
                     .child(

@@ -113,15 +113,15 @@ fn enqueue(fill: impl FnOnce(&mut Slots)) {
         // 降级路径：线程起不来，就地写（调用方已经把 `write_allowed` 判过了）
         let mut slots = Slots::default();
         fill(&mut slots);
-        if let Some(v) = slots.state {
-            if let Err(e) = crate::store::save(&v) {
-                crate::log_error!("store", "写档失败：{e}");
-            }
+        if let Some(v) = slots.state
+            && let Err(e) = crate::store::save(&v)
+        {
+            crate::log_error!("store", "写档失败：{e}");
         }
-        if let Some(v) = slots.study {
-            if let Err(e) = crate::store::study_save(&v) {
-                crate::log_error!("store", "缓存写档失败：{e}");
-            }
+        if let Some(v) = slots.study
+            && let Err(e) = crate::store::study_save(&v)
+        {
+            crate::log_error!("store", "缓存写档失败：{e}");
         }
         return;
     }

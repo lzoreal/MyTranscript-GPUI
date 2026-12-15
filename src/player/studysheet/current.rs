@@ -494,9 +494,9 @@ impl AppState {
         let added = self.library.study.add(item);
         if added {
             self.save();
-            self.toast(&format!("已加入生词本：{word}"), cx);
+            self.toast(format!("已加入生词本：{word}"), cx);
         } else {
-            self.toast(&format!("「{word}」已经在生词本里"), cx);
+            self.toast(format!("「{word}」已经在生词本里"), cx);
         }
         cx.notify();
     }

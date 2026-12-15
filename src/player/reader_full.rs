@@ -7,6 +7,8 @@ use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Context, Div, Window, div, px, rgba};
+/// 阅读页一行：时间码、秒数、英文、中文、术语高亮窗口。
+type CueRow = (String, f32, String, String, Vec<(String, f64, f64)>);
 impl AppState {
     /// 播控台的播放页（真壳 `body.player-open` 那一屏）：
     /// 44 顶部条（← 主页 / 剧集 笔记 精听 / ⓘ 窗钮）→ 760 宽逐句稿 → 95 贴底 dock。
@@ -24,7 +26,7 @@ impl AppState {
         let duration = ep.seconds.max(1) as f32;
         // 正文标记（真壳 `studyApplyWordMarks`）：术语表只取一次，逐句做 1–6 词窗口匹配。
         let terms = self.study_term_map();
-        let cues: Vec<(String, f32, String, String, Vec<(String, f64, f64)>)> = self
+        let cues: Vec<CueRow> = self
             .cues()
             .iter()
             .map(|c| {
@@ -296,7 +298,7 @@ impl AppState {
                             .flex_none()
                             .rounded(p.r(6.))
                             .overflow_hidden()
-                            .child(ui::cover(&ui::initial_of(&ep.show), 46., &ep.id, 6.)),
+                            .child(ui::cover(ui::initial_of(&ep.show), 46., &ep.id, 6.)),
                     )
                     .child(
                         div()

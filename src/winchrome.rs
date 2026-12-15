@@ -142,10 +142,10 @@ mod imp {
     /// 按 App 背景色重染标题栏。同色不重复调；首帧窗口还没建好就先跳过。
     pub fn apply(bg: (u8, u8, u8), ink: (u8, u8, u8)) {
         let last = LAST.get_or_init(|| std::sync::Mutex::new(None));
-        if let Ok(v) = last.lock() {
-            if *v == Some(bg) {
-                return;
-            }
+        if let Ok(v) = last.lock()
+            && *v == Some(bg)
+        {
+            return;
         }
         let Some(hwnd) = own_window() else { return };
         strip_frame(hwnd);

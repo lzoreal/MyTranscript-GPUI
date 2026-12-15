@@ -70,9 +70,12 @@ pub fn ask_context(cues: &[(f64, String)], question: &str) -> AskContext {
         .to_lowercase()
         .chars()
         .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '\'' || c == '-' || c == ' ' {
-                c
-            } else if ('\u{3400}'..='\u{9fff}').contains(&c) {
+            if c.is_ascii_alphanumeric()
+                || c == '\''
+                || c == '-'
+                || c == ' '
+                || ('\u{3400}'..='\u{9fff}').contains(&c)
+            {
                 c
             } else {
                 ' '
@@ -104,8 +107,8 @@ pub fn ask_context(cues: &[(f64, String)], question: &str) -> AskContext {
         .iter()
         .map(|&(from, to)| {
             let mut score = 0usize;
-            for i in from..to {
-                let text = cues[i].1.to_lowercase();
+            for cue in &cues[from..to] {
+                let text = cue.1.to_lowercase();
                 for term in &terms {
                     if !term.is_empty() && text.contains(term.as_str()) {
                         score += 1;

@@ -6,6 +6,8 @@ use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{BoxShadow, Context, Div, div, px, rgba};
+/// 阅读页一行：时间码、秒数、英文、中文、术语高亮窗口。
+type CueRow = (String, f32, String, String, Vec<(String, f64, f64)>);
 impl AppState {
     /// 阅读页：44px 阅读顶栏 + 720 版心逐句双语文字稿 + 底部控制条。
     pub fn page_reader(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -13,7 +15,7 @@ impl AppState {
             return div().child("没有正在播放的单集");
         };
         let duration = ep.seconds.max(1) as f32;
-        let cues: Vec<(String, f32, String, String, Vec<(String, f64, f64)>)> = self
+        let cues: Vec<CueRow> = self
             .cues()
             .iter()
             .map(|c| {

@@ -49,10 +49,10 @@ pub fn hit(text: &str) -> bool {
         }
     }
     // 5 use (the )?(promo )?code
-    if let Some(ci) = low.find("code") {
-        if low[..ci].contains("use ") {
-            return true;
-        }
+    if let Some(ci) = low.find("code")
+        && low[..ci].contains("use ")
+    {
+        return true;
     }
     // 6 promo code
     if low.contains("promo code") {

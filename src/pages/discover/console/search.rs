@@ -68,7 +68,7 @@ impl AppState {
                     .custom
                     .iter()
                     .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.rt.pending_feeds.iter().any(|u| *u == feed);
+                    || self.rt.pending_feeds.contains(&feed);
                 let mut row = div()
                     .id(("dc-hit", i))
                     .flex()
