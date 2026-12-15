@@ -99,7 +99,9 @@ pub(crate) mod soundbite;
 mod study_ai;
 mod theme;
 mod tick;
+mod tick_poll;
 mod tick_study;
+mod tick_video;
 mod video;
 mod writer;
 

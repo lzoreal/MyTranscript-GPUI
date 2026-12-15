@@ -40,90 +40,7 @@ impl AppState {
             }
             self.rt.doc_rx = None;
         }
-        // 视频页：抽帧、时钟对齐、进度落盘、转写结果
-        if self.rt.autoplay_video && self.ui.page == Page::Video {
-            self.rt.autoplay_video = false;
-            self.video_open(cx);
-        }
-        if self.ui.page == Page::Video {
-            let mut latest: Option<Vec<u8>> = None;
-            let mut fw = 0u32;
-            let mut fh = 0u32;
-            if let Some(v) = self.rt.vid.as_mut() {
-                while let Some(f) = v.poll() {
-                    latest = Some(f);
-                }
-                fw = v.w;
-                fh = v.h;
-            }
-            if let Some(buf) = latest {
-                self.rt.vid_img = crate::video::render(&buf, fw, fh);
-            }
-            let apos = self.rt.audio.shared.pos();
-            let alen = self.rt.audio.shared.len();
-            if alen > 0.5 {
-                self.rt.vid_dur = alen;
-            }
-            let mut reopen: Option<f64> = None;
-            if self.rt.vid_playing
-                && self.rt.vid_dur > 0.5
-                && apos > 0.5
-                && let Some(v) = self.rt.vid.as_ref()
-                && (apos - v.pos()).abs() > 0.8
-            {
-                reopen = Some(apos);
-            }
-            if let Some(at) = reopen
-                && let Some((path, _)) = self.video_current()
-            {
-                self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
-            }
-            if self.rt.vid_playing
-                && self.rt.vid_dur > 1.
-                && !self.rt.audio.shared.is_playing()
-                && apos >= self.rt.vid_dur - 1.
-            {
-                self.rt.vid_playing = false;
-                self.rt.vid = None;
-            }
-            // 进度落盘（真壳 timeupdate 里每 2s 写一次 `myt-video-progress:<id>`）
-            if self.rt.vid_playing {
-                let t = self.video_clock() as f32;
-                if let Some((path, _)) = self.video_current() {
-                    let should = self
-                        .rt
-                        .saved
-                        .video_pos
-                        .iter()
-                        .find(|(p, _)| p == &path)
-                        .map(|(_, v)| (t - *v).abs() > 2.)
-                        .unwrap_or(t > 2.);
-                    if should {
-                        if let Some(slot) =
-                            self.rt.saved.video_pos.iter_mut().find(|(p, _)| p == &path)
-                        {
-                            slot.1 = t;
-                        } else {
-                            self.rt.saved.video_pos.push((path, t));
-                        }
-                    }
-                }
-            }
-            if let Some(rx) = self.rt.vid_asr_rx.as_ref()
-                && let Ok(res) = rx.try_recv()
-            {
-                self.rt.vid_asr_rx = None;
-                match res {
-                    Ok(segs) => {
-                        let n = segs.len();
-                        self.rt.vid_cues = segs;
-                        self.rt.vid_asr =
-                            Some((format!("转写完成 · {n} 句（拖动后从新位置重来）"), false));
-                    }
-                    Err(e) => self.rt.vid_asr = Some((format!("转写失败：{e}"), true)),
-                }
-            }
-        }
+        self.poll_video(cx);
         let duration = self
             .current_episode()
             .map(|e| e.seconds.max(1) as f32)
@@ -336,38 +253,13 @@ impl AppState {
         if self.ask_poll() {
             dirty = true;
         }
-        // 广告区间自动跳过（真壳 adscan：1 秒轮询，命中就静默 seek 到区间末 +0.2）
-        if self.ad_auto_tick() {
+        if self.poll_ads() {
             dirty = true;
         }
-        // 跳过广告章节：章节标题含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章
-        if self.library.playing && self.prefs.skip_chapter_ads {
-            let chs = self.chapters();
-            if chs.len() >= 2
-                && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed)
-            {
-                let title = chs[i].1.to_lowercase();
-                let hit = ["ad", "sponsor", "广告", "赞助", "intro", "outro", "promo"]
-                    .iter()
-                    .any(|k| title.contains(k));
-                if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed + 1. {
-                    let next = chs[i + 1].0;
-                    self.set_elapsed(next);
-                    self.ui.toast = Some("跳过广告章节".into());
-                }
-            }
-        }
-        if let Some(at) = self.rt.sleep_until
-            && std::time::Instant::now() >= at
-        {
-            self.rt.sleep_until = None;
+        if self.poll_sleep() {
             dirty = true;
-            self.prefs.sleep_min = 0;
-            self.set_playing(false);
-            self.ui.toast = Some("睡眠定时到，已暂停".to_string());
         }
-        if let Some(err) = self.rt.audio.shared.take_error() {
-            self.ui.toast = Some(err);
+        if self.poll_audio_error() {
             dirty = true;
         }
         // 手填 RSS / OPML 导入的 feed 解析结果
