@@ -15,7 +15,7 @@ pub struct Mini {
 /// 与 `HWND_TOPMOST`（置顶）。只在 Windows 生效，其它平台是空实现。
 #[cfg(windows)]
 fn pin_mini() {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    // `AtomicBool` / `Ordering` 已由文件头的 `use super::*` 带进来，不再重复导入
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
