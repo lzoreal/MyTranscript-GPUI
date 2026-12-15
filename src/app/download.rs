@@ -101,18 +101,20 @@ impl AppState {
         }
         out.sort_by(|a, b| a.id.cmp(&b.id));
         crate::log_debug!("download", "media 重扫：{} 个文件", out.len());
-        self.library.dl_files = out;
+        *self.library.dl_files_mut() = out;
     }
 
     /// 「⤓ 整集下载」：只声明一个在飞任务，避免重复写同一个文件。
     pub fn ep_download(&mut self, ep_id: &str, cx: &mut Context<Self>) {
+        // 按 id 找这一集：目录/自定义合成表优先，其次队列（原实现只查队列，找不到就
+        // 退回当前集，会把队列外的另一集下成正在播的那一集）
         let Some(ep) = self
             .library
-            .queue
+            .episodes()
             .iter()
             .find(|e| e.id == ep_id)
             .cloned()
-            .or_else(|| self.current_episode().cloned())
+            .or_else(|| self.library.queue().iter().find(|e| e.id == ep_id).cloned())
         else {
             self.toast("找不到这一集", cx);
             return;
@@ -126,7 +128,7 @@ impl AppState {
             return;
         }
         let out = media_dir().join(format!("{}.{}", safe_id(&ep.id), ext_of(&ep.audio_url)));
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
         // 先写 `.part`，整段收完再改名：半截文件不会被当成「已下载」列出来
@@ -137,7 +139,7 @@ impl AppState {
         let to = out.clone();
         let tmp = part.clone();
         crate::task::spawn("download", move || {
-            let res = (|| -> Result<u64, String> {
+            let res = (|| -> crate::error::AppResult<u64> {
                 let resp = ureq::AgentBuilder::new()
                     .timeout(std::time::Duration::from_secs(120))
                     .build()
@@ -178,30 +180,30 @@ impl AppState {
             })();
             let msg = match res {
                 Ok(n) => DlMsg::Done(n),
-                Err(e) => DlMsg::Err(e),
+                Err(e) => DlMsg::Err(e.to_string()),
             };
             let _ = tx.send(crate::events::AppEvent::Download { id, msg });
         });
         self.claim(crate::events::Task::Download);
-        self.rt.dl_progress = Some((ep.id.clone(), 0, 0));
-        self.rt.dl_err = None;
+        *self.rt.dl_progress_mut() = Some((ep.id.clone(), 0, 0));
+        *self.rt.dl_err_mut() = None;
         crate::log_info!("download", "开始下载 {}", ep.title);
         self.toast("开始下载整集…", cx);
     }
 
     /// 删除本机文件（真壳 `data-del-offline`）：文件、缓存、`downloaded` 标记一起清。
     pub fn dl_remove(&mut self, id: &str, cx: &mut Context<Self>) {
-        let before = self.library.dl_files.len();
-        if let Some(f) = self.library.dl_files.iter().find(|f| f.id == id).cloned() {
+        let before = self.library.dl_files().len();
+        if let Some(f) = self.library.dl_files().iter().find(|f| f.id == id).cloned() {
             let _ = std::fs::remove_file(&f.path);
         }
         // 文件名可能和集 id 不完全同名（safe_id 会替换非法字符），两种都试一次
         if let Some(p) = local_media(id) {
             let _ = std::fs::remove_file(p);
         }
-        self.library.downloaded.remove(id);
+        self.library.downloaded_mut().remove(id);
         self.refresh_media();
-        let gone = before.saturating_sub(self.library.dl_files.len());
+        let gone = before.saturating_sub(self.library.dl_files().len());
         crate::log_info!("download", "删除本机文件 {id} · 移除 {gone} 个");
         self.save();
         self.toast("已从本机删除", cx);
@@ -210,23 +212,23 @@ impl AppState {
     /// 下载进度 / 结果（由 `app::dispatch` 在收到 `AppEvent::Download` 时调用）。
     pub fn download_msg(&mut self, id: String, msg: DlMsg) -> bool {
         if let DlMsg::Progress(got, total) = msg {
-            self.rt.dl_progress = Some((id, got, total));
+            *self.rt.dl_progress_mut() = Some((id, got, total));
             return true;
         }
         self.done(crate::events::Task::Download);
-        self.rt.dl_progress = None;
+        *self.rt.dl_progress_mut() = None;
         match msg {
             DlMsg::Done(n) => {
-                self.library.downloaded.insert(id.clone());
+                self.library.downloaded_mut().insert(id.clone());
                 self.refresh_media();
                 self.save();
                 crate::log_info!("download", "完成 {id} · {n} B");
-                self.ui.toast = Some(format!("已下载到本机 · {}", bytes_label(n)));
+                *self.ui.toast_mut() = Some(format!("已下载到本机 · {}", bytes_label(n)));
             }
             DlMsg::Err(e) => {
                 crate::log_warn!("download", "失败 {id}：{e}");
-                self.rt.dl_err = Some((id, e.clone()));
-                self.ui.toast = Some(format!("下载失败：{e}"));
+                *self.rt.dl_err_mut() = Some((id, e.clone()));
+                *self.ui.toast_mut() = Some(format!("下载失败：{e}"));
             }
             DlMsg::Progress(..) => {}
         }
@@ -235,7 +237,7 @@ impl AppState {
 
     /// 下载中那一行的进度百分比；总大小未知时返回 None（表里显示「准备中」）。
     pub fn dl_pct(&self) -> Option<(f32, u64, u64)> {
-        let (_, got, total) = self.rt.dl_progress.as_ref()?;
+        let (_, got, total) = self.rt.dl_progress().as_ref()?;
         if *total == 0 {
             return None;
         }
