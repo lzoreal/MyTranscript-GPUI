@@ -144,11 +144,7 @@ impl AppState {
     /// 按下/拖动时把鼠标横坐标换算成播放位置。`x` 是窗口坐标。
     pub fn scrub_from_x(&mut self, x: f32) {
         let b = self.ui.seek_track().bounds();
-        let Some(frac) = seek_frac(
-            x,
-            f32::from(b.origin.x),
-            f32::from(b.size.width),
-        ) else {
+        let Some(frac) = seek_frac(x, f32::from(b.origin.x), f32::from(b.size.width)) else {
             return;
         };
         let d = self

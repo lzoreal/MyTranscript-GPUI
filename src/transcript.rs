@@ -59,12 +59,24 @@ fn parse(raw: &str) -> Option<Doc> {
         .and_then(|x| x.as_f64())
         .unwrap_or(0.);
     let mut cues = Vec::new();
+    // 每句的段尾（秒）：只用来给句尾的零时长词簇定上界（`end` 是毫秒，`endTime` 是秒）。
+    let mut ends: Vec<f64> = Vec::new();
     for seg in v.get("segments")?.as_array()? {
         let start = seg
             .get("start")
             .and_then(|x| x.as_f64())
             .or_else(|| {
                 seg.get("startTime")
+                    .and_then(|x| x.as_f64())
+                    .map(|s| s * 1000.)
+            })
+            .unwrap_or(0.)
+            / 1000.;
+        let end = seg
+            .get("end")
+            .and_then(|x| x.as_f64())
+            .or_else(|| {
+                seg.get("endTime")
                     .and_then(|x| x.as_f64())
                     .map(|s| s * 1000.)
             })
@@ -113,11 +125,53 @@ fn parse(raw: &str) -> Option<Doc> {
             zh,
             words,
         });
+        ends.push(end);
     }
     if cues.is_empty() {
         None
     } else {
+        normalize_words(&mut cues, &ends);
         Some(Doc { cues, audio_secs })
+    }
+}
+
+/// 零时长词归一化。
+///
+/// 稿子里有一类零时长词：同一毫秒上挤着好几个词（`["I'm",491890,0] ["on",491890,0] ...`）。
+/// 词级高亮按「起点已过的最后一个词」取当前词，同起点的簇只有最后一个词轮得到高亮，
+/// 前面的词永远被跳过 —— 看上去就是下划线越过几个词直接落到簇尾，像是「不贴音频」。
+/// 解析时把同一簇按 `[起点, 下一词起点)` 均分（句尾簇用段尾；段尾不大于起点时退到下一句起点）。
+fn normalize_words(cues: &mut [Cue], ends: &[f64]) {
+    let len = cues.len();
+    for ci in 0..len {
+        let cue_end = ends.get(ci).copied().unwrap_or(0.);
+        let next_start = cues.get(ci + 1).map(|c| c.t);
+        let ws = &mut cues[ci].words;
+        let n = ws.len();
+        let mut i = 0;
+        while i < n {
+            let s = ws[i].s;
+            let mut j = i + 1;
+            while j < n && ws[j].s == s {
+                j += 1;
+            }
+            let any_zero = (i..j).any(|k| ws[k].e <= ws[k].s);
+            if any_zero {
+                let mut t_end = if j < n { ws[j].s } else { cue_end };
+                if t_end <= s {
+                    t_end = next_start.filter(|t| *t > s).unwrap_or(s + 0.4);
+                }
+                let span = t_end - s;
+                if span > 0. {
+                    let step = span / (j - i) as f64;
+                    for (k, w) in ws[i..j].iter_mut().enumerate() {
+                        w.s = s + step * k as f64;
+                        w.e = s + step * (k + 1) as f64;
+                    }
+                }
+            }
+            i = j;
+        }
     }
 }
 
@@ -154,8 +208,13 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
             });
         let doc = match got {
             Some(body) => {
-                let _ = fs::write(&path, &body);
-                parse(&body)
+                // 先解析再落盘：错误页 / 截断的响应解析不出来，落盘了只会让
+                // `cached()` 以后每次都返回 None（文件却一直在），白占缓存位。
+                let d = parse(&body);
+                if d.is_some() {
+                    let _ = fs::write(&path, &body);
+                }
+                d
             }
             None => None,
         };
@@ -239,6 +298,52 @@ mod tests {
             w.windows(2).all(|p| p[0].e <= p[1].e + 1e-9),
             "结束时刻要单调"
         );
+    }
+
+    /// 同起点的零时长词簇：不能整簇被跳过，要按 [起点, 下一词起点) 均分，
+    /// 这样逐词高亮才会依次经过簇里的每个词。
+    #[test]
+    fn zero_duration_cluster_is_spread_over_its_slot() {
+        let raw = r#"{"audio_seconds": 60, "segments": [{"start": 59870, "end": 61450, "text": "It was on multiple seasons of Hymnium.",
+            "words": [["It", 59870, 0], ["was", 59870, 160], ["on", 60030, 200], ["multiple", 60230, 460], ["seasons", 60690, 380], ["of", 61070, 160], ["Hymnium.", 61230, 220]]}]}"#;
+        let doc = parse(raw).expect("样例稿要能解析");
+        let w = &doc.cues[0].words;
+        assert_eq!(w.len(), 7);
+        assert!(
+            (w[0].s - 59.87).abs() < 1e-6 && (w[0].e - 59.95).abs() < 1e-6,
+            "均分前半"
+        );
+        assert!(
+            (w[1].s - 59.95).abs() < 1e-6 && (w[1].e - 60.03).abs() < 1e-6,
+            "均分后半"
+        );
+        assert!((w[2].s - 60.03).abs() < 1e-6, "后面的词原样不动");
+        assert!(
+            w.windows(2)
+                .all(|p| p[0].s < p[1].s && p[0].e <= p[1].s + 1e-9),
+            "归一化后起点严格递增、区间首尾相接"
+        );
+        // 逐词高亮按「起点已过的最后一个词」取词：59.88 → It、59.96 → was、60.04 → on。
+        let now_at = |t: f64| w.iter().rposition(|x| x.s <= t);
+        assert_eq!(now_at(59.88), Some(0));
+        assert_eq!(now_at(59.96), Some(1));
+        assert_eq!(now_at(60.04), Some(2));
+    }
+
+    /// 句尾簇（段尾 > 词起点）用段尾当上界；段尾不可用时退到下一句起点。
+    #[test]
+    fn trailing_cluster_uses_segment_end_or_next_cue() {
+        let raw = r#"{"audio_seconds": 60, "segments": [
+            {"start": 203900, "end": 2039760, "text": "and again.", "words": [["and", 2039600, 0], ["again.", 2039600, 160]]},
+            {"start": 2040000, "end": 2042000, "text": "Hmm.", "words": [["Hmm.", 2040000, 0]]}]}"#;
+        let doc = parse(raw).expect("样例稿要能解析");
+        let w = &doc.cues[0].words;
+        // 句子里的 [2039.6, 2039.76) 前两词均分（原本 and 零时长、again. 160ms）
+        assert!((w[0].e - w[1].s).abs() < 1e-9 && w[0].e > w[0].s);
+        assert!((w[1].s - 2039.68).abs() < 1e-6 && (w[1].e - 2039.76).abs() < 1e-6);
+        // 末句单字零时长：end 为 0 → 退到 s + 0.4s，至少不是零长
+        let last = &doc.cues[1].words[0];
+        assert!(last.e > last.s);
     }
 
     /// 缺 `words` 的老稿不能因为缺字段整句丢掉。

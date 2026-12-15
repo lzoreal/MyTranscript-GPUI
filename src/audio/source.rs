@@ -120,7 +120,10 @@ impl UrlCache {
             return;
         }
         let Ok(mut g) = self.m.lock() else { return };
-        g.insert(from.to_string(), (to.to_string(), std::time::Instant::now()));
+        g.insert(
+            from.to_string(),
+            (to.to_string(), std::time::Instant::now()),
+        );
         // 落盘给下次启动用；写成「原始地址 → 终点 + 已存秒数」的扁平表
         let mut obj = serde_json::Map::new();
         for (k, (v, at)) in g.iter() {

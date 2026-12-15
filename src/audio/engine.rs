@@ -92,7 +92,9 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
         }
         for i in 0..batch.len() {
             // 后面紧跟的还是 Seek：这一条直接被后面的覆盖，跳过
-            if matches!(batch[i], Cmd::Seek(_)) && i + 1 < batch.len() && matches!(batch[i + 1], Cmd::Seek(_))
+            if matches!(batch[i], Cmd::Seek(_))
+                && i + 1 < batch.len()
+                && matches!(batch[i + 1], Cmd::Seek(_))
             {
                 continue;
             }

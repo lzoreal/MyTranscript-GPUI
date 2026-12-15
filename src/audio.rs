@@ -77,7 +77,11 @@ pub fn clamp_seek(ms: u64, len_ms: u64) -> u64 {
 }
 
 impl Session {
-    fn open(url: &str, fallback_ms: u64, cache: Option<&UrlCache>) -> crate::error::AppResult<Self> {
+    fn open(
+        url: &str,
+        fallback_ms: u64,
+        cache: Option<&UrlCache>,
+    ) -> crate::error::AppResult<Self> {
         let is_local = !url.contains("://");
         let (src, seekable): (Box<dyn MediaSource>, bool) = if is_local {
             let p = std::path::Path::new(url);
