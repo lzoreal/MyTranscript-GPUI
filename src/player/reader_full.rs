@@ -2,7 +2,7 @@
 use crate::app::{AppState, Sheet};
 use crate::data::clock;
 use crate::icons;
-use crate::layout::READER_FOLLOW_AT;
+use crate::layout::{READER_COMFY, READER_FOLLOW_AT};
 use crate::pages::MONO;
 use crate::player::*;
 use crate::theme::Palette;
@@ -63,15 +63,23 @@ impl AppState {
                 let ix = a + 1;
                 match self.ui.reader_scroll.bounds_for_item(ix) {
                     Some(row) => {
-                        // 参考帧里当前句在视口 38% 高度（中偏上），视线不用上下追：
-                        // 屏幕 y = 容器 top + offset.y + 行 top，解 offset.y 即可
+                        // 真壳 `scrollCue` 桌面档是 edge：只有当前句快跑出舒适带才动，
+                        // 否则每换一句都把句子拽回同一高度，读起来是「整页在抽搐」。
                         let boxr = self.ui.reader_scroll.bounds();
                         let mut off = self.ui.reader_scroll.offset();
-                        off.y = boxr.top() + boxr.size.height * READER_FOLLOW_AT - row.top();
-                        // `max_offset()` 给的是可滚动的正幅值，真实下界是它的负数
-                        let floor = -self.ui.reader_scroll.max_offset().y;
-                        off.y = off.y.clamp(floor, px(0.));
-                        self.ui.reader_scroll.set_offset(off);
+                        // 屏幕 y = 容器 top + offset.y + 行 top
+                        let screen_top = boxr.top() + off.y + row.top();
+                        let h = boxr.size.height;
+                        let comfy = screen_top >= boxr.top() + h * READER_COMFY.0
+                            && screen_top <= boxr.top() + h * READER_COMFY.1;
+                        if !comfy {
+                            // 参考帧里当前句在视口 38% 高度（中偏上），视线不用上下追
+                            off.y = boxr.top() + h * READER_FOLLOW_AT - row.top();
+                            // `max_offset()` 给的是可滚动的正幅值，真实下界是它的负数
+                            let floor = -self.ui.reader_scroll.max_offset().y;
+                            off.y = off.y.clamp(floor, px(0.));
+                            self.ui.reader_scroll.set_offset(off);
+                        }
                         self.ui.reader_anchor = None;
                     }
                     None => self.ui.reader_scroll.scroll_to_item(ix),

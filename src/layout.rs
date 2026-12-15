@@ -38,6 +38,10 @@ pub const MIN_COL_W: f32 = 720.;
 /// 中部偏上，视线不用上下追；贴底会出现「下划线快掉到 dock 里」的观感。
 pub const READER_FOLLOW_AT: f32 = 0.38;
 
+/// 跟随滚动的「舒适带」：当前句落在这段高度区间里就不动滚动条
+/// （真壳 `scrollCue` 的 edge 档——每换一句都重摆位会读成整页抽搐）。
+pub const READER_COMFY: (f32, f32) = (0.10, 0.78);
+
 /// 非 console 主题的版心目标宽度；console 铺满整幅，没有定宽
 pub fn design_w(kind: Kind) -> Option<f32> {
     match kind {
