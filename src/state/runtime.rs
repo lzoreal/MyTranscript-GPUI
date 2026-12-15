@@ -110,6 +110,8 @@ pub struct Runtime {
     pub dl_want: Option<String>,
     /// 自动化钩子：下载完成后立刻裁一个片段（`MYT_BITE_TEST`）
     pub bite_want: bool,
+    /// 自动化钩子：文字稿到位后立刻生成第 N 句的金句卡并开预览（`MYT_QUOTE=<下标>`）
+    pub quote_demo: Option<usize>,
 
     /// 广告区间自动跳过的下一次轮询时刻（真壳 `setInterval(..., 1000)`）
     pub ad_scan_at: Option<Instant>,
@@ -188,6 +190,7 @@ impl Runtime {
             dl_err: None,
             dl_want: None,
             bite_want: false,
+            quote_demo: None,
             ad_scan_at: None,
             ad_skipped: None,
             last_save: Instant::now(),

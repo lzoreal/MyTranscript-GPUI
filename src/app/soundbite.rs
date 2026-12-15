@@ -231,6 +231,3 @@ fn base36(mut n: u64) -> String {
 
 /// 片段库空态文案（真壳）：只对已下载到本机的单集生效。
 pub const BITES_EMPTY_HINT: &str = "片段只对已下载到本机的单集生效：远程单集先点「⤓ 整集下载」。";
-
-
-

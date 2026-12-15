@@ -1,10 +1,10 @@
 //! 「当前句分析」屏：查缓存、置忙、起线程。
 
+use super::now_ms;
 use crate::app::*;
 use crate::state::ui::AiCard;
 use mt_core::study_ai::{self, Current};
 use mt_core::study_store::Entry;
-use super::now_ms;
 
 impl AppState {
     /// 打开「当前句」屏：命中缓存就直接显示，换句了就退回「按需调用」。

@@ -1,9 +1,9 @@
 //! 「整集总结」屏：缓存、断点续做、复制总结。
 
+use super::{ep_topics_total, episode_from_data};
 use crate::app::*;
 use crate::state::ui::AiEpisode;
 use mt_core::study_ai::{self, Episode};
-use super::{ep_topics_total, episode_from_data};
 
 impl AppState {
     /// 整集缓存键。

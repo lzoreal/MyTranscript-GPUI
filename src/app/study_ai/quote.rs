@@ -24,7 +24,9 @@ impl AppState {
         let time = mt_core::clock(cue.t as f32);
         let stem = format!("myt-quote-{}", cue.t as u32);
         let card = crate::sharecard::Card {
+            kind: crate::sharecard::Kind::Quote,
             show: &show,
+            title: &title,
             en: &cue.en,
             zh: cue.zh.as_deref().unwrap_or(""),
             time: &time,

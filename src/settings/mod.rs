@@ -350,9 +350,7 @@ mod pane_reader;
 mod pane_theme;
 mod spec;
 
-pub(crate) use spec::{
-    index_of, pick_spec, slide_spec, togg_spec, write as pick_write,
-};
+pub(crate) use spec::{index_of, pick_spec, slide_spec, togg_spec, write as pick_write};
 
 /// 真壳的模型目录（与探针共用同一份）。
 pub fn model_root() -> std::path::PathBuf {

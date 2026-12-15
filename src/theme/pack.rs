@@ -1,6 +1,5 @@
 //! 主题包（`theme-pack`）：决定圆角、字体、播放器形态。
 
-
 /// 随包主题包（`ct-pack-*`）。和 6 套基础主题不是一回事：包里带整段 CSS，
 /// 动的是外壳形状、纹理和字体，配色只是其中一部分。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -190,4 +190,3 @@ pub struct Answer {
     pub cites: Vec<u32>,
     pub raw: String,
 }
-

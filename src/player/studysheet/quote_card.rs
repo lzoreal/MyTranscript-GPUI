@@ -22,11 +22,12 @@ use gpui::*;
 use crate::app::AppState;
 use crate::theme::Palette;
 
-/// 卡片最大宽度（真壳 `.quote-card` 是 `min(460px, 92vw)`）。
-const CARD_W: f32 = 460.;
-/// 预览图最大高度：卡片 1080×1080 是正方形，宽 440 就够看全，
-/// 但要留出 header 与按钮的高度，别把卡片顶出视口。
-const IMG_MAX: f32 = 380.;
+/// 卡片最大宽度（真壳 `.quote-card` 是 `min(420px, 92vw)`）。
+const CARD_W: f32 = 420.;
+/// 预览图最大高度：真壳 `.quote-card img` 是 `width:100% / max-height:64vh`。
+/// 金句卡 1080×1350（3:4），420 宽对应高 525，仍在 64vh（900 高窗口 ≈576）以内，
+/// 所以这里按 3:4 直接给 525，不额外夹。
+const IMG_MAX: f32 = 525.;
 
 impl AppState {
     /// 视口级浮层（`position:fixed`，挂窗口根）。没有待预览的卡片时返回空元素。

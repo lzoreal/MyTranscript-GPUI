@@ -181,4 +181,3 @@ impl AppState {
         0.
     }
 }
-

@@ -1,10 +1,10 @@
 //! 「问答」屏：线程装载、每轮落盘、发起请求。
 
+use super::now_ms;
 use crate::app::*;
 use crate::state::ui::AskTurn;
 use mt_core::study_ai;
 use mt_core::study_store::Turn;
-use super::now_ms;
 
 impl AppState {
     /// 把该集的问答线程从存档搬进 UI（打开问答屏时调用；同一集不重复搬）。

@@ -220,7 +220,10 @@ impl AppState {
         // 验收注入：本集问答直接带问题跑，`MYT_ASK_MODE=ai` 走模型，默认只检索
         if let Ok(q) = std::env::var("MYT_ASK") {
             this.ui.ask_input = q;
-            if std::env::var("MYT_ASK_MODE").map(|v| v == "ai").unwrap_or(false) {
+            if std::env::var("MYT_ASK_MODE")
+                .map(|v| v == "ai")
+                .unwrap_or(false)
+            {
                 this.ask_ai(cx);
             } else {
                 this.ask_search(cx);

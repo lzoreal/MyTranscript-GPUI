@@ -339,6 +339,4 @@ impl AppState {
             )
             .child(area)
     }
-
 }
-

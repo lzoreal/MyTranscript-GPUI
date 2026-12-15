@@ -7,6 +7,20 @@ impl AppState {
     pub fn tick(&mut self, cx: &mut Context<Self>) -> bool {
         let mut dirty = false;
         self.float_sync(cx);
+        // 截图/自动化：`MYT_QUOTE=<句下标>`，等文字稿到位后生成金句卡并开预览（只做一次）。
+        if let Some(ci) = self.rt.quote_demo {
+            if self
+                .rt
+                .doc
+                .as_ref()
+                .map(|d| ci < d.cues.len())
+                .unwrap_or(false)
+            {
+                self.rt.quote_demo = None;
+                self.study_quote_card(ci, cx);
+                dirty = true;
+            }
+        }
         // 文字稿后台拉取完成？
         if let Some(rx) = self.rt.doc_rx.as_ref() {
             if let Ok(doc) = rx.try_recv() {
@@ -457,6 +471,3 @@ impl AppState {
         }
     }
 }
-
-
-

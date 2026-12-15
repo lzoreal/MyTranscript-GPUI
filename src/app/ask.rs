@@ -103,7 +103,12 @@ impl AppState {
             return;
         }
         let hits = ask::search(&cues, &q);
-        crate::log_debug!("ask", "检索「{q}」命中 {} 段（cues={}）", hits.len(), cues.len());
+        crate::log_debug!(
+            "ask",
+            "检索「{q}」命中 {} 段（cues={}）",
+            hits.len(),
+            cues.len()
+        );
         self.ui.ask.hits = hits.into_iter().take(6).collect();
         cx.notify();
     }
@@ -198,5 +203,3 @@ impl AppState {
         cx.notify();
     }
 }
-
-

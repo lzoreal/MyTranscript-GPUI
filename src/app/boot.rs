@@ -271,6 +271,10 @@ impl AppState {
         if std::env::var("MYT_BITE_TEST").is_ok() {
             self.rt.bite_want = true;
         }
+        // 截图/自动化用：文字稿到位后生成第 N 句的金句卡并开预览（验收 1080×1350 卡面）。
+        if let Ok(v) = std::env::var("MYT_QUOTE") {
+            self.rt.quote_demo = Some(v.parse().unwrap_or(0));
+        }
         if let Ok(tab) = std::env::var("MYT_TAB") {
             if let Ok(t) = tab.parse::<usize>() {
                 self.ui.tab = t;
@@ -278,4 +282,3 @@ impl AppState {
         }
     }
 }
-

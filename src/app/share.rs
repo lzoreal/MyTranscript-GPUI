@@ -119,7 +119,9 @@ impl AppState {
             .unwrap_or_else(|| "MyTranscript".into());
         let sec = cue.t.max(0.).round() as i64;
         let card = crate::sharecard::Card {
+            kind: crate::sharecard::Kind::Share,
             show: &show,
+            title: "",
             en: cue.en.trim(),
             zh: cue.zh.as_deref().unwrap_or("").trim(),
             time: &clock(cue.t as f32),

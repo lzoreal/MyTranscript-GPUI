@@ -56,6 +56,7 @@ D:\gpui-target\debug\app.exe
 | `MYT_WRITE` | `1` | 验收专用：允许在注入模式下也写档，用来验「点了按钮真的落盘」 |
 | `MYT_PAUSE` | `1` | 起来就停在当前句不自动播：练习/复习这类「作答期间当前句不能变」的验收要用它 |
 | `MYT_STUDY` | vocab / review / card / practice / ask / episode | 启动即打开 AI 学英语浮层的某个视图（`ask` = 问答，`episode` = 整集） |
+| `MYT_QUOTE` | 句下标 | 起来就生成那一句的金句卡并开预览（验收 1080×1350 卡面，等价点「生成卡片」） |
 
 截图（推荐）：`pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out x.png -SettleMs 6000`
 ——`ProcessStartInfo` 起进程 + `PrintWindow(PW_RENDERFULLCONTENT)` 抓窗口再按客户区偏移裁掉标题栏；
@@ -221,7 +222,7 @@ tools/            截图（snap/shot）、叠图门禁（gate）、导入审计�
 | 电台 | **真直播**：BBC / NPR / SRG 三档 MP3 流，共用音量与睡眠定时；无进度的直播播放器 |
 | 睡眠定时 | **真生效**：到点自动暂停并提示 |
 | 玻璃拟态 | 做不了：gpui 0.3 无 `backdrop-filter`，只能半透明底 |
-| AI 学英语 | **真做**：生词本 / 复习 / 当前句分析 / 整集（断点续做）/ 问答（多轮线程）/ 章节 / 金句（可导出卡片）/ 逐句练习，7 家 LLM 服务商，结果按 key 落盘缓存（`study-cache.json`，与真壳 localStorage 同口径：300 集 / 40 集问答 / 16 轮）|
+| AI 学英语 | **真做**：生词本 / 复习 / 当前句分析 / 整集（断点续做）/ 问答（多轮线程）/ 章节 / 金句（1080×1350 卡片，先预览再下载）/ 逐句练习，7 家 LLM 服务商，结果按 key 落盘缓存（`study-cache.json`，与真壳 localStorage 同口径：300 集 / 40 集问答 / 16 轮）|
 | 正文生词标记 | **真做**：AI 分析出的 `vocabulary`/`phrases` 落到正文，按 `slang/idiom/phrasal/collocation/phrase` 五色下划线（`site/player.css` 原色，85% 透明），2–6 词短语整段覆盖；key 用宿主 `cleanWord` 口径（去非字母 → 短语连写），与生词本三态共存 |
 | 精听复读 | **真做**：`playRange(start, end, loops)` 到句尾倒回重播 / 播完即停（`StudySheet.loop_range`）；练习屏「循环 3 次」、生词卡「▶ 听本句」、复习屏「▶ 听原句」、当前句「＋ 生词本（含原句音频）」。起播阶段用 `loop_armed` 把时间钉在起点——音频线程未起来时的 `seek` 会被丢掉，否则 `elapsed` 被拉回 0 会让练习当场换句 |
 | 摘录本 | **真做**：播放器 dock「✎ 摘录」把当前句前后各一句收进摘录本（`mt_core::excerpt` 取窗 + 压空白）；`state.json` 存 `excerpts`（上限 500）；独立页 `#/excerpts`（DISTILL 报头 / 导出 JSON / 清空确认 / 行内删除 / 点行跳集 seek），空态两段文案与真壳逐字一致 |
