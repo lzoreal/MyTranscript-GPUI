@@ -7,6 +7,7 @@ impl AppState {
         for (k, slot) in [
             ("MYT_AI_BASE", 0usize),
             ("MYT_AI_KEY", 1),
+            ("MYT_AI_MODEL", 8),
             ("MYT_PROXY", 2),
             ("MYT_CSS", 3),
             ("MYT_HTML", 4),
@@ -27,6 +28,7 @@ impl AppState {
                     4 => self.prefs.html_override = v,
                     5 => self.prefs.region_json = v,
                     6 => self.prefs.theme_name = v,
+                    8 => self.prefs.ai_model = v,
                     _ => self.prefs.theme_mobile = v,
                 }
             }
@@ -276,3 +278,4 @@ impl AppState {
         }
     }
 }
+

@@ -326,6 +326,10 @@ pub struct Ui {
     pub practice: Practice,
     /// 当前句分析 / 问答 / 整集（模型侧状态，不进存档）
     pub study_ai: StudyAi,
+    /// 单集页「本集问答」面板状态（真壳 ask 插件；不进存档，换集重置）
+    pub ask: crate::app::ask::AskPanel,
+    /// 「本集问答」输入框的文本
+    pub ask_input: String,
     /// 金句卡预览浮层（真壳 `#quoteCardWrap`），不进存档
     pub quote_card: Option<QuoteCard>,
 
@@ -403,6 +407,8 @@ impl Ui {
             study: StudySheet::default(),
             practice: Practice::default(),
             study_ai: StudyAi::default(),
+            ask: crate::app::ask::AskPanel::default(),
+            ask_input: String::new(),
             quote_card: None,
 
             note_title: String::new(),

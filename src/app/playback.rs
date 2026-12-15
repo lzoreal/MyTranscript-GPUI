@@ -5,6 +5,13 @@ use gpui::Context;
 impl AppState {
     /// 取这一集的文字稿：优先磁盘缓存，其次后台拉，最后退回演示句表。
     pub fn load_doc_for(&mut self, ep: &Episode) {
+        // 验收钩子：`MYT_NO_DOC=1` 一律当成「还没加载文字稿」（验空态用）
+        if std::env::var("MYT_NO_DOC").is_ok() {
+            self.rt.doc_for = ep.id.clone();
+            self.rt.doc = None;
+            self.rt.doc_rx = None;
+            return;
+        }
         // 设置里关掉「文字稿」模块：不下载、不显示逐词字幕，只留音频
         if !self.module_on("transcript") {
             self.rt.doc_for = ep.id.clone();
@@ -45,6 +52,11 @@ impl AppState {
             return;
         };
         self.library.live = false;
+        // 换集就重置「本集问答」（真壳 slot 重挂载，问句与结果都不留）
+        if self.ui.ask.ep != ep.id {
+            self.ui.ask.reset_for(&ep.id);
+            self.ui.ask_input.clear();
+        }
         self.load_doc_for(&ep);
         // 已下到本机的优先放本地文件（真壳 playOffline：断网也能听）
         let src = match crate::app::download::local_media(&ep.id) {

@@ -67,6 +67,9 @@ impl EntityInputHandler for AppState {
         self.ui.field_sel = (caret, caret);
         self.ui.field_marked = None;
         self.after_field_edit(f);
+        if f == Field::AskQ {
+            self.ask_schedule(cx);
+        }
         self.sync_field_scroll(window);
         cx.notify();
     }
@@ -108,6 +111,9 @@ impl EntityInputHandler for AppState {
             self.ui.field_sel = sel;
         }
         self.after_field_edit(f);
+        if f == Field::AskQ {
+            self.ask_schedule(cx);
+        }
         self.sync_field_scroll(window);
         cx.notify();
     }

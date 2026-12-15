@@ -79,6 +79,7 @@ pub struct AppState {
 
 mod adscan;
 mod ai;
+pub(crate) mod ask;
 mod boot;
 mod chrome_bar;
 mod chrome_mini;
@@ -213,6 +214,15 @@ impl AppState {
         if let Ok(v) = std::env::var("MYT_STUDY") {
             let view = crate::state::ui::StudyView::from_key(&v);
             this.study_open(view, cx);
+        }
+        // 验收注入：本集问答直接带问题跑，`MYT_ASK_MODE=ai` 走模型，默认只检索
+        if let Ok(q) = std::env::var("MYT_ASK") {
+            this.ui.ask_input = q;
+            if std::env::var("MYT_ASK_MODE").map(|v| v == "ai").unwrap_or(false) {
+                this.ask_ai(cx);
+            } else {
+                this.ask_search(cx);
+            }
         }
         if std::env::var("MYT_OPML_EXPORT").is_ok() {
             match std::env::var("MYT_OPML_OUT") {

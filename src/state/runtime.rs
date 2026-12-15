@@ -98,6 +98,8 @@ pub struct Runtime {
     pub art_seen: usize,
     pub chrome_for: Option<(u8, u8, u8)>,
     pub sleep_until: Option<Instant>,
+    /// 本集问答：模型回答（Ok 原文 / Err 文案）
+    pub ask_rx: Option<Receiver<Result<String, String>>>,
     /// 整集下载：后台线程回传（集 id, 结果）
     pub dl_rx: Option<Receiver<(String, crate::app::download::DlMsg)>>,
     /// 在飞下载的进度（集 id, 已收字节, 总字节；总字节 0 表示未知）
@@ -180,6 +182,7 @@ impl Runtime {
             art_seen: 0,
             chrome_for: None,
             sleep_until: None,
+            ask_rx: None,
             dl_rx: None,
             dl_progress: None,
             dl_err: None,

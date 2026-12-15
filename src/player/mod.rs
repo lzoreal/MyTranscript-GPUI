@@ -2,6 +2,7 @@
 use crate::app::AppState;
 use gpui::prelude::*;
 mod adspanel;
+mod askpanel;
 mod chapters;
 mod drawer_episodes;
 mod drawer_tools;

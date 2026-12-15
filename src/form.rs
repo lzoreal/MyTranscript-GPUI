@@ -64,6 +64,8 @@ pub enum Field {
     AskInput,
     /// 下载管理页的过滤框（真壳 `#downloadsFilter`）
     DlQ,
+    /// 单集页「本集问答」的提问框（真壳 `.ask-input`）
+    AskQ,
 }
 
 impl Field {
@@ -93,6 +95,7 @@ impl Field {
             Field::StudyAnswer => "study_answer",
             Field::AskInput => "ask_input",
             Field::DlQ => "dl_q",
+            Field::AskQ => "ask_q",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -121,6 +124,7 @@ impl Field {
             Field::StudyAnswer => "填入被挖掉的词",
             Field::AskInput => "例如：这集说的三个方法是什么？",
             Field::DlQ => "搜索节目或单集…",
+            Field::AskQ => "问这一集：他为什么这么说？/ 这集提过哪些车？",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -134,6 +138,7 @@ impl Field {
                 | Field::StudyAnswer
                 | Field::AskInput
                 | Field::DlQ
+                | Field::AskQ
         )
     }
 
@@ -171,6 +176,7 @@ impl Field {
             Field::StudyAnswer,
             Field::AskInput,
             Field::DlQ,
+            Field::AskQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -225,6 +231,7 @@ impl AppState {
             Field::StudyAnswer => &self.ui.practice.input,
             Field::AskInput => &self.ui.study_ai.ask.input,
             Field::DlQ => &self.ui.dl_q,
+            Field::AskQ => &self.ui.ask_input,
         }
     }
 
@@ -254,6 +261,7 @@ impl AppState {
             Field::StudyAnswer => &mut self.ui.practice.input,
             Field::AskInput => &mut self.ui.study_ai.ask.input,
             Field::DlQ => &mut self.ui.dl_q,
+            Field::AskQ => &mut self.ui.ask_input,
         }
     }
 
@@ -269,7 +277,13 @@ impl AppState {
         width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.input_row_full(p, f, Some(title), Some(sub), None, None, width, cx)
+        self.input_row_full(p, f, Some(title), Some(sub), None, None, Some(width), cx)
+    }
+
+    /// 撑满剩余宽度的输入框：真壳里「本集问答」的 `.ask-input` 是 `flex:1`，
+    /// 按钮紧随其后，所以宽度由外层容器决定（`wrap` 只用于长文本换行估算）。
+    pub fn input_row_grow(&mut self, p: &Palette, f: Field, cx: &mut Context<Self>) -> Div {
+        self.input_row_full(p, f, None, None, None, None, None, cx)
     }
 
     /// 无外壳的输入框，自带 placeholder 与高度：浮层里的内联作答框用
@@ -290,7 +304,7 @@ impl AppState {
             None,
             Some(ph.to_string()),
             Some(height),
-            width,
+            Some(width),
             cx,
         )
     }
@@ -304,7 +318,7 @@ impl AppState {
         sub: Option<&'static str>,
         ph: Option<String>,
         h_override: Option<f32>,
-        width: f32,
+        width: Option<f32>,
         cx: &mut Context<Self>,
     ) -> Div {
         let focused = self.ui.field_focus == Some(f);
@@ -334,7 +348,7 @@ impl AppState {
         };
         let pad_x = 9.;
         let pad_y = if f.tall() { 8. } else { 7. };
-        let wrap = (width - pad_x * 2.).max(24.);
+        let wrap = (width.unwrap_or(1154.) - pad_x * 2.).max(24.);
         let family: &'static str = if f.tall() { "Consolas" } else { p.font() };
         let ink: Hsla = text_color.into();
         let accent: Hsla = p.accent.into();
@@ -365,9 +379,8 @@ impl AppState {
         let geom_move = geom.clone();
         let hit_move = hit.clone();
 
-        let area = div()
+        let mut area = div()
             .relative()
-            .w(px(width))
             .h(px(h))
             .rounded(p.r(8.))
             .border_1()
@@ -544,10 +557,19 @@ impl AppState {
                     }
                 }),
             );
+        // 固定宽（表单/搜索框）或撑满（真壳里 flex:1 的行内输入）
+        area = match width {
+            Some(w) => area.w(px(w)),
+            None => area.flex_1().min_w(px(0.)),
+        };
 
         if f.inline() {
-            // 搜索框形态：只要那颗 30 高的框
-            return div().child(area);
+            // 搜索框形态：只要那颗 30 高的框（撑满款再包一层 flex，好让 flex:1 生效）
+            return if width.is_none() {
+                div().flex().flex_1().min_w(px(0.)).child(area)
+            } else {
+                div().child(area)
+            };
         }
         div()
             .flex()

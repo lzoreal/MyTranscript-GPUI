@@ -651,6 +651,10 @@ impl AppState {
         if self.ep_download_poll() {
             dirty = true;
         }
+        // 本集问答：模型回答回来就贴进面板
+        if self.ask_poll() {
+            dirty = true;
+        }
         // 广告区间自动跳过（真壳 adscan：1 秒轮询，命中就静默 seek 到区间末 +0.2）
         if self.ad_auto_tick() {
             dirty = true;
