@@ -6,7 +6,7 @@ use crate::state::ui::Ui;
 use gpui::prelude::*;
 use gpui::{App, Bounds, Context, WindowBounds, WindowOptions, px, size};
 use std::time::Duration;
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Home,
     Library,
@@ -104,7 +104,7 @@ mod tick_poll;
 mod tick_study;
 mod tick_video;
 mod video;
-mod writer;
+pub(crate) mod writer;
 
 impl AppState {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -126,21 +126,21 @@ impl AppState {
         // 封面：先用已落盘的（同步），缺的后台补拉，下载完 tick 里重绘
         let mut art_items: Vec<(String, String, String)> = this
             .library
-            .catalog
+            .catalog()
             .shows
             .iter()
             .map(|s| (s.slug.clone(), s.art.clone(), s.name.clone()))
             .collect();
-        for c in this.library.custom.iter() {
+        for c in this.library.custom().iter() {
             art_items.push((c.slug(), c.art.clone(), c.name.clone()));
         }
         let cached: Vec<(String, String)> = art_items
             .iter()
             .map(|(k, u, _)| (k.clone(), u.clone()))
             .collect();
-        crate::art::hydrate(&cached);
-        this.rt.art_seen = crate::art::version();
-        crate::art::fetch_missing(art_items);
+        this.rt.art().hydrate(&cached);
+        *this.rt.art_seen_mut() = this.rt.art().version();
+        this.rt.art().fetch_missing(art_items);
         // 存档里那一集如果既没音频也没文字稿（比如目录里只有链接的旧集），
         // 启动时落到队列里第一个能真播的集，别让首屏是一片演示句表。
         if let Some(ep) = this.current_episode()
@@ -148,38 +148,28 @@ impl AppState {
             && ep.transcript_url.is_empty()
             && let Some(i) = this
                 .library
-                .queue
+                .queue()
                 .iter()
                 .position(|e| !e.audio_url.is_empty())
         {
-            this.library.current = i;
-            this.library.elapsed = 0.;
+            *this.library.current_mut() = i;
+            *this.library.elapsed_mut() = 0.;
             if let Some(e) = this.current_episode().cloned() {
                 this.load_doc_for(&e);
             }
         }
-        // 存档里没有笔记时才放一条示例，避免每次启动都叠一遍
-        if this.library.notes.is_empty()
-            && let Some(e) = this.library.episodes.first()
-        {
-            this.library.notes.push(NoteItem {
-                title: "开场那句为什么好听".into(),
-                body: "他把「design」念得很轻，重音落在后半句 —— 先给结论再给故事。".into(),
-                show: e.show.clone(),
-                at: "今天 09:41".into(),
-            });
-        }
+        // 笔记页空态由页面自己给「还没有笔记」占位，不再塞一条示例文案冒充用户笔记
         // 真壳首次启动就是「全部内置节目都已订阅」（15 张卡），这里同样把目录全订阅，
         // 否则播客库只有 3 张卡，叠图和真实使用都对不上。
         let seeds: Vec<String> = this
             .library
-            .catalog
+            .catalog()
             .shows
             .iter()
             .map(|s| s.slug.clone())
             .collect();
         for s in seeds {
-            this.library.subscribed.insert(s);
+            this.library.subscribed_mut().insert(s);
         }
         this.start_clock(cx);
         this.apply_env_defaults();
@@ -196,7 +186,7 @@ impl AppState {
             .map(|v| v == "online")
             .unwrap_or(false)
         {
-            let q = this.ui.query.clone();
+            let q = this.ui.query().clone();
             this.online_search(q, cx);
         }
         if let Some(url) = crate::probe::var("MYT_FEED") {
@@ -220,7 +210,7 @@ impl AppState {
         }
         // 验收注入：本集问答直接带问题跑，`MYT_ASK_MODE=ai` 走模型，默认只检索
         if let Some(q) = crate::probe::var("MYT_ASK") {
-            this.ui.ask_input = q;
+            *this.ui.ask_input_mut() = q;
             if crate::probe::var("MYT_ASK_MODE")
                 .map(|v| v == "ai")
                 .unwrap_or(false)
@@ -240,14 +230,14 @@ impl AppState {
     }
 
     pub fn toast(&mut self, msg: impl Into<String>, cx: &mut Context<Self>) {
-        self.ui.toast = Some(msg.into());
+        *self.ui.toast_mut() = Some(msg.into());
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(2400))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.ui.toast = None;
+                *this.ui.toast_mut() = None;
                 cx.notify();
             });
         })
@@ -287,8 +277,8 @@ impl AppState {
             self.toast(format!("{name}已在设置里关闭"), cx);
             return;
         }
-        self.ui.page = page;
-        self.ui.sheet = None;
+        *self.ui.page_mut() = page;
+        *self.ui.sheet_mut() = None;
         cx.notify();
     }
     pub fn nav_items() -> [(&'static str, &'static str, Page); 14] {
@@ -313,10 +303,11 @@ impl AppState {
         ]
     }
     fn nav_active(&self, page: &Page) -> bool {
-        *page == self.ui.page || (*page == Page::Library && self.ui.page == Page::Show)
+        *page == self.ui.page() || (*page == Page::Library && self.ui.page() == Page::Show)
     }
     pub fn run() {
         crate::log::init_from_env();
+        install_panic_hook();
         gpui_platform::application().run(|cx: &mut App| {
             // MYT_SIZE=宽x高（逻辑像素）用于按 1440×900 或其它版心出图
             let (w, h) = match crate::probe::var("MYT_SIZE") {
@@ -355,6 +346,36 @@ impl AppState {
     }
 }
 pub static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// 把崩溃现场（位置、消息、backtrace）落到存档目录 `logs/panic-<ts>.log`，
+/// 同时保留默认 hook 的 stderr 输出。release 保持 unwind（不设 panic=abort），
+/// 这样 `StreamEnd` 等 Drop 守卫在 panic 展开时仍能发结束事件，钩子也能落盘。
+fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let dir = crate::store::dir().join("logs");
+        let _ = std::fs::create_dir_all(&dir);
+        let p = dir.join(format!("panic-{stamp}.log"));
+        let payload = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "非字符串 panic payload".to_string());
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "<unknown>".to_string());
+        let bt = std::backtrace::Backtrace::force_capture();
+        let _ = std::fs::write(&p, format!("{loc}\n{payload}\n\n{bt}\n"));
+        crate::log_error!("panic", "崩溃：{loc} {payload}\n{}", p.display());
+        default(info);
+    }));
+}
 pub(crate) fn __t0() -> std::time::Duration {
     T0.get().map(|t| t.elapsed()).unwrap_or_default()
 }

@@ -88,36 +88,22 @@ impl AppState {
     /// 书签行点回：选中那集、从书签秒数接着放，并落到阅读页（真壳 `data-resume` +
     /// `resumeEp/resumeAt` → `loadedmetadata` 里 `audio.currentTime = t`）。
     pub fn jump_to_bookmark(&mut self, slug: &str, ep_id: &str, secs: f32) -> bool {
-        let at = self
+        let Some(ep) = self
             .library
             .episodes()
             .iter()
-            .position(|e| e.id == ep_id)
-            .or_else(|| {
-                self.library
-                    .queue()
-                    .iter()
-                    .position(|e| e.id == ep_id)
-                    .map(|i| {
-                        if let Some(e) = self.library.queue().get(i).cloned() {
-                            if !self.library.episodes().iter().any(|x| x.id == e.id) {
-                                self.library.episodes_mut().push(e);
-                            }
-                            self.library.episodes().len() - 1
-                        } else {
-                            0
-                        }
-                    })
-            });
-        let Some(index) = at else { return false };
-        *self.library.current_mut() = index;
+            .find(|e| e.id == ep_id)
+            .cloned()
+            .or_else(|| self.library.queue().iter().find(|e| e.id == ep_id).cloned())
+        else {
+            return false;
+        };
         if !slug.is_empty() {
             *self.library.show_slug_mut() = slug.to_string();
         }
-        self.play_current();
-        self.set_elapsed(secs);
-        self.rt.audio().seek((secs as u64) * 1000);
-        *self.library.playing_mut() = true;
+        // `current` 是队列下标：交给 start_episode_at 先入队/找队列位再起播，
+        // 位置在起播前设好，play_current 会按 elapsed 补一次 seek。
+        self.start_episode_at(&ep, secs);
         *self.ui.page_mut() = Page::Reader;
         true
     }

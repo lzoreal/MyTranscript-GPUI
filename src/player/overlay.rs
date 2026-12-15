@@ -6,7 +6,7 @@ use crate::pages::MONO;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Context, Div, Window, div, px, rgba};
+use gpui::{Context, Div, Window, div, px};
 impl AppState {
     /// 全屏播放器：封面 + 八枚芯片 + 可点的进度线 + 运输键 + 文字稿条。
     pub fn player_overlay(
@@ -18,17 +18,17 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return div().absolute().top_0().left_0().size_full().bg(p.bg);
         };
-        if self.library.live {
+        if self.library.live() {
             return self.live_overlay(p, cx);
         }
         let duration = ep.seconds.max(1) as f32;
-        let ratio = (self.library.elapsed / duration).clamp(0., 1.);
-        let _fav = self.library.favorites.contains(&ep.id);
-        let _got = self.library.downloaded.contains(&ep.id);
-        let _sleeping = self.prefs.sleep_min > 0;
+        let ratio = (self.library.elapsed() / duration).clamp(0., 1.);
+        let _fav = self.library.favorites().contains(&ep.id);
+        let _got = self.library.downloaded().contains(&ep.id);
+        let _sleeping = self.prefs.sleep_min() > 0;
         let buffering = self
             .rt
-            .audio
+            .audio()
             .shared
             .loading
             .load(std::sync::atomic::Ordering::Relaxed);
@@ -82,7 +82,7 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .child(crate::motion::hover_probe("pv-prev", "pv-prev"))
+                    .child(self.rt.motion().hover_probe("pv-prev", "pv-prev"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.prev_episode();
                         cx.notify();
@@ -90,14 +90,16 @@ impl AppState {
                     .child(icons::icon(
                         "chevron_left",
                         16.,
-                        gpui::Rgba::from(crate::motion::hover_color("pv-prev", p.muted, p.dim)),
+                        gpui::Rgba::from(self.rt.motion().hover_color("pv-prev", p.muted, p.dim)),
                     )),
             )
             .child(
-                ui::skip_btn(p, "pv-back15", "−15″").on_click(cx.listener(|this, _, _, cx| {
-                    this.skip_by(-15.);
-                    cx.notify();
-                })),
+                ui::skip_btn(self.rt.motion(), p, "pv-back15", "−15″").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.skip_by(-15.);
+                        cx.notify();
+                    },
+                )),
             )
             .child({
                 let (btn_bg, btn_fg) = if p.kind == crate::theme::Kind::Console {
@@ -115,7 +117,7 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         "pv-play",
                         gpui::Hsla::from(p.accent2),
                         if p.sharp { px(0.) } else { px(999.) },
@@ -125,7 +127,7 @@ impl AppState {
                         cx.notify();
                     }))
                     .child(icons::icon(
-                        if self.library.playing {
+                        if self.library.playing() {
                             "pause"
                         } else {
                             "play"
@@ -135,10 +137,13 @@ impl AppState {
                     ))
             })
             .child(
-                ui::skip_btn(p, "pv-fwd30", "+30″").on_click(cx.listener(|this, _, _, cx| {
-                    this.library.elapsed += 30.;
-                    cx.notify();
-                })),
+                ui::skip_btn(self.rt.motion(), p, "pv-fwd30", "+30″").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        // 必须走 skip_by（内部 set_elapsed → seek 音频）；直接改 elapsed 只会动进度条，声音不跳
+                        this.skip_by(30.);
+                        cx.notify();
+                    },
+                )),
             )
             .child(
                 div()
@@ -149,7 +154,7 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .child(crate::motion::hover_probe("pv-next", "pv-next"))
+                    .child(self.rt.motion().hover_probe("pv-next", "pv-next"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.next_episode();
                         cx.notify();
@@ -157,7 +162,7 @@ impl AppState {
                     .child(icons::icon(
                         "chevron_right",
                         16.,
-                        gpui::Rgba::from(crate::motion::hover_color("pv-next", p.muted, p.dim)),
+                        gpui::Rgba::from(self.rt.motion().hover_color("pv-next", p.muted, p.dim)),
                     )),
             )
             .child(
@@ -172,62 +177,69 @@ impl AppState {
                         // 真壳 dockModeBtn：不是「双语」，是「逐词/逐句」高亮粒度切换，
                         // 标签跟着模式变，切到逐句时按钮点亮（aria-pressed=true → .on）。
                         ui::mini_chip_on(
+                            self.rt.motion(),
                             p,
                             "pv-words",
-                            if self.prefs.word_mode {
+                            if self.prefs.word_mode() {
                                 "逐词"
                             } else {
                                 "逐句"
                             },
-                            !self.prefs.word_mode,
+                            !self.prefs.word_mode(),
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.prefs.word_mode = !this.prefs.word_mode;
+                            *this.prefs.word_mode_mut() = !this.prefs.word_mode();
                             this.save();
                             cx.notify();
                         })),
                     )
                     .child({
                         // 真壳 dockRateBtn：点一下在 DOCK_RATES 里循环，没有弹层。
-                        let label = crate::app::speed_label(self.prefs.speed);
-                        ui::mini_chip(p, "pv-speed", &label).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        let label = crate::app::speed_label(self.prefs.speed());
+                        ui::mini_chip(self.rt.motion(), p, "pv-speed", &label).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 const RATES: [f32; 6] = [1., 1.25, 1.5, 1.75, 2., 0.75];
                                 let at = RATES
                                     .iter()
-                                    .position(|r| (this.prefs.speed - r).abs() < 0.01);
-                                this.prefs.speed =
+                                    .position(|r| (this.prefs.speed() - r).abs() < 0.01);
+                                *this.prefs.speed_mut() =
                                     RATES[(at.map(|i| i + 1).unwrap_or(0)) % RATES.len()];
-                                this.save();
-                                cx.notify();
-                            },
-                        ))
-                    })
-                    .child({
-                        let label = if self.prefs.bilingual {
-                            "双语".to_string()
-                        } else if self.prefs.lang == "zh" {
-                            "中文".to_string()
-                        } else {
-                            "EN".to_string()
-                        };
-                        ui::mini_chip_on(p, "pv-lang", &label, self.prefs.bilingual).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.prefs.bilingual = !this.prefs.bilingual;
                                 this.save();
                                 cx.notify();
                             }),
                         )
                     })
+                    .child({
+                        let label = if self.prefs.bilingual() {
+                            "双语".to_string()
+                        } else if self.prefs.lang() == crate::store::LangMode::Zh {
+                            "中文".to_string()
+                        } else {
+                            "EN".to_string()
+                        };
+                        ui::mini_chip_on(
+                            self.rt.motion(),
+                            p,
+                            "pv-lang",
+                            &label,
+                            self.prefs.bilingual(),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.prefs.bilingual_mut() = !this.prefs.bilingual();
+                            this.save();
+                            cx.notify();
+                        }))
+                    })
                     .child(
                         ui::mini_chip_icon(
+                            self.rt.motion(),
                             p,
                             "pv-excerpt",
                             "bookmark",
-                            if self.library.excerpts.is_empty() {
+                            if self.library.excerpts().is_empty() {
                                 "摘录".to_string()
                             } else {
-                                format!("摘录 {}", self.library.excerpts.len())
+                                format!("摘录 {}", self.library.excerpts().len())
                             }
                             .as_str(),
                         )
@@ -243,14 +255,14 @@ impl AppState {
                             .size(px(26.))
                             .rounded(px(4.))
                             .border_1()
-                            .border_color(crate::motion::hover_color("pv-more", p.line, p.ink))
+                            .border_color(self.rt.motion().hover_color("pv-more", p.line, p.ink))
                             .flex()
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .child(crate::motion::hover_probe("pv-more", "pv-more"))
+                            .child(self.rt.motion().hover_probe("pv-more", "pv-more"))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.page = Page::Episode;
+                                *this.ui.page_mut() = Page::Episode;
                                 cx.notify();
                             }))
                             .child(icons::icon("more", 13., p.muted)),
@@ -262,7 +274,7 @@ impl AppState {
             .flex()
             .flex_col()
             .bg(if p.kind == crate::theme::Kind::Console {
-                rgba(0x0e0f11ff)
+                crate::theme::tokens::tab_dark()
             } else {
                 p.bg
             })
@@ -280,7 +292,7 @@ impl AppState {
                             .font_family(MONO)
                             .text_size(px(10.))
                             .text_color(p.muted)
-                            .child(clock(self.library.elapsed)),
+                            .child(clock(self.library.elapsed())),
                     )
                     .child(segments)
                     .child(
@@ -288,10 +300,10 @@ impl AppState {
                             .font_family(MONO)
                             .text_size(px(10.))
                             .text_color(p.muted)
-                            .when(buffering && self.library.playing, |el| {
+                            .when(buffering && self.library.playing(), |el| {
                                 el.child(ui::tracked(" · 缓冲中"))
                             })
-                            .child(clock(duration - self.library.elapsed)),
+                            .child(clock(duration - self.library.elapsed())),
                     ),
             )
             .child(
@@ -301,7 +313,13 @@ impl AppState {
                     .gap(px(16.))
                     .px(px(18.))
                     .pb(px(8.))
-                    .child(ui::cover(ui::initial_of(&ep.show), 56., &ep.slug, 2.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        56.,
+                        &ep.slug,
+                        2.,
+                    ))
                     .child(
                         div()
                             .flex()

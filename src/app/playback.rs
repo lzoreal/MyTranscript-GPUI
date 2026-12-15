@@ -106,6 +106,27 @@ impl AppState {
         }
     }
 
+    /// 把某一集设为当前播放并从头（或指定秒数）重新起播。
+    ///
+    /// 两类易错点在这里收口：`library.current` 是**队列下标**（不是 episodes 下标），
+    /// 不在队列里要先追加；换集必须 `play_current()` 重新开流 —— 旧音频还在时
+    /// `set_playing(true)` 只会 resume 上一集的声音（len_ms 不为 0 走 resume 分支）。
+    pub fn start_episode_at(&mut self, ep: &Episode, secs: f32) {
+        let idx = match self.library.queue().iter().position(|e| e.id == ep.id) {
+            Some(i) => i,
+            None => {
+                self.library.queue_mut().push(ep.clone());
+                self.library.queue().len() - 1
+            }
+        };
+        *self.library.current_mut() = idx;
+        *self.library.elapsed_mut() = secs.max(0.);
+        *self.library.playing_mut() = true;
+        self.play_current();
+    }
+    pub fn start_episode(&mut self, ep: &Episode) {
+        self.start_episode_at(ep, 0.);
+    }
     pub fn toggle_play(&mut self) {
         let next = !self.library.playing();
         self.set_playing(next);
@@ -286,10 +307,10 @@ impl AppState {
         if n == 0 {
             return;
         }
-        // 自动连续播放关掉就是「播完即停」
+        // 自动连续播放关掉就是「播完即停」：暂停引擎并把位置归零（别只改 UI）
         if !self.prefs.auto_next() {
-            *self.library.playing_mut() = false;
-            *self.library.elapsed_mut() = 0.;
+            self.set_playing(false);
+            self.set_elapsed(0.);
             return;
         }
         // 队列顺序：顺序 / 优先未听 / 随机
@@ -326,8 +347,8 @@ impl AppState {
             self.set_elapsed(0.);
             self.play_current();
         } else {
-            *self.library.playing_mut() = false;
-            *self.library.elapsed_mut() = 0.;
+            self.set_playing(false);
+            self.set_elapsed(0.);
         }
     }
     pub fn prev_episode(&mut self) {
@@ -336,7 +357,8 @@ impl AppState {
             self.set_elapsed(0.);
             self.play_current();
         } else {
-            *self.library.elapsed_mut() = 0.;
+            // 已经是第一集：回到开头重播，得让音频跟着 seek，不能只把进度条归零
+            self.set_elapsed(0.);
         }
     }
     /// 打开播放页：桌面壳是「阅读页」（逐句稿 + 底 dock），覆盖层只在 MYT_KEEP_OVERLAY 下用于设计比对。

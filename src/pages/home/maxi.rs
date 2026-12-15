@@ -5,13 +5,13 @@ use crate::app::{AppState, short};
 use crate::data::duration_label;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnimationExt, Div, div, px, rgb};
+use gpui::{AnimationExt, Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn home_maxi(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let cur = self.current_episode().cloned();
-        let episodes = self.library.episodes.clone();
-        let shows = self.library.catalog.shows.clone();
+        let episodes = self.library.episodes().clone();
+        let shows = self.library.catalog().shows.clone();
         let title = cur
             .as_ref()
             .map(|e| e.title.clone())
@@ -23,7 +23,7 @@ impl AppState {
         let slug = cur.as_ref().map(|e| e.slug.clone()).unwrap_or_default();
         let secs = cur.as_ref().map(|e| e.seconds).unwrap_or(3720);
         let ratio = if secs > 0 {
-            (self.library.elapsed / secs as f32).clamp(0., 1.)
+            (self.library.elapsed() / secs as f32).clamp(0., 1.)
         } else {
             0.
         };
@@ -44,17 +44,19 @@ impl AppState {
                     .border_t_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("maxi-{i}"),
-                        gpui::Hsla::from(rgb(0xf1f0ea)),
+                        gpui::Hsla::from(crate::theme::tokens::maxi_paper()),
                         px(0.),
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
-                            this.library.current = pos;
+                        // 点卡片=换集开播：current 是队列下标（不能直接拿 episodes 下标），
+                        // 且要 play_current 重新起播 —— 旧音频还在时 set_playing 只会 resume 旧集
+                        let ep = this.library.episodes().iter().find(|e| e.id == id).cloned();
+                        if let Some(ep) = ep {
+                            this.start_episode(&ep);
                         }
-                        this.ui.player_open = true;
-                        this.set_playing(true);
+                        *this.ui.player_open_mut() = true;
                         cx.notify();
                     }))
                     .child(
@@ -156,11 +158,17 @@ impl AppState {
                             .w(px(520.))
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.player_open = true;
+                                *this.ui.player_open_mut() = true;
                                 this.set_playing(true);
                                 cx.notify();
                             }))
-                            .child(ui::cover(ui::initial_of(&show), 300., &slug, 3.))
+                            .child(ui::cover(
+                                self.rt.art(),
+                                ui::initial_of(&show),
+                                300.,
+                                &slug,
+                                3.,
+                            ))
                             .child(
                                 div()
                                     .font_family("Consolas")
@@ -177,7 +185,7 @@ impl AppState {
                                     .child(title),
                             )
                             .child(div().h(px(2.)).w(px(520.)).bg(p.line2).child({
-                                let ra = crate::motion::ratio("home-hero-bar", ratio);
+                                let ra = self.rt.motion().ratio("home-hero-bar", ratio);
                                 let (from, to) = (ra.from, ra.to);
                                 div()
                                     .h(px(2.))
@@ -224,9 +232,12 @@ impl AppState {
                     .gap(px(64.))
                     .children(
                         [
-                            ("订阅", format!("{}", self.library.subscribed.len())),
+                            ("订阅", format!("{}", self.library.subscribed().len())),
                             ("节目", format!("{}", shows.len())),
-                            ("继续在听", format!("{}", self.library.progress_seed.len())),
+                            (
+                                "继续在听",
+                                format!("{}", self.library.progress_seed().len()),
+                            ),
                         ]
                         .into_iter()
                         .map(|(k, v)| {

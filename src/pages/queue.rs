@@ -8,8 +8,8 @@ use gpui::AppContext;
 
 impl AppState {
     pub(super) fn page_queue(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let queue = self.library.queue.clone();
-        let current = self.library.current;
+        let queue = self.library.queue().clone();
+        let current = self.library.current();
         let _total: u32 = queue.iter().map(|e| e.seconds).sum();
         let sub = if p.kind == crate::theme::Kind::Console {
             format!("{} 集待播", queue.len())
@@ -21,11 +21,11 @@ impl AppState {
             "UP NEXT",
             "播放队列",
             &sub,
-            ui::pill_button(p, "清空队列", false)
+            ui::pill_button(self.rt.motion(), p, "清空队列", false)
                 .id("clear-q")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.library.queue.clear();
-                    this.library.current = 0;
+                    this.library.queue_mut().clear();
+                    *this.library.current_mut() = 0;
                     this.set_elapsed(0.);
                     this.set_playing(false);
                     this.toast("队列已清空", cx);
@@ -54,7 +54,7 @@ impl AppState {
                     .relative()
                     .cursor_pointer()
                     .when(is_current, |el| el.bg(p.wash()))
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("qrow-{}", id),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -83,7 +83,13 @@ impl AppState {
                             .flex_none()
                             .rounded(p.r(4.))
                             .overflow_hidden()
-                            .child(ui::cover(ui::initial_of(&ep.show), 44., &ep.slug, 4.)),
+                            .child(ui::cover(
+                                self.rt.art(),
+                                ui::initial_of(&ep.show),
+                                44.,
+                                &ep.slug,
+                                4.,
+                            )),
                     )
                     .child(
                         div()
@@ -125,7 +131,7 @@ impl AppState {
                             .rounded(p.r(4.))
                             .relative()
                             .cursor_pointer()
-                            .child(crate::motion::hover_wash(
+                            .child(self.rt.motion().hover_wash(
                                 format!("qx-{}", remove_id),
                                 gpui::Hsla::from(p.line2),
                                 p.r(4.),
@@ -133,17 +139,22 @@ impl AppState {
                             .child(icons::icon("x", 13., p.muted))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(pos) =
-                                    this.library.queue.iter().position(|e| e.id == remove_id)
+                                    this.library.queue().iter().position(|e| e.id == remove_id)
                                 {
-                                    this.library.queue.remove(pos);
-                                    if this.library.current > pos {
-                                        this.library.current -= 1;
+                                    // 只有删掉的正好是正在播的那一集才归零；
+                                    // 删别的行不能把当前播放位置也一并 reset 掉（以前会把音频拉回 0）
+                                    let was_current = this.library.current() == pos;
+                                    this.library.queue_mut().remove(pos);
+                                    if this.library.current() > pos {
+                                        *this.library.current_mut() -= 1;
                                     }
-                                    if this.library.current >= this.library.queue.len() {
-                                        this.library.current =
-                                            this.library.queue.len().saturating_sub(1);
+                                    if this.library.current() >= this.library.queue().len() {
+                                        *this.library.current_mut() =
+                                            this.library.queue().len().saturating_sub(1);
                                     }
-                                    this.set_elapsed(0.);
+                                    if was_current {
+                                        this.set_elapsed(0.);
+                                    }
                                     cx.notify();
                                 }
                             })),
@@ -164,10 +175,10 @@ impl AppState {
                     .child("按住行拖到目标位置即可重排；右键或末尾 × 移除。右侧可点「播放全部」。"),
             )
             .child(
-                ui::pill_button(p, "播放全部", true)
+                ui::pill_button(self.rt.motion(), p, "播放全部", true)
                     .id("play-all")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if !this.library.queue.is_empty() {
+                        if !this.library.queue().is_empty() {
                             this.play_index(0, cx);
                         }
                     })),
@@ -191,17 +202,17 @@ impl AppState {
 
     /// 队列拖动重排：把第 from 集插到第 to 位（当前播放跟着挪，不换集）。
     pub fn move_queue_item(&mut self, from: usize, to: usize, cx: &mut gpui::Context<Self>) {
-        if from >= self.library.queue.len() || to >= self.library.queue.len() || from == to {
+        if from >= self.library.queue().len() || to >= self.library.queue().len() || from == to {
             return;
         }
-        let ep = self.library.queue.remove(from);
-        self.library.queue.insert(to, ep);
-        if self.library.current == from {
-            self.library.current = to;
-        } else if from < self.library.current && to >= self.library.current {
-            self.library.current -= 1;
-        } else if from > self.library.current && to <= self.library.current {
-            self.library.current += 1;
+        let ep = self.library.queue_mut().remove(from);
+        self.library.queue_mut().insert(to, ep);
+        if self.library.current() == from {
+            *self.library.current_mut() = to;
+        } else if from < self.library.current() && to >= self.library.current() {
+            *self.library.current_mut() -= 1;
+        } else if from > self.library.current() && to <= self.library.current() {
+            *self.library.current_mut() += 1;
         }
         self.save();
         self.toast(format!("已把第 {} 集移到第 {} 位", from + 1, to + 1), cx);

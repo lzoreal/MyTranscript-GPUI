@@ -5,7 +5,7 @@ use crate::app::{AppState, short};
 use crate::data::duration_label;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, div, px, rgb, rgba};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn home_poster(
@@ -13,13 +13,13 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        const PAPER: u32 = 0xf2ece1;
-        const INK: u32 = 0x14120f;
-        const RED: u32 = 0xfd5c47;
+        let paper_color = crate::theme::tokens::poster_paper();
+        let ink_color = crate::theme::tokens::poster_ink();
+        let red_color = crate::theme::tokens::poster_red();
 
         let cur = self.current_episode().cloned();
-        let shows = self.library.catalog.shows.clone();
-        let episodes = self.library.episodes.clone();
+        let shows = self.library.catalog().shows.clone();
+        let episodes = self.library.episodes().clone();
         let title = cur
             .as_ref()
             .map(|e| e.title.clone())
@@ -31,17 +31,17 @@ impl AppState {
         let secs = cur.as_ref().map(|e| e.seconds).unwrap_or(3720);
         let _slug = cur.as_ref().map(|e| e.slug.clone()).unwrap_or_default();
         let ratio = if secs > 0 {
-            (self.library.elapsed / secs as f32).clamp(0., 1.)
+            (self.library.elapsed() / secs as f32).clamp(0., 1.)
         } else {
             0.
         };
 
-        let text_block = |size: f32, color: u32, body: String| {
+        let text_block = |size: f32, color: gpui::Rgba, body: String| {
             div()
                 .font_family("Segoe UI")
                 .text_size(px(size))
                 .line_height(px(size * 1.06))
-                .text_color(rgb(color))
+                .text_color(color)
                 .child(body)
         };
 
@@ -55,7 +55,7 @@ impl AppState {
                     .left_0()
                     .right_0()
                     .h(px(1.))
-                    .bg(rgba(0x14120f06)),
+                    .bg(crate::theme::tokens::poster_fiber()),
             );
         }
         let mut seed: u32 = 0x2545_f491;
@@ -70,7 +70,7 @@ impl AppState {
                     .left(px(x))
                     .top(px(y))
                     .size(px(1.5))
-                    .bg(rgba(0x14120f14)),
+                    .bg(crate::theme::tokens::poster_speck()),
             );
         }
 
@@ -85,15 +85,15 @@ impl AppState {
             .w(px(516.))
             .h(px(483.))
             .p(px(30.))
-            .bg(rgb(PAPER))
+            .bg(paper_color)
             .child(paper)
             .cursor_pointer()
             .shadow(vec![
-                gpui::BoxShadow::new(px(0.), px(24.), gpui::rgba(0x000000cc).into())
+                gpui::BoxShadow::new(px(0.), px(24.), crate::theme::tokens::black_80().into())
                     .blur_radius(px(50.)),
             ])
             .on_click(cx.listener(|this, _, _, cx| {
-                this.ui.player_open = true;
+                *this.ui.player_open_mut() = true;
                 this.set_playing(true);
                 cx.notify();
             }))
@@ -106,10 +106,10 @@ impl AppState {
                         div()
                             .font_family("Consolas")
                             .text_size(px(10.))
-                            .text_color(rgb(0x6b6255))
+                            .text_color(crate::theme::tokens::poster_warm_text())
                             .child(ui::tracked("MYTRANSCRIPT · POSTER Nº 01")),
                     )
-                    .child(div().size(px(9.)).rounded_full().bg(rgb(RED))),
+                    .child(div().size(px(9.)).rounded_full().bg(red_color)),
             )
             .child(
                 div()
@@ -120,20 +120,20 @@ impl AppState {
                         div()
                             .font_family(p.font())
                             .text_size(px(13.))
-                            .text_color(rgb(RED))
+                            .text_color(red_color)
                             .child(ui::tracked(&show.to_uppercase())),
                     )
-                    .child(text_block(58., INK, title.clone()))
+                    .child(text_block(58., ink_color, title.clone()))
                     .child(
                         div()
                             .mt(px(6.))
                             .pl(px(12.))
                             .border_l_2()
-                            .border_color(rgb(RED))
+                            .border_color(red_color)
                             .font_family(p.font())
                             .text_size(px(15.))
                             .line_height(px(22.))
-                            .text_color(rgb(0x3b342a))
+                            .text_color(crate::theme::tokens::poster_shadow_text())
                             .child(format!("「{}」—— 这一集从一块被忽略的路缘讲起", show)),
                     ),
             )
@@ -146,8 +146,8 @@ impl AppState {
                         div()
                             .h(px(3.))
                             .w_full()
-                            .bg(rgb(0x1a1712))
-                            .child(div().h(px(3.)).w(px(516. * ratio)).bg(rgb(RED))),
+                            .bg(crate::theme::tokens::poster_dark())
+                            .child(div().h(px(3.)).w(px(516. * ratio)).bg(red_color)),
                     )
                     .child(
                         div()
@@ -158,10 +158,14 @@ impl AppState {
                                 div()
                                     .font_family("Consolas")
                                     .text_size(px(10.))
-                                    .text_color(rgb(0x6b6255))
+                                    .text_color(crate::theme::tokens::poster_warm_text())
                                     .child(format!(
                                         "{} / {} · 播放 {} 分钟",
-                                        if self.library.playing { "NOW" } else { "HOLD" },
+                                        if self.library.playing() {
+                                            "NOW"
+                                        } else {
+                                            "HOLD"
+                                        },
                                         duration_label(secs),
                                         secs / 60
                                     )),
@@ -170,7 +174,7 @@ impl AppState {
                                 div()
                                     .font_family("Consolas")
                                     .text_size(px(10.))
-                                    .text_color(rgb(RED))
+                                    .text_color(red_color)
                                     .child(ui::tracked("TAP TO PLAY")),
                             ),
                     ),
@@ -192,18 +196,24 @@ impl AppState {
                     .w(px(150.))
                     .h(px(214.))
                     .p(px(14.))
-                    .bg(rgb(PAPER))
+                    .bg(paper_color)
                     .cursor_pointer()
                     .shadow(vec![
-                        gpui::BoxShadow::new(px(0.), px(14.), gpui::rgba(0x000000aa).into())
-                            .blur_radius(px(30.)),
+                        gpui::BoxShadow::new(
+                            px(0.),
+                            px(14.),
+                            crate::theme::tokens::black_67().into(),
+                        )
+                        .blur_radius(px(30.)),
                     ])
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(pos) = this.library.episodes.iter().position(|e| e.id == id) {
-                            this.library.current = pos;
+                        // 点卡片=换集开播：current 是队列下标（不能直接拿 episodes 下标），
+                        // 且要 play_current 重新起播 —— 旧音频还在时 set_playing 只会 resume 旧集
+                        let ep = this.library.episodes().iter().find(|e| e.id == id).cloned();
+                        if let Some(ep) = ep {
+                            this.start_episode(&ep);
                         }
-                        this.ui.player_open = true;
-                        this.set_playing(true);
+                        *this.ui.player_open_mut() = true;
                         cx.notify();
                     }))
                     .child(
@@ -211,12 +221,18 @@ impl AppState {
                             .flex()
                             .items_end()
                             .justify_between()
-                            .child(ui::cover(ui::initial_of(&s_name), 46., &sl, 3.))
+                            .child(ui::cover(
+                                self.rt.art(),
+                                ui::initial_of(&s_name),
+                                46.,
+                                &sl,
+                                3.,
+                            ))
                             .child(
                                 div()
                                     .font_family("Consolas")
                                     .text_size(px(9.))
-                                    .text_color(rgb(0x6b6255))
+                                    .text_color(crate::theme::tokens::poster_warm_text())
                                     .child(format!("Nº {:02}", i + 2)),
                             ),
                     )
@@ -225,14 +241,14 @@ impl AppState {
                             .font_family(p.font())
                             .text_size(px(19.))
                             .line_height(px(21.))
-                            .text_color(rgb(INK))
+                            .text_color(ink_color)
                             .child(short(&t, 46)),
                     )
                     .child(
                         div()
                             .font_family("Consolas")
                             .text_size(px(9.))
-                            .text_color(rgb(RED))
+                            .text_color(red_color)
                             .child(ui::tracked(&short(&s_name.to_uppercase(), 16))),
                     ),
             );
@@ -243,7 +259,13 @@ impl AppState {
             scraps = scraps.child(
                 div()
                     .opacity(0.28)
-                    .child(ui::cover(ui::initial_of(&sh.name), 48., &sh.slug, 3.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&sh.name),
+                        48.,
+                        &sh.slug,
+                        3.,
+                    ))
                     .child(
                         div()
                             .mt(px(4.))

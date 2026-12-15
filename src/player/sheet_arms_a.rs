@@ -13,7 +13,7 @@ impl AppState {
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let lists = self.library.playlists.clone();
+        let lists = self.library.playlists().clone();
         if lists.is_empty() {
             body = body.child(
                 div()
@@ -36,16 +36,17 @@ impl AppState {
                     .px(px(10.))
                     .rounded(p.r(6.))
                     .border_1()
-                    .border_color(crate::motion::hover_color(
+                    .border_color(self.rt.motion().hover_color(
                         format!("pl-pick-{i}"),
                         p.line2,
                         p.accent,
                     ))
                     .cursor_pointer()
-                    .child(crate::motion::hover_probe(
-                        format!("pl-pick-{i}"),
-                        format!("pl-pick-{i}"),
-                    ))
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_probe(format!("pl-pick-{i}"), format!("pl-pick-{i}")),
+                    )
                     .child(
                         div()
                             .text_size(px(11.5))
@@ -66,7 +67,7 @@ impl AppState {
         );
         body = body.child(input).child(
             div().flex().justify_end().mt(px(6.)).child(
-                ui::pill_button(p, "加入", true)
+                ui::pill_button(self.rt.motion(), p, "加入", true)
                     .id("pl-go")
                     .on_click(cx.listener(|this, _, _, cx| this.pl_confirm(0, cx))),
             ),
@@ -94,15 +95,15 @@ impl AppState {
                     .px(px(6.))
                     .rounded(p.r(6.))
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("chap-{i}"),
                         gpui::Hsla::from(p.wash()),
                         p.r(6.),
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
-                        this.ui.sheet = None;
-                        this.ui.player_open = true;
+                        *this.ui.sheet_mut() = None;
+                        *this.ui.player_open_mut() = true;
                         cx.notify();
                     }))
                     .child(
@@ -128,8 +129,8 @@ impl AppState {
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let queue = self.library.queue.clone();
-        let current = self.library.current;
+        let queue = self.library.queue().clone();
+        let current = self.library.current();
         for (i, ep) in queue.iter().enumerate() {
             let id = ep.id.clone();
             body = body.child(
@@ -143,19 +144,28 @@ impl AppState {
                     .rounded(p.r(6.))
                     .cursor_pointer()
                     .when(i == current, |el| el.bg(p.wash()))
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("sq-row-{id}"),
                         gpui::Hsla::from(p.wash()),
                         p.r(6.),
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.library.current = i;
-                        this.set_elapsed(0.);
-                        this.set_playing(true);
-                        this.ui.sheet = None;
+                        // 换的是队列里的另一集：必须重新起播（play_current），
+                        // 只 set_playing(true) 会 resume 上一集还在内存里的音频
+                        *this.library.current_mut() = i;
+                        *this.library.elapsed_mut() = 0.;
+                        *this.library.playing_mut() = true;
+                        this.play_current();
+                        *this.ui.sheet_mut() = None;
                         cx.notify();
                     }))
-                    .child(ui::cover(ui::initial_of(&ep.show), 28., &ep.slug, 3.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        28.,
+                        &ep.slug,
+                        3.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -194,15 +204,20 @@ impl AppState {
         let row = div().flex().items_center().gap(px(8.)).flex_wrap();
         let mut row = row;
         for s in [0.8f32, 1.0, 1.25, 1.5, 2.0] {
-            let on = (self.prefs.speed - s).abs() < 0.01;
+            let on = (self.prefs.speed() - s).abs() < 0.01;
             row = row.child(
-                ui::chip(p, &format!("{:.2}×", s).replace("1.00×", "1.0×"), on)
-                    .id(("ss", (s * 100.) as usize))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.prefs.speed = s;
-                        this.ui.sheet = None;
-                        this.toast(format!("倍速 {:.2}×", s), cx);
-                    })),
+                ui::chip(
+                    self.rt.motion(),
+                    p,
+                    &format!("{:.2}×", s).replace("1.00×", "1.0×"),
+                    on,
+                )
+                .id(("ss", (s * 100.) as usize))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    *this.prefs.speed_mut() = s;
+                    *this.ui.sheet_mut() = None;
+                    this.toast(format!("倍速 {:.2}×", s), cx);
+                })),
             );
         }
         body = body.child(row).child(
@@ -222,20 +237,26 @@ impl AppState {
     ) -> Div {
         let eps = self
             .library
-            .episodes
+            .episodes_mut()
             .iter()
             .take(3)
             .cloned()
             .collect::<Vec<_>>();
         for ep in eps.iter() {
-            let done = self.library.downloaded.contains(&ep.id);
+            let done = self.library.downloaded().contains(&ep.id);
             body = body.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(10.))
                     .h(px(44.))
-                    .child(ui::cover(ui::initial_of(&ep.show), 28., &ep.slug, 3.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        28.,
+                        &ep.slug,
+                        3.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -272,7 +293,7 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> Div {
         // 真输入框：手输 feed 地址 → 后台拉 XML → 解析成订阅（带封面与最近单集）
-        let waiting = self.rt.feed_waiting.clone();
+        let waiting = self.rt.feed_waiting().clone();
         let input = self.input_row(
             p,
             crate::form::Field::FeedUrl,
@@ -299,10 +320,10 @@ impl AppState {
                     }),
             )
             .child(
-                ui::pill_button(p, "订阅", true)
+                ui::pill_button(self.rt.motion(), p, "订阅", true)
                     .id("feed-go")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        let url = this.ui.feed_url.trim().to_string();
+                        let url = this.ui.feed_url().trim().to_string();
                         this.subscribe_feed(url, cx);
                     })),
             );
@@ -323,18 +344,18 @@ impl AppState {
             500.,
             cx,
         );
-        let go = ui::pill_button(p, "搜索", true)
+        let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("rq-go")
             .on_click(cx.listener(|this, _, _, cx| {
-                let q = this.library.radio_q.trim().to_string();
+                let q = this.library.radio_q().trim().to_string();
                 if q.is_empty() {
                     this.toast("先输入要搜的台名或关键词", cx);
                     return;
                 }
                 let url = crate::feed::radio_search_url(&q);
                 this.radio_load(format!("q:{q}"), url, cx);
-                this.ui.radio_tab = 5;
-                this.ui.sheet = None;
+                *this.ui.radio_tab_mut() = 5;
+                *this.ui.sheet_mut() = None;
                 cx.notify();
             }));
         body = body.child(input).child(
@@ -367,10 +388,10 @@ impl AppState {
             500.,
             cx,
         );
-        let save = ui::pill_button(p, "保存", true)
+        let save = ui::pill_button(self.rt.motion(), p, "保存", true)
             .id("st-save")
             .on_click(cx.listener(|this, _, _, cx| {
-                let url = this.ui.st_url.trim().to_string();
+                let url = this.ui.st_url().trim().to_string();
                 if !url.starts_with("http") {
                     this.toast("流地址要以 http(s):// 开头", cx);
                     return;
@@ -383,15 +404,15 @@ impl AppState {
                     .next()
                     .unwrap_or("自建电台")
                     .to_string();
-                this.library.my_stations.push(crate::feed::Station {
+                this.library.my_stations_mut().push(crate::feed::Station {
                     name: name.clone(),
                     url: url.clone(),
                     ..Default::default()
                 });
-                this.ui.st_url.clear();
+                this.ui.st_url_mut().clear();
                 this.save();
-                this.ui.sheet = None;
-                this.ui.radio_tab = 4;
+                *this.ui.sheet_mut() = None;
+                *this.ui.radio_tab_mut() = 4;
                 this.toast(format!("已添加 {name}"), cx);
                 cx.notify();
             }));
@@ -417,26 +438,26 @@ impl AppState {
                 .flex()
                 .items_center()
                 .cursor_pointer()
-                .child(crate::motion::hover_wash(
-                    "ns-none",
-                    gpui::Hsla::from(p.wash()),
-                    p.r(6.),
-                ))
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_wash("ns-none", gpui::Hsla::from(p.wash()), p.r(6.)),
+                )
                 .text_size(px(12.))
                 .text_color(p.muted)
                 .child("不关联节目")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.ui.note_show.clear();
-                    this.ui.sheet = None;
+                    this.ui.note_show_mut().clear();
+                    *this.ui.sheet_mut() = None;
                     cx.notify();
                 })),
         );
         let subs: Vec<String> = self
             .library
-            .catalog
+            .catalog()
             .shows
             .iter()
-            .filter(|s| self.library.subscribed.contains(&s.slug))
+            .filter(|s| self.library.subscribed().contains(&s.slug))
             .map(|s| s.name.clone())
             .collect();
         for name in subs {
@@ -451,7 +472,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("ns-row-{name}"),
                         gpui::Hsla::from(p.wash()),
                         p.r(6.),
@@ -460,8 +481,8 @@ impl AppState {
                     .text_color(p.ink)
                     .child(name)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.ui.note_show = n.clone();
-                        this.ui.sheet = None;
+                        *this.ui.note_show_mut() = n.clone();
+                        *this.ui.sheet_mut() = None;
                         cx.notify();
                     })),
             );

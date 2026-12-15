@@ -49,7 +49,7 @@ impl AppState {
         };
         let cues = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| d.cues.clone())
             .unwrap_or_default();
@@ -65,7 +65,7 @@ impl AppState {
                 en: &c.en,
             })
             .collect();
-        let Some(idx) = mt_core::excerpt::cue_index_at(&refs, self.library.elapsed, None) else {
+        let Some(idx) = mt_core::excerpt::cue_index_at(&refs, self.library.elapsed(), None) else {
             self.toast("还没播到有字幕的位置，再放几秒。", cx);
             return;
         };
@@ -91,9 +91,9 @@ impl AppState {
             at: crate::word::now_ms(),
             clip: String::new(),
         };
-        self.library.excerpts.insert(0, card);
-        self.library.excerpts.truncate(EXCERPT_MAX);
-        let n = self.library.excerpts.len();
+        self.library.excerpts_mut().insert(0, card);
+        self.library.excerpts_mut().truncate(EXCERPT_MAX);
+        let n = self.library.excerpts().len();
         crate::log_info!("distill", "摘录 {start:.2}..{end:.2}，共 {n} 条");
         self.save();
         self.toast(format!("已收进摘录本 · 共 {n} 条"), cx);
@@ -101,9 +101,9 @@ impl AppState {
 
     /// 删一条（真壳 `data-dst-del`）。
     pub fn excerpt_remove(&mut self, id: &str, cx: &mut Context<Self>) {
-        let before = self.library.excerpts.len();
-        self.library.excerpts.retain(|c| c.id != id);
-        if self.library.excerpts.len() != before {
+        let before = self.library.excerpts().len();
+        self.library.excerpts_mut().retain(|c| c.id != id);
+        if self.library.excerpts().len() != before {
             self.save();
             crate::log_info!("distill", "删除摘录 {id}");
             cx.notify();
@@ -112,9 +112,9 @@ impl AppState {
 
     /// 清空（真壳 `#dstClear`：先 confirm，由调用方弹确认）。
     pub fn excerpt_clear(&mut self, cx: &mut Context<Self>) {
-        let n = self.library.excerpts.len();
-        self.library.excerpts.clear();
-        self.ui.excerpt_clear_ask = false;
+        let n = self.library.excerpts().len();
+        self.library.excerpts_mut().clear();
+        *self.ui.excerpt_clear_ask_mut() = false;
         self.save();
         crate::log_info!("distill", "清空 {n} 条摘录");
         self.toast(format!("已清空 {n} 条摘录"), cx);
@@ -122,14 +122,14 @@ impl AppState {
 
     /// 导出 JSON（真壳 `mytranscript-distill.json`）。
     pub fn excerpt_export(&mut self, cx: &mut Context<Self>) {
-        let n = self.library.excerpts.len();
+        let n = self.library.excerpts().len();
         if n == 0 {
             return;
         }
         let payload = serde_json::json!({
             "version": 1,
             "exportedAt": crate::word::now_ms(),
-            "cards": self.library.excerpts,
+            "cards": self.library.excerpts(),
         });
         let dir = crate::store::dir();
         let _ = std::fs::create_dir_all(&dir);
@@ -150,15 +150,17 @@ impl AppState {
     pub fn excerpt_jump(&mut self, ep: &str, t: f32, cx: &mut Context<Self>) {
         if self.current_episode().map(|e| e.id == ep).unwrap_or(false) {
             self.set_elapsed(t.max(0.));
-            self.ui.page = Page::Episode;
+            *self.ui.page_mut() = Page::Episode;
             cx.notify();
             return;
         }
-        if let Some(i) = self.library.queue.iter().position(|e| e.id == ep) {
-            self.library.current = i;
-            self.library.elapsed = t.max(0.);
-            self.set_playing(true);
-            self.ui.page = Page::Episode;
+        if let Some(i) = self.library.queue().iter().position(|e| e.id == ep) {
+            let Some(ep_full) = self.library.queue().get(i).cloned() else {
+                return;
+            };
+            // 换集必须重新起播：只 set_playing(true) 会接着放上一集的声音（len_ms 不为 0 走 resume）
+            self.start_episode_at(&ep_full, t);
+            *self.ui.page_mut() = Page::Episode;
             crate::log_info!("distill", "跳到 {ep} @ {t:.2}");
             cx.notify();
         }

@@ -17,8 +17,8 @@ impl AppState {
             match ext.as_str() {
                 "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "opus" => {
                     let p = path.to_string_lossy().to_string();
-                    if !self.library.local_files.iter().any(|(x, _)| *x == p) {
-                        self.library.local_files.push((p, size));
+                    if !self.library.local_files().iter().any(|(x, _)| *x == p) {
+                        self.library.local_files_mut().push((p, size));
                         audio += 1;
                     }
                 }
@@ -28,9 +28,9 @@ impl AppState {
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| p.clone());
-                    if !self.library.videos.iter().any(|x| x.path == p) {
+                    if !self.library.videos().iter().any(|x| x.path == p) {
                         self.library
-                            .videos
+                            .videos_mut()
                             .push(crate::store::VideoItem { path: p, name });
                         video += 1;
                     }
@@ -55,7 +55,7 @@ impl AppState {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        self.library.playlists.insert(
+        self.library.playlists_mut().insert(
             0,
             crate::store::PlaylistSaved {
                 id: format!("pl-{}", at),
@@ -74,15 +74,15 @@ impl AppState {
             return;
         };
         let idx = match list {
-            Some(i) if i < self.library.playlists.len() => i,
+            Some(i) if i < self.library.playlists().len() => i,
             _ => {
-                if self.library.playlists.is_empty() {
+                if self.library.playlists().is_empty() {
                     self.pl_new("稍后听");
                 }
                 0
             }
         };
-        let p = &mut self.library.playlists[idx];
+        let p = &mut self.library.playlists_mut()[idx];
         if p.items.iter().any(|it| it.key == ep.slug && it.ep == ep.id) {
             let n = p.name.clone();
             self.toast(format!("已在「{}」里。", n), cx);
@@ -97,15 +97,15 @@ impl AppState {
             duration: format!("{}:{:02}", ep.seconds / 60, ep.seconds % 60),
         });
         let name = p.name.clone();
-        self.ui.sheet = None;
-        self.ui.pl_name.clear();
+        *self.ui.sheet_mut() = None;
+        self.ui.pl_name_mut().clear();
         self.save();
         self.toast(format!("已加入播放列表「{}」。", name), cx);
     }
 
     /// 对话框「加入」：填了名字就新建再纳入，否则进选中的列表。
     pub fn pl_confirm(&mut self, pick: usize, cx: &mut Context<Self>) {
-        let name = self.ui.pl_name.trim().to_string();
+        let name = self.ui.pl_name().trim().to_string();
         if name.is_empty() {
             self.pl_add(Some(pick), cx);
         } else {
@@ -116,7 +116,7 @@ impl AppState {
 
     /// 真壳 `playPlaylist(id)`：替换队列并播第一集。
     pub fn pl_play(&mut self, idx: usize, cx: &mut Context<Self>) {
-        let Some(p) = self.library.playlists.get(idx).cloned() else {
+        let Some(p) = self.library.playlists().get(idx).cloned() else {
             return;
         };
         if p.items.is_empty() {
@@ -128,7 +128,7 @@ impl AppState {
             .iter()
             .filter_map(|it| {
                 self.library
-                    .episodes
+                    .episodes()
                     .iter()
                     .find(|e| e.slug == it.key && e.id == it.ep)
                     .cloned()
@@ -139,14 +139,14 @@ impl AppState {
             return;
         }
         let n = playable.len();
-        let replaced = self.library.queue.len();
-        self.library.queue = playable;
-        self.library.current = 0;
-        self.set_elapsed(0.);
-        self.set_playing(true);
-        if let Some(ep) = self.library.queue.first().cloned() {
-            self.rt.audio.play(&ep.audio_url, &ep.title, 0);
-        }
+        let replaced = self.library.queue().len();
+        *self.library.queue_mut() = playable;
+        // 换队列后必须走 play_current（会重新起播 + 拉这集文字稿 + 支持本地离线文件回退）；
+        // 光 set_playing(true) 在上一集音频还在内存时只会 resume 旧音频。
+        *self.library.current_mut() = 0;
+        *self.library.elapsed_mut() = 0.;
+        *self.library.playing_mut() = true;
+        self.play_current();
         self.save();
         self.toast(
             format!(
@@ -163,10 +163,10 @@ impl AppState {
         );
     }
     pub fn pl_del(&mut self, idx: usize, cx: &mut Context<Self>) {
-        if idx >= self.library.playlists.len() {
+        if idx >= self.library.playlists().len() {
             return;
         }
-        let p = self.library.playlists.remove(idx);
+        let p = self.library.playlists_mut().remove(idx);
         self.save();
         self.toast(format!("已删除播放列表「{}」。", p.name), cx);
     }
