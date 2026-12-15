@@ -76,13 +76,13 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             "tools-x",
                             gpui::Hsla::from(p.wash()),
                             px(999.),
                         ))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = None;
+                            *this.ui.sheet_mut() = None;
                             cx.notify();
                         }))
                         .child(icons::icon("x", 11., p.muted)),
@@ -109,7 +109,7 @@ impl AppState {
                         .px(px(10.))
                         .rounded(p.r(8.))
                         .border_1()
-                        .border_color(crate::motion::hover_color(
+                        .border_color(self.rt.motion().hover_color(
                             format!("tool-{label}"),
                             p.line,
                             p.muted,
@@ -120,7 +120,7 @@ impl AppState {
                         .text_size(px(11.5))
                         .text_color(p.ink)
                         .cursor_pointer()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             format!("tool-{label}"),
                             gpui::Hsla::from(p.wash()),
                             p.r(8.),
@@ -150,7 +150,7 @@ impl AppState {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _ev: &gpui::MouseDownEvent, _, cx| {
-                    this.ui.sheet = None;
+                    *this.ui.sheet_mut() = None;
                     cx.notify();
                 }),
             )
@@ -184,52 +184,51 @@ impl AppState {
     pub(crate) fn tools_action(&mut self, label: &'static str, cx: &mut gpui::Context<Self>) {
         match label {
             "剧集信息" => {
-                self.ui.sheet = None;
-                self.ui.page = crate::app::Page::Episode;
+                *self.ui.sheet_mut() = None;
+                *self.ui.page_mut() = crate::app::Page::Episode;
             }
-            "全部单集" => self.ui.sheet = Some(Sheet::Queue),
-            "本集章节" => self.ui.sheet = Some(Sheet::Chapters),
+            "全部单集" => *self.ui.sheet_mut() = Some(Sheet::Queue),
+            "本集章节" => *self.ui.sheet_mut() = Some(Sheet::Chapters),
             "睡眠" => {
-                self.ui.sheet = None;
+                *self.ui.sheet_mut() = None;
                 self.sleep_cycle(cx);
             }
             "沉浸阅读" => {
-                self.ui.sheet = None;
-                self.ui.player_open = false;
-                self.ui.page = crate::app::Page::Reader;
+                *self.ui.sheet_mut() = None;
+                *self.ui.player_open_mut() = false;
+                *self.ui.page_mut() = crate::app::Page::Reader;
             }
             "阅读排版" => {
-                self.ui.sheet = Some(Sheet::Type);
+                *self.ui.sheet_mut() = Some(Sheet::Type);
             }
             "外观与主题" => {
-                self.ui.sheet = None;
-                self.ui.page = crate::app::Page::Settings;
-                self.ui.set_sec = 8;
+                *self.ui.sheet_mut() = None;
+                *self.ui.page_mut() = crate::app::Page::Settings;
+                *self.ui.set_sec_mut() = 8;
             }
             "壁纸模式" => {
-                // 真壳切的是海报墙那套壁纸外观；我们落在同一个包上并保存
-                self.prefs.pack = crate::theme::Pack::FoliaPoster;
-                self.ui.sheet = None;
-                self.save();
-                self.toast("已切到海报墙（壁纸模式）", cx);
+                // 真壳 `#wallpaperBtn`：全屏壁纸模式（只留字幕、暂停和退出），与主题包无关
+                *self.ui.sheet_mut() = None;
+                self.wallpaper_toggle(cx);
+                return;
             }
             "悬浮窗" => {
                 // 真壳 `#floatBtn` → `invoke('open_mini')`：344×132 置顶迷你窗
-                self.ui.sheet = None;
+                *self.ui.sheet_mut() = None;
                 self.toggle_float(cx);
             }
             "导出字幕" => {
-                self.ui.sheet = None;
+                *self.ui.sheet_mut() = None;
                 self.share_action(1, cx);
                 return;
             }
             "AI 学英语" => {
                 // 真壳 `#studyBtn` → `openStudySheet()`：先收抽屉，再开 430 宽浮层
-                self.ui.sheet = None;
+                *self.ui.sheet_mut() = None;
                 self.study_open(None, cx);
             }
             "分享当前句" => {
-                self.ui.sheet = None;
+                *self.ui.sheet_mut() = None;
                 self.share_cue_card(cx);
             }
             "收藏句子" => {
@@ -237,10 +236,10 @@ impl AppState {
                     self.toast("还没有在播的单集", cx);
                     return;
                 };
-                let t = self.library.elapsed as f64;
+                let t = self.library.elapsed() as f64;
                 let text = self
                     .rt
-                    .doc
+                    .doc()
                     .as_ref()
                     .and_then(|d| d.cues.iter().rev().find(|c| c.t <= t))
                     .map(|c| c.en.trim().to_string())
@@ -249,24 +248,24 @@ impl AppState {
                     self.toast("这一句还没有文字稿", cx);
                     return;
                 }
-                self.library.cue_favs.push(crate::store::CueFav {
+                self.library.cue_favs_mut().push(crate::store::CueFav {
                     show: ep.show.clone(),
                     ep: ep.title.clone(),
                     text,
                 });
-                self.ui.sheet = None;
+                *self.ui.sheet_mut() = None;
                 self.save();
                 self.toast("这一句已收藏（收藏页可看）", cx);
             }
             "音量上限" => {
-                self.ui.sheet = None;
-                self.ui.page = crate::app::Page::Settings;
-                self.ui.set_sec = 0;
+                *self.ui.sheet_mut() = None;
+                *self.ui.page_mut() = crate::app::Page::Settings;
+                *self.ui.set_sec_mut() = 0;
             }
             "实时识别" | "自动翻译" => {
-                self.ui.sheet = None;
-                self.ui.page = crate::app::Page::Settings;
-                self.ui.set_sec = 1;
+                *self.ui.sheet_mut() = None;
+                *self.ui.page_mut() = crate::app::Page::Settings;
+                *self.ui.set_sec_mut() = 1;
             }
             _ => {}
         }

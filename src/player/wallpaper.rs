@@ -1,0 +1,2332 @@
+//! 全屏壁纸模式（真壳 `#wallpaper` + `body.wallpaper-mode`）。
+//!
+//! 与主题包无关：这是盖在整棵树上的一层全屏字幕屏，含模糊封面底、压暗遮罩、
+//! NOW PLAYING 题签与标题、大字当前句逐词高亮、上下 N 行侧句、右下「暂停 / 样式 / 退出」
+//! 与样式面板（字号 / 行数 / 对齐 / 背景 / 标题，持久化在 `wallpaper.json`，对应真壳
+//! localStorage `myt-wallpaper-style`）。监控美学主题包按真壳 `--wp-layout: log` 走终端日志版式。
+//!
+//! 对齐真壳 `src/player-js/01-theme-reader-shell.js` 600–1140 行与
+//! `site/player.css` 1964 行起 + 各主题包 CSS 的壁纸规则。
+
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, ObjectFit, Rgba, Window, div,
+    img, linear_color_stop, linear_gradient, px, relative, rgba,
+};
+
+use crate::app::AppState;
+use crate::player::words;
+use crate::theme::{Kind, Pack, Palette};
+use crate::transcript::{Cue, Word};
+
+// ---------------------------------------------------------------------------
+// 样式偏好：`myt-wallpaper-style` → `%LOCALAPPDATA%\myt-gpui\wallpaper.json`
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WpSize {
+    S,
+    M,
+    L,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WpAlign {
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WpShade {
+    Cover,
+    Deep,
+    Plain,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WpStyle {
+    pub size: WpSize,
+    pub lines: u8,
+    pub align: WpAlign,
+    pub shade: WpShade,
+    pub title: bool,
+}
+
+impl Default for WpStyle {
+    fn default() -> Self {
+        Self {
+            size: WpSize::M,
+            lines: 7,
+            align: WpAlign::Left,
+            shade: WpShade::Cover,
+            title: true,
+        }
+    }
+}
+
+impl WpStyle {
+    fn path() -> std::path::PathBuf {
+        crate::store::dir().join("wallpaper.json")
+    }
+
+    /// 容错读档（与真壳 `try{JSON.parse(localStorage…)}` 同口径：坏字段各自回默认）。
+    pub fn load() -> Self {
+        let mut s = Self::default();
+        let Ok(raw) = std::fs::read_to_string(Self::path()) else {
+            return s;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return s;
+        };
+        match v.get("size").and_then(|x| x.as_str()) {
+            Some("s") => s.size = WpSize::S,
+            Some("l") => s.size = WpSize::L,
+            _ => {}
+        }
+        if let Some(n) = v.get("lines").and_then(|x| x.as_u64())
+            && matches!(n, 3 | 5 | 7)
+        {
+            s.lines = n as u8;
+        }
+        match v.get("align").and_then(|x| x.as_str()) {
+            Some("center") => s.align = WpAlign::Center,
+            Some("right") => s.align = WpAlign::Right,
+            _ => {}
+        }
+        match v.get("shade").and_then(|x| x.as_str()) {
+            Some("deep") => s.shade = WpShade::Deep,
+            Some("plain") => s.shade = WpShade::Plain,
+            _ => {}
+        }
+        if let Some(b) = v.get("title").and_then(|x| x.as_bool()) {
+            s.title = b;
+        }
+        s
+    }
+
+    pub fn save(&self) {
+        let title = if self.title { "on" } else { "off" };
+        let (size, align, shade) = (
+            match self.size {
+                WpSize::S => "s",
+                WpSize::M => "m",
+                WpSize::L => "l",
+            },
+            match self.align {
+                WpAlign::Left => "left",
+                WpAlign::Center => "center",
+                WpAlign::Right => "right",
+            },
+            match self.shade {
+                WpShade::Cover => "cover",
+                WpShade::Deep => "deep",
+                WpShade::Plain => "plain",
+            },
+        );
+        let body = format!(
+            "{{\"size\":\"{size}\",\"lines\":{},\"align\":\"{align}\",\"shade\":\"{shade}\",\"title\":\"{title}\"}}",
+            self.lines
+        );
+        let _ = std::fs::write(Self::path(), body);
+    }
+
+    /// 真壳 `setWallpaperStyle(key, val)`。
+    pub fn set(&mut self, key: &str, val: &str) -> bool {
+        match key {
+            "size" => match val {
+                "s" => self.size = WpSize::S,
+                "m" => self.size = WpSize::M,
+                "l" => self.size = WpSize::L,
+                _ => return false,
+            },
+            "lines" => match val {
+                "3" => self.lines = 3,
+                "5" => self.lines = 5,
+                "7" => self.lines = 7,
+                _ => return false,
+            },
+            "align" => match val {
+                "left" => self.align = WpAlign::Left,
+                "center" => self.align = WpAlign::Center,
+                "right" => self.align = WpAlign::Right,
+                _ => return false,
+            },
+            "shade" => match val {
+                "cover" => self.shade = WpShade::Cover,
+                "deep" => self.shade = WpShade::Deep,
+                "plain" => self.shade = WpShade::Plain,
+                _ => return false,
+            },
+            "title" => match val {
+                "on" => self.title = true,
+                "off" => self.title = false,
+                _ => return false,
+            },
+            _ => return false,
+        }
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 每套主题 / 主题包的壁纸外观（对应真壳 `html[data-theme] .wallpaper …` 覆盖）
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arr {
+    /// 左题签 + 居中字幕（默认 / 液态玻璃 / 播控台）
+    TopLeft,
+    /// 居中舞台（苹果 / 报纸 / 播控台）
+    Center,
+    /// 原型：左栏图签题名 + 右栏带竖线字幕
+    Prototype,
+    /// 影集：左栏图签/衬线标题 + 右栏底部字幕
+    Plate,
+    /// 展签 / 海报：题签左上、正文上方、标题压底
+    Footer,
+    /// Spotify：左上标题，字幕压到底部标题栏上方
+    Spotify,
+    /// 玻璃拟态 2.0：题签/竖排标题留左，字幕推到右侧
+    RightPane,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BarKind {
+    Rule,
+    Number,
+    Prompt,
+    None,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dot {
+    None,
+    Circle,
+    Square,
+    Red,
+}
+
+struct Look {
+    bg: Rgba,
+    grad: Option<(f32, Rgba, Rgba)>,
+    fg: Rgba,
+    kicker: Rgba,
+    title: Rgba,
+    side: Rgba,
+    side_past_op: f32,
+    side_future_op: f32,
+    zh: Rgba,
+    accent: Rgba,
+    on_accent: Rgba,
+    pending: f32,
+    word_past: Rgba,
+    word_active: Rgba,
+    word_solid: Option<Rgba>,
+    band: Rgba,
+    mono: bool,
+    serif: bool,
+    arr: Arr,
+    forced_center: bool,
+    bar: BarKind,
+    hide_side: bool,
+    log: bool,
+    bg_opacity: f32,
+    bg_clear: bool,
+    shade_top: Option<(f32, Rgba, Rgba, Rgba)>,
+    shade_bottom: Option<(Rgba, Rgba)>,
+    panel_light: bool,
+    kicker_dot: Dot,
+    kicker_box: bool,
+    kicker_rule: bool,
+    kicker_prefix: &'static str,
+    lines_plate: bool,
+    active_frame: bool,
+    title_size: (f32, f32, f32),
+    title_upper: bool,
+    title_rule: bool,
+    act_s: (f32, f32, f32),
+    act_m: (f32, f32, f32),
+    act_l: (f32, f32, f32),
+    side_s: (f32, f32, f32),
+    side_m: (f32, f32, f32),
+    side_l: (f32, f32, f32),
+}
+
+impl Look {
+    fn of(kind: Kind, pack: Pack) -> Self {
+        let mut l = Self {
+            bg: rgba(0x0d0906ff),
+            grad: Some((160., rgba(0x3a2517ff), rgba(0x0d0906ff))),
+            fg: rgba(0xfff8ecff),
+            kicker: rgba(0xd7f27aff),
+            title: rgba(0xf8f0e4ff),
+            side: rgba(0xfff5e8d1),
+            side_past_op: 0.92,
+            side_future_op: 0.3,
+            zh: rgba(0xf4e8d79e),
+            accent: rgba(0xd7f27aff),
+            on_accent: rgba(0x0a0a0aff),
+            pending: 0.42,
+            word_past: rgba(0xfff8ecff),
+            word_active: rgba(0xffffffff),
+            word_solid: None,
+            band: rgba(0xd7f27a57),
+            mono: false,
+            serif: false,
+            arr: Arr::TopLeft,
+            forced_center: false,
+            bar: BarKind::Rule,
+            hide_side: false,
+            log: false,
+            bg_opacity: 0.94,
+            bg_clear: false,
+            shade_top: Some((90., rgba(0x120b06f0), rgba(0x2214098f), rgba(0x100a06db))),
+            shade_bottom: Some((rgba(0x080503c7), rgba(0x08050300))),
+            panel_light: false,
+            kicker_dot: Dot::None,
+            kicker_box: false,
+            kicker_rule: false,
+            kicker_prefix: "",
+            lines_plate: false,
+            active_frame: false,
+            title_size: (24., 0.0245, 44.),
+            title_upper: false,
+            title_rule: false,
+            act_s: (24., 0.026, 46.),
+            act_m: (30., 0.037, 76.),
+            act_l: (34., 0.046, 92.),
+            side_s: (12., 0.012, 22.),
+            side_m: (14., 0.0145, 28.),
+            side_l: (16., 0.017, 32.),
+        };
+        // 先按 6 套基础主题
+        match kind {
+            Kind::Prototype => {
+                l.bg = rgba(0xf3f4f9ff);
+                l.grad = None;
+                l.fg = rgba(0x151824ff);
+                l.kicker = rgba(0x6558eeff);
+                l.title = rgba(0x151824ff);
+                l.side = rgba(0x4d5262ff);
+                l.side_past_op = 0.42;
+                l.side_future_op = 0.42;
+                l.zh = rgba(0x6a6f80ff);
+                l.accent = rgba(0x6558eeff);
+                l.on_accent = rgba(0xffffffff);
+                l.pending = 0.62;
+                l.word_past = rgba(0x151824ff);
+                l.word_active = rgba(0xffffffff);
+                l.band = rgba(0x6558eeff);
+                l.arr = Arr::Prototype;
+                l.bar = BarKind::Number;
+                l.bg_opacity = 0.14;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.panel_light = false;
+                l.title_size = (24., 0.022, 40.);
+                l.act_s = (20., 0.0235, 38.);
+                l.act_m = (28., 0.03, 50.);
+                l.act_l = (32., 0.04, 62.);
+                l.side_s = (10., 0.009, 13.);
+                l.side_m = (12., 0.0103, 17.);
+                l.side_l = (14., 0.013, 21.);
+            }
+            Kind::Apple => {
+                l.bg = rgba(0xf5f5f7ff);
+                l.grad = Some((180., rgba(0xffffffff), rgba(0xe6e6ecff)));
+                l.fg = rgba(0x1d1d1fff);
+                l.kicker = rgba(0x7d2bbdff);
+                l.title = rgba(0x1d1d1fff);
+                l.side = rgba(0x1d1d1f94);
+                l.side_past_op = 0.46;
+                l.side_future_op = 0.46;
+                l.zh = rgba(0x1d1d1f8f);
+                l.accent = rgba(0x7d2bbdff);
+                l.on_accent = rgba(0xffffffff);
+                l.pending = 0.62;
+                l.word_past = rgba(0x1d1d1fff);
+                l.word_active = rgba(0x000000ff);
+                l.band = rgba(0x7d2bbd33);
+                l.arr = Arr::Center;
+                l.forced_center = true;
+                l.bar = BarKind::None;
+                l.bg_opacity = 0.2;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.title_size = (24., 0.021, 38.);
+                l.act_s = (20., 0.022, 36.);
+                l.act_m = (26., 0.0265, 44.);
+                l.act_l = (30., 0.0375, 58.);
+                l.side_s = (9., 0.0082, 12.);
+                l.side_m = (11., 0.0092, 15.);
+                l.side_l = (13., 0.0115, 18.);
+            }
+            Kind::Spotify => {
+                l.bg = rgba(0x000000ff);
+                l.grad = None;
+                l.fg = rgba(0xffffffff);
+                l.kicker = rgba(0x1ed760ff);
+                l.title = rgba(0xffffffff);
+                l.side = rgba(0xffffff9e);
+                l.side_past_op = 0.46;
+                l.side_future_op = 0.46;
+                l.zh = rgba(0xffffff94);
+                l.accent = rgba(0x1ed760ff);
+                l.on_accent = rgba(0x000000ff);
+                l.pending = 0.55;
+                l.word_past = rgba(0xffffffff);
+                l.word_active = rgba(0xffffffff);
+                l.band = rgba(0x1ed7608c);
+                l.arr = Arr::Spotify;
+                l.bar = BarKind::None;
+                l.bg_opacity = 0.5;
+                l.shade_top = None;
+                l.shade_bottom = Some((rgba(0x000000ff), rgba(0x00000000)));
+                l.kicker_dot = Dot::Circle;
+                l.title_size = (26., 0.031, 58.);
+                l.act_s = (21., 0.0235, 40.);
+                l.act_m = (26., 0.0295, 52.);
+                l.act_l = (32., 0.04, 64.);
+                l.side_s = (10., 0.009, 14.);
+                l.side_m = (12., 0.0105, 18.);
+                l.side_l = (14., 0.0135, 22.);
+            }
+            Kind::News => {
+                l.bg = rgba(0xf2eee3ff);
+                l.grad = None;
+                l.fg = rgba(0x17140fff);
+                l.kicker = rgba(0x5a5244ff);
+                l.title = rgba(0x17140fff);
+                l.side = rgba(0x6b635485);
+                l.side_past_op = 0.52;
+                l.side_future_op = 0.52;
+                l.zh = rgba(0x5a5244ff);
+                l.accent = rgba(0xa24f2aff);
+                l.on_accent = rgba(0xffffffff);
+                l.pending = 0.62;
+                l.word_past = rgba(0x17140fff);
+                l.word_active = rgba(0x17140fff);
+                l.band = rgba(0xa24f2a29);
+                l.arr = Arr::Center;
+                l.forced_center = true;
+                l.bar = BarKind::None;
+                l.serif = true;
+                l.bg_opacity = 0.15;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.kicker_rule = true;
+                l.title_rule = true;
+                l.title_size = (26., 0.026, 48.);
+                l.act_s = (19., 0.0195, 33.);
+                l.act_m = (24., 0.024, 42.);
+                l.act_l = (28., 0.034, 54.);
+                l.side_s = (9., 0.008, 13.);
+                l.side_m = (11., 0.0098, 16.);
+                l.side_l = (13., 0.0125, 20.);
+            }
+            Kind::Plate => {
+                l.bg = rgba(0x0b0b0cff);
+                l.grad = None;
+                l.fg = rgba(0xffffffff);
+                l.kicker = rgba(0xffffffa3);
+                l.title = rgba(0xf2eee5ff);
+                l.side = rgba(0xffffffbd);
+                l.side_past_op = 0.56;
+                l.side_future_op = 0.56;
+                l.zh = rgba(0xffffffa8);
+                l.accent = rgba(0xffffffff);
+                l.word_past = rgba(0xffffffff);
+                l.word_active = rgba(0xffffffff);
+                l.band = rgba(0xffffff47);
+                l.arr = Arr::Plate;
+                l.bar = BarKind::None;
+                l.bg_opacity = 1.0;
+                l.bg_clear = true;
+                l.shade_top = Some((180., rgba(0x0000008c), rgba(0x00000000), rgba(0x00000000)));
+                l.shade_bottom = Some((rgba(0x000000f0), rgba(0x00000000)));
+                l.serif = true;
+                l.title_size = (18., 0.0155, 28.);
+                l.act_s = (21., 0.021, 36.);
+                l.act_m = (26., 0.0275, 48.);
+                l.act_l = (31., 0.0385, 60.);
+                l.side_s = (10., 0.0082, 13.);
+                l.side_m = (12., 0.01, 17.);
+                l.side_l = (14., 0.013, 21.);
+            }
+            Kind::Console => {
+                l.bg = rgba(0x080b0dff);
+                l.grad = None;
+                l.fg = rgba(0xf2fff7ff);
+                l.kicker = rgba(0x8dffb9ff);
+                l.title = rgba(0xe2fff0ff);
+                l.side = rgba(0xd6e7deff);
+                l.side_past_op = 0.56;
+                l.side_future_op = 0.56;
+                l.zh = rgba(0xc4e8d4b3);
+                l.accent = rgba(0x78ffaaff);
+                l.on_accent = rgba(0x06120aff);
+                l.pending = 0.55;
+                l.word_past = rgba(0xeafff2ff);
+                l.word_active = rgba(0xffffffff);
+                l.band = rgba(0x78ffaa6b);
+                l.arr = Arr::Center;
+                l.forced_center = true;
+                l.bar = BarKind::None;
+                l.mono = true;
+                l.bg_opacity = 0.5;
+                l.shade_top = Some((180., rgba(0x060a0cf0), rgba(0x060a0cdb), rgba(0x060a0cdb)));
+                l.shade_bottom = None;
+                l.kicker_box = true;
+                l.lines_plate = true;
+                l.title_upper = true;
+                l.title_size = (22., 0.022, 40.);
+                l.act_s = (19., 0.02, 34.);
+                l.act_m = (24., 0.0265, 44.);
+                l.act_l = (28., 0.034, 56.);
+                l.side_s = (9., 0.008, 12.);
+                l.side_m = (11., 0.0095, 15.);
+                l.side_l = (13., 0.012, 19.);
+            }
+        }
+        // 主题包覆盖（真壳 `themes/*.css` 里 `html[data-theme] .wallpaper …`）：
+        // 每个包都是一套独立版面，先把基础主题留下的版式/装饰字段清回默认，再套包自己的。
+        if pack != Pack::None {
+            l.bg = rgba(0x0d0906ff);
+            l.grad = Some((160., rgba(0x3a2517ff), rgba(0x0d0906ff)));
+            l.fg = rgba(0xfff8ecff);
+            l.kicker = rgba(0xd7f27aff);
+            l.title = rgba(0xf8f0e4ff);
+            l.side = rgba(0xfff5e8d1);
+            l.side_past_op = 0.92;
+            l.side_future_op = 0.3;
+            l.zh = rgba(0xf4e8d79e);
+            l.accent = rgba(0xd7f27aff);
+            l.on_accent = rgba(0x0a0a0aff);
+            l.pending = 0.42;
+            l.word_past = rgba(0xfff8ecff);
+            l.word_active = rgba(0xffffffff);
+            l.word_solid = None;
+            l.band = rgba(0xd7f27a57);
+            l.mono = false;
+            l.serif = false;
+            l.arr = Arr::TopLeft;
+            l.forced_center = false;
+            l.bar = BarKind::Rule;
+            l.hide_side = false;
+            l.log = false;
+            l.bg_opacity = 0.94;
+            l.bg_clear = false;
+            l.shade_top = Some((90., rgba(0x120b06f0), rgba(0x2214098f), rgba(0x100a06db)));
+            l.shade_bottom = Some((rgba(0x080503c7), rgba(0x08050300)));
+            l.panel_light = false;
+            l.kicker_dot = Dot::None;
+            l.kicker_box = false;
+            l.kicker_rule = false;
+            l.kicker_prefix = "";
+            l.lines_plate = false;
+            l.active_frame = false;
+            l.title_size = (24., 0.0245, 44.);
+            l.title_upper = false;
+            l.title_rule = false;
+            l.act_s = (24., 0.026, 46.);
+            l.act_m = (30., 0.037, 76.);
+            l.act_l = (34., 0.046, 92.);
+            l.side_s = (12., 0.012, 22.);
+            l.side_m = (14., 0.0145, 28.);
+            l.side_l = (16., 0.017, 32.);
+        }
+        match pack {
+            Pack::None => {}
+            Pack::LiquidGlass => {
+                l.shade_top = Some((90., rgba(0x03060df0), rgba(0x0a142acc), rgba(0x03060de6)));
+                l.bg = rgba(0x03060dff);
+                l.grad = Some((160., rgba(0x0d1a34ff), rgba(0x03060dff)));
+                l.fg = rgba(0xffffffff);
+                l.kicker = rgba(0x8fe3ffeb);
+                l.title = rgba(0xeef4ffff);
+                l.side = rgba(0xdce9ffc7);
+                l.side_past_op = 0.72;
+                l.side_future_op = 0.4;
+                l.accent = rgba(0x9fe8ffff);
+                l.word_past = rgba(0xffffffff);
+                l.word_active = rgba(0xfffffff5);
+                l.band = rgba(0x8fe3ff8c);
+                l.kicker_dot = Dot::Circle;
+                l.arr = Arr::Center;
+                l.forced_center = true;
+                l.bar = BarKind::None;
+                l.bg_opacity = 0.88;
+                l.zh = rgba(0xc7d6f0b8);
+                l.active_frame = true;
+                l.title_size = (22., 0.0195, 36.);
+            }
+            Pack::Glass2 => {
+                l.bg = rgba(0xeef2faff);
+                l.grad = Some((150., rgba(0xeef2faff), rgba(0xf4eef7ff)));
+                l.fg = rgba(0x16223aff);
+                l.kicker = rgba(0x3356ffff);
+                l.title = rgba(0x16223aff);
+                l.side = rgba(0x16223aad);
+                l.side_past_op = 0.72;
+                l.side_future_op = 0.4;
+                l.zh = rgba(0x16223a99);
+                l.accent = rgba(0x4d6bffff);
+                l.on_accent = rgba(0xffffffff);
+                l.word_past = rgba(0x16223aff);
+                l.word_active = rgba(0x20305cff);
+                l.band = rgba(0x4d6bff57);
+                l.arr = Arr::RightPane;
+                l.bar = BarKind::Rule;
+                l.bg_opacity = 0.26;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.panel_light = true;
+                l.kicker_dot = Dot::Square;
+                l.title_size = (18., 0.016, 28.);
+                l.act_m = (28., 0.032, 64.);
+            }
+            Pack::MinimalMaxi => {
+                l.bg = rgba(0xfafaf7ff);
+                l.grad = None;
+                l.fg = rgba(0x0b0b0cff);
+                l.kicker = rgba(0xe10d00ff);
+                l.title = rgba(0x0b0b0cff);
+                l.side = rgba(0x0b0b0c9e);
+                l.zh = rgba(0x0b0b0c8c);
+                l.accent = rgba(0xe10d00ff);
+                l.on_accent = rgba(0xffffffff);
+                l.word_past = rgba(0x0b0b0cff);
+                l.word_active = rgba(0x0b0b0cff);
+                l.band = rgba(0xe10d0057);
+                l.arr = Arr::Footer;
+                l.bar = BarKind::Rule;
+                l.hide_side = true;
+                l.bg_opacity = 0.12;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.panel_light = true;
+                l.kicker_dot = Dot::Square;
+                l.title_size = (15., 0.0115, 22.);
+                l.act_s = (26., 0.029, 54.);
+                l.act_m = (38., 0.054, 104.);
+                l.act_l = (38., 0.054, 108.);
+            }
+            Pack::MonoTech => {
+                l.bg = rgba(0x08090aff);
+                l.grad = None;
+                l.fg = rgba(0xf2f2f2ff);
+                l.kicker = rgba(0xc6ff3dff);
+                l.title = rgba(0xf2f2f2ff);
+                l.side = rgba(0x9a9a9ad9);
+                l.side_past_op = 0.72;
+                l.side_future_op = 0.4;
+                l.zh = rgba(0x9a9a9acc);
+                l.accent = rgba(0xc6ff3dff);
+                l.on_accent = rgba(0x0a0b0cff);
+                l.pending = 0.42;
+                l.word_past = rgba(0xe8e8e8ff);
+                l.word_active = rgba(0x0a0b0cff);
+                l.word_solid = Some(rgba(0xc6ff3dff));
+                l.band = rgba(0xc6ff3dff);
+                l.mono = true;
+                l.arr = Arr::TopLeft;
+                l.bar = BarKind::Prompt;
+                l.bg_opacity = 0.7;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.kicker_prefix = "# ";
+                l.title_upper = true;
+                l.title_size = (22., 0.022, 40.);
+            }
+            Pack::Surveillance => {
+                l.bg = rgba(0x060a08ff);
+                l.grad = Some((160., rgba(0x0b1210ff), rgba(0x020403ff)));
+                l.fg = rgba(0xf2fff7ff);
+                l.kicker = rgba(0x9dffc4ff);
+                l.title = rgba(0xe2fff0ff);
+                l.side = rgba(0xcdecdebf);
+                l.side_past_op = 0.68;
+                l.side_future_op = 0.4;
+                l.zh = rgba(0xc4e8d4c2);
+                l.accent = rgba(0xff3b30ff);
+                l.on_accent = rgba(0x04120aff);
+                l.pending = 0.55;
+                l.word_past = rgba(0xeafff2ff);
+                l.word_active = rgba(0xffffffff);
+                l.band = rgba(0x78ffaa8c);
+                l.mono = true;
+                l.arr = Arr::TopLeft;
+                l.bar = BarKind::None;
+                l.log = true;
+                l.shade_top = Some((90., rgba(0x030705eb), rgba(0x050b088c), rgba(0x020504f0)));
+                l.shade_bottom = None;
+                l.bg_opacity = 0.45;
+                l.kicker_dot = Dot::Red;
+                l.kicker_prefix = "";
+                l.title_upper = true;
+                l.title_size = (22., 0.022, 40.);
+                l.act_s = (24., 0.026, 46.);
+                l.act_m = (30., 0.037, 76.);
+                l.act_l = (34., 0.046, 92.);
+                l.side_s = (12., 0.012, 22.);
+                l.side_m = (14., 0.0145, 28.);
+                l.side_l = (16., 0.017, 32.);
+            }
+            Pack::FoliaPoster => {
+                l.bg = rgba(0xf2ead9ff);
+                l.grad = None;
+                l.fg = rgba(0x17151cff);
+                l.kicker = rgba(0xe14a34ff);
+                l.title = rgba(0x17151cff);
+                l.side = rgba(0x17151cad);
+                l.side_past_op = 0.72;
+                l.side_future_op = 0.4;
+                l.zh = rgba(0x17151c99);
+                l.accent = rgba(0xe14a34ff);
+                l.on_accent = rgba(0xfff8ecff);
+                l.word_past = rgba(0x17151cff);
+                l.word_active = rgba(0x17151cff);
+                l.band = rgba(0xfd5c4766);
+                l.arr = Arr::Footer;
+                l.bar = BarKind::Rule;
+                l.bg_opacity = 0.1;
+                l.shade_top = None;
+                l.shade_bottom = None;
+                l.panel_light = true;
+                l.kicker_dot = Dot::Square;
+                l.title_upper = true;
+                l.title_size = (28., 0.039, 72.);
+                l.act_m = (32., 0.042, 80.);
+            }
+        }
+        l
+    }
+
+    fn act_size(&self, s: WpSize, vw: f32) -> f32 {
+        let (lo, f, hi) = match s {
+            WpSize::S => self.act_s,
+            WpSize::M => self.act_m,
+            WpSize::L => self.act_l,
+        };
+        (vw * f).clamp(lo, hi)
+    }
+
+    fn side_size(&self, s: WpSize, vw: f32) -> f32 {
+        let (lo, f, hi) = match s {
+            WpSize::S => self.side_s,
+            WpSize::M => self.side_m,
+            WpSize::L => self.side_l,
+        };
+        (vw * f).clamp(lo, hi)
+    }
+}
+
+fn with_a(c: Rgba, a: f32) -> Rgba {
+    Rgba {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: (c.a * a).clamp(0., 1.),
+    }
+}
+
+fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    let t = t.clamp(0., 1.);
+    Rgba {
+        r: a.r + (b.r - a.r) * t,
+        g: a.g + (b.g - a.g) * t,
+        b: a.b + (b.b - a.b) * t,
+        a: a.a + (b.a - a.a) * t,
+    }
+}
+
+fn clamp_v(lo: f32, frac: f32, hi: f32, total: f32) -> f32 {
+    (total * frac).clamp(lo, hi)
+}
+
+// ---------------------------------------------------------------------------
+// AppState：开关 / 样式面板动作
+// ---------------------------------------------------------------------------
+
+impl AppState {
+    /// 真壳 `setWallpaper(on)`：进入前要求有字幕稿（`subtitlePluginOn()`），
+    /// 收起浮层，再盖上全屏壁纸层。
+    pub(crate) fn wallpaper_toggle(&mut self, cx: &mut Context<Self>) {
+        if self.ui.wallpaper_open() {
+            self.wallpaper_exit(cx);
+            return;
+        }
+        if self.cues_ref().is_empty() || !self.prefs.subtitles_on() || !self.module_on("transcript")
+        {
+            self.toast("没有可显示的字幕。", cx);
+            return;
+        }
+        *self.ui.sheet_mut() = None;
+        *self.ui.player_open_mut() = false;
+        *self.ui.wp_style_open_mut() = false;
+        if self.ui.study().open {
+            self.study_close(cx);
+        }
+        *self.ui.wallpaper_open_mut() = true;
+        cx.notify();
+    }
+
+    pub(crate) fn wallpaper_exit(&mut self, cx: &mut Context<Self>) {
+        *self.ui.wallpaper_open_mut() = false;
+        *self.ui.wp_style_open_mut() = false;
+        cx.notify();
+    }
+
+    pub(crate) fn wallpaper_set(&mut self, key: &str, val: &str, cx: &mut Context<Self>) {
+        if self.ui.wp_style_mut().set(key, val) {
+            self.ui.wp_style().save();
+            *self.ui.wp_style_open_mut() = true;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn wallpaper_reset(&mut self, cx: &mut Context<Self>) {
+        *self.ui.wp_style_mut() = WpStyle::default();
+        self.ui.wp_style().save();
+        cx.notify();
+    }
+
+    // -----------------------------------------------------------------------
+    // 渲染
+    // -----------------------------------------------------------------------
+
+    pub(crate) fn wallpaper_layer(
+        &mut self,
+        _p: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let vw = window.viewport_size().width.as_f32();
+        let vh = window.viewport_size().height.as_f32();
+        let look = Look::of(self.prefs.kind(), self.prefs.pack());
+        let style = self.ui.wp_style().clone();
+        let t = self.library.elapsed();
+        let playing = self.library.playing();
+
+        let ep = self.current_episode().cloned();
+        let duration = ep.as_ref().map(|e| e.seconds.max(1) as f32).unwrap_or(1.);
+        let show = ep
+            .as_ref()
+            .map(|e| e.show.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "MyTranscript".to_string());
+        let title = ep
+            .as_ref()
+            .map(|e| e.title.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| show.clone());
+        let slug = ep.as_ref().map(|e| e.slug.clone()).unwrap_or_default();
+
+        // 当前句：与逐句稿同一口径（读完后 0.35s 余量内算当前句）；
+        // 壁纸另有 `wpCueIndex` 兜底——读完最后一句后停在最后一句，不留空屏。
+        let (total, ci) = {
+            let cues = self.cues_ref();
+            let n = cues.len();
+            let active = cues.iter().rposition(|c| c.t as f32 <= t).filter(|&i| {
+                let c = &cues[i];
+                let next = cues.get(i + 1).map(|c| c.t as f32);
+                t <= words::speech_end(&c.words, c.t as f32, next, duration) + 0.35
+            });
+            let ci = active
+                .or_else(|| cues.iter().rposition(|c| c.t as f32 <= t))
+                .unwrap_or(0);
+            (n, ci)
+        };
+
+        // 只克隆当前要画的那几句（≤ 48 行日志 / ≤ 7 行歌词），整集 900 句不碰
+        let (win_cues, win_from): (Vec<Cue>, usize) = {
+            let cues = self.cues_ref();
+            if cues.is_empty() {
+                (Vec::new(), 0)
+            } else if look.log {
+                let max = 48usize;
+                let from = ci.saturating_sub(max);
+                (cues[from..=ci].to_vec(), from)
+            } else {
+                let w = style.lines.max(3) as usize;
+                let start = if total > w {
+                    ci.saturating_sub(w / 2).min(total - w)
+                } else {
+                    0
+                };
+                let end = (start + w).min(total);
+                (cues[start..end].to_vec(), start)
+            }
+        };
+
+        // —— 1. 底色 / 模糊封面 / 阴影遮罩 ——
+        let mut layer = div()
+            .id("wallpaper")
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .overflow_hidden()
+            .text_color(look.fg)
+            .font_family(if look.mono {
+                "Consolas"
+            } else if look.serif {
+                "Georgia"
+            } else {
+                "Segoe UI"
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    // 真壳 document click：点空白收样式面板
+                    if this.ui.wp_style_open() {
+                        *this.ui.wp_style_open_mut() = false;
+                        cx.notify();
+                    }
+                }),
+            );
+        layer = match look.grad {
+            Some((angle, a, b)) => layer.bg(linear_gradient(
+                angle,
+                linear_color_stop(a, 0.),
+                linear_color_stop(b, 1.),
+            )),
+            None => layer.bg(look.bg),
+        };
+
+        // 封面底图：`cover` 模糊；`deep` 更暗；`plain` 不画；主题包按各自不透明度叠在上面
+        if style.shade != WpShade::Plain && !slug.is_empty() {
+            let pic = if look.bg_clear {
+                self.rt.art().bitmap(&slug)
+            } else {
+                self.rt.art().blurred(&slug)
+            };
+            if let Some(pic) = pic {
+                let op = match style.shade {
+                    WpShade::Cover => look.bg_opacity,
+                    WpShade::Deep => look.bg_opacity * 0.62,
+                    WpShade::Plain => 0.,
+                };
+                let inset = vw.max(vh) * 0.07 * 0.5;
+                layer = layer.child(
+                    div()
+                        .absolute()
+                        .left(px(-inset))
+                        .top(px(-inset))
+                        .w(relative(1.14))
+                        .h(relative(1.14))
+                        .opacity(op)
+                        .child(img(pic).object_fit(ObjectFit::Cover).size_full()),
+                );
+            }
+        }
+
+        // 遮罩：主题各自的压暗层；deep/plain 按真壳收口覆盖
+        match style.shade {
+            WpShade::Plain => {
+                layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
+                    if (look.panel_light && !matches!(look.arr, Arr::Footer))
+                        || (look.arr == Arr::Footer && look.bg.r > 0.5)
+                    {
+                        rgba(0x000000ff)
+                    } else {
+                        look.bg
+                    },
+                ));
+            }
+            WpShade::Deep => {
+                layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
+                    linear_gradient(
+                        90.,
+                        linear_color_stop(rgba(0x000000cc), 0.),
+                        linear_color_stop(rgba(0x000000e0), 1.),
+                    ),
+                ));
+            }
+            WpShade::Cover => {
+                if let Some((angle, a, _b, c)) = look.shade_top {
+                    layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
+                        linear_gradient(angle, linear_color_stop(a, 0.), linear_color_stop(c, 1.)),
+                    ));
+                }
+                if let Some((solid, clear)) = look.shade_bottom {
+                    layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
+                        linear_gradient(
+                            0.,
+                            linear_color_stop(solid, 0.),
+                            linear_color_stop(clear, 0.42),
+                        ),
+                    ));
+                }
+            }
+        }
+
+        // —— 2. 题签 / 标题 / 字幕正文 ——
+        let kicker_code = code_of(&title);
+        let mut kicker_text = show.to_uppercase();
+        if let Some(code) = kicker_code {
+            kicker_text.push_str(" · ");
+            kicker_text.push_str(&code);
+        }
+        kicker_text.push_str(" · 双语逐词");
+
+        let show_title = style.title && !look.log;
+        let title_size = clamp_v(look.title_size.0, look.title_size.1, look.title_size.2, vw);
+
+        let kicker_el = |text: String| {
+            let mut k = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(if look.log { 11. } else { 12. }))
+                .font_weight(FontWeight::BOLD)
+                .text_color(look.kicker)
+                .child(crate::ui::tracked(&text));
+            if look.mono || look.serif {
+                k = k.font_family(if look.mono { "Consolas" } else { "Georgia" });
+            }
+            if look.kicker_dot != Dot::None {
+                let dot = div().flex_none().w(px(7.)).h(px(7.));
+                let dot = match look.kicker_dot {
+                    Dot::Circle => dot.rounded_full().bg(look.kicker),
+                    Dot::Square => dot.rounded(px(2.)).bg(look.accent),
+                    Dot::Red => dot.rounded_full().bg(rgba(0xff3b30ff)),
+                    Dot::None => dot,
+                };
+                k = k.child(dot);
+            }
+            if !look.kicker_prefix.is_empty() {
+                k = k.child(
+                    div()
+                        .text_color(look.kicker)
+                        .child(look.kicker_prefix.to_string()),
+                );
+            }
+            if look.kicker_box {
+                k = k
+                    .px(px(14.))
+                    .py(px(7.))
+                    .border_1()
+                    .border_color(rgba(0x8cffbe4d))
+                    .bg(rgba(0x040c08b8));
+            }
+            if look.kicker_rule {
+                k = k
+                    .w(px((vw * 0.52).min(760.)))
+                    .pb(px(10.))
+                    .border_b_2()
+                    .border_color(rgba(0x17140f8c));
+            }
+            k
+        };
+
+        let title_el = |text: &str| {
+            let mut d = div()
+                .text_size(px(title_size))
+                .line_height(px(title_size * 1.14))
+                .font_weight(FontWeight::BOLD)
+                .text_color(look.title);
+            if look.mono {
+                d = d.font_family("Consolas");
+            } else if look.serif {
+                d = d.font_family("Georgia");
+            }
+            let shown = if look.title_upper {
+                text.to_uppercase()
+            } else {
+                text.to_string()
+            };
+            d = d.child(shown);
+            if look.title_rule {
+                d = d.child(
+                    div()
+                        .mt(px(16.))
+                        .w(px((vw * 0.62).min(980.)))
+                        .h(px(1.))
+                        .bg(rgba(0x17140f66)),
+                );
+            }
+            d
+        };
+
+        let align = if style.align == WpAlign::Right {
+            WpAlign::Right
+        } else if look.forced_center || style.align == WpAlign::Center {
+            WpAlign::Center
+        } else {
+            WpAlign::Left
+        };
+        let act_fs = look.act_size(style.size, vw);
+        let side_fs = look.side_size(style.size, vw);
+        let text_align = match align {
+            WpAlign::Center => gpui::TextAlign::Center,
+            WpAlign::Right => gpui::TextAlign::Right,
+            WpAlign::Left => gpui::TextAlign::Left,
+        };
+
+        // 正文区
+        if look.log {
+            // —— 终端日志版式（监控美学） ——
+            let lfs = clamp_v(13., 0.0102, 19., vw);
+            let lh = lfs * 1.4;
+            let zfs = clamp_v(12., 0.0086, 16., vw);
+            let pad_t = clamp_v(24., 0.04, 46., vh);
+            let pad_x = clamp_v(20., 0.034, 64., vw);
+            let pad_b = clamp_v(66., 0.09, 110., vh);
+            let avail = (vh - pad_t - pad_b - 34.).max(80.);
+            let row_h = lh + 2.;
+            let active_extra = zfs * 1.45 + 5.;
+            let max_rows = (((avail - active_extra) / row_h).floor() as usize).clamp(2, 48);
+            let skip = win_cues.len().saturating_sub(max_rows);
+            let mut col = div().flex().flex_col().w_full().overflow_hidden();
+            for (j, cue) in win_cues.iter().enumerate().skip(skip) {
+                let active = win_from + j == ci;
+                let txt = cue.en.trim();
+                if txt.is_empty() {
+                    continue;
+                }
+                let mut line = div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(14.))
+                    .w_full()
+                    .mb(px(2.))
+                    .font_family("Consolas")
+                    .text_size(px(lfs))
+                    .line_height(px(lh));
+                let stamp_color = if active {
+                    rgba(0xbeffd7a1)
+                } else {
+                    rgba(0x78d2a05c)
+                };
+                line = line.child(
+                    div()
+                        .flex_none()
+                        .text_color(stamp_color)
+                        .child(stamp(cue.t)),
+                );
+                let mut bodycol = div().flex().flex_col().flex_1().min_w_0();
+                if active {
+                    let frac = frac_of(t, cue, duration);
+                    let words = synth_words(cue);
+                    let ws = words::Words::new(&words, t, frac);
+                    let idx = ws.index();
+                    let mut row = div()
+                        .flex()
+                        .flex_wrap()
+                        .w_full()
+                        .gap(px(lfs * 0.28))
+                        .font_family("Consolas")
+                        .text_size(px(lfs))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(0xf4fff9ff));
+                    for (wi, w) in words.iter().enumerate() {
+                        let st = word_state(Some(wi), idx);
+                        let level = if st == WState::Active {
+                            ws.level(wi)
+                        } else {
+                            1.
+                        };
+                        let c = match st {
+                            WState::Past => rgba(0xeafff2ff),
+                            WState::Pending => with_a(rgba(0xeafff2ff), 0.30),
+                            WState::Active => mix(rgba(0xeafff2ff), rgba(0xffffffff), level),
+                        };
+                        if st == WState::Active {
+                            // 监控美学日志版 active 词底色带
+                            let under = with_a(rgba(0x78ffaa8c), level);
+                            row = row.child(
+                                div()
+                                    .relative()
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .left_0()
+                                            .right_0()
+                                            .bottom(px(lfs * 0.08))
+                                            .h(px(lfs * 0.26))
+                                            .bg(under),
+                                    )
+                                    .child(div().relative().text_color(c).child(w.text.clone())),
+                            );
+                            continue;
+                        }
+                        row = row.child(div().text_color(c).child(w.text.clone()));
+                    }
+                    // 行尾方块光标（真壳 `.wp-line.active .wp-en::after`，监控主题为 REC 红）
+                    row = row.child(div().text_color(rgba(0xff3b30ff)).child("▌"));
+                    bodycol = bodycol.child(row);
+                    if let Some(zh) = cue.zh.as_deref().map(str::trim).filter(|z| !z.is_empty()) {
+                        bodycol = bodycol.child(
+                            div()
+                                .mt(px(3.))
+                                .font_family("Consolas")
+                                .text_size(px(zfs))
+                                .line_height(px(zfs * 1.45))
+                                .text_color(rgba(0xb0eccc70))
+                                .child(zh.to_string()),
+                        );
+                    }
+                } else {
+                    bodycol = bodycol.child(
+                        div()
+                            .font_family("Consolas")
+                            .text_color(rgba(0x9eecbe85))
+                            .child(txt.to_string()),
+                    );
+                }
+                line = line.child(bodycol);
+                col = col.child(line);
+            }
+            if win_cues.is_empty() {
+                col = col.child(
+                    div()
+                        .font_family("Consolas")
+                        .text_size(px(lfs))
+                        .text_color(rgba(0xf4fff9ff))
+                        .child("这一集没有可显示的字幕。"),
+                );
+            }
+            let body = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .justify_end()
+                .child(col);
+            // 日志版式整体 padding 不同
+            let content = div()
+                .relative()
+                .flex()
+                .flex_col()
+                .size_full()
+                .pt(px(pad_t))
+                .pb(px(pad_b))
+                .pl(px(pad_x))
+                .pr(px(pad_x))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .child(kicker_el(kicker_text))
+                        .child(
+                            div()
+                                .mt(px(12.))
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .child(body),
+                        ),
+                );
+            layer = layer.child(content);
+        } else {
+            let mut lines = div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .justify_center()
+                .gap(px(clamp_v(4., 0.0075, 11., vh)));
+            if look.lines_plate {
+                lines = lines
+                    .py(px(clamp_v(10., 0.014, 18., vh)))
+                    .px(px(clamp_v(16., 0.02, 28., vw)))
+                    .border_t_1()
+                    .border_b_1()
+                    .border_color(rgba(0x8cffbe3d))
+                    .bg(rgba(0x0208058a));
+            }
+            let win_len = win_cues.len();
+            for (j, cue) in win_cues.iter().enumerate() {
+                let idx_global = win_from + j;
+                let active = idx_global == ci;
+                let is_past = idx_global < ci;
+                let txt = cue.en.trim();
+                if txt.is_empty() {
+                    continue;
+                }
+                let ordinal = j + 1;
+                if active {
+                    let frac = frac_of(t, cue, duration);
+                    let words = synth_words(cue);
+                    let ws = words::Words::new(&words, t, frac);
+                    let widx = ws.index();
+                    let pl = match look.bar {
+                        BarKind::Number | BarKind::Prompt => 46.,
+                        BarKind::None => 0.,
+                        BarKind::Rule => {
+                            if align == WpAlign::Left {
+                                clamp_v(16., 0.017, 30., vw)
+                            } else {
+                                0.
+                            }
+                        }
+                    };
+                    let mut block = div()
+                        .relative()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .py(px(clamp_v(6., 0.010, 16., vh)))
+                        .pl(px(pl))
+                        .text_align(text_align)
+                        .when(align == WpAlign::Center, |d| d.items_center());
+                    if look.active_frame {
+                        block = block
+                            .py(px(clamp_v(12., 0.018, 24., vh)))
+                            .px(px(clamp_v(10., 0.010, 18., vw)))
+                            .border_t_1()
+                            .border_b_1()
+                            .border_color(rgba(0x9fe8ff42));
+                    }
+                    if look.lines_plate {
+                        block = block.rounded(px(0.));
+                    }
+                    if align != WpAlign::Center && align != WpAlign::Right {
+                        match look.bar {
+                            BarKind::Rule => {
+                                block = block.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(0.))
+                                        .top(px(8.))
+                                        .bottom(px(8.))
+                                        .w(px(4.))
+                                        .rounded(px(8.))
+                                        .bg(look.accent),
+                                );
+                            }
+                            BarKind::Number => {
+                                block = block.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(0.))
+                                        .top(px(4.))
+                                        .font_family("Consolas")
+                                        .text_size(px(11.))
+                                        .text_color(with_a(look.accent, 0.62))
+                                        .child(format!("{ordinal:02}")),
+                                );
+                            }
+                            BarKind::Prompt => {
+                                block = block.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(0.))
+                                        .top(px(10.))
+                                        .font_family("Consolas")
+                                        .text_size(px(20.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(look.accent)
+                                        .child(">"),
+                                );
+                            }
+                            BarKind::None => {}
+                        }
+                    }
+                    // 当前句：逐词三态（已读 / 当前带底带 / 未读降不透明）
+                    let mut wrow = div()
+                        .flex()
+                        .flex_wrap()
+                        .w_full()
+                        .gap(px(act_fs * 0.24))
+                        .text_size(px(act_fs))
+                        .line_height(px(act_fs * 1.12))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(look.fg)
+                        .text_align(text_align)
+                        .when(align == WpAlign::Center, |d| d.justify_center())
+                        .when(align == WpAlign::Right, |d| d.justify_end());
+                    for (wi, w) in words.iter().enumerate() {
+                        let st = word_state(Some(wi), widx);
+                        let level = if st == WState::Active {
+                            ws.level(wi)
+                        } else {
+                            1.
+                        };
+                        wrow = wrow.child(wp_word(w, st, level, act_fs, &look, false));
+                    }
+                    block = block.child(wrow);
+                    if let Some(zh) = cue.zh.as_deref().map(str::trim).filter(|z| !z.is_empty()) {
+                        block = block.child(
+                            div()
+                                .mt(px(clamp_v(8., 0.012, 20., vh)))
+                                .text_size(px(clamp_v(15., 0.0135, 25., vw)))
+                                .line_height(px(clamp_v(15., 0.0135, 25., vw) * 1.5))
+                                .text_color(look.zh)
+                                .text_align(text_align)
+                                .when(align == WpAlign::Center, |d| d.text_center())
+                                .child(zh.to_string()),
+                        );
+                    }
+                    lines = lines.child(block);
+                } else if !look.hide_side {
+                    let past = if is_past {
+                        look.side_past_op
+                    } else {
+                        look.side_future_op
+                    };
+                    let pl = match look.bar {
+                        BarKind::Number | BarKind::Prompt => 46.,
+                        BarKind::None => 0.,
+                        BarKind::Rule => {
+                            if align == WpAlign::Left {
+                                clamp_v(16., 0.017, 30., vw)
+                            } else {
+                                0.
+                            }
+                        }
+                    };
+                    let mut cue_el = div()
+                        .relative()
+                        .w_full()
+                        .pl(px(pl))
+                        .text_size(px(side_fs))
+                        .line_height(px(side_fs * 1.36))
+                        .text_color(look.side)
+                        .text_align(text_align)
+                        .opacity(past);
+                    if align == WpAlign::Center {
+                        cue_el = cue_el.text_center();
+                    }
+                    if matches!(look.bar, BarKind::Number) && align == WpAlign::Left {
+                        cue_el = cue_el.child(
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .top(px(2.))
+                                .font_family("Consolas")
+                                .text_size(px(10.5))
+                                .text_color(with_a(look.accent, 0.62))
+                                .child(format!("{ordinal:02}")),
+                        );
+                    }
+                    if matches!(look.bar, BarKind::Prompt) && align == WpAlign::Left {
+                        cue_el = cue_el.child(
+                            div()
+                                .absolute()
+                                .left(px(22.))
+                                .top(px(2.))
+                                .font_family("Consolas")
+                                .text_size(px(11.))
+                                .text_color(with_a(look.accent, 0.3))
+                                .child(format!("{ordinal:02}")),
+                        );
+                    }
+                    cue_el = cue_el.child(div().w_full().line_clamp(2).child(txt.to_string()));
+                    lines = lines.child(cue_el);
+                }
+            }
+            if win_len == 0 || win_cues.iter().all(|c| c.en.trim().is_empty()) {
+                lines = lines.child(
+                    div()
+                        .text_size(px(act_fs))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(look.fg)
+                        .child("这一集没有可显示的字幕。"),
+                );
+            }
+
+            let pad_t = match look.arr {
+                Arr::Prototype => clamp_v(34., 0.07, 80., vh),
+                Arr::Plate => clamp_v(34., 0.07, 80., vh),
+                Arr::Footer => clamp_v(34., 0.08, 80., vh),
+                Arr::RightPane => clamp_v(34., 0.10, 90., vh),
+                _ => clamp_v(34., 0.06, 72., vh),
+            };
+            let pad_b = match look.arr {
+                Arr::Spotify => clamp_v(84., 0.13, 150., vh),
+                Arr::Plate => clamp_v(84., 0.11, 126., vh),
+                _ => clamp_v(84., 0.11, 126., vh),
+            };
+
+            let content = match look.arr {
+                Arr::Prototype => {
+                    // 左栏图签+题名，右栏带发丝竖线的字幕
+                    let left = div()
+                        .flex()
+                        .flex_col()
+                        .w(relative(0.36))
+                        .flex_none()
+                        .pt(px(pad_t))
+                        .pl(px(clamp_v(24., 0.046, 88., vw)))
+                        .child(kicker_el(kicker_text.clone()))
+                        .when(show_title, |d| {
+                            d.child(
+                                div()
+                                    .mt(px(18.))
+                                    .max_w(px(vw * 0.24))
+                                    .child(title_el(&title)),
+                            )
+                        });
+                    let right = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .border_l_1()
+                        .border_color(rgba(0x6558ee33))
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .pl(px(vw * 0.04))
+                        .pr(px(clamp_v(24., 0.046, 88., vw)))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .w_full()
+                                .justify_center()
+                                .child(lines),
+                        );
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_row()
+                        .size_full()
+                        .child(left)
+                        .child(right)
+                }
+                Arr::Plate => {
+                    let left = div()
+                        .flex()
+                        .flex_col()
+                        .w(relative(0.40))
+                        .flex_none()
+                        .h_full()
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .pl(px(clamp_v(24., 0.046, 88., vw)))
+                        .justify_between()
+                        .child(kicker_el(kicker_text.clone()))
+                        .when(show_title, |d| d.child(title_el(&title)));
+                    let right = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .pr(px(clamp_v(24., 0.046, 88., vw)))
+                        .pl(px(vw * 0.03))
+                        .justify_end()
+                        .child(lines);
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_row()
+                        .items_end()
+                        .size_full()
+                        .child(left)
+                        .child(right)
+                }
+                Arr::Footer => {
+                    // 展签 / 海报：题签左上、正文偏上、标题压底
+                    let mut top = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .pt(px(pad_t))
+                        .px(px(clamp_v(24., 0.06, 88., vw)))
+                        .child(kicker_el(kicker_text.clone()))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .w(px((vw * 0.48).min(820.)))
+                                .justify_center()
+                                .mt(px(clamp_v(10., 0.05, 60., vh)))
+                                .child(lines),
+                        )
+                        .when(show_title, |d| {
+                            d.child(
+                                div()
+                                    .pb(px(clamp_v(48., 0.09, 110., vh)))
+                                    .max_w(px(vw * 0.68))
+                                    .child(title_el(&title)),
+                            )
+                        });
+                    if !show_title {
+                        top = top.pb(px(pad_b));
+                    }
+                    div().relative().flex().flex_col().size_full().child(top)
+                }
+                Arr::RightPane => {
+                    // 玻璃拟态 2.0：题签/标题在左，字幕推到右侧
+                    let left = div()
+                        .absolute()
+                        .left(px(vw * 0.06))
+                        .top(px(clamp_v(34., 0.08, 80., vh)))
+                        .flex()
+                        .flex_col()
+                        .gap(px(16.))
+                        .child(kicker_el(kicker_text.clone()))
+                        .when(show_title, |d| d.child(title_el(&title)));
+                    let right = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .pl(px(vw * 0.38))
+                        .pr(px(vw * 0.05))
+                        .justify_center()
+                        .child(lines);
+                    div()
+                        .relative()
+                        .size_full()
+                        .child(left)
+                        .child(div().flex().flex_row().size_full().child(right))
+                }
+                Arr::Spotify => {
+                    let top = div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .child(kicker_el(kicker_text.clone()))
+                        .when(show_title, |d| {
+                            d.child(div().mt(px(10.)).child(title_el(&title)))
+                        });
+                    let body_row = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .justify_end()
+                        .pb(px(vh * 0.06))
+                        .child(lines);
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .px(px(vw * 0.07))
+                        .child(top)
+                        .child(body_row)
+                }
+                Arr::Center => {
+                    let mut content = div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .items_center()
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .px(px(clamp_v(24., 0.046, 88., vw)))
+                        .child(kicker_el(kicker_text.clone()));
+                    if show_title {
+                        content = content.child(
+                            div()
+                                .mt(px(14.))
+                                .max_w(px((vw * 0.72).min(980.)))
+                                .child(title_el(&title)),
+                        );
+                    }
+                    let inner_w = match look.lines_plate {
+                        true => (vw * 0.84).min(1100.),
+                        false => (vw * 0.84).min(1080.),
+                    };
+                    content = content.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .w(px(inner_w))
+                            .mt(px(clamp_v(16., 0.026, 38., vh)))
+                            .items_center()
+                            .justify_center()
+                            .child(lines),
+                    );
+                    content
+                }
+                _ => {
+                    // TopLeft：左上题签+标题，字幕区整体居中
+                    let mut content = div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .pt(px(pad_t))
+                        .pb(px(pad_b))
+                        .px(px(clamp_v(24., 0.046, 88., vw)))
+                        .child(kicker_el(kicker_text.clone()));
+                    if show_title {
+                        content = content.child(div().mt(px(9.)).child(title_el(&title)));
+                    }
+                    let body_w = match look.mono || look.log {
+                        true => (vw * 0.84).min(1120.),
+                        false => vw,
+                    };
+                    content = content.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .w(px(body_w))
+                            .mt(px(clamp_v(16., 0.026, 38., vh)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w_full()
+                                    .justify_center()
+                                    .child(lines),
+                            ),
+                    );
+                    content
+                }
+            };
+            layer = layer.child(content);
+        }
+
+        // —— 3. 右下控件：暂停/播放 · 样式 · 退出 ——
+        let (btn_bg, btn_border, btn_text, btn_radius) = btn_colors(&look, style.shade);
+        let panel_colors = panel_colors(&look, style.shade);
+        let bottom = clamp_v(20., 0.04, 42., vh);
+        let right = clamp_v(20., 0.04, 54., vw);
+
+        let play_btn = div()
+            .id("wp-play")
+            .h(px(42.))
+            .px(px(15.))
+            .rounded(btn_radius)
+            .border_1()
+            .border_color(btn_border)
+            .bg(btn_bg)
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(btn_text)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.toggle_play();
+                cx.notify();
+            }))
+            .child(crate::icons::icon(
+                if playing { "pause" } else { "play" },
+                14.,
+                btn_text,
+            ))
+            .child(if playing { "暂停" } else { "播放" });
+        let style_btn = div()
+            .id("wp-style")
+            .h(px(42.))
+            .px(px(15.))
+            .rounded(btn_radius)
+            .border_1()
+            .border_color(btn_border)
+            .bg(btn_bg)
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(btn_text)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                let open = !this.ui.wp_style_open();
+                *this.ui.wp_style_open_mut() = open;
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(crate::icons::icon("sliders", 14., btn_text))
+            .child("样式");
+        let exit_btn = div()
+            .id("wp-exit")
+            .h(px(42.))
+            .px(px(15.))
+            .rounded(btn_radius)
+            .border_1()
+            .border_color(btn_border)
+            .bg(btn_bg)
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(btn_text)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.wallpaper_exit(cx)))
+            .child(crate::icons::icon("x", 14., btn_text))
+            .child("退出");
+
+        let controls = div()
+            .id("wp-controls")
+            .absolute()
+            .right(px(right))
+            .bottom(px(bottom))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.))
+            .opacity(if look.log { 0.42 } else { 0.72 })
+            .child(play_btn)
+            .child(style_btn)
+            .child(exit_btn);
+        layer = layer.child(controls);
+
+        // —— 4. 样式面板（`#wpStylePanel`） ——
+        if self.ui.wp_style_open() {
+            let seg = |key: &'static str,
+                       cur: &str,
+                       opts: &[(&'static str, &'static str)],
+                       cx: &mut Context<Self>| {
+                let mut g = div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(2.))
+                    .p(px(2.))
+                    .rounded(panel_colors.seg_radius)
+                    .border_1()
+                    .border_color(panel_colors.seg_border)
+                    .bg(panel_colors.seg_bg);
+                let (seg_radius, seg_text, on_bg, on_text) = (
+                    panel_colors.seg_radius,
+                    panel_colors.seg_text,
+                    panel_colors.on_bg,
+                    panel_colors.on_text,
+                );
+                for (val, label) in opts {
+                    let on = *val == cur;
+                    let val = *val;
+                    g = g.child(
+                        div()
+                            .id(format!("wp-seg-{key}-{val}"))
+                            .min_w(px(34.))
+                            .h(px(25.))
+                            .px(px(8.))
+                            .rounded(seg_radius)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .text_size(px(11.))
+                            .when(on, |d| {
+                                d.bg(on_bg)
+                                    .text_color(on_text)
+                                    .font_weight(FontWeight::BOLD)
+                            })
+                            .when(!on, |d| {
+                                d.text_color(seg_text).font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.wallpaper_set(key, val, cx);
+                            }))
+                            .child(*label),
+                    );
+                }
+                g
+            };
+            let row = |label: &'static str, ctrl: Div| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(14.))
+                    .py(px(7.))
+                    .px(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(panel_colors.row_label)
+                            .child(label),
+                    )
+                    .child(ctrl)
+            };
+            let size_cur = match style.size {
+                WpSize::S => "s",
+                WpSize::M => "m",
+                WpSize::L => "l",
+            };
+            let lines_cur = style.lines.to_string();
+            let align_cur = match style.align {
+                WpAlign::Left => "left",
+                WpAlign::Center => "center",
+                WpAlign::Right => "right",
+            };
+            let shade_cur = match style.shade {
+                WpShade::Cover => "cover",
+                WpShade::Deep => "deep",
+                WpShade::Plain => "plain",
+            };
+            let title_cur = if style.title { "on" } else { "off" };
+
+            let head = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px(px(2.))
+                .pb(px(10.))
+                .mb(px(4.))
+                .border_b_1()
+                .border_color(panel_colors.head_line)
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(panel_colors.head)
+                        .child(crate::ui::tracked("歌词样式")),
+                )
+                .child(
+                    div()
+                        .id("wp-style-reset")
+                        .px(px(2.))
+                        .py(px(4.))
+                        .cursor_pointer()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(look.accent)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.wallpaper_reset(cx)))
+                        .child("恢复默认"),
+                );
+
+            let panel = div()
+                .id("wp-style-panel")
+                .absolute()
+                .right(px(right))
+                .bottom(px(bottom + 54.))
+                .w(px(286.))
+                .p(px(14.))
+                .rounded(panel_colors.radius)
+                .border_1()
+                .border_color(panel_colors.border)
+                .bg(panel_colors.bg)
+                .text_color(panel_colors.text)
+                .shadow(vec![
+                    BoxShadow::new(px(0.), px(24.), rgba(0x000000eb).into()).blur_radius(px(70.)),
+                ])
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                )
+                .child(head)
+                .child(row(
+                    "字号",
+                    seg(
+                        "size",
+                        size_cur,
+                        &[("s", "小"), ("m", "中"), ("l", "大")],
+                        cx,
+                    ),
+                ))
+                .child(row(
+                    "行数",
+                    seg(
+                        "lines",
+                        &lines_cur,
+                        &[("3", "3"), ("5", "5"), ("7", "7")],
+                        cx,
+                    ),
+                ))
+                .child(row(
+                    "对齐",
+                    seg(
+                        "align",
+                        align_cur,
+                        &[("left", "左"), ("center", "居中"), ("right", "右")],
+                        cx,
+                    ),
+                ))
+                .child(row(
+                    "背景",
+                    seg(
+                        "shade",
+                        shade_cur,
+                        &[("cover", "封面"), ("deep", "深色"), ("plain", "纯黑")],
+                        cx,
+                    ),
+                ))
+                .child(row(
+                    "标题",
+                    seg("title", title_cur, &[("on", "显示"), ("off", "隐藏")], cx),
+                ));
+            layer = layer.child(panel);
+        }
+
+        layer.into_any_element()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 小组件
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WState {
+    Past,
+    Active,
+    Pending,
+}
+
+fn word_state(i: Option<usize>, idx: Option<usize>) -> WState {
+    match (i, idx) {
+        (Some(i), Some(k)) if i == k => WState::Active,
+        (Some(i), Some(k)) if i < k => WState::Past,
+        _ => WState::Pending,
+    }
+}
+
+fn wp_word(w: &Word, st: WState, level: f32, fs: f32, look: &Look, log: bool) -> Div {
+    let color = match st {
+        WState::Past => look.word_past,
+        WState::Pending => with_a(look.fg, look.pending),
+        WState::Active => mix(look.word_past, look.word_active, level),
+    };
+    let mut d = div().relative();
+    if st == WState::Active {
+        if let Some(solid) = look.word_solid {
+            d = d.px(px(fs * 0.14)).bg(with_a(solid, level)).text_color(mix(
+                look.word_past,
+                look.on_accent,
+                level,
+            ));
+            return d.child(w.text.clone());
+        }
+        if !log {
+            // 下划高亮带：真壳 background-image 的色带；原型主题是 14%→92% 的整块高亮
+            // （白字必须坐在紫底上），其余主题只压一条下划线色带。
+            let (h, bottom) = if look.arr == Arr::Prototype {
+                (fs * 0.86, fs * 0.07)
+            } else {
+                (fs * 0.28, fs * 0.08)
+            };
+            d = d.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(bottom))
+                    .h(px(h))
+                    .rounded(px(2.))
+                    .bg(with_a(look.band, level)),
+            );
+        }
+        return d.child(div().relative().text_color(color).child(w.text.clone()));
+    }
+    d.text_color(color).child(w.text.clone())
+}
+
+fn synth_words(cue: &Cue) -> Vec<Word> {
+    if cue.words.is_empty() {
+        cue.en
+            .split_whitespace()
+            .map(|t| Word {
+                text: t.to_string(),
+                s: 0.,
+                e: 0.,
+            })
+            .collect()
+    } else {
+        cue.words.clone()
+    }
+}
+
+fn frac_of(t: f32, cue: &Cue, duration: f32) -> f32 {
+    // 句内进度只用于无词级时间稿的兜底：句首到下一句（或整集末）的线性占比
+    let start = cue.t as f32;
+    let _ = duration;
+    let next = (start + 8.).max(start + 1.);
+    ((t - start) / (next - start).max(1.)).clamp(0., 1.)
+}
+
+fn stamp(sec: f64) -> String {
+    let s = sec.max(0.) as u32;
+    format!("{:02}:{:02}", s / 60, s % 60)
+}
+
+fn code_of(title: &str) -> Option<String> {
+    // 真壳 `title.match(/\bS\d+\s*E\d+\b/i)`
+    let up = title.to_uppercase();
+    let bytes = up.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'S' && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric()) {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j > i + 1 {
+                let mut k = j;
+                while k < bytes.len() && bytes[k] == b' ' {
+                    k += 1;
+                }
+                if k < bytes.len() && bytes[k] == b'E' {
+                    let mut m = k + 1;
+                    while m < bytes.len() && bytes[m].is_ascii_digit() {
+                        m += 1;
+                    }
+                    if m > k + 1 {
+                        let end_ok = m == bytes.len() || !bytes[m].is_ascii_alphanumeric();
+                        if end_ok {
+                            return Some(title[i..m].to_uppercase());
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn btn_colors(look: &Look, shade: WpShade) -> (Rgba, Rgba, Rgba, gpui::Pixels) {
+    let mut bg = rgba(0x140c0785);
+    let mut border = rgba(0xffffff2e);
+    let mut text = rgba(0xf4eadcff);
+    let mut radius = px(999.);
+    match look.arr {
+        Arr::Prototype => {
+            if !look.panel_light {
+                bg = rgba(0xffffffc7);
+                border = rgba(0x6558ee3d);
+                text = rgba(0x2a2940ff);
+                radius = px(2.);
+            }
+        }
+        Arr::Plate => {
+            bg = rgba(0x0000008a);
+            border = rgba(0xffffff3d);
+            text = rgba(0xffffffff);
+            radius = px(2.);
+        }
+        _ => {}
+    }
+    if look.panel_light {
+        // 玻璃拟态 / 极简放大 / 海报墙（浅底包）
+        match look.arr {
+            Arr::RightPane => {
+                bg = rgba(0xffffffd6);
+                border = rgba(0x16223a1f);
+                text = rgba(0x16223aff);
+                radius = px(999.);
+            }
+            Arr::Footer if look.bg.r > 0.5 => {
+                bg = rgba(0xffffffc7);
+                border = rgba(0x17151c4d);
+                text = rgba(0x17151cff);
+                radius = if look.band.r > 0.9 && look.band.g < 0.4 {
+                    px(3.)
+                } else {
+                    px(0.)
+                };
+            }
+            Arr::Footer => {}
+            _ => {}
+        }
+    }
+    if look.serif && look.arr == Arr::Center {
+        // 报纸：浅纸底 + 深字
+        bg = rgba(0xfffaf0d1);
+        border = rgba(0x211d1638);
+        text = rgba(0x382f24ff);
+        radius = px(2.);
+    }
+    if matches!(look.arr, Arr::Center) && look.mono {
+        // 播控台
+        bg = rgba(0x050e0ab8);
+        border = rgba(0x8cffbe4d);
+        text = rgba(0xd6ffe6ff);
+        radius = px(0.);
+    }
+    if matches!(look.arr, Arr::Center) && !look.mono && !look.serif && look.kicker.r < 0.7 {
+        // 苹果：白色圆角胶囊
+        bg = rgba(0xffffffb8);
+        border = rgba(0x00000017);
+        text = rgba(0x1d1d1fff);
+        radius = px(999.);
+    }
+    if look.kicker.r < 0.2 && look.kicker.g > 0.7 {
+        // Spotify
+        bg = rgba(0xffffff14);
+        border = rgba(0xffffff2e);
+        text = rgba(0xffffffff);
+        radius = px(999.);
+    }
+    if look.log {
+        bg = rgba(0x050c09a6);
+        border = rgba(0x8cffbe42);
+        text = rgba(0xd6ffe6ff);
+        radius = px(999.);
+    }
+    if shade == WpShade::Plain && look.panel_light && look.arr == Arr::Footer {
+        bg = rgba(0x141416b8);
+        border = rgba(0xfafaf747);
+        text = rgba(0xfafaf7ff);
+    }
+    (bg, border, text, radius)
+}
+
+struct PanelColors {
+    bg: Rgba,
+    border: Rgba,
+    text: Rgba,
+    head: Rgba,
+    head_line: Rgba,
+    row_label: Rgba,
+    seg_bg: Rgba,
+    seg_border: Rgba,
+    seg_text: Rgba,
+    on_bg: Rgba,
+    on_text: Rgba,
+    radius: gpui::Pixels,
+    seg_radius: gpui::Pixels,
+}
+
+fn panel_colors(look: &Look, shade: WpShade) -> PanelColors {
+    let mut pc = PanelColors {
+        bg: rgba(0x0c0c0feb),
+        border: rgba(0xffffff1f),
+        text: rgba(0xf7f4eeff),
+        head: rgba(0xf7f4ee8a),
+        head_line: rgba(0xffffff12),
+        row_label: rgba(0xf7f4eea8),
+        seg_bg: rgba(0xffffff0b),
+        seg_border: rgba(0xffffff0e),
+        seg_text: rgba(0xf7f4ee85),
+        on_bg: look.accent,
+        on_text: rgba(0x0a0a0aff),
+        radius: px(16.),
+        seg_radius: px(999.),
+    };
+    if look.panel_light {
+        if look.arr == Arr::Footer {
+            pc.bg = rgba(0xfaf4e6ff);
+            pc.border = rgba(0x17151c4d);
+            pc.text = rgba(0x17151cff);
+            pc.head = rgba(0x17151c8c);
+            pc.head_line = rgba(0x17151c29);
+            pc.row_label = rgba(0x17151cb3);
+            pc.seg_bg = rgba(0x17151c0d);
+            pc.seg_border = rgba(0x17151c2e);
+            pc.seg_text = rgba(0x17151c94);
+            pc.on_bg = look.accent;
+            pc.on_text = rgba(0xfff8ecff);
+            pc.radius = px(6.);
+            pc.seg_radius = px(4.);
+        } else {
+            pc.bg = rgba(0xffffffd9);
+            pc.border = rgba(0xffffffe6);
+            pc.text = rgba(0x16223aff);
+            pc.head = rgba(0x16223a8c);
+            pc.head_line = rgba(0x16223a1f);
+            pc.row_label = rgba(0x16223ab3);
+            pc.seg_bg = rgba(0x16223a0d);
+            pc.seg_border = rgba(0x16223a1f);
+            pc.seg_text = rgba(0x16223a8c);
+            pc.on_bg = rgba(0x3356ffff);
+            pc.on_text = rgba(0xffffffff);
+            pc.radius = px(20.);
+            pc.seg_radius = px(999.);
+        }
+    } else if look.log || look.mono || look.arr == Arr::Center && look.mono {
+        pc.radius = px(0.);
+        pc.seg_radius = px(0.);
+        pc.bg = rgba(0x040c08f0);
+        pc.border = rgba(0x8cffbe42);
+        pc.text = rgba(0xd6ffe6ff);
+        pc.head = rgba(0xc6f0d899);
+        pc.head_line = rgba(0x8cffbe29);
+        pc.row_label = rgba(0xc6f0d8b8);
+        pc.seg_bg = rgba(0x8cffbe0f);
+        pc.seg_border = rgba(0x8cffbe33);
+        pc.seg_text = rgba(0xc6f0d899);
+        pc.on_bg = rgba(0x8dffb9ff);
+        pc.on_text = rgba(0x04120aff);
+    }
+    if shade == WpShade::Plain && look.panel_light && look.arr == Arr::Footer {
+        pc.bg = rgba(0x121214eb);
+        pc.border = rgba(0xfafaf733);
+        pc.text = rgba(0xfafaf7ff);
+        pc.head = rgba(0xfafaf78c);
+        pc.head_line = rgba(0xfafaf724);
+        pc.row_label = rgba(0xfafaf7b3);
+        pc.seg_bg = rgba(0xfafaf70a);
+        pc.seg_border = rgba(0xfafaf724);
+        pc.seg_text = rgba(0xfafaf799);
+        pc.on_bg = look.accent;
+        pc.on_text = rgba(0x0b0b0cff);
+    }
+    pc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn style_round_trips_allowed_values() {
+        let mut s = WpStyle::default();
+        assert!(s.set("size", "l"));
+        assert_eq!(s.size, WpSize::L);
+        assert!(s.set("lines", "5"));
+        assert_eq!(s.lines, 5);
+        assert!(s.set("align", "center"));
+        assert_eq!(s.align, WpAlign::Center);
+        assert!(s.set("shade", "deep"));
+        assert_eq!(s.shade, WpShade::Deep);
+        assert!(s.set("title", "off"));
+        assert!(!s.title);
+        assert!(!s.set("lines", "9"));
+        assert!(!s.set("bogus", "x"));
+        assert!(!s.set("size", "xl"));
+    }
+
+    #[test]
+    fn episode_code_and_stamp_match_shell() {
+        assert_eq!(
+            code_of("How We Made S02E14 Part 2").as_deref(),
+            Some("S02E14")
+        );
+        assert_eq!(code_of("S2 E3: Pilot").as_deref(), Some("S2 E3"));
+        assert_eq!(code_of("Episode 12").as_deref(), None);
+        assert_eq!(stamp(0.), "00:00");
+        assert_eq!(stamp(61.9), "01:01");
+    }
+}

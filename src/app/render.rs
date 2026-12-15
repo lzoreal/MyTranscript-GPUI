@@ -162,8 +162,15 @@ impl Render for AppState {
                         cx.notify();
                     }
                     "escape" => {
-                        // 金句卡预览是最上层浮层（真壳 `studyQuoteEsc` 先吃 Esc）
-                        if this.ui.quote_card().is_some() {
+                        // 全屏壁纸：先收样式面板，再退出壁纸（真壳 Esc 关面板，fullscreenchange 兜底退出）
+                        if this.ui.wallpaper_open() {
+                            if this.ui.wp_style_open() {
+                                *this.ui.wp_style_open_mut() = false;
+                            } else {
+                                *this.ui.wallpaper_open_mut() = false;
+                            }
+                            cx.notify();
+                        } else if this.ui.quote_card().is_some() {
                             this.quote_card_close(cx);
                         } else if this.ui.excerpt_clear_ask() {
                             *this.ui.excerpt_clear_ask_mut() = false;
@@ -219,6 +226,9 @@ impl Render for AppState {
             root = root.child(self.study_sheet_layer(&p, cx));
             // 金句卡预览是最上层（真壳 #quoteCardWrap，全屏遮罩），盖住学英语浮层
             root = root.child(self.quote_card_layer(&p, cx));
+            if self.ui.wallpaper_open() {
+                root = root.child(self.wallpaper_layer(&p, window, cx));
+            }
             if let Some(toast) = self.toast_layer(&p) {
                 root = root.child(toast);
             }
@@ -330,6 +340,10 @@ impl Render for AppState {
         // 摘录本「清空全部？」确认层（真壳走 confirm()，这里画同语义卡片）
         if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
             root = root.child(ask);
+        }
+        // 全屏壁纸模式（真壳 body.wallpaper-mode 的 #wallpaper 全屏层）：盖在整棵树上，toast 之下
+        if self.ui.wallpaper_open() {
+            root = root.child(self.wallpaper_layer(&p, window, cx));
         }
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);

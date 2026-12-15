@@ -91,6 +91,17 @@ const pages = [
   {
     page: 'reader', ref: 'self-word-follow', self: true, limit: 3, env: 'MYT_AT=1689.30', settle: 7000,
   },
+  // 全屏壁纸模式（真壳 #wallpaper）：三帧守住「歌词版式（原型主题）+ 逐词带子 / 样式面板 / 监控日志版」。
+  // 真实壳侧同样没法脚本化进全屏壁纸，所以走自基线；版式与配色逐条照真壳 player.css 与主题包 CSS。
+  {
+    page: 'reader', ref: 'self-wallpaper', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 7000,
+  },
+  {
+    page: 'reader', ref: 'self-wallpaper-panel', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1;MYT_WP_PANEL=1', settle: 7000,
+  },
+  {
+    page: 'reader', ref: 'self-wallpaper-log', self: true, limit: 3, theme: 'surveillance', env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 7000,
+  },
 ];
 
 const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
@@ -98,7 +109,7 @@ const rows = [];
 let failed = 0;
 const updateSelf = process.argv.includes('--update-self');
 
-for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, base, env, scroll, scrollAt } of pages) {
+for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, base, env, scroll, scrollAt, theme } of pages) {
   if (only && !ref.includes(only)) continue;
   // 一个条目可以指定 `base`：多条裁切共用同一张截图（学英语章节/金句就是同一屏的两段）
   const frame = base || ref;
@@ -108,7 +119,7 @@ for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, bas
     // 重新生成基线：截我们的当前版，缩放后直接成为 `shots/self/` 里的新基线
     const extra = env ? ` -Extra "${env}"` : '';
     const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page} -Theme console -W 1680 -H 1050 -Out ${OUT}/g-${frame}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page} -Theme ${theme ?? 'console'} -W 1680 -H 1050 -Out ${OUT}/g-${frame}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
     fs.mkdirSync('shots/self', { recursive: true });
     sh(`node tools/resize.mjs ${OUT}/g-${frame}.png ${ours} 1120 700`);
     fs.copyFileSync(ours, reference);
@@ -129,7 +140,7 @@ for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, bas
     const sheetArg = sheet ? ` -Sheet ${sheet}` : "";
     const snapOut = `${OUT}/` + (self || sheet || player ? `g-${frame}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
     const playerArg = player ? ' -Player' : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme ${theme ?? 'console'} -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
     sh(`node tools/resize.mjs ${snapOut}.png ${ours} 1120 700`);
   }
   const tag = sec === undefined ? page : ref;

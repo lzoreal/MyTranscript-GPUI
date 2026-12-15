@@ -21,6 +21,7 @@ mod sheet_arms_b;
 mod studysheet;
 mod typesheet;
 mod vrows;
+pub(crate) mod wallpaper;
 mod wordpanel;
 mod words;
 

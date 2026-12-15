@@ -273,6 +273,12 @@ pub struct Ui {
     toast_gen: u64,
     toast_last: Option<String>,
     player_open: bool,
+    /// 全屏壁纸模式（真壳 `body.wallpaper-mode` + `#wallpaper` 层，与主题包无关）
+    wallpaper_open: bool,
+    /// 壁纸样式面板（真壳 `#wpStylePanel`）
+    wp_style_open: bool,
+    /// 壁纸样式（字号/行数/对齐/背景/标题），独立存 `wallpaper.json`
+    wp_style: crate::player::wallpaper::WpStyle,
     float_open: bool,
     tab: usize,
     set_sec: usize,
@@ -395,6 +401,9 @@ impl Ui {
             toast_gen: 0,
             toast_last: None,
             player_open: false,
+            wallpaper_open: false,
+            wp_style_open: false,
+            wp_style: crate::player::wallpaper::WpStyle::load(),
             float_open: false,
             tab: 0,
             set_sec: 0,
@@ -533,6 +542,24 @@ impl Ui {
     }
     pub fn float_open(&self) -> bool {
         self.float_open
+    }
+    pub fn wallpaper_open(&self) -> bool {
+        self.wallpaper_open
+    }
+    pub fn wallpaper_open_mut(&mut self) -> &mut bool {
+        &mut self.wallpaper_open
+    }
+    pub fn wp_style_open(&self) -> bool {
+        self.wp_style_open
+    }
+    pub fn wp_style_open_mut(&mut self) -> &mut bool {
+        &mut self.wp_style_open
+    }
+    pub fn wp_style(&self) -> &crate::player::wallpaper::WpStyle {
+        &self.wp_style
+    }
+    pub fn wp_style_mut(&mut self) -> &mut crate::player::wallpaper::WpStyle {
+        &mut self.wp_style
     }
     pub fn float_open_mut(&mut self) -> &mut bool {
         &mut self.float_open
