@@ -14,13 +14,55 @@
 
 use std::path::{Path, PathBuf};
 
-/// 画哪种卡。几何与配色完全不同，所以分两段脚本，而不是参数化到一处。
+/// 画哪种卡。几何与配色完全不同，所以每种卡一段脚本，而不是参数化到一处。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     /// 播放器「分享当前句」：1080×1080。
     Share,
     /// AI 学英语「生成卡片」：1080×1350（真壳 `studyOpenQuoteCard`）。
     Quote,
+}
+
+/// 一种卡的静态规格。**加新卡型只动三处**：`Kind` 加变体、写一个 `*_script`、
+/// 在 `SPECS` 里加一行——不要再往 `render_to` 里堆 `match` 分支。
+pub struct Spec {
+    /// 画布尺寸（单测拿 PNG 的 IHDR 对着它核，最容易犯的错是抄错尺寸）。
+    pub w: u32,
+    pub h: u32,
+    /// 整段 PowerShell（含 `PRELUDE` / `TYPESET` 与收尾落盘）。
+    script: fn(&Card<'_>, &Path) -> String,
+}
+
+static SPECS: &[(Kind, Spec)] = &[
+    (
+        Kind::Share,
+        Spec {
+            w: 1080,
+            h: 1080,
+            script: share_script,
+        },
+    ),
+    (
+        Kind::Quote,
+        Spec {
+            w: 1080,
+            h: 1350,
+            script: quote_script,
+        },
+    ),
+];
+
+impl Kind {
+    /// 所有已注册的卡型（单测按这张表遍历，漏注册会被立刻发现）。
+    pub const ALL: &'static [Kind] = &[Kind::Share, Kind::Quote];
+
+    pub fn spec(self) -> &'static Spec {
+        SPECS
+            .iter()
+            .find(|(kind, _)| *kind == self)
+            .map(|(_, spec)| spec)
+            .expect("Kind 没在 SPECS 里注册")
+    }
 }
 
 /// 卡片内容（真壳两段 canvas 里用到的全部字段）。
@@ -82,10 +124,8 @@ pub fn render_to(card: &Card<'_>, out: &Path) -> Result<PathBuf, String> {
     let out = out.to_path_buf();
     let _ = std::fs::create_dir_all(&out);
     let path = out.join(format!("{}.png", card.stem));
-    let script = match card.kind {
-        Kind::Share => share_script(card, &path),
-        Kind::Quote => quote_script(card, &path),
-    };
+    let spec = card.kind.spec();
+    let script = (spec.script)(card, &path);
     run(&script)?;
     if !path.exists() {
         return Err("分享图没有落盘".into());
@@ -323,15 +363,15 @@ mod tests {
     }
 
     #[test]
-    fn two_kinds_render_at_their_canvas_sizes() {
-        // 真壳两张 canvas：分享卡 1080×1080、金句卡 1080×1350（写错尺寸是最容易的回归）
+    fn registered_kinds_render_at_their_spec_sizes() {
+        // 真壳两张 canvas：分享卡 1080×1080、金句卡 1080×1350（写错尺寸是最容易的回归）。
+        // 表里每个 Kind 都要画一遍——新卡型漏注册尺寸也不会溜过门。
         let dir = std::env::temp_dir().join("myt-sharecard-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for (kind, stem, want) in [
-            (Kind::Share, "t-share", (1080, 1080)),
-            (Kind::Quote, "t-quote", (1080, 1350)),
-        ] {
+        assert_eq!(Kind::ALL.len(), SPECS.len(), "Kind::ALL 与 SPECS 没有对齐");
+        for &kind in Kind::ALL {
+            let spec = kind.spec();
             let card = Card {
                 kind,
                 show: "Office Ladies",
@@ -339,10 +379,14 @@ mod tests {
                 en: "Use the promo code OFFICE for twenty percent off your first order.",
                 zh: "使用优惠码 OFFICE，首单立减两成。",
                 time: "00:09",
-                stem: stem.into(),
+                stem: format!("t-{kind:?}"),
             };
             let p = render_to(&card, &dir).expect("画卡失败");
-            assert_eq!(png_size(&p), want, "{kind:?} 画布尺寸不对");
+            assert_eq!(
+                png_size(&p),
+                (spec.w, spec.h),
+                "{kind:?} 实际画布与 Spec 不一致"
+            );
         }
     }
 }

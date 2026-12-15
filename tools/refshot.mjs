@@ -9,6 +9,8 @@ import path from 'node:path';
 const ROUTE = process.argv[2] || '#/home';
 const OUT = process.argv[3] || 'D:/gpui-probe/ref.png';
 const argOf = n => (process.argv.indexOf(n) > -1 ? process.argv[process.argv.indexOf(n) + 1] : null);
+/// 同一个参数出现多次时全部收下（`--js` / `--pre` 需要按顺序跑多步）
+const allArgOf = n => process.argv.reduce((acc, a, i) => (a === n && process.argv[i + 1] ? [...acc, process.argv[i + 1]] : acc), []);
 const WAIT = Number(argOf('--wait') || 2500);
 const W = Number(argOf('--width') || 1440);
 const H = Number(argOf('--height') || 900);
@@ -84,6 +86,27 @@ await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceSc
 if (THEME) { /* 先把主题塞进 localStorage，页面加载时就会落到 data-theme */ }
 await send('Page.navigate', { url: `http://127.0.0.1:${SERVE_PORT}/player.html` });
 await sleep(WAIT);
+// `--pre-file <json>`：从 JSON 文件批量塞 localStorage（`{ "键": "值字符串" }`），
+// 避免在命令行里转义长 JSON（章节 / 金句缓存就是几 KB 的串）。同样先塞后重载。
+const preFile = argOf('--pre-file');
+if (preFile) {
+  const map = JSON.parse(fs.readFileSync(preFile, 'utf8'));
+  const out = await evaluate(`(() => { const m = ${JSON.stringify(map)}; let n = 0; for (const k of Object.keys(m)) { localStorage.setItem(k, m[k]); n += 1; } return n; })()`);
+  console.log('pre-file =>', JSON.stringify(out), Object.keys(map).join(','));
+  await send('Page.navigate', { url: `http://127.0.0.1:${SERVE_PORT}/player.html` });
+  await sleep(WAIT);
+}
+// `--pre <js>`：首次加载后先塞 localStorage（如 `myt-study-cache`），再整页重载让脚本读到。
+// 可以给多次，按顺序执行。
+const pres = allArgOf('--pre');
+if (pres.length) {
+  for (const js of pres) {
+    const out = await evaluate(js);
+    console.log('pre =>', JSON.stringify(out));
+  }
+  await send('Page.navigate', { url: `http://127.0.0.1:${SERVE_PORT}/player.html` });
+  await sleep(WAIT);
+}
 if (THEME) {
   await evaluate(`(() => { localStorage.setItem('myt-theme', ${JSON.stringify(THEME)}); return 1; })()`);
   await send('Page.navigate', { url: `http://127.0.0.1:${SERVE_PORT}/player.html` });
@@ -91,11 +114,17 @@ if (THEME) {
 }
 await evaluate(`(() => { if (location.hash !== ${JSON.stringify(ROUTE)}) { location.hash = ${JSON.stringify(ROUTE)}; window.dispatchEvent(new HashChangeEvent('hashchange')); } return location.hash; })()`);
 await sleep(1200);
-const extra = argOf('--js');
-if (extra) {
-  const out = await evaluate(extra);
+// `--js <expr>`：路由落位之后的前置动作，点击 / 切页签 / 读状态都用它。可以给多次。
+for (const js of allArgOf('--js')) {
+  const out = await evaluate(js);
   console.log('js =>', JSON.stringify(out));
   await sleep(Number(argOf('--after') || 1400));
+}
+// `--scroll <y>`：截图前滚到指定位置（长页面：整集 / 章节 / 金句都在下方）
+const scrollY = Number(argOf('--scroll') || 0);
+if (scrollY) {
+  await evaluate(`(() => { window.scrollTo(0, ${scrollY}); const b = document.querySelector('#studySheet .study-body') || document.querySelector('.main') || null; if (b) b.scrollTop = ${scrollY}; return window.scrollY; })()`);
+  await sleep(600);
 }
 
 const ui = await evaluate('document.documentElement.dataset.ui');
