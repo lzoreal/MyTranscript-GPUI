@@ -473,7 +473,12 @@ impl AppState {
                                     px(0.),
                                 ))
                                 .child(icons::icon("x", 12., p.dim))
-                                .on_click(cx.listener(|_, _, _, cx| cx.quit())),
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    // 关窗前把写档队列排空（最多 1.5s）；没写完也照退，
+                                    // 内存态已经是最新的，最坏是这一轮丢一份非关键存档。
+                                    this.flush_store();
+                                    cx.quit()
+                                })),
                         ),
                 );
         }

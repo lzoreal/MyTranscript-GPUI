@@ -100,6 +100,7 @@ mod theme;
 mod tick;
 mod tick_study;
 mod video;
+mod writer;
 
 impl AppState {
     pub fn new(cx: &mut Context<Self>) -> Self {

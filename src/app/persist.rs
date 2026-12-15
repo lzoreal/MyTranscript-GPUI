@@ -189,49 +189,29 @@ impl AppState {
             saved.skip_silence = false;
             saved.loudness = false;
         }
-        let t0 = std::time::Instant::now();
-        // 写盘放到后台：一次 state.json 序列化 + 原子 rename 在 i5 上要 8–12ms，
-        // 每 5s 在主线程做一次就是一个稳定的卡顿点（点按钮的帧会正好撞上）。
-        // 上一次还没写完就跳过这一轮，下一轮 5s 后照写；进度最多丢 5s。
-        static SAVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if SAVING
-            .compare_exchange(
-                false,
-                true,
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-            )
-            .is_err()
-        {
-            crate::log_debug!("store", "上一轮写档未完成，跳过本轮");
-            return;
-        }
-        let snapshot = saved.clone();
-        std::thread::spawn(move || {
-            let r = store::save(&snapshot);
-            SAVING.store(false, std::sync::atomic::Ordering::SeqCst);
-            match r {
-                Ok(()) => crate::log_debug!("store", "写档完成 {}ms", t0.elapsed().as_millis()),
-                Err(e) => crate::log_error!("store", "写档失败：{e}"),
-            }
-        });
+        // 写盘走单通道后台队列（`app::writer`）：一次 state.json 序列化 + 原子 rename 在 i5
+        // 上要 8–12ms，每 5s 在主线程做一次就是一个稳定的卡顿点（点按钮的帧会正好撞上）。
+        // 队列每类只留最新一份，所以「上一轮还没写完」不再是「跳过本轮」，而是被这一轮覆盖。
+        writer::push_state(saved.clone());
         self.rt.saved = saved;
         self.rt.last_save = std::time::Instant::now();
     }
 
-    /// 学习缓存 / 问答线程落盘：独立文件，**同步**写。
+    /// 学习缓存 / 问答线程落盘：独立文件，走**同一个**写通道（`app::writer`）。
     ///
-    /// 为什么不像 `state.json` 那样丢给后台线程：这份文件是「断点」，
-    /// 每完成一块就要落一次；后台写 + 门闩会在「上一轮还没写完」时跳过本轮，
-    /// 结果磁盘上永远停在第 1 块（真实踩过）。它只有几十 KB，同步写 1–2ms，
-    /// 与真壳同步写 localStorage 同口径，不会成为帧成本。
+    /// 与 `state.json` 共用一条队列的好处：不会出现两份文件各自的 tmp→rename 互相踩，
+    /// 而且「队列每类只留最新一份」保证了断点不会像旧的异步门闩那样永远停在第 1 块。
+    /// 关窗前 [`flush_store`](Self::flush_store) 会把队列排空。
     pub fn study_save(&mut self) {
         if !write_allowed() {
             return;
         }
-        if let Err(e) = store::study_save(&self.library.study_store) {
-            crate::log_error!("study", "缓存写档失败：{e}");
-        }
+        writer::push_study(&self.library.study_store);
+    }
+
+    /// 等写通道排空（关窗路径调用；最多 1.5s，超时只留日志不阻塞退出）。
+    pub fn flush_store(&self) -> bool {
+        writer::flush(std::time::Duration::from_millis(1500))
     }
 }
 
