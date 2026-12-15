@@ -49,7 +49,7 @@
 |---|---|---|
 | `crates/mt-core/src/models.rs` | `Show/Episode/Catalog/CustomShow/Station/Hit/Rank` | 纯数据，可自由构造；`PartialEq` 供测试 |
 | `crates/mt-core/src/catalog.rs` | `parse_catalog`、`demo`、日期/时长格式化、`LIB_ORDER` | 不碰 fs |
-| `crates/mt-core/src/store.rs` | `Saved`、`SCHEMA=2`、`migrate`、`parse` | 迁移用老档 JSON 直接测 |
+| `crates/mt-core/src/store/` | `mod`（`Saved`、`SCHEMA=2`、`parse`、`migrate`）/ `items`（笔记、书签、摘录、片段、播放列表与片段窗口）/ `tests` | 迁移用老档 JSON 直接测；条目结构与 `Saved` 本体分文件 |
 | `crates/mt-core/src/study_store.rs` | `StudyStore`（`Cache` + `AskStore`）：键值缓存（上限 300 键按时间淘汰）、按集的问答线程（40 集 × 16 条） | 纯逻辑，无 IO；落盘在 `src/store.rs` 的独立文件 |
 | `crates/mt-core/src/llm.rs` | 7 家服务商的协议层：`Protocol`/`Provider`/`chat_url`/`models_url`/`auth_headers`/`chat_body`/`parse_chat`/`parse_models` | 不碰网络；请求体与解析可单测 |
 | `crates/mt-core/src/study_ai/` | `model`（类型）/ `parse`（宽松 JSON）/ `prompt`（提示词）/ `episode`（`EpisodeAcc`、广告合并、整集提示词与 `episode_text`）/ `chapter`（章节金句：分段、提示词、解析、合并）/ `term`（术语匹配）/ `tests`（23 条） | 与真壳 `study/ui.js` 逐字对齐；无 IO；按职责分文件，`mod.rs` 只做 `pub use` |
@@ -84,7 +84,7 @@
 | 设置面某一项 | `src/settings/pane_*.rs` + `settings/layout.rs` | `settings/spec.rs`（声明式表）、`state/prefs.rs` |
 | AI 学英语某一屏 | `src/player/studysheet/<屏>.rs` + `src/app/study_ai/<屏>.rs` | `mt-core/study_ai/{prompt,parse}`、`study_store.rs` |
 | 提示词 / 模型协议 | `crates/mt-core/src/{llm,study_ai/prompt}.rs` | `src/ai.rs`（HTTP 层） |
-| 存档形状 / 迁移 | `crates/mt-core/src/store.rs` | `src/store.rs`（IO）、`src/app/persist.rs` |
+| 存档形状 / 迁移 | `crates/mt-core/src/store/{mod,items}.rs` | `src/store.rs`（IO）、`src/app/persist.rs` |
 | 写盘时机 / 丢档 | `src/app/writer.rs`（ADR 0004） | `persist.rs::save/study_save` |
 | 增量功能的第 1 步 | **先看真壳**：`D:\MyTranscript\apps\windows\builtin-plugins/<id>/` | `README.md` 的能力对照表 |
 
@@ -230,6 +230,7 @@
 | ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
 | ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块；`pages` 下最大文件 `search/page_search.rs 303` |
+| ~~P2~~ | ~~`mt-core/store.rs 620` 单文件装条目 + `Saved` + 迁移~~ | — | 已完成（2026-12-15）：切成 `store/mod.rs 413`（`Saved`/`parse`/`migrate`/`log_entries`）、`store/items.rs 161`（笔记/书签/摘录/片段/播放列表 + `bite_window`）、`store/tests.rs 54`（摊平原 `mod tests` 包裹层，减 4 格缩进）；`cargo test -p mt-core` 仍 87 passed，序列化形状与迁移一步未动 |
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
 | ~~P2~~ | ~~`study_ai.rs 1583`（mt-core）/ `app/study_ai.rs 906` 单文件~~ | — | 已完成：`mt-core` 拆成 `study_ai/{mod,model,parse,prompt,episode,tests}`（最大 `episode 601`，23 条单测仍在 `tests.rs`）；`src/app/study_ai/` 拆成 `{config,current,ask,episode,quote,extra}`（一屏一文件，最大 273 行）；`study_ai/episode.rs 601` 再切成 `episode 301 / chapter 209 / term 98`（整集 / 章节金句 / 术语）；`form.rs` 再切 `form/input.rs`，`app/tick.rs` 再切 `tick_study.rs` |
 | ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |

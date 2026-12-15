@@ -4,175 +4,25 @@
 //! 这样迁移可以用老档 JSON 直接单测，不需要写盘。
 //!
 //! 规则：改动字段语义（不是单纯加字段）必须升 [`SCHEMA`]，并在 [`migrate`] 里补一步。
+//!
+//! 分层：结构体在 [`items`]，`Saved` 本体 / `parse` / `migrate` 留在这里，单测在 `tests`。
 
 use serde::{Deserialize, Serialize};
 
 use crate::models::{CustomShow, Station};
 use crate::study::Study;
 
+mod items;
+#[cfg(test)]
+mod tests;
+
+pub use items::*;
+
 /// v1：扁平 `Saved`，无版本号；v2：写入 `v`，并修 `subtitles_on` 缺字段导致整档失败的问题。
 pub const SCHEMA: u32 = 2;
 
 fn schema_version() -> u32 {
     SCHEMA
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct NoteSaved {
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub body: String,
-    #[serde(default)]
-    pub show: String,
-    #[serde(default)]
-    pub at: String,
-}
-
-/// 句级书签：真壳 `app.bookmarks` 一条 = `{id, key, ep, show, title, t, en, zh, at}`，
-/// `id` 是 `slug|epId|秒`，所以同一句重复点两次是「移除」而不是新增。
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Bookmark {
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub key: String,
-    #[serde(default)]
-    pub ep: String,
-    #[serde(default)]
-    pub show: String,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub t: u32,
-    #[serde(default)]
-    pub en: String,
-    #[serde(default)]
-    pub zh: String,
-    /// 毫秒时间戳（真壳 `Date.now()`）
-    #[serde(default)]
-    pub at: u64,
-}
-
-/// 摘录本一条（真壳 distill 插件 `cards`）：`{id, showKey, showName, episodeId,
-/// title, t, end, text, createdAt, clipPath}`，最多 500 条，新的在前。
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Excerpt {
-    /// `dst-<36 进制时间>-<4 位随机>`，与真壳同形
-    #[serde(default)]
-    pub id: String,
-    /// 节目 slug（真壳 `showKey`）
-    #[serde(default)]
-    pub show: String,
-    /// 节目显示名（真壳 `showName`）
-    #[serde(default)]
-    pub show_name: String,
-    /// 单集 id（真壳 `episodeId`）
-    #[serde(default)]
-    pub ep: String,
-    #[serde(default)]
-    pub title: String,
-    /// 摘录窗口第一句的起点（秒）
-    #[serde(default)]
-    pub t: f32,
-    /// 摘录窗口最后一句的终点（秒）
-    #[serde(default)]
-    pub end: f32,
-    /// 窗口内三句拼接、空白压成一个空格后的原文
-    #[serde(default)]
-    pub text: String,
-    /// 毫秒时间戳（真壳 `createdAt`）
-    #[serde(default)]
-    pub at: u64,
-    /// 本机裁好的音频片段路径（真壳 `clipPath`，没有能力时留空）
-    #[serde(default)]
-    pub clip: String,
-}
-
-/// 摘录本上限（真壳 `DST_MAX = 500`）
-pub const EXCERPT_MAX: usize = 500;
-
-/// 片段收藏一条（真壳 soundbite 插件 `bites`）：
-/// `{id, showKey, showName, episodeId, title, t, end, seconds, bytes, path, createdAt}`。
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Bite {
-    /// `sbt-<36 进制时间>-<4 位随机>`，与真壳同形
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub show: String,
-    #[serde(default)]
-    pub show_name: String,
-    #[serde(default)]
-    pub ep: String,
-    #[serde(default)]
-    pub title: String,
-    /// 片段起点（秒，整秒）
-    #[serde(default)]
-    pub t: u32,
-    /// 片段终点（秒）
-    #[serde(default)]
-    pub end: u32,
-    /// 实际时长（秒，ffmpeg 返回）
-    #[serde(default)]
-    pub seconds: u32,
-    /// 文件大小（字节）
-    #[serde(default)]
-    pub bytes: u64,
-    /// 本机片段路径（绝对路径，方便复制分享）
-    #[serde(default)]
-    pub path: String,
-    #[serde(default)]
-    pub at: u64,
-}
-
-/// 片段上限（真壳 `SBT_MAX = 60`）
-pub const BITE_MAX: usize = 60;
-/// 片段窗口长度（真壳 `SBT_SPAN = 60` 秒）
-pub const BITE_SPAN: u32 = 60;
-
-/// 裁片段的时间窗（真壳 `cutNow` 的算法）：
-/// 默认从当前播放位置往前 20 秒起 60 秒；靠尾部时整体前移，且至少留 5 秒。
-/// 返回 `(start, end)`，单位秒。
-pub fn bite_window(now: f32, duration: f32) -> (u32, u32) {
-    let span = BITE_SPAN as f32;
-    let mut start = (now - span / 3.).max(0.);
-    let mut end = start + span;
-    if duration > 0. && end > duration - 1. {
-        end = (start + 5.).max(duration - 1.);
-        start = (end - span).max(0.);
-    }
-    (start.round() as u32, end.round() as u32)
-}
-
-/// 播放列表（真壳 `app.playlists`，localStorage key `myt-playlists`）
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct PlaylistSaved {
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub items: Vec<PlItemSaved>,
-    #[serde(default)]
-    pub at: u64,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct PlItemSaved {
-    /// 节目 slug（真壳叫 `key`）
-    #[serde(default)]
-    pub key: String,
-    #[serde(default)]
-    pub ep: String,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub show: String,
-    #[serde(default)]
-    pub date: String,
-    #[serde(default)]
-    pub duration: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -560,61 +410,4 @@ where
             Some((ms, sec, slug, ep))
         })
         .collect())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 裁片段窗口：正常位置往前 20 秒起 60 秒；靠尾部时整体前移，至少 5 秒。
-    #[test]
-    fn bite_window_matches_shell() {
-        assert_eq!(bite_window(100., 3600.), (80, 140));
-        assert_eq!(bite_window(5., 3600.), (0, 60), "开头不能为负");
-        // 尾部：end 夹到 duration-1，start 前移一整个窗口
-        let (s, e) = bite_window(3595., 3600.);
-        assert_eq!(e, 3599);
-        assert_eq!(s, 3539);
-        // 很短的集：至少留 5 秒
-        let (s2, e2) = bite_window(0., 10.);
-        assert_eq!(e2, 9);
-        assert_eq!(s2, 0);
-    }
-
-    /// 老档（v1，无 `subtitles_on`、无 `v`）要能完整读出来，且其余字段不能被默认值吃掉。
-    #[test]
-    fn v1_doc_upgrades_without_losing_fields() {
-        let raw = r#"{"favorites":["a","b"],"speed":1.75,"queue":["x"],"listen_log":[[1700000000000,42,"show-a"]]}"#;
-        let s = parse(raw).expect("老档必须能解析");
-        assert_eq!(s.v, SCHEMA);
-        assert_eq!(s.favorites, vec!["a", "b"]);
-        assert!((s.speed - 1.75).abs() < 1e-6);
-        assert!(s.subtitles_on, "缺字段应补 true，而不是整档失败");
-        assert_eq!(s.listen_log.len(), 1);
-        assert_eq!(s.listen_log[0].3, "", "三元组老记录的集名应为空");
-    }
-
-    /// 未知字段不能被写坏：反序列化忽略，但迁移后版本号必须是当前版本。
-    #[test]
-    fn unknown_fields_are_tolerated() {
-        let raw = r#"{"v":1,"whatever_new":123,"word_mode":false}"#;
-        let s = parse(raw).expect("未知字段不该阻塞读档");
-        assert!(!s.word_mode);
-        assert_eq!(s.v, SCHEMA);
-    }
-
-    /// 新档存进去再读出来，字段与版本都不能漂。
-    #[test]
-    fn roundtrip_keeps_version_and_values() {
-        let mut s = Saved::default();
-        s.speed = 2.0;
-        s.bilingual = false;
-        s.queue = vec!["ep1".into()];
-        let raw = serde_json::to_string(&s).unwrap();
-        let back = parse(&raw).unwrap();
-        assert_eq!(back.v, SCHEMA);
-        assert!((back.speed - 2.0).abs() < 1e-6);
-        assert!(!back.bilingual);
-        assert_eq!(back.queue, vec!["ep1".to_string()]);
-    }
 }
