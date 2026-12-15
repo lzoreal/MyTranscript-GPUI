@@ -6,11 +6,9 @@ use std::sync::Condvar;
 use super::*;
 
 /// 首块小一点：开播前那次请求还得先绕完广告重定向链，块越大等得越久。
-const FIRST: u64 = 262_144;
-/// 单次 Range 请求的字节数。实测这类播客直链是「先绕 4–5 跳广告跟踪域、每跳都有秒级
-/// 延迟」的结构，一次请求的固定开销远大于传输时间，所以后续预取块要开大：1MB ≈ 192kbps
-/// 的 42s 音频，一次请求能撑住半分钟以上。
-const CHUNK: u64 = 1_048_576;
+/// 96KB ≈ 192kbps 的 4s 音频，够解码器起播、够探格式（实测 ID3 头 23KB），
+/// 又不至于让「点了没声」多等几秒；后续靠一条长连接连续续上，不留空档。
+const FIRST: u64 = 98_304;
 /// 预取窗口上限：约 5 分钟 192kbps 音频，足够盖住一次慢请求。
 const AHEAD: usize = 8 << 20;
 /// 已消费这么多就回收缓冲前缀，别让内存一路涨到整集。
@@ -58,22 +56,86 @@ fn total_of(resp: &ureq::Response) -> Option<u64> {
         .or_else(|| resp.header("Content-Length").and_then(|v| v.parse().ok()))
 }
 
-/// 从 `at` 起取一块（复用同一个 `Agent`：连接池 + 代理设置都省了重复握手）。
-fn http_range(agent: &ureq::Agent, url: &str, at: u64, end: u64) -> io::Result<Vec<u8>> {
-    let resp = agent
-        .get(url)
-        .set("Range", &format!("bytes={}-{}", at, end))
-        .call()
-        .map_err(|e| io::Error::other(e.to_string()))?;
-    if resp.status() != 206 {
-        return Err(io::Error::other(format!(
-            "服务器不支持分段读取（HTTP {}）",
-            resp.status()
-        )));
+/// 从一个原始地址到「重定向链终点」的映射缓存。
+///
+/// 为什么值得一张表：这些播客直链是 `pdst.fm → pscr.fm → prfx.byspotify → tracking.swap.fm
+/// → castfire → cloudfront` 这样的多跳广告链，实测**每一跳都要 1–3 秒**，整条走完
+/// 6–23 秒。用户点一集要干等十几秒才出声，暂停/继续、切回来听第二遍还得再走一遍。
+/// 终点地址（cloudfront 签名 URL）本身能用很久，缓存起来直接从终点拉。
+///
+/// 签名 URL 会过期，所以每项带时间戳按 `TTL` 失效；命中过期/被拒（403）就清掉重走原链。
+pub struct UrlCache {
+    m: Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>,
+    path: std::path::PathBuf,
+}
+
+/// 签名直链的有效期给 2 小时：太长会在签名过期后白等一次超时，太短又失去意义。
+const TTL: Duration = Duration::from_secs(2 * 60 * 60);
+
+impl UrlCache {
+    /// 从存档目录读回上次的映射（坏档/没权限就当空表，绝不挡住播放）。
+    pub fn load() -> Self {
+        let path = crate::store::dir().join("cache").join("urls.json");
+        let mut m = std::collections::HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
+            && let Some(obj) = v.as_object()
+        {
+            let now = std::time::Instant::now();
+            for (k, val) in obj {
+                let Some(to) = val.get("to").and_then(|s| s.as_str()) else {
+                    continue;
+                };
+                let age = val.get("age").and_then(|n| n.as_u64()).unwrap_or(u64::MAX);
+                let age = Duration::from_secs(age);
+                if age >= TTL {
+                    continue;
+                }
+                // 读回来时把已过的时间扣掉：重启之后 TTL 仍然是从首次解析起算
+                if let Some(at) = now.checked_sub(age) {
+                    m.insert(k.clone(), (to.to_string(), at));
+                }
+            }
+        }
+        Self {
+            m: Mutex::new(m),
+            path,
+        }
     }
-    let mut body = Vec::with_capacity((end - at + 1) as usize);
-    resp.into_reader().read_to_end(&mut body)?;
-    Ok(body)
+
+    fn get(&self, url: &str) -> Option<String> {
+        let mut g = self.m.lock().ok()?;
+        match g.get(url) {
+            Some((to, at)) if at.elapsed() < TTL => Some(to.clone()),
+            Some(_) => {
+                g.remove(url);
+                None
+            }
+            None => None,
+        }
+    }
+
+    fn put(&self, from: &str, to: &str) {
+        if from == to || to.is_empty() {
+            return;
+        }
+        let Ok(mut g) = self.m.lock() else { return };
+        g.insert(from.to_string(), (to.to_string(), std::time::Instant::now()));
+        // 落盘给下次启动用；写成「原始地址 → 终点 + 已存秒数」的扁平表
+        let mut obj = serde_json::Map::new();
+        for (k, (v, at)) in g.iter() {
+            obj.insert(
+                k.clone(),
+                serde_json::json!({ "to": v, "age": at.elapsed().as_secs() }),
+            );
+        }
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(text) = serde_json::to_string(&serde_json::Value::Object(obj)) {
+            let _ = std::fs::write(&self.path, text);
+        }
+    }
 }
 
 /// 后台预取：把「顺序下载」从音频投喂线程里挪出来。
@@ -112,61 +174,122 @@ impl Prefetch {
         m.start + m.data.len() as u64
     }
 
-    /// 拉流线程主体。`next` 由缓冲尾部推出来，所以 seek 之后自然接上。
+    /// 控制器：看到换代就给这一代支一条拉流线程，**自己不等老的**。
+    ///
+    /// 以前是一条线程串行发请求，seek 之后新位置的请求得排在旧位置那条后面
+    /// （广告链上一次请求能挂十几秒），实测拖一下进度条要哑十几秒才出声。
+    /// 现在每一代各拉各的：旧的发现 `epoch` 变了就丢掉手上那块退出。
     fn pump(self: Arc<Self>) {
-        // 一条线程一个 Agent：连接池、代理设置都在这里复用
-        let agent = agent();
-        let mut epoch = self.lock().epoch;
+        let mut epoch = u64::MAX;
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return;
             }
-            let (cur_epoch, room) = {
-                let m = self.lock();
-                (m.epoch, m.data.len() < AHEAD)
-            };
-            if cur_epoch != epoch {
-                epoch = cur_epoch;
+            let cur = self.lock().epoch;
+            if cur != epoch {
+                epoch = cur;
+                let me = self.clone();
+                crate::task::spawn("audio-fetch", move || me.fetch(epoch));
                 continue;
             }
-            if !room {
-                // 缓冲满了：等消费（read 里回收后会 notify）
+            // 等「消费了」或「换代了」：300ms 兜底，免得 notify 丢了就永远睡着
+            let m = self.lock();
+            let _ = self.cv.wait_timeout(m, Duration::from_millis(300));
+        }
+    }
+
+    /// 某一代的拉流线程：一条**开放式 Range 连接**边下边塞，换代/停止就让位。
+    ///
+    /// 为什么不是「一块一个请求」：实测这台机器到该 CDN 单块 1MB 要 7–13 秒，其中
+    /// 每块都要重新握手 + 1–2 秒 TTFB；按 42s 一块算，一次 TTFB 就够把 3.7s 的
+    /// 设备缓冲播空 —— 听感就是「开播几秒后必卡一下」。改成 `bytes=N-` 一条长连接
+    /// 连续读，吞吐就是这条连接的真实速度，缓冲满了就不读（TCP 背压），不浪费流量。
+    fn fetch(self: Arc<Self>, era: u64) {
+        // 一条线程一个 Agent：连接池、代理设置都在这里复用
+        let agent = agent();
+        loop {
+            if self.stop.load(Ordering::Relaxed) {
+                return;
+            }
+            {
                 let m = self.lock();
-                let _ = self.cv.wait_timeout(m, Duration::from_millis(300));
-                continue;
+                if m.epoch != era {
+                    return;
+                }
+                if m.eof || m.err.is_some() {
+                    return;
+                }
             }
             let at = self.end();
-            match http_range(&agent, &self.url, at, at + CHUNK - 1) {
-                Ok(body) => {
-                    let short = body.len() < CHUNK as usize;
+            let t0 = std::time::Instant::now();
+            let resp = agent
+                .get(&self.url)
+                .set("Range", &format!("bytes={at}-"))
+                .call();
+            let resp = match resp {
+                Ok(r) if r.status() == 206 => r,
+                Ok(r) => {
                     let mut m = self.lock();
-                    if m.epoch != epoch {
-                        // 期间用户拖了进度：这块是旧位置的，丢掉
-                        continue;
-                    }
-                    if body.is_empty() {
-                        m.eof = true;
+                    if m.epoch == era {
+                        m.err = Some(format!("服务器不支持分段读取（HTTP {}）", r.status()));
                         self.cv.notify_all();
-                        return;
                     }
-                    m.data.extend(body);
-                    if short {
-                        m.eof = true;
-                    }
-                    self.cv.notify_all();
-                    if short {
-                        return;
-                    }
+                    return;
                 }
                 Err(e) => {
                     let mut m = self.lock();
-                    if m.epoch != epoch {
-                        continue;
+                    if m.epoch == era {
+                        m.err = Some(e.to_string());
+                        self.cv.notify_all();
                     }
-                    m.err = Some(e.to_string());
-                    self.cv.notify_all();
                     return;
                 }
+            };
+            crate::log_debug!(
+                "audio",
+                "取流从 {at}B 起（TTFB {}ms）",
+                t0.elapsed().as_millis()
+            );
+            // 边下边塞：缓冲满就停下等消费（不读 = 不发新请求，靠 TCP 背压）
+            let mut rd = resp.into_reader();
+            let mut buf = vec![0u8; 16 * 1024];
+            loop {
+                if self.stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                // 等腾出空间
+                loop {
+                    let m = self.lock();
+                    if m.epoch != era {
+                        return;
+                    }
+                    if m.data.len() < AHEAD {
+                        break;
+                    }
+                    let _ = self.cv.wait_timeout(m, Duration::from_millis(200));
+                }
+                let n = match rd.read(&mut buf) {
+                    Ok(0) => {
+                        let mut m = self.lock();
+                        if m.epoch == era {
+                            m.eof = true;
+                            self.cv.notify_all();
+                        }
+                        return;
+                    }
+                    Ok(n) => n,
+                    Err(e) => {
+                        // 连接断了（超时/重置）：这一代重开一条，从已缓冲的尾部接上
+                        crate::log_warn!("audio", "拉流中断（{e}），重连一次");
+                        break;
+                    }
+                };
+                let mut m = self.lock();
+                if m.epoch != era {
+                    return;
+                }
+                m.data.extend(buf[..n].iter().copied());
+                self.cv.notify_all();
             }
         }
     }
@@ -183,21 +306,36 @@ pub struct HttpSource {
 }
 
 impl HttpSource {
-    pub fn open(url: &str, try_seek: bool) -> io::Result<Self> {
+    pub fn open(url: &str, try_seek: bool, cache: Option<&UrlCache>) -> io::Result<Self> {
         // 一次请求同时干三件事：试 Range、拿总长、拿首块。
         // 以前先发 `bytes=0-0` 再发首块，等于把这串广告重定向域走两遍（实测单趟 6–14s）。
         let agent = agent();
-        let req = if try_seek {
-            agent
-                .get(url)
-                .set("Range", &format!("bytes=0-{}", FIRST - 1))
-        } else {
-            agent.get(url)
+        let range = format!("bytes=0-{}", FIRST - 1);
+        let fetch = |u: &str| {
+            let req = if try_seek {
+                agent.get(u).set("Range", &range)
+            } else {
+                agent.get(u)
+            };
+            req.call().map_err(|e| io::Error::other(e.to_string()))
         };
-        let resp = req.call().map_err(|e| io::Error::other(e.to_string()))?;
+        // 上次已经绕到过终点就直接打终点：这几跳广告域实测每跳 1–3 秒，跳过就是几秒的起播
+        let cached = cache.and_then(|c| c.get(url));
+        let mut used_cache = false;
+        let resp = match cached.as_deref().map(fetch) {
+            Some(Ok(r)) if r.status() == 206 => {
+                used_cache = true;
+                r
+            }
+            // 签名过期 / 被拒：丢掉这条缓存，重走原链
+            _ => fetch(url)?,
+        };
         let code = resp.status();
         // 重定向链的终点：后续 Range 请求直接打它，省掉每块几秒的跳转开销
         let effective = resp.get_url().to_string();
+        if !used_cache && let Some(c) = cache {
+            c.put(url, &effective);
+        }
         let total = total_of(&resp);
         let mut src = HttpSource {
             url: url.to_string(),
@@ -212,7 +350,7 @@ impl HttpSource {
             src.live = Some(Box::new(resp.into_reader()));
             return Ok(src);
         }
-        let mut first = Vec::with_capacity(CHUNK as usize);
+        let mut first = Vec::with_capacity(FIRST as usize);
         resp.into_reader().read_to_end(&mut first)?;
         if first.is_empty() {
             return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof"));

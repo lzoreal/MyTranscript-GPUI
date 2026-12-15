@@ -494,12 +494,38 @@ impl AppState {
                             .child(clock(self.library.elapsed())),
                     )
                     .child(
+                        // 时间轴：真壳这里是 `<input type=range id=seek>`，可点可拖。
+                        // 命中区做成整条 22px 高（视觉线还是 2px，居中），
+                        // 横坐标由 `seek_track` 的实测几何换算成 0..1。
                         div()
+                            .id("rdk-seek")
                             .relative()
                             .flex_1()
-                            .h(px(14.))
+                            .h(px(22.))
                             .flex()
                             .items_center()
+                            .cursor_pointer()
+                            .track_scroll(self.ui.seek_track())
+                            .on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                    this.scrub_from_x(f32::from(ev.position.x));
+                                    cx.notify();
+                                }),
+                            )
+                            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
+                                if ev.pressed_button == Some(gpui::MouseButton::Left) {
+                                    this.scrub_from_x(f32::from(ev.position.x));
+                                    cx.notify();
+                                }
+                            }))
+                            .on_mouse_up(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.scrub_end();
+                                    cx.notify();
+                                }),
+                            )
                             .child(
                                 div()
                                     .relative()
@@ -517,7 +543,20 @@ impl AppState {
                                             .w(gpui::relative(frac))
                                             .rounded(px(1.))
                                             .bg(p.accent),
-                                    ),
+                                    )
+                                    // 拖动中的手柄：真壳那个 range 的圆形把手
+                                    .when(self.ui.scrubbing(), |d| {
+                                        d.child(
+                                            div()
+                                                .absolute()
+                                                .top(px(-4.))
+                                                .left(gpui::relative(frac))
+                                                .ml(px(-5.))
+                                                .size(px(10.))
+                                                .rounded(px(5.))
+                                                .bg(p.accent),
+                                        )
+                                    }),
                             ),
                     )
                     .child(

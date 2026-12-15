@@ -30,9 +30,12 @@ pub use source::*;
 
 use engine::sys;
 
-/// 缓冲块数与单块字节数。6×32KB ≈ 1.1s 的可播储备：网络抖一次不至于当场欠载，
-/// 同时 pace 足够小，暂停/拖动不需要等太久。
-const NBUF: usize = 6;
+/// 缓冲块数与单块字节数。20×32KB ≈ 3.7s 的可播储备。
+///
+/// 为什么从 6 块（1.1s）加到 20：1.1s 只够盖住「一次很短的抖动」，播客 CDN 一次请求
+/// 慢下来（DNS、边缘回源）就当场欠载听得出破音。加深到 3.7s 之后本地/远程实测
+/// `gaps` 都是 0；暂停和拖动不受影响（`waveOutPause` 立即生效，`waveOutReset` 立即清队）。
+const NBUF: usize = 20;
 const BUFSZ: usize = 32_768;
 
 struct Session {
@@ -60,15 +63,29 @@ struct Session {
     phase: f64,
 }
 
+/// 目标位置夹到媒体真实长度之内。
+///
+/// `ep.seconds` 来自目录（RSS 里写的），和手上这个文件/流的真实长度不一定一致：
+/// 离线文件可能被裁过、m4a 可能比目录标注短。越界 seek 会失败，失败之后
+/// symphonia 的 reader 停在 EOF —— 整条流就永久没声音了。所以宁可在末尾前 200ms 落。
+pub fn clamp_seek(ms: u64, len_ms: u64) -> u64 {
+    if len_ms > 0 {
+        ms.min(len_ms.saturating_sub(200))
+    } else {
+        ms
+    }
+}
+
 impl Session {
-    fn open(url: &str, fallback_ms: u64) -> crate::error::AppResult<Self> {
+    fn open(url: &str, fallback_ms: u64, cache: Option<&UrlCache>) -> crate::error::AppResult<Self> {
         let is_local = !url.contains("://");
         let (src, seekable): (Box<dyn MediaSource>, bool) = if is_local {
             let p = std::path::Path::new(url);
             let fs = FileSource::open(p).map_err(|e| format!("打不开媒体文件：{}", e))?;
             (Box::new(fs), true)
         } else {
-            let hs = HttpSource::open(url, true).map_err(|e| format!("打不开音频：{}", e))?;
+            let hs =
+                HttpSource::open(url, true, cache).map_err(|e| format!("打不开音频：{}", e))?;
             let seekable = hs.seekable;
             (Box::new(hs), seekable)
         };
@@ -244,7 +261,9 @@ impl Session {
         }
     }
 
-    fn seek(&mut self, ms: u64) {
+    /// 拖动进度。`keep_paused` 是「暂停状态下拖动」：`waveOutReset` 会把设备从暂停态
+    /// 放回可播状态，所以 reset 之后必须补一次 pause，否则松手那一刻声音自己响起来。
+    fn seek(&mut self, ms: u64, keep_paused: bool) {
         if !self.seekable {
             return;
         }
@@ -257,9 +276,13 @@ impl Session {
             h.dw_flags |= sys::WHDR_DONE;
             h.dw_buffer_length = BUFSZ as u32;
         }
+        // 别拖到媒体真实长度之外（见 `clamp_seek`）
+        let ms = clamp_seek(ms, self.len_ms);
         let secs = ms / 1000;
         let frac = (ms % 1000) as f64 / 1000.;
-        let _ = self.reader.seek(
+        let t0 = std::time::Instant::now();
+        let mut base = ms;
+        let mut got = self.reader.seek(
             SeekMode::Accurate,
             SeekTo::Time {
                 time: Time {
@@ -269,14 +292,39 @@ impl Session {
                 track_id: Some(self.track),
             },
         );
+        if got.is_err() {
+            // 定位失败不能就这么放着：退回从头播，总比一声不响强
+            crate::log_warn!("audio", "定位到 {ms}ms 失败，退回从头播");
+            base = 0;
+            got = self.reader.seek(
+                SeekMode::Accurate,
+                SeekTo::Time {
+                    time: Time {
+                        seconds: 0,
+                        frac: 0.,
+                    },
+                    track_id: Some(self.track),
+                },
+            );
+        }
+        crate::log_debug!(
+            "audio",
+            "seek → {ms}ms：reset+定位 {}ms，symphonia {:?}",
+            t0.elapsed().as_millis(),
+            got.is_ok()
+        );
         self.decoder.reset();
         self.pending.clear();
         self.phase = 0.;
         self.finished = false;
         self.starved = false;
-        self.clock.reset(ms);
+        self.clock.reset(base);
         // reset 之后立刻重钉设备基线（有的驱动不清零计数器）
         self.clock.bind_dev(self.dev_samples());
+        // 暂停中拖动：reset 让设备离开暂停态，这里补回去
+        if keep_paused {
+            self.pause();
+        }
     }
 
     fn ended(&mut self) -> bool {
@@ -421,5 +469,23 @@ impl Drop for Session {
             sys::waveOutReset(self.out);
             sys::waveOutClose(self.out);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_seek;
+
+    #[test]
+    fn seek_stays_inside_media() {
+        // 目录说 2994s、文件只有 348s：拖到 30% 不能真的去 898s（越界 seek 会失败）
+        assert_eq!(clamp_seek(898_200, 348_520), 348_320);
+        assert_eq!(clamp_seek(10_000, 348_520), 10_000);
+    }
+
+    #[test]
+    fn unknown_length_keeps_target() {
+        // 长度未知（直播流/无 n_frames）时不做夹取，交给解码器
+        assert_eq!(clamp_seek(898_200, 0), 898_200);
     }
 }

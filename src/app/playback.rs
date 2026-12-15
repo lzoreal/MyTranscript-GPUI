@@ -2,6 +2,16 @@ use crate::app::*;
 use crate::data::Episode;
 use crate::transcript;
 use gpui::Context;
+
+/// 进度条横坐标 → 0..1。`width` 还没量出来（首帧 / 隐藏页）时给 `None`，
+/// 调用方据此跳过这次拖动，别把位置算成 0 让人以为「拖到开头了」。
+pub fn seek_frac(x: f32, left: f32, width: f32) -> Option<f32> {
+    if width < 1. {
+        return None;
+    }
+    Some(((x - left) / width).clamp(0., 1.))
+}
+
 impl AppState {
     /// 取这一集的文字稿：优先磁盘缓存，其次后台拉，最后退回演示句表。
     pub fn load_doc_for(&mut self, ep: &Episode) {
@@ -73,6 +83,12 @@ impl AppState {
             self.rt
                 .audio()
                 .play(&src, &ep.title, ep.seconds as u64 * 1000);
+            // 续听：`elapsed` 是上次听到的位置（启动时从存档恢复），起播后补一次拖动，
+            // 否则声音从头开始、进度条却被 tick 拉回 0，稿子也跟着跳回第一句。
+            let at = self.library.elapsed();
+            if at > 1. {
+                self.rt.audio().seek((at * 1000.) as u64);
+            }
         }
     }
 
@@ -102,16 +118,59 @@ impl AppState {
     pub fn set_elapsed(&mut self, secs: f32) {
         let target = secs.max(0.);
         *self.library.elapsed_mut() = target;
+        self.seek_audio(target);
+    }
+
+    /// 把音频拖到 `target`。差得不多就不动（拖动过程里每像素一次 seek 会把设备
+    /// 反复 reset + 重新拉流，反而更卡）。
+    ///
+    /// 不再用「还在 loading 就丢掉」那个判断：加载期间拖的进度也得算数，命令通道
+    /// 本来就是按序处理的（Play 在 open 那次阻塞之后才轮到 Seek），丢了反而会
+    /// 「松手后从 0 开始播」。
+    fn seek_audio(&mut self, target: f32) {
         let cur = self.rt.audio().shared.pos() as f32;
-        if (target - cur).abs() > 0.75
-            && !self
-                .rt
-                .audio()
-                .shared
-                .loading
-                .load(std::sync::atomic::Ordering::Relaxed)
-        {
+        if (target - cur).abs() > 0.75 {
             self.rt.audio().seek((target * 1000.) as u64);
+        }
+    }
+
+    /// 拖动进度条：只动 UI 上的位置，**不**碰音频。
+    /// 松手那一刻才 `scrub_end` 真跳，这样一次拖动只产生一次 seek。
+    pub fn scrub_to(&mut self, secs: f32) {
+        self.ui.scrub_touch();
+        *self.library.elapsed_mut() = secs.max(0.);
+    }
+
+    /// 按下/拖动时把鼠标横坐标换算成播放位置。`x` 是窗口坐标。
+    pub fn scrub_from_x(&mut self, x: f32) {
+        let b = self.ui.seek_track().bounds();
+        let Some(frac) = seek_frac(
+            x,
+            f32::from(b.origin.x),
+            f32::from(b.size.width),
+        ) else {
+            return;
+        };
+        let d = self
+            .current_episode()
+            .map(|e| e.seconds.max(1) as f32)
+            .unwrap_or(1.);
+        self.scrub_to(frac * d);
+    }
+
+    /// 松手：按手停的位置真跳一次（哪怕只差一点也跳，用户预期就是「拖到哪听到哪」）。
+    /// 播放/暂停状态保持不变——暂停中拖动只挪位置，松手不会自己响起来。
+    pub fn scrub_end(&mut self) {
+        if !self.ui.scrubbing() {
+            return;
+        }
+        self.ui.scrub_clear();
+        let at = self.library.elapsed();
+        self.rt.audio().seek((at * 1000.) as u64);
+        if self.library.playing() {
+            self.rt.audio().resume();
+        } else {
+            self.rt.audio().pause();
         }
     }
     pub fn skip_by(&mut self, delta: f32) {
@@ -317,5 +376,32 @@ impl AppState {
         }
         self.library.queue_mut().push(ep.clone());
         self.toast(format!("已加入队列：{}", short(&ep.title, 20)), cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seek_frac;
+
+    #[test]
+    fn frac_maps_track_geometry() {
+        // 轨道 100..500：左端 0、右端 1、中间 0.5
+        assert_eq!(seek_frac(100., 100., 400.), Some(0.));
+        assert_eq!(seek_frac(300., 100., 400.), Some(0.5));
+        assert_eq!(seek_frac(500., 100., 400.), Some(1.));
+    }
+
+    #[test]
+    fn frac_clamps_outside_track() {
+        // 鼠标甩到轨道外面：夹到两端，不能算出负数/超过 1 的位置
+        assert_eq!(seek_frac(20., 100., 400.), Some(0.));
+        assert_eq!(seek_frac(900., 100., 400.), Some(1.));
+    }
+
+    #[test]
+    fn frac_is_none_before_geometry_measured() {
+        // 首帧 bounds 还是 0：宁可这次不跳，也不能把位置算成 0
+        assert_eq!(seek_frac(300., 0., 0.), None);
+        assert_eq!(seek_frac(300., 0., 0.5), None);
     }
 }

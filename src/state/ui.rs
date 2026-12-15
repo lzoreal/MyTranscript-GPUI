@@ -365,6 +365,13 @@ pub struct Ui {
     /// 页级滚动条是 `#scroller`，正文列本身没有自己的滚动，但 `track_scroll`
     /// 照样会记下子节点 bounds —— 播放器覆盖层的虚拟化靠它判断哪几行真的在视口里。
     reader_col: ScrollHandle,
+    /// 正在拖底部进度条：这期间 `elapsed` 是「手的位置」而不是「听到的位置」，
+    /// 每 tick 从音频回写会把手按住的那根线拽回去，所以要冻结回写。
+    /// 存的是**最后一次拖动事件的时间**：鼠标甩出控件后收不到 `mouse_up`，
+    /// tick 里按「静了 400ms 就算松手」自动收尾，不会把进度条永远冻住。
+    scrub: Option<std::time::Instant>,
+    /// 底部进度条的几何（只用来量，不滚）：拖动时把鼠标 x 换算成 0..1
+    seek_track: ScrollHandle,
     win_box: (f32, f32, f32, f32),
     narrow: bool,
     content_w: f32,
@@ -448,6 +455,8 @@ impl Ui {
             reader_rows_for: String::new(),
             reader_rows_span: (0, 0),
             reader_col: ScrollHandle::new(),
+            scrub: None,
+            seek_track: ScrollHandle::new(),
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
             narrow: false,
             content_w: crate::layout::CONTENT_W,
@@ -846,6 +855,22 @@ impl Ui {
     }
     pub fn reader_anchor(&self) -> Option<usize> {
         self.reader_anchor
+    }
+    pub fn scrubbing(&self) -> bool {
+        self.scrub.is_some()
+    }
+    /// 上一次拖动事件的时间（tick 用它判断「手已经松开了」）
+    pub fn scrub_at(&self) -> Option<std::time::Instant> {
+        self.scrub
+    }
+    pub fn scrub_touch(&mut self) {
+        self.scrub = Some(std::time::Instant::now());
+    }
+    pub fn scrub_clear(&mut self) {
+        self.scrub = None;
+    }
+    pub fn seek_track(&self) -> &ScrollHandle {
+        &self.seek_track
     }
     pub fn reader_anchor_mut(&mut self) -> &mut Option<usize> {
         &mut self.reader_anchor

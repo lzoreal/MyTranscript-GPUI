@@ -37,6 +37,16 @@ impl AppState {
         if self.poll_audio_error() {
             dirty = true;
         }
+        // 拖动进度条收尾：正常是 `mouse_up` 提交；鼠标甩出控件就收不到那个事件，
+        // 这里按「400ms 没有新的拖动事件」判松手，免得进度条被冻在手上。
+        if self
+            .ui
+            .scrub_at()
+            .is_some_and(|t| t.elapsed() >= std::time::Duration::from_millis(400))
+        {
+            self.scrub_end();
+            dirty = true;
+        }
         if self.poll_art_motion() {
             dirty = true;
         }

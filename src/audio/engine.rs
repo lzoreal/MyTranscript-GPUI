@@ -81,31 +81,43 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
     // 起播墙钟：跟 `pos` 对齐就能看出「报的位置比听到的快多少」
     let mut wall_from: Option<std::time::Instant> = None;
     let mut last_stat = std::time::Instant::now();
+    // 重定向终点缓存：进程内一份，落盘在存档目录 `cache/urls.json`
+    let cache = UrlCache::load();
     loop {
-        // 先消化命令
+        // 先消化命令。整批取出来再处理：连续拖动会灌进一串 Seek，每个都 reset 设备+
+        // 换代重拉是纯浪费（还会在几秒里打出十几条 HTTP），只执行最后一个。
+        let mut batch: Vec<Cmd> = Vec::new();
         while let Ok(cmd) = rx.try_recv() {
-            match cmd {
+            batch.push(cmd);
+        }
+        for i in 0..batch.len() {
+            // 后面紧跟的还是 Seek：这一条直接被后面的覆盖，跳过
+            if matches!(batch[i], Cmd::Seek(_)) && i + 1 < batch.len() && matches!(batch[i + 1], Cmd::Seek(_))
+            {
+                continue;
+            }
+            match &batch[i] {
                 Cmd::Play {
                     url,
                     title,
                     fallback_ms,
                 } => {
                     if let Ok(mut slot) = shared.title.lock() {
-                        *slot = Some(title);
+                        *slot = Some(title.clone());
                     }
                     shared.pos_ms.store(0, Ordering::Relaxed);
-                    shared.len_ms.store(fallback_ms, Ordering::Relaxed);
+                    shared.len_ms.store(*fallback_ms, Ordering::Relaxed);
                     shared.paused.store(false, Ordering::Relaxed);
                     shared.playing.store(false, Ordering::Relaxed);
                     drop(cur.take());
                     wall_from = None;
-                    match Session::open(&url, fallback_ms) {
+                    match Session::open(url, *fallback_ms, Some(&cache)) {
                         Ok(sess) => {
                             shared.len_ms.store(
                                 if sess.len_ms > 0 {
                                     sess.len_ms
                                 } else {
-                                    fallback_ms
+                                    *fallback_ms
                                 },
                                 Ordering::Relaxed,
                             );
@@ -137,7 +149,11 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                 }
                 Cmd::Seek(ms) => {
                     if let Some(s) = cur.as_mut() {
-                        s.seek(ms);
+                        // 先报位置再真跳：`s.seek` 里 symphonia 要等新一段流到位（慢网
+                        // 1–3s），这几秒如果还报旧位置，进度条会先钉住再猛地跳一下。
+                        shared.pos_ms.store(*ms, Ordering::Relaxed);
+                        let paused = shared.paused.load(Ordering::Relaxed);
+                        s.seek(*ms, paused);
                         wall_from = Some(std::time::Instant::now());
                     }
                 }
@@ -148,7 +164,7 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                     wall_from = None;
                 }
                 Cmd::Volume(v) => {
-                    shared.volume.store(v, Ordering::Relaxed);
+                    shared.volume.store(*v, Ordering::Relaxed);
                 }
             }
         }

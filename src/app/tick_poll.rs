@@ -10,19 +10,19 @@ impl AppState {
             dirty = true;
         }
         // 跳过广告章节：章节标题含 ad / sponsor / 广告 / 赞助 / intro / outro 时跳到下一章
-        if self.library.playing && self.prefs.skip_chapter_ads {
+        if self.library.playing() && self.prefs.skip_chapter_ads() {
             let chs = self.chapters();
             if chs.len() >= 2
-                && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed)
+                && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed())
             {
                 let title = chs[i].1.to_lowercase();
                 let hit = ["ad", "sponsor", "广告", "赞助", "intro", "outro", "promo"]
                     .iter()
                     .any(|k| title.contains(k));
-                if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed + 1. {
+                if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed() + 1. {
                     let next = chs[i + 1].0;
                     self.set_elapsed(next);
-                    self.ui.toast = Some("跳过广告章节".into());
+                    *self.ui.toast_mut() = Some("跳过广告章节".into());
                 }
             }
         }
@@ -32,14 +32,14 @@ impl AppState {
     /// 睡眠定时到点：清掉定时、暂停、给 toast。
     pub(crate) fn poll_sleep(&mut self) -> bool {
         let mut dirty = false;
-        if let Some(at) = self.rt.sleep_until
+        if let Some(at) = self.rt.sleep_until()
             && std::time::Instant::now() >= at
         {
-            self.rt.sleep_until = None;
+            *self.rt.sleep_until_mut() = None;
             dirty = true;
-            self.prefs.sleep_min = 0;
+            *self.prefs.sleep_min_mut() = 0;
             self.set_playing(false);
-            self.ui.toast = Some("睡眠定时到，已暂停".to_string());
+            *self.ui.toast_mut() = Some("睡眠定时到，已暂停".to_string());
         }
         dirty
     }
@@ -47,8 +47,205 @@ impl AppState {
     /// 音频线程冒出来的错误（解码失败 / 拉流 404）转成一次 toast。
     pub(crate) fn poll_audio_error(&mut self) -> bool {
         let mut dirty = false;
-        if let Some(err) = self.rt.audio.shared.take_error() {
-            self.ui.toast = Some(err);
+        if let Some(err) = self.rt.audio().shared.take_error() {
+            *self.ui.toast_mut() = Some(err);
+            dirty = true;
+        }
+        dirty
+    }
+}
+
+impl AppState {
+    /// 自动化钩子 `MYT_QUOTE=<句下标>`：文字稿到位后生成金句卡并开预览（只做一次）。
+    pub(crate) fn poll_quote(&mut self, cx: &mut gpui::Context<Self>) -> bool {
+        if let Some(ci) = self.rt.quote_demo()
+            && self
+                .rt
+                .doc()
+                .as_ref()
+                .map(|d| ci < d.cues.len())
+                .unwrap_or(false)
+        {
+            *self.rt.quote_demo_mut() = None;
+            self.study_quote_card(ci, cx);
+            return true;
+        }
+        false
+    }
+
+    /// 播放进度泵：听本句收手、复读回跳/起播纠偏、真实音频位置覆盖与模拟进度。
+    ///
+    /// 顺序敏感：必须**先**让 `pos()` 覆盖 `elapsed`，再处理 `loop_armed` 的起点钉住，
+    /// 否则音频线程 `pos()` 会把复读起点拉回开头，练习的 key 会当场被判成换句。
+    pub(crate) fn poll_practice(&mut self) -> bool {
+        let mut dirty = false;
+        let duration = self
+            .current_episode()
+            .map(|e| e.seconds.max(1) as f32)
+            .unwrap_or(1.);
+        // 听本句：播到句尾就收手（真壳 studyRuntime.audioTick 的 loop 分支）
+        if let Some(end) = self.ui.practice().stop_at
+            && self.library.playing()
+            && self.library.elapsed() >= end - 0.05
+        {
+            self.ui.practice_mut().stop_at = None;
+            self.set_playing(false);
+            dirty = true;
+        }
+        // 复读（真壳 `playRange(start, end, loops)`）：到 end 要么倒回去再播一遍，要么停
+        // 起播阶段（`loop_armed`）由下面「音频位置覆盖」之后统一处理 ——
+        // 那里的 `pos()` 会把 elapsed 拉回去，必须先覆盖再纠偏。
+        if self.ui.study().loop_armed.is_none()
+            && let Some((start, end, left)) = self.ui.study().loop_range
+            && self.library.playing()
+            && self.library.elapsed() >= end - 0.06
+        {
+            if left > 1 {
+                crate::log_debug!(
+                    "study",
+                    "复读重播 {start:.2}..{end:.2}，还剩 {} 遍",
+                    left - 1
+                );
+                self.ui.study_mut().loop_range = Some((start, end, left - 1));
+                self.set_elapsed(start.max(0.));
+            } else {
+                crate::log_debug!("study", "复读结束 {start:.2}..{end:.2}");
+                self.ui.study_mut().loop_range = None;
+                self.set_playing(false);
+            }
+            dirty = true;
+        }
+        if self.library.playing() {
+            if self.rt.audio().shared.is_playing() {
+                // 真实解码线程给的位置（可被拖动/暂停）。拖动中不回写：
+                // 那期间 `elapsed` 是手按住的那根线，回写会把它拽回去。
+                if !self.ui.scrubbing() {
+                    *self.library.elapsed_mut() = self.rt.audio().shared.pos() as f32;
+                }
+            } else if self
+                .current_episode()
+                .map(|e| e.audio_url.is_empty())
+                .unwrap_or(true)
+            {
+                // 这集没有音频地址：按倍速走模拟进度
+                *self.library.elapsed_mut() += 0.25 * self.prefs.speed();
+                if self.library.elapsed() >= duration {
+                    self.next_episode();
+                }
+            } else if !self
+                .rt
+                .audio()
+                .shared
+                .loading
+                .load(std::sync::atomic::Ordering::Relaxed)
+                && self.library.elapsed() >= duration - 1.
+            {
+                self.next_episode();
+            }
+        }
+        // 复读起播：音频线程真起来前先把时间钉在起点（`pos()` 会把 elapsed 拉回开头，
+        // 练习的 key 就会当场被判成换句），真起来了再 seek 过去。
+        if let Some(at) = self.ui.study().loop_armed
+            && self.library.playing()
+        {
+            *self.library.elapsed_mut() = at.max(0.);
+            if self.rt.audio().shared.is_playing() {
+                self.set_elapsed(at.max(0.));
+                self.ui.study_mut().loop_armed = None;
+            }
+            dirty = true;
+        }
+        dirty
+    }
+
+    /// 提示条到点自动收起。
+    pub(crate) fn poll_toast(&mut self) -> bool {
+        if let Some(at) = self.ui.toast_hide_at()
+            && std::time::Instant::now() >= at
+        {
+            *self.ui.toast_mut() = None;
+            *self.ui.toast_hide_at_mut() = None;
+            return true;
+        }
+        false
+    }
+
+    /// 翻译/ASR 自动测试钩子，以及「当前句变化」触发的前瞻翻译（真壳 `trPrimeCues`）。
+    pub(crate) fn poll_tr_prime(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.rt.tr_autotest() {
+            *self.rt.tr_autotest_mut() = false;
+            self.probe_translate(cx);
+        }
+        if self.rt.asr_autotest() {
+            *self.rt.asr_autotest_mut() = false;
+            self.transcribe_current(cx);
+        }
+        // 真壳 `trPrimeCues` 是按「当前句变化」触发，暂停在阅读页也照翻，不只播放时
+        if self.tr_ready() && !self.busy(crate::events::Task::TrPrime) {
+            let now = std::time::Instant::now();
+            if now.duration_since(self.rt.tr_last_prime()) > std::time::Duration::from_millis(1500)
+            {
+                *self.rt.tr_last_prime_mut() = now;
+                self.tr_prime(cx);
+            }
+        }
+    }
+
+    /// 进度钳制、音频图按需计算、跳过静音与响度均衡。
+    pub(crate) fn poll_silence(&mut self, cx: &mut gpui::Context<Self>) {
+        let duration = self
+            .current_episode()
+            .map(|e| e.seconds.max(1) as f32)
+            .unwrap_or(1.);
+        *self.library.elapsed_mut() = self.library.elapsed().min(duration);
+        // 音频图：开关或单集变化时算一次（结果由 `AppEvent::Graph` 回填）
+        self.ensure_graph(cx);
+        // 跳过静音：超过 1.2s 的静音直接跳到区间末尾（真壳 `skipSilence`）
+        if self.library.playing()
+            && self.prefs.skip_silence()
+            && let Some(end) = self
+                .rt
+                .graph()
+                .as_ref()
+                .and_then(|g| g.silence_end(self.library.elapsed()))
+            && end > self.library.elapsed() + 0.05
+        {
+            if crate::probe::on("MYT_GRAPH_DEBUG") {
+                crate::log_debug!("graph", "skip {:.2} -> {:.2}", self.library.elapsed(), end);
+            }
+            self.set_elapsed(end);
+            *self.ui.toast_mut() = Some("跳过静音".into());
+        }
+        self.apply_loudness();
+    }
+
+    /// 自动化钩子：`MYT_BITE_TEST`（下载落地后裁片段）与 `MYT_DL_TEST`（起来就下当前集）。
+    pub(crate) fn poll_probe_hooks(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.rt.bite_want() {
+            let done = self
+                .current_episode()
+                .map(|e| self.library.downloaded().contains(e.id.as_str()))
+                .unwrap_or(false);
+            if done {
+                *self.rt.bite_want_mut() = false;
+                self.bite_cut(cx);
+            }
+        }
+        if let Some(id) = self.rt.dl_want_mut().take() {
+            self.ep_download(&id, cx);
+        }
+    }
+
+    /// 封面后台下载完成 / hover 渐变仍在跑时标 dirty（`tick_delay` 据此切 16ms）。
+    pub(crate) fn poll_art_motion(&mut self) -> bool {
+        let mut dirty = false;
+        // 封面后台下载完，重绘一帧把真图换上去
+        if self.rt.art().version() != self.rt.art_seen() {
+            *self.rt.art_seen_mut() = self.rt.art().version();
+            dirty = true;
+        }
+        // hover 描边/字色的表驱动渐变：还在动就标 dirty，`tick_delay` 会自动切到 16ms。
+        if self.rt.motion().advance(0.05) {
             dirty = true;
         }
         dirty

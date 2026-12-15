@@ -4,41 +4,42 @@ impl AppState {
     /// 截图/验收用：用环境变量直接落到某个页面、主题或播放器状态。
     pub(crate) fn apply_env_defaults(&mut self) {
         // 截图/自动化验收用的文本框与阅读参数注入
-        for (k, slot) in [
-            ("MYT_AI_BASE", 0usize),
-            ("MYT_AI_KEY", 1),
-            ("MYT_AI_MODEL", 8),
-            ("MYT_PROXY", 2),
-            ("MYT_CSS", 3),
-            ("MYT_HTML", 4),
-            ("MYT_REGION", 5),
-            ("MYT_TNAME", 6),
-            ("MYT_TMOBILE", 7),
-        ] {
-            if let Ok(v) = std::env::var(k) {
-                let v = v.replace("\\n", "\n");
-                match slot {
-                    0 => self.prefs.ai_base = v,
-                    1 => self.prefs.ai_key = v,
-                    2 => {
-                        self.prefs.proxy = v.clone();
-                        crate::audio::set_proxy(&v);
-                    }
-                    3 => self.prefs.css_override = v,
-                    4 => self.prefs.html_override = v,
-                    5 => self.prefs.region_json = v,
-                    6 => self.prefs.theme_name = v,
-                    8 => self.prefs.ai_model = v,
-                    _ => self.prefs.theme_mobile = v,
-                }
-            }
+        let nl = |v: String| v.replace("\\n", "\n");
+        if let Some(v) = crate::probe::var("MYT_AI_BASE") {
+            *self.prefs.ai_base_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_AI_KEY") {
+            *self.prefs.ai_key_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_AI_MODEL") {
+            *self.prefs.ai_model_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_PROXY") {
+            let v = nl(v);
+            *self.prefs.proxy_mut() = v.clone();
+            crate::audio::set_proxy(&v);
+        }
+        if let Some(v) = crate::probe::var("MYT_CSS") {
+            *self.prefs.css_override_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_HTML") {
+            *self.prefs.html_override_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_REGION") {
+            *self.prefs.region_json_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_TNAME") {
+            *self.prefs.theme_name_mut() = nl(v);
+        }
+        if let Some(v) = crate::probe::var("MYT_TMOBILE") {
+            *self.prefs.theme_mobile_mut() = nl(v);
         }
         if let Some(v) = crate::probe::var("MYT_FIELD")
             && let Some(f) = crate::form::Field::from_key(&v)
         {
-            self.ui.field_focus = Some(f);
+            *self.ui.field_focus_mut() = Some(f);
             let n = crate::form::utf16_len(self.field_value(f));
-            self.ui.field_sel = (n, n);
+            *self.ui.field_sel_mut() = (n, n);
             if let Some(sel) = crate::probe::var("MYT_SEL") {
                 let p: Vec<usize> = sel
                     .split(',')
@@ -47,7 +48,7 @@ impl AppState {
                 if p.len() == 2 {
                     let a = p[0].min(n);
                     let b = p[1].min(n).max(a);
-                    self.ui.field_sel = (a, b);
+                    *self.ui.field_sel_mut() = (a, b);
                 }
             }
         }
@@ -56,21 +57,21 @@ impl AppState {
             .map(|v| v == "sentence")
             .unwrap_or(false)
         {
-            self.prefs.word_mode = false;
+            *self.prefs.word_mode_mut() = false;
         }
         if let Some(v) = crate::probe::var("MYT_READER") {
             let parts: Vec<f32> = v.split(',').filter_map(|p| p.trim().parse().ok()).collect();
             if parts.len() == 5 {
-                self.prefs.reader_scale = parts[0];
-                self.prefs.reader_lh = parts[1];
-                self.prefs.reader_w = parts[2];
-                self.prefs.reader_gap = parts[3];
-                self.prefs.reader_pending = parts[4];
+                *self.prefs.reader_scale_mut() = parts[0];
+                *self.prefs.reader_lh_mut() = parts[1];
+                *self.prefs.reader_w_mut() = parts[2];
+                *self.prefs.reader_gap_mut() = parts[3];
+                *self.prefs.reader_pending_mut() = parts[4];
             }
         }
 
         if let Some(page) = crate::probe::var("MYT_PAGE") {
-            self.ui.page = match page.as_str() {
+            *self.ui.page_mut() = match page.as_str() {
                 "library" => Page::Library,
                 "show" => Page::Show,
                 "files" => Page::LocalFiles,
@@ -97,7 +98,7 @@ impl AppState {
             };
         }
         if let Some(slug) = crate::probe::var("MYT_SHOW") {
-            self.library.show_slug = slug;
+            *self.library.show_slug_mut() = slug;
         }
         // 视频页：验收/自动化时可以直接点名本地文件（真壳是本地文件页导入）
         if let Some(v) = crate::probe::var("MYT_VIDEO")
@@ -107,14 +108,14 @@ impl AppState {
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| v.clone());
-            if !self.library.videos.iter().any(|x| x.path == v) {
+            if !self.library.videos().iter().any(|x| x.path == v) {
                 self.library
-                    .videos
+                    .videos_mut()
                     .push(crate::store::VideoItem { path: v, name });
             }
-            self.library.video_i = self.library.videos.len() - 1;
-            if self.ui.page == Page::Video {
-                self.rt.autoplay_video = true;
+            *self.library.video_i_mut() = self.library.videos().len() - 1;
+            if self.ui.page() == Page::Video {
+                *self.rt.autoplay_video_mut() = true;
             }
         }
         if let Some(id) = crate::probe::var("MYT_THEME") {
@@ -122,48 +123,48 @@ impl AppState {
             let pack = crate::theme::Pack::from_id(&id);
             if pack == crate::theme::Pack::None {
                 // 环境里点名基础主题时，要把存档里的包清掉，否则会残留上次的包
-                self.prefs.kind = Kind::from_id(&id);
-                self.prefs.pack = crate::theme::Pack::None;
+                *self.prefs.kind_mut() = Kind::from_id(&id);
+                *self.prefs.pack_mut() = crate::theme::Pack::None;
             } else {
-                self.prefs.pack = pack;
+                *self.prefs.pack_mut() = pack;
             }
         }
         if let Some(id) = crate::probe::var("MYT_PACK") {
-            self.prefs.pack = crate::theme::Pack::from_id(&id);
+            *self.prefs.pack_mut() = crate::theme::Pack::from_id(&id);
         }
         if crate::probe::on("MYT_PLAYER") {
-            self.ui.player_open = true;
-            self.library.playing = true;
+            *self.ui.player_open_mut() = true;
+            *self.library.playing_mut() = true;
         }
         if crate::probe::on("MYT_BILINGUAL") {
-            self.prefs.bilingual = true;
+            *self.prefs.bilingual_mut() = true;
         }
         if crate::probe::on("MYT_SKIPSILENCE") {
-            self.prefs.skip_silence = true;
-            self.rt.graph_env_forced = true;
+            *self.prefs.skip_silence_mut() = true;
+            *self.rt.graph_env_forced_mut() = true;
         }
         if crate::probe::on("MYT_LOUD") {
-            self.prefs.loudness = true;
-            self.rt.graph_env_forced = true;
+            *self.prefs.loudness_mut() = true;
+            *self.rt.graph_env_forced_mut() = true;
         }
         if let Some(off) = crate::probe::var("MYT_OFF") {
-            self.prefs.off_modules = off
+            *self.prefs.off_modules_mut() = off
                 .split(',')
                 .map(|x| x.trim().to_string())
                 .filter(|x| !x.is_empty())
                 .collect();
         }
         if let Some(sec) = crate::probe::var("MYT_SEC") {
-            self.ui.set_sec = sec.parse().unwrap_or(0);
+            *self.ui.set_sec_mut() = sec.parse().unwrap_or(0);
         }
         if crate::probe::on("MYT_NOCHAP") {
-            self.rt.no_chapters = true;
+            *self.rt.no_chapters_mut() = true;
         }
         if crate::probe::on("MYT_NOTEOPEN") {
-            self.ui.note_show_open = true;
+            *self.ui.note_show_open_mut() = true;
         }
         if let Some(sheet) = crate::probe::var("MYT_SHEET") {
-            self.ui.sheet = Some(match sheet.as_str() {
+            *self.ui.sheet_mut() = Some(match sheet.as_str() {
                 "chapters" => Sheet::Chapters,
                 "queue" => Sheet::Queue,
                 "speed" => Sheet::Speed,
@@ -183,77 +184,77 @@ impl AppState {
             .map(|v| v == "0")
             .unwrap_or(false)
         {
-            self.prefs.sidebar = false;
+            *self.prefs.sidebar_mut() = false;
         }
         // 自动翻译的验收注入：开开关、指定引擎，或在启动时真发一次「测试翻译」
         if crate::probe::on("MYT_TR_ON") {
-            self.prefs.translate_auto = true;
+            *self.prefs.translate_auto_mut() = true;
         }
         if let Some(e) = crate::probe::var("MYT_TR_ENGINE")
             && !e.is_empty()
         {
-            self.prefs.tr_engine = e;
+            *self.prefs.tr_engine_mut() = e;
         }
         if crate::probe::on("MYT_TR_TEST") {
-            self.rt.tr_autotest = true;
+            *self.rt.tr_autotest_mut() = true;
         }
         if crate::probe::on("MYT_ASR_TEST") {
-            self.rt.asr_autotest = true;
+            *self.rt.asr_autotest_mut() = true;
         }
         if let Some(q) = crate::probe::var("MYT_RADIOQ") {
-            self.library.radio_q = q.clone();
-            self.ui.radio_tab = 5;
-            self.library.radio_key = format!("q:{q}");
-            self.library.radio_rows =
+            *self.library.radio_q_mut() = q.clone();
+            *self.ui.radio_tab_mut() = 5;
+            *self.library.radio_key_mut() = format!("q:{q}");
+            *self.library.radio_rows_mut() =
                 crate::feed::fetch_radio_url(&crate::feed::radio_search_url(&q));
         }
         if let Some(t) = crate::probe::var("MYT_RADIOTAB")
             && let Ok(n) = t.parse::<u8>()
         {
-            self.ui.radio_tab = n.min(5);
+            *self.ui.radio_tab_mut() = n.min(5);
             // 截图/自动化：直接预拉对应目录（真实点击走 radio_load）
-            match self.ui.radio_tab {
+            match self.ui.radio_tab() {
                 1 => {
-                    self.library.radio_key = "cn".into();
-                    self.library.radio_rows =
+                    *self.library.radio_key_mut() = "cn".into();
+                    *self.library.radio_rows_mut() =
                         crate::feed::fetch_radio_url(&crate::feed::radio_country_url("CN"));
                 }
                 2 => {
-                    self.library.radio_key = format!("tag:{}", self.library.radio_tag);
-                    self.library.radio_rows = crate::feed::fetch_radio_url(
-                        &crate::feed::radio_tag_url(&self.library.radio_tag),
+                    *self.library.radio_key_mut() = format!("tag:{}", self.library.radio_tag());
+                    *self.library.radio_rows_mut() = crate::feed::fetch_radio_url(
+                        &crate::feed::radio_tag_url(self.library.radio_tag()),
                     );
                 }
                 _ => {}
             }
         }
         if let Some(q) = crate::probe::var("MYT_QUERY") {
-            self.ui.query = q;
+            *self.ui.query_mut() = q;
         }
         if let Some(v) = crate::probe::var("MYT_DISCTAB") {
             // 截图/门禁用：0 本站 / 1 在线搜索 / 2 分类榜
             if let Ok(n) = v.parse::<u8>() {
-                self.ui.disc_tab = n.min(2);
+                *self.ui.disc_tab_mut() = n.min(2);
             }
         }
         if let Some(q) = crate::probe::var("MYT_DISCQ") {
             // 截图/门禁用：预填发现页关键词并立刻真检索
             if !q.trim().is_empty() {
-                self.ui.disc_q = q.trim().to_string();
-                self.rt.feed.run_search(q.trim());
+                *self.ui.disc_q_mut() = q.trim().to_string();
+                self.rt.feed().run_search(q.trim());
             }
         }
         if let Some(at) = crate::probe::var("MYT_AT")
             && let Ok(secs) = at.parse::<f32>()
         {
-            self.library.elapsed = secs;
+            *self.library.elapsed_mut() = secs;
         }
         // 截图/自动化用：`MYT_PAUSE=1` 起来就停在当前句，不自动播。
         // 练习/复习这类「作答期间当前句不能变」的验收靠它——句子一走远，
         // 练习的 key 就换了（真壳同款口径），题会被当成换句重建。
         if crate::probe::on("MYT_PAUSE") {
-            self.library.playing = false;
-            self.rt.audio.pause();
+            *self.library.playing_mut() = false;
+            self.rt.audio().pause();
         }
         // 开场就把当前这集的文字稿挂上（有缓存则同步，没有则后台拉）
         if let Some(ep) = self.current_episode().cloned() {
@@ -264,23 +265,34 @@ impl AppState {
         if crate::probe::on("MYT_PLAYER") {
             self.play_current();
         }
+        // 自动化钩子 `MYT_SCRUB=<0..1>`：模拟「拖进度条松手」，验拖动是不是真跳了位置
+        if let Some(f) = crate::probe::var("MYT_SCRUB")
+            && let Ok(frac) = f.parse::<f32>()
+        {
+            let d = self
+                .current_episode()
+                .map(|e| e.seconds.max(1) as f32)
+                .unwrap_or(0.);
+            self.scrub_to(frac * d);
+            self.scrub_end();
+        }
         // 截图/自动化用：起来就把当前这一集整集下载一遍（验收下载链路，不用手点）。
         if crate::probe::on("MYT_DL_TEST")
             && let Some(ep) = self.current_episode().map(|e| e.id.clone())
         {
-            self.rt.dl_want = Some(ep);
+            *self.rt.dl_want_mut() = Some(ep);
         }
         if crate::probe::on("MYT_BITE_TEST") {
-            self.rt.bite_want = true;
+            *self.rt.bite_want_mut() = true;
         }
         // 截图/自动化用：文字稿到位后生成第 N 句的金句卡并开预览（验收 1080×1350 卡面）。
         if let Some(v) = crate::probe::var("MYT_QUOTE") {
-            self.rt.quote_demo = Some(v.parse().unwrap_or(0));
+            *self.rt.quote_demo_mut() = Some(v.parse().unwrap_or(0));
         }
         if let Some(tab) = crate::probe::var("MYT_TAB")
             && let Ok(t) = tab.parse::<usize>()
         {
-            self.ui.tab = t;
+            *self.ui.tab_mut() = t;
         }
     }
 }
