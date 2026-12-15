@@ -27,12 +27,11 @@ impl AppState {
 
     /// 当前集的疑似广告区间；没文字稿就是空（面板整块不渲染，同真壳 `node.innerHTML=''`）。
     pub fn ad_ranges(&self) -> Vec<AdRange> {
-        let cues = self
-            .rt
-            .doc
-            .as_ref()
-            .map(|d| d.cues.clone())
-            .unwrap_or_default();
+        // 只借用当前稿的 cues：这里每帧都会被面板调用，clone 整份 1300+ 句是白烧。
+        let Some(doc) = self.rt.doc().as_ref() else {
+            return Vec::new();
+        };
+        let cues = &doc.cues;
         if cues.is_empty() {
             return Vec::new();
         }
@@ -40,7 +39,7 @@ impl AppState {
         for i in 0..cues.len() {
             flat.push((
                 cues[i].t as f32,
-                Self::ad_cue_end(&cues, i),
+                Self::ad_cue_end(cues, i),
                 cues[i].en.as_str(),
             ));
         }
@@ -50,7 +49,7 @@ impl AppState {
     /// 面板与自动跳过都要用同一份结果，这里只判断「当前集是否已载入字幕」。
     pub fn ad_ready(&self) -> bool {
         self.rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| !d.cues.is_empty())
             .unwrap_or(false)
@@ -90,9 +89,9 @@ impl AppState {
 
     /// 面板上的「自动跳过」：与设置页 `Togg::SkipAds` 同一个字段。
     pub fn ad_auto_toggle(&mut self, cx: &mut Context<Self>) {
-        self.prefs.skip_ads = !self.prefs.skip_ads;
-        let on = self.prefs.skip_ads;
-        self.rt.ad_scan_at = None;
+        *self.prefs.skip_ads_mut() = !self.prefs.skip_ads();
+        let on = self.prefs.skip_ads();
+        *self.rt.ad_scan_at_mut() = None;
         self.save();
         crate::log_info!("adscan", "自动跳过{}", if on { "开启" } else { "关闭" });
         self.toast(
@@ -108,24 +107,24 @@ impl AppState {
     /// tick 里每秒一次的自动跳过（真壳 1s interval + `st.time < r.end - 0.5`）。
     /// 返回是否真的跳了，便于调用方标脏。
     pub fn ad_auto_tick(&mut self) -> bool {
-        if !self.library.playing || !self.prefs.skip_ads {
+        if !self.library.playing() || !self.prefs.skip_ads() {
             return false;
         }
         let now = std::time::Instant::now();
-        if let Some(at) = self.rt.ad_scan_at
+        if let Some(at) = self.rt.ad_scan_at()
             && now < at
         {
             return false;
         }
-        self.rt.ad_scan_at = Some(now + std::time::Duration::from_secs(1));
-        let t = self.library.elapsed;
+        *self.rt.ad_scan_at_mut() = Some(now + std::time::Duration::from_secs(1));
+        let t = self.library.elapsed();
         // 同一段只跳一次：无音频源时 pos() 会把 elapsed 拉回起点，否则会来回跳
-        if let Some((s, e)) = self.rt.ad_skipped {
+        if let Some((s, e)) = self.rt.ad_skipped() {
             if t >= s && t < e {
                 return false;
             }
             if t >= e {
-                self.rt.ad_skipped = None;
+                *self.rt.ad_skipped_mut() = None;
             }
         }
         let ranges = self.ad_ranges();
@@ -137,7 +136,7 @@ impl AppState {
             return false;
         };
         self.set_elapsed(r.end + 0.2);
-        self.rt.ad_skipped = Some((r.start, r.end));
+        *self.rt.ad_skipped_mut() = Some((r.start, r.end));
         crate::log_info!("adscan", "自动跳过 {:.1}..{:.1}", r.start, r.end);
         true
     }

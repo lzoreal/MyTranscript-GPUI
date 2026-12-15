@@ -35,15 +35,142 @@ impl AppState {
         // 正文标记（真壳 `studyApplyWordMarks`）：术语表取一次，逐句做 1–6 词窗口匹配
         let terms = self.study_term_map();
 
-        // ---- 逐句稿 ----
-        // 这页的正文跟着整页滚（`#scroller`）。907 句全量摆出来以前要 199ms 一帧，症结
-        // 不在节点数而在每帧 clone 整份稿子（`cues()`）+ `cue_index_at` 逐句再克隆一遍；
-        // 借用化之后只要 ~6ms，不值得再为省这几毫秒去猜滚动坐标：实测这一页
-        // `bounds_for_item` 给的是**内容坐标**而滚动容器给**窗口坐标**，两套口径混用
-        // 会让行区间每帧漂移。播放器覆盖层（`reader_full`）的滚动 handle 是干净的，
-        // 那边做了视口虚拟化，逐帧构树 0.3~0.7ms。
-        let col_first = 0usize;
-        let last = total;
+        // ---- 逐句稿：视口虚拟化 ----
+        // 这页跟着整页 `#scroller` 滚，1300+ 句、上万词全量摆出来实测构树 18.7ms/帧
+        // （30fps 心跳只剩一半余量做排版绘制，播放时肉眼可见掉帧）。借用了以后仍然
+        // 这么贵：贵在每个词一个可点节点 × 一万个。这里只摆视口（上下各留 480px
+        // 余量）里的行，上下用实测行高占位，滚动行程/点击命中与全量一致。
+        // 几何口径：`#scroller`（`ui.scroll()`）的 bounds 是它在窗口里的布局位置，
+        // offset 是当前滚动位移；正文列 `reader_col` 的 bounds / bounds_for_item 也是
+        // 同一套 taffy 布局坐标（不随滚动变）。所以「当前可见的内容带」= 视口 bounds
+        // 整体平移滚动量，再减掉列顶的布局 y 换算成相对列顶的偏移。
+        const PAD: f32 = 480.;
+        // 正文列的上下内距（`.py(px(18.))`），算占位和可见带时都要带上。
+        const COL_PY: f32 = 18.;
+        let vb = self.ui.scroll().bounds();
+        let col_b = self.ui.reader_col().bounds();
+        let off_y: f32 = (-self.ui.scroll().offset().y).into();
+        let vp_h: f32 = vb.size.height.into();
+        let width: f32 = vb.size.width.into();
+        // 键里带正文列的实测宽度：播放器覆盖层罩住时列被压成 0 宽，每个词各占一行、
+        // 行高能到 800px —— 和正常(width 720)完全是两张表，不能共用。
+        let col_w: f32 = col_b.size.width.into();
+        let key = format!(
+            "page:{}@{:.0}:{:.0}:{:.0}:{:.2}:{:.1}:{}",
+            ep.id,
+            width,
+            col_w,
+            self.prefs.reader_scale(),
+            self.prefs.reader_lh(),
+            self.prefs.reader_gap(),
+            self.prefs.bilingual()
+        );
+        let key_set = !self.ui.reader_page_for().is_empty();
+        if self.ui.reader_page_rows().len() != total
+            || (width > 1. && key_set && self.ui.reader_page_for() != &key)
+        {
+            *self.ui.reader_page_rows_mut() = vec![0.; total];
+        }
+        if width > 1. {
+            *self.ui.reader_page_for_mut() = key;
+        }
+        // 上一帧摆出来的行，这一帧从 `reader_col` 记下的子节点几何回填实测行高。
+        // 首个子节点是顶部占位，所以第 j 行的子节点下标是 j + 1。
+        let (prev_from, prev_to) = self.ui.reader_page_span();
+        if prev_to > prev_from {
+            let col = self.ui.reader_col();
+            let got: Vec<(usize, f32)> = (prev_from..prev_to)
+                .filter_map(|i| {
+                    let b = col.bounds_for_item(i - prev_from + 1)?;
+                    let h: f32 = b.size.height.into();
+                    (h > 1.).then_some((i, h))
+                })
+                .collect();
+            let table = self.ui.reader_page_rows_mut();
+            for (i, h) in got {
+                if let Some(slot) = table.get_mut(i) {
+                    *slot = h;
+                }
+            }
+        }
+        let (first, last, head_h, tail_h) = {
+            let heights = vrows::Rows::new(self.ui.reader_page_rows());
+            let known = heights.usable() && total > 0;
+            let col_top = f32::from(col_b.top()) + COL_PY;
+            // `bounds` 记的是**窗口坐标**（跟着滚动一起平移），所以直接和视口比：
+            // 行的绘制 y = col_top + 行在列内的 y（同一坐标系，不掺滚动量）。
+            let band = (
+                f32::from(vb.top()) - col_top,
+                f32::from(vb.bottom()) - col_top,
+            );
+            let mut f = 0usize;
+            let mut l = total;
+            if known && vp_h > 40. {
+                let (lo, hi) = (band.0 - PAD, band.1 + PAD);
+                let (mut ff, mut ll) = (total, 0usize);
+                let mut y = 0.;
+                for i in 0..total {
+                    let h = heights.get(i);
+                    if y + h > lo && y < hi {
+                        if i < ff {
+                            ff = i;
+                        }
+                        ll = i + 1;
+                    }
+                    y += h;
+                }
+                // 视口滚到稿子外（过头/不够一屏）：给最近的一行，别摆空壳
+                if ff >= ll {
+                    ff = ff.min(total - 1);
+                    ll = (ff + 1).min(total);
+                }
+                f = ff;
+                l = ll;
+            }
+            // 不强制摆「当前句」：这页没有跟随滚动（整页 `#scroller` 归用户），当前句在
+            // 视口外时本来也不可见；以前把远在几百行外的当前句也拉进来，白多摆 240 行
+            // （实测构树 4.4ms → 只摆视口 ~0.5ms）。
+            // 列自带的 py(18) 还在占位之外：head_h/tail_h 只算「没摆出来的那些行」的高度
+            let mut head_h = 0.;
+            let mut tail_h = 0.;
+            for i in 0..f.min(total) {
+                head_h += heights.get(i);
+            }
+            for i in l.min(total)..total {
+                tail_h += heights.get(i);
+            }
+            if crate::probe::on("MYT_PROF") {
+                let tab = self.ui.reader_page_rows();
+                let hsum: f32 = tab.iter().sum();
+                let hmax = tab.iter().copied().fold(0.0f32, f32::max);
+                let sc_off = self.ui.scroll().offset();
+                let sc_max = self.ui.scroll().max_offset();
+                crate::log_debug!(
+                    "reader",
+                    "page total={} measured={} vp_h={:.0} off={:.0} sc=({:.0}/{:.0}) col={:.0} band=({:.0},{:.0}) rows=({},{}) new=({},{}) head={:.0} tail={:.0} hsum={:.0} hmax={:.0} h0={:.0}",
+                    total,
+                    heights.measured(),
+                    vp_h,
+                    off_y,
+                    f32::from(sc_off.y),
+                    f32::from(sc_max.y),
+                    col_top,
+                    band.0,
+                    band.1,
+                    prev_from,
+                    prev_to,
+                    f,
+                    l,
+                    head_h,
+                    tail_h,
+                    hsum,
+                    hmax,
+                    tab.first().copied().unwrap_or(0.),
+                );
+            }
+            (f, l, head_h, tail_h)
+        };
+        *self.ui.reader_page_span_mut() = (first, last);
 
         let icon_btn = |icon: &'static str, tip: &'static str| {
             let mut b = div()
@@ -202,12 +329,14 @@ impl AppState {
             .py(px(18.))
             // 只量几何，不抢滚动：整页滚动仍然归 `#scroller`
             .track_scroll(self.ui.reader_col());
+        // 顶部占位是第 0 个子节点（回填实测行高按下标对齐），行从 1 开始
+        column = column.child(div().h(px(head_h)).flex_none());
         let cues = self.cues_ref();
         for (i, c) in cues
             .iter()
             .enumerate()
-            .skip(col_first)
-            .take(last.saturating_sub(col_first))
+            .skip(first)
+            .take(last.saturating_sub(first))
         {
             let is_active = Some(i) == active;
             let start = c.t as f32;
@@ -319,7 +448,7 @@ impl AppState {
                                                 };
                                                 super::wordpanel::word_term_mark(
                                                     div()
-                                                        .id(("rd-w", wi))
+                                                        .id(("rd-w", (i << 16) | wi))
                                                         .pr(px(4.))
                                                         .cursor_pointer()
                                                         .child(
@@ -381,6 +510,11 @@ impl AppState {
                             ),
                     ),
             );
+        }
+
+        // 尾部占位：没摆出来的下半截用实测行高撑住，滚动行程才对得上
+        if tail_h > 0. {
+            column = column.child(div().h(px(tail_h)).flex_none());
         }
 
         div()

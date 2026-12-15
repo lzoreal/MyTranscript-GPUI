@@ -61,14 +61,15 @@ impl AppState {
 
     /// 下一次 tick 的间隔：播放/迷你窗要跟帧，空闲时放慢到 200ms。
     pub(crate) fn tick_delay(&self) -> std::time::Duration {
-        if self.library.playing() || self.rt.vid_playing() || self.ui.float_open() {
+        if self.rt.motion().animating() {
+            // hover 渐变的约 180ms 窗口内跟 16ms（播放中也一样：以前优先走 33ms，
+            // 心跳慢 3 倍，hover 的高亮/描边看着一卡一卡），收敛后自动回到常规节奏。
+            std::time::Duration::from_millis(16)
+        } else if self.library.playing() || self.rt.vid_playing() || self.ui.float_open() {
             // 30fps。以前是 50ms（20fps），因为那时阅读页一帧要重排 900 多句、单帧
             // 十几毫秒，30fps 会吃掉三分之一颗核；虚拟化之后单帧构树只要 1.7ms、
             // 实测 30fps 常驻约 0.15 核，逐词下划线才跟得上说话的节奏。
             std::time::Duration::from_millis(33)
-        } else if self.rt.motion().animating() {
-            // hover 渐变的约 180ms 窗口内跟 16ms，收敛后自动回到 400ms，不额外吃常驻 CPU。
-            std::time::Duration::from_millis(16)
         } else {
             std::time::Duration::from_millis(400)
         }

@@ -365,6 +365,11 @@ pub struct Ui {
     /// 页级滚动条是 `#scroller`，正文列本身没有自己的滚动，但 `track_scroll`
     /// 照样会记下子节点 bounds —— 播放器覆盖层的虚拟化靠它判断哪几行真的在视口里。
     reader_col: ScrollHandle,
+    /// 页级阅读页（原型/苹果等主题）自己的行高表：与播放器覆盖层分开存，
+    /// 两套版式的行高/宽度不同，共用一张表会在换主题时错位一帧。
+    reader_page_rows: Vec<f32>,
+    reader_page_for: String,
+    reader_page_span: (usize, usize),
     /// 正在拖底部进度条：这期间 `elapsed` 是「手的位置」而不是「听到的位置」，
     /// 每 tick 从音频回写会把手按住的那根线拽回去，所以要冻结回写。
     /// 存的是**最后一次拖动事件的时间**：鼠标甩出控件后收不到 `mouse_up`，
@@ -455,6 +460,9 @@ impl Ui {
             reader_rows_for: String::new(),
             reader_rows_span: (0, 0),
             reader_col: ScrollHandle::new(),
+            reader_page_rows: Vec::new(),
+            reader_page_for: String::new(),
+            reader_page_span: (0, 0),
             scrub: None,
             seek_track: ScrollHandle::new(),
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
@@ -895,6 +903,24 @@ impl Ui {
     }
     pub fn reader_col(&self) -> &ScrollHandle {
         &self.reader_col
+    }
+    pub fn reader_page_rows(&self) -> &Vec<f32> {
+        &self.reader_page_rows
+    }
+    pub fn reader_page_rows_mut(&mut self) -> &mut Vec<f32> {
+        &mut self.reader_page_rows
+    }
+    pub fn reader_page_for(&self) -> &String {
+        &self.reader_page_for
+    }
+    pub fn reader_page_for_mut(&mut self) -> &mut String {
+        &mut self.reader_page_for
+    }
+    pub fn reader_page_span(&self) -> (usize, usize) {
+        self.reader_page_span
+    }
+    pub fn reader_page_span_mut(&mut self) -> &mut (usize, usize) {
+        &mut self.reader_page_span
     }
     pub fn win_box(&self) -> (f32, f32, f32, f32) {
         self.win_box

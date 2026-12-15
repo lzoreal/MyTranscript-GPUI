@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/mt-core"]
-resolver = "2"
+resolver = "3"
 
 # 少踩坑的组：`-D warnings` 在 CI/verify.ps1 里已经是硬门禁，这里只把**明确是 bug**的
 # 几类钉死成错误，免得它们混在普通告警里被一次 `--fix` 顺手压掉。
@@ -31,7 +31,7 @@ gpui = "0.3"
 gpui_platform = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-symphonia = { version = "0.5", default-features = false, features = ["mp3", "isomp4", "wav", "pcm", "adpcm"] }
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "flac", "ogg", "vorbis", "isomp4", "wav", "pcm", "adpcm"] }
 ureq = "2.12"
 rfd = "0.14"
 image = { version = "0.25.1", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
@@ -69,5 +69,6 @@ opt-level = 2
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
-panic = "abort"
+# 不设 panic = "abort"：release 也要让 Drop 守卫（StreamEnd 等）在展开时跑完，
+# 并让 panic hook 有机会把 backtrace 写进存档目录 logs/。
 

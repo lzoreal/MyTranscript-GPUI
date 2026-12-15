@@ -71,10 +71,17 @@ impl AppState {
             self.ui.ask_input_mut().clear();
         }
         self.load_doc_for(&ep);
-        // 已下到本机的优先放本地文件（真壳 playOffline：断网也能听）
-        let src = match crate::app::download::local_media(&ep.id) {
-            Some(p) => p.to_string_lossy().to_string(),
-            None => ep_audio(&ep.audio_url),
+        // 已下到本机的优先放本地文件（真壳 playOffline：断网也能听）；本地文件解不开时
+        // 由引擎退回远程流（`play_alt` 的备选音源）。
+        // 自动化钩子 `MYT_SKIP_AUDIO` 必须压过离线文件：否则隔离状态目录里那份
+        // `media/<id>.*` 会把跳过钩子顶掉，剖面/验收时放的其实不是指定文件。
+        let remote = ep.audio_url.clone();
+        let (src, alt) = match crate::probe::var("MYT_SKIP_AUDIO") {
+            Some(p) => (p, None),
+            None => match crate::app::download::local_media(&ep.id) {
+                Some(p) => (p.to_string_lossy().to_string(), Some(remote)),
+                None => (remote, None),
+            },
         };
         if src.is_empty() {
             self.rt.audio().stop();
@@ -82,7 +89,7 @@ impl AppState {
         } else {
             self.rt
                 .audio()
-                .play(&src, &ep.title, ep.seconds as u64 * 1000);
+                .play_alt(&src, alt.as_deref(), &ep.title, ep.seconds as u64 * 1000);
             // 续听：`elapsed` 是上次听到的位置（启动时从存档恢复），起播后补一次拖动，
             // 否则声音从头开始、进度条却被 tick 拉回 0，稿子也跟着跳回第一句。
             let at = self.library.elapsed();

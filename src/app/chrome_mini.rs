@@ -9,18 +9,18 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return div().into_any_element();
         };
-        let ratio = if self.library.live {
+        let ratio = if self.library.live() {
             0.
         } else {
-            (self.library.elapsed / ep.seconds.max(1) as f32).clamp(0., 1.)
+            (self.library.elapsed() / ep.seconds.max(1) as f32).clamp(0., 1.)
         };
-        let title_line = if self.library.live {
+        let title_line = if self.library.live() {
             format!(
                 "正在收听 · {}",
-                if self.library.live_name.is_empty() {
+                if self.library.live_name().is_empty() {
                     "电台".to_string()
                 } else {
-                    self.library.live_name.clone()
+                    self.library.live_name().clone()
                 }
             )
         } else {
@@ -32,15 +32,16 @@ impl AppState {
         if p.kind == Kind::Console {
             // 真壳 .mini-bar = 96：上 36 是当前句字幕，下 60 是 mini-main
             // （padding 8 22 / gap 16：封面 46 → 标题 12.5/600 + 副标 11 → 控制 30/36/30 → 轨 357 → 收起 28）。
-            let cur = if self.library.live {
+            let cur = if self.library.live() {
                 0.
             } else {
-                self.library.elapsed
+                self.library.elapsed()
             };
-            let total = if self.library.live { 0 } else { ep.seconds };
+            let total = if self.library.live() { 0 } else { ep.seconds };
             let mono = "Consolas";
+            // 借用稿子：这里每帧都跑，`.cues()` 会把整份上万词的稿子 clone 一遍。
             let line = self
-                .cues()
+                .cues_ref()
                 .iter()
                 .take_while(|c| c.t <= cur as f64)
                 .last()
@@ -56,11 +57,11 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
-                        id,
-                        gpui::Hsla::from(p.line2),
-                        px(0.),
-                    ))
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_wash(id, gpui::Hsla::from(p.line2), px(0.)),
+                    )
                     .child(icons::icon(icon, 13., p.muted))
             };
 
@@ -117,7 +118,13 @@ impl AppState {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_player(cx);
                                 }))
-                                .child(ui::cover(ui::initial_of(&ep.show), 44., &ep.slug, 0.)),
+                                .child(ui::cover(
+                                    self.rt.art(),
+                                    ui::initial_of(&ep.show),
+                                    44.,
+                                    &ep.slug,
+                                    0.,
+                                )),
                         )
                         .child(
                             div()
@@ -181,13 +188,13 @@ impl AppState {
                                         .items_center()
                                         .justify_center()
                                         .cursor_pointer()
-                                        .child(crate::motion::hover_wash(
+                                        .child(self.rt.motion().hover_wash(
                                             "mini-toggle",
                                             gpui::Hsla::from(p.bg).opacity(0.12),
                                             px(999.),
                                         ))
                                         .child(icons::icon(
-                                            if self.library.playing {
+                                            if self.library.playing() {
                                                 "pause"
                                             } else {
                                                 "play"
@@ -214,7 +221,13 @@ impl AppState {
                                 .flex()
                                 .flex_col()
                                 .gap(px(3.))
-                                .child(ui::meter_anim(p, ratio, 3., "mini-meter-a"))
+                                .child(ui::meter_anim(
+                                    self.rt.motion(),
+                                    p,
+                                    ratio,
+                                    3.,
+                                    "mini-meter-a",
+                                ))
                                 .child(
                                     div().flex().justify_end().child(
                                         div()
@@ -239,14 +252,14 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .child(crate::motion::hover_wash(
+                                .child(self.rt.motion().hover_wash(
                                     "mini-open",
                                     gpui::Hsla::from(p.line2),
                                     px(0.),
                                 ))
                                 .child(icons::icon("chevron_down", 14., p.dim))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.ui.player_open = false;
+                                    *this.ui.player_open_mut() = false;
                                     cx.notify();
                                 })),
                         ),
@@ -262,7 +275,11 @@ impl AppState {
             .rounded(p.r(10.))
             .bg(p.panel)
             .border_1()
-            .border_color(crate::motion::hover_color("mini-player", p.hair(), p.line))
+            .border_color(
+                self.rt
+                    .motion()
+                    .hover_color("mini-player", p.hair(), p.line),
+            )
             .shadow(if !p.sharp {
                 vec![gpui::BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(28.))]
             } else {
@@ -272,7 +289,7 @@ impl AppState {
             .on_click(cx.listener(|this, _, _, cx| {
                 this.open_player(cx);
             }))
-            .child(crate::motion::hover_probe("mini-player", "mini-player"))
+            .child(self.rt.motion().hover_probe("mini-player", "mini-player"))
             .child(
                 div()
                     .flex()
@@ -280,7 +297,13 @@ impl AppState {
                     .gap(px(12.))
                     .px(px(12.))
                     .py(px(10.))
-                    .child(ui::cover(ui::initial_of(&ep.show), 40., &ep.slug, 5.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        40.,
+                        &ep.slug,
+                        5.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -311,7 +334,7 @@ impl AppState {
                             .items_center()
                             .justify_center()
                             .child(icons::icon(
-                                if self.library.playing {
+                                if self.library.playing() {
                                     "pause"
                                 } else {
                                     "play"
@@ -325,16 +348,17 @@ impl AppState {
                             })),
                     ),
             )
-            .child(
-                div()
-                    .px(px(12.))
-                    .pb(px(8.))
-                    .child(ui::meter_anim(p, ratio, 2., "mini-meter-b")),
-            )
+            .child(div().px(px(12.)).pb(px(8.)).child(ui::meter_anim(
+                self.rt.motion(),
+                p,
+                ratio,
+                2.,
+                "mini-meter-b",
+            )))
             .into_any_element()
     }
     pub(crate) fn toast_layer(&self, p: &Palette) -> Option<Div> {
-        self.ui.toast.as_ref().map(|msg| {
+        self.ui.toast().as_ref().map(|msg| {
             div()
                 .absolute()
                 .top_0()
@@ -358,7 +382,7 @@ impl AppState {
                         ])
                         .child(msg.clone())
                         .with_animation(
-                            ("toast-in", self.ui.toast_gen),
+                            ("toast-in", self.ui.toast_gen()),
                             gpui::Animation::new(std::time::Duration::from_millis(220))
                                 .with_easing(gpui::ease_out_quint()),
                             |el, t| el.opacity(t).relative().bottom(px(10.0 * (1.0 - t))),

@@ -5,7 +5,7 @@ use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{BoxShadow, Context, Div, div, px, rgba};
+use gpui::{BoxShadow, Context, Div, div, px};
 impl AppState {
     pub fn page_episode(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         if p.kind == crate::theme::Kind::Console {
@@ -14,9 +14,9 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return div().child("没有正在播放的单集");
         };
-        let fav = self.library.favorites.contains(&ep.id);
-        let got = self.library.downloaded.contains(&ep.id);
-        let in_queue = self.library.queue.iter().any(|e| e.id == ep.id);
+        let fav = self.library.favorites().contains(&ep.id);
+        let got = self.library.downloaded().contains(&ep.id);
+        let in_queue = self.library.queue().iter().any(|e| e.id == ep.id);
 
         let back = div()
             .id("ep-back")
@@ -26,15 +26,15 @@ impl AppState {
             .gap(px(6.))
             .cursor_pointer()
             .text_size(px(11.))
-            .text_color(crate::motion::hover_color("ep-back", p.muted, p.ink))
-            .child(crate::motion::hover_probe("ep-back", "ep-back"))
+            .text_color(self.rt.motion().hover_color("ep-back", p.muted, p.ink))
+            .child(self.rt.motion().hover_probe("ep-back", "ep-back"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.go(Page::Library, cx);
             }))
             .child(icons::icon(
                 "chevron_left",
                 14.,
-                gpui::Rgba::from(crate::motion::hover_color("ep-back", p.muted, p.ink)),
+                gpui::Rgba::from(self.rt.motion().hover_color("ep-back", p.muted, p.ink)),
             ))
             .child("播客库");
 
@@ -47,16 +47,17 @@ impl AppState {
             .gap(px(8.))
             .mt(px(14.))
             .child(
-                ui::pill_button(p, "▶  播放", true)
+                ui::pill_button(self.rt.motion(), p, "▶  播放", true)
                     .id("ep-play")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.player_open = true;
+                        *this.ui.player_open_mut() = true;
                         this.set_playing(true);
                         cx.notify();
                     })),
             )
             .child(
                 ui::ghost_chip(
+                    self.rt.motion(),
                     p,
                     "list",
                     if in_queue {
@@ -67,41 +68,51 @@ impl AppState {
                 )
                 .id("ep-queue")
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if !this.library.queue.iter().any(|e| e.id == ep_for_queue.id) {
-                        this.library.queue.push(ep_for_queue.clone());
+                    if !this.library.queue().iter().any(|e| e.id == ep_for_queue.id) {
+                        this.library.queue_mut().push(ep_for_queue.clone());
                     }
                     this.toast("已加入队列", cx);
                 })),
             )
             .child(
-                ui::ghost_chip(p, "star", if fav { "已收藏" } else { "收藏" })
-                    .id("ep-fav")
-                    .on_click(cx.listener({
-                        let id = ep.id.clone();
-                        move |this, _, _, cx| {
-                            this.toggle_fav(&id);
-                            cx.notify();
-                        }
-                    })),
+                ui::ghost_chip(
+                    self.rt.motion(),
+                    p,
+                    "star",
+                    if fav { "已收藏" } else { "收藏" },
+                )
+                .id("ep-fav")
+                .on_click(cx.listener({
+                    let id = ep.id.clone();
+                    move |this, _, _, cx| {
+                        this.toggle_fav(&id);
+                        cx.notify();
+                    }
+                })),
             )
             .child(
                 self.gate(
                     self.module_on("offline"),
-                    ui::ghost_chip(p, "download", if got { "已下载" } else { "下载" })
-                        .id("ep-dl")
-                        .on_click(cx.listener({
-                            let id = ep.id.clone();
-                            move |this, _, _, cx| {
-                                this.library.downloaded.insert(id.clone());
-                                this.toast("已加入离线下载队列", cx);
-                            }
-                        })),
+                    ui::ghost_chip(
+                        self.rt.motion(),
+                        p,
+                        "download",
+                        if got { "已下载" } else { "下载" },
+                    )
+                    .id("ep-dl")
+                    .on_click(cx.listener({
+                        let id = ep.id.clone();
+                        move |this, _, _, cx| {
+                            this.library.downloaded_mut().insert(id.clone());
+                            this.toast("已加入离线下载队列", cx);
+                        }
+                    })),
                 ),
             )
             .child(
                 self.gate(
                     self.module_on("exportShare"),
-                    ui::ghost_chip(p, "share", "分享")
+                    ui::ghost_chip(self.rt.motion(), p, "share", "分享")
                         .id("ep-share")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.share_cue_card(cx);
@@ -110,11 +121,11 @@ impl AppState {
                 ),
             )
             .child(
-                ui::ghost_chip(p, "list", "＋ 列表")
+                ui::ghost_chip(self.rt.motion(), p, "list", "＋ 列表")
                     .id("ep-plist")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.sheet = Some(crate::app::Sheet::AddPlaylist);
-                        this.ui.pl_name.clear();
+                        *this.ui.sheet_mut() = Some(crate::app::Sheet::AddPlaylist);
+                        this.ui.pl_name_mut().clear();
                         cx.notify();
                     })),
             );
@@ -128,7 +139,13 @@ impl AppState {
                     .shadow(vec![
                         BoxShadow::new(px(0.), px(12.), p.shadow().into()).blur_radius(px(32.)),
                     ])
-                    .child(ui::cover(ui::initial_of(&ep.show), 196., &ep.slug, 4.)),
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        196.,
+                        &ep.slug,
+                        4.,
+                    )),
             )
             .child(
                 div()
@@ -190,7 +207,7 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("echap-{i}"),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -198,7 +215,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(at);
                         this.set_playing(true);
-                        this.ui.player_open = true;
+                        *this.ui.player_open_mut() = true;
                         cx.notify();
                     }))
                     .child(
@@ -220,7 +237,7 @@ impl AppState {
         }
 
         let cues: Vec<(String, String, String)> = self
-            .cues()
+            .cues_ref()
             .iter()
             .take(6)
             .map(|c| {
@@ -240,7 +257,11 @@ impl AppState {
                     .py(px(9.))
                     .px(px(8.))
                     .border_l_2()
-                    .border_color(if i == 0 { p.accent } else { rgba(0x00000000) })
+                    .border_color(if i == 0 {
+                        p.accent
+                    } else {
+                        crate::theme::tokens::clear()
+                    })
                     .when(i == 0, |el| el.bg(p.wash()))
                     .child(
                         div()
@@ -265,7 +286,7 @@ impl AppState {
                                 div()
                                     .mt(px(3.))
                                     .text_size(px(11.))
-                                    .text_color(if self.prefs.bilingual {
+                                    .text_color(if self.prefs.bilingual() {
                                         p.muted
                                     } else {
                                         p.line
@@ -328,11 +349,11 @@ impl AppState {
                             .gap(px(3.))
                             .pb(px(6.))
                             .text_size(px(10.5))
-                            .text_color(crate::motion::hover_color("ep-reader", p.accent2, p.ink))
+                            .text_color(self.rt.motion().hover_color("ep-reader", p.accent2, p.ink))
                             .cursor_pointer()
-                            .child(crate::motion::hover_probe("ep-reader", "ep-reader"))
+                            .child(self.rt.motion().hover_probe("ep-reader", "ep-reader"))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.page = Page::Reader;
+                                *this.ui.page_mut() = Page::Reader;
                                 cx.notify();
                             }))
                             .child("进入阅读")

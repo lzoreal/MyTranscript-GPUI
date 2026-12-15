@@ -7,6 +7,7 @@
 //! 不再为每个任务挂一个 `Option<Receiver<T>>`。
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::asr::Seg;
@@ -19,84 +20,101 @@ use crate::video::Frames;
 
 pub struct Runtime {
     // —— 音频与音频图 ——
-    pub audio: audio::Audio,
+    audio: audio::Audio,
     /// 在线目录缓存（榜单/电台/搜索）。
-    pub feed: crate::services::feed::FeedService,
-    pub volume: f32,
-    pub graph_env_forced: bool,
-    pub graph: Option<Graph>,
-    pub graph_key: String,
-    pub graph_fail: String,
-    pub loud_gain: f32,
+    feed: crate::services::feed::FeedService,
+    /// 译文缓存（内存 + translate-cache.json），后台翻译线程共享句柄。
+    tr_cache: crate::translate::TranslateCache,
+    /// 封面缓存（路径表 + 解码位图 + 版本号），页面/迷你窗/后台线程共享。
+    art: crate::art::Art,
+    /// hover / fade / ratio 三张动效表（以前是 motion.rs 里的模块级 OnceLock）。
+    motion: crate::motion::Motion,
+    /// 单通道写档器（state.json / study-cache.json 共用后台队列）。
+    writer: std::sync::Arc<crate::app::writer::Writer>,
+    volume: f32,
+    graph_env_forced: bool,
+    graph: Option<Graph>,
+    graph_key: String,
+    graph_fail: String,
+    loud_gain: f32,
 
     // —— 文字稿 ——
-    pub doc: Option<Doc>,
-    pub doc_for: String,
+    doc: Option<Doc>,
+    doc_for: String,
 
     // —— AI / 翻译 / ASR ——
     /// 拉到/点选过的模型清单（只活在本次会话）
-    pub ai_models: Vec<(String, String)>,
+    ai_models: Vec<(String, String)>,
     /// 模型列表状态行：(文案, 是否失败)
-    pub ai_models_status: Option<(String, bool)>,
-    pub tr_status: Option<(String, bool)>,
-    pub tr_inflight: HashSet<String>,
-    pub tr_last_prime: Instant,
-    pub tr_autotest: bool,
-    pub asr_autotest: bool,
-    pub asr_status: Option<(String, bool)>,
+    ai_models_status: Option<(String, bool)>,
+    tr_status: Option<(String, bool)>,
+    tr_inflight: HashSet<String>,
+    tr_last_prime: Instant,
+    tr_autotest: bool,
+    asr_autotest: bool,
+    asr_status: Option<(String, bool)>,
+    /// 本机 ASR 引擎探测结果（首次调用 `asr_engine()` 时探测一次，之后复用）。
+    asr_engine: Mutex<Option<Arc<crate::asr::Engine>>>,
 
     // —— 视频 ——
-    pub vid: Option<Frames>,
-    pub vid_img: Option<std::sync::Arc<gpui::RenderImage>>,
-    pub vid_playing: bool,
-    pub vid_cues: Vec<Seg>,
-    pub vid_asr: Option<(String, bool)>,
-    pub vid_dur: f64,
-    pub vid_err: Option<String>,
-    pub autoplay_video: bool,
-    pub no_chapters: bool,
+    vid: Option<Frames>,
+    vid_img: Option<std::sync::Arc<gpui::RenderImage>>,
+    vid_playing: bool,
+    vid_cues: Vec<Seg>,
+    vid_asr: Option<(String, bool)>,
+    vid_dur: f64,
+    vid_err: Option<String>,
+    autoplay_video: bool,
+    no_chapters: bool,
 
     // —— 后台任务（单通道 + 在飞表）——
     /// 后台线程 → UI 的唯一回传通道（`crate::events`）
-    pub bus: Bus,
+    bus: Bus,
     /// 哪些任务在飞。以前是 16 个 `Option<Receiver<_>>` 兼职当标志，现在只有这一张表。
-    pub inflight: HashSet<Task>,
+    inflight: HashSet<Task>,
 
     // —— 网络队列 ——
-    pub feed_waiting: Option<String>,
-    pub pending_feeds: Vec<String>,
+    feed_waiting: Option<String>,
+    pending_feeds: Vec<String>,
 
     // —— 缓存与生命周期 ——
-    pub saved: Saved,
-    pub log_seen: Option<(String, u32)>,
-    pub art_seen: usize,
-    pub chrome_for: Option<(u8, u8, u8)>,
-    pub sleep_until: Option<Instant>,
+    saved: Saved,
+    log_seen: Option<(String, u32)>,
+    art_seen: usize,
+    chrome_for: Option<(u8, u8, u8)>,
+    sleep_until: Option<Instant>,
     /// 在飞下载的进度（集 id, 已收字节, 总字节；总字节 0 表示未知）
-    pub dl_progress: Option<(String, u64, u64)>,
+    dl_progress: Option<(String, u64, u64)>,
     /// 上一次失败的下载（集 id, 错误文案），供下载管理页显示「失败 + ↻ 重试」
-    pub dl_err: Option<(String, String)>,
+    dl_err: Option<(String, String)>,
     /// 自动化钩子：进 tick 后立刻下载这一集（MYT_DL_TEST）
-    pub dl_want: Option<String>,
+    dl_want: Option<String>,
     /// 自动化钩子：下载完成后立刻裁一个片段（`MYT_BITE_TEST`）
-    pub bite_want: bool,
+    bite_want: bool,
     /// 自动化钩子：文字稿到位后立刻生成第 N 句的金句卡并开预览（`MYT_QUOTE=<下标>`）
-    pub quote_demo: Option<usize>,
+    quote_demo: Option<usize>,
 
     /// 广告区间自动跳过的下一次轮询时刻（真壳 `setInterval(..., 1000)`）
-    pub ad_scan_at: Option<Instant>,
+    ad_scan_at: Option<Instant>,
     /// 刚自动跳过的那一段：同一段只跳一次。没有音频源时 `pos()` 会把 elapsed
     /// 拉回起点，不记这一笔就会在区间里反复跳（真壳有音频，不存在这种回拉）。
-    pub ad_skipped: Option<(f32, f32)>,
-    pub last_save: Instant,
-    pub keys_ready: bool,
+    ad_skipped: Option<(f32, f32)>,
+    last_save: Instant,
+    /// 上一次推进动效表的时刻：`motion.advance` 按真实墙钟步长走，不写死 50ms。
+    motion_at: Instant,
+    keys_ready: bool,
 }
 
 impl Runtime {
     pub fn new() -> Self {
+        let art = crate::art::Art::new();
         Self {
             audio: audio::Audio::new(),
-            feed: crate::services::feed::FeedService::new(),
+            feed: crate::services::feed::FeedService::new(art.clone()),
+            art,
+            motion: crate::motion::Motion::new(),
+            tr_cache: crate::translate::TranslateCache::new(crate::store::dir()),
+            writer: crate::app::writer::Writer::new(crate::store::dir()),
             volume: 0.8,
             graph_env_forced: false,
             graph: None,
@@ -115,6 +133,7 @@ impl Runtime {
             tr_autotest: false,
             asr_autotest: false,
             asr_status: None,
+            asr_engine: Mutex::new(None),
 
             vid: None,
             vid_img: None,
@@ -145,13 +164,333 @@ impl Runtime {
             ad_scan_at: None,
             ad_skipped: None,
             last_save: Instant::now(),
+            motion_at: Instant::now(),
             keys_ready: false,
         }
+    }
+}
+
+impl Runtime {
+    /// 懒探测本机 ASR 引擎并缓存（按 `Runtime` 实例持有，不再是模块级全局表）。
+    pub fn asr_engine(&self) -> Arc<crate::asr::Engine> {
+        let mut g = self
+            .asr_engine
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(engine) = g.as_ref() {
+            return engine.clone();
+        }
+        let engine = Arc::new(crate::asr::detect());
+        *g = Some(engine.clone());
+        engine
     }
 }
 
 impl Default for Runtime {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 访问器：字段私有，读写一律走方法（getter / `_mut`），外部模块不能绕过方法直接动状态。
+// ---------------------------------------------------------------------------
+impl Runtime {
+    pub fn audio(&self) -> &audio::Audio {
+        &self.audio
+    }
+    pub fn audio_mut(&mut self) -> &mut audio::Audio {
+        &mut self.audio
+    }
+    pub fn feed(&self) -> &crate::services::feed::FeedService {
+        &self.feed
+    }
+    pub fn feed_mut(&mut self) -> &mut crate::services::feed::FeedService {
+        &mut self.feed
+    }
+    pub fn tr_cache(&self) -> &crate::translate::TranslateCache {
+        &self.tr_cache
+    }
+    pub fn tr_cache_mut(&mut self) -> &mut crate::translate::TranslateCache {
+        &mut self.tr_cache
+    }
+    pub fn art(&self) -> &crate::art::Art {
+        &self.art
+    }
+    pub fn art_mut(&mut self) -> &mut crate::art::Art {
+        &mut self.art
+    }
+    pub fn motion(&self) -> &crate::motion::Motion {
+        &self.motion
+    }
+    pub fn motion_mut(&mut self) -> &mut crate::motion::Motion {
+        &mut self.motion
+    }
+    pub(crate) fn writer(&self) -> &std::sync::Arc<crate::app::writer::Writer> {
+        &self.writer
+    }
+    pub fn volume(&self) -> f32 {
+        self.volume
+    }
+    pub fn volume_mut(&mut self) -> &mut f32 {
+        &mut self.volume
+    }
+    pub fn graph_env_forced(&self) -> bool {
+        self.graph_env_forced
+    }
+    pub fn graph_env_forced_mut(&mut self) -> &mut bool {
+        &mut self.graph_env_forced
+    }
+    pub fn graph(&self) -> &Option<Graph> {
+        &self.graph
+    }
+    pub fn graph_mut(&mut self) -> &mut Option<Graph> {
+        &mut self.graph
+    }
+    pub fn graph_key(&self) -> &String {
+        &self.graph_key
+    }
+    pub fn graph_key_mut(&mut self) -> &mut String {
+        &mut self.graph_key
+    }
+    pub fn graph_fail(&self) -> &String {
+        &self.graph_fail
+    }
+    pub fn graph_fail_mut(&mut self) -> &mut String {
+        &mut self.graph_fail
+    }
+    pub fn loud_gain(&self) -> f32 {
+        self.loud_gain
+    }
+    pub fn loud_gain_mut(&mut self) -> &mut f32 {
+        &mut self.loud_gain
+    }
+    pub fn doc(&self) -> &Option<Doc> {
+        &self.doc
+    }
+    pub fn doc_mut(&mut self) -> &mut Option<Doc> {
+        &mut self.doc
+    }
+    pub fn doc_for(&self) -> &String {
+        &self.doc_for
+    }
+    pub fn doc_for_mut(&mut self) -> &mut String {
+        &mut self.doc_for
+    }
+    pub fn ai_models(&self) -> &Vec<(String, String)> {
+        &self.ai_models
+    }
+    pub fn ai_models_mut(&mut self) -> &mut Vec<(String, String)> {
+        &mut self.ai_models
+    }
+    pub fn ai_models_status(&self) -> &Option<(String, bool)> {
+        &self.ai_models_status
+    }
+    pub fn ai_models_status_mut(&mut self) -> &mut Option<(String, bool)> {
+        &mut self.ai_models_status
+    }
+    pub fn tr_status(&self) -> &Option<(String, bool)> {
+        &self.tr_status
+    }
+    pub fn tr_status_mut(&mut self) -> &mut Option<(String, bool)> {
+        &mut self.tr_status
+    }
+    pub fn tr_inflight(&self) -> &HashSet<String> {
+        &self.tr_inflight
+    }
+    pub fn tr_inflight_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.tr_inflight
+    }
+    pub fn tr_last_prime(&self) -> Instant {
+        self.tr_last_prime
+    }
+    pub fn tr_last_prime_mut(&mut self) -> &mut Instant {
+        &mut self.tr_last_prime
+    }
+    pub fn tr_autotest(&self) -> bool {
+        self.tr_autotest
+    }
+    pub fn tr_autotest_mut(&mut self) -> &mut bool {
+        &mut self.tr_autotest
+    }
+    pub fn asr_autotest(&self) -> bool {
+        self.asr_autotest
+    }
+    pub fn asr_autotest_mut(&mut self) -> &mut bool {
+        &mut self.asr_autotest
+    }
+    pub fn asr_status(&self) -> &Option<(String, bool)> {
+        &self.asr_status
+    }
+    pub fn asr_status_mut(&mut self) -> &mut Option<(String, bool)> {
+        &mut self.asr_status
+    }
+    pub fn vid(&self) -> &Option<Frames> {
+        &self.vid
+    }
+    pub fn vid_mut(&mut self) -> &mut Option<Frames> {
+        &mut self.vid
+    }
+    pub fn vid_img(&self) -> &Option<std::sync::Arc<gpui::RenderImage>> {
+        &self.vid_img
+    }
+    pub fn vid_img_mut(&mut self) -> &mut Option<std::sync::Arc<gpui::RenderImage>> {
+        &mut self.vid_img
+    }
+    pub fn vid_playing(&self) -> bool {
+        self.vid_playing
+    }
+    pub fn vid_playing_mut(&mut self) -> &mut bool {
+        &mut self.vid_playing
+    }
+    pub fn vid_cues(&self) -> &Vec<Seg> {
+        &self.vid_cues
+    }
+    pub fn vid_cues_mut(&mut self) -> &mut Vec<Seg> {
+        &mut self.vid_cues
+    }
+    pub fn vid_asr(&self) -> &Option<(String, bool)> {
+        &self.vid_asr
+    }
+    pub fn vid_asr_mut(&mut self) -> &mut Option<(String, bool)> {
+        &mut self.vid_asr
+    }
+    pub fn vid_dur(&self) -> f64 {
+        self.vid_dur
+    }
+    pub fn vid_dur_mut(&mut self) -> &mut f64 {
+        &mut self.vid_dur
+    }
+    pub fn vid_err(&self) -> &Option<String> {
+        &self.vid_err
+    }
+    pub fn vid_err_mut(&mut self) -> &mut Option<String> {
+        &mut self.vid_err
+    }
+    pub fn autoplay_video(&self) -> bool {
+        self.autoplay_video
+    }
+    pub fn autoplay_video_mut(&mut self) -> &mut bool {
+        &mut self.autoplay_video
+    }
+    pub fn no_chapters(&self) -> bool {
+        self.no_chapters
+    }
+    pub fn no_chapters_mut(&mut self) -> &mut bool {
+        &mut self.no_chapters
+    }
+    pub fn bus(&self) -> &Bus {
+        &self.bus
+    }
+    pub fn bus_mut(&mut self) -> &mut Bus {
+        &mut self.bus
+    }
+    pub fn inflight(&self) -> &HashSet<Task> {
+        &self.inflight
+    }
+    pub fn inflight_mut(&mut self) -> &mut HashSet<Task> {
+        &mut self.inflight
+    }
+    pub fn feed_waiting(&self) -> &Option<String> {
+        &self.feed_waiting
+    }
+    pub fn feed_waiting_mut(&mut self) -> &mut Option<String> {
+        &mut self.feed_waiting
+    }
+    pub fn pending_feeds(&self) -> &Vec<String> {
+        &self.pending_feeds
+    }
+    pub fn pending_feeds_mut(&mut self) -> &mut Vec<String> {
+        &mut self.pending_feeds
+    }
+    pub fn saved(&self) -> &Saved {
+        &self.saved
+    }
+    pub fn saved_mut(&mut self) -> &mut Saved {
+        &mut self.saved
+    }
+    pub fn log_seen(&self) -> &Option<(String, u32)> {
+        &self.log_seen
+    }
+    pub fn log_seen_mut(&mut self) -> &mut Option<(String, u32)> {
+        &mut self.log_seen
+    }
+    pub fn art_seen(&self) -> usize {
+        self.art_seen
+    }
+    pub fn art_seen_mut(&mut self) -> &mut usize {
+        &mut self.art_seen
+    }
+    pub fn chrome_for(&self) -> Option<(u8, u8, u8)> {
+        self.chrome_for
+    }
+    pub fn chrome_for_mut(&mut self) -> &mut Option<(u8, u8, u8)> {
+        &mut self.chrome_for
+    }
+    pub fn sleep_until(&self) -> Option<Instant> {
+        self.sleep_until
+    }
+    pub fn sleep_until_mut(&mut self) -> &mut Option<Instant> {
+        &mut self.sleep_until
+    }
+    pub fn dl_progress(&self) -> &Option<(String, u64, u64)> {
+        &self.dl_progress
+    }
+    pub fn dl_progress_mut(&mut self) -> &mut Option<(String, u64, u64)> {
+        &mut self.dl_progress
+    }
+    pub fn dl_err(&self) -> &Option<(String, String)> {
+        &self.dl_err
+    }
+    pub fn dl_err_mut(&mut self) -> &mut Option<(String, String)> {
+        &mut self.dl_err
+    }
+    pub fn dl_want(&self) -> &Option<String> {
+        &self.dl_want
+    }
+    pub fn dl_want_mut(&mut self) -> &mut Option<String> {
+        &mut self.dl_want
+    }
+    pub fn bite_want(&self) -> bool {
+        self.bite_want
+    }
+    pub fn bite_want_mut(&mut self) -> &mut bool {
+        &mut self.bite_want
+    }
+    pub fn quote_demo(&self) -> Option<usize> {
+        self.quote_demo
+    }
+    pub fn quote_demo_mut(&mut self) -> &mut Option<usize> {
+        &mut self.quote_demo
+    }
+    pub fn ad_scan_at(&self) -> Option<Instant> {
+        self.ad_scan_at
+    }
+    pub fn ad_scan_at_mut(&mut self) -> &mut Option<Instant> {
+        &mut self.ad_scan_at
+    }
+    pub fn ad_skipped(&self) -> Option<(f32, f32)> {
+        self.ad_skipped
+    }
+    pub fn ad_skipped_mut(&mut self) -> &mut Option<(f32, f32)> {
+        &mut self.ad_skipped
+    }
+    pub fn last_save(&self) -> Instant {
+        self.last_save
+    }
+    pub fn last_save_mut(&mut self) -> &mut Instant {
+        &mut self.last_save
+    }
+    pub fn motion_at(&self) -> Instant {
+        self.motion_at
+    }
+    pub fn motion_at_mut(&mut self) -> &mut Instant {
+        &mut self.motion_at
+    }
+    pub fn keys_ready(&self) -> bool {
+        self.keys_ready
+    }
+    pub fn keys_ready_mut(&mut self) -> &mut bool {
+        &mut self.keys_ready
     }
 }

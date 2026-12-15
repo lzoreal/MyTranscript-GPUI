@@ -45,7 +45,7 @@ impl AppState {
                             .child("找不到这一集。"),
                     )
                     .child(
-                        ui::ghost_chip(p, "arrow_left", "返回节目")
+                        ui::ghost_chip(self.rt.motion(), p, "arrow_left", "返回节目")
                             .id("epc-missing-back")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.go(Page::Library, cx);
@@ -53,12 +53,12 @@ impl AppState {
                     ),
             );
         };
-        let fav = self.library.favorites.contains(&ep.id);
+        let fav = self.library.favorites().contains(&ep.id);
         // 以磁盘上的 media 文件为准（重启后标记集合可能还没读回来）；用扫描缓存，别每帧打 IO
         let safe = crate::app::soundbite::safe_id(&ep.id);
-        let got = self.library.downloaded.contains(&ep.id)
-            || self.library.dl_files.iter().any(|f| f.id == safe);
-        let in_queue = self.library.queue.iter().any(|e| e.id == ep.id);
+        let got = self.library.downloaded().contains(&ep.id)
+            || self.library.dl_files().iter().any(|f| f.id == safe);
+        let in_queue = self.library.queue().iter().any(|e| e.id == ep.id);
         let chapter_list = self.chapters();
         let chapter_n = chapter_list.len().max(1);
 
@@ -67,7 +67,7 @@ impl AppState {
             "EPISODE",
             &ep.show,
             &format!("{} · {} · 词级双语", ep.date, duration_label(ep.seconds)),
-            ui::pill_button(p, "‹ 播客库", false)
+            ui::pill_button(self.rt.motion(), p, "‹ 播客库", false)
                 .id("ep-back-c")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.go(Page::Library, cx);
@@ -102,7 +102,7 @@ impl AppState {
             .items_center()
             .gap(px(8.))
             .child(
-                ui::pill_button(p, "▶  播放", true)
+                ui::pill_button(self.rt.motion(), p, "▶  播放", true)
                     .id("epc-play")
                     .on_click(cx.listener({
                         // 桌面壳点播放进「阅读页」（逐句稿 + 底部 dock），不是覆盖层
@@ -114,6 +114,7 @@ impl AppState {
             )
             .child(
                 ui::ghost_chip(
+                    self.rt.motion(),
                     p,
                     "list",
                     if in_queue {
@@ -126,35 +127,45 @@ impl AppState {
                 .on_click(cx.listener({
                     let e = ep.clone();
                     move |this, _, _, cx| {
-                        if !this.library.queue.iter().any(|x| x.id == e.id) {
-                            this.library.queue.push(e.clone());
+                        if !this.library.queue().iter().any(|x| x.id == e.id) {
+                            this.library.queue_mut().push(e.clone());
                         }
                         cx.notify();
                     }
                 })),
             )
             .child(
-                ui::ghost_chip(p, "star", if fav { "已收藏" } else { "收藏" })
-                    .id("epc-fav")
-                    .on_click(cx.listener({
-                        let id = ep.id.clone();
-                        move |this, _, _, cx| {
-                            this.toggle_fav(&id);
-                            cx.notify();
-                        }
-                    })),
+                ui::ghost_chip(
+                    self.rt.motion(),
+                    p,
+                    "star",
+                    if fav { "已收藏" } else { "收藏" },
+                )
+                .id("epc-fav")
+                .on_click(cx.listener({
+                    let id = ep.id.clone();
+                    move |this, _, _, cx| {
+                        this.toggle_fav(&id);
+                        cx.notify();
+                    }
+                })),
             )
             .child(
                 self.gate(
                     self.module_on("offline"),
-                    ui::ghost_chip(p, "download", if got { "已下载" } else { "下载" })
-                        .id("epc-dl")
-                        .on_click(cx.listener({
-                            let id = ep.id.clone();
-                            move |this, _, _, cx| {
-                                this.ep_download(&id, cx);
-                            }
-                        })),
+                    ui::ghost_chip(
+                        self.rt.motion(),
+                        p,
+                        "download",
+                        if got { "已下载" } else { "下载" },
+                    )
+                    .id("epc-dl")
+                    .on_click(cx.listener({
+                        let id = ep.id.clone();
+                        move |this, _, _, cx| {
+                            this.ep_download(&id, cx);
+                        }
+                    })),
                 ),
             );
 
@@ -164,9 +175,10 @@ impl AppState {
             div()
                 .id(key.clone())
                 .flex()
-                .child(crate::motion::hover_fade(
-                    key, p.line, p.line2, p.ink, p.ink,
-                )(
+                .child(self
+                    .rt
+                    .motion()
+                    .hover_fade(key, p.line, p.line2, p.ink, p.ink)(
                     div()
                         .h(px(30.))
                         .px(px(12.))
@@ -200,11 +212,13 @@ impl AppState {
             .bg(p.panel)
             .border_1()
             .border_color(p.line)
-            .child(
-                div()
-                    .flex_none()
-                    .child(ui::cover(ui::initial_of(&ep.show), 150., &ep.slug, 0.)),
-            )
+            .child(div().flex_none().child(ui::cover(
+                self.rt.art(),
+                ui::initial_of(&ep.show),
+                150.,
+                &ep.slug,
+                0.,
+            )))
             .child(
                 div()
                     .flex()
@@ -254,13 +268,13 @@ impl AppState {
                     .relative()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         // 从章节进播放：同样是阅读页（真壳 body.player-open 的逐句稿）
-                        this.ui.player_open = false;
+                        *this.ui.player_open_mut() = false;
                         this.set_elapsed(at);
                         this.set_playing(true);
-                        this.ui.page = Page::Reader;
+                        *this.ui.page_mut() = Page::Reader;
                         cx.notify();
                     }))
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("epc-chap-{i}"),
                         gpui::Hsla::from(p.wash()),
                         p.r(0.),
@@ -285,7 +299,7 @@ impl AppState {
         }
 
         let cues: Vec<(String, String)> = self
-            .cues()
+            .cues_ref()
             .iter()
             .take(6)
             .map(|c| (clock(c.t as f32), c.en.clone()))
@@ -354,7 +368,7 @@ impl AppState {
                             .text_color(p.accent2)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.page = Page::Reader;
+                                *this.ui.page_mut() = Page::Reader;
                                 cx.notify();
                             }))
                             .child("进入阅读")

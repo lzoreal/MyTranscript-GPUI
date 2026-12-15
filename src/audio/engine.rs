@@ -5,6 +5,8 @@ use super::*;
 enum Cmd {
     Play {
         url: String,
+        /// 备选音源：本地文件解不开（如离线下载的 m4a 损坏/编码不支持）时改播远程流。
+        alt: Option<String>,
         title: String,
         fallback_ms: u64,
     },
@@ -41,9 +43,14 @@ impl Audio {
     }
 
     pub fn play(&self, url: &str, title: &str, fallback_ms: u64) {
+        self.play_alt(url, None, title, fallback_ms);
+    }
+    /// 带备选音源的起播：`url` 打不开/解不了码时自动改开 `alt`（本地离线文件 → 远程流）。
+    pub fn play_alt(&self, url: &str, alt: Option<&str>, title: &str, fallback_ms: u64) {
         self.shared.loading.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Cmd::Play {
             url: url.to_string(),
+            alt: alt.map(str::to_string),
             title: title.to_string(),
             fallback_ms,
         });
@@ -101,6 +108,7 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
             match &batch[i] {
                 Cmd::Play {
                     url,
+                    alt,
                     title,
                     fallback_ms,
                 } => {
@@ -113,8 +121,22 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                     shared.playing.store(false, Ordering::Relaxed);
                     drop(cur.take());
                     wall_from = None;
-                    match Session::open(url, *fallback_ms, Some(&cache)) {
+                    let mut opened = Session::open(url, *fallback_ms, Some(&cache));
+                    let err_msg = opened.as_ref().err().map(|e| e.to_string());
+                    if let Some(msg) = err_msg
+                        && let Some(a) = alt.as_deref().filter(|a| !a.is_empty() && *a != url)
+                    {
+                        crate::log_debug!("audio", "本音源打不开（{}），改用备选音源：{}", msg, a);
+                        opened = match Session::open(a, *fallback_ms, Some(&cache)) {
+                            Ok(s) => Ok(s),
+                            Err(_) => Err(msg.into()),
+                        };
+                    }
+                    match opened {
                         Ok(sess) => {
+                            if let Ok(mut slot) = shared.err.lock() {
+                                *slot = None;
+                            }
                             shared.len_ms.store(
                                 if sess.len_ms > 0 {
                                     sess.len_ms

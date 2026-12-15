@@ -356,7 +356,7 @@ impl AppState {
                                         // 保证带宽仍然只罩住词本身（真壳 band 不含空格）。
                                         super::wordpanel::word_term_mark(
                                             div()
-                                                .id(("rdx-w", wi))
+                                                .id(("rdx-w", (i << 16) | wi))
                                                 .relative()
                                                 .pr(px(4.))
                                                 .py(px(3.))

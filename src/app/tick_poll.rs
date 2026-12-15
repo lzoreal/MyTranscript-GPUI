@@ -245,7 +245,16 @@ impl AppState {
             dirty = true;
         }
         // hover 描边/字色的表驱动渐变：还在动就标 dirty，`tick_delay` 会自动切到 16ms。
-        if self.rt.motion().advance(0.05) {
+        // 步长取真实墙钟间隔：写死 50ms 时，播放中 33ms 一帧（快 1.5×）、hover 时 16ms
+        // 一帧（慢 3×），hover 渐变时长与手感随 tick 节奏漂移。上限截到 0.25s，
+        // 窗口被拖住/休眠回来后不至于一帧直接跳到终态。
+        let now = std::time::Instant::now();
+        let dt = now
+            .duration_since(self.rt.motion_at())
+            .as_secs_f32()
+            .clamp(0.001, 0.25);
+        *self.rt.motion_at_mut() = now;
+        if self.rt.motion().advance(dt) {
             dirty = true;
         }
         dirty
