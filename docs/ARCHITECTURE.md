@@ -65,7 +65,7 @@
 | `src/ai.rs` | LLM 的 HTTP 层：`LlmConfig`、`chat`、`models`、`test_connection` | 同步 ureq，跑在后台线程；错误统一 `AppError::ai` |
 | `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
-| `src/app/`（20 文件 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
+| `src/app/`（20 文件 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`（console 播控台）、`chrome_top`（44 顶栏）、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
 | `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,vocab,review,card,practice,current,ask,episode,quote_card}`（AI 学英语浮层，按视图分文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame；`studysheet/mod.rs` 的 `study_annotated` 是术语高亮的唯一入口 |
 | `src/word.rs` | 查词客户端 + 词典响应解析 + 老 `vocab.json` 迁移（`clean_word`/`lookup`/`parse`/`meaning_of`/`import_legacy_vocab`） | 12s 超时；解析可脱离网络单测；`clean_word` 与 `mt-core::study::clean` 同一套规则 |
