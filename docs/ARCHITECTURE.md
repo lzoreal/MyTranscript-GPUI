@@ -52,7 +52,7 @@
 | `crates/mt-core/src/store.rs` | `Saved`、`SCHEMA=2`、`migrate`、`parse` | 迁移用老档 JSON 直接测 |
 | `crates/mt-core/src/study_store.rs` | `StudyStore`（`Cache` + `AskStore`）：键值缓存（上限 300 键按时间淘汰）、按集的问答线程（40 集 × 16 条） | 纯逻辑，无 IO；落盘在 `src/store.rs` 的独立文件 |
 | `crates/mt-core/src/llm.rs` | 7 家服务商的协议层：`Protocol`/`Provider`/`chat_url`/`models_url`/`auth_headers`/`chat_body`/`parse_chat`/`parse_models` | 不碰网络；请求体与解析可单测 |
-| `crates/mt-core/src/study_ai/` | `model`（类型）/ `parse`（宽松 JSON）/ `prompt`（提示词）/ `episode`（`EpisodeAcc`、`ask_context`、章节金句的分块与合并）/ `tests`（23 条） | 与真壳 `study/ui.js` 逐字对齐；无 IO；按职责分文件，`mod.rs` 只做 `pub use` |
+| `crates/mt-core/src/study_ai/` | `model`（类型）/ `parse`（宽松 JSON）/ `prompt`（提示词）/ `episode`（`EpisodeAcc`、广告合并、整集提示词与 `episode_text`）/ `chapter`（章节金句：分段、提示词、解析、合并）/ `term`（术语匹配）/ `tests`（23 条） | 与真壳 `study/ui.js` 逐字对齐；无 IO；按职责分文件，`mod.rs` 只做 `pub use` |
 | `crates/mt-core/src/time.rs` | `fmt_hours`、`ymd` | 纯函数 |
 | `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
@@ -231,7 +231,7 @@
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
 | ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块；`pages` 下最大文件 `search/page_search.rs 303` |
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
-| ~~P2~~ | ~~`study_ai.rs 1583`（mt-core）/ `app/study_ai.rs 906` 单文件~~ | — | 已完成：`mt-core` 拆成 `study_ai/{mod,model,parse,prompt,episode,tests}`（最大 `episode 601`，23 条单测仍在 `tests.rs`）；`src/app/study_ai/` 拆成 `{config,current,ask,episode,quote,extra}`（一屏一文件，最大 273 行）；`form.rs` 再切 `form/input.rs`，`app/tick.rs` 再切 `tick_study.rs` |
+| ~~P2~~ | ~~`study_ai.rs 1583`（mt-core）/ `app/study_ai.rs 906` 单文件~~ | — | 已完成：`mt-core` 拆成 `study_ai/{mod,model,parse,prompt,episode,tests}`（最大 `episode 601`，23 条单测仍在 `tests.rs`）；`src/app/study_ai/` 拆成 `{config,current,ask,episode,quote,extra}`（一屏一文件，最大 273 行）；`study_ai/episode.rs 601` 再切成 `episode 301 / chapter 209 / term 98`（整集 / 章节金句 / 术语）；`form.rs` 再切 `form/input.rs`，`app/tick.rs` 再切 `tick_study.rs` |
 | ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
 | ~~P2~~ | ~~`pages` 下 hover 瞬切~~ | — | 已完成：`src/pages` 的 `.hover(` 归零（32 处 → `hover_wash` / `hover_color`+`hover_probe`，`7649843`） |
 | ~~P2~~ | ~~壳层裸 `.hover()`~~ | — | 已完成：`src` 全域 `.hover(` 归零（只剩 `motion.rs` 工厂内部 3 处 + `chrome_nav.rs` 一行注释）。最后一轮清 22 处：`floatwin` 2（迷你窗自推 `advance`）、`settings/{page,layout,pane_model,pane_play}` 9、`player/{sheet,episode_console}` 2、`ui/{parts,chips}` 3（`pill_button` / `pv_chip` 工厂，键 `pill-{label}` / `pv-{icon}-{label}`）；顺手删掉 `src/bin/home.rs`、`src/bin/player.rs` 两个早期探针 bin（前者与 `pages/home` 重复，后者连 `[[bin]]` 都没有、从不编译） |

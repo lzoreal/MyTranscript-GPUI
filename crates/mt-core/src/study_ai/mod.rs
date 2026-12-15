@@ -15,17 +15,21 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod chapter;
 mod episode;
 mod model;
 mod parse;
 mod prompt;
+mod term;
 #[cfg(test)]
 mod tests;
 
+pub use chapter::*;
 pub use episode::*;
 pub use model::*;
 pub use parse::*;
 pub use prompt::*;
+pub use term::*;
 
 /// 整集总结固定切几块（真壳 `STUDY_SUMMARY_CHUNKS = 3`）。
 pub const EPISODE_CHUNKS: usize = 3;
