@@ -222,62 +222,6 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
     });
 }
 
-/// 演示用：没有网络也没有缓存时，至少让阅读页有内容。
-///
-/// 草稿只造一次（`OnceLock` 是纯不可变初始化闩，不持有可变全局状态）：阅读页每帧
-/// 都要过一遍句子，`demo_cues()` 原来每帧重建一遍结构体，空档期白烧 CPU。
-pub fn demo_cues() -> Doc {
-    demo_doc().clone()
-}
-
-/// 借用版演示稿：`cues_ref()` 需要 `&[Cue]`，不能返回临时值。
-pub fn demo_doc() -> &'static Doc {
-    static DEMO: std::sync::OnceLock<Doc> = std::sync::OnceLock::new();
-    DEMO.get_or_init(build_demo)
-}
-
-fn build_demo() -> Doc {
-    let raw = [
-        (
-            "Design is everywhere in our lives, especially where we stopped noticing.",
-            "设计无处不在，尤其是那些我们不再留意的地方。",
-            0.,
-        ),
-        (
-            "This is a show about the built world and the choices baked into it.",
-            "这档节目讲的是被建造出来的世界，以及其中的取舍。",
-            42.,
-        ),
-        (
-            "Every curb, every sign, every door handle is an argument.",
-            "每一道路缘、每一块标牌、每一个门把手，都是一次主张。",
-            86.,
-        ),
-        (
-            "We rarely ask who the city was designed for, and who it quietly excludes.",
-            "我们很少问：这座城市为谁设计，又悄悄把谁排除在外。",
-            124.,
-        ),
-        (
-            "The best infrastructure disappears into habit, until the day it breaks.",
-            "最好的基础设施会融进习惯里，直到坏掉的那一天。",
-            168.,
-        ),
-    ];
-    Doc {
-        audio_secs: 240.,
-        cues: raw
-            .iter()
-            .map(|(en, zh, t)| Cue {
-                t: *t,
-                en: en.to_string(),
-                zh: Some(zh.to_string()),
-                words: Vec::new(),
-            })
-            .collect(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

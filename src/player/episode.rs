@@ -249,6 +249,9 @@ impl AppState {
             })
             .collect();
         let mut transcript = div().flex().flex_col();
+        if cues.is_empty() {
+            transcript = transcript.child(self.doc_placeholder(&ep, p));
+        }
         for (i, (t, en, zh)) in cues.iter().enumerate() {
             transcript = transcript.child(
                 div()

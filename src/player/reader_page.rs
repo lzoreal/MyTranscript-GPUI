@@ -147,10 +147,12 @@ impl AppState {
                 let sc_max = self.ui.scroll().max_offset();
                 crate::log_debug!(
                     "reader",
-                    "page total={} measured={} vp_h={:.0} off={:.0} sc=({:.0}/{:.0}) col={:.0} band=({:.0},{:.0}) rows=({},{}) new=({},{}) head={:.0} tail={:.0} hsum={:.0} hmax={:.0} h0={:.0}",
+                    "page total={} measured={} vp_h={:.0} vw={:.0} colw={:.0} off={:.0} sc=({:.0}/{:.0}) col={:.0} band=({:.0},{:.0}) rows=({},{}) new=({},{}) head={:.0} tail={:.0} hsum={:.0} hmax={:.0} h0={:.0}",
                     total,
                     heights.measured(),
                     vp_h,
+                    width,
+                    col_w,
                     off_y,
                     f32::from(sc_off.y),
                     f32::from(sc_max.y),
@@ -331,6 +333,10 @@ impl AppState {
             .track_scroll(self.ui.reader_col());
         // 顶部占位是第 0 个子节点（回填实测行高按下标对齐），行从 1 开始
         column = column.child(div().h(px(head_h)).flex_none());
+        // 没有文字稿：摆空态占位（正在加载字幕… / 这一集没有文字稿），别留一片空白
+        if total == 0 {
+            column = column.child(self.doc_placeholder(&ep, p));
+        }
         let cues = self.cues_ref();
         for (i, c) in cues
             .iter()

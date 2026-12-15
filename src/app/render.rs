@@ -305,11 +305,14 @@ impl Render for AppState {
         root = root.child(main);
 
         if self.ui.player_open() {
+            // 注意：这里不能写 `.relative()` —— 覆盖层自己是 `.absolute().top_0().left_0().size_full()`，
+            // 在动画闭包里再 `.relative()` 会把定位改回相对定位，变成流内元素把整页挤成 0 宽
+            // （默认主题一开播放器就白屏的元凶）。`.top()` 直接作用在绝对定位层上即可。
             let overlay = self.player_overlay(&p, window, cx).with_animation(
                 ("player-in", self.ui.page_gen()),
                 Animation::new(std::time::Duration::from_millis(220))
                     .with_easing(gpui::ease_out_quint()),
-                |el, t| el.opacity(t).relative().top(px(12.0 * (1.0 - t))),
+                |el, t| el.opacity(t).top(px(12.0 * (1.0 - t))),
             );
             root = root.child(overlay);
         }

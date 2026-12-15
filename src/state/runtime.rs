@@ -41,6 +41,8 @@ pub struct Runtime {
     // —— 文字稿 ——
     doc: Option<Doc>,
     doc_for: String,
+    /// 正在后台拉稿的单集 id（去重：boot 与 play_current 会连着触发两次 load_doc_for）
+    doc_fetch: Option<String>,
 
     // —— AI / 翻译 / ASR ——
     /// 拉到/点选过的模型清单（只活在本次会话）
@@ -124,6 +126,7 @@ impl Runtime {
 
             doc: None,
             doc_for: String::new(),
+            doc_fetch: None,
 
             ai_models: Vec::new(),
             ai_models_status: None,
@@ -276,6 +279,12 @@ impl Runtime {
     }
     pub fn doc_for_mut(&mut self) -> &mut String {
         &mut self.doc_for
+    }
+    pub fn doc_fetch(&self) -> &Option<String> {
+        &self.doc_fetch
+    }
+    pub fn doc_fetch_mut(&mut self) -> &mut Option<String> {
+        &mut self.doc_fetch
     }
     pub fn ai_models(&self) -> &Vec<(String, String)> {
         &self.ai_models

@@ -13,18 +13,21 @@ pub fn seek_frac(x: f32, left: f32, width: f32) -> Option<f32> {
 }
 
 impl AppState {
-    /// 取这一集的文字稿：优先磁盘缓存，其次后台拉，最后退回演示句表。
+    /// 取这一集的文字稿：优先磁盘缓存，其次后台拉。没有稿就是空态（界面显示
+    /// 「正在加载字幕…」占位）—— 不再填演示句子，假稿会让人以为播的是别的节目。
     pub fn load_doc_for(&mut self, ep: &Episode) {
         // 验收钩子：`MYT_NO_DOC=1` 一律当成「还没加载文字稿」（验空态用）
         if crate::probe::on("MYT_NO_DOC") {
             *self.rt.doc_for_mut() = ep.id.clone();
             *self.rt.doc_mut() = None;
+            *self.rt.doc_fetch_mut() = None;
             return;
         }
         // 设置里关掉「文字稿」模块：不下载、不显示逐词字幕，只留音频
         if !self.module_on("transcript") {
             *self.rt.doc_for_mut() = ep.id.clone();
             *self.rt.doc_mut() = None;
+            *self.rt.doc_fetch_mut() = None;
             return;
         }
         if self.rt.doc_for() == &ep.id && self.rt.doc().is_some() {
@@ -42,8 +45,11 @@ impl AppState {
             self.library.indexed_mut().insert(ep.id.clone());
         }
         if self.rt.doc().is_none() {
-            *self.rt.doc_mut() = Some(transcript::demo_cues());
-            transcript::fetch(ep, self.rt.bus().sender());
+            // 同一集已经在拉（boot 与 play_current 会连着调两次）就别重复开线程
+            if self.rt.doc_fetch().as_deref() != Some(ep.id.as_str()) {
+                *self.rt.doc_fetch_mut() = Some(ep.id.clone());
+                transcript::fetch(ep, self.rt.bus().sender());
+            }
         }
     }
     pub fn cues(&self) -> Vec<transcript::Cue> {
@@ -52,10 +58,11 @@ impl AppState {
 
     /// 借用版：阅读页每帧要过一遍全部句子（本集 907 句、上万词），
     /// clone 一遍就是每帧十万字节级分配 —— 这是构树 14ms 里的固定开销。
+    /// 没有稿时返回空切片，各页按句数为 0 走空态。
     pub fn cues_ref(&self) -> &[transcript::Cue] {
         match self.rt.doc().as_ref() {
             Some(d) if !d.cues.is_empty() => &d.cues,
-            _ => &transcript::demo_doc().cues,
+            _ => &[],
         }
     }
 

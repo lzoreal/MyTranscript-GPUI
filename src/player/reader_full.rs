@@ -218,6 +218,9 @@ impl AppState {
             .flex_col()
             .items_center();
         column = column.child(div().h(px(head_h)).flex_none());
+        if total == 0 {
+            column = column.child(self.doc_placeholder(&ep, p));
+        }
         let cues = self.cues_ref();
         let word_mode = self.prefs.word_mode();
         let pending = self.prefs.reader_pending() / 100.;

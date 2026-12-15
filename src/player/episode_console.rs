@@ -305,6 +305,9 @@ impl AppState {
             .map(|c| (clock(c.t as f32), c.en.clone()))
             .collect();
         let mut transcript = div().flex().flex_col();
+        if cues.is_empty() {
+            transcript = transcript.child(self.doc_placeholder(&ep, p));
+        }
         for (i, (t, en)) in cues.iter().enumerate() {
             transcript = transcript.child(
                 div()
