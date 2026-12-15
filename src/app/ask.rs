@@ -163,7 +163,7 @@ impl AppState {
         self.ui.ask.answer = String::new();
         self.ui.ask.error = None;
         crate::log_info!("ask", "问答「{q}」送 {} 段原话", hits.len());
-        std::thread::spawn(move || {
+        crate::task::spawn("ask-run", move || {
             let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt).map_err(|e| e.to_string());
             let _ = tx.send(r);
         });

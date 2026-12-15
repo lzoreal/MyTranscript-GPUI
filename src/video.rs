@@ -101,7 +101,7 @@ impl Frames {
         let mut out = child.stdout.take()?;
         let (tx, rx) = sync_channel::<Vec<u8>>(4);
         let size = (w as usize) * (h as usize) * 4;
-        std::thread::spawn(move || {
+        crate::task::spawn("video-frames", move || {
             use std::io::Read;
             loop {
                 let mut buf = vec![0u8; size];

@@ -186,7 +186,7 @@ impl AppState {
         .to_string();
         // 视频是现场音，语言交给模型自己判（真壳也是浏览器侧模型自适应）
         let lang = "auto".to_string();
-        std::thread::spawn(move || {
+        crate::task::spawn("video-open", move || {
             // 转写用抽出来的音轨（WAV），避免再依赖视频容器解码器
             let wav = crate::video::prepare_audio(&path);
             let target = wav.unwrap_or_else(|| std::path::PathBuf::from(path));

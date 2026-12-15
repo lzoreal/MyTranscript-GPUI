@@ -17,7 +17,7 @@ impl AppState {
         let cfg = self.llm_config();
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.ai_probe = Some(rx);
-        std::thread::spawn(move || {
+        crate::task::spawn("ai-probe", move || {
             let msg = match crate::ai::test_connection(&cfg) {
                 Ok(ok) => ok,
                 Err(e) => format!("连接失败：{e}"),
@@ -37,7 +37,7 @@ impl AppState {
         self.rt.ai_models_rx = Some(rx);
         self.rt.ai_models_busy = true;
         self.rt.ai_models_status = Some(("正在拉模型列表…".to_string(), false));
-        std::thread::spawn(move || {
+        crate::task::spawn("ai-models", move || {
             let _ = tx.send(crate::ai::models(&cfg).map_err(|e| e.to_string()));
         });
         cx.notify();
@@ -72,7 +72,7 @@ impl AppState {
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.tr_probe = Some(rx);
         self.rt.tr_status = Some(("正在翻译…".into(), false));
-        std::thread::spawn(move || {
+        crate::task::spawn("tr-probe", move || {
             let _ = tx.send(crate::translate::probe(&cfg));
         });
         cx.notify();
@@ -117,7 +117,7 @@ impl AppState {
         self.rt.graph_key = ep.id.clone();
         let id = ep.id.clone();
         let url = src;
-        std::thread::spawn(move || {
+        crate::task::spawn("audiograph", move || {
             let r = (|| -> Result<crate::audiograph::Graph, String> {
                 let g = if url.starts_with("http") {
                     crate::audiograph::analyze_url(&url, &id)?
@@ -196,7 +196,7 @@ impl AppState {
         self.rt.asr_status = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
-        std::thread::spawn(move || {
+        crate::task::spawn("asr-run", move || {
             let r = (|| -> Result<Vec<crate::asr::Seg>, String> {
                 let path = if url.starts_with("http") {
                     crate::asr::fetch_audio(&url, &id)?
@@ -290,7 +290,7 @@ impl AppState {
         let cfg = self.tr_config();
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.tr_rx = Some(rx);
-        std::thread::spawn(move || {
+        crate::task::spawn("tr-prime", move || {
             let mut pairs = Vec::new();
             for text in want {
                 if let Ok(out) =

@@ -71,7 +71,7 @@ impl FeedService {
             *g = None; // 换分类时先清空，UI 回到「正在读取」
         }
         let me = self.clone();
-        std::thread::spawn(move || {
+        crate::task::spawn("feed-rank", move || {
             let rows = feed::fetch_top("cn", genre);
             crate::log_debug!("feed", "榜单 cn/{genre} -> {} 条", rows.len());
             for r in rows.iter().take(6) {
@@ -118,7 +118,7 @@ impl FeedService {
             return;
         }
         let me = self.clone();
-        std::thread::spawn(move || {
+        crate::task::spawn("feed-radio", move || {
             let rows = feed::fetch_radio();
             crate::log_debug!("feed", "电台 -> {} 条", rows.len());
             if let Ok(mut g) = me.radio.lock() {
@@ -162,7 +162,7 @@ impl FeedService {
             *g = None;
         }
         let me = self.clone();
-        std::thread::spawn(move || {
+        crate::task::spawn("feed-search", move || {
             let rows: Vec<Rank> = match feed::itunes_search(&term) {
                 Ok(hits) => hits
                     .into_iter()

@@ -54,7 +54,7 @@ impl AppState {
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.feed_rx = Some(rx);
         self.rt.feed_waiting = Some(url.clone());
-        std::thread::spawn(move || {
+        crate::task::spawn("feed-refresh", move || {
             let out = crate::feed::fetch_feed(&url);
             if let Ok(show) = &out
                 && !show.art.is_empty()
@@ -80,7 +80,7 @@ impl AppState {
         self.ui.search_err = None;
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.search_rx = Some(rx);
-        std::thread::spawn(move || {
+        crate::task::spawn("feed-radio", move || {
             let out = crate::feed::itunes_search(&term);
             if let Ok(hits) = &out {
                 for h in hits.iter().filter(|h| !h.art.is_empty()) {

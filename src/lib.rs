@@ -22,6 +22,7 @@ pub mod settings;
 pub mod sharecard;
 pub mod state;
 pub mod store;
+pub mod task;
 pub mod theme;
 pub mod transcript;
 pub mod translate;

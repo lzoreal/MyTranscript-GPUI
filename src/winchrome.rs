@@ -110,7 +110,7 @@ mod imp {
                 return;
             }
             let raw = hwnd as isize; // HWND 是裸指针，跨线程只能带整数
-            std::thread::spawn(move || {
+            crate::task::spawn("win-drag", move || {
                 let hwnd = raw as HWND;
                 let mut pt = POINT { x: 0, y: 0 };
                 if GetCursorPos(&mut pt) == 0 {

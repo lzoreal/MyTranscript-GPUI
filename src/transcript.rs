@@ -4,7 +4,6 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
-use std::thread;
 
 use serde_json::Value;
 
@@ -137,7 +136,7 @@ pub fn fetch(ep: &Episode) -> Option<Receiver<Option<Doc>>> {
     let (tx, rx) = mpsc::channel();
     let url = ep.transcript_url.clone();
     let path = cache_path(&ep.id);
-    thread::spawn(move || {
+    crate::task::spawn("transcript", move || {
         let got = ureq::get(&url)
             .timeout(std::time::Duration::from_secs(25))
             .call()

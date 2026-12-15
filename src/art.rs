@@ -40,7 +40,7 @@ fn shrink_in_background(key: &str, path: PathBuf) {
     }
     drop(set);
     let key = key.to_string();
-    std::thread::spawn(move || {
+    crate::task::spawn("art-fetch", move || {
         if let Ok(bytes) = std::fs::read(&path)
             && let Ok(img) = image::load_from_memory(&bytes)
         {
@@ -211,7 +211,7 @@ pub fn fetch_missing(items: Vec<(String, String, String)>) {
     }
     // 一个节目一个线程：慢图床（25s 超时）不会把后面的都堵住，也不会挡住镜像兜底。
     for (key, url, name) in todo {
-        std::thread::spawn(move || {
+        crate::task::spawn("art-prefetch", move || {
             if path_of(&key).is_some() {
                 return;
             }

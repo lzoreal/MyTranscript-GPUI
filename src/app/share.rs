@@ -82,7 +82,7 @@ impl AppState {
             return;
         };
         let audio = self.rt.audio.clone();
-        std::thread::spawn(move || {
+        crate::task::spawn("share-card", move || {
             for _ in 0..times {
                 audio.seek(start);
                 audio.resume();

@@ -142,7 +142,7 @@ impl AppState {
         ));
         let to = out.clone();
         let tmp = part.clone();
-        std::thread::spawn(move || {
+        crate::task::spawn("download", move || {
             let res = (|| -> Result<u64, String> {
                 let resp = ureq::AgentBuilder::new()
                     .timeout(std::time::Duration::from_secs(120))

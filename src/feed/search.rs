@@ -45,7 +45,7 @@ pub fn run_search(term: &str) {
     if let Ok(mut g) = search_slot().lock() {
         *g = None;
     }
-    std::thread::spawn(move || {
+    crate::task::spawn("feed-search", move || {
         let mut rows: Vec<Rank> = match itunes_search(&term) {
             Ok(hits) => hits
                 .into_iter()

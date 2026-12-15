@@ -36,7 +36,7 @@ impl Audio {
         });
         let (tx, rx) = mpsc::channel::<Cmd>();
         let s = shared.clone();
-        thread::spawn(move || run(s, rx));
+        crate::task::spawn("audio-run", move || run(s, rx));
         Self { shared, tx }
     }
 

@@ -92,7 +92,7 @@ impl AppState {
         });
         let (tx, rx) = std::sync::mpsc::channel();
         self.rt.word_rx = Some(rx);
-        std::thread::spawn(move || {
+        crate::task::spawn("word-lookup", move || {
             let res = crate::word::lookup(&word);
             let _ = tx.send((word, res));
         });
