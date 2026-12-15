@@ -78,6 +78,9 @@ impl Default for Audio {
 
 fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
     let mut cur: Option<Session> = None;
+    // 起播墙钟：跟 `pos` 对齐就能看出「报的位置比听到的快多少」
+    let mut wall_from: Option<std::time::Instant> = None;
+    let mut last_stat = std::time::Instant::now();
     loop {
         // 先消化命令
         while let Ok(cmd) = rx.try_recv() {
@@ -95,6 +98,7 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                     shared.paused.store(false, Ordering::Relaxed);
                     shared.playing.store(false, Ordering::Relaxed);
                     drop(cur.take());
+                    wall_from = None;
                     match Session::open(&url, fallback_ms) {
                         Ok(sess) => {
                             shared.len_ms.store(
@@ -108,11 +112,12 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                             shared.playing.store(true, Ordering::Relaxed);
                             shared.loading.store(false, Ordering::Relaxed);
                             cur = Some(sess);
+                            wall_from = Some(std::time::Instant::now());
                         }
                         Err(e) => {
                             shared.loading.store(false, Ordering::Relaxed);
                             if let Ok(mut slot) = shared.err.lock() {
-                                *slot = Some(e);
+                                *slot = Some(e.to_string());
                             }
                         }
                     }
@@ -127,17 +132,20 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                     if let Some(s) = cur.as_mut() {
                         s.resume();
                         shared.paused.store(false, Ordering::Relaxed);
+                        wall_from = Some(std::time::Instant::now());
                     }
                 }
                 Cmd::Seek(ms) => {
                     if let Some(s) = cur.as_mut() {
                         s.seek(ms);
+                        wall_from = Some(std::time::Instant::now());
                     }
                 }
                 Cmd::Stop => {
                     drop(cur.take());
                     shared.playing.store(false, Ordering::Relaxed);
                     shared.paused.store(false, Ordering::Relaxed);
+                    wall_from = None;
                 }
                 Cmd::Volume(v) => {
                     shared.volume.store(v, Ordering::Relaxed);
@@ -148,6 +156,9 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
         if let Some(s) = cur.as_mut() {
             if !s.finished {
                 s.fill(&shared);
+                let paused = shared.paused.load(Ordering::Relaxed);
+                s.note_underrun(paused);
+                // 真实听感位置（设备已播样本），不是「已写出」的字节数
                 shared.pos_ms.store(s.position_ms(), Ordering::Relaxed);
             } else if s.ended() {
                 shared.playing.store(false, Ordering::Relaxed);
@@ -156,7 +167,21 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
                     .store(shared.len_ms.load(Ordering::Relaxed), Ordering::Relaxed);
             }
         }
-        thread::sleep(Duration::from_millis(15));
+        // 每 2 秒一行统计，`MYT_LOG=debug` 才打；卡顿/不同步都靠这行定位
+        if crate::log::enabled(crate::log::Level::Debug)
+            && last_stat.elapsed() >= Duration::from_secs(2)
+        {
+            last_stat = std::time::Instant::now();
+            if let Some(s) = cur.as_mut() {
+                let wall = wall_from
+                    .map(|t| t.elapsed().as_millis() as u64)
+                    .unwrap_or(0);
+                let paused = shared.paused.load(Ordering::Relaxed);
+                crate::log_debug!("audio", "{}", s.stats_line(wall, paused));
+            }
+        }
+        // 5ms 一轮：块只有 186ms，轮询稀了会在「空槽刚出现」和「投喂」之间白等
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -208,6 +233,19 @@ pub(crate) mod sys {
     pub const WHDR_DONE: u32 = 0x0000_0001;
     pub const WAVE_MAPPER: usize = 0xFFFF_FFFF;
     pub const WAVE_FORMAT_PCM: u16 = 1;
+    /// MMTIME.wType：已播样本数 / 字节数（驱动只报字节时按块对齐换算）
+    pub const TIME_SAMPLES: u32 = 0x0002;
+    pub const TIME_BYTES: u32 = 0x0004;
+
+    /// Windows `MMTIME`（最小版）：返回前 w_type 填请求格式，返回后填实际格式，
+    /// 值放 `val[0]`。`val` 用两个 u32 保持 union 的 8 字节/4 对齐，整体 12 字节，
+    /// 与 windmm 期望的 sizeof(MMTIME) 一致。
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct MmTime {
+        pub w_type: u32,
+        pub val: [u32; 2],
+    }
 
     #[link(name = "winmm")]
     unsafe extern "system" {
@@ -225,5 +263,6 @@ pub(crate) mod sys {
         pub fn waveOutPause(handle: *mut c_void) -> u32;
         pub fn waveOutRestart(handle: *mut c_void) -> u32;
         pub fn waveOutClose(handle: *mut c_void) -> u32;
+        pub fn waveOutGetPosition(handle: *mut c_void, time: *mut MmTime, size: u32) -> u32;
     }
 }

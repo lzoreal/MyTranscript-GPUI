@@ -20,15 +20,19 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 
+mod clock;
 mod engine;
 mod source;
 
+pub use clock::PlayClock;
 pub use engine::*;
 pub use source::*;
 
 use engine::sys;
 
-const NBUF: usize = 4;
+/// 缓冲块数与单块字节数。6×32KB ≈ 1.1s 的可播储备：网络抖一次不至于当场欠载，
+/// 同时 pace 足够小，暂停/拖动不需要等太久。
+const NBUF: usize = 6;
 const BUFSZ: usize = 32_768;
 
 struct Session {
@@ -38,7 +42,8 @@ struct Session {
     rate: u32,
     channels: usize,
     len_ms: u64,
-    written_frames: u64,
+    /// 播放位置换算：设备已播样本 → 字幕时间轴
+    clock: PlayClock,
     out: *mut std::ffi::c_void,
     bufs: Vec<Vec<u8>>,
     hdrs: Vec<sys::WaveHdr>,
@@ -47,12 +52,16 @@ struct Session {
     finished: bool,
     seekable: bool,
     packets: u64,
+    /// 欠载次数（设备队列空了但没播完）：卡顿的量化指标
+    gaps: u64,
+    /// 上一轮是否处于「设备无货」状态，用来把一次连续静音算成一次欠载
+    starved: bool,
     /// 重采样的分数相位（输入帧坐标），跨包连续，避免变速时爆音。
     phase: f64,
 }
 
 impl Session {
-    fn open(url: &str, fallback_ms: u64) -> Result<Self, String> {
+    fn open(url: &str, fallback_ms: u64) -> crate::error::AppResult<Self> {
         let is_local = !url.contains("://");
         let (src, seekable): (Box<dyn MediaSource>, bool) = if is_local {
             let p = std::path::Path::new(url);
@@ -109,7 +118,7 @@ impl Session {
         // handle 是栈上输出位；回调参数传 0 表示不要回调；WAVE_MAPPER 不需要事先枚举设备。
         let rc = unsafe { sys::waveOutOpen(&mut handle, sys::WAVE_MAPPER, &fmt, 0, 0, 0) };
         if rc != 0 {
-            return Err(format!("声卡打不开（waveOut 错误 {}）", rc));
+            return Err(format!("声卡打不开（waveOut 错误 {}）", rc).into());
         }
         let mut bufs: Vec<Vec<u8>> = (0..NBUF).map(|_| vec![0u8; BUFSZ]).collect();
         let mut hdrs = vec![sys::WaveHdr::default(); NBUF];
@@ -128,14 +137,14 @@ impl Session {
             }
         }
         let _ = &mut decoder;
-        Ok(Session {
+        let mut sess = Session {
             reader,
             decoder,
             track: track_id,
             rate,
             channels,
             len_ms,
-            written_frames: 0,
+            clock: PlayClock::new(rate, NBUF),
             out: handle,
             bufs,
             hdrs,
@@ -144,16 +153,81 @@ impl Session {
             finished: false,
             seekable,
             packets: 0,
+            gaps: 0,
+            starved: false,
             phase: 0.,
-        })
+        };
+        // 设备计数基线必须在「还没开始播」时钉住，否则位置会整块漂移
+        sess.clock.bind_dev(sess.dev_samples());
+        Ok(sess)
     }
 
-    fn ms_to_frames(&self, ms: u64) -> u64 {
-        ms * self.rate as u64 / 1000
+    fn bytes_per_frame(&self) -> u64 {
+        (self.channels * 2) as u64
     }
 
-    fn position_ms(&self) -> u64 {
-        self.written_frames * 1000 / self.rate as u64
+    /// 队列里还没播完的帧数：这些字节还在设备手里，不能算「已播」。
+    fn queued_frames(&self) -> u64 {
+        self.hdrs
+            .iter()
+            .filter(|h| h.dw_flags & sys::WHDR_DONE == 0)
+            .map(|h| h.dw_buffer_length as u64 / self.bytes_per_frame())
+            .sum()
+    }
+
+    /// 设备自打开/上次 reset 以来播出的样本数。驱动只报字节时按块对齐换算。
+    fn dev_samples(&self) -> Option<u64> {
+        let mut t = sys::MmTime {
+            w_type: sys::TIME_SAMPLES,
+            val: [0; 2],
+        };
+        // SAFETY: t 是本作用域的 MMTIME（12 字节），size 如实传入；self.out 在 Session
+        // 生命周期内一直是 waveOutOpen 返回的有效句柄，该调用只读设备播放位置。
+        let rc = unsafe {
+            sys::waveOutGetPosition(self.out, &mut t, std::mem::size_of::<sys::MmTime>() as u32)
+        };
+        if rc != 0 {
+            return None;
+        }
+        match t.w_type {
+            sys::TIME_SAMPLES => Some(t.val[0] as u64),
+            sys::TIME_BYTES => Some(t.val[0] as u64 / self.bytes_per_frame()),
+            _ => None,
+        }
+    }
+
+    /// 真实听感位置（毫秒）：设备播到哪算到哪，不再用「已写出」冒充。
+    fn position_ms(&mut self) -> u64 {
+        let dev = self.dev_samples();
+        let queued = self.queued_frames();
+        self.clock.played_ms(dev, queued)
+    }
+
+    /// 设备队列空了但还没播完 = 一次欠载（听感上的卡顿/断续）。
+    fn note_underrun(&mut self, paused: bool) {
+        let starving = !paused
+            && !self.finished
+            && self.clock.out_frames() > 0
+            && self.hdrs.iter().all(|h| h.dw_flags & sys::WHDR_DONE != 0);
+        if starving && !self.starved {
+            self.gaps += 1;
+            crate::log_warn!("audio", "欠载第 {} 次（设备队列已空）", self.gaps);
+        }
+        self.starved = starving;
+    }
+
+    /// 一行调试统计：位置 ↔ 写出 ↔ 墙钟 三者对得上才说明口径没跑偏。
+    fn stats_line(&mut self, wall_ms: u64, paused: bool) -> String {
+        let pos = self.position_ms();
+        let written = self.clock.out_frames() * 1000 / self.rate as u64;
+        format!(
+            "pos={pos}ms wall={wall_ms}ms lead={}ms written={written}ms queued={}ms packets={} gaps={}{}",
+            pos as i64 - wall_ms as i64,
+            self.queued_frames() * 1000 / self.rate as u64,
+            self.packets,
+            self.gaps,
+            if paused { " PAUSED" } else { "" },
+        )
     }
 
     fn pause(&self) {
@@ -199,7 +273,10 @@ impl Session {
         self.pending.clear();
         self.phase = 0.;
         self.finished = false;
-        self.written_frames = self.ms_to_frames(ms);
+        self.starved = false;
+        self.clock.reset(ms);
+        // reset 之后立刻重钉设备基线（有的驱动不清零计数器）
+        self.clock.bind_dev(self.dev_samples());
     }
 
     fn ended(&mut self) -> bool {
@@ -238,13 +315,14 @@ impl Session {
     fn fill(&mut self, shared: &Shared) {
         let gain = shared.volume.load(Ordering::Relaxed) as f32 / 1000.;
         let step = shared.speed.load(Ordering::Relaxed) as f64 / 1000.;
+        let resample = (step - 1.).abs() > 0.001;
         loop {
             let Some(slot) = self.free_slot() else { return };
             // 先把 pending 填满一块
             while self.pending.len() < BUFSZ / 2 && !self.finished {
                 match self.next_samples() {
                     Some(raw) => {
-                        let mut v = if (step - 1.).abs() > 0.001 {
+                        let mut v = if resample {
                             self.resample(&raw, step)
                         } else {
                             self.phase = 0.;
@@ -263,14 +341,16 @@ impl Session {
             if self.pending.is_empty() {
                 return;
             }
-            let n = self.pending.len().min(BUFSZ / 2);
-            let chunk: Vec<i16> = self.pending.drain(..n).collect();
-            // SAFETY: 把 &[i16] 按字节重解释：元素是 16bit PCM，字节长度恰为 len*2；
-            // 得到的 &[u8] 只用于下面这次 copy_from_slice，chunk 在此之前不会被释放。
-            let bytes: &[u8] =
-                unsafe { std::slice::from_raw_parts(chunk.as_ptr() as *const u8, chunk.len() * 2) };
-            self.bufs[slot][..bytes.len()].copy_from_slice(bytes);
-            self.hdrs[slot].dw_buffer_length = bytes.len() as u32;
+            // 按整帧切块（多声道时 BUFSZ/2 未必是声道数的整数倍）
+            let n = (self.pending.len().min(BUFSZ / 2)) / self.channels * self.channels;
+            // 直接从 pending 拷进设备缓冲，别再 drain 出一个临时 Vec（每块一次分配）
+            // SAFETY: pending 是 i16 的连续数组，按字节重解释成 n*2 字节的 &[u8]；
+            // 这段切片只在本次拷入设备缓冲时使用，pending 期间不会被改动。
+            let src =
+                unsafe { std::slice::from_raw_parts(self.pending.as_ptr() as *const u8, n * 2) };
+            self.bufs[slot][..n * 2].copy_from_slice(src);
+            self.pending.drain(..n);
+            self.hdrs[slot].dw_buffer_length = (n * 2) as u32;
             self.hdrs[slot].dw_flags &= !sys::WHDR_DONE;
             // SAFETY: header 与它指向的 bufs[slot] 都归 Session 所有（活到 Drop），
             // 长度刚按实际写入字节数更新，且该 header 一定是 prepare 过的空闲槽（free_slot）。
@@ -282,7 +362,11 @@ impl Session {
                 );
             }
             self.cursor = (slot + 1) % NBUF;
-            self.written_frames += (n / self.channels) as u64;
+            self.clock.written(
+                slot,
+                (n / self.channels) as u64,
+                if resample { step } else { 1. },
+            );
             if self.finished && self.pending.is_empty() {
                 return;
             }
