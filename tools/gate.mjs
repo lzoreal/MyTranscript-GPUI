@@ -68,6 +68,7 @@ const pages = [
   { page: 'reader', sheet: 'sleep', ref: 'sheet-sleep', limit: 16 },
   { page: 'reader', sheet: 'share', ref: 'sheet-share', limit: 16 },
   { page: 'reader', sheet: 'tools', ref: 'sheet-tools', limit: 14 },
+  { page: 'reader', sheet: 'intensive', ref: 'sheet-intensive', limit: 18 },
 ];
 
 const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
