@@ -52,11 +52,12 @@
 | `crates/mt-core/src/store.rs` | `Saved`、`SCHEMA=2`、`migrate`、`parse` | 迁移用老档 JSON 直接测 |
 | `crates/mt-core/src/study_store.rs` | `StudyStore`（`Cache` + `AskStore`）：键值缓存（上限 300 键按时间淘汰）、按集的问答线程（40 集 × 16 条） | 纯逻辑，无 IO；落盘在 `src/store.rs` 的独立文件 |
 | `crates/mt-core/src/llm.rs` | 7 家服务商的协议层：`Protocol`/`Provider`/`chat_url`/`models_url`/`auth_headers`/`chat_body`/`parse_chat`/`parse_models` | 不碰网络；请求体与解析可单测 |
-| `crates/mt-core/src/study_ai.rs` | AI 学英语的数据类型 + 提示词 + 宽松 JSON 解析 + `EpisodeAcc`/`ask_context`/章节金句 | 与真壳 `study/ui.js` 逐字对齐；无 IO |
+| `crates/mt-core/src/study_ai/` | `model`（类型）/ `parse`（宽松 JSON）/ `prompt`（提示词）/ `episode`（`EpisodeAcc`、`ask_context`、章节金句的分块与合并）/ `tests`（23 条） | 与真壳 `study/ui.js` 逐字对齐；无 IO；按职责分文件，`mod.rs` 只做 `pub use` |
 | `crates/mt-core/src/time.rs` | `fmt_hours`、`ymd` | 纯函数 |
 | `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
-| `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()` | schema 不在这里 |
+| `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()/study_path()` | schema 不在这里 |
+| `src/app/writer.rs` | 单通道写队列：`push_state` / `push_study` / `flush`、降级同步写 | 唯一允许起「写线程」的地方（ADR 0004） |
 | `src/feed.rs`（+`feed/{radio,search}.rs`） | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析、检索槽位 | 缓存/线程协调在 `services/feed.rs` |
 | `src/services/feed.rs` | `FeedService`：榜单/电台/搜索三份缓存 + 后台线程（owned by `Runtime.feed`） | 唯一持有可变缓存的地方 |
 | `src/audio.rs`（+`audio/{source,engine}.rs`） | 音源（HTTP Range/本地文件）、播放引擎（命令/输出线程）、解码会话 | 通过 `Shared` 原子量回传 |
@@ -64,14 +65,28 @@
 | `src/ai.rs` | LLM 的 HTTP 层：`LlmConfig`、`chat`、`models`、`test_connection` | 同步 ureq，跑在后台线程；错误统一 `AppError::ai` |
 | `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
-| `src/app/`（17 文件） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`study_ai`、`feed_ops`、`video`、`tick`、`persist`、`share`、`playback`、`float`、`playlists`、`marks`、`render` | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
+| `src/app/`（20 文件 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
-| `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,vocab,review,card,practice,current,ask,episode}`（AI 学英语浮层，按视图分文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame |
+| `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,vocab,review,card,practice,current,ask,episode,quote_card}`（AI 学英语浮层，按视图分文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame；`studysheet/mod.rs` 的 `study_annotated` 是术语高亮的唯一入口 |
 | `src/word.rs` | 查词客户端 + 词典响应解析 + 老 `vocab.json` 迁移（`clean_word`/`lookup`/`parse`/`meaning_of`/`import_legacy_vocab`） | 12s 超时；解析可脱离网络单测；`clean_word` 与 `mt-core::study::clean` 同一套规则 |
 | `crates/mt-core/src/study.rs` | 生词本 + 三态 + SRS（SM-2 变体，逐行移植真壳 `study/engine.js`）+ 老档 `vocab.json` 归一 | 纯逻辑，无 IO；5 条单测覆盖 clean/去重/四档评分/到期队列/老档默认值 |
 | `crates/mt-core/src/practice.rs` | 逐句练习算法：比较口径 `norm`、挖空目标词、挖空串、填空判定、听写逐位正确率（真壳 `00-kernel.js:13` + `study/ui.js:935/1000`） | 纯逻辑；6 条单测 |
 | `src/settings/`（9 文件） | `mod`（PANES/PAGE_MODULES + model_*）、`layout`、`page`、`ops` + 5 个 `pane_*` | 原 2914 行按 pane 切分 |
-| `src/theme.rs`（+`theme/{pack,css,impls}.rs`）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text}.rs`） | 语义色板、主题包、组件、命名几何常量、文本输入 | 页面禁止裸色值/裸宽度；输入法只走 `form::ime` |
+| `src/theme.rs`（+`theme/{pack,css,impls}.rs`）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text,input}.rs`） | 语义色板、主题包、组件、命名几何常量、文本输入（`input.rs` = 四种 `input_row*` 行族） | 页面禁止裸色值/裸宽度；输入法只走 `form::ime` |
+
+## 3.1 「改这个要动哪几个文件」速查
+
+| 想改的东西 | 起点 | 通常会连带 |
+|---|---|---|
+| 某个页面的视觉 | `src/pages/<页>/{page,console,…}.rs` | `theme.rs`（色）、`layout.rs`（几何）、`ui/`（组件） |
+| 壳层（顶栏 / 侧栏 / 迷你窗） | `src/app/chrome_{bar,nav,mini}.rs` | `motion.rs`（hover）、`layout.rs` |
+| 播放器 / 阅读页 | `src/player/*`、`src/app/playback.rs` | `audio.rs`、`tick.rs` |
+| 设置面某一项 | `src/settings/pane_*.rs` + `settings/layout.rs` | `settings/spec.rs`（声明式表）、`state/prefs.rs` |
+| AI 学英语某一屏 | `src/player/studysheet/<屏>.rs` + `src/app/study_ai/<屏>.rs` | `mt-core/study_ai/{prompt,parse}`、`study_store.rs` |
+| 提示词 / 模型协议 | `crates/mt-core/src/{llm,study_ai/prompt}.rs` | `src/ai.rs`（HTTP 层） |
+| 存档形状 / 迁移 | `crates/mt-core/src/store.rs` | `src/store.rs`（IO）、`src/app/persist.rs` |
+| 写盘时机 / 丢档 | `src/app/writer.rs`（ADR 0004） | `persist.rs::save/study_save` |
+| 增量功能的第 1 步 | **先看真壳**：`D:\MyTranscript\apps\windows\builtin-plugins/<id>/` | `README.md` 的能力对照表 |
 
 ## 4. `AppState` 的域划分（核心重构）
 
@@ -106,15 +121,18 @@
 - **tick 节奏自适应**（`start_clock`）：播放/迷你窗 50ms，空闲 400ms；`tick()` 返回
   `dirty`，只有「可见状态变了」或正在播放才 `notify()`，空闲另有 0.25Hz 安全重绘兜底。
   旧版每 100ms 无条件 notify，等于每秒重建 10 次整棵树（实测空闲 11% 单核），是「全局卡顿」主因。
-- **写档在后台**：`AppState::save()` 只构造快照，`store::save` 跑在独立线程，
-  用 `AtomicBool SAVING` 门闩防重入；主线程不再承担 8–12ms 的序列化 + 原子 rename。
+- **写档走单通道队列**（ADR 0004）：`AppState::save()` / `study_save()` 只把快照
+  `push_state / push_study` 进 `app::writer` 的队列（每类只留最新一份），一个后台线程串行落盘；
+  关窗路径先 `flush_store()`（最多 1.5s）再 `quit()`。没有 `AtomicBool` 门闩，也不会「跳过本轮」。
 - **可取消/去重**：下载、翻译、ASR 都有「inflight」字段；重复请求必须复用，不允许并发同键。
 - **超时**：网络请求带 15–20s 超时（`ureq::AgentBuilder`），失败落 `err` 字段给 UI 显示。
 
 ## 6. 持久化契约
 
-- 文件：`%LOCALAPPDATA%\myt-gpui\state.json`；写：tmp → `.bak` → rename（原子）。
+- 文件：`%LOCALAPPDATA%\myt-gpui\state.json`（用户档）与 `study-cache.json`（学英语缓存 + 问答线程，
+  可整份丢弃）；写：tmp → `.bak` → rename（原子），两份都由 `app::writer` 的同一条队列串行写（ADR 0004）。
 - 版本：`mt-core::store::SCHEMA`；加字段用 `#[serde(default)]`，**语义变化**才升版本并写 `migrate` 分支。
+  `study-cache.json` 自带 `V`，与 `SCHEMA` 无关（缓存丢 = 重算一次）。
 - 读档失败：原文改名 `.bad-<ts>` 留证，返回空档，界面回落默认值。
 - 测试要求：至少覆盖「v1 老档」「未知字段」「roundtrip」「坏档隔离」。
 
@@ -184,6 +202,8 @@
 > 该项在 `gate.mjs` 里单独给了 `settle: 11000`，别再把冷盘抖动当回归。
 
 提交门槛：L1 全绿 + L2 不劣化；改视觉必须附 `out/gate/` 截图说明。
+日常一条命令：`pwsh -File tools/verify.ps1`（`fmt --check` → `clippy` → `test --workspace`
+→ `import-audit --strict` → `gate --reuse`；只想快跑加 `-SkipClippy -SkipGate`）。
 
 ## 9. 调试与诊断
 
@@ -211,10 +231,11 @@
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
 | ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块；`pages` 下最大文件 `search/page_search.rs 303` |
 | ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
+| ~~P2~~ | ~~`study_ai.rs 1583`（mt-core）/ `app/study_ai.rs 906` 单文件~~ | — | 已完成：`mt-core` 拆成 `study_ai/{mod,model,parse,prompt,episode,tests}`（最大 `episode 601`，23 条单测仍在 `tests.rs`）；`src/app/study_ai/` 拆成 `{config,current,ask,episode,quote,extra}`（一屏一文件，最大 273 行）；`form.rs` 再切 `form/input.rs`，`app/tick.rs` 再切 `tick_study.rs` |
 | ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
 | ~~P2~~ | ~~`pages` 下 hover 瞬切~~ | — | 已完成：`src/pages` 的 `.hover(` 归零（32 处 → `hover_wash` / `hover_color`+`hover_probe`，`7649843`） |
 | ~~P2~~ | ~~壳层裸 `.hover()`~~ | — | 已完成：`src` 全域 `.hover(` 归零（只剩 `motion.rs` 工厂内部 3 处 + `chrome_nav.rs` 一行注释）。最后一轮清 22 处：`floatwin` 2（迷你窗自推 `advance`）、`settings/{page,layout,pane_model,pane_play}` 9、`player/{sheet,episode_console}` 2、`ui/{parts,chips}` 3（`pill_button` / `pv_chip` 工厂，键 `pill-{label}` / `pv-{icon}-{label}`）；顺手删掉 `src/bin/home.rs`、`src/bin/player.rs` 两个早期探针 bin（前者与 `pages/home` 重复，后者连 `[[bin]]` 都没有、从不编译） |
-| ~~P3~~ | ~~子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告）~~ | — | 已完成：`import-audit` 增「提供者保护」档（子模块靠 `super::*` 取符号的文件不删），glob 34→0、非提供者文件 unused 导入 43→0，unused 告警 121→60（余下是变量/不可达） |
+| ~~P3~~ | ~~子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告）~~ | — | 已完成：`import-audit` 增「提供者保护」档（子模块靠 `super::*` 取符号的文件不删），glob 34→0、非提供者文件 unused 导入 43→0，unused 告警 121→60（余下是变量/不可达）。**2026-12-15 收尾**：修掉两处误报（测试子模块里的 `use super::*;` 不再污染整份文件；`use ... as _` 不再当成名字），glob 归零并挂进 `tools/verify.ps1` 第 4 步（`--strict`，非零即失败） |
 | P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处（enum 变体 / `pick_now`+`apply_pick` / 13 个 pane 的调用参数） | 定稿方案：在 `settings/spec.rs` 建三张表 `Pick` / `Slide` / `Togg` → `{title, sub, opts}` 的 `const` 表，`pick_row/slider_row/toggle_row` 只吃枚举、自己查表取文案；再加一条 `#[test] spec_cover_all`（`for v in ALL { spec(v) }` 防漏）。**pane 里不要再出现标题字符串**。迁移顺序：先 `pane_play`（7 处 pick + 8 处 togg）→ `pane_reader`（5 处 slide）→ 其余，每个 pane 跑一次 `--only=set` |
 | ~~P1~~ | ~~`pages/search.rs 575` / `pages/discover/console.rs 574`~~ | — | 已完成：`pages/search/{mod,search_console,page_search}.rs`（311/303）、`pages/discover/console/{mod,head,rank,search,catalog}.rs`（286 最大） |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
@@ -230,6 +251,8 @@
 | ~~P2~~ | ~~广告区间（adscan 插件）：只有设置页三个开关，没有扫描/面板/自动跳过~~ | — | 已完成：`mt-core/adscan.rs`（13 条赞助句式的无 regex 等价判定 + 强句式 + 合并/过滤/截断/外扩，5 条单测）+ `src/app/adscan.rs`（`ad_ranges`/`ad_skip_range`/`ad_jump_range`/`ad_auto_toggle`/`ad_auto_tick`）+ `src/player/adspanel.rs`（单集页 `episode.body.before` 面板）。**防重复跳**：`rt.ad_skipped` 记住刚跳过的区间，无音频源时 `pos()` 会把 `elapsed` 拉回起点，否则同一段会来回跳（真壳有音频不存在这条路）。验收：`ads3.png`（2 段）、`ads6.png`（自动跳过开 + toast）、`ads7.png`（跳过 → 00:23 + toast「已跳过 00:20」）、`ads8_time.png`（听开头 → 00:02）、`ads11.log`（自动跳过只打一次）、`ads15.png`（无赞助句空态）、`ads16.png`（单集页空态按真壳重画） |
 | ~~P2~~ | ~~Podcasting 2.0 扩展（podcast20）：嘉宾/其他音源整块没做~~ | — | 已完成：`mt-core` 的 `Person`/`Alternate` + `catalog::parse_persons`/`parse_alternates`（两种字段名都认，老 catalog 无字段时为空）+ `src/player/p20panel.rs`（单集页 `episode.body.before`：谁在这集里 / 这一集的其他音源 / 复制直链）。两样都没有时整块不渲染，与真壳 `innerHTML=''` 同口径。验收：`p20_1.png`（三颗人物药丸 + 三条音源，视频源带 accent 标签）、`p20_2.log`（复制直链 → toast「已复制直链」） |
 | P3 | 金句卡版式用 `sharecard` 通道（Windows `System.Drawing`，1080×1080），与真壳 `studyQuoteCard` 的 canvas 版式未逐像素对齐 | 跨平台时降级为 toast（已注释声明平台能力）| 真壳画法是圆角卡 + 金色引号 + 底部站点名；要 1:1 得在 `sharecard` 里加 templates，而不是另写一堆 GDI+ |
+| ~~P3~~ | ~~章节 / 金句两屏与真壳的细节差~~ | — | 已完成（2026-12-15）：成功 toast「已生成 N 个章节。」/「已挑出 N 句金句。」（3000ms）、失败 toast 7000ms、空结果按真壳当失败抛「模型没有返回可用的章节。/金句。」、标题/摘要/理由走 `study_annotated`（术语表命中处 1px accent 62% 下划线）。两处平台近似写在函数注释里：GPUI 无 `text-decoration:dotted`、`CursorStyle` 无 `help` |
+| P3 | 章节 / 金句屏未进叠图门禁 | 只靠 `out/probe/study_extra*.png` 人工看 | 真壳侧没有对应参考帧；要覆盖得先补 `shots/*-study-extra*.png` |
 
 ## 11. 仓库卫生
 
@@ -256,6 +279,7 @@
 - [0001 — 引入 mt-core 并把 IO 留在应用层](adr/0001-mt-core.md)
 - [0002 — AppState 四域拆分（已落地）](adr/0002-appstate-domains.md)
 - [0003 — 服务门面：FeedService / AppError / 日志](adr/0003-services-and-observability.md)
+- [0004 — 单通道写档（state.json 与 study-cache.json 共用一条队列）](adr/0004-store-writer-channel.md)
 
 ## 14. 日志与错误速查
 
