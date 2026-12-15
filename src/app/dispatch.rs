@@ -13,7 +13,7 @@ use crate::events::{AppEvent, Task};
 
 impl AppState {
     /// 任务在飞？（替代以前「`Option<Receiver>` 是 `Some` 就当在飞」的读法）
-    pub(crate) fn busy(&mut self, t: Task) -> bool {
+    pub(crate) fn busy(&self, t: Task) -> bool {
         self.rt.inflight.contains(&t)
     }
 
