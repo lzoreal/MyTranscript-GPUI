@@ -195,7 +195,7 @@
 | L1 领域单测 | `cargo test -p mt-core` | 解析、迁移、格式化、哈希、重排 | <1s |
 | L1b UI 纯函数 | `cargo test --lib` | `place`、`layout`、`form` UTF-16、`reorder` | 秒级 |
 | L2 叠图门禁 | `node tools/gate.mjs --reuse` | 每页/每 pane 对真壳的平均差 | 几秒（复用） |
-| L2b 全量门禁 | `node tools/gate.mjs` | 重截 39 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/3 浮层） | ~5–10 分钟（`set-models` 单项 settle 11s，见下） |
+| L2b 全量门禁 | `node tools/gate.mjs` | 重截 42 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/6 浮层） | ~5–10 分钟（`set-models` 单项 settle 11s，见下） |
 | L3 交互 | `tools/shot.ps1` + 坐标点击 | 「点了有反应、值变了、浮层开合」 | 分钟级 |
 
 > `set-models` 会扫模型目录，冷盘时 6.5s 内列表还没出来（历史上两次批量首项都恰好 29.51，单独复跑 10.05）。
@@ -252,6 +252,7 @@
 | ~~P2~~ | ~~Podcasting 2.0 扩展（podcast20）：嘉宾/其他音源整块没做~~ | — | 已完成：`mt-core` 的 `Person`/`Alternate` + `catalog::parse_persons`/`parse_alternates`（两种字段名都认，老 catalog 无字段时为空）+ `src/player/p20panel.rs`（单集页 `episode.body.before`：谁在这集里 / 这一集的其他音源 / 复制直链）。两样都没有时整块不渲染，与真壳 `innerHTML=''` 同口径。验收：`p20_1.png`（三颗人物药丸 + 三条音源，视频源带 accent 标签）、`p20_2.log`（复制直链 → toast「已复制直链」） |
 | P3 | 金句卡版式用 `sharecard` 通道（Windows `System.Drawing`，1080×1080），与真壳 `studyQuoteCard` 的 canvas 版式未逐像素对齐 | 跨平台时降级为 toast（已注释声明平台能力）| 真壳画法是圆角卡 + 金色引号 + 底部站点名；要 1:1 得在 `sharecard` 里加 templates，而不是另写一堆 GDI+ |
 | ~~P3~~ | ~~章节 / 金句两屏与真壳的细节差~~ | — | 已完成（2026-12-15）：成功 toast「已生成 N 个章节。」/「已挑出 N 句金句。」（3000ms）、失败 toast 7000ms、空结果按真壳当失败抛「模型没有返回可用的章节。/金句。」、标题/摘要/理由走 `study_annotated`（术语表命中处 1px accent 62% 下划线）。两处平台近似写在函数注释里：GPUI 无 `text-decoration:dotted`、`CursorStyle` 无 `help` |
+| P3 | `shots/` 里还有 4 张参考图没进门禁（`subs2` / `subs3` / `subtitles` / `sheet-intensive`） | 现在分别是：字幕中心页已下线（真壳 `#/subtitles` 回落首页）、前两张是同一页的不同页签、精听浮层没有 `MYT_SHEET` 入口 | 要覆盖得先补 `snap.ps1` 的入口参数（页签 / 精听），别再手工裁图比 |
 | P3 | 章节 / 金句屏未进叠图门禁 | 只靠 `out/probe/study_extra*.png` 人工看 | 真壳侧没有对应参考帧；要覆盖得先补 `shots/*-study-extra*.png` |
 
 ## 11. 仓库卫生

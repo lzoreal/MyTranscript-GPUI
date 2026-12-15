@@ -64,6 +64,10 @@ const pages = [
   { page: 'reader', sheet: 'chapters', ref: 'sheet-chapters', limit: 16, crop: '780,50,1120,215' },
   { page: 'reader', sheet: 'queue', ref: 'sheet-queue', limit: 26, crop: '700,0,1120,700' },
   { page: 'library', sheet: 'builtin', ref: 'sheet-builtin', limit: 22, crop: '320,230,880,480' },
+  // 另外三张浮层（睡眠 / 分享 / 工具）此前只有参考图没进门禁
+  { page: 'reader', sheet: 'sleep', ref: 'sheet-sleep', limit: 16 },
+  { page: 'reader', sheet: 'share', ref: 'sheet-share', limit: 16 },
+  { page: 'reader', sheet: 'tools', ref: 'sheet-tools', limit: 14 },
 ];
 
 const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
