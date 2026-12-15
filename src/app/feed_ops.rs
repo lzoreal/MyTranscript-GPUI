@@ -44,15 +44,15 @@ impl AppState {
 
     /// 队列里一次只拉一条，拉完在 tick 里接着下一条。
     pub fn pump_feed_queue(&mut self, cx: &mut Context<Self>) {
-        if self.rt.feed_rx.is_some() {
+        if self.busy(crate::events::Task::Feed) {
             return;
         }
         let Some(url) = self.rt.pending_feeds.first().cloned() else {
             return;
         };
         self.rt.pending_feeds.remove(0);
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.feed_rx = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::Feed);
         self.rt.feed_waiting = Some(url.clone());
         crate::task::spawn("feed-refresh", move || {
             let out = crate::feed::fetch_feed(&url);
@@ -61,7 +61,7 @@ impl AppState {
             {
                 let _ = crate::art::fetch_one(&show.slug(), &show.art);
             }
-            let _ = tx.send(out);
+            let _ = tx.send(crate::events::AppEvent::Feed(out));
         });
         cx.notify();
     }
@@ -78,8 +78,7 @@ impl AppState {
         }
         self.ui.searching = true;
         self.ui.search_err = None;
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.search_rx = Some(rx);
+        let tx = self.rt.bus.sender();
         crate::task::spawn("feed-radio", move || {
             let out = crate::feed::itunes_search(&term);
             if let Ok(hits) = &out {
@@ -88,7 +87,7 @@ impl AppState {
                     let _ = crate::art::fetch_one(&key, &h.art);
                 }
             }
-            let _ = tx.send(out);
+            let _ = tx.send(crate::events::AppEvent::Search(out));
         });
         cx.notify();
     }

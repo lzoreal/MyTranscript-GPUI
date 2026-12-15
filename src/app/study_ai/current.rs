@@ -98,21 +98,21 @@ impl AppState {
             .unwrap_or_default();
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.study_card_rx = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::StudyCard);
         self.ui.study_ai.card = AiCard {
             key: key.clone(),
             busy: true,
             error: None,
             data: None,
         };
-        std::thread::spawn(move || {
+        crate::task::spawn("study-card", move || {
             let system = study_ai::current_system(&lang);
             let user = study_ai::current_user(&target, &prev, &next, &show, &episode);
             let r = crate::ai::chat(&cfg, &system, &user)
                 .map(|raw| study_ai::parse_current(&raw))
                 .map_err(|e| e.to_string());
-            let _ = tx.send((key, r));
+            let _ = tx.send(crate::events::AppEvent::StudyCard { key, res: r });
         });
         cx.notify();
     }

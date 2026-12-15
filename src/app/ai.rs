@@ -15,30 +15,31 @@ impl AppState {
     /// 真壳 `studyTestConnection`：一句 `OK?` 发过去，回来的前 40 字挂在状态行。
     pub fn probe_ai(&mut self, cx: &mut Context<Self>) {
         let cfg = self.llm_config();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.ai_probe = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::AiProbe);
         crate::task::spawn("ai-probe", move || {
             let msg = match crate::ai::test_connection(&cfg) {
                 Ok(ok) => ok,
                 Err(e) => format!("连接失败：{e}"),
             };
-            let _ = tx.send(msg);
+            let _ = tx.send(crate::events::AppEvent::AiProbe(msg));
         });
         cx.notify();
     }
 
     /// 「拉模型列表」：GET {base}/models，结果填进设置面的模型芯片。
     pub fn pull_models(&mut self, cx: &mut Context<Self>) {
-        if self.rt.ai_models_busy {
+        if self.busy(crate::events::Task::AiModels) {
             return;
         }
         let cfg = self.llm_config();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.ai_models_rx = Some(rx);
-        self.rt.ai_models_busy = true;
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::AiModels);
         self.rt.ai_models_status = Some(("正在拉模型列表…".to_string(), false));
         crate::task::spawn("ai-models", move || {
-            let _ = tx.send(crate::ai::models(&cfg).map_err(|e| e.to_string()));
+            let _ = tx.send(crate::events::AppEvent::AiModels(
+                crate::ai::models(&cfg).map_err(|e| e.to_string()),
+            ));
         });
         cx.notify();
     }
@@ -69,11 +70,13 @@ impl AppState {
     /// 设置页「测试翻译」：真翻一句，结果显示在状态行。
     pub fn probe_translate(&mut self, cx: &mut Context<Self>) {
         let cfg = self.tr_config();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.tr_probe = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::TrProbe);
         self.rt.tr_status = Some(("正在翻译…".into(), false));
         crate::task::spawn("tr-probe", move || {
-            let _ = tx.send(crate::translate::probe(&cfg));
+            let _ = tx.send(crate::events::AppEvent::TrProbe(crate::translate::probe(
+                &cfg,
+            )));
         });
         cx.notify();
     }
@@ -91,7 +94,9 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return;
         };
-        if self.rt.graph_key == ep.id && (self.rt.graph.is_some() || self.rt.graph_busy) {
+        if self.rt.graph_key == ep.id
+            && (self.rt.graph.is_some() || self.busy(crate::events::Task::Graph))
+        {
             return;
         }
         if self.rt.graph_fail == ep.id {
@@ -102,7 +107,7 @@ impl AppState {
             self.rt.graph_key = ep.id;
             return;
         }
-        if self.rt.graph_busy {
+        if self.busy(crate::events::Task::Graph) {
             return;
         }
         let src = ep_audio(&ep.audio_url);
@@ -111,9 +116,8 @@ impl AppState {
             self.rt.graph = None;
             return;
         }
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.graph_rx = Some(rx);
-        self.rt.graph_busy = true;
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::Graph);
         self.rt.graph_key = ep.id.clone();
         let id = ep.id.clone();
         let url = src;
@@ -127,7 +131,7 @@ impl AppState {
                 crate::audiograph::store_cached(&id, &g);
                 Ok(g)
             })();
-            let _ = tx.send((id, r));
+            let _ = tx.send(crate::events::AppEvent::Graph { ep: id, res: r });
         });
         cx.notify();
     }
@@ -166,7 +170,7 @@ impl AppState {
             self.toast("还没有在播的单集", cx);
             return;
         };
-        if self.rt.asr_busy {
+        if self.busy(crate::events::Task::Asr) {
             return;
         }
         if let Some(segs) = crate::asr::load_cached(&ep.id) {
@@ -190,9 +194,8 @@ impl AppState {
             _ => "small.en",
         }
         .to_string();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.asr_rx = Some(rx);
-        self.rt.asr_busy = true;
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::Asr);
         self.rt.asr_status = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
@@ -205,7 +208,7 @@ impl AppState {
                 };
                 crate::asr::transcribe(&path, &model, "en", 0.)
             })();
-            let _ = tx.send((id, r));
+            let _ = tx.send(crate::events::AppEvent::Asr { ep: id, res: r });
         });
         cx.notify();
     }
@@ -288,8 +291,8 @@ impl AppState {
             return;
         }
         let cfg = self.tr_config();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.tr_rx = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::TrPrime);
         crate::task::spawn("tr-prime", move || {
             let mut pairs = Vec::new();
             for text in want {
@@ -302,7 +305,7 @@ impl AppState {
                     pairs.push((text, zh));
                 }
             }
-            let _ = tx.send(pairs);
+            let _ = tx.send(crate::events::AppEvent::TrPrime(pairs));
         });
         cx.notify();
     }

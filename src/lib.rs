@@ -6,6 +6,7 @@ pub mod audio;
 pub mod audiograph;
 pub mod data;
 pub mod error;
+pub mod events;
 pub mod feed;
 pub mod floatwin;
 pub mod form;

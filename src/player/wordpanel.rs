@@ -90,18 +90,16 @@ impl AppState {
             at,
             state: WordState::Loading,
         });
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.word_rx = Some(rx);
+        let tx = self.rt.bus.sender();
         crate::task::spawn("word-lookup", move || {
             let res = crate::word::lookup(&word);
-            let _ = tx.send((word, res));
+            let _ = tx.send(crate::events::AppEvent::Word { word, res });
         });
         cx.notify();
     }
 
     pub fn word_close(&mut self, cx: &mut Context<Self>) {
         self.ui.word = None;
-        self.rt.word_rx = None;
         cx.notify();
     }
 

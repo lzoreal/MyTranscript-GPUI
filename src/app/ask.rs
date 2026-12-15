@@ -157,29 +157,20 @@ impl AppState {
         self.ui.ask.hits = hits.iter().take(8).cloned().collect();
         let cfg = self.llm_config();
         let prompt = ask::build_prompt(&q, &hits);
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.ask_rx = Some(rx);
+        let tx = self.rt.bus.sender();
         self.ui.ask.busy = true;
         self.ui.ask.answer = String::new();
         self.ui.ask.error = None;
         crate::log_info!("ask", "问答「{q}」送 {} 段原话", hits.len());
         crate::task::spawn("ask-run", move || {
             let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt).map_err(|e| e.to_string());
-            let _ = tx.send(r);
+            let _ = tx.send(crate::events::AppEvent::Ask(r));
         });
         cx.notify();
     }
 
-    /// tick 里收模型回答。
-    pub fn ask_poll(&mut self) -> bool {
-        let got = match self.rt.ask_rx.as_ref() {
-            Some(rx) => rx.try_recv().ok(),
-            None => None,
-        };
-        let Some(r) = got else {
-            return false;
-        };
-        self.rt.ask_rx = None;
+    /// 模型回答到了（由 `app::dispatch` 在收到 `AppEvent::Ask` 时调用）。
+    pub fn ask_result(&mut self, r: Result<String, String>) -> bool {
         self.ui.ask.busy = false;
         match r {
             Ok(text) => {

@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
 
 use serde_json::Value;
 
@@ -128,12 +127,14 @@ pub fn has_cache(ep: &Episode) -> bool {
     cache_path(&ep.id).exists()
 }
 
-/// 后台下载并解析，返回一次性接收端。
-pub fn fetch(ep: &Episode) -> Option<Receiver<Option<Doc>>> {
+/// 后台下载并解析，结果走 [`crate::events::AppEvent::Doc`]。
+///
+/// 事件带单集 id：换集之后迟到的旧稿在分发处被丢掉（以前靠把接收端置 `None` 作废）。
+pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>) {
     if ep.transcript_url.is_empty() {
-        return None;
+        return;
     }
-    let (tx, rx) = mpsc::channel();
+    let ep_id = ep.id.clone();
     let url = ep.transcript_url.clone();
     let path = cache_path(&ep.id);
     crate::task::spawn("transcript", move || {
@@ -153,9 +154,8 @@ pub fn fetch(ep: &Episode) -> Option<Receiver<Option<Doc>>> {
             }
             None => None,
         };
-        let _ = tx.send(doc);
+        let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
     });
-    Some(rx)
 }
 
 /// 演示用：没有网络也没有缓存时，至少让阅读页有内容。

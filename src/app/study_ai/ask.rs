@@ -109,13 +109,13 @@ impl AppState {
         self.ui.study_ai.ask.input.clear();
         // 问句先落盘：线程里最要紧的是「我问过什么」，答案可以后补。
         self.study_persist_turn(idx);
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.study_ask_rx = Some(rx);
-        std::thread::spawn(move || {
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::StudyAsk);
+        crate::task::spawn("study-ask", move || {
             let r = crate::ai::chat(&cfg, &system, &user)
                 .map(|raw| study_ai::parse_answer(&raw))
                 .map_err(|e| e.to_string());
-            let _ = tx.send((idx, r));
+            let _ = tx.send(crate::events::AppEvent::StudyAsk { idx, res: r });
         });
         cx.notify();
     }

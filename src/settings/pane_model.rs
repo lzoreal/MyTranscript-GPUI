@@ -116,7 +116,7 @@ impl AppState {
         ));
 
         // —— 模型列表：拉一次列前几个，点一下就换成它 ——
-        let busy = self.rt.ai_models_busy;
+        let busy = self.busy(crate::events::Task::AiModels);
         let mut list_row = div().flex().flex_wrap().items_center().gap(px(8.));
         list_row = list_row.child(
             div()
@@ -186,7 +186,7 @@ impl AppState {
         }
 
         // —— 连接测试 ——
-        let probing = self.rt.ai_probe.is_some();
+        let probing = self.busy(crate::events::Task::AiProbe);
         out = out.child(row(
             p,
             "连接测试",
@@ -353,7 +353,11 @@ impl AppState {
         );
         if eng.ok {
             asr_right = asr_right.child({
-                let fg = if self.rt.asr_busy { p.dim } else { p.ink };
+                let fg = if self.busy(crate::events::Task::Asr) {
+                    p.dim
+                } else {
+                    p.ink
+                };
                 crate::motion::hover_fade("asr-run", p.line, p.ink, fg, fg)(
                     div()
                         .id("asr-run")
@@ -365,7 +369,7 @@ impl AppState {
                         .text_size(px(11.))
                         .text_color(fg)
                         .cursor_pointer()
-                        .child(if self.rt.asr_busy {
+                        .child(if self.busy(crate::events::Task::Asr) {
                             "转写中…"
                         } else {
                             "转写当前集"

@@ -172,7 +172,9 @@ impl AppState {
     /// 本机模型整条转写（真壳是 `video_asr_start` 流式；这里一次出结果，
     /// 状态行写清楚，符合「字幕晚一两句出现」的口径）。
     pub(crate) fn start_video_asr(&mut self) {
-        if self.rt.vid_asr.is_some() || !self.rt.vid_cues.is_empty() || self.rt.vid_asr_rx.is_some()
+        if self.rt.vid_asr.is_some()
+            || !self.rt.vid_cues.is_empty()
+            || self.busy(crate::events::Task::VidAsr)
         {
             return;
         }
@@ -183,7 +185,8 @@ impl AppState {
             self.rt.vid_asr = Some(("本机识别模型未就绪（设置 › 模型管理）".into(), true));
             return;
         }
-        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = self.rt.bus.sender();
+        let asr_path = path.clone();
         // 存档里的模型名是界面口径（en-mini / en-standard），faster-whisper 只认尺寸名
         let model = match self.prefs.asr_model.as_str() {
             "en-standard" | "whisper-base-en" => "base.en",
@@ -198,9 +201,12 @@ impl AppState {
             let wav = crate::video::prepare_audio(&path);
             let target = wav.unwrap_or_else(|| std::path::PathBuf::from(path));
             let r = crate::asr::transcribe(&target, &model, &lang, 0.);
-            let _ = tx.send(r);
+            let _ = tx.send(crate::events::AppEvent::VidAsr {
+                path: asr_path,
+                res: r,
+            });
         });
-        self.rt.vid_asr_rx = Some(rx);
+        self.claim(crate::events::Task::VidAsr);
         self.rt.vid_asr = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
     }
     pub fn video_clock(&self) -> f64 {

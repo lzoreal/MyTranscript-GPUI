@@ -10,15 +10,9 @@ use crate::app::*;
 use crate::state::library::DlFile;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::mpsc::channel;
 
-/// 后台线程 → UI 的消息。
-pub enum DlMsg {
-    /// 已收字节 / 总字节（总字节未知时是 0）
-    Progress(u64, u64),
-    Done(u64),
-    Err(String),
-}
+/// 后台线程 → UI 的消息（定义在 `crate::events`，与其它后台结果共用一条通道）。
+pub use crate::events::DlMsg;
 
 /// 从 URL 猜扩展名（没有就按 mp3，真壳的音频基本都是 mp3/m4a）。
 fn ext_of(url: &str) -> &'static str {
@@ -127,12 +121,12 @@ impl AppState {
             self.toast("这一集没有音频地址，没法下载。", cx);
             return;
         }
-        if self.rt.dl_rx.is_some() {
+        if self.busy(crate::events::Task::Download) {
             self.toast("已经在下载另一集，等它下完。", cx);
             return;
         }
         let out = media_dir().join(format!("{}.{}", safe_id(&ep.id), ext_of(&ep.audio_url)));
-        let (tx, rx) = channel();
+        let tx = self.rt.bus.sender();
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
         // 先写 `.part`，整段收完再改名：半截文件不会被当成「已下载」列出来
@@ -169,7 +163,10 @@ impl AppState {
                     // 每 256 KB 回传一次进度，够 60fps 刷新又不至于塞满通道
                     if got - mark >= 262_144 {
                         mark = got;
-                        let _ = tx.send((id.clone(), DlMsg::Progress(got, total)));
+                        let _ = tx.send(crate::events::AppEvent::Download {
+                            id: id.clone(),
+                            msg: DlMsg::Progress(got, total),
+                        });
                     }
                 }
                 if got == 0 {
@@ -183,9 +180,9 @@ impl AppState {
                 Ok(n) => DlMsg::Done(n),
                 Err(e) => DlMsg::Err(e),
             };
-            let _ = tx.send((id, msg));
+            let _ = tx.send(crate::events::AppEvent::Download { id, msg });
         });
-        self.rt.dl_rx = Some(rx);
+        self.claim(crate::events::Task::Download);
         self.rt.dl_progress = Some((ep.id.clone(), 0, 0));
         self.rt.dl_err = None;
         crate::log_info!("download", "开始下载 {}", ep.title);
@@ -210,28 +207,13 @@ impl AppState {
         self.toast("已从本机删除", cx);
     }
 
-    /// tick 里收下载进度 / 结果。
-    pub fn ep_download_poll(&mut self) -> bool {
-        let mut dirty = false;
-        let mut done: Option<(String, DlMsg)> = None;
-        if let Some(rx) = self.rt.dl_rx.as_ref() {
-            while let Ok((id, msg)) = rx.try_recv() {
-                match msg {
-                    DlMsg::Progress(got, total) => {
-                        self.rt.dl_progress = Some((id, got, total));
-                        dirty = true;
-                    }
-                    other => {
-                        done = Some((id, other));
-                        break;
-                    }
-                }
-            }
+    /// 下载进度 / 结果（由 `app::dispatch` 在收到 `AppEvent::Download` 时调用）。
+    pub fn download_msg(&mut self, id: String, msg: DlMsg) -> bool {
+        if let DlMsg::Progress(got, total) = msg {
+            self.rt.dl_progress = Some((id, got, total));
+            return true;
         }
-        let Some((id, msg)) = done else {
-            return dirty;
-        };
-        self.rt.dl_rx = None;
+        self.done(crate::events::Task::Download);
         self.rt.dl_progress = None;
         match msg {
             DlMsg::Done(n) => {

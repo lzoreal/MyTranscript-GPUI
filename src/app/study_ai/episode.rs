@@ -202,8 +202,8 @@ impl AppState {
         }
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.study_ep_rx = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::StudyEp);
         self.ui.study_ai.ep = AiEpisode {
             key: key.clone(),
             busy: true,
@@ -212,7 +212,10 @@ impl AppState {
             error: None,
             data: kept,
         };
-        std::thread::spawn(move || {
+        crate::task::spawn("study-ep", move || {
+            // 结束事件走 RAII：正常收工、提前 return、panic 都会发出去
+            let _end =
+                crate::events::StreamEnd::new(tx.clone(), crate::events::AppEvent::StudyEpEnd);
             let system = study_ai::episode_system(&lang);
             let mut acc = acc;
             for (i, chunk) in chunks.iter().enumerate().skip(resume) {
@@ -224,18 +227,22 @@ impl AppState {
                         // 每完成一块就把快照发回去：界面能立刻看到前两块的内容，
                         // 主线程收到就写一次断点（崩溃/关窗最多重算最后一块）。
                         if tx
-                            .send((key.clone(), done, Ok(acc.clone().finish())))
+                            .send(crate::events::AppEvent::StudyEp {
+                                key: key.clone(),
+                                done,
+                                res: Ok(acc.clone().finish()),
+                            })
                             .is_err()
                         {
                             return;
                         }
                     }
                     Err(e) => {
-                        let _ = tx.send((
-                            key.clone(),
-                            done.saturating_sub(1),
-                            Err(format!("第 {} 块失败：{e}", done)),
-                        ));
+                        let _ = tx.send(crate::events::AppEvent::StudyEp {
+                            key: key.clone(),
+                            done: done.saturating_sub(1),
+                            res: Err(format!("第 {} 块失败：{e}", done)),
+                        });
                         return;
                     }
                 }

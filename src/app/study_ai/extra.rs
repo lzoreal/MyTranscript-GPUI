@@ -102,8 +102,8 @@ impl AppState {
         let total = spans.len().max(1);
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.study_ch_rx = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::StudyCh);
         self.ui.study_ai.chapters = crate::state::ui::AiList {
             key: key.clone(),
             busy: true,
@@ -112,7 +112,9 @@ impl AppState {
             error: None,
             data: None,
         };
-        std::thread::spawn(move || {
+        crate::task::spawn("study-ch", move || {
+            let _end =
+                crate::events::StreamEnd::new(tx.clone(), crate::events::AppEvent::StudyChEnd);
             let system = study_ai::chapters_system(&lang);
             let mut acc: Vec<study_ai::Chapter> = Vec::new();
             for (i, (from, to)) in spans.iter().enumerate() {
@@ -121,12 +123,23 @@ impl AppState {
                     Ok(raw) => {
                         acc.extend(study_ai::parse_chapters(&raw, *from, *to, lines.len()));
                         let snap = study_ai::merge_chapters(acc.clone(), 18);
-                        if tx.send((key.clone(), i + 1, Ok(snap))).is_err() {
+                        if tx
+                            .send(crate::events::AppEvent::StudyCh {
+                                key: key.clone(),
+                                done: i + 1,
+                                res: Ok(snap),
+                            })
+                            .is_err()
+                        {
                             return;
                         }
                     }
                     Err(e) => {
-                        let _ = tx.send((key.clone(), i, Err(format!("第 {} 块失败：{e}", i + 1))));
+                        let _ = tx.send(crate::events::AppEvent::StudyCh {
+                            key: key.clone(),
+                            done: i,
+                            res: Err(format!("第 {} 块失败：{e}", i + 1)),
+                        });
                         return;
                     }
                 }
@@ -169,8 +182,8 @@ impl AppState {
         let total = spans.len().max(1);
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.rt.study_q_rx = Some(rx);
+        let tx = self.rt.bus.sender();
+        self.claim(crate::events::Task::StudyQ);
         self.ui.study_ai.quotes = crate::state::ui::AiList {
             key: key.clone(),
             busy: true,
@@ -179,7 +192,9 @@ impl AppState {
             error: None,
             data: None,
         };
-        std::thread::spawn(move || {
+        crate::task::spawn("study-q", move || {
+            let _end =
+                crate::events::StreamEnd::new(tx.clone(), crate::events::AppEvent::StudyQEnd);
             let system = study_ai::quotes_system(&lang);
             let mut acc: Vec<study_ai::Quote> = Vec::new();
             for (i, (from, to)) in spans.iter().enumerate() {
@@ -188,12 +203,23 @@ impl AppState {
                     Ok(raw) => {
                         acc.extend(study_ai::parse_quotes(&raw, *from, *to, lines.len()));
                         let snap = study_ai::merge_quotes(acc.clone(), 8);
-                        if tx.send((key.clone(), i + 1, Ok(snap))).is_err() {
+                        if tx
+                            .send(crate::events::AppEvent::StudyQ {
+                                key: key.clone(),
+                                done: i + 1,
+                                res: Ok(snap),
+                            })
+                            .is_err()
+                        {
                             return;
                         }
                     }
                     Err(e) => {
-                        let _ = tx.send((key.clone(), i, Err(format!("第 {} 块失败：{e}", i + 1))));
+                        let _ = tx.send(crate::events::AppEvent::StudyQ {
+                            key: key.clone(),
+                            done: i,
+                            res: Err(format!("第 {} 块失败：{e}", i + 1)),
+                        });
                         return;
                     }
                 }

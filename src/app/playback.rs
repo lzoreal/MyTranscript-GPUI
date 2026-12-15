@@ -9,14 +9,12 @@ impl AppState {
         if crate::probe::on("MYT_NO_DOC") {
             self.rt.doc_for = ep.id.clone();
             self.rt.doc = None;
-            self.rt.doc_rx = None;
             return;
         }
         // 设置里关掉「文字稿」模块：不下载、不显示逐词字幕，只留音频
         if !self.module_on("transcript") {
             self.rt.doc_for = ep.id.clone();
             self.rt.doc = None;
-            self.rt.doc_rx = None;
             return;
         }
         if self.rt.doc_for == ep.id && self.rt.doc.is_some() {
@@ -33,10 +31,9 @@ impl AppState {
         {
             self.library.indexed.insert(ep.id.clone());
         }
-        self.rt.doc_rx = None;
         if self.rt.doc.is_none() {
             self.rt.doc = Some(transcript::demo_cues());
-            self.rt.doc_rx = transcript::fetch(ep);
+            transcript::fetch(ep, self.rt.bus.sender());
         }
     }
     pub fn cues(&self) -> Vec<transcript::Cue> {

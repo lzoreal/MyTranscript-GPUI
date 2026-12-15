@@ -79,20 +79,7 @@ impl AppState {
                     }
                 }
             }
-            if let Some(rx) = self.rt.vid_asr_rx.as_ref()
-                && let Ok(res) = rx.try_recv()
-            {
-                self.rt.vid_asr_rx = None;
-                match res {
-                    Ok(segs) => {
-                        let n = segs.len();
-                        self.rt.vid_cues = segs;
-                        self.rt.vid_asr =
-                            Some((format!("转写完成 · {n} 句（拖动后从新位置重来）"), false));
-                    }
-                    Err(e) => self.rt.vid_asr = Some((format!("转写失败：{e}"), true)),
-                }
-            }
+            // 视频字幕的结果由 `AppEvent::VidAsr` 回填（见 `app::dispatch`）
         }
     }
 }

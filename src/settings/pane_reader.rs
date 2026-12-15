@@ -223,7 +223,7 @@ impl AppState {
                         })),
                 ),
         ));
-        let probing = self.rt.tr_probe.is_some();
+        let probing = self.busy(crate::events::Task::TrProbe);
         let (status, bad) = self.rt.tr_status.clone().unwrap_or_else(|| {
             if !self.prefs.translate_auto {
                 ("未开启".to_string(), false)

@@ -36,6 +36,7 @@ src/
   data.rs             读 catalog.json（IO），模型与解析 re-export 自 mt-core
   store.rs            原子写盘、坏档隔离（schema 在 mt-core）
   feed.rs             RSS / Apple 搜索 / radio-browser（网络 + 全局缓存）
+  events.rs           后台线程 → UI 的**唯一**回传通道：`AppEvent` / `Task` / `Bus` / `StreamEnd`
   audio.rs / asr.rs / translate.rs / video.rs / audiograph.rs / art.rs
                       媒体与外设服务（线程 + 通道，不碰 UI 树）
   theme.rs / ui.rs / icons.rs / layout.rs / place.rs / form.rs / floatwin.rs / winchrome.rs / sharecard.rs
@@ -45,6 +46,7 @@ src/
   settings.rs         设置页 13 个 pane（含 OPML 导入导出）
   player.rs           全屏播放器 / 阅读器 / 单集页 / 浮层
   app.rs              应用外壳：AppState、路由、顶栏侧栏、播放状态机、tick、save/restore
+  app/dispatch.rs     收 `AppEvent` 的唯一分发点（`drain_events` / `on_event`）
 ```
 
 依赖只能向下：`pages/player/settings/app` → `ui 基础设施` → `services` → `mt-core`。
@@ -83,5 +85,8 @@ src/
 - 不要在 `mt-core` 里 `use gpui` 或读文件；不要把 `AppState` 再塞新的全局字段。
 - 不要在页面里写死 `1120/1440/1068` 或色值；`layout.rs` / `theme.rs` 是唯一出口。
 - 不要新增 `OnceLock<Mutex<...>>` 式全局缓存（`feed.rs` 现有的是历史债，见 TODO）。
+- 不要为新的后台任务再开 `mpsc`：加一个 `AppEvent` 变体（`src/events.rs`）+ `app/dispatch.rs`
+  里一个 `match` 分支；需要「在飞」判断就加 `Task` 变体。多块流用 `StreamEnd` 发结束事件，
+  不要靠「发送端断开」。
 - 不要为了「看起来对」调门禁阈值；先怀疑门禁的 crop / 背景是否同态。
 - 不要把一次性脚本、截图、日志放在仓库根；`out/` 是唯一垃圾场（已 gitignore）。

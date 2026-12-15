@@ -7,6 +7,10 @@ impl AppState {
     pub fn tick(&mut self, cx: &mut Context<Self>) -> bool {
         let mut dirty = false;
         self.float_sync(cx);
+        // 后台结果统一在这里泵干（单通道，见 `app::dispatch`）
+        if self.drain_events(cx) {
+            dirty = true;
+        }
         // 截图/自动化：`MYT_QUOTE=<句下标>`，等文字稿到位后生成金句卡并开预览（只做一次）。
         if let Some(ci) = self.rt.quote_demo
             && self
@@ -19,26 +23,6 @@ impl AppState {
             self.rt.quote_demo = None;
             self.study_quote_card(ci, cx);
             dirty = true;
-        }
-        // 文字稿后台拉取完成？
-        if let Some(rx) = self.rt.doc_rx.as_ref()
-            && let Ok(doc) = rx.try_recv()
-        {
-            if doc.is_some() {
-                self.rt.doc = doc;
-            }
-            // 真壳语义：打开过的单集自动进「文字稿库」索引
-            if self
-                .rt
-                .doc
-                .as_ref()
-                .map(|d| !d.cues.is_empty())
-                .unwrap_or(false)
-            {
-                let id = self.rt.doc_for.clone();
-                self.library.indexed.insert(id);
-            }
-            self.rt.doc_rx = None;
         }
         self.poll_video(cx);
         let duration = self
@@ -121,30 +105,6 @@ impl AppState {
             self.ui.toast_hide_at = None;
             dirty = true;
         }
-        if let Some(rx) = self.rt.ai_probe.as_ref()
-            && let Ok(msg) = rx.try_recv()
-        {
-            self.rt.ai_probe = None;
-            self.ui.toast = Some(msg);
-            dirty = true;
-            self.ui.toast_hide_at =
-                Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
-        }
-        // 查词结果（真壳 `lookupWord` 的 await 回来）：只有当前面板的词才收
-        if let Some(rx) = self.rt.word_rx.as_ref()
-            && let Ok((w, res)) = rx.try_recv()
-        {
-            self.rt.word_rx = None;
-            if let Some(panel) = self.ui.word.as_mut()
-                && panel.word == w
-            {
-                panel.state = match res {
-                    Ok(e) => crate::state::ui::WordState::Ready(e),
-                    Err(msg) => crate::state::ui::WordState::Failed(msg),
-                };
-                dirty = true;
-            }
-        }
         if self.rt.tr_autotest {
             self.rt.tr_autotest = false;
             self.probe_translate(cx);
@@ -153,36 +113,8 @@ impl AppState {
             self.rt.asr_autotest = false;
             self.transcribe_current(cx);
         }
-        // 离线 ASR 结果
-        if let Some(rx) = self.rt.asr_rx.as_ref()
-            && let Ok((id, res)) = rx.try_recv()
-        {
-            self.rt.asr_rx = None;
-            self.rt.asr_busy = false;
-            dirty = true;
-            match res {
-                Ok(segs) => {
-                    let n = segs.len();
-                    self.apply_asr(&id, segs);
-                    self.rt.asr_status = Some((format!("转写完成 · {n} 段"), false));
-                    self.ui.toast = Some(format!("离线转写完成 · {n} 段，可继续自动翻译"));
-                    self.ui.toast_hide_at =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(3200));
-                }
-                Err(e) => {
-                    self.rt.asr_status = Some((format!("失败：{e}"), true));
-                    self.ui.toast = Some(format!("离线转写失败：{e}"));
-                    self.ui.toast_hide_at =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(4000));
-                }
-            }
-        }
-        // AI 学英语 / 自动翻译：后台消息泵（见 tick_study.rs）
-        if self.study_tick() {
-            dirty = true;
-        }
         // 真壳 `trPrimeCues` 是按「当前句变化」触发，暂停在阅读页也照翻，不只播放时
-        if self.tr_ready() && self.rt.tr_rx.is_none() {
+        if self.tr_ready() && !self.busy(crate::events::Task::TrPrime) {
             let now = std::time::Instant::now();
             if now.duration_since(self.rt.tr_last_prime) > std::time::Duration::from_millis(1500) {
                 self.rt.tr_last_prime = now;
@@ -190,28 +122,7 @@ impl AppState {
             }
         }
         self.library.elapsed = self.library.elapsed.min(duration);
-        // 音频图：结果回填 / 开关或单集变化时算一次
-        if let Some(rx) = self.rt.graph_rx.as_ref()
-            && let Ok((id, res)) = rx.try_recv()
-        {
-            self.rt.graph_rx = None;
-            self.rt.graph_busy = false;
-            match res {
-                Ok(g) => {
-                    if self.current_episode().map(|e| e.id == id).unwrap_or(false) {
-                        self.rt.graph = Some(g);
-                        self.rt.graph_key = id;
-                    }
-                }
-                Err(e) => {
-                    self.rt.graph_fail = id.clone();
-                    self.ui.toast = Some(format!("音频图分析失败：{e}"));
-                    self.ui.toast_hide_at =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(3200));
-                }
-            }
-            dirty = true;
-        }
+        // 音频图：开关或单集变化时算一次（结果由 `AppEvent::Graph` 回填）
         self.ensure_graph(cx);
         // 跳过静音：超过 1.2s 的静音直接跳到区间末尾（真壳 `skipSilence`）
         if self.library.playing
@@ -245,14 +156,6 @@ impl AppState {
         if let Some(id) = self.rt.dl_want.take() {
             self.ep_download(&id, cx);
         }
-        // 整集下载：后台线程回报（成功即标已下载 + toast 大小）
-        if self.ep_download_poll() {
-            dirty = true;
-        }
-        // 本集问答：模型回答回来就贴进面板
-        if self.ask_poll() {
-            dirty = true;
-        }
         if self.poll_ads() {
             dirty = true;
         }
@@ -261,63 +164,6 @@ impl AppState {
         }
         if self.poll_audio_error() {
             dirty = true;
-        }
-        // 手填 RSS / OPML 导入的 feed 解析结果
-        if let Some(rx) = self.rt.feed_rx.as_ref() {
-            match rx.try_recv() {
-                Ok(Ok(show)) => {
-                    self.rt.feed_rx = None;
-                    self.rt.feed_waiting = None;
-                    let n = show.items.len();
-                    let name = show.name.clone();
-                    let slug = show.slug();
-                    self.library.custom.retain(|c| c.slug() != slug);
-                    self.library.custom.insert(0, show);
-                    self.library.subscribed.insert(slug);
-                    self.sync_custom_episodes();
-                    dirty = true;
-                    self.save();
-                    self.ui.toast = Some(format!("已订阅「{}」· {} 集", name, n));
-                    self.ui.toast_hide_at =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
-                }
-                Ok(Err(e)) => {
-                    self.rt.feed_rx = None;
-                    self.rt.feed_waiting = None;
-                    self.ui.toast = Some(e);
-                    self.ui.toast_hide_at =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(3200));
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {}
-                Err(_) => {
-                    self.rt.feed_rx = None;
-                    self.rt.feed_waiting = None;
-                }
-            }
-        }
-        // 在线搜索（Apple Podcasts）
-        if let Some(rx) = self.rt.search_rx.as_ref() {
-            match rx.try_recv() {
-                Ok(Ok(hits)) => {
-                    self.rt.search_rx = None;
-                    dirty = true;
-                    self.ui.searching = false;
-                    self.ui.search_err = None;
-                    self.ui.search_hits = hits;
-                }
-                Ok(Err(e)) => {
-                    self.rt.search_rx = None;
-                    dirty = true;
-                    self.ui.searching = false;
-                    self.ui.search_hits.clear();
-                    self.ui.search_err = Some(e);
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {}
-                Err(_) => {
-                    self.rt.search_rx = None;
-                    self.ui.searching = false;
-                }
-            }
         }
         // 封面后台下载完，重绘一帧把真图换上去
         if crate::art::version() != self.rt.art_seen {

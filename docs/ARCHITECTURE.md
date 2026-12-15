@@ -57,6 +57,7 @@
 | `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
 | `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()/study_path()` | schema 不在这里 |
+| `src/events.rs` | `AppEvent`（全部后台结果）/ `Task`（在飞任务）/ `Bus`（一条通道）/ `StreamEnd`（多块流的 RAII 结束符）/ `DlMsg` | 后台线程只往这里发；分发在 `src/app/dispatch.rs` |
 | `src/app/writer.rs` | 单通道写队列：`push_state` / `push_study` / `flush`、降级同步写 | 唯一允许起「写线程」的地方（ADR 0004） |
 | `src/feed.rs`（+`feed/{radio,search}.rs`） | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析、检索槽位 | 缓存/线程协调在 `services/feed.rs` |
 | `src/services/feed.rs` | `FeedService`：榜单/电台/搜索三份缓存 + 后台线程（owned by `Runtime.feed`） | 唯一持有可变缓存的地方 |
@@ -284,7 +285,7 @@
 | ~~P1~~ | ~~`Cargo.toml` 无 `[workspace.lints]`/`[profile.release]`，`rust-toolchain.toml` 无 `components`~~ | — | 已完成：`[workspace.lints]` 钉 `unsafe_op_in_unsafe_fn` 与 `clippy::{dbg_macro, print_stdout, todo, unimplemented} = "deny"`（`print_stdout` 逼停了 4 处调试 `println!`：2 处删、2 处 `#[allow]` 在 `src/bin/` 诊断工具上显式破例）；`[profile.release]` 加 thin LTO + `codegen-units=1` + `strip`；工具链补 `components = ["rustfmt","clippy"]` |
 | ~~P1~~ | ~~`mt-core` 无集成测试，改内部模块时公共契约无人守~~ | — | 已完成：新增 `crates/mt-core/tests/public_api.rs`（6 条，只走 `pub`）：v1 档迁移不丢 `listen_log`、当前档 roundtrip、`{}` 当空档、坏 JSON 报错而非 panic、落盘字段名稳定、`clock`/`duration_label` 口径 |
 | ~~P1~~ | ~~27 个 `unsafe` 块只有 1 条 `SAFETY`~~ | — | 已完成（`87a1e07`）：28 个块逐条补**真实不变量**（`winchrome.rs` 的 `EnumWindows` 回调 `lparam` 生命周期与 `SetWindowLongW` 线程约束、`audio.rs` 的 `waveOut` header 指向 `Session` 持不扩容的 `bufs`），`clippy::undocumented_unsafe_blocks = "deny"` 已开。上一轮"这轮不引 lint"的判断偏保守，被实测推翻 |
-| P2 | 13 个 `Option<Receiver<T>>` 各自 `try_recv`；`Result<_, String>` 与 `AppResult` 并行 | 新增异步任务要动 `Runtime` + `tick` 两处，漏一个就永远收不到 | 收敛成 1 条 `AppEvent` 通道 + 一个 `while let Ok(ev)` 分发；属结构性改动，单独一轮做 |
+| ~~P2~~ | ~~13 个 `Option<Receiver<T>>` 各自 `try_recv`~~ | — | 已完成：`Runtime` 上 16 个 `Option<Receiver<_>>` 全部删除，换成 `bus: Bus` + `inflight: HashSet<Task>`；结果统一 `AppEvent`，tick 顶部一次 `drain_events`（`app/dispatch.rs`）。**三处语义细节**：① 事件自带 `ep`/`path`/`key`，换集后迟到的旧结果在分发处丢掉（以前靠把接收端置 `None` 作废）；② 多块流（整集/章节/金句）原来靠「发送端断开」判结束，改用 `StreamEnd` 守卫——`Drop` 才发结束，panic 也不会一直转圈；③ `graph_busy`/`asr_busy`/`ai_models_busy` 三个与 `Option<Receiver>` 重复的布尔一并删掉，改读 `busy(Task::X)`。单测 2 条（`StreamEnd` 在 `Drop` 发结束、单通道保序且空时 `Empty`） |
 | ~~P2~~ | ~~27 个匿名 `thread::spawn`（只有 `writer` 具名）~~ | — | 已完成（`f6be07f`）：`src/task.rs::spawn(name, f)` 全仓替换 24 处（另 3 处是 `writer` 已具名与测试内线程），命名「域-动作」（`asr-run`/`download`/`feed-refresh`…），起线程失败打 `log_warn!`；单测 `spawned_thread_carries_its_name` 用 `thread::current().name()` 钉住 |
 | P2 | `Saved` 每 5s 全量构造 + `to_string_pretty` | 落盘有一次性深拷贝 | 先测真实体积再决定（当前档 <100KB，pretty 的可读性值这个钱）；若上千条流水再换 `to_writer` 紧凑写 |
 | ~~P2~~ | ~~`Saved` 的 `progress`/`videos`/`video_pos`/`cue_favs`/`listen_log` 仍是元组~~ | — | 已完成：升 `SCHEMA=3`，五个字段换成 `VideoItem`/`PosItem`/`CueFav`/`ListenEntry`（`items.rs`）；`migrate` 的 `from < 3` 分支把元组数组抬成对象数组；反序列化仍**两种形状都认**（`entry_list`），所以半升级档、手改档都不会退成默认值。三条单测：v2 五字段搬迁、同表混合形状、v3 写出的是对象。**顺带修掉两个只写不读**：`cue_favs` 以前重启就空（收藏的句子存了看不见），现在 `restore` 回灌；`progress` 以前每 5s 就按队列就地重建、老档进度第一次存盘即丢，现在照 `video_pos` 的规矩在上一份档上增量更新 |

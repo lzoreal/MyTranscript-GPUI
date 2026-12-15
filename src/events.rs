@@ -1,0 +1,230 @@
+//! 后台线程 → UI 的**唯一**回传通道。
+//!
+//! 以前每个后台任务各开一条 `mpsc`，`Runtime` 上挂着 16 个 `Option<Receiver<T>>`，
+//! 各自在 tick 里 `try_recv`。两个后果：新增异步任务要同时改 `Runtime`、写 spawn 点、
+//! 再补一处 `try_recv`（漏一处就「永远收不到结果」）；而且 `Option<Receiver>` 兼职
+//! 「这个任务在飞」的标志，两件事混在一个字段里。
+//!
+//! 现在只有一条通道：
+//! - **在飞状态**用 [`Task`] + `Runtime::inflight`（`busy` / `claim` / `done`）；
+//! - **结果**一律 [`AppEvent`]，tick 里一个 `while let Ok(ev) = rx.try_recv()` 分发；
+//! - 多块流（整集 / 章节 / 金句）用 [`StreamEnd`] 这个 RAII 守卫发「结束」事件——
+//!   线程正常返回或 panic 展开都会走到 `Drop`，语义与以前的「发送端断开」一致，
+//!   不会因为漏发结束就一直转圈。
+//!
+//! 事件带**身份**（`ep` / `path` / `key`）而不是靠「谁先到谁算」：换集之后迟到的旧结果
+//! 在分发处被丢掉，不需要像以前那样把接收端置 `None` 来作废。
+
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+
+use crate::asr::Seg;
+use crate::audiograph::Graph;
+use crate::data::CustomShow;
+use crate::feed::Hit;
+use crate::transcript::Doc;
+
+/// 整集下载的回传消息（后台线程 → UI）。
+#[derive(Clone, Debug)]
+pub enum DlMsg {
+    /// (已收字节, 总字节)；总字节 0 表示服务器没给 `content-length`
+    Progress(u64, u64),
+    Done(u64),
+    Err(String),
+}
+
+/// 后台任务回传的全部消息。
+pub enum AppEvent {
+    /// 文字稿：`ep` 是发起时的单集 id，用来丢掉换集之后迟到的结果
+    Doc {
+        ep: String,
+        doc: Option<Doc>,
+    },
+    Graph {
+        ep: String,
+        res: Result<Graph, String>,
+    },
+    AiProbe(String),
+    AiModels(Result<Vec<(String, String)>, String>),
+    TrProbe(Result<String, String>),
+    TrPrime(Vec<(String, String)>),
+    Asr {
+        ep: String,
+        res: Result<Vec<Seg>, String>,
+    },
+    VidAsr {
+        path: String,
+        res: Result<Vec<Seg>, String>,
+    },
+    Word {
+        word: String,
+        res: Result<crate::word::Entry, String>,
+    },
+    StudyCard {
+        key: String,
+        res: Result<mt_core::study_ai::Current, String>,
+    },
+    StudyAsk {
+        idx: usize,
+        res: Result<mt_core::study_ai::Answer, String>,
+    },
+    /// 整集：`(key, 已完成块数, 结果)`，每完成一块发一次
+    StudyEp {
+        key: String,
+        done: usize,
+        res: Result<mt_core::study_ai::Episode, String>,
+    },
+    StudyEpEnd,
+    StudyCh {
+        key: String,
+        done: usize,
+        res: Result<Vec<mt_core::study_ai::Chapter>, String>,
+    },
+    StudyChEnd,
+    StudyQ {
+        key: String,
+        done: usize,
+        res: Result<Vec<mt_core::study_ai::Quote>, String>,
+    },
+    StudyQEnd,
+    Feed(Result<CustomShow, String>),
+    Search(Result<Vec<Hit>, String>),
+    Ask(Result<String, String>),
+    Download {
+        id: String,
+        msg: DlMsg,
+    },
+}
+
+impl AppEvent {
+    /// 事件名（调试日志用：`MYT_LOG=debug` 下能看到结果回流的顺序）。
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Doc { .. } => "doc",
+            Self::Graph { .. } => "graph",
+            Self::AiProbe(_) => "ai-probe",
+            Self::AiModels(_) => "ai-models",
+            Self::TrProbe(_) => "tr-probe",
+            Self::TrPrime(_) => "tr-prime",
+            Self::Asr { .. } => "asr",
+            Self::VidAsr { .. } => "vid-asr",
+            Self::Word { .. } => "word",
+            Self::StudyCard { .. } => "study-card",
+            Self::StudyAsk { .. } => "study-ask",
+            Self::StudyEp { .. } => "study-ep",
+            Self::StudyEpEnd => "study-ep-end",
+            Self::StudyCh { .. } => "study-ch",
+            Self::StudyChEnd => "study-ch-end",
+            Self::StudyQ { .. } => "study-q",
+            Self::StudyQEnd => "study-q-end",
+            Self::Feed(_) => "feed",
+            Self::Search(_) => "search",
+            Self::Ask(_) => "ask",
+            Self::Download { .. } => "download",
+        }
+    }
+}
+
+/// 「哪个后台任务在飞」。单通道没有 `Option<Receiver>` 的天然标志，用这张表表达。
+///
+/// 只登记**会被查询**的任务：一次性的探针（连测试、下载文字稿、查词）不需要表里的项，
+/// 它们的结果直接落到 UI 状态上。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Task {
+    AiProbe,
+    TrProbe,
+    Graph,
+    AiModels,
+    Asr,
+    VidAsr,
+    TrPrime,
+    StudyCard,
+    StudyAsk,
+    StudyEp,
+    StudyCh,
+    StudyQ,
+    Feed,
+    Download,
+}
+
+/// 一条通道的两端。`Runtime` 持有它，克隆 `tx` 交给后台线程。
+pub struct Bus {
+    pub tx: Sender<AppEvent>,
+    rx: Receiver<AppEvent>,
+}
+
+impl Bus {
+    pub fn new() -> Self {
+        let (tx, rx) = channel();
+        Self { tx, rx }
+    }
+
+    /// 非阻塞取一条；`Empty` 之后调用方应停止本轮泵。
+    pub fn try_recv(&self) -> Result<AppEvent, TryRecvError> {
+        self.rx.try_recv()
+    }
+
+    /// 交给后台线程用的发送端。
+    pub fn sender(&self) -> Sender<AppEvent> {
+        self.tx.clone()
+    }
+}
+
+impl Default for Bus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// 多块流的「结束」守卫：`Drop` 时把结束事件发出去。
+///
+/// 用它替代以前的「发送端断开即结束」：线程正常收工、提前 `return`、甚至 panic 展开，
+/// `Drop` 都会跑到，UI 那一侧的 `busy` 不会永远挂着。
+pub struct StreamEnd {
+    tx: Sender<AppEvent>,
+    end: Option<AppEvent>,
+}
+
+impl StreamEnd {
+    pub fn new(tx: Sender<AppEvent>, end: AppEvent) -> Self {
+        Self { tx, end: Some(end) }
+    }
+}
+
+impl Drop for StreamEnd {
+    fn drop(&mut self) {
+        if let Some(ev) = self.end.take() {
+            let _ = self.tx.send(ev);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 结束事件由 `Drop` 发出：提前 return 也不会漏。
+    #[test]
+    fn stream_end_fires_on_drop() {
+        let bus = Bus::new();
+        {
+            let _guard = StreamEnd::new(bus.sender(), AppEvent::StudyQEnd);
+            // 模拟线程做了一半就 return
+        }
+        assert!(matches!(bus.try_recv(), Ok(AppEvent::StudyQEnd)));
+    }
+
+    /// 两条后端消息按发送顺序到达（单通道不重排）。
+    #[test]
+    fn bus_keeps_order_and_reports_empty() {
+        let bus = Bus::new();
+        bus.sender().send(AppEvent::AiProbe("a".into())).unwrap();
+        bus.sender().send(AppEvent::AiProbe("b".into())).unwrap();
+        for want in ["a", "b"] {
+            match bus.try_recv() {
+                Ok(AppEvent::AiProbe(got)) => assert_eq!(got, want),
+                _ => panic!("顺序错"),
+            }
+        }
+        assert!(matches!(bus.try_recv(), Err(TryRecvError::Empty)));
+    }
+}
