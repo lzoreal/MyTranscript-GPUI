@@ -8,7 +8,7 @@
 | `shot.ps1` | 坐标点击/拖动后截图（交互验收） |
 | `resize.mjs` | 截图缩放到 1120×700（与真壳参考同尺寸） |
 | `diff.mjs` | 分带平均差，定位「哪一横条不像」 |
-| `gate.mjs` | 逐页 `snap → resize → diff`，输出 `out/gate/gate-report.json` |
+| `gate.mjs` | 逐页 `snap → resize → diff`，输出 `out/gate/gate-report.json`；`--update-self` 重写 `shots/self/` 回归基线 |
 | `measure.mjs` | 用 Edge + CDP 量真壳的盒模型（`page-head`、`card` 等） |
 | `refshot.mjs` | 起静态服务，截真壳参考图（生成 `shots/`） |
 | `align.py` | 参考图与实现的边缘对齐分析 |

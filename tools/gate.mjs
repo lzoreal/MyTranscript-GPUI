@@ -69,27 +69,56 @@ const pages = [
   { page: 'reader', sheet: 'share', ref: 'sheet-share', limit: 16 },
   { page: 'reader', sheet: 'tools', ref: 'sheet-tools', limit: 14 },
   { page: 'reader', sheet: 'intensive', ref: 'sheet-intensive', limit: 18 },
+  // —— 自基线（self）门禁 ——
+  // 章节 / 金句两屏真壳侧没有可复现的参考帧：study 插件要配好 LLM 才会出这两屏，
+  // 而 `refshot.mjs` 只能整页导航、点不到面板（真壳脚本全是 IIFE，CDP 也调不到内部函数）。
+  // 所以这两条比对的是**我们自己的上一版**（`shots/self/`），闸口 3.0：
+  // 只防回归，不证明 1:1。文案与版式仍按真壳 `ui.js` 逐条核对，见 ARCHITECTURE §10。
+  {
+    page: 'episode', ref: 'self-study-chapters', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,175,1112,325',
+    env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
+  },
+  {
+    page: 'episode', ref: 'self-study-quotes', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,335,1112,615',
+    env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
+  },
 ];
 
 const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const rows = [];
 let failed = 0;
+const updateSelf = process.argv.includes('--update-self');
 
-for (const { page, ref, limit, sec, sheet, crop, player, note, settle } of pages) {
+for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, env, scroll, scrollAt } of pages) {
   if (only && !ref.includes(only)) continue;
-  const ours = sheet || player ? `${OUT}/g-${ref}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
-  const reference = `shots/${ref}-1120.png`;
+  const ours = self || sheet || player ? `${OUT}/g-${ref}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
+  const reference = self ? `shots/self/${ref}-1120.png` : `shots/${ref}-1120.png`;
+  if (self && updateSelf) {
+    // 重新生成基线：截我们的当前版，缩放后直接成为 `shots/self/` 里的新基线
+    const extra = env ? ` -Extra "${env}"` : '';
+    const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page} -Theme console -W 1680 -H 1050 -Out ${OUT}/g-${ref}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
+    fs.mkdirSync('shots/self', { recursive: true });
+    sh(`node tools/resize.mjs ${OUT}/g-${ref}.png ${ours} 1120 700`);
+    fs.copyFileSync(ours, reference);
+    rows.push({ page, ref, avg: 0, limit, ok: true, note: '基线已更新' });
+    continue;
+  }
   if (!fs.existsSync(reference)) {
-    rows.push({ page, avg: null, limit, note: '缺参考图' });
+    rows.push({ page, avg: null, limit, note: self ? '缺自基线（先跑 --update-self）' : '缺参考图' });
     continue;
   }
   if (!reuse || !fs.existsSync(ours)) {
-    const extra = page === "show" ? ' -Extra "MYT_SHOW=the-daily"' : "";
+    const extra =
+      env !== undefined ? ` -Extra "${env}"`
+      : page === 'show' ? ' -Extra "MYT_SHOW=the-daily"'
+      : '';
+    const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
     const secArg = sec === undefined ? "" : ` -Sec ${sec}`;
     const sheetArg = sheet ? ` -Sheet ${sheet}` : "";
-    const snapOut = `${OUT}/` + (sheet || player ? `g-${ref}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
+    const snapOut = `${OUT}/` + (self || sheet || player ? `g-${ref}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
     const playerArg = player ? ' -Player' : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}`);
+    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme console -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
     sh(`node tools/resize.mjs ${snapOut}.png ${ours} 1120 700`);
   }
   const tag = sec === undefined ? page : ref;

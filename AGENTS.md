@@ -68,7 +68,7 @@ src/
 3. **单测**：纯算法必须能在 `cargo test -p mt-core` 或 `--lib` 里覆盖。
 4. **门禁**：`node tools/gate.mjs --only=<ref>` → 全量 `--reuse` 不劣化。
 5. **交互实测**：坐标点击 + 截图，确认「点了有反应、值真的变了、浮层能开能关」。
-6. 快照留在 `out/gate/`，不提交；`shots/` 只有真壳参考图，别混入我们自己的截图。
+6. 快照留在 `out/gate/`，不提交；`shots/` 只有真壳参考图，别混入我们自己的截图；唯一例外是 `shots/self/`（无真壳参考帧的**回归基线**，文件名带 `self-` 前缀，用 `node tools/gate.mjs --update-self` 重写）。
 
 ## 6. 调试
 

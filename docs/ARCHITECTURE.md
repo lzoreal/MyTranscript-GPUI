@@ -194,8 +194,8 @@
 |---|---|---|---|
 | L1 领域单测 | `cargo test -p mt-core` | 解析、迁移、格式化、哈希、重排 | <1s |
 | L1b UI 纯函数 | `cargo test --lib` | `place`、`layout`、`form` UTF-16、`reorder` | 秒级 |
-| L2 叠图门禁 | `node tools/gate.mjs --reuse` | 每页/每 pane 对真壳的平均差 | 几秒（复用） |
-| L2b 全量门禁 | `node tools/gate.mjs` | 重截 43 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/7 浮层） | ~5–10 分钟（`set-models` 单项 settle 11s，见下） |
+| L2 叠图门禁 | `node tools/gate.mjs --reuse` | 45 项：每页/每 pane 对真壳的平均差，其中 2 项是「自基线」（见下） | 几秒（复用） |
+| L2b 全量门禁 | `node tools/gate.mjs` | 重截 45 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/7 浮层 + 学英语章节/金句 2 自基线） | ~5–10 分钟（`set-models` 单项 settle 11s，见下） |
 | L3 交互 | `tools/shot.ps1` + 坐标点击 | 「点了有反应、值变了、浮层开合」 | 分钟级 |
 
 > `set-models` 会扫模型目录，冷盘时 6.5s 内列表还没出来（历史上两次批量首项都恰好 29.51，单独复跑 10.05）。
@@ -255,7 +255,7 @@
 | ~~P3~~ | ~~金句卡版式与真壳 canvas 未对齐~~ | — | 已完成（2026-12-15）：`sharecard` 增 `Kind::Quote`（1080×1350，按真壳 `studyOpenQuoteCard` 逐条坐标：三色渐变 / 金色光晕 / 眉标 / 58px 衬线金句 7 行 / 36px 中文 4 行 / 900×2 金线 / 时间戳 30px / 集名 2 行 / 站点名截 34 字）；换行改成真壳 `studyWrapCanvasText` 同口径（有空格按词断、超行裁字补 `…`）；canvas baseline → `DrawString` top 用字体族 `GetCellAscent` 换算。预览浮层按真壳 `.quote-card` 收到 420px、图 3:4。平台近似写在函数注释：衬线落 `SimSun`（Windows 无 Noto Serif SC）。验收：`out/probe/quote/quote-smoke.png`、`out/probe/quote_card.png`、单测 `two_kinds_render_at_their_canvas_sizes`（直接读 PNG IHDR 断言画布尺寸）+ 环境钩子 `MYT_QUOTE=<句下标>` |
 | ~~P3~~ | ~~章节 / 金句两屏与真壳的细节差~~ | — | 已完成（2026-12-15）：成功 toast「已生成 N 个章节。」/「已挑出 N 句金句。」（3000ms）、失败 toast 7000ms、空结果按真壳当失败抛「模型没有返回可用的章节。/金句。」、标题/摘要/理由走 `study_annotated`（术语表命中处 1px accent 62% 下划线）。两处平台近似写在函数注释里：GPUI 无 `text-decoration:dotted`、`CursorStyle` 无 `help` |
 | — | `shots/` 里 `subs` / `subs2` / `subs3` / `subtitles` 四张是**旧版真壳首页**（导航还带已下线的「字幕中心」格），不是当前页面的参考帧 | 留着只作历史，不进 gate | 别拿它们当基线；现行字幕页参考帧是 `subs4-1120.png` |
-| P3 | 章节 / 金句屏未进叠图门禁 | 只靠 `out/probe/study_extra*.png` 人工看 | 真壳侧没有对应参考帧；要覆盖得先补 `shots/*-study-extra*.png` |
+| ~~P3~~ | ~~章节 / 金句屏未进叠图门禁~~ | 已用**自基线**覆盖（2026-12-15） | 真壳侧出不了这两屏的参考帧（study 插件要配好 LLM；`refshot.mjs` 只能整页导航，真壳脚本全是 IIFE 也调不到内部函数），所以 `gate.mjs` 新增 `--update-self` 与 `shots/self/`：比对「我们自己上一版」，闸口 3.0，只防回归。灵敏度已实测：换一份存档（章节内容不同）差 **13.80**，远超闸口。文案/版式仍按真壳 `ui.js` 逐条核对 |
 
 ## 11. 仓库卫生
 
