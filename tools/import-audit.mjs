@@ -53,8 +53,10 @@ function analyze(path) {
         j++;
         raw += " " + lines[j].trim();
       }
-      // 只认「super::*」形式的 glob：`use gpui::prelude::*` 不是父模块提供面
-      if (/^use\s+(super::)+\*\s*;?$/.test(raw)) superGlob = true;
+      // 只认「super::*」形式的 glob：`use gpui::prelude::*` 不是父模块提供面。
+      // 还要求这一行**顶格**：`#[cfg(test)] mod tests { use super::*; }` 里的 glob 属于
+      // 测试子模块，把它算进来会把整份文件的显式导入都误判成「可删」（曾经这样误报 4 条）。
+      if (/^use\s+(super::)+\*\s*;?$/.test(raw) && !/^\s/.test(line)) superGlob = true;
 
       const m = raw.match(/\{([\s\S]*)\}/);
       const names = [];
@@ -62,11 +64,17 @@ function analyze(path) {
         for (const part of m[1].split(",")) {
           const p = part.trim();
           if (!p || p === "self") continue;
-          names.push(p.split(" as ").pop().trim());
+          const [orig, alias] = p.split(" as ").map((s) => s.trim());
+          // `use std::io::Read as _;` 是「只引入 trait 实现」的写法，不占名字
+          if (alias === "_") continue;
+          names.push(alias || orig);
         }
       } else {
         const tail = raw.replace(/;\s*$/, "").split("::").pop().trim();
-        if (tail && tail !== "*") names.push(tail);
+        const [orig, alias] = tail.split(" as ").map((s) => s.trim());
+        if (alias === "*" || alias === "_") continue;
+        const name = (alias || orig).trim();
+        if (name && name !== "*") names.push(name);
       }
       uses.push({ line: i + 1, names, raw });
       i = j;
