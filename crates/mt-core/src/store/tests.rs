@@ -26,7 +26,9 @@ fn v1_doc_upgrades_without_losing_fields() {
     assert!((s.speed - 1.75).abs() < 1e-6);
     assert!(s.subtitles_on, "缺字段应补 true，而不是整档失败");
     assert_eq!(s.listen_log.len(), 1);
-    assert_eq!(s.listen_log[0].3, "", "三元组老记录的集名应为空");
+    assert_eq!(s.listen_log[0].ep, "", "三元组老记录的集名应为空");
+    assert_eq!(s.listen_log[0].show, "show-a");
+    assert_eq!(s.listen_log[0].secs, 42);
 }
 
 /// 未知字段不能被写坏：反序列化忽略，但迁移后版本号必须是当前版本。
@@ -70,4 +72,89 @@ fn parse_fast_path_keeps_current_schema() {
     let old = parse(r#"{"catalog_source":"x","subscribed":["a"]}"#).expect("老档应迁移");
     assert_eq!(old.v, SCHEMA);
     assert_eq!(old.subscribed, vec!["a".to_string()]);
+}
+
+/// v2 档里的元组记录（`videos` / `video_pos` / `progress` / `cue_favs` / `listen_log`）
+/// 必须搬进 v3 的具名结构体，一个字段都不能掉。
+#[test]
+fn v2_tuple_records_lift_into_named_fields() {
+    let raw = r#"{
+      "v": 2,
+      "videos": [["D:\\a.mp4", "a.mp4"]],
+      "video_pos": [["D:\\a.mp4", 42.5]],
+      "progress": [["ep-1", 0.75]],
+      "cue_favs": [["节目 A", "第 1 集", "hello world"]],
+      "listen_log": [[1700000000000, 120, "show-a", "ep-9"]]
+    }"#;
+    let s = parse(raw).expect("v2 档必须能读");
+    assert_eq!(s.v, SCHEMA);
+    assert_eq!(s.videos[0].path, "D:\\a.mp4");
+    assert_eq!(s.videos[0].name, "a.mp4");
+    assert_eq!(s.video_pos[0].id, "D:\\a.mp4");
+    assert!((s.video_pos[0].pos - 42.5).abs() < 1e-6);
+    assert_eq!(s.progress[0].id, "ep-1");
+    assert!((s.progress[0].pos - 0.75).abs() < 1e-6);
+    assert_eq!(s.cue_favs[0].show, "节目 A");
+    assert_eq!(s.cue_favs[0].ep, "第 1 集");
+    assert_eq!(s.cue_favs[0].text, "hello world");
+    assert_eq!(s.listen_log[0].at, 1700000000000);
+    assert_eq!(s.listen_log[0].secs, 120);
+    assert_eq!(s.listen_log[0].show, "show-a");
+    assert_eq!(s.listen_log[0].ep, "ep-9");
+}
+
+/// 同一条表里混着新对象与老元组（半升级的档、或者手工改过的档）也要读得出来。
+#[test]
+fn mixed_object_and_tuple_records_both_read() {
+    let raw = r#"{
+      "v": 3,
+      "listen_log": [
+        {"at": 1700000000000, "secs": 60, "show": "s1", "ep": "e1"},
+        [1700000001000, 30, "s2", "e2"]
+      ],
+      "progress": [{"id": "ep-a", "pos": 12.0}, ["ep-b", 34.0]]
+    }"#;
+    let s = parse(raw).expect("混合形状应能读");
+    assert_eq!(s.listen_log.len(), 2);
+    assert_eq!(s.listen_log[0].ep, "e1");
+    assert_eq!(s.listen_log[1].ep, "e2");
+    assert_eq!(s.progress.len(), 2);
+    assert_eq!(s.progress[1].id, "ep-b");
+    assert!((s.progress[1].pos - 34.0).abs() < 1e-6);
+}
+
+/// v3 写出去必须是**对象**形状：字段名是契约，人肉改档时不用数字典。
+#[test]
+fn v3_writes_named_objects() {
+    let s = Saved {
+        listen_log: vec![ListenEntry {
+            at: 1,
+            secs: 2,
+            show: "s".into(),
+            ep: "e".into(),
+        }],
+        progress: vec![PosItem {
+            id: "ep".into(),
+            pos: 3.5,
+        }],
+        videos: vec![VideoItem {
+            path: "p".into(),
+            name: "n".into(),
+        }],
+        cue_favs: vec![CueFav {
+            show: "s".into(),
+            ep: "e".into(),
+            text: "t".into(),
+        }],
+        ..Default::default()
+    };
+    let v = serde_json::to_value(&s).expect("序列化");
+    assert!(
+        v["listen_log"][0].get("ep").is_some(),
+        "listen_log 应是对象"
+    );
+    assert!(v["progress"][0].get("id").is_some(), "progress 应是对象");
+    assert!(v["videos"][0].get("path").is_some(), "videos 应是对象");
+    assert!(v["cue_favs"][0].get("text").is_some(), "cue_favs 应是对象");
+    assert_eq!(v["v"], SCHEMA);
 }

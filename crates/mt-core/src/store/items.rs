@@ -159,3 +159,48 @@ pub struct PlItemSaved {
     #[serde(default)]
     pub duration: String,
 }
+/// 导入/打开过的本地视频（v3 起，原来是 `(path, name)` 元组）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VideoItem {
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// 一个「位置」：集进度秒数 / 视频秒数共用（v3 起，原来是 `(id, pos)` 元组）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PosItem {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub pos: f32,
+}
+
+/// 收藏的句子（v3 起，原来是 `(show, ep, text)` 元组）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CueFav {
+    #[serde(default)]
+    pub show: String,
+    #[serde(default)]
+    pub ep: String,
+    #[serde(default)]
+    pub text: String,
+}
+
+/// 收听流水一行（v3 起，原来是 `(at, secs, show, ep)` 元组）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ListenEntry {
+    /// 毫秒时间戳
+    #[serde(default)]
+    pub at: u64,
+    /// 这段听了多少秒
+    #[serde(default)]
+    pub secs: u32,
+    /// 节目 slug
+    #[serde(default)]
+    pub show: String,
+    /// 集 id
+    #[serde(default)]
+    pub ep: String,
+}

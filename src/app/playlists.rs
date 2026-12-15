@@ -28,8 +28,10 @@ impl AppState {
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| p.clone());
-                    if !self.library.videos.iter().any(|(x, _)| *x == p) {
-                        self.library.videos.push((p, name));
+                    if !self.library.videos.iter().any(|x| x.path == p) {
+                        self.library
+                            .videos
+                            .push(crate::store::VideoItem { path: p, name });
                         video += 1;
                     }
                 }

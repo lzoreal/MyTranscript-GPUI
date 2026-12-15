@@ -104,11 +104,11 @@ impl AppState {
                 .border_color(p.line)
                 .rounded(p.r(10.))
                 .bg(p.panel);
-            for (i, (show, title, text)) in self.library.cue_favs.clone().iter().enumerate() {
+            for (i, fav) in self.library.cue_favs.clone().iter().enumerate() {
                 let idx = i;
-                let show = show.clone();
-                let title = title.clone();
-                let text = text.clone();
+                let show = fav.show.clone();
+                let title = fav.ep.clone();
+                let text = fav.text.clone();
                 list = list.child(
                     div()
                         .id(format!("cue-fav-{}", i))

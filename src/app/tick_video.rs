@@ -62,16 +62,19 @@ impl AppState {
                         .saved
                         .video_pos
                         .iter()
-                        .find(|(p, _)| p == &path)
-                        .map(|(_, v)| (t - *v).abs() > 2.)
+                        .find(|x| x.id == path)
+                        .map(|x| (t - x.pos).abs() > 2.)
                         .unwrap_or(t > 2.);
                     if should {
                         if let Some(slot) =
-                            self.rt.saved.video_pos.iter_mut().find(|(p, _)| p == &path)
+                            self.rt.saved.video_pos.iter_mut().find(|x| x.id == path)
                         {
-                            slot.1 = t;
+                            slot.pos = t;
                         } else {
-                            self.rt.saved.video_pos.push((path, t));
+                            self.rt
+                                .saved
+                                .video_pos
+                                .push(crate::store::PosItem { id: path, pos: t });
                         }
                     }
                 }

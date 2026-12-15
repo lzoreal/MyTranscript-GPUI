@@ -24,8 +24,8 @@ fn old_doc_migrates_and_keeps_its_data() {
     assert_eq!(s.v, SCHEMA, "迁移后版本要抬到当前");
     assert_eq!(s.subscribed, vec!["office-ladies".to_string()]);
     assert_eq!(s.progress.len(), 1);
-    assert_eq!(s.progress[0].0, "ep-1");
-    assert!((s.progress[0].1 - 0.42).abs() < 1e-6);
+    assert_eq!(s.progress[0].id, "ep-1");
+    assert!((s.progress[0].pos - 0.42).abs() < 1e-6);
     assert_eq!(s.listen_log.len(), 1, "v1 四元组不能被当坏档丢掉");
 }
 

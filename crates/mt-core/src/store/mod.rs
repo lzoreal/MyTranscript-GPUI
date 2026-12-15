@@ -18,8 +18,11 @@ mod tests;
 
 pub use items::*;
 
-/// v1：扁平 `Saved`，无版本号；v2：写入 `v`，并修 `subtitles_on` 缺字段导致整档失败的问题。
-pub const SCHEMA: u32 = 2;
+/// v1：扁平 `Saved`，无版本号；v2：写入 `v`，并修 `subtitles_on` 缺字段导致整档失败的问题；
+/// v3：`videos` / `video_pos` / `progress` / `cue_favs` / `listen_log` 从**元组数组**换成
+/// **具名结构体数组**——元组加不了字段、也做不了单字段迁移（`listen_log` 的 v1 三元组已经
+/// 为此写过一次 `deserialize_with` 补丁）。
+pub const SCHEMA: u32 = 3;
 
 fn schema_version() -> u32 {
     SCHEMA
@@ -41,12 +44,12 @@ pub struct Saved {
     /// 片段收藏（真壳 soundbite 插件；老档没有这个字段就走 default 空表）
     #[serde(default)]
     pub bites: Vec<Bite>,
-    /// 导入到本机的视频：(绝对路径, 显示名)
-    #[serde(default)]
-    pub videos: Vec<(String, String)>,
-    /// 视频播放位置：(路径, 秒)。真壳是 `myt-video-progress:<id>` 一条一个 key
-    #[serde(default)]
-    pub video_pos: Vec<(String, f32)>,
+    /// 导入到本机的视频（绝对路径 + 显示名）
+    #[serde(default, deserialize_with = "de_videos")]
+    pub videos: Vec<VideoItem>,
+    /// 视频播放位置（`id` = 路径）。真壳是 `myt-video-progress:<id>` 一条一个 key
+    #[serde(default, deserialize_with = "de_pos")]
+    pub video_pos: Vec<PosItem>,
     #[serde(default)]
     pub subscribed: Vec<String>,
     #[serde(default)]
@@ -56,13 +59,14 @@ pub struct Saved {
     /// 播放列表（版本迁移：老存档没有这个字段就走 default 空表）
     #[serde(default)]
     pub playlists: Vec<PlaylistSaved>,
-    #[serde(default)]
-    pub progress: Vec<(String, f32)>,
+    /// 播放进度（`id` = 集 id, `pos` = 秒）
+    #[serde(default, deserialize_with = "de_pos")]
+    pub progress: Vec<PosItem>,
     #[serde(default)]
     pub notes: Vec<NoteSaved>,
-    /// 收藏的句子：(节目, 集标题, 句子原文)
-    #[serde(default)]
-    pub cue_favs: Vec<(String, String, String)>,
+    /// 收藏的句子
+    #[serde(default, deserialize_with = "de_cue")]
+    pub cue_favs: Vec<CueFav>,
     #[serde(default = "default_kind")]
     pub kind: String,
     #[serde(default)]
@@ -199,9 +203,9 @@ pub struct Saved {
     pub html_override: String,
     #[serde(default)]
     pub region_json: String,
-    /// 收听流水：(毫秒时间戳, 这段听了多少秒, 节目 slug, 集 id) —— 统计页的真数据源
-    #[serde(default, deserialize_with = "log_entries")]
-    pub listen_log: Vec<(u64, u32, String, String)>,
+    /// 收听流水 —— 统计页的真数据源
+    #[serde(default, deserialize_with = "de_listen")]
+    pub listen_log: Vec<ListenEntry>,
     /// 用户自己加的订阅（OPML / 手填 RSS / 在线搜索解析出来的）
     #[serde(default)]
     pub custom: Vec<CustomShow>,
@@ -391,6 +395,31 @@ pub fn parse(raw: &str) -> Result<Saved, serde_json::Error> {
 /// 逐版本补字段。只做「不改语义」的补齐：加缺省值、把旧形状搬成新形状。
 /// 语义变了的字段不要在这里猜，宁可写 `v3` 分支。
 pub fn migrate(obj: &mut serde_json::Map<String, serde_json::Value>, from: u32) {
+    // v2 → v3：元组数组 → 具名对象数组。搬这一次之后，再加字段就只是加一个
+    // `#[serde(default)]` 字段，不用再为"第几个位置才是集 id"写容错。
+    fn lift(obj: &mut serde_json::Map<String, serde_json::Value>, key: &str, names: &[&str]) {
+        let Some(arr) = obj.get_mut(key).and_then(|v| v.as_array_mut()) else {
+            return;
+        };
+        for item in arr.iter_mut() {
+            let Some(tup) = item.as_array() else { continue };
+            let mut m = serde_json::Map::new();
+            for (i, name) in names.iter().enumerate() {
+                // 缺位的（v1 三元组 listen_log 没有 `ep`）不写键，交给 `#[serde(default)]`
+                if let Some(x) = tup.get(i) {
+                    m.insert((*name).to_string(), x.clone());
+                }
+            }
+            *item = serde_json::Value::Object(m);
+        }
+    }
+    if from < 3 {
+        lift(obj, "videos", &["path", "name"]);
+        lift(obj, "video_pos", &["id", "pos"]);
+        lift(obj, "progress", &["id", "pos"]);
+        lift(obj, "cue_favs", &["show", "ep", "text"]);
+        lift(obj, "listen_log", &["at", "secs", "show", "ep"]);
+    }
     if from < 2 {
         // v1 的 `subtitles_on` 没有 `#[serde(default)]`，老档少这个字段就整档失败 —— 补上默认。
         obj.entry("subtitles_on")
@@ -400,25 +429,94 @@ pub fn migrate(obj: &mut serde_json::Map<String, serde_json::Value>, from: u32) 
     obj.insert("v".to_string(), serde_json::Value::from(SCHEMA));
 }
 
-/// 收听流水：兼容早期的 3 元组 `[ms, sec, slug]` 与现在的 4 元组，
-/// 收听日志一行：`(时间戳, 秒数, 单集 id, 节目名)`。
-type LogEntry = (u64, u32, String, String);
-
-/// 形状变了也照读，别让整份存档因为一条记录退回默认值。
-fn log_entries<'de, D>(d: D) -> Result<Vec<LogEntry>, D::Error>
+/// 一条记录可能是**老形状**（`[a, b, c]` 元组）也可能是**新形状**（`{"k": ...}` 对象）：
+/// 两种都读，别让整份存档因为一条记录退回默认值。坏记录逐条跳过，不连坐整份档。
+fn entry_list<'de, D, T>(
+    d: D,
+    from_obj: fn(&serde_json::Value) -> Option<T>,
+    from_tup: fn(&[serde_json::Value]) -> Option<T>,
+) -> Result<Vec<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let raw: Vec<serde_json::Value> = Vec::deserialize(d)?;
     Ok(raw
-        .into_iter()
-        .filter_map(|v| {
-            let a = v.as_array()?;
-            let ms = a.first()?.as_u64()?;
-            let sec = a.get(1)?.as_u64()? as u32;
-            let slug = a.get(2)?.as_str()?.to_string();
-            let ep = a.get(3).and_then(|x| x.as_str()).unwrap_or("").to_string();
-            Some((ms, sec, slug, ep))
+        .iter()
+        .filter_map(|v| match v.as_array() {
+            Some(a) => from_tup(a),
+            None => from_obj(v),
         })
         .collect())
+}
+
+fn as_str(v: &serde_json::Value) -> Option<String> {
+    v.as_str().map(str::to_string)
+}
+
+fn de_videos<'de, D>(d: D) -> Result<Vec<VideoItem>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    entry_list(
+        d,
+        |v| serde_json::from_value(v.clone()).ok(),
+        |a| {
+            Some(VideoItem {
+                path: as_str(a.first()?)?,
+                name: a.get(1).and_then(as_str).unwrap_or_default(),
+            })
+        },
+    )
+}
+
+fn de_pos<'de, D>(d: D) -> Result<Vec<PosItem>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    entry_list(
+        d,
+        |v| serde_json::from_value(v.clone()).ok(),
+        |a| {
+            Some(PosItem {
+                id: as_str(a.first()?)?,
+                pos: a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.) as f32,
+            })
+        },
+    )
+}
+
+fn de_cue<'de, D>(d: D) -> Result<Vec<CueFav>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    entry_list(
+        d,
+        |v| serde_json::from_value(v.clone()).ok(),
+        |a| {
+            Some(CueFav {
+                show: as_str(a.first()?)?,
+                ep: a.get(1).and_then(as_str).unwrap_or_default(),
+                text: a.get(2).and_then(as_str).unwrap_or_default(),
+            })
+        },
+    )
+}
+
+fn de_listen<'de, D>(d: D) -> Result<Vec<ListenEntry>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    entry_list(
+        d,
+        |v| serde_json::from_value(v.clone()).ok(),
+        |a| {
+            // v1 是三元组 `[ms, sec, slug]`，没有集 id
+            Some(ListenEntry {
+                at: a.first()?.as_u64()?,
+                secs: a.get(1).and_then(|x| x.as_u64()).unwrap_or(0) as u32,
+                show: a.get(2).and_then(as_str).unwrap_or_default(),
+                ep: a.get(3).and_then(as_str).unwrap_or_default(),
+            })
+        },
+    )
 }

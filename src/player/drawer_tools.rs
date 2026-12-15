@@ -249,9 +249,11 @@ impl AppState {
                     self.toast("这一句还没有文字稿", cx);
                     return;
                 }
-                self.library
-                    .cue_favs
-                    .push((ep.show.clone(), ep.title.clone(), text));
+                self.library.cue_favs.push(crate::store::CueFav {
+                    show: ep.show.clone(),
+                    ep: ep.title.clone(),
+                    text,
+                });
                 self.ui.sheet = None;
                 self.save();
                 self.toast("这一句已收藏（收藏页可看）", cx);

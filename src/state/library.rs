@@ -47,7 +47,7 @@ pub struct Library {
     pub downloaded: HashSet<String>,
     /// `media/` 实际落盘的文件（每次下载完成 / 删除 / 点刷新时重扫）
     pub dl_files: Vec<DlFile>,
-    pub videos: Vec<(String, String)>,
+    pub videos: Vec<crate::store::VideoItem>,
     pub video_i: usize,
     pub local_files: Vec<(String, u64)>,
 
@@ -73,7 +73,7 @@ pub struct Library {
     pub excerpts: Vec<crate::store::Excerpt>,
     /// 片段收藏（真壳 soundbite 插件；落 `state.json` 的 `bites`）
     pub bites: Vec<crate::store::Bite>,
-    pub cue_favs: Vec<(String, String, String)>,
+    pub cue_favs: Vec<crate::store::CueFav>,
     /// 生词本 + 三态（真壳 study 插件的 vocab/status；规则在 mt_core::study）
     pub study: Study,
     /// 学习缓存 + 问答线程（落 `study-cache.json`，不占 `state.json`）。
@@ -83,7 +83,7 @@ pub struct Library {
     pub progress_seed: Vec<(String, f32)>,
     pub continued: Vec<(String, f32)>,
     pub custom: Vec<CustomShow>,
-    pub listen_log: Vec<(u64, u32, String, String)>,
+    pub listen_log: Vec<crate::store::ListenEntry>,
     pub echo_year: u32,
 
     // —— 播放列表 ——

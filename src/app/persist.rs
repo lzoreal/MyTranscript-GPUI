@@ -12,6 +12,11 @@ impl AppState {
         self.library.excerpts = saved.excerpts.clone();
         self.library.bites = saved.bites.clone();
         self.library.videos = saved.videos.clone();
+        // 收藏的句子：以前只写不读，重启后「收藏的句子」列表是空的（存了但看不见）。
+        self.library.cue_favs = saved.cue_favs.clone();
+        // `saved.progress`（每集秒数）仍然不回灌 `progress_seed`：真壳首屏的「继续收听」
+        // 两条进度在 1:1 验收里是固定的基线，灌真实进度会让叠图对不上真壳参考帧。
+        // 这一条记在 `docs/ARCHITECTURE.md §10` 的待决清单里。
         self.library.downloaded = saved.downloaded.iter().cloned().collect();
         if !saved.subscribed.is_empty() {
             self.library.subscribed = saved.subscribed.iter().cloned().collect();
@@ -103,9 +108,12 @@ impl AppState {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_millis() as u64)
                             .unwrap_or(0);
-                        self.library
-                            .listen_log
-                            .push((ms, delta, ep.slug.clone(), ep.id.clone()));
+                        self.library.listen_log.push(store::ListenEntry {
+                            at: ms,
+                            secs: delta,
+                            show: ep.slug.clone(),
+                            ep: ep.id.clone(),
+                        });
                         if self.library.listen_log.len() > 600 {
                             let cut = self.library.listen_log.len() - 600;
                             self.library.listen_log.drain(0..cut);
@@ -124,16 +132,19 @@ impl AppState {
             videos: self.library.videos.clone(),
             video_pos: {
                 let mut v = self.rt.saved.video_pos.clone();
-                if let Some((path, _)) = self.library.videos.get(self.library.video_i)
+                if let Some(item) = self.library.videos.get(self.library.video_i)
                     && self.rt.vid_dur > 1.
                     && !self.rt.vid_playing
-                    && !path.is_empty()
+                    && !item.path.is_empty()
                 {
                     let secs = self.rt.audio.shared.pos() as f32;
-                    if let Some(slot) = v.iter_mut().find(|(p, _)| p == path) {
-                        slot.1 = secs;
+                    if let Some(slot) = v.iter_mut().find(|x| x.id == item.path) {
+                        slot.pos = secs;
                     } else if secs > 1. {
-                        v.push((path.clone(), secs));
+                        v.push(store::PosItem {
+                            id: item.path.clone(),
+                            pos: secs,
+                        });
                     }
                 }
                 self.rt.saved.video_pos = v.clone();
@@ -142,23 +153,26 @@ impl AppState {
             subscribed: self.library.subscribed.iter().cloned().collect(),
             downloaded: self.library.downloaded.iter().cloned().collect(),
             queue: self.library.queue.iter().map(|e| e.id.clone()).collect(),
-            progress: self
-                .library
-                .queue
-                .iter()
-                .enumerate()
-                .map(|(i, e)| {
-                    (
-                        e.id.clone(),
-                        if i == self.library.current {
-                            self.library.elapsed
+            // 和 `video_pos` 同一套规矩：在**上一份档**的基础上只改这一集，
+            // 不把没在队列里的历史进度抹掉（以前是就地重建，老档的进度第一次存盘就没了）。
+            progress: {
+                let mut v = self.rt.saved.progress.clone();
+                if let Some(ep) = self.library.current_episode() {
+                    let pos = self.library.elapsed;
+                    if pos > 1. {
+                        if let Some(slot) = v.iter_mut().find(|p| p.id == ep.id) {
+                            slot.pos = pos;
                         } else {
-                            0.
-                        },
-                    )
-                })
-                .filter(|(_, v)| *v > 1.)
-                .collect(),
+                            v.push(store::PosItem {
+                                id: ep.id.clone(),
+                                pos,
+                            });
+                        }
+                    }
+                }
+                self.rt.saved.progress = v.clone();
+                v
+            },
             playlists: self.library.playlists.clone(),
             cue_favs: self.library.cue_favs.clone(),
             notes: self

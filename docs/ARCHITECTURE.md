@@ -49,7 +49,7 @@
 |---|---|---|
 | `crates/mt-core/src/models.rs` | `Show/Episode/Catalog/CustomShow/Station/Hit/Rank` | 纯数据，可自由构造；`PartialEq` 供测试 |
 | `crates/mt-core/src/catalog.rs` | `parse_catalog`、`demo`、日期/时长格式化、`LIB_ORDER` | 不碰 fs |
-| `crates/mt-core/src/store/` | `mod`（`Saved`、`SCHEMA=2`、`parse`、`migrate`）/ `items`（笔记、书签、摘录、片段、播放列表与片段窗口）/ `tests` | 迁移用老档 JSON 直接测；条目结构与 `Saved` 本体分文件 |
+| `crates/mt-core/src/store/` | `mod`（`Saved`、`SCHEMA=3`、`parse`、`migrate`、老形状容错反序列化）/ `items`（笔记、书签、摘录、片段、播放列表、`VideoItem`/`PosItem`/`CueFav`/`ListenEntry`）/ `tests` | 迁移用老档 JSON 直接测；条目结构与 `Saved` 本体分文件 |
 | `crates/mt-core/src/study_store.rs` | `StudyStore`（`Cache` + `AskStore`）：键值缓存（上限 300 键按时间淘汰）、按集的问答线程（40 集 × 16 条） | 纯逻辑，无 IO；落盘在 `src/store.rs` 的独立文件 |
 | `crates/mt-core/src/llm.rs` | 7 家服务商的协议层：`Protocol`/`Provider`/`chat_url`/`models_url`/`auth_headers`/`chat_body`/`parse_chat`/`parse_models` | 不碰网络；请求体与解析可单测 |
 | `crates/mt-core/src/study_ai/` | `model`（类型）/ `parse`（宽松 JSON）/ `prompt`（提示词）/ `episode`（`EpisodeAcc`、广告合并、整集提示词与 `episode_text`）/ `chapter`（章节金句：分段、提示词、解析、合并）/ `term`（术语匹配）/ `tests`（23 条） | 与真壳 `study/ui.js` 逐字对齐；无 IO；按职责分文件，`mod.rs` 只做 `pub use` |
@@ -283,11 +283,12 @@
 | ~~P1~~ | ~~`motion.rs` 的 `ratio_table().lock().expect("poisoned")` 会让渲染路径 panic；`fade`/`hover` 表只增不删~~ | — | 已完成：毒锁降级 `unwrap_or_else(|p| p.into_inner())`；两张 `String` 键表加 `ANIM_TABLE_CAP = 4096`，超限整体 `clear()`（代价只是少量元素动画落终态，远优于长会话一直涨） |
 | ~~P1~~ | ~~`Cargo.toml` 无 `[workspace.lints]`/`[profile.release]`，`rust-toolchain.toml` 无 `components`~~ | — | 已完成：`[workspace.lints]` 钉 `unsafe_op_in_unsafe_fn` 与 `clippy::{dbg_macro, print_stdout, todo, unimplemented} = "deny"`（`print_stdout` 逼停了 4 处调试 `println!`：2 处删、2 处 `#[allow]` 在 `src/bin/` 诊断工具上显式破例）；`[profile.release]` 加 thin LTO + `codegen-units=1` + `strip`；工具链补 `components = ["rustfmt","clippy"]` |
 | ~~P1~~ | ~~`mt-core` 无集成测试，改内部模块时公共契约无人守~~ | — | 已完成：新增 `crates/mt-core/tests/public_api.rs`（6 条，只走 `pub`）：v1 档迁移不丢 `listen_log`、当前档 roundtrip、`{}` 当空档、坏 JSON 报错而非 panic、落盘字段名稳定、`clock`/`duration_label` 口径 |
-| P1 | 27 个 `unsafe` 块只有 1 条 `SAFETY` | FFI 契约只活在作者记忆里 | **本轮决定不引 `undocumented_unsafe_blocks`**：它会把 26 处 Win32/waveOut 全部变成错误，而"块级 SAFETY 一句话"写不出真契约（有效前提是窗口句柄有效、`lparam` 指向存活的 `Found`）。改为下一轮按文件逐个补**真实不变量**（`winchrome.rs` 的回调生命周期、`audio.rs` 的 buffer 生命周期），补完再开 lint |
+| ~~P1~~ | ~~27 个 `unsafe` 块只有 1 条 `SAFETY`~~ | — | 已完成（`87a1e07`）：28 个块逐条补**真实不变量**（`winchrome.rs` 的 `EnumWindows` 回调 `lparam` 生命周期与 `SetWindowLongW` 线程约束、`audio.rs` 的 `waveOut` header 指向 `Session` 持不扩容的 `bufs`），`clippy::undocumented_unsafe_blocks = "deny"` 已开。上一轮"这轮不引 lint"的判断偏保守，被实测推翻 |
 | P2 | 13 个 `Option<Receiver<T>>` 各自 `try_recv`；`Result<_, String>` 与 `AppResult` 并行 | 新增异步任务要动 `Runtime` + `tick` 两处，漏一个就永远收不到 | 收敛成 1 条 `AppEvent` 通道 + 一个 `while let Ok(ev)` 分发；属结构性改动，单独一轮做 |
-| P2 | 27 个匿名 `thread::spawn`（只有 `writer` 具名） | 线程 panic 时日志无线索 | 封装 `spawn_task(name, f)`（`Builder::new().name(..)`）后全仓替换 |
+| ~~P2~~ | ~~27 个匿名 `thread::spawn`（只有 `writer` 具名）~~ | — | 已完成（`f6be07f`）：`src/task.rs::spawn(name, f)` 全仓替换 24 处（另 3 处是 `writer` 已具名与测试内线程），命名「域-动作」（`asr-run`/`download`/`feed-refresh`…），起线程失败打 `log_warn!`；单测 `spawned_thread_carries_its_name` 用 `thread::current().name()` 钉住 |
 | P2 | `Saved` 每 5s 全量构造 + `to_string_pretty` | 落盘有一次性深拷贝 | 先测真实体积再决定（当前档 <100KB，pretty 的可读性值这个钱）；若上千条流水再换 `to_writer` 紧凑写 |
-| P2 | `Saved` 的 `progress`/`videos`/`cue_favs`/`listen_log` 仍是元组 | 加字段要动 `deserialize_with` | 升 `SCHEMA=3` 时一起换具名结构体 + 迁移测试 |
+| ~~P2~~ | ~~`Saved` 的 `progress`/`videos`/`video_pos`/`cue_favs`/`listen_log` 仍是元组~~ | — | 已完成：升 `SCHEMA=3`，五个字段换成 `VideoItem`/`PosItem`/`CueFav`/`ListenEntry`（`items.rs`）；`migrate` 的 `from < 3` 分支把元组数组抬成对象数组；反序列化仍**两种形状都认**（`entry_list`），所以半升级档、手改档都不会退成默认值。三条单测：v2 五字段搬迁、同表混合形状、v3 写出的是对象。**顺带修掉两个只写不读**：`cue_favs` 以前重启就空（收藏的句子存了看不见），现在 `restore` 回灌；`progress` 以前每 5s 就按队列就地重建、老档进度第一次存盘即丢，现在照 `video_pos` 的规矩在上一份档上增量更新 |
+| P2 | `Saved.progress`（每集秒数）写盘但不回灌 `progress_seed` | 真壳重启后「继续收听」读的是它，我们读的是 demo 基线 | **这一轮刻意不接**：真壳首屏那两条进度在叠图门禁里是固定基线，灌真实进度会让首页对不上真壳参考帧。要接就先决定「首页按真实进度渲染、参考帧跟着重拍」——那是产品口径变更，不是重构 |
 
 ## 11. 仓库卫生
 

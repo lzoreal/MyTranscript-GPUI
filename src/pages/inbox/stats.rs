@@ -29,9 +29,9 @@ impl AppState {
             let end = start + day_ms;
             let mut secs = 0u32;
             let mut n = 0u32;
-            for (at, sec, _, _) in self.library.listen_log.iter() {
-                if *at >= start && *at < end {
-                    secs += *sec;
+            for e in self.library.listen_log.iter() {
+                if e.at >= start && e.at < end {
+                    secs += e.secs;
                     n += 1;
                 }
             }
@@ -44,8 +44,8 @@ impl AppState {
         // —— 逐集累计（听最多 / 听完 / 年度都从这一份派生） ——
         use std::collections::HashMap;
         let mut ep_secs: HashMap<String, u32> = HashMap::new();
-        for (_, sec, _, id) in self.library.listen_log.iter() {
-            *ep_secs.entry(id.clone()).or_insert(0) += *sec;
+        for e in self.library.listen_log.iter() {
+            *ep_secs.entry(e.ep.clone()).or_insert(0) += e.secs;
         }
         let listened_eps = ep_secs.len();
         let dur_of = |id: &str| -> u32 {
@@ -63,7 +63,7 @@ impl AppState {
                 d > 0 && **sec >= d / 100 * 95
             })
             .count();
-        let total_sec: u32 = self.library.listen_log.iter().map(|(_, s, _, _)| *s).sum();
+        let total_sec: u32 = self.library.listen_log.iter().map(|e| e.secs).sum();
 
         let head = ui::page_head(
             p,
@@ -94,9 +94,9 @@ impl AppState {
 
         // —— 卡一：听最多的节目 ——
         let mut by_show: HashMap<String, (u32, u32)> = HashMap::new();
-        for (_, sec, slug, _) in self.library.listen_log.iter() {
-            let e = by_show.entry(slug.clone()).or_insert((0, 0));
-            e.0 += *sec;
+        for row in self.library.listen_log.iter() {
+            let e = by_show.entry(row.show.clone()).or_insert((0, 0));
+            e.0 += row.secs;
             e.1 += 1;
         }
         let mut top: Vec<(String, u32, u32)> = by_show
@@ -245,7 +245,7 @@ impl AppState {
             .library
             .listen_log
             .iter()
-            .map(|(at, _, _, _)| ymd(*at).0)
+            .map(|e| ymd(e.at).0)
             .collect();
         years.push(cur_year);
         years.sort_unstable();
@@ -267,20 +267,20 @@ impl AppState {
         let mut months = [0u32; 12];
         let mut by_show_year: HashMap<String, (u32, u32)> = HashMap::new();
         let mut year_eps: HashMap<String, u32> = HashMap::new();
-        for (at, sec, slug, id) in self.library.listen_log.iter() {
-            let (y, m, _) = ymd(*at);
+        for row in self.library.listen_log.iter() {
+            let (y, m, _) = ymd(row.at);
             if y != want {
                 continue;
             }
-            year_sec += *sec;
+            year_sec += row.secs;
             year_count += 1;
             if (1..=12).contains(&m) {
-                months[(m - 1) as usize] += *sec;
+                months[(m - 1) as usize] += row.secs;
             }
-            let e = by_show_year.entry(slug.clone()).or_insert((0, 0));
-            e.0 += *sec;
+            let e = by_show_year.entry(row.show.clone()).or_insert((0, 0));
+            e.0 += row.secs;
             e.1 += 1;
-            *year_eps.entry(id.clone()).or_insert(0) += *sec;
+            *year_eps.entry(row.ep.clone()).or_insert(0) += row.secs;
         }
         let year_finished = year_eps
             .iter()

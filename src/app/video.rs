@@ -40,7 +40,10 @@ impl AppState {
 
     /// 当前视频：(路径, 名字)。
     pub fn video_current(&self) -> Option<(String, String)> {
-        self.library.videos.get(self.library.video_i).cloned()
+        self.library
+            .videos
+            .get(self.library.video_i)
+            .map(|v| (v.path.clone(), v.name.clone()))
     }
 
     /// 真壳的 `myt-video-progress:<id>`，这里用 (路径, 秒) 存。
@@ -49,8 +52,8 @@ impl AppState {
             .saved
             .video_pos
             .iter()
-            .find(|(p, _)| p == path)
-            .map(|(_, s)| *s as f64)
+            .find(|x| x.id == path)
+            .map(|x| x.pos as f64)
             .unwrap_or(0.)
     }
 
@@ -69,8 +72,10 @@ impl AppState {
                     .file_name()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or_else(|| v.clone());
-                if !self.library.videos.iter().any(|(p, _)| p == &v) {
-                    self.library.videos.push((v, name));
+                if !self.library.videos.iter().any(|x| x.path == v) {
+                    self.library
+                        .videos
+                        .push(crate::store::VideoItem { path: v, name });
                     self.library.video_i = self.library.videos.len() - 1;
                     self.video_open(cx);
                 }
@@ -82,8 +87,10 @@ impl AppState {
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| p.clone());
-        if !self.library.videos.iter().any(|(q, _)| q == &p) {
-            self.library.videos.push((p, name));
+        if !self.library.videos.iter().any(|x| x.path == p) {
+            self.library
+                .videos
+                .push(crate::store::VideoItem { path: p, name });
         }
         self.library.video_i = self.library.videos.len() - 1;
         self.video_open(cx);

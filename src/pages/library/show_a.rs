@@ -207,13 +207,13 @@ impl AppState {
                     .saved
                     .progress
                     .iter()
-                    .any(|(k, v)| k == &ep.id && *v > 1.),
+                    .any(|p| p.id == ep.id && p.pos > 1.),
                 2 => self
                     .rt
                     .saved
                     .progress
                     .iter()
-                    .any(|(k, v)| k == &ep.id && *v > 1.),
+                    .any(|p| p.id == ep.id && p.pos > 1.),
                 3 => self.library.favorites.contains(&ep.id),
                 4 => self.library.downloaded.contains(&ep.id),
                 _ => true,

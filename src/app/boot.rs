@@ -107,8 +107,10 @@ impl AppState {
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| v.clone());
-            if !self.library.videos.iter().any(|(p, _)| p == &v) {
-                self.library.videos.push((v, name));
+            if !self.library.videos.iter().any(|x| x.path == v) {
+                self.library
+                    .videos
+                    .push(crate::store::VideoItem { path: v, name });
             }
             self.library.video_i = self.library.videos.len() - 1;
             if self.ui.page == Page::Video {
