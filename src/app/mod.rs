@@ -98,6 +98,7 @@ pub(crate) mod soundbite;
 mod study_ai;
 mod theme;
 mod tick;
+mod tick_study;
 mod video;
 
 impl AppState {
