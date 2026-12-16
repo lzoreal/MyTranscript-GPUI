@@ -60,6 +60,8 @@ impl AppState {
             }
             Err(e) => {
                 crate::log_warn!("chapters", "远程章节失败 {url}：{e}");
+                // 撤掉加载占位，下次进入/重播这一集还能再试
+                self.rt.fail_remote_chapters(&ep, &url);
             }
         }
         true

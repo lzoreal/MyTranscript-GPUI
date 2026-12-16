@@ -668,6 +668,13 @@ impl Runtime {
     ) {
         self.remote_chapters.insert(ep, (url, list));
     }
+    /// 拉取失败：撤掉占位，下一次 `load_chapters_for` 还能重试。
+    /// 加载中占位继续留在表里，避免同一集重复起线程。
+    pub fn fail_remote_chapters(&mut self, ep: &str, url: &str) {
+        if self.has_remote_chapters(ep, url) {
+            self.remote_chapters.remove(ep);
+        }
+    }
     pub fn local_asr(&self) -> Option<(u64, u64)> {
         self.local_asr
     }
