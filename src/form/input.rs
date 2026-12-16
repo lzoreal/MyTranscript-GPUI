@@ -26,6 +26,7 @@ impl AppState {
             None,
             Some(width),
             false,
+            false,
             cx,
         )
     }
@@ -33,7 +34,7 @@ impl AppState {
     /// 撑满剩余宽度的输入框：真壳里「本集问答」的 `.ask-input` 是 `flex:1`，
     /// 按钮紧随其后，所以宽度由外层容器决定（`wrap` 只用于长文本换行估算）。
     pub fn input_row_grow(&mut self, p: &Palette, f: Field, cx: &mut Context<Self>) -> Div {
-        self.input_row_full(p, f, None, None, None, None, None, false, cx)
+        self.input_row_full(p, f, None, None, None, None, None, false, false, cx)
     }
 
     /// 无外壳的输入框，自带 placeholder 与高度：浮层里的内联作答框用
@@ -56,6 +57,7 @@ impl AppState {
             Some(height),
             Some(width),
             false,
+            false,
             cx,
         )
     }
@@ -68,7 +70,31 @@ impl AppState {
         height: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.input_row_full(p, f, None, None, None, Some(height), None, true, cx)
+        self.input_row_full(p, f, None, None, None, Some(height), None, true, false, cx)
+    }
+
+    /// 表单字段（真壳 `.note-form`）：小号 muted 标签 + 38 高输入框 / 96 高文本框，
+    /// 无分隔线、无大段上下留白。
+    pub fn input_row_note(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        title: &'static str,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        self.input_row_full(
+            p,
+            f,
+            Some(title),
+            None,
+            None,
+            None,
+            Some(width),
+            false,
+            true,
+            cx,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -82,6 +108,7 @@ impl AppState {
         h_override: Option<f32>,
         width: Option<f32>,
         bare: bool,
+        note: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let focused = self.ui.field_focus() == Some(f);
@@ -99,6 +126,8 @@ impl AppState {
 
         let h = if let Some(h) = h_override {
             h
+        } else if note {
+            if f.tall() { 96. } else { 38. }
         } else if matches!(
             f,
             Field::Css | Field::ThemeMobile | Field::Html | Field::Region
@@ -109,16 +138,28 @@ impl AppState {
         } else {
             30.
         };
-        let pad_x = if bare { 0. } else { 9. };
+        let pad_x = if bare {
+            0.
+        } else if note {
+            11.
+        } else {
+            9.
+        };
         let pad_y = if bare {
             ((h - LH) / 2.).max(0.)
+        } else if note {
+            9.
         } else if f.tall() {
             8.
         } else {
             7.
         };
         let wrap = (width.unwrap_or(1154.) - pad_x * 2.).max(24.);
-        let family: &'static str = if f.tall() { "Consolas" } else { p.font() };
+        let family: &'static str = if f.tall() && !note {
+            "Consolas"
+        } else {
+            p.font()
+        };
         let ink: Hsla = text_color.into();
         let accent: Hsla = p.accent.into();
         // 字段矩形由 canvas 的 prepaint/paint 记下来，点击时用它换算到文本坐标
@@ -153,10 +194,16 @@ impl AppState {
         let mut area = div().relative().h(px(h));
         if !bare {
             area = area
-                .rounded(p.r(8.))
+                .rounded(p.r(if note { 9. } else { 8. }))
                 .border_1()
                 .border_color(if focused { p.accent } else { p.line })
-                .bg(if focused { p.panel } else { p.panel2 });
+                .bg(if note {
+                    p.bg
+                } else if focused {
+                    p.panel
+                } else {
+                    p.panel2
+                });
         }
         let mut area = area
             .overflow_hidden()
@@ -345,6 +392,19 @@ impl AppState {
             } else {
                 div().child(area)
             };
+        }
+        if note {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(5.))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .child(title.unwrap_or_default().to_string()),
+                )
+                .child(area);
         }
         div()
             .flex()

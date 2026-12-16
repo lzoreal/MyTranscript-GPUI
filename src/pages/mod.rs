@@ -75,16 +75,16 @@ impl AppState {
             let rail0: f32 = if p.pack.island() { 228. } else { 0. };
             let side0 = if p.kind == crate::theme::Kind::Console {
                 rail0
-            } else if self.prefs.sidebar {
+            } else if self.prefs.sidebar() {
                 rail0.max(220.)
             } else {
                 0.
             };
             let avail0 = (_window.viewport_size().width.as_f32() - side0 - 52.).max(320.);
-            self.ui.narrow = avail0 < 680.;
-            self.ui.content_w = avail0;
+            *self.ui.narrow_mut() = avail0 < 680.;
+            *self.ui.content_w_mut() = avail0;
         }
-        let inner: AnyElement = match self.ui.page.clone() {
+        let inner: AnyElement = match self.ui.page() {
             Page::Home => self.page_home(p, cx).into_any_element(),
             Page::Library => self.page_library(p, cx).into_any_element(),
             Page::Show => self.page_show(p, cx).into_any_element(),
@@ -132,17 +132,17 @@ impl AppState {
         // 左侧栏是浮在内容上的：非播控台的版式要把它整条宽度让出来。
         let side = if p.kind == crate::theme::Kind::Console {
             rail
-        } else if self.prefs.sidebar {
+        } else if self.prefs.sidebar() {
             rail.max(crate::layout::SIDEBAR_W)
         } else {
             0.
         };
         // 播控台/设置页自己在页面里画 26 内距（真壳 `.page{padding:26px}`），这里不能再扣 52，
         // 否则内容宽会少一整条（1120 下 1068 → 1016，电台四列会掉成三列）。
-        let own_pad = p.kind == crate::theme::Kind::Console || self.ui.page == Page::Settings;
+        let own_pad = p.kind == crate::theme::Kind::Console || self.ui.page() == Page::Settings;
         let avail = crate::layout::avail_w(_window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
-        self.ui.page_w = width;
+        *self.ui.page_w_mut() = width;
         if crate::probe::on("MYT_GEO") {
             crate::log_debug!(
                 "geo",
@@ -161,13 +161,13 @@ impl AppState {
             .flex_col()
             .pt(px(0.))
             // 阅读页底栏是浮在内容上的 60 高圆角条（下边距 12），末段留够空间别被压住
-            .pb(px(if matches!(self.ui.page, Page::Reader) {
+            .pb(px(if matches!(self.ui.page(), Page::Reader) {
                 92.
             } else {
                 56.
             }))
             .child(inner)
-            .children(if matches!(self.ui.page, Page::Home) {
+            .children(if matches!(self.ui.page(), Page::Home) {
                 self.html_block(p)
             } else {
                 None
@@ -242,41 +242,50 @@ impl AppState {
             )
     }
 
-    /// console 空态卡：一根 28 的圆圈点 + 一行说明（可带一颗按钮）
+    /// console 空态：真壳 `.empty-line`（虚线框 + 34px 圆底点 + 12.5/1.8 说明，可带按钮）。
     pub(super) fn con_empty(
         p: &Palette,
         text: &str,
         action: Option<AnyElement>,
-        h: f32,
-        mt: f32,
+        _h: f32,
+        _mt: f32,
     ) -> Div {
         let mut card = div()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(14.))
-            .h(px(h))
-            .mt(px(mt))
+            .gap(px(8.))
+            .h(px(210.))
+            .px(px(20.))
+            .py(px(26.))
             .border_1()
+            .border_dashed()
             .border_color(p.line)
-            .rounded(p.r(10.))
-            .bg(p.panel)
+            .rounded(p.r(13.))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(28.))
+                    .size(px(34.))
+                    .mb(px(2.))
                     .rounded_full()
                     .border_1()
-                    .border_color(p.dim)
-                    .child(div().size(px(4.)).rounded_full().bg(p.dim)),
+                    .border_color(p.line)
+                    .child(
+                        div()
+                            .size(px(10.))
+                            .rounded_full()
+                            .bg(p.accent.opacity(0.26)),
+                    ),
             )
             .child(
                 div()
-                    .text_size(px(11.5))
+                    .text_size(px(12.5))
+                    .line_height(px(22.5))
                     .text_color(p.muted)
+                    .text_align(gpui::TextAlign::Center)
                     .child(text.to_string()),
             );
         if let Some(a) = action {

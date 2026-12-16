@@ -125,7 +125,9 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         // 主题各自覆盖 `.btn` 圆角：apple / spotify 是 999px 胶囊，news / plate 是直角
         .rounded(px(match p.kind {
             crate::theme::Kind::Apple | crate::theme::Kind::Spotify => 999.,
-            crate::theme::Kind::News | crate::theme::Kind::Plate => 0.,
+            crate::theme::Kind::News | crate::theme::Kind::Plate | crate::theme::Kind::Console => {
+                0.
+            }
             _ => 8.,
         }))
         .border_1()
@@ -159,7 +161,11 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
                 .child(motion.hover_wash(
                     format!("pill-fill-bg-{label}"),
                     gpui::Hsla::from(p.accent2),
-                    px(999.),
+                    px(if p.kind == crate::theme::Kind::Console {
+                        0.
+                    } else {
+                        999.
+                    }),
                 ))
                 .child(label_node(p, label)),
         )
