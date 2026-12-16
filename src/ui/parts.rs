@@ -44,21 +44,25 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
         .child(
             div()
                 .text_size(px(11.))
+                .line_height(px(17.6))
                 .text_color(p.muted)
                 .child(label.to_string()),
         )
         .child(
             div()
-                .mt(px(6.))
+                .mt(px(7.))
+                .mb(px(2.))
                 .text_size(px(20.))
+                .line_height(px(23.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.ink)
                 .child(value.to_string()),
         )
         .child(
             div()
-                .mt(px(8.))
+                .mt(px(6.))
                 .text_size(px(11.))
+                .line_height(px(15.4))
                 .text_color(p.muted)
                 .child(sub.to_string()),
         )

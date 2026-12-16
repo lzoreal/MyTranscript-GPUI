@@ -29,7 +29,7 @@ impl AppState {
             let end = start + day_ms;
             let mut secs = 0u32;
             let mut n = 0u32;
-            for e in self.library.listen_log.iter() {
+            for e in self.library.listen_log().iter() {
                 if e.at >= start && e.at < end {
                     secs += e.secs;
                     n += 1;
@@ -44,13 +44,13 @@ impl AppState {
         // —— 逐集累计（听最多 / 听完 / 年度都从这一份派生） ——
         use std::collections::HashMap;
         let mut ep_secs: HashMap<String, u32> = HashMap::new();
-        for e in self.library.listen_log.iter() {
+        for e in self.library.listen_log().iter() {
             *ep_secs.entry(e.ep.clone()).or_insert(0) += e.secs;
         }
         let listened_eps = ep_secs.len();
         let dur_of = |id: &str| -> u32 {
             self.library
-                .episodes
+                .episodes()
                 .iter()
                 .find(|e| e.id == id)
                 .map(|e| e.seconds)
@@ -63,7 +63,7 @@ impl AppState {
                 d > 0 && **sec >= d / 100 * 95
             })
             .count();
-        let total_sec: u32 = self.library.listen_log.iter().map(|e| e.secs).sum();
+        let total_sec: u32 = self.library.listen_log().iter().map(|e| e.secs).sum();
 
         let head = ui::page_head(
             p,
@@ -94,7 +94,7 @@ impl AppState {
 
         // —— 卡一：听最多的节目 ——
         let mut by_show: HashMap<String, (u32, u32)> = HashMap::new();
-        for row in self.library.listen_log.iter() {
+        for row in self.library.listen_log().iter() {
             let e = by_show.entry(row.show.clone()).or_insert((0, 0));
             e.0 += row.secs;
             e.1 += 1;
@@ -111,17 +111,17 @@ impl AppState {
             if top.is_empty() {
                 body = body.child(empty_card(p, "还没有足够的收听记录。"));
             }
-            for (slug, sec, n) in top.iter() {
+            for (i, (slug, sec, n)) in top.iter().enumerate() {
                 let name = self
                     .library
-                    .catalog
+                    .catalog()
                     .shows
                     .iter()
                     .find(|s| &s.slug == slug)
                     .map(|s| s.name.clone())
                     .or_else(|| {
                         self.library
-                            .custom
+                            .custom()
                             .iter()
                             .find(|c| &c.slug() == slug)
                             .map(|c| c.name.clone())
@@ -133,6 +133,7 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .py(px(8.))
+                        .when(i + 1 < top.len(), |d| d.border_b_1().border_color(p.line))
                         .child(
                             div()
                                 .flex()
@@ -147,11 +148,12 @@ impl AppState {
                                         .child(short(&name, 40)),
                                 )
                                 .child(
-                                    div().text_size(px(11.)).text_color(p.muted).child(format!(
-                                        "{} · {} 集",
-                                        fmt_hours(*sec),
-                                        n
-                                    )),
+                                    div()
+                                        .font_family("Consolas")
+                                        .text_size(px(11.))
+                                        .line_height(px(11.))
+                                        .text_color(p.muted)
+                                        .child(format!("{} · {} 集", fmt_hours(*sec), n)),
                                 ),
                         )
                         .child(ui::meter(p, frac, 5.)),
@@ -224,26 +226,15 @@ impl AppState {
             }
             week_body = week_body.child(row);
         }
-        // 标题里的空格在这套 CJK 字体里是 0 宽，三段拼出来才有官方那两处间隙
-        let week_title = div()
-            .flex()
-            .items_baseline()
-            .mb(px(13.))
-            .font_family(p.font())
-            .text_size(px(13.))
-            .font_weight(FontWeight::BOLD)
-            .child(div().child("最近"))
-            .child(div().mx(px(4.)).child("7"))
-            .child(div().child("天"));
         let week_card = card_shell(p, "", "")
-            .child(week_title)
+            .child(sub_title(p, "最近 7 天", ""))
             .child(week_body)
             .mt(px(15.));
 
         // —— 年度回顾 ——
         let mut years: Vec<i32> = self
             .library
-            .listen_log
+            .listen_log()
             .iter()
             .map(|e| ymd(e.at).0)
             .collect();
@@ -251,10 +242,10 @@ impl AppState {
         years.sort_unstable();
         years.dedup();
         years.reverse();
-        let want = if self.library.echo_year == 0 {
+        let want = if self.library.echo_year() == 0 {
             cur_year
         } else {
-            self.library.echo_year as i32
+            self.library.echo_year() as i32
         };
         let want = if years.contains(&want) {
             want
@@ -267,7 +258,7 @@ impl AppState {
         let mut months = [0u32; 12];
         let mut by_show_year: HashMap<String, (u32, u32)> = HashMap::new();
         let mut year_eps: HashMap<String, u32> = HashMap::new();
-        for row in self.library.listen_log.iter() {
+        for row in self.library.listen_log().iter() {
             let (y, m, _) = ymd(row.at);
             if y != want {
                 continue;
@@ -343,14 +334,14 @@ impl AppState {
             for (i, (slug, sec, n)) in tops.iter().enumerate() {
                 let name = self
                     .library
-                    .catalog
+                    .catalog()
                     .shows
                     .iter()
                     .find(|s| &s.slug == slug)
                     .map(|s| s.name.clone())
                     .or_else(|| {
                         self.library
-                            .custom
+                            .custom()
                             .iter()
                             .find(|c| &c.slug() == slug)
                             .map(|c| c.name.clone())
@@ -438,8 +429,11 @@ impl AppState {
             .items_end()
             .justify_between()
             .gap(px(16.))
-            .mt(px(28.))
+            .mt(px(30.))
+            .pt(px(24.))
             .mb(px(16.))
+            .border_t_1()
+            .border_color(p.line2)
             .child(
                 div()
                     .flex()
@@ -447,21 +441,26 @@ impl AppState {
                     .items_start()
                     .child(
                         div()
-                            .text_size(px(10.5))
-                            .text_color(p.accent)
+                            .mb(px(7.))
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .line_height(px(15.4))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent_ink)
                             .child(ui::tracked("YOUR YEAR IN LISTENING")),
                     )
                     .child(
                         div()
-                            .mt(px(4.))
                             .text_size(px(20.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .line_height(px(23.))
+                            .font_weight(FontWeight::BOLD)
                             .child("年度回顾"),
                     )
                     .child(
                         div()
-                            .mt(px(4.))
-                            .text_size(px(11.))
+                            .mt(px(6.))
+                            .text_size(px(12.5))
+                            .line_height(px(20.))
                             .text_color(p.muted)
                             .child("按最后播放时间归属年份；没有记录的月份显示为 —。"),
                     ),
@@ -488,7 +487,7 @@ impl AppState {
                             .cursor_pointer()
                             .child(format!("{} 年", y))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.library.echo_year = y as u32;
+                                *this.library.echo_year_mut() = y as u32;
                                 cx.notify();
                             }))
                     })),

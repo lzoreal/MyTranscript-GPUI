@@ -6,7 +6,7 @@ use crate::data::clock;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, Div, IntoElement, div, px};
+use gpui::{Div, IntoElement, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_video(
@@ -19,33 +19,16 @@ impl AppState {
             None => "没有可播放的视频".to_string(),
         };
 
-        let back = ui::pill_button(p, "← 返回", false)
+        let back = ui::pill_button(self.rt.motion(), p, "← 返回", false)
             .id("video-back")
             .on_click(cx.listener(|this, _, _, cx| {
-                this.rt.vid = None;
-                this.rt.vid_playing = false;
-                this.rt.audio.pause();
+                *this.rt.vid_mut() = None;
+                *this.rt.vid_playing_mut() = false;
+                this.rt.audio().pause();
                 this.go(Page::LocalFiles, cx);
             }));
 
-        // 没有视频时：页头右侧给一颗「导入视频」（真壳是在本地文件页导入，这边直接给入口）
-        let head_right: AnyElement = if self.video_current().is_some() {
-            back.into_any_element()
-        } else {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    ui::pill_button(p, "＋ 导入视频", true)
-                        .id("video-import")
-                        .on_click(cx.listener(|this, _, _, cx| this.video_import(cx))),
-                )
-                .child(back)
-                .into_any_element()
-        };
-
-        let head = ui::page_head(p, "VIDEO EPISODE", "视频播放", &sub, head_right);
+        let head = ui::page_head(p, "VIDEO EPISODE", "视频播放", &sub, back);
 
         let total = self.video_total().max(0.);
         let now = self.video_clock().max(0.);
@@ -56,7 +39,7 @@ impl AppState {
         };
 
         // 视频帧：宽度铺满卡片，高度按 16:9 且不超过 70vh（真壳 `max-height:70vh`）
-        let _vw_page = self.ui.page_w.max(320.);
+        let _vw_page = self.ui.page_w().max(320.);
         let cue = self.video_cue(now);
 
         // 真壳 `<video>` 是 `width:100%;max-height:70vh`。版心宽度已知，这里按 16:9 定高，
@@ -66,24 +49,30 @@ impl AppState {
         // 注意 gpui 的 `img` 会走到窗口级后置绘制层、压过同父的兄弟节点（实测控制条/字幕被整块盖掉），
         // 所以控制条与字幕不叠在画面上，而是接在画面下方（同宽、同底色的深色带），
         // 视觉上仍是「画面 + 底部控制条 + 字幕」这一套，结构也仍然是真的可点/可拖。
-        let frame_h = (self.ui.page_w * 9. / 16.).clamp(160., 380.);
+        // 真壳 `<video style="width:100%;max-height:70vh">`：按 16:9 取高，但不超过视口七成。
+        let vh = if self.ui.win_box().3 > 1. {
+            self.ui.win_box().3
+        } else {
+            crate::layout::REF_H
+        };
+        let frame_h = (self.ui.page_w() * 9. / 16.).min(vh * 0.7).max(160.);
         let mut picture = div()
             .id("video-frame")
             .relative()
             .w_full()
             .h(px(frame_h))
-            .bg(gpui::rgb(0x000000))
+            .bg(crate::theme::tokens::black_0())
             .overflow_hidden()
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| this.video_toggle(cx)));
-        if let Some(img) = self.rt.vid_img.clone() {
+        if let Some(img) = self.rt.vid_img().clone() {
             picture = picture.child(
                 gpui::img(img)
                     .w(px(frame_h * 16. / 9.))
                     .h(px(frame_h))
                     .mx_auto(),
             );
-        } else if self.rt.vid_err.is_none() {
+        } else if self.rt.vid_err().is_none() {
             picture = picture.child(
                 div()
                     .size_full()
@@ -93,7 +82,7 @@ impl AppState {
                     .child(
                         div()
                             .text_size(px(13.))
-                            .text_color(gpui::rgba(0xffffff88))
+                            .text_color(crate::theme::tokens::white_53())
                             .child(if self.video_current().is_some() {
                                 "点播放键开始；画面走 ffmpeg 抽帧，声音走本机音轨"
                             } else {
@@ -114,7 +103,7 @@ impl AppState {
             .text_size(px(12.5))
             .line_height(px(19.))
             .text_align(gpui::TextAlign::Center)
-            .text_color(gpui::rgba(0xffffffdd))
+            .text_color(crate::theme::tokens::white_87())
             .child(cue.clone().unwrap_or_default());
         let pbar = div()
             .absolute()
@@ -122,7 +111,7 @@ impl AppState {
             .right_0()
             .bottom_0()
             .h(px(2.))
-            .bg(gpui::rgba(0xffffff33))
+            .bg(crate::theme::tokens::white_20())
             .child(div().h_full().w(gpui::relative(ratio)).bg(p.accent));
         let ctrl = div()
             .absolute()
@@ -134,7 +123,7 @@ impl AppState {
             .items_center()
             .gap(px(10.))
             .px(px(12.))
-            .bg(gpui::rgba(0x000000b8))
+            .bg(crate::theme::tokens::black_72())
             .child(
                 div()
                     .id("video-ctl-play")
@@ -144,16 +133,20 @@ impl AppState {
                     .justify_center()
                     .cursor_pointer()
                     .child(icons::icon(
-                        if self.rt.vid_playing { "pause" } else { "play" },
+                        if self.rt.vid_playing() {
+                            "pause"
+                        } else {
+                            "play"
+                        },
                         11.,
-                        gpui::rgba(0xffffffdd),
+                        crate::theme::tokens::white_87(),
                     ))
                     .on_click(cx.listener(|this, _, _, cx| this.video_toggle(cx))),
             )
             .child(
                 div()
                     .text_size(px(10.5))
-                    .text_color(gpui::rgba(0xffffffcc))
+                    .text_color(crate::theme::tokens::white_80())
                     .child(format!("{} / {}", clock(now as f32), clock(total as f32))),
             )
             .child(
@@ -167,7 +160,7 @@ impl AppState {
                             .w_full()
                             .h(px(2.))
                             .rounded_full()
-                            .bg(gpui::rgba(0xffffff2e))
+                            .bg(crate::theme::tokens::white_18())
                             .child(
                                 div()
                                     .h_full()
@@ -182,8 +175,8 @@ impl AppState {
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .child(icons::icon("list", 11., gpui::rgba(0xffffffdd)))
-                            .child(icons::icon("sound", 11., gpui::rgba(0xffffffdd))),
+                            .child(icons::icon("list", 11., crate::theme::tokens::white_87()))
+                            .child(icons::icon("sound", 11., crate::theme::tokens::white_87())),
                     ),
             );
 
@@ -206,12 +199,12 @@ impl AppState {
             div()
                 .w_full()
                 .overflow_hidden()
-                .bg(gpui::rgb(0x000000))
+                .bg(crate::theme::tokens::black_0())
                 .border_1()
                 .border_color(p.line)
                 .child(picture),
         );
-        if let Some(err) = self.rt.vid_err.clone() {
+        if let Some(err) = self.rt.vid_err().clone() {
             body = body.child(
                 div()
                     .mt(px(10.))
@@ -220,7 +213,7 @@ impl AppState {
                     .child(err),
             );
         }
-        if let Some((text, warn)) = self.rt.vid_asr.clone() {
+        if let Some((text, warn)) = self.rt.vid_asr().clone() {
             body = body.child(
                 div()
                     .mt(px(10.))
@@ -239,12 +232,23 @@ impl AppState {
                     "画面走本进程的 ffmpeg 抽帧 + 本机音轨，边看边用本机模型转写：字幕晚一两句出现，拖动后从新位置重来。关掉再打开也能从上次的位置继续。",
                 ),
         );
+        // 真壳页头只有「← 返回」；导入入口放在页尾（无视频时露出，避免和参考页头错位）。
+        if self.video_current().is_none() {
+            body = body.child(
+                div().mt(px(16.)).child(
+                    ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
+                        .id("video-import")
+                        .on_click(cx.listener(|this, _, _, cx| this.video_import(cx))),
+                ),
+            );
+        }
 
         div()
             .flex()
             .flex_col()
             .px(px(26.))
             .pt(px(26.))
+            .pb(px(46.))
             .child(head)
             .child(body)
     }

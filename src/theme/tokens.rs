@@ -55,6 +55,10 @@ pub fn white_solid() -> Rgba {
 pub fn black_0() -> Rgba {
     rgba(0x000000)
 }
+/// 与浏览器 SVG 默认填充一致的不透明纯黑。
+pub fn black_solid() -> Rgba {
+    rgba(0x000000ff)
+}
 pub fn black_18() -> Rgba {
     rgba(0x0000002e)
 }
@@ -196,6 +200,10 @@ pub fn console_accent_07() -> Rgba {
 }
 pub fn console_accent_08() -> Rgba {
     rgba(0xd8a33c14)
+}
+/// 真壳 `.listen-card.selected`：`color-mix(accent 9%, panel)`。
+pub fn console_accent_09() -> Rgba {
+    rgba(0xd8a33c17)
 }
 pub fn console_accent_10() -> Rgba {
     rgba(0xd8a33c1f)

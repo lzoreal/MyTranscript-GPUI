@@ -1,7 +1,8 @@
 //! 播放队列：拖动排序与位置换算。
 
 use super::*;
-use crate::app::short;
+use crate::app::{episode_date, short};
+use crate::data::clock;
 use crate::icons;
 use crate::ui::{self};
 use gpui::AppContext;
@@ -28,32 +29,35 @@ impl AppState {
                     *this.library.current_mut() = 0;
                     this.set_elapsed(0.);
                     this.set_playing(false);
+                    this.save();
                     this.toast("队列已清空", cx);
                 })),
         );
 
         let mut list = div().flex().flex_col();
-        if queue.is_empty() {
+        if queue.is_empty() && p.kind != crate::theme::Kind::Console {
             list = list.child(empty_card(p, "队列是空的：在单集页点「加入队列」。"));
         }
         for (i, ep) in queue.iter().enumerate() {
             let id = ep.id.clone();
             let remove_id = id.clone();
             let is_current = i == current;
+            let stale = self.show_by_slug(&ep.slug).is_none();
             let drag_label = format!("第 {} 集 · {}", i + 1, short(&ep.title, 22));
             let drop_to = i;
-            // 真壳 `.ep-row`：padding 8 0（行高 61）、序号列 25、封面 44、标题 15/500、副标 11 带字距
+            // 真壳 `.ep-row`：padding 12 0（min-height 64）、序号 25、封面 44、副标 11 原样节目名
             list = list.child(
                 div()
                     .id(format!("qrow-{}", id))
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .py(px(8.))
-                    .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                    .py(px(12.))
+                    .when(i > 0, |d| d.border_t_1().border_color(p.line))
                     .relative()
                     .cursor_pointer()
                     .when(is_current, |el| el.bg(p.wash()))
+                    .when(stale, |el| el.opacity(0.62))
                     .child(self.rt.motion().hover_wash(
                         format!("qrow-{}", id),
                         gpui::Hsla::from(p.wash()),
@@ -101,8 +105,9 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(12.5))
+                                    .line_height(px(18.125))
+                                    .font_weight(FontWeight::NORMAL)
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(short(&ep.title, 60)),
@@ -113,12 +118,21 @@ impl AppState {
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(format!(
-                                        "{} · {:04}/{:02}",
-                                        ui::tracked(&ep.show.to_uppercase()),
-                                        ep.stamp.0,
-                                        ep.stamp.1
+                                        "{} · {}{}",
+                                        ep.show,
+                                        episode_date(ep),
+                                        if stale { " · 节目已退订" } else { "" }
                                     )),
                             ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .whitespace_nowrap()
+                            .child(clock(ep.seconds as f32)),
                     )
                     .child(
                         div()
@@ -155,13 +169,63 @@ impl AppState {
                                     if was_current {
                                         this.set_elapsed(0.);
                                     }
+                                    this.save();
                                     cx.notify();
                                 }
                             })),
                     ),
             );
         }
-        let list = card_shell(p, "", "").child(list);
+        let list = if queue.is_empty() && p.kind == crate::theme::Kind::Console {
+            // 真壳 `.empty-line`：虚线空框 + 34px 圆底金色点 + 文案 + 「去播客库」按钮，
+            // 外层 `.card:has(.empty-line)` 退为无边框透明。
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .my(px(14.))
+                .px(px(20.))
+                .py(px(26.))
+                .min_h(px(210.))
+                .rounded(p.r(8.))
+                .border_1()
+                .border_dashed()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(34.))
+                        .mb(px(2.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(p.line)
+                        .child(
+                            div()
+                                .size(px(10.))
+                                .rounded_full()
+                                .bg(p.accent.opacity(0.26)),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .line_height(px(22.5))
+                        .text_color(p.muted)
+                        .text_align(gpui::TextAlign::Center)
+                        .child("队列是空的。在播客或单集页点“＋ 队列”。"),
+                )
+                .child(
+                    ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                        .id("q-go-lib")
+                        .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
+                )
+        } else {
+            card_shell(p, "", "").child(list)
+        };
 
         let footer = div()
             .flex()

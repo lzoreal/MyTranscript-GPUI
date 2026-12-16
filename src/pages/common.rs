@@ -31,8 +31,38 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
 }
 
 pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
-    // 官方 `.section-title`：font-size 11 / letter-spacing .24em / padding-top 9 / margin-bottom 12；
-    // 右侧 `small` 是 11px / 500，同样带字距
+    // 官方 `.section-title`：console 为 11 mono muted 带字距、顶部 1px 分隔线 + padding-top 9 / mb 13；
+    // 其它主题保持 11 小字无分隔线。
+    if p.kind == Kind::Console {
+        let mut row = div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap(px(12.))
+            .pt(px(9.))
+            .mb(px(13.))
+            .border_t_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(p.muted)
+                    .child(ui::tracked(title)),
+            );
+        if !small.is_empty() {
+            row = row.child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.muted)
+                    .child(ui::tracked(small)),
+            );
+        }
+        return row;
+    }
     let mut row = div()
         .flex()
         .items_baseline()
@@ -122,8 +152,8 @@ impl Render for DragGhost {
             .px(px(12.))
             .py(px(7.))
             .rounded(px(5.))
-            .bg(gpui::rgba(0x14130fff))
-            .text_color(gpui::rgba(0xfaf8f3ff))
+            .bg(crate::theme::tokens::news_ink())
+            .text_color(crate::theme::tokens::news_paper())
             .text_size(px(11.5))
             .shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(8.), gpui::hsla(0., 0., 0., 0.2))

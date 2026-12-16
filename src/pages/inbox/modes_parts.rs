@@ -4,19 +4,31 @@
 //! 让 `modes.rs` 只保留页面编排逻辑。
 
 use super::super::*;
-use crate::icons;
-use crate::theme::Palette;
+use crate::theme::{Kind, Palette};
 use crate::ui;
-use gpui::{div, px, rgba};
+use gpui::{FontWeight, div, px, svg};
+
+/// 真壳 `listenIcon(...)` 的 5 个内联 SVG：桌面 CSS 未给尺寸，浏览器按容器宽等比
+/// 放大成整张预览图；默认填充黑色，`fill="currentColor"` 取 `accent-ink`。
+/// GPUI 的 SVG 是单色着色，所以按「黑色主体 + 金色细节」拆成两层叠放。
+const DOC_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/></svg>"#;
+const DOC_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="6.5" y="15.4" width="11" height="2.2" rx="1.1"/></svg>"#;
+const DRIVE_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/></svg>"#;
+const DRIVE_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.4 9.4 15.2 12l-4.8 2.6z"/></svg>"#;
+const STOP_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>"#;
+const STOP_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="16.4" y="7.4" width="3.8" height="9.2" rx="1.2"/></svg>"#;
+const LOOP_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5.2 12a6.8 6.8 0 0 1 11.4-5z"/><path d="M16.6 3.6v3.6h-3.6z"/><path d="M18.8 12a6.8 6.8 0 0 1-11.4 5z"/><path d="M7.4 20.4V16.8h3.6z"/></svg>"#;
+const LOOP_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>"#;
+const RADIO_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="10" r="2.1"/></svg>"#;
+const RADIO_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>"#;
 
 pub(super) fn big_card(p: &Palette) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(18.))
-        .p(px(19.))
+        .p(px(18.))
         .border_1()
-        .border_color(p.line2)
+        .border_color(p.line)
         .bg(p.panel)
 }
 
@@ -24,14 +36,40 @@ pub(super) fn indep_card(p: &Palette) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(14.))
-        .p(px(19.))
+        .p(px(18.))
         .border_1()
-        .border_color(p.line2)
+        .border_color(p.line)
         .bg(p.panel)
 }
 
 pub(super) fn sechead(p: &Palette, title: &str, note: &str) -> Div {
+    if p.kind == Kind::Console {
+        return div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap(px(12.))
+            .pt(px(9.))
+            .mb(px(13.))
+            .border_t_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(p.muted)
+                    .child(ui::tracked(title)),
+            )
+            .child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.muted)
+                    .child(note.to_string()),
+            );
+    }
     div()
         .flex()
         .items_center()
@@ -52,123 +90,38 @@ pub(super) fn sechead(p: &Palette, title: &str, note: &str) -> Div {
         )
 }
 
-pub(super) fn preview(p: &Palette, car: bool, on: bool) -> gpui::Stateful<Div> {
-    let tint = if on { rgba(0xd8a33c1f) } else { p.bg };
-    let inner = if car {
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(16.))
-            .w_full()
-            .h(px(483.))
-            .flex_none()
-            .rounded(p.r(17.))
-            .bg(tint)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(132.))
-                    .rounded_full()
-                    .bg(p.accent)
-                    .child(icons::icon("play", 52., p.on_accent)),
-            )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(p.muted)
-                    .child("大按钮 · 封面 96 · 芯片收起"),
-            )
-    } else {
-        // 真壳默认界面那张：外层淡色衬底，中间一块近黑的预览板
-        div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .w_full()
-            .h(px(483.))
-            .flex_none()
-            .rounded(p.r(17.))
-            .bg(tint)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .w(px(352.))
-                    .h(px(440.))
-                    .flex_none()
-                    .p(px(18.))
-                    .rounded(p.r(26.))
-                    .bg(p.bg)
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(14.))
-                            .child(div().size(px(66.)).rounded(p.r(9.)).bg(p.line2))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(9.))
-                                    .pt(px(7.))
-                                    .child(
-                                        div().w(px(186.)).h(px(10.)).rounded(px(999.)).bg(p.line),
-                                    )
-                                    .child(
-                                        div().w(px(118.)).h(px(8.)).rounded(px(999.)).bg(p.line2),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(7.))
-                            .child(ui::chip(p, "−15″", false))
-                            .child(ui::chip(p, "播放", true))
-                            .child(ui::chip(p, "+30″", false))
-                            .child(ui::chip(p, "1×", false))
-                            .child(ui::chip(p, "EN", false)),
-                    )
-                    .child(
-                        div()
-                            .w_full()
-                            .child(
-                                div()
-                                    .h(px(5.))
-                                    .w_full()
-                                    .rounded(px(999.))
-                                    .bg(p.line2)
-                                    .child(
-                                        div().h(px(5.)).w(px(120.)).rounded(px(999.)).bg(p.accent),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .justify_between()
-                                    .mt(px(8.))
-                                    .child(
-                                        div()
-                                            .font_family(MONO)
-                                            .text_size(px(10.))
-                                            .text_color(p.dim)
-                                            .child("12:04"),
-                                    )
-                                    .child(
-                                        div()
-                                            .font_family(MONO)
-                                            .text_size(px(10.))
-                                            .text_color(p.dim)
-                                            .child("39:53"),
-                                    ),
-                            ),
-                    ),
-            )
+pub(super) fn preview(p: &Palette, glyph: &str) -> Div {
+    let (base, hi) = match glyph {
+        "drive" => (DRIVE_BASE, DRIVE_HI),
+        "stop" => (STOP_BASE, STOP_HI),
+        "loop" => (LOOP_BASE, LOOP_HI),
+        "radio" => (RADIO_BASE, RADIO_HI),
+        _ => (DOC_BASE, DOC_HI),
     };
-    inner.id("listen-preview")
+    div()
+        .relative()
+        .w_full()
+        .h(px(475.))
+        .child(
+            svg()
+                .data(base.as_bytes())
+                .w_full()
+                .h(px(475.))
+                .text_color(crate::theme::tokens::black_solid()),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .h(px(475.))
+                .child(
+                    svg()
+                        .data(hi.as_bytes())
+                        .w_full()
+                        .h(px(475.))
+                        .text_color(p.accent_ink),
+                ),
+        )
 }
