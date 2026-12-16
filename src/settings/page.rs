@@ -78,6 +78,12 @@ impl AppState {
                             },
                         )
                     })
+                    .when(p.pack.poster() && on, |d| {
+                        d.text_color(p.ink)
+                            .bg(gpui::rgba(0xffffff14))
+                            .border_l_2()
+                            .border_color(p.accent)
+                    })
                     .when(!on, |d| {
                         // 字色走表驱动插值（tick 每帧 advance → 每帧重绘时重新取值）；
                         // 洗底用绝对层叠在透明底上，与原来的 `.bg(p.wash())` 等价。
@@ -119,13 +125,40 @@ impl AppState {
             _ => Self::pane_about(p),
         };
 
+        let poster = p.pack.poster();
+        let name = PANES
+            .iter()
+            .find(|(k, _)| *k == self.pane_of())
+            .map(|(_, n)| *n)
+            .unwrap_or("");
+        let show_title = !matches!(self.pane_of(), "nav" | "sidebar");
+        let mut main_card = card(p)
+            .flex_1()
+            .min_w(px(0.))
+            .when(show_title, |c| {
+                c.child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .line_height(px(20.))
+                        .mb(px(8.))
+                        .child(name.to_string()),
+                )
+            })
+            .child(pane);
+        if poster {
+            main_card = main_card
+                .rounded(px(16.))
+                .bg(gpui::rgba(0xffffff0e))
+                .border_color(gpui::rgba(0xffffff14));
+        }
         div()
             .flex()
             .flex_col()
-            // 官方 console：`.page{padding:26px 26px 46px}`（这里是设置页自己画的外层）
-            .px(px(26.))
-            .pt(px(26.))
-            .pb(px(46.))
+            // 官方 console：`.page{padding:26px 26px 46px}`；海报墙外层已给 26/3.2vw/78
+            .px(px(if poster { 0. } else { 26. }))
+            .pt(px(if poster { 0. } else { 26. }))
+            .pb(px(if poster { 0. } else { 46. }))
             .child(head)
             .child(
                 div()
@@ -133,30 +166,9 @@ impl AppState {
                     .flex()
                     .w_full()
                     .min_w(px(0.))
-                    .gap(px(16.))
+                    .gap(px(if poster { 12. } else { 16. }))
                     .child(rail)
-                    .child({
-                        let name = PANES
-                            .iter()
-                            .find(|(k, _)| *k == self.pane_of())
-                            .map(|(_, n)| *n)
-                            .unwrap_or("");
-                        let show_title = !matches!(self.pane_of(), "nav" | "sidebar");
-                        card(p)
-                            .flex_1()
-                            .min_w(px(0.))
-                            .when(show_title, |c| {
-                                c.child(
-                                    div()
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .line_height(px(20.))
-                                        .mb(px(8.))
-                                        .child(name.to_string()),
-                                )
-                            })
-                            .child(pane)
-                    }),
+                    .child(main_card),
             )
     }
 }

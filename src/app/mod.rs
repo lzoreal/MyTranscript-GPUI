@@ -86,6 +86,7 @@ mod chapters;
 mod chrome_bar;
 mod chrome_mini;
 mod chrome_nav;
+mod chrome_poster;
 mod chrome_top;
 mod dispatch;
 pub(crate) mod download;

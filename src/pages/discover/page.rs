@@ -16,12 +16,12 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.discover_console(p, cx);
         }
-        let shows = self.library.catalog.shows.clone();
-        let tab = self.ui.tab;
-        let sort = self.ui.disc_sort;
-        let subf = self.ui.disc_sub;
+        let shows = self.library.catalog().shows.clone();
+        let tab = self.ui.tab();
+        let sort = self.ui.disc_sort();
+        let subf = self.ui.disc_sub();
         let mut cats: Vec<String> = Vec::new();
-        for s in &shows {
+        for s in shows.iter() {
             for c in &s.categories {
                 if !cats.contains(c) {
                     cats.push(c.clone());
@@ -40,8 +40,8 @@ impl AppState {
                         .map(|c| s.categories.contains(c))
                         .unwrap_or(true);
                 let sub_ok = match subf {
-                    1 => self.library.subscribed.contains(&s.slug),
-                    2 => !self.library.subscribed.contains(&s.slug),
+                    1 => self.library.subscribed().contains(&s.slug),
+                    2 => !self.library.subscribed().contains(&s.slug),
                     _ => true,
                 };
                 cat_ok && sub_ok
@@ -67,32 +67,59 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(p, "选择导入内置源", true)
+                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", true)
                         .id("disc-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = Some(crate::app::Sheet::Builtin);
+                            *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
                             cx.notify();
                         })),
                 )
                 .child(
-                    ui::pill_button(p, "＋ 通过 RSS 添加", false)
+                    ui::pill_button(self.rt.motion(), p, "＋ 通过 RSS 添加", false)
                         .id("disc-rss")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = Some(Sheet::AddRss);
+                            *this.ui.sheet_mut() = Some(Sheet::AddRss);
                             this.toast("粘贴 RSS 地址即可订阅新节目", cx);
                         })),
                 ),
         );
 
+        let poster = p.pack.poster();
         let card = |inner: Div| {
             div()
-                .mb(px(12.))
+                .mb(px(if poster { 16. } else { 12. }))
                 .border_1()
-                .border_color(p.line)
-                .bg(p.panel)
+                .border_color(if poster {
+                    gpui::rgba(0xffffff14)
+                } else {
+                    p.line
+                })
+                .bg(if poster {
+                    gpui::rgba(0xffffff0e)
+                } else {
+                    p.panel
+                })
+                .when(poster, |d| d.rounded(px(16.)))
                 .child(inner)
         };
         let card_head = |title: &str, tail: String| {
+            if poster {
+                return div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .pt(px(14.))
+                    .px(px(18.))
+                    .pb(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child(title.to_string()),
+                    )
+                    .child(div().text_size(px(11.)).text_color(p.muted).child(tail));
+            }
             div()
                 .flex()
                 .items_center()
@@ -139,16 +166,21 @@ impl AppState {
         };
 
         // 卡 1：在线搜索并添加（真检索：Apple Podcasts 公开目录）
-        let field = self.input_row(p, crate::form::Field::DiscQ, "", "", 360., cx);
-        let go = ui::pill_button(p, "搜索", true)
+        let field_w = if poster {
+            (self.ui.page_w() - self.ui.page_w() * 0.032 - 78. - 118.).max(300.)
+        } else {
+            360.
+        };
+        let field = self.input_row(p, crate::form::Field::DiscQ, "", "", field_w, cx);
+        let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("disc-online-go")
             .on_click(cx.listener(|this, _, _, cx| {
-                let q = this.ui.disc_q.trim().to_string();
+                let q = this.ui.disc_q().trim().to_string();
                 if q.is_empty() {
                     this.toast("先输入关键词", cx);
                     return;
                 }
-                this.rt.feed.run_search(&q);
+                this.rt.feed().run_search(&q);
                 this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
             }));
         let mut online_body = div()
@@ -190,36 +222,37 @@ impl AppState {
                                 .px(px(11.))
                                 .rounded(if p.sharp { px(0.) } else { px(999.) })
                                 .border_1()
-                                .border_color(crate::motion::hover_color(
+                                .border_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
                                     p.line,
                                     p.accent,
                                 ))
                                 .bg(p.panel)
                                 .text_size(px(11.5))
-                                .text_color(crate::motion::hover_color(
+                                .text_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
                                     p.muted,
                                     p.ink,
                                 ))
                                 .cursor_pointer()
                                 .child(label)
-                                .child(crate::motion::hover_probe(
-                                    format!("dcq-{i}"),
-                                    format!("dcq-{i}"),
-                                ))
+                                .child(
+                                    self.rt
+                                        .motion()
+                                        .hover_probe(format!("dcq-{i}"), format!("dcq-{i}")),
+                                )
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.ui.disc_q = label.to_string();
-                                    this.rt.feed.run_search(label);
+                                    *this.ui.disc_q_mut() = label.to_string();
+                                    this.rt.feed().run_search(label);
                                     cx.notify();
                                 }))
                         }),
                     ),
             );
 
-        let busy = self.rt.feed.search_busy();
-        let hits = self.rt.feed.search_cached().unwrap_or_default();
-        let term = self.rt.feed.search_term();
+        let busy = self.rt.feed().search_busy();
+        let hits = self.rt.feed().search_cached().unwrap_or_default();
+        let term = self.rt.feed().search_term();
         if busy {
             online_body = online_body.child(
                 div()
@@ -260,10 +293,10 @@ impl AppState {
                 let feed = r.feed.clone();
                 let on = self
                     .library
-                    .custom
+                    .custom()
                     .iter()
                     .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.rt.pending_feeds.contains(&feed);
+                    || self.rt.pending_feeds().contains(&feed);
                 let mut row = div()
                     .id(("disc-hit", i))
                     .flex()
@@ -271,7 +304,13 @@ impl AppState {
                     .gap(px(10.))
                     .py(px(6.))
                     .when(i > 0, |el| el.border_t_1().border_color(p.line))
-                    .child(ui::cover(ui::initial_of(&r.name), 36., &r.name, 4.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&r.name),
+                        36.,
+                        &r.name,
+                        4.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -298,7 +337,7 @@ impl AppState {
                     row = row.child(div().text_size(px(11.)).text_color(p.muted).child("已订阅"));
                 } else {
                     row = row.child(
-                        ui::pill_button(p, "订阅", false)
+                        ui::pill_button(self.rt.motion(), p, "订阅", false)
                             .id(("disc-sub", i))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if feed.starts_with("http") {
@@ -365,7 +404,7 @@ impl AppState {
             Kind::Plate => 1100.0,
             _ => 1032.0,
         }
-        .min(self.ui.content_w);
+        .min(self.ui.content_w());
         let card_w = ((page_w - 36.) / 4.).max(132.);
         let art_w = card_w - 2.;
         let mut grid = div().flex().flex_wrap().gap(px(12.));
@@ -373,28 +412,35 @@ impl AppState {
             let slug = show.slug.clone();
             let row_slug = slug.clone();
             let sub_slug = slug.clone();
-            let on = self.library.subscribed.contains(&slug);
+            let on = self.library.subscribed().contains(&slug);
             grid = grid.child(
                 div()
                     .id(format!("disccard-{}", slug))
                     .relative()
                     .w(px(card_w))
                     .border_1()
-                    .border_color(crate::motion::hover_color(
+                    .border_color(self.rt.motion().hover_color(
                         format!("disccard-{slug}"),
                         p.line,
                         p.accent,
                     ))
                     .bg(p.panel)
                     .cursor_pointer()
-                    .child(crate::motion::hover_probe(
-                        format!("disccard-{slug}"),
-                        format!("disccard-{slug}"),
-                    ))
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_probe(format!("disccard-{slug}"), format!("disccard-{slug}")),
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_show_latest(&row_slug, cx);
                     }))
-                    .child(ui::cover(ui::initial_of(&show.name), art_w, &show.slug, 0.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&show.name),
+                        art_w,
+                        &show.slug,
+                        0.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -432,9 +478,10 @@ impl AppState {
                                             .cursor_pointer()
                                             .child(if on { "已订阅" } else { "订阅" })
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                if !this.library.subscribed.remove(&sub_slug) {
+                                                if !this.library.subscribed_mut().remove(&sub_slug)
+                                                {
                                                     this.library
-                                                        .subscribed
+                                                        .subscribed_mut()
                                                         .insert(sub_slug.clone());
                                                 }
                                                 cx.notify();
@@ -469,19 +516,19 @@ impl AppState {
                             )
                             .child(select_label(cat_label).id("disc-sel-cat").on_click(
                                 cx.listener(move |this, _, _, cx| {
-                                    this.ui.tab = (this.ui.tab + 1) % (cat_count + 1);
+                                    *this.ui.tab_mut() = (this.ui.tab() + 1) % (cat_count + 1);
                                     cx.notify();
                                 }),
                             ))
                             .child(select_label(sort_label).id("disc-sel-sort").on_click(
                                 cx.listener(|this, _, _, cx| {
-                                    this.ui.disc_sort = (this.ui.disc_sort + 1) % 3;
+                                    *this.ui.disc_sort_mut() = (this.ui.disc_sort() + 1) % 3;
                                     cx.notify();
                                 }),
                             ))
                             .child(select_label(sub_label).id("disc-sel-sub").on_click(
                                 cx.listener(|this, _, _, cx| {
-                                    this.ui.disc_sub = (this.ui.disc_sub + 1) % 3;
+                                    *this.ui.disc_sub_mut() = (this.ui.disc_sub() + 1) % 3;
                                     cx.notify();
                                 }),
                             )),

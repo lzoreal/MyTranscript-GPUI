@@ -391,6 +391,8 @@ pub struct Ui {
     subs_pick_open: bool,
     /// 精听第 1 步「盲听」：文字稿临时压暗，直到点看稿/复述/重来
     intensive_blind: bool,
+    /// 海报墙主题底栏是否处于悬停展开态（收起时是 300px 药丸）
+    poster_dock_open: bool,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -521,6 +523,7 @@ impl Ui {
             subs_more_open: false,
             subs_pick_open: false,
             intensive_blind: false,
+            poster_dock_open: false,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1058,6 +1061,12 @@ impl Ui {
     }
     pub fn intensive_blind_mut(&mut self) -> &mut bool {
         &mut self.intensive_blind
+    }
+    pub fn poster_dock_open(&self) -> bool {
+        self.poster_dock_open
+    }
+    pub fn poster_dock_open_mut(&mut self) -> &mut bool {
+        &mut self.poster_dock_open
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {

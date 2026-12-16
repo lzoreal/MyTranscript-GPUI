@@ -61,6 +61,9 @@ pub fn has_cjk(s: &str) -> bool {
 /// 标题字体：衬线主题下 Georgia 没有汉字，会回退成系统无衬线（比真站粗一档）。
 /// 含汉字时改用宋体，拉丁仍交给 Georgia，等价于真站的 `Georgia, Songti SC` 回退链。
 pub fn head_font(p: &Palette, text: &str) -> &'static str {
+    if p.pack.poster() {
+        return p.font();
+    }
     if matches!(
         p.kind,
         crate::theme::Kind::Prototype
@@ -173,6 +176,54 @@ pub fn page_head(
     sub: &str,
     right: impl IntoElement,
 ) -> Div {
+    // 海报墙（ct-pack-folia-poster）：`.page-head` 无底线，eyebrow 800 11 accent 字距，
+    // h1 800 clamp(34px,4.2vw,60px)/.98，副标 13 muted，右按钮与标题底对齐。
+    if p.pack.poster() {
+        return div()
+            .flex()
+            .items_end()
+            .justify_between()
+            .gap(px(24.))
+            .mb(px(22.))
+            .pb(px(8.))
+            .flex_wrap()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .flex_shrink_1()
+                    .min_w(px(0.))
+                    .child(
+                        div()
+                            .h(px(14.))
+                            .flex()
+                            .items_center()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(tracked(kicker)),
+                    )
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .line_height(px(47.))
+                            .font_family(p.font())
+                            .text_size(px(47.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child(title.to_string()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(5.))
+                            .text_size(px(13.))
+                            .text_color(p.muted)
+                            .child(sub.to_string()),
+                    ),
+            )
+            .child(right);
+    }
     // 官方 console：`.page-head{…margin-bottom:20px}` 无底线，`h1{font:400 26px/1.12 var(--serif)}`，
     // eyebrow 是 `.mono` 10.5 加字距，副标 12.5 muted。
     if p.kind == crate::theme::Kind::Console {

@@ -6,7 +6,7 @@ use crate::form::Field;
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{Div, MouseButton, div, px};
+use gpui::{Div, FontWeight, MouseButton, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_library(
@@ -130,6 +130,13 @@ impl AppState {
             .border_color(if focused { p.accent } else { p.line })
             .bg(p.panel)
             .cursor_text()
+            .when(p.pack.poster(), |d| {
+                d.h(px(42.))
+                    .mb(px(0.))
+                    .rounded(px(10.))
+                    .border_color(p.line2)
+                    .bg(gpui::rgba(0xffffff0a))
+            })
             .child(icons::icon("search", 13., p.muted))
             .child(field)
             .on_mouse_down(
@@ -342,6 +349,135 @@ impl AppState {
             }
             grid
         };
+
+        if p.pack.poster() {
+            let panel_w = (self.ui.page_w() - self.ui.page_w() * 0.032 - 78. - 32.).max(300.);
+            let cols = ((panel_w + 2.) / 198.).floor().max(1.);
+            let tile_w = (panel_w - (cols - 1.) * 2.) / cols;
+            let body = if shows.is_empty() {
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w_full()
+                    .min_h(px(200.))
+                    .text_size(px(13.))
+                    .text_color(p.dim)
+                    .child(if query_raw.is_empty() {
+                        "还没有订阅。"
+                    } else {
+                        "没有匹配的播客。"
+                    })
+            } else if tab == 2 {
+                let mut list = div().flex().flex_col();
+                for ep in episodes.iter().take(16) {
+                    list = list.child(self.episode_row(p, ep, cx));
+                }
+                list
+            } else {
+                let mut grid = div().flex().flex_wrap().gap(px(2.));
+                for (i, show) in shows.iter().enumerate() {
+                    let slug = show.slug.clone();
+                    let name = show.name.clone();
+                    let meta = show
+                        .categories
+                        .iter()
+                        .take(2)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    let num = format!("{:02}", i + 1);
+                    let tile = div()
+                        .id(format!("show-{slug}"))
+                        .relative()
+                        .w(px(tile_w))
+                        .h(px(tile_w))
+                        .overflow_hidden()
+                        .bg(p.coverbg)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_show_latest(&slug, cx);
+                        }))
+                        .child(ui::cover_box(
+                            self.rt.art(),
+                            ui::initial_of(&name),
+                            tile_w,
+                            tile_w,
+                            &show.slug,
+                            0.,
+                        ))
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(0.))
+                                .left(px(0.))
+                                .right(px(0.))
+                                .bottom(px(0.))
+                                .bg(gpui::linear_gradient(
+                                    180.,
+                                    gpui::linear_color_stop(gpui::rgba(0x00000000), 0.35),
+                                    gpui::linear_color_stop(gpui::rgba(0x000000c4), 1.),
+                                )),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .right(px(0.))
+                                .bottom(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .px(px(12.))
+                                        .pt(px(30.))
+                                        .font_family("Consolas")
+                                        .text_size(px(10.5))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(p.accent)
+                                        .child(num),
+                                )
+                                .child(
+                                    div()
+                                        .px(px(12.))
+                                        .mt(px(5.))
+                                        .text_size(px(17.5))
+                                        .line_height(px(19.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(p.ink)
+                                        .line_clamp(2)
+                                        .child(name),
+                                )
+                                .child(
+                                    div()
+                                        .px(px(12.))
+                                        .mt(px(4.))
+                                        .pb(px(12.))
+                                        .text_size(px(10.5))
+                                        .text_color(p.muted)
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .child(meta),
+                                ),
+                        );
+                    grid = grid.child(tile);
+                }
+                grid
+            };
+            let panel = div()
+                .p(px(16.))
+                .rounded(px(16.))
+                .border_1()
+                .border_color(p.line)
+                .bg(p.panel)
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .child(div().child(searchbar))
+                .child(div().flex().items_center().justify_between().child(tabs))
+                .child(body);
+            return div().flex().flex_col().child(head).child(panel);
+        }
 
         div()
             .flex()

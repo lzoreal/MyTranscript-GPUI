@@ -1,11 +1,114 @@
-//! 首页五种形态：原型 / 苹果 / Spotify / 报纸 / 播控台，按主题包分派。
+//! 海报墙主题首页（真壳 `ct-pack-folia-poster`）：
+//! 12 列满幅瓦片墙（模板 0..3 每块 8 行、块高 2 格间隔）+ 顶部搜索药丸已由外壳画。
+//! 布局逐条对应真壳 `07-routes-pages.js` 的 BLOCK_TEMPLATES / renderHomeCards 与
+//! `themes/folia-poster.css` 的 `#homeRecommended` 段。
 
 use super::super::*;
-use crate::app::{AppState, short};
-use crate::data::duration_label;
+use crate::app::AppState;
 use crate::theme::Palette;
-use crate::ui::{self};
-use gpui::{Div, div, px};
+use crate::ui;
+use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+
+const COLS: u8 = 12;
+const ROWS: u8 = 8;
+const GAP: f32 = 2.;
+
+// 4 套 12 格拼块模板（每块 12 张卡，满 12×8 网格）
+const TEMPLATES: [[(u8, u8, u8, u8); 12]; 4] = [
+    [
+        (0, 0, 6, 4),
+        (6, 0, 3, 2),
+        (9, 0, 3, 2),
+        (6, 2, 3, 2),
+        (9, 2, 3, 2),
+        (0, 4, 3, 2),
+        (3, 4, 3, 2),
+        (6, 4, 3, 4),
+        (9, 4, 3, 2),
+        (9, 6, 3, 2),
+        (0, 6, 4, 2),
+        (4, 6, 2, 2),
+    ],
+    [
+        (0, 0, 3, 2),
+        (3, 0, 3, 2),
+        (6, 0, 6, 4),
+        (0, 2, 3, 2),
+        (3, 2, 3, 2),
+        (0, 4, 3, 2),
+        (3, 4, 3, 2),
+        (0, 6, 2, 2),
+        (2, 6, 2, 2),
+        (4, 6, 2, 2),
+        (6, 4, 6, 2),
+        (6, 6, 6, 2),
+    ],
+    [
+        (0, 0, 6, 2),
+        (6, 0, 3, 4),
+        (9, 0, 3, 4),
+        (0, 2, 3, 2),
+        (3, 2, 3, 2),
+        (0, 4, 6, 4),
+        (6, 4, 2, 2),
+        (8, 4, 2, 2),
+        (10, 4, 2, 2),
+        (6, 6, 2, 2),
+        (8, 6, 2, 2),
+        (10, 6, 2, 2),
+    ],
+    [
+        (0, 0, 4, 4),
+        (4, 0, 4, 4),
+        (8, 0, 2, 2),
+        (10, 0, 2, 2),
+        (8, 2, 2, 2),
+        (10, 2, 2, 2),
+        (0, 4, 6, 2),
+        (6, 4, 6, 2),
+        (0, 6, 3, 2),
+        (3, 6, 3, 2),
+        (6, 6, 3, 2),
+        (9, 6, 3, 2),
+    ],
+];
+
+fn cn_cat(raw: &str) -> String {
+    match raw.trim() {
+        "Arts" => "艺术",
+        "Design" => "设计",
+        "Technology" => "科技",
+        "True Crime" => "真实犯罪",
+        "Society & Culture" => "社会与文化",
+        "Documentary" => "纪录片",
+        "History" => "历史",
+        "Comedy" => "喜剧",
+        "TV & Film" => "影视",
+        "Film Reviews" => "影视评论",
+        "Science" => "科学",
+        "Social Sciences" => "社会科学",
+        "Language Learning" => "语言学习",
+        "Education" => "教育",
+        "Health & Fitness" => "健康",
+        "Mental Health" => "心理健康",
+        "News" => "新闻",
+        "Daily News" => "每日新闻",
+        "Business" => "商业",
+        "Music" => "音乐",
+        "Leisure" => "休闲",
+        "Psychology" => "心理学",
+        other => other,
+    }
+    .to_string()
+}
+
+fn poster_meta(show: &crate::data::Show) -> String {
+    let mut parts: Vec<String> = show.categories.iter().take(2).map(|c| cn_cat(c)).collect();
+    if !parts.iter().any(|c| c == "英语") {
+        parts.push("英语".into());
+    }
+    parts.join(" · ")
+}
 
 impl AppState {
     pub(in crate::pages) fn home_poster(
@@ -13,379 +116,163 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let paper_color = crate::theme::tokens::poster_paper();
-        let ink_color = crate::theme::tokens::poster_ink();
-        let red_color = crate::theme::tokens::poster_red();
+        let vw = self.ui.page_w();
+        let avail = if vw > 100. { vw } else { 1120. };
+        let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+        let row_h = col_w;
 
-        let cur = self.current_episode().cloned();
-        let shows = self.library.catalog().shows.clone();
-        let episodes = self.library.episodes().clone();
-        let title = cur
-            .as_ref()
-            .map(|e| e.title.clone())
-            .unwrap_or_else(|| "The Charge of the Light Brigade".into());
-        let show = cur
-            .as_ref()
-            .map(|e| e.show.clone())
-            .unwrap_or_else(|| "THE REST IS HISTORY".into());
-        let secs = cur.as_ref().map(|e| e.seconds).unwrap_or(3720);
-        let _slug = cur.as_ref().map(|e| e.slug.clone()).unwrap_or_default();
-        let ratio = if secs > 0 {
-            (self.library.elapsed() / secs as f32).clamp(0., 1.)
-        } else {
-            0.
-        };
-
-        let text_block = |size: f32, color: gpui::Rgba, body: String| {
-            div()
-                .font_family("Segoe UI")
-                .text_size(px(size))
-                .line_height(px(size * 1.06))
-                .text_color(color)
-                .child(body)
-        };
-
-        // 纸纹：横向纤维 48 条 + 纸屑点 150 个（确定性伪随机，别每帧跳）
-        let mut paper = div().absolute().top_0().left_0().size_full();
-        for i in 0..48 {
-            paper = paper.child(
-                div()
-                    .absolute()
-                    .top(px(i as f32 * 15.2))
-                    .left_0()
-                    .right_0()
-                    .h(px(1.))
-                    .bg(crate::theme::tokens::poster_fiber()),
-            );
+        // 节目池：默认与真壳一致按目录顺序；订阅集合优先但保持目录顺序。
+        let all: Vec<crate::data::Show> = self
+            .library
+            .catalog()
+            .shows
+            .iter()
+            .cloned()
+            .chain(self.library.custom().iter().map(|c| c.as_show()))
+            .collect();
+        let subscribed = self.library.subscribed().clone();
+        let mut pool: Vec<crate::data::Show> = all
+            .iter()
+            .filter(|s| subscribed.is_empty() || subscribed.contains(&s.slug))
+            .cloned()
+            .collect();
+        if pool.is_empty() {
+            pool = all;
         }
-        let mut seed: u32 = 0x2545_f491;
-        for _ in 0..150 {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let x = ((seed >> 9) % 540) as f32;
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let y = ((seed >> 9) % 690) as f32;
-            paper = paper.child(
-                div()
+        if pool.is_empty() {
+            return div().child("还没有订阅任何节目");
+        }
+
+        let blocks = 4usize;
+        let total_h = blocks as f32 * ROWS as f32 * (row_h + GAP) + 128.;
+        let mut wall = div().relative().w_full().h(px(total_h)).bg(p.bg);
+        // 墙面环境微光（近似真壳两团径向渐变）
+        wall = wall.child(
+            div()
+                .absolute()
+                .top(px(0.))
+                .left(px(0.))
+                .right(px(0.))
+                .h(px(env_h()))
+                .bg(linear_gradient(
+                    115.,
+                    linear_color_stop(rgba(0xfd5c4726), 0.),
+                    linear_color_stop(rgba(0x00000000), 0.55),
+                )),
+        );
+
+        let mut n = 0usize;
+        let mut cards: Vec<gpui::AnyElement> = Vec::with_capacity(blocks * 12);
+        for b in 0..blocks {
+            let tpl = &TEMPLATES[b % TEMPLATES.len()];
+            for (gx, gy, gw, gh) in tpl.iter() {
+                let idx = n % pool.len();
+                let show = &pool[idx];
+                let slug = show.slug.clone();
+                let name = show.name.clone();
+                let meta = poster_meta(show);
+                let num = format!("{:02}", n + 1);
+                let x = *gx as f32 * (col_w + GAP);
+                let y = b as f32 * ROWS as f32 * (row_h + GAP) + *gy as f32 * (row_h + GAP);
+                let w = *gw as f32 * col_w + (*gw as f32 - 1.) * GAP;
+                let h = *gh as f32 * row_h + (*gh as f32 - 1.) * GAP;
+                let big = *gw >= 4;
+                let small = *gw <= 2;
+                let title_size = if big {
+                    30.2
+                } else if small {
+                    18.5
+                } else {
+                    24.5
+                };
+                let px_pad = if small { 10. } else { 14. };
+                let num_pad = if small {
+                    (16., 10., 4.)
+                } else {
+                    (20., 14., 5.)
+                };
+                let title_pad = if small { 9. } else { 12. };
+                let meta_pad = if small { 8. } else { 10. };
+                let cover = ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
+
+                let overlay = div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x00000000), 0.34),
+                        linear_color_stop(rgba(0x000000c2), 1.),
+                    ));
+
+                let content = div()
+                    .absolute()
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .pt(px(num_pad.0))
+                            .px(px(num_pad.1))
+                            .pb(px(num_pad.2))
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(0xf08a68))
+                            .child(num),
+                    )
+                    .child(
+                        div()
+                            .px(px(px_pad))
+                            .pt(px(title_pad))
+                            .pb(px(if small { 2. } else { 3. }))
+                            .text_size(px(title_size))
+                            .line_height(px(title_size * 1.04))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(0xf6f2ea))
+                            .line_clamp(if big { 3 } else { 2 })
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .px(px(px_pad))
+                            .pb(px(meta_pad))
+                            .text_size(px(if small { 10. } else { 11.5 }))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgba(0xf6f2eabd))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(meta),
+                    );
+
+                let card = div()
+                    .id(format!("poster-tile-{n}"))
                     .absolute()
                     .left(px(x))
                     .top(px(y))
-                    .size(px(1.5))
-                    .bg(crate::theme::tokens::poster_speck()),
-            );
-        }
-
-        // 主海报：纸面 + 巨字 + 红引文
-        let hero = div()
-            .id("poster-hero")
-            .flex()
-            .flex_col()
-            .justify_between()
-            .relative()
-            .overflow_hidden()
-            .w(px(516.))
-            .h(px(483.))
-            .p(px(30.))
-            .bg(paper_color)
-            .child(paper)
-            .cursor_pointer()
-            .shadow(vec![
-                gpui::BoxShadow::new(px(0.), px(24.), crate::theme::tokens::black_80().into())
-                    .blur_radius(px(50.)),
-            ])
-            .on_click(cx.listener(|this, _, _, cx| {
-                *this.ui.player_open_mut() = true;
-                this.set_playing(true);
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(10.))
-                            .text_color(crate::theme::tokens::poster_warm_text())
-                            .child(ui::tracked("MYTRANSCRIPT · POSTER Nº 01")),
-                    )
-                    .child(div().size(px(9.)).rounded_full().bg(red_color)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .font_family(p.font())
-                            .text_size(px(13.))
-                            .text_color(red_color)
-                            .child(ui::tracked(&show.to_uppercase())),
-                    )
-                    .child(text_block(58., ink_color, title.clone()))
-                    .child(
-                        div()
-                            .mt(px(6.))
-                            .pl(px(12.))
-                            .border_l_2()
-                            .border_color(red_color)
-                            .font_family(p.font())
-                            .text_size(px(15.))
-                            .line_height(px(22.))
-                            .text_color(crate::theme::tokens::poster_shadow_text())
-                            .child(format!("「{}」—— 这一集从一块被忽略的路缘讲起", show)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .h(px(3.))
-                            .w_full()
-                            .bg(crate::theme::tokens::poster_dark())
-                            .child(div().h(px(3.)).w(px(516. * ratio)).bg(red_color)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .font_family("Consolas")
-                                    .text_size(px(10.))
-                                    .text_color(crate::theme::tokens::poster_warm_text())
-                                    .child(format!(
-                                        "{} / {} · 播放 {} 分钟",
-                                        if self.library.playing() {
-                                            "NOW"
-                                        } else {
-                                            "HOLD"
-                                        },
-                                        duration_label(secs),
-                                        secs / 60
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .font_family("Consolas")
-                                    .text_size(px(10.))
-                                    .text_color(red_color)
-                                    .child(ui::tracked("TAP TO PLAY")),
-                            ),
-                    ),
-            );
-
-        // 挂着的其它海报：三张窄幅
-        let mut stack = div().flex().flex_row().flex_wrap().gap(px(16.)).w(px(486.));
-        for (i, ep) in episodes.iter().take(3).enumerate() {
-            let id = ep.id.clone();
-            let t = ep.title.clone();
-            let s_name = ep.show.clone();
-            let sl = ep.slug.clone();
-            stack = stack.child(
-                div()
-                    .id(("wall", i))
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .w(px(150.))
-                    .h(px(214.))
-                    .p(px(14.))
-                    .bg(paper_color)
+                    .w(px(w))
+                    .h(px(h))
+                    .overflow_hidden()
                     .cursor_pointer()
-                    .shadow(vec![
-                        gpui::BoxShadow::new(
-                            px(0.),
-                            px(14.),
-                            crate::theme::tokens::black_67().into(),
-                        )
-                        .blur_radius(px(30.)),
-                    ])
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        // 点卡片=换集开播：current 是队列下标（不能直接拿 episodes 下标），
-                        // 且要 play_current 重新起播 —— 旧音频还在时 set_playing 只会 resume 旧集
-                        let ep = this.library.episodes().iter().find(|e| e.id == id).cloned();
-                        if let Some(ep) = ep {
-                            this.start_episode(&ep);
-                        }
-                        *this.ui.player_open_mut() = true;
-                        cx.notify();
+                        this.open_show(&slug, cx);
                     }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_end()
-                            .justify_between()
-                            .child(ui::cover(
-                                self.rt.art(),
-                                ui::initial_of(&s_name),
-                                46.,
-                                &sl,
-                                3.,
-                            ))
-                            .child(
-                                div()
-                                    .font_family("Consolas")
-                                    .text_size(px(9.))
-                                    .text_color(crate::theme::tokens::poster_warm_text())
-                                    .child(format!("Nº {:02}", i + 2)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .font_family(p.font())
-                            .text_size(px(19.))
-                            .line_height(px(21.))
-                            .text_color(ink_color)
-                            .child(short(&t, 46)),
-                    )
-                    .child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(9.))
-                            .text_color(red_color)
-                            .child(ui::tracked(&short(&s_name.to_uppercase(), 16))),
-                    ),
-            );
+                    .child(cover)
+                    .child(overlay)
+                    .child(content);
+                cards.push(card.into_any_element());
+                n += 1;
+            }
         }
-        // 墙上残片：很淡的旧海报
-        let mut scraps = div().flex().items_center().gap(px(10.)).mt(px(18.));
-        for (i, sh) in shows.iter().take(6).enumerate() {
-            scraps = scraps.child(
-                div()
-                    .opacity(0.28)
-                    .child(ui::cover(
-                        self.rt.art(),
-                        ui::initial_of(&sh.name),
-                        48.,
-                        &sh.slug,
-                        3.,
-                    ))
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .text_size(px(8.))
-                            .text_color(p.dim)
-                            .child(short(&sh.name, 12)),
-                    ),
-            );
-            let _ = i;
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .max_w(px(1240.))
-            .px(px(44.))
-            .pb(px(60.))
-            .child(
-                div()
-                    .flex()
-                    .items_end()
-                    .justify_between()
-                    .pb(px(16.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .font_family("Consolas")
-                                    .text_size(px(10.))
-                                    .text_color(p.dim)
-                                    .child(ui::tracked("THE WALL · 海报墙")),
-                            )
-                            .child(
-                                div()
-                                    .font_family(p.font())
-                                    .text_size(px(44.))
-                                    .text_color(p.ink)
-                                    .child("墙上这场演出"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(10.))
-                            .text_color(p.dim)
-                            .child(ui::tracked("SILKSCREEN · 2 COLORS · 2026")),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(40.))
-                    .child(hero)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(14.))
-                            .child(stack)
-                            .child(scraps)
-                            // 墙上的字：一段宣言 + 最近上墙的编号清单
-                            .child(
-                                div()
-                                    .mt(px(26.))
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(10.))
-                                    .child(
-                                        div()
-                                            .font_family("Consolas")
-                                            .text_size(px(9.5))
-                                            .text_color(p.accent)
-                                            .child(ui::tracked("WALL STATEMENT")),
-                                    )
-                                    .child(
-                                        div()
-                                            .font_family(p.font())
-                                            .text_size(px(15.))
-                                            .line_height(px(24.))
-                                            .text_color(p.soft)
-                                            .child("每一集都印成一张纸，钉在墙上。字要大，颜色只用两种，剩下的交给你的耳朵。"),
-                                    )
-                                    .children(shows.iter().take(4).enumerate().map(|(i, sh)| {
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(10.))
-                                            .pt(px(7.))
-                                            .border_t_1()
-                                            .border_color(p.line2)
-                                            .child(
-                                                div()
-                                                    .w(px(22.))
-                                                    .font_family("Consolas")
-                                                    .text_size(px(9.5))
-                                                    .text_color(p.dim)
-                                                    .child(format!("{:02}", i + 1)),
-                                            )
-                                            .child(
-                                                div()
-                                                    .flex_1()
-                                                    .text_size(px(11.5))
-                                                    .text_color(p.muted)
-                                                    .child(short(&sh.name, 22)),
-                                            )
-                                            .child(
-                                                div()
-                                                    .font_family("Consolas")
-                                                    .text_size(px(9.))
-                                                    .text_color(p.dim)
-                                                    .child(format!("{} 集", sh.episodes)),
-                                            )
-                                    })),
-                            ),
-                    ),
-            )
+        wall.children(cards)
     }
+}
+
+/// 首页环境光高度：取主滚动窗一屏高（700 设计稿；视口由 GPUI 像素换算）
+fn env_h() -> f32 {
+    700.
 }

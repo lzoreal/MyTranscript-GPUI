@@ -258,7 +258,8 @@ impl Render for AppState {
 
         // 播控台的播放页是独立一屏：真壳 body.player-open 会把通道条 / 顶栏 / 侧栏一起让位，
         // 只留 44 顶部条 + 逐句稿 + 95 dock（几何实测见 reader_full 的注释）。
-        if self.prefs.kind() == Kind::Console && self.ui.page() == Page::Reader {
+        if self.prefs.kind() == Kind::Console && !p.pack.poster() && self.ui.page() == Page::Reader
+        {
             // 真壳 player-open 时通道条仍然在（它在 .app 之外），下面再压一条 44 的阅读器条
             root = root.child(self.console_strip(&p, vw, cx));
             let reader = div()
@@ -293,6 +294,149 @@ impl Render for AppState {
             root = root.child(self.study_sheet_layer(&p, cx));
             // 金句卡预览是最上层（真壳 #quoteCardWrap，全屏遮罩），盖住学英语浮层
             root = root.child(self.quote_card_layer(&p, cx));
+            if self.ui.immersive() {
+                root = root.child(self.coverframe_layer(&p, vw, cx));
+            }
+            if self.ui.wallpaper_open() {
+                root = root.child(self.wallpaper_layer(&p, window, cx));
+            }
+            if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
+                root = root.child(bar);
+            }
+            if let Some(toast) = self.toast_layer(&p) {
+                root = root.child(toast);
+            }
+            return root;
+        }
+
+        // 海报墙主题（ct-pack-folia-poster）：满幅内容 + 浮在左缘的图标栏 + 顶部居中搜索药丸
+        // + 底部药丸 / 悬停展开 dock；没有常规 topbar、没有宽文字侧栏、没有流内 mini_player。
+        if p.pack.poster() {
+            let page_now = self.ui.page();
+            // 真壳 body 两团环境光：左上 accent 16%，右下 accent2 20%
+            root = root.child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .w(px(vw * 0.62))
+                    .h(px(vw * 0.52))
+                    .bg(gpui::linear_gradient(
+                        135.,
+                        gpui::linear_color_stop(gpui::rgba(0xfd5c472b), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x00000000), 0.72),
+                    )),
+            );
+            if page_now == Page::Reader {
+                root = root.child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .left(px(0.))
+                        .size_full()
+                        .bg(gpui::rgb(0x0d0b09)),
+                );
+                root = root.child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .left(px(0.))
+                        .w(px(vw))
+                        .h(px(vw * 0.5))
+                        .bg(gpui::linear_gradient(
+                            180.,
+                            gpui::linear_color_stop(gpui::rgba(0x9a5a2e40), 0.),
+                            gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
+                        )),
+                );
+            } else {
+                root = root.child(
+                    div()
+                        .absolute()
+                        .bottom(px(0.))
+                        .right(px(0.))
+                        .w(px(vw * 0.78))
+                        .h(px(vw * 0.62))
+                        .bg(gpui::linear_gradient(
+                            315.,
+                            gpui::linear_color_stop(gpui::rgba(0x6a48ff33), 0.),
+                            gpui::linear_color_stop(gpui::rgba(0x00000000), 0.72),
+                        )),
+                );
+            }
+            let body = self.page_body(&p, window, cx);
+            let body = div().w_full().min_w_0().child(body).with_animation(
+                ("page-in", self.ui.page_gen()),
+                Animation::new(std::time::Duration::from_millis(180))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
+            );
+            let scroller = div()
+                .id("scroller")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(self.ui.scroll())
+                .flex()
+                .flex_col()
+                .items_stretch()
+                .child(div().flex().w_full().min_w_0().flex_none().child(body));
+            let main = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .w_full()
+                .min_w_0()
+                .min_h_0()
+                .overflow_hidden()
+                .child(scroller);
+            root = root.child(main);
+            let chrome_on = page_now != Page::Reader && !self.ui.player_open();
+            if chrome_on && self.prefs.sidebar() {
+                root = root.child(
+                    div()
+                        .absolute()
+                        .left(px(14.))
+                        .top(px(0.))
+                        .bottom(px(0.))
+                        .w(px(44.))
+                        .flex()
+                        .items_center()
+                        .child(self.poster_sidebar(&p, cx)),
+                );
+            }
+            if chrome_on && page_now == Page::Home {
+                root = root.child(self.poster_search_pill(&p, vw, cx));
+            }
+            if !self.ui.player_open() && !self.ui.immersive() && page_now != Page::Episode {
+                root = root.child(self.poster_dock(&p, vw, cx));
+            }
+            if let Some(live) = self.live_bar_layer(&p, cx) {
+                root = root.child(live);
+            }
+            if let Some(clip) = self.clip_now_layer(&p, cx) {
+                root = root.child(clip);
+            }
+            if self.ui.player_open() {
+                let overlay = self.player_overlay(&p, window, cx).with_animation(
+                    ("player-in", self.ui.page_gen()),
+                    Animation::new(std::time::Duration::from_millis(220))
+                        .with_easing(gpui::ease_out_quint()),
+                    |el, t| el.opacity(t).top(px(12.0 * (1.0 - t))),
+                );
+                root = root.child(overlay);
+            }
+            if self.ui.sheet().is_some() {
+                root = root.child(self.sheet_overlay(&p, cx));
+            }
+            if self.ui.page() == Page::Reader || self.ui.word().is_some() {
+                root = root.child(self.word_panel_layer(&p, cx));
+            }
+            root = root.child(self.study_sheet_layer(&p, cx));
+            root = root.child(self.quote_card_layer(&p, cx));
+            if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
+                root = root.child(ask);
+            }
             if self.ui.immersive() {
                 root = root.child(self.coverframe_layer(&p, vw, cx));
             }

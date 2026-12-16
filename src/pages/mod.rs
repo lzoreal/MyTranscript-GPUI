@@ -119,7 +119,13 @@ impl AppState {
         } else {
             0.
         };
-        let width = if p.kind == crate::theme::Kind::Console {
+        let poster = p.pack.poster();
+        let page_now = self.ui.page();
+        let vw0 = _window.viewport_size().width.as_f32();
+        let width = if poster {
+            // 真壳 `.page{max-width:none}`：海报墙主题内容就是整幅视口
+            vw0.max(crate::layout::MIN_COL_W)
+        } else if p.kind == crate::theme::Kind::Console {
             // 真壳 console 的 `.page` 自带 26 内距、宽度就是整幅；外层再减 52 会变成双重内缩
             (_window.viewport_size().width.as_f32() - rail).max(crate::layout::MIN_COL_W)
         } else if p.pack.poster() {
@@ -130,7 +136,9 @@ impl AppState {
         };
         // 设计稿宽度是 1120/1440 下的目标值；窗口更窄时必须让位，否则整栏会被窗口右缘裁掉。
         // 左侧栏是浮在内容上的：非播控台的版式要把它整条宽度让出来。
-        let side = if p.kind == crate::theme::Kind::Console {
+        let side = if poster {
+            0.
+        } else if p.kind == crate::theme::Kind::Console {
             rail
         } else if self.prefs.sidebar() {
             rail.max(crate::layout::SIDEBAR_W)
@@ -139,7 +147,8 @@ impl AppState {
         };
         // 播控台/设置页自己在页面里画 26 内距（真壳 `.page{padding:26px}`），这里不能再扣 52，
         // 否则内容宽会少一整条（1120 下 1068 → 1016，电台四列会掉成三列）。
-        let own_pad = p.kind == crate::theme::Kind::Console || self.ui.page() == Page::Settings;
+        let own_pad =
+            poster || p.kind == crate::theme::Kind::Console || self.ui.page() == Page::Settings;
         let avail = crate::layout::avail_w(_window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
         *self.ui.page_w_mut() = width;
@@ -159,9 +168,14 @@ impl AppState {
             .max_w(px(width))
             .flex()
             .flex_col()
-            .pt(px(0.))
+            .when(
+                poster && page_now != Page::Home && page_now != Page::Reader,
+                |d| d.pt(px(26.)).pl(px(78.)).pr(px(vw0 * 0.032)),
+            )
             // 阅读页底栏是浮在内容上的 60 高圆角条（下边距 12），末段留够空间别被压住
-            .pb(px(if matches!(self.ui.page(), Page::Reader) {
+            .pb(px(if poster {
+                if page_now == Page::Home { 0. } else { 44. }
+            } else if matches!(self.ui.page(), Page::Reader) {
                 92.
             } else {
                 56.
