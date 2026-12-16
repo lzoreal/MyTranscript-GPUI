@@ -33,68 +33,70 @@ pub struct DlFile {
 #[derive(Debug)]
 pub struct Library {
     // —— 目录与队列 ——
-    pub catalog: Catalog,
-    pub episodes: Vec<Episode>,
-    pub queue: Vec<Episode>,
-    pub current: usize,
-    pub playing: bool,
-    pub elapsed: f32,
+    catalog: Catalog,
+    episodes: Vec<Episode>,
+    queue: Vec<Episode>,
+    current: usize,
+    playing: bool,
+    elapsed: f32,
 
     // —— 订阅与收藏 ——
-    pub favorites: HashSet<String>,
-    pub bookmarks: Vec<Bookmark>,
-    pub subscribed: HashSet<String>,
-    pub downloaded: HashSet<String>,
+    favorites: HashSet<String>,
+    bookmarks: Vec<Bookmark>,
+    subscribed: HashSet<String>,
+    downloaded: HashSet<String>,
     /// `media/` 实际落盘的文件（每次下载完成 / 删除 / 点刷新时重扫）
-    pub dl_files: Vec<DlFile>,
-    pub videos: Vec<crate::store::VideoItem>,
-    pub video_i: usize,
-    pub local_files: Vec<(String, u64)>,
+    dl_files: Vec<DlFile>,
+    videos: Vec<crate::store::VideoItem>,
+    video_i: usize,
+    local_files: Vec<(String, u64)>,
 
     // —— 节目页 ——
-    pub show_slug: String,
-    pub show_tab: u8,
-    pub show_all: bool,
-    pub show_desc: bool,
+    show_slug: String,
+    show_tab: u8,
+    show_all: bool,
+    show_desc: bool,
+    /// 节目级偏好（真壳 `myt-showprefs`），key = 节目 slug
+    show_prefs: HashMap<String, crate::store::ShowPref>,
 
     // —— 电台 ——
-    pub radio_rows: Vec<crate::feed::Station>,
-    pub radio_key: String,
-    pub radio_q: String,
-    pub radio_tag: String,
-    pub radio_favs: Vec<crate::feed::Station>,
-    pub my_stations: Vec<crate::feed::Station>,
+    radio_rows: Vec<crate::feed::Station>,
+    radio_key: String,
+    radio_q: String,
+    radio_tag: String,
+    radio_favs: Vec<crate::feed::Station>,
+    my_stations: Vec<crate::feed::Station>,
 
     // —— 学习 / 笔记 / 摘录 ——
-    pub intensive: HashMap<String, Vec<bool>>,
-    pub intensive_note: String,
-    pub notes: Vec<NoteItem>,
+    intensive: HashMap<String, Vec<bool>>,
+    intensive_note: String,
+    notes: Vec<NoteItem>,
     /// 摘录本（真壳 distill 插件；落 `state.json` 的 `excerpts`）
-    pub excerpts: Vec<crate::store::Excerpt>,
+    excerpts: Vec<crate::store::Excerpt>,
     /// 片段收藏（真壳 soundbite 插件；落 `state.json` 的 `bites`）
-    pub bites: Vec<crate::store::Bite>,
-    pub cue_favs: Vec<crate::store::CueFav>,
+    bites: Vec<crate::store::Bite>,
+    cue_favs: Vec<crate::store::CueFav>,
     /// 生词本 + 三态（真壳 study 插件的 vocab/status；规则在 mt_core::study）
-    pub study: Study,
+    study: Study,
     /// 学习缓存 + 问答线程（落 `study-cache.json`，不占 `state.json`）。
-    pub study_store: mt_core::study_store::StudyStore,
+    study_store: mt_core::study_store::StudyStore,
 
     // —— 播放进度与统计 ——
-    pub progress_seed: Vec<(String, f32)>,
-    pub continued: Vec<(String, f32)>,
-    pub custom: Vec<CustomShow>,
-    pub listen_log: Vec<crate::store::ListenEntry>,
-    pub echo_year: u32,
+    progress_seed: Vec<(String, f32)>,
+    continued: Vec<(String, f32)>,
+    custom: Vec<CustomShow>,
+    listen_log: Vec<crate::store::ListenEntry>,
+    echo_year: u32,
 
     // —— 播放列表 ——
-    pub playlists: Vec<PlaylistSaved>,
+    playlists: Vec<PlaylistSaved>,
 
     // —— 其它 ——
-    pub indexed: HashSet<String>,
-    pub live: bool,
-    pub live_name: String,
-    pub live_url: String,
-    pub inbox_read: bool,
+    indexed: HashSet<String>,
+    live: bool,
+    live_name: String,
+    live_url: String,
+    inbox_read: bool,
 }
 
 impl Default for Library {
@@ -118,6 +120,7 @@ impl Default for Library {
             show_tab: 0,
             show_all: false,
             show_desc: false,
+            show_prefs: HashMap::new(),
             radio_rows: Vec::new(),
             radio_key: String::new(),
             radio_q: String::new(),
@@ -225,6 +228,276 @@ impl Library {
         if self.progress_seed.is_empty() {
             self.progress_seed = self.continued.clone();
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 访问器：字段私有，读写一律走方法（getter / `_mut`），外部模块不能绕过方法直接动状态。
+// ---------------------------------------------------------------------------
+impl Library {
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+    pub fn catalog_mut(&mut self) -> &mut Catalog {
+        &mut self.catalog
+    }
+    pub fn episodes(&self) -> &Vec<Episode> {
+        &self.episodes
+    }
+    pub fn episodes_mut(&mut self) -> &mut Vec<Episode> {
+        &mut self.episodes
+    }
+    pub fn queue(&self) -> &Vec<Episode> {
+        &self.queue
+    }
+    pub fn queue_mut(&mut self) -> &mut Vec<Episode> {
+        &mut self.queue
+    }
+    pub fn current(&self) -> usize {
+        self.current
+    }
+    pub fn current_mut(&mut self) -> &mut usize {
+        &mut self.current
+    }
+    pub fn playing(&self) -> bool {
+        self.playing
+    }
+    pub fn playing_mut(&mut self) -> &mut bool {
+        &mut self.playing
+    }
+    pub fn elapsed(&self) -> f32 {
+        self.elapsed
+    }
+    pub fn elapsed_mut(&mut self) -> &mut f32 {
+        &mut self.elapsed
+    }
+    pub fn favorites(&self) -> &HashSet<String> {
+        &self.favorites
+    }
+    pub fn favorites_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.favorites
+    }
+    pub fn bookmarks(&self) -> &Vec<Bookmark> {
+        &self.bookmarks
+    }
+    pub fn bookmarks_mut(&mut self) -> &mut Vec<Bookmark> {
+        &mut self.bookmarks
+    }
+    pub fn subscribed(&self) -> &HashSet<String> {
+        &self.subscribed
+    }
+    pub fn subscribed_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.subscribed
+    }
+    pub fn downloaded(&self) -> &HashSet<String> {
+        &self.downloaded
+    }
+    pub fn downloaded_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.downloaded
+    }
+    pub fn dl_files(&self) -> &Vec<DlFile> {
+        &self.dl_files
+    }
+    pub fn dl_files_mut(&mut self) -> &mut Vec<DlFile> {
+        &mut self.dl_files
+    }
+    pub fn videos(&self) -> &Vec<crate::store::VideoItem> {
+        &self.videos
+    }
+    pub fn videos_mut(&mut self) -> &mut Vec<crate::store::VideoItem> {
+        &mut self.videos
+    }
+    pub fn video_i(&self) -> usize {
+        self.video_i
+    }
+    pub fn video_i_mut(&mut self) -> &mut usize {
+        &mut self.video_i
+    }
+    pub fn local_files(&self) -> &Vec<(String, u64)> {
+        &self.local_files
+    }
+    pub fn local_files_mut(&mut self) -> &mut Vec<(String, u64)> {
+        &mut self.local_files
+    }
+    pub fn show_slug(&self) -> &String {
+        &self.show_slug
+    }
+    pub fn show_slug_mut(&mut self) -> &mut String {
+        &mut self.show_slug
+    }
+    pub fn show_tab(&self) -> u8 {
+        self.show_tab
+    }
+    pub fn show_tab_mut(&mut self) -> &mut u8 {
+        &mut self.show_tab
+    }
+    pub fn show_all(&self) -> bool {
+        self.show_all
+    }
+    pub fn show_all_mut(&mut self) -> &mut bool {
+        &mut self.show_all
+    }
+    pub fn show_desc(&self) -> bool {
+        self.show_desc
+    }
+    pub fn show_desc_mut(&mut self) -> &mut bool {
+        &mut self.show_desc
+    }
+    pub fn show_prefs(&self) -> &HashMap<String, crate::store::ShowPref> {
+        &self.show_prefs
+    }
+    pub fn show_prefs_mut(&mut self) -> &mut HashMap<String, crate::store::ShowPref> {
+        &mut self.show_prefs
+    }
+    pub fn radio_rows(&self) -> &Vec<crate::feed::Station> {
+        &self.radio_rows
+    }
+    pub fn radio_rows_mut(&mut self) -> &mut Vec<crate::feed::Station> {
+        &mut self.radio_rows
+    }
+    pub fn radio_key(&self) -> &String {
+        &self.radio_key
+    }
+    pub fn radio_key_mut(&mut self) -> &mut String {
+        &mut self.radio_key
+    }
+    pub fn radio_q(&self) -> &String {
+        &self.radio_q
+    }
+    pub fn radio_q_mut(&mut self) -> &mut String {
+        &mut self.radio_q
+    }
+    pub fn radio_tag(&self) -> &String {
+        &self.radio_tag
+    }
+    pub fn radio_tag_mut(&mut self) -> &mut String {
+        &mut self.radio_tag
+    }
+    pub fn radio_favs(&self) -> &Vec<crate::feed::Station> {
+        &self.radio_favs
+    }
+    pub fn radio_favs_mut(&mut self) -> &mut Vec<crate::feed::Station> {
+        &mut self.radio_favs
+    }
+    pub fn my_stations(&self) -> &Vec<crate::feed::Station> {
+        &self.my_stations
+    }
+    pub fn my_stations_mut(&mut self) -> &mut Vec<crate::feed::Station> {
+        &mut self.my_stations
+    }
+    pub fn intensive(&self) -> &HashMap<String, Vec<bool>> {
+        &self.intensive
+    }
+    pub fn intensive_mut(&mut self) -> &mut HashMap<String, Vec<bool>> {
+        &mut self.intensive
+    }
+    pub fn intensive_note(&self) -> &String {
+        &self.intensive_note
+    }
+    pub fn intensive_note_mut(&mut self) -> &mut String {
+        &mut self.intensive_note
+    }
+    pub fn notes(&self) -> &Vec<NoteItem> {
+        &self.notes
+    }
+    pub fn notes_mut(&mut self) -> &mut Vec<NoteItem> {
+        &mut self.notes
+    }
+    pub fn excerpts(&self) -> &Vec<crate::store::Excerpt> {
+        &self.excerpts
+    }
+    pub fn excerpts_mut(&mut self) -> &mut Vec<crate::store::Excerpt> {
+        &mut self.excerpts
+    }
+    pub fn bites(&self) -> &Vec<crate::store::Bite> {
+        &self.bites
+    }
+    pub fn bites_mut(&mut self) -> &mut Vec<crate::store::Bite> {
+        &mut self.bites
+    }
+    pub fn cue_favs(&self) -> &Vec<crate::store::CueFav> {
+        &self.cue_favs
+    }
+    pub fn cue_favs_mut(&mut self) -> &mut Vec<crate::store::CueFav> {
+        &mut self.cue_favs
+    }
+    pub fn study(&self) -> &Study {
+        &self.study
+    }
+    pub fn study_mut(&mut self) -> &mut Study {
+        &mut self.study
+    }
+    pub fn study_store(&self) -> &mt_core::study_store::StudyStore {
+        &self.study_store
+    }
+    pub fn study_store_mut(&mut self) -> &mut mt_core::study_store::StudyStore {
+        &mut self.study_store
+    }
+    pub fn progress_seed(&self) -> &Vec<(String, f32)> {
+        &self.progress_seed
+    }
+    pub fn progress_seed_mut(&mut self) -> &mut Vec<(String, f32)> {
+        &mut self.progress_seed
+    }
+    pub fn continued(&self) -> &Vec<(String, f32)> {
+        &self.continued
+    }
+    pub fn continued_mut(&mut self) -> &mut Vec<(String, f32)> {
+        &mut self.continued
+    }
+    pub fn custom(&self) -> &Vec<CustomShow> {
+        &self.custom
+    }
+    pub fn custom_mut(&mut self) -> &mut Vec<CustomShow> {
+        &mut self.custom
+    }
+    pub fn listen_log(&self) -> &Vec<crate::store::ListenEntry> {
+        &self.listen_log
+    }
+    pub fn listen_log_mut(&mut self) -> &mut Vec<crate::store::ListenEntry> {
+        &mut self.listen_log
+    }
+    pub fn echo_year(&self) -> u32 {
+        self.echo_year
+    }
+    pub fn echo_year_mut(&mut self) -> &mut u32 {
+        &mut self.echo_year
+    }
+    pub fn playlists(&self) -> &Vec<PlaylistSaved> {
+        &self.playlists
+    }
+    pub fn playlists_mut(&mut self) -> &mut Vec<PlaylistSaved> {
+        &mut self.playlists
+    }
+    pub fn indexed(&self) -> &HashSet<String> {
+        &self.indexed
+    }
+    pub fn indexed_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.indexed
+    }
+    pub fn live(&self) -> bool {
+        self.live
+    }
+    pub fn live_mut(&mut self) -> &mut bool {
+        &mut self.live
+    }
+    pub fn live_name(&self) -> &String {
+        &self.live_name
+    }
+    pub fn live_name_mut(&mut self) -> &mut String {
+        &mut self.live_name
+    }
+    pub fn live_url(&self) -> &String {
+        &self.live_url
+    }
+    pub fn live_url_mut(&mut self) -> &mut String {
+        &mut self.live_url
+    }
+    pub fn inbox_read(&self) -> bool {
+        self.inbox_read
+    }
+    pub fn inbox_read_mut(&mut self) -> &mut bool {
+        &mut self.inbox_read
     }
 }
 

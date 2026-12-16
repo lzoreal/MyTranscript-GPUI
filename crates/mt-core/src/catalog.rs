@@ -3,13 +3,17 @@
 //! `parse_catalog()` 只吃 `serde_json::Value`，不碰文件系统；
 //! 读哪个路径、读不到怎么回退由应用层的 `data::load()` 负责。
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::models::{Alternate, Episode, Person, Show};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalog {
-    pub shows: Vec<Show>,
+    /// 渲染层每帧都要拿一份节目表；用 `Arc<[Show]>` 让 clone 变 O(1)。
+    /// 只有 `merge` 真正新增节目时才重建一次切片。
+    pub shows: Arc<[Show]>,
     pub episodes: Vec<Episode>,
     pub source: String,
 }
@@ -26,10 +30,16 @@ impl Catalog {
     /// 并进另一份目录（站内没有、但真壳订阅里有的节目）。
     /// 同 slug / 同 id 只保留先到的那份。
     pub fn merge(&mut self, extra: Catalog) {
-        for s in extra.shows {
-            if !self.shows.iter().any(|x| x.slug == s.slug) {
-                self.shows.push(s);
-            }
+        let add: Vec<Show> = extra
+            .shows
+            .iter()
+            .filter(|s| !self.shows.iter().any(|x| x.slug == s.slug))
+            .cloned()
+            .collect();
+        if !add.is_empty() {
+            let mut merged = self.shows.to_vec();
+            merged.extend(add);
+            self.shows = merged.into();
         }
         for e in extra.episodes {
             if !self.episodes.iter().any(|x| x.id == e.id) {
@@ -209,9 +219,7 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
                         .get("description")
                         .and_then(|d| d.as_str())
                         .unwrap_or("")
-                        .chars()
-                        .take(240)
-                        .collect(),
+                        .to_string(),
                     audio_url,
                     transcript_url,
                     persons: parse_persons(e),
@@ -242,7 +250,7 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
     }
     episodes.sort_by_key(|e| std::cmp::Reverse(e.stamp));
     Some(Catalog {
-        shows,
+        shows: shows.into(),
         episodes,
         source: path.to_string(),
     })
@@ -293,7 +301,7 @@ pub fn demo() -> Catalog {
         }
     }
     Catalog {
-        shows,
+        shows: shows.into(),
         episodes,
         source: "demo".into(),
     }
@@ -466,5 +474,16 @@ mod tests {
         let n = a.episodes.len();
         a.merge(a.clone());
         assert_eq!(a.episodes.len(), n);
+    }
+    #[test]
+    fn episode_description_is_not_truncated() {
+        let body = "x".repeat(496);
+        let v: Value = serde_json::from_str(&format!(
+            r#"{{"shows":[{{"slug":"s","name":"S","feed":"https://e/x","description":"d","categories":[],"latest":[{{"id":"e1","title":"T","date":"Sun, 15 Nov 2026 11:00:00 +0000","duration":"00:42:28","description":"{}"}}]}}]}}"#,
+            body
+        ))
+        .unwrap();
+        let c = parse_catalog(&v, "mem").expect("catalog parses");
+        assert_eq!(c.episodes[0].desc.chars().count(), 496);
     }
 }

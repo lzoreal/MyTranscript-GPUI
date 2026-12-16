@@ -17,13 +17,23 @@ impl AppState {
         width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.input_row_full(p, f, Some(title), Some(sub), None, None, Some(width), cx)
+        self.input_row_full(
+            p,
+            f,
+            Some(title),
+            Some(sub),
+            None,
+            None,
+            Some(width),
+            false,
+            cx,
+        )
     }
 
     /// 撑满剩余宽度的输入框：真壳里「本集问答」的 `.ask-input` 是 `flex:1`，
     /// 按钮紧随其后，所以宽度由外层容器决定（`wrap` 只用于长文本换行估算）。
     pub fn input_row_grow(&mut self, p: &Palette, f: Field, cx: &mut Context<Self>) -> Div {
-        self.input_row_full(p, f, None, None, None, None, None, cx)
+        self.input_row_full(p, f, None, None, None, None, None, false, cx)
     }
 
     /// 无外壳的输入框，自带 placeholder 与高度：浮层里的内联作答框用
@@ -45,8 +55,20 @@ impl AppState {
             Some(ph.to_string()),
             Some(height),
             Some(width),
+            false,
             cx,
         )
+    }
+
+    /// 无边框/无底色的撑满输入框：外层容器负责边框与前置图标（真壳 `#libraryFilter`）。
+    pub fn input_row_bare_grow(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        self.input_row_full(p, f, None, None, None, Some(height), None, true, cx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -59,11 +81,12 @@ impl AppState {
         ph: Option<String>,
         h_override: Option<f32>,
         width: Option<f32>,
+        bare: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let focused = self.ui.field_focus == Some(f);
+        let focused = self.ui.field_focus() == Some(f);
         let value = self.field_value(f).clone();
-        let _sel = self.ui.field_sel;
+        let _sel = self.ui.field_sel();
         let empty = value.is_empty();
         let shown = if empty {
             ph.unwrap_or_else(|| f.placeholder().to_string())
@@ -71,7 +94,7 @@ impl AppState {
             value.clone()
         };
         let text_color = if empty { p.dim } else { p.ink };
-        let handle = self.ui.field_handle.clone();
+        let handle = self.ui.field_handle().clone();
         let entity = cx.entity();
 
         let h = if let Some(h) = h_override {
@@ -86,8 +109,14 @@ impl AppState {
         } else {
             30.
         };
-        let pad_x = 9.;
-        let pad_y = if f.tall() { 8. } else { 7. };
+        let pad_x = if bare { 0. } else { 9. };
+        let pad_y = if bare {
+            ((h - LH) / 2.).max(0.)
+        } else if f.tall() {
+            8.
+        } else {
+            7.
+        };
         let wrap = (width.unwrap_or(1154.) - pad_x * 2.).max(24.);
         let family: &'static str = if f.tall() { "Consolas" } else { p.font() };
         let ink: Hsla = text_color.into();
@@ -100,7 +129,7 @@ impl AppState {
         type HitFn = dyn Fn(&Window, Point<Pixels>, Bounds<Pixels>) -> usize;
         let hit: Rc<HitFn> = {
             let value = value.clone();
-            let scroll = if f.tall() { self.ui.field_scroll } else { 0. };
+            let scroll = if f.tall() { self.ui.field_scroll() } else { 0. };
             Rc::new(
                 move |window: &Window, at: Point<Pixels>, bounds: Bounds<Pixels>| -> usize {
                     let g = Geom::build(window, &value, family, ink, wrap);
@@ -121,13 +150,15 @@ impl AppState {
         let geom_move = geom.clone();
         let hit_move = hit.clone();
 
-        let mut area = div()
-            .relative()
-            .h(px(h))
-            .rounded(p.r(8.))
-            .border_1()
-            .border_color(if focused { p.accent } else { p.line })
-            .bg(if focused { p.panel } else { p.panel2 })
+        let mut area = div().relative().h(px(h));
+        if !bare {
+            area = area
+                .rounded(p.r(8.))
+                .border_1()
+                .border_color(if focused { p.accent } else { p.line })
+                .bg(if focused { p.panel } else { p.panel2 });
+        }
+        let mut area = area
             .overflow_hidden()
             .id(f.key())
             // 必须 track_focus：gpui 只让「焦点路径里」的元素持有焦点，不注册则
@@ -137,7 +168,9 @@ impl AppState {
                 div()
                     .absolute()
                     .left(px(pad_x))
-                    .top(px(pad_y - if f.tall() { self.ui.field_scroll } else { 0. }))
+                    .top(px(
+                        pad_y - if f.tall() { self.ui.field_scroll() } else { 0. }
+                    ))
                     .right(px(pad_x))
                     .text_size(px(FS))
                     .line_height(px(LH))
@@ -161,31 +194,31 @@ impl AppState {
                             bounds.size.height.as_f32(),
                         );
                         entity.update(cx, |this, _| {
-                            if this.ui.field_focus == Some(f) {
-                                this.ui.field_rect = Some(rect);
-                                this.ui.field_family = family;
+                            if this.ui.field_focus() == Some(f) {
+                                *this.ui.field_rect_mut() = Some(rect);
+                                *this.ui.field_family_mut() = family;
                             }
                         });
                         let (scroll, boxed) = {
                             let e = entity.read(cx);
                             (
-                                e.ui.field_scroll,
+                                e.ui.field_scroll(),
                                 (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
                             )
                         };
-                        entity.update(cx, |this, _| this.ui.field_box = Some(boxed));
+                        entity.update(cx, |this, _| *this.ui.field_box_mut() = Some(boxed));
                         // 首帧（或外部改了选区/文本）时把滚动补算一次；变了就再画一帧
-                        if f.tall() && entity.read(cx).ui.field_focus == Some(f) {
+                        if f.tall() && entity.read(cx).ui.field_focus() == Some(f) {
                             entity.update(cx, |this, cx2| {
-                                let before = this.ui.field_scroll;
+                                let before = this.ui.field_scroll();
                                 this.sync_field_scroll(window);
-                                if (this.ui.field_scroll - before).abs() > 0.5 {
+                                if (this.ui.field_scroll() - before).abs() > 0.5 {
                                     cx2.notify();
                                 }
                             });
                         }
                         let scroll = if f.tall() { scroll } else { 0. };
-                        let on = entity.read(cx).ui.field_focus == Some(f);
+                        let on = entity.read(cx).ui.field_focus() == Some(f);
                         if on {
                             // 焦点必须落在本元素上，否则 `handle_input` 不注册、字符/IME 全丢。
                             // 窗口失活/别的窗口抢焦点都会把它清掉，所以每帧绘制时对齐一次
@@ -218,7 +251,7 @@ impl AppState {
                         } else if PAINT_ON.swap(false, std::sync::atomic::Ordering::Relaxed) {
                             crate::log_debug!("form", "paint off field={:?}", f.key());
                         }
-                        let field_sel = entity.read(cx).ui.field_sel;
+                        let field_sel = entity.read(cx).ui.field_sel();
                         if value.is_empty() {
                             if on {
                                 let x = bounds.left() + px(pad_x);
@@ -267,11 +300,11 @@ impl AppState {
                         Some(b) => hit_down(window, ev.position, b),
                         None => 0,
                     };
-                    this.ui.field_focus = Some(f);
-                    this.ui.field_anchor = i;
-                    this.ui.field_sel = (i, i);
-                    this.ui.field_drag = Some(f);
-                    let handle = this.ui.field_handle.clone();
+                    *this.ui.field_focus_mut() = Some(f);
+                    *this.ui.field_anchor_mut() = i;
+                    *this.ui.field_sel_mut() = (i, i);
+                    *this.ui.field_drag_mut() = Some(f);
+                    let handle = this.ui.field_handle().clone();
                     window.focus(&handle, cx);
                     this.sync_field_scroll(window);
                     // 别让根节点的「点空白失焦」把它清掉
@@ -281,20 +314,20 @@ impl AppState {
             )
             .on_mouse_move(
                 cx.listener(move |this, ev: &gpui::MouseMoveEvent, window, cx| {
-                    if this.ui.field_drag != Some(f) || this.ui.field_focus != Some(f) {
+                    if this.ui.field_drag() != Some(f) || this.ui.field_focus() != Some(f) {
                         return;
                     }
                     let Some(b) = geom_move.get() else { return };
                     let i = hit_move(window, ev.position, b);
-                    let a = this.ui.field_anchor;
-                    this.ui.field_sel = (a.min(i), a.max(i));
+                    let a = this.ui.field_anchor();
+                    *this.ui.field_sel_mut() = (a.min(i), a.max(i));
                     cx.notify();
                 }),
             )
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.ui.field_drag.take().is_some() {
+                    if this.ui.field_drag_mut().take().is_some() {
                         cx.notify();
                     }
                 }),

@@ -33,6 +33,7 @@ impl AppState {
         *self.prefs.last_refresh_at_mut() = Self::now_ms();
         *self.rt.refreshing_subs_mut() = true;
         *self.rt.refresh_new_mut() = 0;
+        *self.rt.refresh_notify_new_mut() = 0;
         self.save();
         if urls.is_empty() {
             self.maybe_finish_refresh(cx);
@@ -70,7 +71,11 @@ impl AppState {
             return;
         }
         *self.rt.refresh_new_mut() += fresh.len();
-        if self.prefs.auto_download() {
+        let pref = self.show_pref(&show.slug());
+        if pref.notify {
+            *self.rt.refresh_notify_new_mut() += fresh.len();
+        }
+        if self.prefs.auto_download() && pref.auto_download {
             // 最新几集：items 以日期倒序排好，缺失时按原始顺序兜底
             let n = self.prefs.auto_download_count() as usize;
             fresh.truncate(n.max(1));
@@ -96,7 +101,7 @@ impl AppState {
         let new = self.rt.refresh_new();
         if new > 0 {
             *self.library.inbox_read_mut() = false;
-            if self.prefs.auto_notify() {
+            if self.prefs.auto_notify() && self.rt.refresh_notify_new() > 0 {
                 self.toast(format!("刷新完成：发现 {new} 集新单集"), cx);
                 crate::log_info!("subs", "刷新发现新单集 {new}");
             }

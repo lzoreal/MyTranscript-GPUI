@@ -81,12 +81,13 @@ pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
 /// `key` 必须在这个进度条上唯一且稳定（同 key 被两处复用会互相抢上一帧值）。
 /// 播控条这类长期可见的进度用它；列表里的静态进度仍用 `meter`（不做无谓动画）。
 pub fn meter_anim(
+    motion: &crate::motion::Motion,
     p: &Palette,
     frac: f32,
     height: f32,
     key: &'static str,
 ) -> impl gpui::IntoElement {
-    let anim = crate::motion::ratio(key, frac);
+    let anim = motion.ratio(key, frac);
     let (from, to) = (anim.from, anim.to);
     div()
         .flex()
@@ -107,7 +108,7 @@ pub fn hairline(p: &Palette) -> Div {
     div().h(px(1.)).w_full().bg(p.line)
 }
 
-pub fn pill_button(p: &Palette, label: &str, filled: bool) -> Div {
+pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, filled: bool) -> Div {
     // 官方 `player.css`：`.btn{height:var(--ctl-h) 36px;padding:0 14px;border-radius:8px;
     // font-size:var(--fs-caption) 12.5;font-weight:700;border:1px solid transparent;gap:8px}`
     let base = div()
@@ -135,12 +136,23 @@ pub fn pill_button(p: &Palette, label: &str, filled: bool) -> Div {
         };
         // 实心钮 hover 是「底色换成 accent2」，描边同色跟着走；底色也用 wash 叠一层，
         // 保证按下瞬间不出白闪（透明 wash 在 0 进度时不可见）。
-        crate::motion::hover_fade(format!("pill-fill-{label}"), bg, p.accent2, fg, p.on_accent)(
+        let edge = if p.kind == crate::theme::Kind::Console {
+            p.accent_ink
+        } else {
+            bg
+        };
+        motion.hover_fade(
+            format!("pill-fill-{label}"),
+            edge,
+            p.accent2,
+            fg,
+            p.on_accent,
+        )(
             base.relative()
                 .bg(bg)
-                .border_color(bg)
+                .border_color(edge)
                 .text_color(fg)
-                .child(crate::motion::hover_wash(
+                .child(motion.hover_wash(
                     format!("pill-fill-bg-{label}"),
                     gpui::Hsla::from(p.accent2),
                     px(999.),
@@ -148,8 +160,8 @@ pub fn pill_button(p: &Palette, label: &str, filled: bool) -> Div {
                 .child(label_node(p, label)),
         )
     } else {
-        crate::motion::hover_fade(format!("pill-{label}"), p.line, p.ink, p.muted, p.ink)(
-            base.bg(rgba(0x00000000))
+        motion.hover_fade(format!("pill-{label}"), p.line, p.ink, p.muted, p.ink)(
+            base.bg(crate::theme::tokens::clear())
                 .border_color(p.line)
                 .text_color(p.muted)
                 .child(label_node(p, label)),

@@ -6,34 +6,40 @@
 use crate::app::*;
 use crate::icons;
 use crate::theme::{Palette, Shell};
-use gpui::{Context, Div, FontWeight, Window, div, px, rgb, rgba};
+use gpui::{Context, Div, FontWeight, Window, div, px};
 
 impl AppState {
     pub(crate) fn topbar(&self, p: &Palette, _window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let title = match self.ui.page {
-            Page::Home => "首页",
-            Page::Library => "播客库",
-            Page::Show => "节目",
-            Page::LocalFiles => "本地文件",
-            Page::Downloads => "下载管理",
-            Page::Discover => "发现",
-            Page::Radio => "电台",
-            Page::Search => "搜索",
-            Page::Queue => "播放队列",
-            Page::History => "收听历史",
-            Page::Inbox => "收件箱",
-            Page::Stats => "统计与回顾",
-            Page::Favorites => "收藏",
-            Page::Bookmarks => "书签",
-            Page::Video => "视频播放",
-            Page::Notes => "笔记",
-            Page::Modes => "收听模式",
-            Page::Subs => "字幕中心",
-            Page::Excerpts => "摘录本",
-            Page::Bites => "片段库",
-            Page::Settings => "设置",
-            Page::Episode => "单集",
-            Page::Reader => "阅读",
+        let title: String = match self.ui.page() {
+            Page::Home => "首页".into(),
+            Page::Library => "播客库".into(),
+            Page::Show => self
+                .show_by_slug(self.library.show_slug())
+                .map(|s| s.name)
+                .unwrap_or_else(|| "播客库".into()),
+            Page::Episode => self
+                .detail_show()
+                .map(|s| s.name)
+                .unwrap_or_else(|| "单集".into()),
+            Page::LocalFiles => "本地文件".into(),
+            Page::Downloads => "下载管理".into(),
+            Page::Discover => "发现".into(),
+            Page::Radio => "电台".into(),
+            Page::Search => "搜索".into(),
+            Page::Queue => "播放队列".into(),
+            Page::History => "收听历史".into(),
+            Page::Inbox => "收件箱".into(),
+            Page::Stats => "统计与回顾".into(),
+            Page::Favorites => "收藏".into(),
+            Page::Bookmarks => "书签".into(),
+            Page::Video => "视频播放".into(),
+            Page::Notes => "笔记".into(),
+            Page::Modes => "收听模式".into(),
+            Page::Subs => "字幕中心".into(),
+            Page::Excerpts => "摘录本".into(),
+            Page::Bites => "片段库".into(),
+            Page::Settings => "设置".into(),
+            Page::Reader => "阅读".into(),
         };
 
         let icon_button = |id: &'static str, icon: &'static str| {
@@ -43,16 +49,16 @@ impl AppState {
                 .size(px(28.))
                 .rounded_full()
                 .border_1()
-                .border_color(crate::motion::hover_color(id, p.line, p.ink))
+                .border_color(self.rt.motion().hover_color(id, p.line, p.ink))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(crate::motion::hover_wash(
-                    id,
-                    gpui::Hsla::from(p.wash()),
-                    px(999.),
-                ))
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_wash(id, gpui::Hsla::from(p.wash()), px(999.)),
+                )
                 .child(icons::icon(icon, 14., p.muted))
         };
 
@@ -86,10 +92,10 @@ impl AppState {
                         })
                         .child(
                             div()
-                                .font_family(p.font())
+                                .font_family("Consolas")
                                 .text_size(px(11.))
-                                .text_color(p.ink)
-                                .child(title),
+                                .text_color(p.accent_ink)
+                                .child(crate::ui::tracked(&title.to_uppercase())),
                         ),
                 )
                 .child(
@@ -98,7 +104,7 @@ impl AppState {
                         .items_center()
                         .gap(px(8.))
                         // 真壳除首页外，顶栏右侧都有一条 392×32 的搜索条（首页没有）
-                        .when(self.ui.page != Page::Home, |d| {
+                        .when(self.ui.page() != Page::Home, |d| {
                             d.child(
                                 div()
                                     .id("tb-console-search")
@@ -113,16 +119,17 @@ impl AppState {
                                     .gap(px(8.))
                                     .px(px(10.))
                                     .cursor_pointer()
-                                    .border_color(crate::motion::hover_color(
+                                    .border_color(self.rt.motion().hover_color(
                                         "tb-console-search",
                                         p.line,
                                         p.dim,
                                     ))
                                     .child(icons::icon("search", 12., p.muted))
-                                    .child(crate::motion::hover_probe(
-                                        "tb-console-search",
-                                        "tb-console-search",
-                                    ))
+                                    .child(
+                                        self.rt
+                                            .motion()
+                                            .hover_probe("tb-console-search", "tb-console-search"),
+                                    )
                                     .child(
                                         div()
                                             .text_size(px(11.5))
@@ -130,7 +137,7 @@ impl AppState {
                                             .child("搜索我的播客、单集…"),
                                     )
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.ui.page = Page::Search;
+                                        *this.ui.page_mut() = Page::Search;
                                         cx.notify();
                                     })),
                             )
@@ -147,7 +154,7 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .child(crate::motion::hover_wash(
+                                .child(self.rt.motion().hover_wash(
                                     "tb-console-info",
                                     gpui::Hsla::from(p.wash()),
                                     px(999.),
@@ -167,7 +174,7 @@ impl AppState {
                                 .h(px(26.))
                                 .px(px(8.))
                                 .border_1()
-                                .border_color(crate::motion::hover_color(
+                                .border_color(self.rt.motion().hover_color(
                                     "tb-console-pill",
                                     p.line,
                                     p.accent_ink,
@@ -190,10 +197,11 @@ impl AppState {
                                     this.cycle_theme();
                                     cx.notify();
                                 }))
-                                .child(crate::motion::hover_probe(
-                                    "tb-console-pill",
-                                    "tb-console-pill",
-                                )),
+                                .child(
+                                    self.rt
+                                        .motion()
+                                        .hover_probe("tb-console-pill", "tb-console-pill"),
+                                ),
                         )
                         .child(div().w(px(1.)).h(px(18.)).bg(p.line2))
                         .child(
@@ -206,7 +214,7 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .child(crate::motion::hover_wash(
+                                .child(self.rt.motion().hover_wash(
                                     "tb-win-min",
                                     gpui::Hsla::from(p.wash()),
                                     px(0.),
@@ -224,7 +232,7 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .child(crate::motion::hover_wash(
+                                .child(self.rt.motion().hover_wash(
                                     "tb-win-max",
                                     gpui::Hsla::from(p.wash()),
                                     px(0.),
@@ -244,9 +252,9 @@ impl AppState {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .child(crate::motion::hover_wash(
+                                .child(self.rt.motion().hover_wash(
                                     "tb-win-close",
-                                    gpui::Hsla::from(rgb(0xc4503c)),
+                                    gpui::Hsla::from(crate::theme::tokens::alert_red()),
                                     px(0.),
                                 ))
                                 .child(icons::icon("x", 12., p.dim))
@@ -284,7 +292,7 @@ impl AppState {
                             .left(px(20.))
                             .right(px(20.))
                             .h(px(1.))
-                            .bg(rgba(0xffffff2b)),
+                            .bg(crate::theme::tokens::white_17()),
                     )
             })
             .when(!p.pack.island(), |d| d.border_b_1())
@@ -306,7 +314,7 @@ impl AppState {
                         crate::winchrome::begin_drag();
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.prefs.sidebar = !this.prefs.sidebar;
+                        *this.prefs.sidebar_mut() = !this.prefs.sidebar();
                         cx.notify();
                     }))
                     .child(icons::icon("panel", 17., p.muted))
@@ -323,10 +331,10 @@ impl AppState {
                             )
                             .child(div().text_size(px(10.5)).text_color(p.muted).child(format!(
                                 "· {}",
-                                if self.prefs.pack == crate::theme::Pack::None {
-                                    self.prefs.kind.label()
+                                if self.prefs.pack() == crate::theme::Pack::None {
+                                    self.prefs.kind().label()
                                 } else {
-                                    self.prefs.pack.label()
+                                    self.prefs.pack().label()
                                 }
                             ))),
                     ),

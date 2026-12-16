@@ -6,28 +6,36 @@
 //! - 坏档隔离（改名 `state.json.bad-<ts>`，不静默丢数据）。
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub use mt_core::store::{
-    BITE_MAX, BITE_SPAN, Bite, Bookmark, CueFav, EXCERPT_MAX, Excerpt, ListenEntry, NoteSaved,
-    PlItemSaved, PlaylistSaved, PosItem, SCHEMA, Saved, VideoItem, migrate, parse,
+    BITE_MAX, BITE_SPAN, Bite, Bookmark, ContMode, CueFav, EXCERPT_MAX, Excerpt, LangMode,
+    ListenEntry, NoteSaved, PlItemSaved, PlaylistSaved, PosItem, QueueOrder, SCHEMA, Saved,
+    ShowPref, SkipLevel, StudyLang, ThemeKind, ThemePack, VideoItem, migrate, parse,
 };
 pub use mt_core::study::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING, Stats, Study, VocabItem};
 
 /// 存档目录。`MYT_STATE_DIR` 可把它整体指到别处 —— 自动化验收要验「点了真的落盘」，
 /// 不能拿用户自己的存档当靶子（配合 `MYT_WRITE=1` 才允许在注入模式下写档）。
+///
+/// 路径在进程内只解析一次（首次调用），之后所有 `store::dir()` 都是纯内存读，
+/// 不在每个渲染/IO 调用里反复读环境变量与 `create_dir_all`。
 pub fn dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("MYT_STATE_DIR") {
-        let p = PathBuf::from(d);
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let p = if let Some(d) = crate::probe::var_os("MYT_STATE_DIR") {
+            PathBuf::from(d)
+        } else {
+            std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| std::env::temp_dir())
+                .join("myt-gpui")
+        };
         let _ = fs::create_dir_all(&p);
-        return p;
-    }
-    let base = std::env::var("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir());
-    let d = base.join("myt-gpui");
-    let _ = fs::create_dir_all(&d);
-    d
+        p
+    })
+    .clone()
 }
 
 pub fn path() -> PathBuf {
@@ -89,7 +97,16 @@ pub fn study_load() -> mt_core::study_store::StudyStore {
 }
 
 pub fn study_save(v: &mt_core::study_store::StudyStore) -> crate::error::AppResult<()> {
-    let p = study_path();
+    study_save_at(&dir(), v)
+}
+
+/// 显式指定目录写学习缓存（写线程 / 单测用，不依赖全局路径）。
+pub fn study_save_at(
+    dir: &Path,
+    v: &mt_core::study_store::StudyStore,
+) -> crate::error::AppResult<()> {
+    let _ = fs::create_dir_all(dir);
+    let p = dir.join("study-cache.json");
     let tmp = p.with_extension("json.tmp");
     fs::write(&tmp, v.to_json())?;
     fs::rename(&tmp, p)?;
@@ -104,8 +121,14 @@ fn now_stamp() -> u64 {
 }
 
 pub fn save(v: &Saved) -> crate::error::AppResult<()> {
+    save_at(&dir(), v)
+}
+
+/// 显式指定目录原子写档（写线程 / 单测用，不依赖全局路径）。
+pub fn save_at(dir: &Path, v: &Saved) -> crate::error::AppResult<()> {
+    let _ = fs::create_dir_all(dir);
     let raw = serde_json::to_string_pretty(v)?;
-    let p = path();
+    let p = dir.join("state.json");
     let tmp = p.with_extension("json.tmp");
     fs::write(&tmp, raw)?;
     // 覆盖前留一份上一版，坏档也能回退

@@ -93,17 +93,28 @@ impl Render for AppState {
                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     // 点空白收起设置页的下拉（select 自绘菜单）。注意必须判别落点：
                     // 按下时先收到 mousedown、再收到菜单项的 click；无脑清空会让选项永远点不中。
-                    let inside = this.ui.sel_rect().is_some_and(|r| {
-                        let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
-                        x >= r.0 && x <= r.0 + r.2 && y >= r.1 && y <= r.1 + r.3
-                    });
-                    let menu = if this.ui.sel_menu().is_some() && !inside {
+                    let (mx, my) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                    let hit = |r: Option<(f32, f32, f32, f32)>| {
+                        r.is_some_and(|r| {
+                            mx >= r.0 && mx <= r.0 + r.2 && my >= r.1 && my <= r.1 + r.3
+                        })
+                    };
+                    let inside = hit(this.ui.sel_rect());
+                    let mut menu = false;
+                    if this.ui.sel_menu().is_some() && !inside {
                         *this.ui.sel_menu_mut() = None;
                         *this.ui.sel_rect_mut() = None;
-                        true
-                    } else {
-                        false
-                    };
+                        menu = true;
+                    }
+                    // 节目页倍速下拉 / 单集页 ⋯ 更多菜单：点外面关闭
+                    if this.ui.show_speed_menu().is_some() && !hit(this.ui.show_speed_menu()) {
+                        *this.ui.show_speed_menu_mut() = None;
+                        menu = true;
+                    }
+                    if this.ui.ep_more_menu().is_some() && !hit(this.ui.ep_more_menu()) {
+                        *this.ui.ep_more_menu_mut() = None;
+                        menu = true;
+                    }
                     if this.ui.field_focus_mut().take().is_some() {
                         *this.ui.field_drag_mut() = None;
                         cx.notify();
@@ -218,8 +229,17 @@ impl Render for AppState {
                         } else if this.ui.word().is_some() {
                             this.word_close(cx);
                         } else {
-                            // 选词菜单与浮层谁在就关谁；两个都要 take 掉，不能写成 `||` 短路
-                            let menu = this.ui.sel_menu_mut().take().is_some();
+                            // 下拉/更多菜单与浮层谁在就关谁；都要 take 掉，不能写成 `||` 短路
+                            let mut menu = this.ui.sel_menu_mut().take().is_some();
+                            if this.ui.sel_rect_mut().take().is_some() {
+                                menu = true;
+                            }
+                            if this.ui.show_speed_menu_mut().take().is_some() {
+                                menu = true;
+                            }
+                            if this.ui.ep_more_menu_mut().take().is_some() {
+                                menu = true;
+                            }
                             let sheet = this.ui.sheet_mut().take().is_some();
                             if menu || sheet {
                                 cx.notify();

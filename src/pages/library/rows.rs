@@ -19,7 +19,7 @@ impl AppState {
         let click_id = id.clone();
         let playing = self
             .current_episode()
-            .map(|e| e.id == id && self.library.playing)
+            .map(|e| e.id == id && self.library.playing())
             .unwrap_or(false);
         div()
             .id(format!("eprow-{}", id))
@@ -31,7 +31,7 @@ impl AppState {
             .border_b_1()
             .border_color(p.line2)
             .cursor_pointer()
-            .child(crate::motion::hover_wash(
+            .child(self.rt.motion().hover_wash(
                 format!("eprow-{}", id),
                 gpui::Hsla::from(p.wash()),
                 px(0.),
@@ -39,7 +39,7 @@ impl AppState {
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(found) = this
                     .library
-                    .episodes
+                    .episodes()
                     .iter()
                     .find(|e| e.id == click_id)
                     .cloned()
@@ -47,7 +47,13 @@ impl AppState {
                     this.play_episode(found, cx);
                 }
             }))
-            .child(ui::cover(ui::initial_of(&ep.show), 40., &ep.slug, 4.))
+            .child(ui::cover(
+                self.rt.art(),
+                ui::initial_of(&ep.show),
+                40.,
+                &ep.slug,
+                4.,
+            ))
             .child(
                 div()
                     .flex()
@@ -95,9 +101,16 @@ impl AppState {
     /// 节目页（真壳 `#/podcast/<slug>`）：头图 + 订阅态 + 全部单集列表。
     /// 库页卡片、「管理中」、发现页订阅后的节目都走这里。
     pub fn open_show(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {
-        self.library.show_slug = slug.to_string();
-        self.ui.page = Page::Show;
-        self.ui.sheet = None;
-        cx.notify();
+        let from = self.ui.page();
+        // 真壳 pageTrail：从哪个页面打开，返回按钮就回哪一页
+        if from != Page::Show && from != Page::Episode && from != Page::Reader {
+            *self.ui.show_back_mut() = from;
+        }
+        *self.library.show_slug_mut() = slug.to_string();
+        *self.library.show_tab_mut() = 0;
+        *self.library.show_all_mut() = false;
+        *self.library.show_desc_mut() = false;
+        *self.ui.show_speed_menu_mut() = None;
+        self.go(Page::Show, cx);
     }
 }

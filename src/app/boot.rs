@@ -100,6 +100,10 @@ impl AppState {
         if let Some(slug) = crate::probe::var("MYT_SHOW") {
             *self.library.show_slug_mut() = slug;
         }
+        // 单集页验收：MYT_EP=<id> 固定详情页展示哪一集；查不到即走「找不到这一集。」空态
+        if let Some(id) = crate::probe::var("MYT_EP") {
+            *self.ui.episode_preview_mut() = Some(id);
+        }
         // 视频页：验收/自动化时可以直接点名本地文件（真壳是本地文件页导入）
         if let Some(v) = crate::probe::var("MYT_VIDEO")
             && !v.trim().is_empty()

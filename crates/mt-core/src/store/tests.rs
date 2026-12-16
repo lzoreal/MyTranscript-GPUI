@@ -185,3 +185,40 @@ fn v3_off_modules_migrate_to_shell_ids() {
     assert!(s.auto_notify);
     assert_eq!(s.v, SCHEMA);
 }
+
+/// 节目级偏好：旧档没有 `show_prefs` 时补空表；异常值按真壳范围归一化。
+#[test]
+fn show_prefs_default_and_normalize() {
+    let s = parse(r#"{"v":4,"favorites":[]}"#).expect("旧档没有 show_prefs 也要能读");
+    assert!(s.show_prefs.is_empty());
+    let mut m = std::collections::HashMap::new();
+    m.insert(
+        "the-daily".to_string(),
+        ShowPref {
+            speed: f32::NAN,
+            auto_download: false,
+            notify: true,
+            skip_intro: 9999,
+            skip_outro: 12,
+        }
+        .normalized(),
+    );
+    assert_eq!(m["the-daily"].speed, 0.0);
+    assert!(!m["the-daily"].auto_download);
+    assert_eq!(m["the-daily"].skip_intro, 600);
+    assert_eq!(m["the-daily"].skip_outro, 12);
+    let low = ShowPref {
+        speed: 0.1,
+        ..ShowPref::default()
+    }
+    .normalized();
+    assert_eq!(low.speed, 0.5);
+    let high = ShowPref {
+        speed: 9.0,
+        ..ShowPref::default()
+    }
+    .normalized();
+    assert_eq!(high.speed, 3.0);
+    let d = ShowPref::default();
+    assert_eq!((d.speed, d.auto_download, d.notify), (0.0, true, true));
+}

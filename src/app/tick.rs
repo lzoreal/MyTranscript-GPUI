@@ -22,6 +22,9 @@ impl AppState {
         if self.poll_practice() {
             dirty = true;
         }
+        if self.poll_show_skip() {
+            dirty = true;
+        }
         if self.poll_toast() {
             dirty = true;
         }

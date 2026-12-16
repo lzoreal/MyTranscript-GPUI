@@ -91,6 +91,11 @@ pub struct Runtime {
     refreshing_subs: bool,
     /// 本轮刷新发现的新集数（用于结束 toast / 通知）
     refresh_new: usize,
+    /// 本轮刷新里「该节目开启新集通知」的新集数
+    refresh_notify_new: usize,
+    /// 当前播放里是否已经执行过节目级「跳过开头 / 跳过结尾」
+    intro_done: bool,
+    outro_done: bool,
     /// 自动下载排队（集 id），当前下载完成后继续下一集
     auto_dl_queue: Vec<String>,
 
@@ -178,6 +183,9 @@ impl Runtime {
             pending_feeds: Vec::new(),
             refreshing_subs: false,
             refresh_new: 0,
+            refresh_notify_new: 0,
+            intro_done: false,
+            outro_done: false,
             auto_dl_queue: Vec::new(),
 
             saved: Saved::default(),
@@ -491,6 +499,24 @@ impl Runtime {
     }
     pub fn refresh_new_mut(&mut self) -> &mut usize {
         &mut self.refresh_new
+    }
+    pub fn refresh_notify_new(&self) -> usize {
+        self.refresh_notify_new
+    }
+    pub fn refresh_notify_new_mut(&mut self) -> &mut usize {
+        &mut self.refresh_notify_new
+    }
+    pub fn intro_done(&self) -> bool {
+        self.intro_done
+    }
+    pub fn intro_done_mut(&mut self) -> &mut bool {
+        &mut self.intro_done
+    }
+    pub fn outro_done(&self) -> bool {
+        self.outro_done
+    }
+    pub fn outro_done_mut(&mut self) -> &mut bool {
+        &mut self.outro_done
     }
     pub fn auto_dl_queue(&self) -> &Vec<String> {
         &self.auto_dl_queue

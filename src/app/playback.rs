@@ -71,6 +71,7 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return;
         };
+        self.apply_show_start_prefs(&ep);
         *self.library.live_mut() = false;
         // 换集就重置「本集问答」（真壳 slot 重挂载，问句与结果都不留）
         if self.ui.ask().ep != ep.id {

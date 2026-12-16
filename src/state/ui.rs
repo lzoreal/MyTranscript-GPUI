@@ -303,6 +303,8 @@ pub struct Ui {
     disc_q: String,
     /// 下载管理页的过滤词（真壳 `#downloadsFilter`）
     dl_q: String,
+    /// 播客库搜索词（真壳 `#libraryFilter`）
+    library_q: String,
     /// 本集文字稿查找栏（真壳 `#findBar`）：开关 / 关键词 / 当前命中序号
     find_open: bool,
     find_q: String,
@@ -337,6 +339,16 @@ pub struct Ui {
     // —— 设置页下拉 ——
     sel_menu: Option<(u8, f32, f32)>,
     sel_rect: Option<(f32, f32, f32, f32)>,
+
+    // —— 节目/单集页浮层 ——
+    /// 节目页「返回 xxx」目标（从哪个页面进来）
+    show_back: Page,
+    /// 节目页播放速度下拉的弹层矩形（x, y, w, h）
+    show_speed_menu: Option<(f32, f32, f32, f32)>,
+    /// 单集页 `⋯` 更多菜单弹层矩形（x, y, w, h）
+    ep_more_menu: Option<(f32, f32, f32, f32)>,
+    /// 从节目页/列表点进来的单集 id（空 = 跟随当前播放集）；不影响播放队列
+    episode_preview: Option<String>,
 
     // —— 查词面板（真壳 `#wordPanel`）——
     word: Option<WordPanel>,
@@ -435,6 +447,7 @@ impl Ui {
             disc_cat: 0,
             disc_q: String::new(),
             dl_q: String::new(),
+            library_q: String::new(),
             find_open: false,
             find_q: String::new(),
             find_last_q: String::new(),
@@ -464,6 +477,10 @@ impl Ui {
 
             sel_menu: None,
             sel_rect: None,
+            show_back: Page::Home,
+            show_speed_menu: None,
+            ep_more_menu: None,
+            episode_preview: None,
             word: None,
             study: StudySheet::default(),
             practice: Practice::default(),
@@ -676,6 +693,12 @@ impl Ui {
     pub fn dl_q_mut(&mut self) -> &mut String {
         &mut self.dl_q
     }
+    pub fn library_q(&self) -> &String {
+        &self.library_q
+    }
+    pub fn library_q_mut(&mut self) -> &mut String {
+        &mut self.library_q
+    }
     pub fn find_open(&self) -> bool {
         self.find_open
     }
@@ -837,6 +860,30 @@ impl Ui {
     }
     pub fn sel_rect_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
         &mut self.sel_rect
+    }
+    pub fn show_back(&self) -> Page {
+        self.show_back
+    }
+    pub fn show_back_mut(&mut self) -> &mut Page {
+        &mut self.show_back
+    }
+    pub fn show_speed_menu(&self) -> Option<(f32, f32, f32, f32)> {
+        self.show_speed_menu
+    }
+    pub fn show_speed_menu_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
+        &mut self.show_speed_menu
+    }
+    pub fn ep_more_menu(&self) -> Option<(f32, f32, f32, f32)> {
+        self.ep_more_menu
+    }
+    pub fn ep_more_menu_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
+        &mut self.ep_more_menu
+    }
+    pub fn episode_preview(&self) -> Option<&String> {
+        self.episode_preview.as_ref()
+    }
+    pub fn episode_preview_mut(&mut self) -> &mut Option<String> {
+        &mut self.episode_preview
     }
     pub fn word(&self) -> &Option<WordPanel> {
         &self.word

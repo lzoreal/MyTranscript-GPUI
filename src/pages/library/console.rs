@@ -2,10 +2,11 @@
 
 use super::super::*;
 use crate::app::{AppState, Page, Sheet, short};
+use crate::form::Field;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px};
+use gpui::{Div, FontWeight, MouseButton, div, px};
 
 impl AppState {
     pub(in crate::pages) fn library_console(
@@ -13,34 +14,48 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let mut shows = self.library.catalog.shows.clone();
-        for c in self.library.custom.iter() {
-            shows.push(c.as_show());
-        }
-        // 播客库顺序对齐真壳已订阅列表（见 data::LIB_ORDER）
+        // 目录用 Arc 持有，clone 是 O(1)；自建订阅数量很少，单独建一个小 Vec 再借用合并。
+        let catalog_shows = self.library.catalog().shows.clone();
+        let custom: Vec<_> = self.library.custom().iter().map(|c| c.as_show()).collect();
+        let custom_slugs: std::collections::HashSet<String> =
+            self.library.custom().iter().map(|c| c.slug()).collect();
+
+        // 真壳 renderLibrary：只渲染“已订阅”的节目；顺序对齐真壳已订阅列表（见 data::LIB_ORDER）
+        let mut shows: Vec<_> = catalog_shows
+            .iter()
+            .chain(custom.iter())
+            .filter(|s| self.library.subscribed().contains(&s.slug))
+            .collect();
         shows.sort_by_key(|s| {
             crate::data::LIB_ORDER
                 .iter()
                 .position(|k| *k == s.slug)
                 .unwrap_or(usize::MAX)
         });
-        let subs = self
-            .library
-            .catalog
-            .shows
-            .iter()
-            .filter(|s| self.library.subscribed.contains(&s.slug))
-            .count()
-            + self
-                .library
-                .custom
-                .iter()
-                .filter(|c| self.library.subscribed.contains(&c.slug()))
-                .count();
+        let subs = shows.len();
+
+        // 真壳 `#libraryFilter`：在节目名 + 简介里做小写包含匹配，就地过滤
+        let query_raw = self.ui.library_q().trim().to_lowercase();
+        if !query_raw.is_empty() {
+            shows.retain(|s| {
+                format!("{} {}", s.name, s.desc)
+                    .to_lowercase()
+                    .contains(&query_raw)
+            });
+        }
+        let sub_label = if query_raw.is_empty() {
+            format!("{} 个订阅", subs)
+        } else {
+            format!("{} 个订阅 · 匹配 {}", subs, shows.len())
+        };
+
+        // 输入框要 &mut self 建，放在不可变借用闭包之前
+        let focused = self.ui.field_focus() == Some(Field::LibraryQ);
+        let field = self.input_row_bare_grow(p, Field::LibraryQ, 43., cx);
 
         let btn = |p: &Palette, label: String, primary: bool| {
             let key = format!("lib-btn-{label}");
-            crate::motion::hover_fade(
+            self.rt.motion().hover_fade(
                 key,
                 if primary { p.accent } else { p.line },
                 p.accent_ink,
@@ -99,7 +114,7 @@ impl AppState {
                                 .h(px(20.))
                                 .text_size(px(12.5))
                                 .text_color(p.muted)
-                                .child(format!("{} 个订阅", subs)),
+                                .child(sub_label),
                         ),
                 )
                 .child(
@@ -111,7 +126,7 @@ impl AppState {
                             btn(p, "⇩ 选择导入内置源".into(), false)
                                 .id("lib-builtin")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.ui.sheet = Some(crate::app::Sheet::Builtin);
+                                    *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
                                     cx.notify();
                                 })),
                         )
@@ -127,7 +142,7 @@ impl AppState {
                         )
                         .child(btn(p, "＋ 添加播客".into(), true).id("lib-add").on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.ui.sheet = Some(Sheet::AddRss);
+                                *this.ui.sheet_mut() = Some(Sheet::AddRss);
                                 cx.notify();
                             }),
                         )),
@@ -141,27 +156,73 @@ impl AppState {
             .h(px(45.))
             .pl(px(13.))
             .pr(px(6.))
+            .rounded(px(11.))
             .border_1()
-            .border_color(p.line)
-            .bg(p.bg)
+            .border_color(if focused { p.accent } else { p.line })
+            .bg(p.panel)
             .cursor_text()
             .child(icons::icon("search", 14., p.dim))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(px(12.5))
-                    .text_color(p.dim)
-                    .child("在我的播客中搜索…"),
-            )
-            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Search, cx)));
+            .child(field)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    *this.ui.field_focus_mut() = Some(Field::LibraryQ);
+                    let handle = this.ui.field_handle().clone();
+                    window.focus(&handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
 
-        let mut grid = div().flex().flex_wrap().gap(px(12.));
+        let mut grid = div().flex().flex_wrap().gap(px(12.)).w_full();
+        if shows.is_empty() {
+            let mut empty = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(4.))
+                .w_full()
+                .min_h(px(180.))
+                .py(px(24.))
+                .text_align(gpui::TextAlign::Center)
+                .text_size(px(12.5))
+                .text_color(p.dim)
+                .child(if query_raw.is_empty() {
+                    "还没有订阅。"
+                } else {
+                    "没有匹配的播客。"
+                });
+            if query_raw.is_empty() {
+                empty = empty.child(
+                    div()
+                        .mt(px(8.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            btn(p, "选择导入内置源".into(), true)
+                                .id("lib-empty-builtin")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            btn(p, "去发现页".into(), false)
+                                .id("lib-empty-discover")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Discover, cx);
+                                })),
+                        ),
+                );
+            }
+            grid = grid.child(empty);
+        }
         for show in shows.iter() {
             let slug = show.slug.clone();
-            let on = self.library.subscribed.contains(&slug);
             let cats = show.categories.join(" · ");
-            grid = grid.child(crate::motion::hover_fade(
+            grid = grid.child(self.rt.motion().hover_fade(
                 format!("lib-{slug}"),
                 p.line2,
                 p.line,
@@ -182,7 +243,13 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_show(&slug, cx);
                     }))
-                    .child(ui::cover(ui::initial_of(&show.name), 311., &show.slug, 0.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&show.name),
+                        311.,
+                        &show.slug,
+                        0.,
+                    ))
                     .child(
                         div()
                             .font_family(p.font())
@@ -212,8 +279,9 @@ impl AppState {
                     )
                     .child(div().flex().items_center().gap(px(4.)).child(
                         div().flex().items_center().gap(px(4.)).children([
-                            ui::chip(p, "双语词级文字稿", false),
+                            ui::chip(self.rt.motion(), p, "双语词级文字稿", false),
                             ui::chip(
+                                self.rt.motion(),
                                 p,
                                 &format!(
                                                 "文字稿 {}/{} 集 · {}%",
@@ -235,18 +303,19 @@ impl AppState {
                             .items_center()
                             .justify_between()
                             .h(px(32.))
-                            .child(div().text_size(px(11.)).text_color(p.dim).child(if on {
-                                format!("已订阅 · {} 集", show.episodes)
-                            } else {
-                                format!("{} 集", show.episodes)
-                            }))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(p.dim)
+                                    .child(format!("已订阅 · {} 集", show.episodes)),
+                            )
                             .child(
                                 btn(
                                     p,
-                                    if on {
-                                        "管理中".into()
-                                    } else {
+                                    if custom_slugs.contains(&show.slug) {
                                         "打开".into()
+                                    } else {
+                                        "管理中".into()
                                     },
                                     false,
                                 )

@@ -6,68 +6,79 @@ impl AppState {
     /// 把存档里的状态搬回来（进场时只做一次）。
     pub fn restore(&mut self) {
         let Some(saved) = store::load() else { return };
-        self.library.favorites = saved.favorites.iter().cloned().collect();
-        self.library.playlists = saved.playlists.clone();
-        self.library.bookmarks = saved.bookmarks.clone();
-        self.library.excerpts = saved.excerpts.clone();
-        self.library.bites = saved.bites.clone();
-        self.library.videos = saved.videos.clone();
+        *self.library.favorites_mut() = saved.favorites.iter().cloned().collect();
+        *self.library.playlists_mut() = saved.playlists.clone();
+        *self.library.bookmarks_mut() = saved.bookmarks.clone();
+        *self.library.excerpts_mut() = saved.excerpts.clone();
+        *self.library.bites_mut() = saved.bites.clone();
+        *self.library.videos_mut() = saved.videos.clone();
         // 收藏的句子：以前只写不读，重启后「收藏的句子」列表是空的（存了但看不见）。
-        self.library.cue_favs = saved.cue_favs.clone();
+        *self.library.cue_favs_mut() = saved.cue_favs.clone();
         // `saved.progress`（每集秒数）仍然不回灌 `progress_seed`：真壳首屏的「继续收听」
         // 两条进度在 1:1 验收里是固定的基线，灌真实进度会让叠图对不上真壳参考帧。
         // 这一条记在 `docs/ARCHITECTURE.md §10` 的待决清单里。
-        self.library.downloaded = saved.downloaded.iter().cloned().collect();
+        *self.library.downloaded_mut() = saved.downloaded.iter().cloned().collect();
         if !saved.subscribed.is_empty() {
-            self.library.subscribed = saved.subscribed.iter().cloned().collect();
+            *self.library.subscribed_mut() = saved.subscribed.iter().cloned().collect();
         }
+        *self.library.show_prefs_mut() = saved
+            .show_prefs
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone().normalized()))
+            .collect();
         self.prefs = Prefs::from_saved(&saved);
-        self.rt.audio.set_speed(self.prefs.speed);
-        self.library.radio_favs = saved.radio_favs.clone();
-        self.library.my_stations = saved.my_stations.clone();
-        self.library.intensive = saved.intensive.clone();
-        self.library.study = saved.study.clone();
-        self.library.study.normalize();
+        self.rt.audio().set_speed(self.prefs.speed());
+        *self.library.radio_favs_mut() = saved.radio_favs.clone();
+        *self.library.my_stations_mut() = saved.my_stations.clone();
+        *self.library.intensive_mut() = saved.intensive.clone();
+        *self.library.study_mut() = saved.study.clone();
+        self.library.study_mut().normalize();
         // 学习缓存与问答线程在独立文件里（`study-cache.json`，见 `mt-core::study_store`）
-        self.library.study_store = store::study_load();
+        *self.library.study_store_mut() = store::study_load();
         self.import_legacy_vocab();
-        self.library.custom = saved.custom.clone();
-        self.library.listen_log = saved.listen_log.clone();
+        *self.library.custom_mut() = saved.custom.clone();
+        *self.library.listen_log_mut() = saved.listen_log.clone();
         self.sync_custom_episodes();
-        crate::audio::set_proxy(&self.prefs.proxy);
+        crate::audio::set_proxy(self.prefs.proxy());
         if !saved.queue.is_empty() {
             let q: Vec<Episode> = saved
                 .queue
                 .iter()
-                .filter_map(|id| self.library.episodes.iter().find(|e| &e.id == id).cloned())
+                .filter_map(|id| {
+                    self.library
+                        .episodes()
+                        .iter()
+                        .find(|e| &e.id == id)
+                        .cloned()
+                })
                 .collect();
             if !q.is_empty() {
-                self.library.current = q
+                *self.library.current_mut() = q
                     .iter()
                     .position(|e| e.id == saved.last_id)
                     .unwrap_or(0)
                     .min(q.len() - 1);
-                self.library.queue = q;
-                self.library.elapsed = if saved.remember { saved.last_pos } else { 0. };
+                *self.library.queue_mut() = q;
+                *self.library.elapsed_mut() = if saved.remember { saved.last_pos } else { 0. };
             }
         }
         for n in saved.notes.iter().rev() {
             if self
                 .library
-                .notes
+                .notes()
                 .iter()
                 .any(|x| x.title == n.title && x.body == n.body)
             {
                 continue;
             }
-            self.library.notes.push(NoteItem {
+            self.library.notes_mut().push(NoteItem {
                 title: n.title.clone(),
                 body: n.body.clone(),
                 show: n.show.clone(),
                 at: n.at.clone(),
             });
         }
-        self.rt.saved = saved;
+        *self.rt.saved_mut() = saved;
         if let Some(ep) = self.current_episode().cloned() {
             self.load_doc_for(&ep);
         }
@@ -75,7 +86,7 @@ impl AppState {
 
     /// 老生词本（`vocab.json`）并进存档里的 `study`。只在升级时跑一次，导入后文件改名保留。
     fn import_legacy_vocab(&mut self) {
-        let n = crate::word::import_legacy_vocab(&mut self.library.study);
+        let n = crate::word::import_legacy_vocab(self.library.study_mut());
         if n > 0 {
             crate::log_info!("study", "旧生词本导入 {n} 条");
         }
@@ -92,14 +103,14 @@ impl AppState {
         }
         // 收听流水：这一段（同一集、同一播放位置）只记一次，增量 >= 15 秒才落
         if let Some(ep) = self.current_episode().cloned() {
-            let pos = self.library.elapsed as u32;
+            let pos = self.library.elapsed() as u32;
             if pos >= 15 {
-                let fresh = match &self.rt.log_seen {
+                let fresh = match &self.rt.log_seen() {
                     Some((id, last)) => id != &ep.id || pos.saturating_sub(*last) >= 15,
                     None => true,
                 };
                 if fresh {
-                    let delta = match &self.rt.log_seen {
+                    let delta = match &self.rt.log_seen() {
                         Some((id, last)) if id == &ep.id => pos.saturating_sub(*last),
                         _ => pos,
                     };
@@ -108,36 +119,36 @@ impl AppState {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_millis() as u64)
                             .unwrap_or(0);
-                        self.library.listen_log.push(store::ListenEntry {
+                        self.library.listen_log_mut().push(store::ListenEntry {
                             at: ms,
                             secs: delta,
                             show: ep.slug.clone(),
                             ep: ep.id.clone(),
                         });
-                        if self.library.listen_log.len() > 600 {
-                            let cut = self.library.listen_log.len() - 600;
-                            self.library.listen_log.drain(0..cut);
+                        if self.library.listen_log().len() > 600 {
+                            let cut = self.library.listen_log().len() - 600;
+                            self.library.listen_log_mut().drain(0..cut);
                         }
                     }
-                    self.rt.log_seen = Some((ep.id.clone(), pos));
+                    *self.rt.log_seen_mut() = Some((ep.id.clone(), pos));
                 }
             }
         }
         let mut saved = store::Saved {
             v: store::SCHEMA,
-            favorites: self.library.favorites.iter().cloned().collect(),
-            bookmarks: self.library.bookmarks.clone(),
-            excerpts: self.library.excerpts.clone(),
-            bites: self.library.bites.clone(),
-            videos: self.library.videos.clone(),
+            favorites: self.library.favorites().iter().cloned().collect(),
+            bookmarks: self.library.bookmarks().clone(),
+            excerpts: self.library.excerpts().clone(),
+            bites: self.library.bites().clone(),
+            videos: self.library.videos().clone(),
             video_pos: {
-                let mut v = self.rt.saved.video_pos.clone();
-                if let Some(item) = self.library.videos.get(self.library.video_i)
-                    && self.rt.vid_dur > 1.
-                    && !self.rt.vid_playing
+                let mut v = self.rt.saved().video_pos.clone();
+                if let Some(item) = self.library.videos().get(self.library.video_i())
+                    && self.rt.vid_dur() > 1.
+                    && !self.rt.vid_playing()
                     && !item.path.is_empty()
                 {
-                    let secs = self.rt.audio.shared.pos() as f32;
+                    let secs = self.rt.audio().shared.pos() as f32;
                     if let Some(slot) = v.iter_mut().find(|x| x.id == item.path) {
                         slot.pos = secs;
                     } else if secs > 1. {
@@ -147,18 +158,19 @@ impl AppState {
                         });
                     }
                 }
-                self.rt.saved.video_pos = v.clone();
+                self.rt.saved_mut().video_pos = v.clone();
                 v
             },
-            subscribed: self.library.subscribed.iter().cloned().collect(),
-            downloaded: self.library.downloaded.iter().cloned().collect(),
-            queue: self.library.queue.iter().map(|e| e.id.clone()).collect(),
+            subscribed: self.library.subscribed().iter().cloned().collect(),
+            show_prefs: self.library.show_prefs().clone(),
+            downloaded: self.library.downloaded().iter().cloned().collect(),
+            queue: self.library.queue().iter().map(|e| e.id.clone()).collect(),
             // 和 `video_pos` 同一套规矩：在**上一份档**的基础上只改这一集，
             // 不把没在队列里的历史进度抹掉（以前是就地重建，老档的进度第一次存盘就没了）。
             progress: {
-                let mut v = self.rt.saved.progress.clone();
+                let mut v = self.rt.saved().progress.clone();
                 if let Some(ep) = self.library.current_episode() {
-                    let pos = self.library.elapsed;
+                    let pos = self.library.elapsed();
                     if pos > 1. {
                         if let Some(slot) = v.iter_mut().find(|p| p.id == ep.id) {
                             slot.pos = pos;
@@ -170,14 +182,14 @@ impl AppState {
                         }
                     }
                 }
-                self.rt.saved.progress = v.clone();
+                self.rt.saved_mut().progress = v.clone();
                 v
             },
-            playlists: self.library.playlists.clone(),
-            cue_favs: self.library.cue_favs.clone(),
+            playlists: self.library.playlists().clone(),
+            cue_favs: self.library.cue_favs().clone(),
             notes: self
                 .library
-                .notes
+                .notes()
                 .iter()
                 .map(|n| store::NoteSaved {
                     title: n.title.clone(),
@@ -187,30 +199,30 @@ impl AppState {
                 })
                 .collect(),
             page: "home".into(),
-            radio_favs: self.library.radio_favs.clone(),
-            my_stations: self.library.my_stations.clone(),
-            intensive: self.library.intensive.clone(),
-            study: self.library.study.clone(),
-            custom: self.library.custom.clone(),
-            listen_log: self.library.listen_log.clone(),
+            radio_favs: self.library.radio_favs().clone(),
+            my_stations: self.library.my_stations().clone(),
+            intensive: self.library.intensive().clone(),
+            study: self.library.study().clone(),
+            custom: self.library.custom().clone(),
+            listen_log: self.library.listen_log().clone(),
             last_id: self
                 .current_episode()
                 .map(|e| e.id.clone())
                 .unwrap_or_default(),
-            last_pos: self.library.elapsed,
+            last_pos: self.library.elapsed(),
             ..store::Saved::default()
         };
         self.prefs.fill_saved(&mut saved);
-        if self.rt.graph_env_forced {
+        if self.rt.graph_env_forced() {
             saved.skip_silence = false;
             saved.loudness = false;
         }
         // 写盘走单通道后台队列（`app::writer`）：一次 state.json 序列化 + 原子 rename 在 i5
         // 上要 8–12ms，每 5s 在主线程做一次就是一个稳定的卡顿点（点按钮的帧会正好撞上）。
         // 队列每类只留最新一份，所以「上一轮还没写完」不再是「跳过本轮」，而是被这一轮覆盖。
-        writer::push_state(saved.clone());
-        self.rt.saved = saved;
-        self.rt.last_save = std::time::Instant::now();
+        self.rt.writer().push_state(saved.clone());
+        *self.rt.saved_mut() = saved;
+        *self.rt.last_save_mut() = std::time::Instant::now();
     }
 
     /// 学习缓存 / 问答线程落盘：独立文件，走**同一个**写通道（`app::writer`）。
@@ -222,12 +234,14 @@ impl AppState {
         if !write_allowed() {
             return;
         }
-        writer::push_study(&self.library.study_store);
+        self.rt.writer().push_study(self.library.study_store());
     }
 
     /// 等写通道排空（关窗路径调用；最多 1.5s，超时只留日志不阻塞退出）。
     pub fn flush_store(&self) -> bool {
-        writer::flush(std::time::Duration::from_millis(1500))
+        self.rt
+            .writer()
+            .flush(std::time::Duration::from_millis(1500))
     }
 }
 

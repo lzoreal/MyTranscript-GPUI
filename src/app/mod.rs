@@ -101,6 +101,8 @@ mod playback;
 mod playlists;
 mod render;
 mod share;
+mod showprefs;
+pub(crate) use showprefs::{episode_date, show_absolute_feed, show_host, show_time};
 pub(crate) mod soundbite;
 mod study_ai;
 mod theme;

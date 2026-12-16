@@ -66,6 +66,8 @@ pub enum Field {
     AskInput,
     /// 下载管理页的过滤框（真壳 `#downloadsFilter`）
     DlQ,
+    /// 播客库搜索框（真壳 `#libraryFilter`）
+    LibraryQ,
     /// 单集页「本集问答」的提问框（真壳 `.ask-input`）
     AskQ,
     /// 本集文字稿查找栏（真壳 `#findInput`）
@@ -100,6 +102,7 @@ impl Field {
             Field::StudyAnswer => "study_answer",
             Field::AskInput => "ask_input",
             Field::DlQ => "dl_q",
+            Field::LibraryQ => "library_q",
             Field::AskQ => "ask_q",
             Field::FindQ => "find_q",
         }
@@ -131,6 +134,7 @@ impl Field {
             Field::StudyAnswer => "填入被挖掉的词",
             Field::AskInput => "例如：这集说的三个方法是什么？",
             Field::DlQ => "搜索节目或单集…",
+            Field::LibraryQ => "在我的播客中搜索…",
             Field::AskQ => "问这一集：他为什么这么说？/ 这集提过哪些车？",
             Field::FindQ => "在本集文字稿里搜…",
         }
@@ -146,6 +150,7 @@ impl Field {
                 | Field::StudyAnswer
                 | Field::AskInput
                 | Field::DlQ
+                | Field::LibraryQ
                 | Field::AskQ
                 | Field::FindQ
         )
@@ -189,6 +194,7 @@ impl Field {
             Field::StudyAnswer,
             Field::AskInput,
             Field::DlQ,
+            Field::LibraryQ,
             Field::AskQ,
             Field::FindQ,
         ]
@@ -246,6 +252,7 @@ impl AppState {
             Field::StudyAnswer => &self.ui.practice().input,
             Field::AskInput => &self.ui.study_ai().ask.input,
             Field::DlQ => self.ui.dl_q(),
+            Field::LibraryQ => self.ui.library_q(),
             Field::AskQ => self.ui.ask_input(),
             Field::FindQ => self.ui.find_q(),
         }
@@ -278,6 +285,7 @@ impl AppState {
             Field::StudyAnswer => &mut self.ui.practice_mut().input,
             Field::AskInput => &mut self.ui.study_ai_mut().ask.input,
             Field::DlQ => self.ui.dl_q_mut(),
+            Field::LibraryQ => self.ui.library_q_mut(),
             Field::AskQ => self.ui.ask_input_mut(),
             Field::FindQ => self.ui.find_q_mut(),
         }

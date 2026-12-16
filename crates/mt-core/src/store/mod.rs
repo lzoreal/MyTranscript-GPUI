@@ -8,6 +8,7 @@
 //! 分层：结构体在 [`items`]，`Saved` 本体 / `parse` / `migrate` 留在这里，单测在 `tests`。
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 use crate::models::{CustomShow, Station};
 use crate::study::Study;
@@ -57,6 +58,9 @@ pub struct Saved {
     pub video_pos: Vec<PosItem>,
     #[serde(default)]
     pub subscribed: Vec<String>,
+    /// 节目级设置：key 是节目 slug（真壳 `myt-showprefs`）。纯加字段，老档缺省为空表。
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub show_prefs: HashMap<String, ShowPref>,
     #[serde(default)]
     pub downloaded: Vec<String>,
     #[serde(default)]
@@ -370,6 +374,7 @@ impl Default for Saved {
             skip_silence: false,
             loudness: false,
             videos: vec![],
+            show_prefs: HashMap::new(),
             video_pos: vec![],
             off_modules: vec![],
             nav_hidden: vec![],

@@ -2,10 +2,11 @@
 
 use super::super::*;
 use crate::app::{AppState, Page, Sheet, short};
+use crate::form::Field;
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
-use gpui::{Div, div, px};
+use gpui::{Div, MouseButton, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_library(
@@ -16,13 +17,12 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.library_console(p, cx);
         }
-        let mut shows = self.library.catalog.shows.clone();
-        // 自己加的订阅（OPML / 手填 RSS / 在线搜索）也进网格
-        for c in self.library.custom.iter() {
-            shows.push(c.as_show());
-        }
+        // 目录用 Arc 持有，clone 是 O(1)；自建订阅（OPML / 手填 RSS / 在线搜索）单独成小 Vec。
+        let catalog_shows = self.library.catalog().shows.clone();
+        let custom: Vec<_> = self.library.custom().iter().map(|c| c.as_show()).collect();
+        let mut shows: Vec<_> = catalog_shows.iter().chain(custom.iter()).collect();
         // 区域覆盖里的 `"catalog.order": ["slug", …]` 决定播客库顺序（没列到的跟在后头）
-        if let Ok(order) = serde_json::from_str::<serde_json::Value>(&self.prefs.region_json)
+        if let Ok(order) = serde_json::from_str::<serde_json::Value>(self.prefs.region_json())
             && let Some(list) = order.get("catalog.order").and_then(|v| v.as_array())
         {
             let keys: Vec<String> = list
@@ -31,8 +31,35 @@ impl AppState {
                 .collect();
             shows.sort_by_key(|s| keys.iter().position(|k| k == &s.slug).unwrap_or(usize::MAX));
         }
-        let episodes = self.library.episodes.clone();
-        let tab = self.ui.tab;
+        // 播客库只列已订阅节目；搜索框与真壳一致在节目名 + 简介里就地过滤。
+        shows.retain(|s| self.library.subscribed().contains(&s.slug));
+        let subs = shows.len();
+        let query_raw = self.ui.library_q().trim().to_lowercase();
+        if !query_raw.is_empty() {
+            shows.retain(|s| {
+                format!("{} {}", s.name, s.desc)
+                    .to_lowercase()
+                    .contains(&query_raw)
+            });
+        }
+        let sub_label = if query_raw.is_empty() {
+            format!("{} 个订阅", subs)
+        } else {
+            format!("{} 个订阅 · 匹配 {}", subs, shows.len())
+        };
+        let sub_names: std::collections::HashSet<&str> =
+            shows.iter().map(|s| s.name.as_str()).collect();
+        let episodes: Vec<_> = self
+            .library
+            .episodes()
+            .iter()
+            .filter(|e| {
+                sub_names.contains(e.show.as_str())
+                    || self.library.custom().iter().any(|c| c.name == e.show)
+            })
+            .cloned()
+            .collect();
+        let tab = self.ui.tab();
         let _total_eps: u32 = shows.iter().map(|s| s.episodes).sum();
         let _total_tr: u32 = shows.iter().map(|s| s.transcripts).sum();
 
@@ -41,11 +68,11 @@ impl AppState {
                 .into_iter()
                 .enumerate()
                 .map(|(i, label)| {
-                    ui::chip(p, label, tab == i)
+                    ui::chip(self.rt.motion(), p, label, tab == i)
                         .id(("libtab", i))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.ui.tab = i;
-                            this.ui.page = Page::Library;
+                            *this.ui.tab_mut() = i;
+                            *this.ui.page_mut() = Page::Library;
                             cx.notify();
                         }))
                 }),
@@ -56,53 +83,41 @@ impl AppState {
             p,
             "YOUR COLLECTION",
             "播客库",
-            &format!(
-                "{} 个订阅",
-                self.library
-                    .catalog
-                    .shows
-                    .iter()
-                    .filter(|s| self.library.subscribed.contains(&s.slug))
-                    .count()
-                    + self
-                        .library
-                        .custom
-                        .iter()
-                        .filter(|c| self.library.subscribed.contains(&c.slug()))
-                        .count()
-            ),
+            &sub_label,
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(p, "选择导入内置源", false)
+                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", false)
                         .id("lib-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = Some(crate::app::Sheet::Builtin);
+                            *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
                             cx.notify();
                         })),
                 )
                 .child(
-                    ui::pill_button(p, "OPML 导入", false)
+                    ui::pill_button(self.rt.motion(), p, "OPML 导入", false)
                         .id("lib-opml-in")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_import(cx))),
                 )
                 .child(
-                    ui::pill_button(p, "OPML 导出", false)
+                    ui::pill_button(self.rt.motion(), p, "OPML 导出", false)
                         .id("lib-opml-out")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_export(cx))),
                 )
                 .child(
-                    ui::pill_button(p, "＋ 添加播客", true)
+                    ui::pill_button(self.rt.motion(), p, "＋ 添加播客", true)
                         .id("lib-add")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = Some(Sheet::AddRss);
+                            *this.ui.sheet_mut() = Some(Sheet::AddRss);
                             cx.notify();
                         })),
                 ),
         );
-        // 全宽搜索条：`.libsearch` / `.input`，点它进搜索页（真站是原生 input）
+        // 全宽搜索条：与真壳一致是原生输入（`#libraryFilter`），输入即时过滤
+        let focused = self.ui.field_focus() == Some(Field::LibraryQ);
+        let field = self.input_row_bare_grow(p, Field::LibraryQ, 32., cx);
         let searchbar = div()
             .id("lib-search")
             .flex()
@@ -112,18 +127,68 @@ impl AppState {
             .px(px(11.))
             .mb(px(14.))
             .border_1()
-            .border_color(p.line)
+            .border_color(if focused { p.accent } else { p.line })
             .bg(p.panel)
             .cursor_text()
             .child(icons::icon("search", 13., p.muted))
-            .child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(p.dim)
-                    .child("在我的播客中搜索…"),
-            )
-            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Search, cx)));
-        let body = if tab == 2 {
+            .child(field)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    *this.ui.field_focus_mut() = Some(Field::LibraryQ);
+                    let handle = this.ui.field_handle().clone();
+                    window.focus(&handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
+        let empty = || {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(4.))
+                .w_full()
+                .min_h(px(180.))
+                .py(px(24.))
+                .text_align(gpui::TextAlign::Center)
+                .text_size(px(12.5))
+                .text_color(p.dim)
+                .child(if query_raw.is_empty() {
+                    "还没有订阅。"
+                } else {
+                    "没有匹配的播客。"
+                });
+            if query_raw.is_empty() {
+                block = block.child(
+                    div()
+                        .mt(px(8.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "选择导入内置源", true)
+                                .id("lib-empty-builtin")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "去发现页", false)
+                                .id("lib-empty-discover")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Discover, cx);
+                                })),
+                        ),
+                );
+            }
+            block
+        };
+        let body = if shows.is_empty() {
+            empty()
+        } else if tab == 2 {
             let mut list = div().flex().flex_col();
             for ep in episodes.iter().take(16) {
                 let ep = ep.clone();
@@ -145,7 +210,7 @@ impl AppState {
                         .border_b_1()
                         .border_color(p.line2)
                         .cursor_pointer()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             format!("tr-{}", slug),
                             gpui::Hsla::from(p.wash()),
                             px(0.),
@@ -153,7 +218,13 @@ impl AppState {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_reader_latest(&slug, cx);
                         }))
-                        .child(ui::cover(ui::initial_of(&show.name), 36., &show.slug, 4.))
+                        .child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(&show.name),
+                            36.,
+                            &show.slug,
+                            4.,
+                        ))
                         .child(
                             div()
                                 .flex()
@@ -183,7 +254,7 @@ impl AppState {
             let mut grid = div().flex().flex_wrap().gap(px(18.));
             for show in shows.iter() {
                 let slug = show.slug.clone();
-                let on = self.library.subscribed.contains(&slug);
+                let on = self.library.subscribed().contains(&slug);
                 grid = grid.child(
                     div()
                         .id(format!("show-{}", slug))
@@ -196,20 +267,21 @@ impl AppState {
                         .rounded(p.r(8.))
                         .bg(p.panel)
                         .border_1()
-                        .border_color(crate::motion::hover_color(
+                        .border_color(self.rt.motion().hover_color(
                             format!("show-{slug}"),
                             p.line2,
                             p.line,
                         ))
                         .cursor_pointer()
-                        .child(crate::motion::hover_probe(
-                            format!("show-{slug}"),
-                            format!("show-{slug}"),
-                        ))
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe(format!("show-{slug}"), format!("show-{slug}")),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_show_latest(&slug, cx);
                         }))
-                        .child(ui::cover_ring(p, 84., &show.slug))
+                        .child(ui::cover_ring(self.rt.art(), p, 84., &show.slug))
                         .child(
                             div()
                                 .flex()

@@ -138,6 +138,7 @@ for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, bas
     const extra =
       env !== undefined ? ` -Extra "${env}"`
       : page === 'show' ? ' -Extra "MYT_SHOW=the-daily"'
+      : page === 'episode' ? ' -Extra "MYT_EP=35451939-87b4-4c1d-bbc6-693c40725c0b"'
       : '';
     const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
     const secArg = sec === undefined ? "" : ` -Sec ${sec}`;

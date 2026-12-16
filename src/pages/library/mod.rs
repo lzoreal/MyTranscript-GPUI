@@ -7,3 +7,5 @@ mod misc;
 mod page;
 mod rows;
 mod show_a;
+mod show_b;
+mod show_c;

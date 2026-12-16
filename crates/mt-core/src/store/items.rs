@@ -111,6 +111,48 @@ pub struct Bite {
     pub at: u64,
 }
 
+/// 节目级偏好（真壳 localStorage `myt-showprefs` 里一条）：只影响单个节目。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShowPref {
+    /// 进入本节目时采用的播放速度；0 表示未设置（跟随播放器当前速度）
+    pub speed: f32,
+    /// 刷新发现新单集时自动下载
+    pub auto_download: bool,
+    /// 这档节目有新集时发通知
+    pub notify: bool,
+    /// 从第几秒开始播放（0 关闭，最大 600）
+    pub skip_intro: u32,
+    /// 剩余多少秒时结束或续播（0 关闭，最大 600）
+    pub skip_outro: u32,
+}
+
+impl Default for ShowPref {
+    fn default() -> Self {
+        Self {
+            speed: 0.0,
+            auto_download: true,
+            notify: true,
+            skip_intro: 0,
+            skip_outro: 0,
+        }
+    }
+}
+
+impl ShowPref {
+    /// 把外部/旧档数据收进合法范围（速度只认 0 或 0.5..=3；跳过秒数 0..=600）。
+    pub fn normalized(mut self) -> Self {
+        if !self.speed.is_finite() || self.speed <= 0.0 {
+            self.speed = 0.0;
+        } else {
+            self.speed = self.speed.clamp(0.5, 3.0);
+        }
+        self.skip_intro = self.skip_intro.min(600);
+        self.skip_outro = self.skip_outro.min(600);
+        self
+    }
+}
+
 /// 片段上限（真壳 `SBT_MAX = 60`）
 pub const BITE_MAX: usize = 60;
 /// 片段窗口长度（真壳 `SBT_SPAN = 60` 秒）

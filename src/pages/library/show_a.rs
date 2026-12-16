@@ -1,446 +1,450 @@
-//! 播客库 + 单集页：卡片网格、单集信息、单集/章节列表。
+//! 节目页：页头 + hero + 单集列表 + 资料卡 + 节目级设置卡（对齐真壳 `renderPodcast`）。
 
 use super::super::*;
 use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui::{self, SERIF};
-use gpui::{Div, FontWeight, div, px};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_show(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let slug = self.library.show_slug.clone();
-        let mut shows = self.library.catalog.shows.clone();
-        for c in self.library.custom.iter() {
-            shows.push(c.as_show());
-        }
-        let builtin = self.library.catalog.shows.iter().any(|s| s.slug == slug);
-        let Some(show) = shows.into_iter().find(|s| s.slug == slug) else {
-            self.ui.page = Page::Library;
+        let slug = self.library.show_slug().clone();
+        let Some(show) = self.show_by_slug(&slug) else {
+            *self.ui.page_mut() = Page::Library;
             return self.page_library(p, cx);
         };
-        let on = self.library.subscribed.contains(&slug);
+        let builtin = self.library.catalog().shows.iter().any(|s| s.slug == slug);
+        let on = self.library.subscribed().contains(&slug);
         let eps: Vec<crate::data::Episode> = self
             .library
-            .episodes
+            .episodes()
             .iter()
             .filter(|e| e.slug == slug)
             .cloned()
             .collect();
         let n = eps.len();
-        let tab = self.library.show_tab.min(4) as usize;
+        let total = show.episodes.max(n as u32);
+        let tab = self.library.show_tab().min(4) as usize;
+        let show_all = self.library.show_all();
+        let desc_open = self.library.show_desc();
+        let back = self.ui.show_back();
+        let back_label = match back {
+            Page::Home => "返回首页",
+            Page::Search => "返回搜索",
+            Page::Discover => "返回发现",
+            Page::Radio => "返回电台",
+            Page::Modes => "返回收听模式",
+            Page::Inbox => "返回收件箱",
+            Page::Favorites => "返回收藏",
+            _ => "返回播客库",
+        };
 
-        // 页头：BUILT-IN SHOW / 大标题 / N 集 · 双语词级文字稿 / 右上「‹ 返回首页」
-        let head = div()
+        // 页头：eyebrow / 大标题 / N 集 + 口径后缀 / 右上返回按钮
+        let back_key = format!("nav-back-{back_label}");
+        let back_col = self.rt.motion().hover_color(&back_key, p.muted, p.ink);
+        let back_btn = self
+            .rt
+            .motion()
+            .hover_fade(&back_key, p.line, p.accent, p.muted, p.ink)(
+            div()
+                .id("show-back")
+                .relative()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(32.))
+                .px(px(12.))
+                .rounded(p.r(8.))
+                .border_1()
+                .border_color(p.line)
+                .text_size(px(11.5))
+                .text_color(back_col)
+                .cursor_pointer()
+                .child("←")
+                .child(back_label)
+                .child(self.rt.motion().hover_probe(&back_key, &back_key))
+                .on_click(cx.listener(move |this, _, _, cx| this.go(back, cx))),
+        );
+        let suffix = if builtin {
+            " · 双语词级文字稿"
+        } else {
+            " · 站外节目仅音频"
+        };
+        let head = ui::page_head(
+            p,
+            if builtin {
+                "BUILT-IN SHOW"
+            } else {
+                "EXTERNAL FEED"
+            },
+            &show.name,
+            &format!("{total} 集{suffix}"),
+            back_btn,
+        );
+
+        // 简介：超过 260 字才出展开/收起；展开态不再截断
+        let desc_full = show.desc.trim().to_string();
+        let long_desc = desc_full.chars().count() > 260;
+        let desc_text = if desc_full.is_empty() {
+            "这档节目还没有简介。".to_string()
+        } else if long_desc && !desc_open {
+            // 真壳 `-webkit-line-clamp:3`：三行高度内截断并补省略号
+            let flat = desc_full.split_whitespace().collect::<Vec<_>>().join(" ");
+            let cut: String = flat.chars().take(317).collect();
+            format!("{}…", cut.trim_end())
+        } else {
+            desc_full
+        };
+        let mut desc_col = div()
+            .max_w(px(610.))
+            .mb(px(16.))
             .flex()
+            .flex_col()
             .items_start()
-            .justify_between()
-            .gap(px(24.))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .min_w(px(0.))
-                    .child(
-                        div()
-                            .font_family(MONO)
-                            .text_size(px(10.5))
-                            .text_color(p.accent_ink)
-                            .child(ui::tracked(if builtin {
-                                "BUILT-IN SHOW"
-                            } else {
-                                "RSS SHOW"
-                            })),
-                    )
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .font_family(SERIF)
-                            .text_size(px(42.))
-                            .line_height(px(46.))
-                            .text_color(p.ink)
-                            .child(show.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(px(12.))
-                            .text_color(p.muted)
-                            .child(format!(
-                                "{} 集 · 双语词级文字稿",
-                                show.episodes.max(n as u32)
-                            )),
-                    ),
-            )
-            .child(
-                ui::ghost_chip(p, "chevron-left", "返回首页")
-                    .id("show-back")
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Home, cx))),
+                    .max_h(if long_desc && !desc_open {
+                        px(66.)
+                    } else {
+                        px(2000.)
+                    })
+                    .overflow_hidden()
+                    .font_family(SERIF)
+                    .text_size(px(13.))
+                    .line_height(px(21.84))
+                    .text_color(p.muted)
+                    .child(desc_text),
             );
+        if long_desc {
+            let key = "show-desc-toggle";
+            let tcol = self.rt.motion().hover_color(key, p.muted, p.ink);
+            desc_col = desc_col.child(
+                div()
+                    .id(key)
+                    .relative()
+                    .mt(px(8.))
+                    .text_size(px(10.5))
+                    .text_color(tcol)
+                    .cursor_pointer()
+                    .child(if desc_open {
+                        "收起简介"
+                    } else {
+                        "展开简介"
+                    })
+                    .child(self.rt.motion().hover_probe(key, key))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let v = !this.library.show_desc();
+                        *this.library.show_desc_mut() = v;
+                        cx.notify();
+                    })),
+            );
+        }
 
-        // Hero 卡：左侧强调条 + 170 封面 + 简介 + 播放最新 / 已订阅·退订
+        // 操作：播放最新 + 订阅/退订
         let play_latest = {
             let first = eps.first().cloned();
-            ui::pill_button(p, "▶ 播放最新", true)
-                .id("show-play")
+            let m = self.rt.motion();
+            ui::pill_button(m, p, "▶ 播放最新", true)
+                .id("show-play-latest")
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(ep) = first.clone() {
                         this.play_episode(ep, cx);
-                    } else {
-                        this.toast("这一档还没有可播的单集", cx);
                     }
                 }))
         };
+        let sub_label = match (builtin, on) {
+            (true, true) => "✓ 已订阅 · 退订",
+            (true, false) => "＋ 订阅",
+            (false, true) => "移除订阅",
+            (false, false) => "＋ 订阅",
+        };
         let sub_btn = {
-            let slug2 = slug.clone();
-            ui::pill_button(p, if on { "已订阅 · 退订" } else { "订阅" }, false)
+            let m = self.rt.motion();
+            ui::pill_button(m, p, sub_label, !on)
                 .id("show-sub")
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let sg = slug2.clone();
-                    if this.library.subscribed.contains(&sg) {
-                        this.library.subscribed.remove(&sg);
-                        this.toast("已退订", cx);
+                    let s = this.library.show_slug().clone();
+                    if this.library.subscribed().contains(&s) {
+                        this.library.subscribed_mut().remove(&s);
                     } else {
-                        this.library.subscribed.insert(sg);
-                        this.toast("已订阅", cx);
+                        this.library.subscribed_mut().insert(s.clone());
                     }
                     this.save();
+                    this.toast(
+                        if this.library.subscribed().contains(&s) {
+                            "已订阅"
+                        } else {
+                            "已退订"
+                        },
+                        cx,
+                    );
                     cx.notify();
                 }))
         };
-        let cats = show.categories.join(" · ");
-        let desc_open = self.library.show_desc;
-        let mut desc_col = div()
+
+        // Hero 三列：封面 150 + meta（无分类尾巴）+ 简介/操作
+        let meta = if builtin {
+            vec![
+                "内容增强 Feed".to_string(),
+                "本站".to_string(),
+                format!("{total} 集"),
+            ]
+        } else {
+            vec![
+                "站外订阅".to_string(),
+                crate::app::show_host(&show.feed),
+                format!("{total} 集"),
+            ]
+        };
+        let mut meta_row = div()
             .flex()
-            .flex_col()
-            .min_w(px(0.))
-            .child(
+            .items_center()
+            .flex_wrap()
+            .gap_x(px(10.))
+            .gap_y(px(4.))
+            .mb(px(13.));
+        for t in &meta {
+            meta_row = meta_row.child(
                 div()
                     .font_family(MONO)
-                    .text_size(px(11.))
-                    .text_color(p.dim)
-                    .child(format!(
-                        "内容增强 Feed  本站  {} 集{}",
-                        show.episodes.max(n as u32),
-                        if cats.is_empty() {
-                            String::new()
-                        } else {
-                            format!("  ·  {}", cats.to_uppercase())
-                        }
-                    )),
-            )
-            .child(
-                div()
-                    .mt(px(10.))
-                    .text_size(px(13.))
-                    .line_height(px(21.))
+                    .text_size(px(10.5))
                     .text_color(p.muted)
-                    .when(!desc_open, |d| d.max_h(px(63.)).overflow_hidden())
-                    .child(show.desc.clone()),
-            );
-        if !desc_open {
-            desc_col = desc_col.child(
-                div()
-                    .id("show-desc-more")
-                    .mt(px(6.))
-                    .text_size(px(12.))
-                    .text_color(p.accent_ink)
-                    .cursor_pointer()
-                    .child("展开简介")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.library.show_desc = true;
-                        cx.notify();
-                    })),
+                    .child(t.clone()),
             );
         }
         let hero = div()
             .relative()
             .flex()
+            .items_start()
             .gap(px(20.))
-            .mt(px(12.))
-            .p(px(18.))
-            .pl(px(22.))
-            .bg(p.panel)
+            .w_full()
+            .p(px(22.))
+            .bg(if p.sharp { p.panel2 } else { p.panel })
             .border_1()
-            .border_color(p.line2)
+            .border_color(p.line)
+            .rounded(if p.sharp { px(0.) } else { px(12.) })
+            .overflow_hidden()
+            .when(p.sharp, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .left(px(0.))
+                        .bottom(px(0.))
+                        .w(px(3.))
+                        .bg(p.accent),
+                )
+            })
             .child(
                 div()
-                    .absolute()
-                    .left(px(0.))
-                    .top(px(0.))
-                    .bottom(px(0.))
-                    .w(px(3.))
-                    .bg(p.accent),
+                    .flex_none()
+                    .w(px(150.))
+                    .h(px(150.))
+                    .overflow_hidden()
+                    .rounded(if p.sharp { px(0.) } else { px(10.) })
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&show.name),
+                        150.,
+                        &show.slug,
+                        if p.sharp { 0. } else { 8. },
+                    )),
             )
-            .child(ui::cover(ui::initial_of(&show.name), 170., &show.slug, 0.))
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .flex_col()
+                    .min_w(px(120.))
+                    .pt(px(2.))
+                    .child(meta_row),
+            )
+            .child(
+                div()
                     .flex_1()
                     .min_w(px(0.))
-                    .pt(px(4.))
+                    .flex()
+                    .flex_col()
                     .child(desc_col)
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .mt(px(16.))
                             .child(play_latest)
                             .child(sub_btn),
                     ),
             );
 
-        // 左：单集卡（筛选 chips + 行）；右：节目资料
-        let shown = if self.library.show_all {
+        // 左卡：单集列表（先截前 20 再筛选，与真壳一致）
+        let base_len = if show_all {
             eps.len()
         } else {
             eps.len().min(20)
         };
-        let mut rows = div().flex().flex_col();
-        let mut count = 0usize;
-        for (i, ep) in eps.iter().enumerate() {
+        let mut filtered: Vec<(usize, crate::data::Episode)> = Vec::new();
+        for (i, ep) in eps.iter().take(base_len).enumerate() {
+            let listened = self.is_played(ep);
             let keep = match tab {
-                1 => !self
-                    .rt
-                    .saved
-                    .progress
-                    .iter()
-                    .any(|p| p.id == ep.id && p.pos > 1.),
-                2 => self
-                    .rt
-                    .saved
-                    .progress
-                    .iter()
-                    .any(|p| p.id == ep.id && p.pos > 1.),
-                3 => self.library.favorites.contains(&ep.id),
-                4 => self.library.downloaded.contains(&ep.id),
+                1 => !listened,
+                2 => listened,
+                3 => self.library.favorites().contains(&ep.id),
+                4 => self.library.downloaded().contains(&ep.id),
                 _ => true,
             };
-            if !keep || count >= shown {
-                continue;
+            if keep {
+                filtered.push((i, ep.clone()));
             }
-            count += 1;
-            let e = ep.clone();
-            let e2 = ep.clone();
-            let secs = ep.seconds;
-            let dur = {
-                let m = secs / 60;
-                let h = m / 60;
-                if h > 0 {
-                    format!("{h}:{:02}:{:02}", m % 60, secs % 60)
-                } else {
-                    format!("{}:{:02}", m, secs % 60)
-                }
-            };
-            rows = rows.child(
-                div()
-                    .id(("show-row", i))
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .px(px(18.))
-                    .h(px(56.))
-                    .border_t_1()
-                    .border_color(p.line2)
-                    .cursor_pointer()
-                    .child(crate::motion::hover_wash(
-                        format!("show-row-{i}"),
-                        gpui::Hsla::from(p.wash()),
-                        px(0.),
-                    ))
-                    .on_click(cx.listener(move |this, _, _, cx| this.play_episode(e2.clone(), cx)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .gap(px(3.))
-                            .child(
-                                div()
-                                    .text_size(px(12.5))
-                                    .text_color(p.ink)
-                                    .overflow_hidden()
-                                    .child(ep.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .font_family(MONO)
-                                    .text_size(px(10.5))
-                                    .text_color(p.dim)
-                                    .child(format!(
-                                        "{} · {}",
-                                        ep.show.to_uppercase(),
-                                        ep.date.replace('-', "/")
-                                    )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .font_family(MONO)
-                            .text_size(px(10.5))
-                            .text_color(p.dim)
-                            .child(dur),
-                    )
-                    .child(ui::chip(p, "▶", false).id(("show-p", i)).on_click(
-                        cx.listener(move |this, _, _, cx| this.play_episode(e.clone(), cx)),
-                    ))
-                    .child({
-                        let eq = ep.clone();
-                        ui::chip(p, "＋", false)
-                            .id(("show-add", i))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if !this.library.queue.iter().any(|q| q.id == eq.id) {
-                                    this.library.queue.push(eq.clone());
-                                    this.save();
-                                }
-                                this.toast("已加入队列", cx);
-                            }))
-                    }),
-            );
         }
-        if count == 0 {
+        let mut rows = div().flex().flex_col();
+        let last_idx = filtered.len().saturating_sub(1);
+        for (pos, (orig_i, ep)) in filtered.iter().enumerate() {
+            let row = self.show_episode_row(
+                p,
+                &show.name,
+                ep,
+                pos * 1000 + orig_i + 1,
+                pos == last_idx,
+                cx,
+            );
+            rows = rows.child(row);
+        }
+        if filtered.is_empty() {
             rows = rows.child(
                 div()
-                    .p(px(22.))
-                    .text_size(px(12.))
+                    .py(px(22.))
+                    .text_size(px(12.5))
                     .text_color(p.muted)
                     .child(if eps.is_empty() {
-                        "这一档还没有单集；在发现页刷新订阅或导入 OPML 后再来。"
+                        "还没有读取单集。"
                     } else {
-                        "这一栏还没有单集"
+                        "这个筛选下没有单集。"
                     }),
             );
         }
+
+        let count_label = if show_all {
+            format!("{n} 集")
+        } else if total as usize > n {
+            format!("最近 {} / {} 集", n.min(20), total)
+        } else {
+            format!("{total} 集")
+        };
+        let count_div = div()
+            .font_family(MONO)
+            .text_size(px(11.))
+            .text_color(p.muted)
+            .child(count_label);
+        let load_btn = if !show_all && total as usize > n {
+            Some(
+                div()
+                    .id("show-load-all")
+                    .flex()
+                    .items_center()
+                    .h(px(30.))
+                    .px(px(10.))
+                    .border_1()
+                    .border_color(p.line)
+                    .rounded(if p.sharp { px(0.) } else { px(8.) })
+                    .font_family(MONO)
+                    .text_size(px(10.5))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .child("加载全部单集")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.library.show_all_mut() = true;
+                        *this.library.show_tab_mut() = 0;
+                        cx.notify();
+                    })),
+            )
+        } else {
+            None
+        };
+        let card_title = self.show_card_title(
+            p,
+            "单集",
+            Some(count_div.into_any_element()),
+            load_btn.map(|b| b.into_any_element()),
+        );
+
         let mut chips = div()
             .flex()
             .items_center()
+            .flex_wrap()
             .gap(px(8.))
-            .px(px(18.))
-            .pb(px(14.));
+            .mt(px(12.))
+            .mb(px(4.));
         for (i, label) in ["全部", "未听", "已听", "收藏", "离线"]
             .into_iter()
             .enumerate()
         {
-            chips = chips.child(ui::chip(p, label, i == tab).id(("show-chip", i)).on_click(
-                cx.listener(move |this, _, _, cx| {
-                    this.library.show_tab = i as u8;
-                    cx.notify();
-                }),
-            ));
+            let active = i == tab;
+            let key = format!("show-chip-{i}");
+            let col =
+                self.rt
+                    .motion()
+                    .hover_color(&key, if active { p.ink } else { p.muted }, p.ink);
+            chips = chips.child(
+                div()
+                    .id(("show-chip", i))
+                    .relative()
+                    .h(px(24.))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .rounded(if p.sharp { px(6.) } else { px(999.) })
+                    .border_1()
+                    .border_color(if active { p.accent_ink } else { p.line })
+                    .bg(if active {
+                        p.accent.opacity(0.12)
+                    } else {
+                        p.panel
+                    })
+                    .text_size(px(11.))
+                    .text_color(col)
+                    .cursor_pointer()
+                    .child(label)
+                    .child(self.rt.motion().hover_probe(&key, &key))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.library.show_tab_mut() = i as u8;
+                        cx.notify();
+                    })),
+            );
         }
+
         let left_card = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w(px(0.))
+            .p(px(18.))
             .bg(p.panel)
             .border_1()
-            .border_color(p.line2)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.))
-                    .px(px(18.))
-                    .pt(px(14.))
-                    .pb(px(10.))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.ink)
-                            .child("单集"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(
-                                div()
-                                    .font_family(MONO)
-                                    .text_size(px(10.5))
-                                    .text_color(p.dim)
-                                    .child(format!(
-                                        "最近 {} / {} 集",
-                                        shown.min(eps.len()),
-                                        show.episodes.max(n as u32)
-                                    )),
-                            )
-                            .child(
-                                crate::motion::hover_fade(
-                                    "show-all", p.line, p.accent, p.muted, p.muted,
-                                )(
-                                    div()
-                                        .id("show-all")
-                                        .h(px(28.))
-                                        .px(px(10.))
-                                        .flex()
-                                        .items_center()
-                                        .border_1()
-                                        .border_color(p.line)
-                                        .text_size(px(11.))
-                                        .text_color(p.muted)
-                                        .cursor_pointer()
-                                        .child("加载全部单集"),
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.library.show_all = true;
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
-                    ),
-            )
+            .border_color(p.line)
+            .rounded(if p.sharp { px(0.) } else { px(12.) })
+            .child(card_title)
             .child(chips)
             .child(rows);
 
-        let mut info = div().flex().flex_col();
-        for (k, v) in [
-            (
-                "类型",
-                if builtin { "内置" } else { "自定义 RSS" }.to_string(),
-            ),
-            ("Feed", "增强 RSS".to_string()),
-            ("文字稿", "双语词级".to_string()),
-        ] {
-            info = info.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(px(18.))
-                    .h(px(40.))
-                    .border_t_1()
-                    .border_color(p.line2)
-                    .child(div().text_size(px(12.5)).text_color(p.muted).child(k))
-                    .child(div().text_size(px(12.5)).text_color(p.ink).child(v)),
-            );
-        }
-        let right_card = div()
-            .w(px(394.))
-            .flex_shrink_0()
+        // 右卡：节目资料
+        let right_card = self.show_info_card(p, &show, builtin, cx);
+
+        let grid = div()
             .flex()
-            .flex_col()
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.line2)
+            .items_start()
+            .gap(px(16.))
+            .mt(px(16.))
+            // 真壳 `minmax(0,1.35fr) minmax(260px,.9fr)`：左宽右窄约 3:2
+            .child(left_card)
             .child(
                 div()
-                    .px(px(18.))
-                    .py(px(14.))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.ink)
-                    .child("节目资料"),
-            )
-            .child(info);
+                    .w(px(421.))
+                    .max_w(px(421.))
+                    .flex_none()
+                    .child(right_card),
+            );
+
+        let settings = self.show_settings_card(p, &slug, cx);
 
         div()
             .flex()
@@ -450,14 +454,7 @@ impl AppState {
             .pb(px(46.))
             .child(head)
             .child(hero)
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(18.))
-                    .mt(px(18.))
-                    .child(left_card)
-                    .child(right_card),
-            )
+            .child(grid)
+            .child(settings)
     }
 }

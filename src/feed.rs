@@ -9,10 +9,8 @@ use mt_core::models::{CustomItem, CustomShow};
 pub use mt_core::models::{Hit, Rank, Station};
 
 mod radio;
-mod search;
 
 pub use radio::*;
-pub use search::*;
 
 fn unescape(s: &str) -> String {
     s.replace("&lt;", "<")
@@ -203,7 +201,7 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
             .unwrap_or(0);
         let desc = tag_text(seg, "description")
             .or_else(|| tag_text(seg, "summary"))
-            .map(|d| strip_tags(&d).chars().take(240).collect())
+            .map(|d| strip_tags(&d))
             .unwrap_or_default();
         items.push(CustomItem {
             title: strip_tags(&it_title),
@@ -235,7 +233,7 @@ pub fn to_custom(feed_url: &str, parsed: ParsedFeed) -> CustomShow {
 }
 
 /// 抓一个 feed 并解析（同步，调用点放在后台线程里）。
-pub fn fetch_feed(feed_url: &str) -> Result<CustomShow, String> {
+pub fn fetch_feed(feed_url: &str) -> crate::error::AppResult<CustomShow> {
     if !feed_url.starts_with("http") {
         return Err("地址要以 http(s) 开头".into());
     }
@@ -269,7 +267,7 @@ pub fn fetch_feed(feed_url: &str) -> Result<CustomShow, String> {
                     if bytes.len() > 64 * 1024 {
                         break;
                     }
-                    return Err(format!("读 feed 失败：{e}"));
+                    return Err(format!("读 feed 失败：{e}").into());
                 }
             }
         }
@@ -283,7 +281,7 @@ pub fn fetch_feed(feed_url: &str) -> Result<CustomShow, String> {
 }
 
 /// `https://itunes.apple.com/search?media=podcast&limit=12&term=…`
-pub fn itunes_search(term: &str) -> Result<Vec<Hit>, String> {
+pub fn itunes_search(term: &str) -> crate::error::AppResult<Vec<Hit>> {
     let term = term.trim();
     if term.is_empty() {
         return Err("先输入关键词".into());
