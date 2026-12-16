@@ -18,19 +18,20 @@ impl AppState {
         // 借用稿子（不 clone）：这页也是每帧过一遍全部句子。
         // 先只借一下句数：下面要动 `ui`，长借会把 `&mut` 挡死。
         let total = self.cues_ref().len();
-        // 「实时字幕提前量」：高亮按设置领先播放（真壳 1 分钟），0 就是只跟随播放
-        let lead = self.prefs.advance_secs() as f32;
+        // 当前句只按真实播放位置定位（真壳 `locateCue(t)`）：`实时字幕提前量`
+        // 是实时识别让识别跑到播放前面的秒数，不参与普通文字稿的逐句/逐词高亮；
+        // 之前把 lead 加到高亮时间上，设为 1 分钟时当前句会抢先 1 分钟、当前词永远对不上音频。
+        let t_now = self.library.elapsed();
         let active = {
             let cues = self.cues_ref();
             cues.iter()
-                .rposition(|c| c.t as f32 <= self.library.elapsed() + lead)
+                .rposition(|c| c.t as f32 <= t_now)
                 // 一句读完就不再算当前句（真壳 `locateCue`：`t > speechEnd + 0.35` 返回 -1）。
                 // 少了这一条，播到稿子末尾之后最后一句会一直亮着，逐词下划线就永远停在最后一个词。
                 .filter(|&i| {
                     let c = &cues[i];
                     let next = cues.get(i + 1).map(|c| c.t as f32);
-                    self.library.elapsed() + lead
-                        <= words::speech_end(&c.words, c.t as f32, next, duration) + 0.35
+                    t_now <= words::speech_end(&c.words, c.t as f32, next, duration) + 0.35
                 })
         };
         // 正文标记（真壳 `studyApplyWordMarks`）：术语表取一次，逐句做 1–6 词窗口匹配
@@ -554,9 +555,35 @@ impl AppState {
                                                                 } else {
                                                                     p.muted
                                                                 })
+                                                                // 真壳海报墙 `.word.on`：无下划线，纯白字 +
+                                                                // text-shadow: 0 0 18px rgba(253,92,71,.55)。
+                                                                // GPUI 没有 text-shadow / blur，用四向低透明珊瑚字副本
+                                                                // 叠在正文字下面近似柔光晕（不做 2px 下划线）。
+                                                                .when(poster && cur, |d| {
+                                                                    let halo =
+                                                                        |dx: f32, dy: f32| {
+                                                                            div()
+                                                                                .absolute()
+                                                                                .left(px(dx))
+                                                                                .top(px(dy))
+                                                                                .whitespace_nowrap()
+                                                                                .text_color(
+                                                                                    gpui::rgba(
+                                                                                        0xfd5c4766,
+                                                                                    ),
+                                                                                )
+                                                                                .child(
+                                                                                    w.text.clone(),
+                                                                                )
+                                                                        };
+                                                                    d.child(halo(-1.5, 0.))
+                                                                        .child(halo(1.5, 0.))
+                                                                        .child(halo(0., -1.5))
+                                                                        .child(halo(0., 1.5))
+                                                                })
                                                                 .child(w.text.clone())
-                                                                // 与 `reader_full` 同一口径：实心条，别用 1px 边框
-                                                                .when(cur, |d| {
+                                                                // 非海报墙保留逐词实心高亮带；海报墙按真壳只留光晕
+                                                                .when(cur && !poster, |d| {
                                                                     d.child(
                                                                         div()
                                                                             .absolute()

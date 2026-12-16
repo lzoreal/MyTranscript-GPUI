@@ -200,17 +200,17 @@ pub fn page_head(
                             .flex()
                             .items_center()
                             .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
+                            .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.accent)
                             .child(tracked(kicker)),
                     )
                     .child(
                         div()
                             .mt(px(6.))
-                            .line_height(px(47.))
+                            .line_height(px(46.1))
                             .font_family(p.font())
                             .text_size(px(47.))
-                            .font_weight(FontWeight::BOLD)
+                            .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.ink)
                             .child(title.to_string()),
                     )

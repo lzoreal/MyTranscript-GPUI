@@ -83,15 +83,28 @@ impl AppState {
         let key_wash = format!("show-ep-wash-{row_key}");
         let play_key = format!("show-ep-play-{row_key}");
         let add_key = format!("show-ep-add-{row_key}");
-        let play_col = self
-            .rt
-            .motion()
-            .hover_color(&play_key, p.muted, p.accent_ink);
-        let add_col = self
-            .rt
-            .motion()
-            .hover_color(&add_key, p.muted, p.accent_ink);
         let poster = p.pack.poster();
+        let cur_ep_id = self.current_episode().map(|e| e.id.clone());
+        let is_playing_row = cur_ep_id.as_deref() == Some(ep.id.as_str());
+        let is_live_row = is_playing_row && self.library.playing();
+        let play_col = if poster {
+            self.rt
+                .motion()
+                .hover_color(&play_key, gpui::rgba(0xf7f4eeb8), p.accent)
+        } else {
+            self.rt
+                .motion()
+                .hover_color(&play_key, p.muted, p.accent_ink)
+        };
+        let add_col = if poster {
+            self.rt
+                .motion()
+                .hover_color(&add_key, gpui::rgba(0xf7f4eeb8), p.accent)
+        } else {
+            self.rt
+                .motion()
+                .hover_color(&add_key, p.muted, p.accent_ink)
+        };
         let cover_size = if poster { 46. } else { 44. };
         let cover_r = if poster {
             px(6.)
@@ -120,7 +133,7 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(if poster { 14. } else { 12. }))
-            .when(poster, |d| d.py(px(16.)).px(px(4.)))
+            .when(poster, |d| d.py(px(10.)).px(px(4.)))
             .when(!poster, |d| d.py(px(8.)))
             .cursor_pointer()
             .child(
@@ -135,6 +148,32 @@ impl AppState {
             } else {
                 p.line
             });
+        }
+        if poster && is_playing_row {
+            // 真壳 `.ep-row.is-playing`：左侧 2px accent 竖条 + 14%→透明横向渐变
+            row = row
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .bottom(px(0.))
+                        .left(px(0.))
+                        .w(px(2.))
+                        .bg(p.accent),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .bottom(px(0.))
+                        .left(px(0.))
+                        .right(px(0.))
+                        .bg(gpui::linear_gradient(
+                            90.,
+                            gpui::linear_color_stop(gpui::rgba(0xfd5c4724), 0.),
+                            gpui::linear_color_stop(gpui::rgba(0x00000000), 0.5),
+                        )),
+                );
         }
         row.child(
             div()
@@ -153,13 +192,13 @@ impl AppState {
                 .min_w(px(0.))
                 .flex()
                 .flex_col()
-                .gap(px(3.))
+                .gap(px(if poster { 4. } else { 3. }))
                 .child(
                     div()
                         .font_family("Segoe UI")
                         .when(poster, |d| {
                             d.text_size(px(19.))
-                                .line_height(px(23.5))
+                                .line_height(px(25.1))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.ink)
                         })
@@ -177,9 +216,16 @@ impl AppState {
                 .child(
                     div()
                         .font_family(if poster { p.font() } else { MONO })
-                        .when(poster, |d| d.text_size(px(11.5)).line_height(px(16.)))
-                        .when(!poster, |d| d.text_size(px(10.5)).line_height(px(14.)))
-                        .text_color(p.muted)
+                        .when(poster, |d| {
+                            d.text_size(px(12.))
+                                .line_height(px(18.6))
+                                .text_color(gpui::rgba(0xf7f4ee8c))
+                        })
+                        .when(!poster, |d| {
+                            d.text_size(px(10.5))
+                                .line_height(px(14.))
+                                .text_color(p.muted)
+                        })
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .child(format!(
@@ -199,31 +245,38 @@ impl AppState {
                 .flex_none()
                 .flex()
                 .items_center()
-                .when(poster, |d| d.gap(px(8.)))
+                .when(poster, |d| d.gap(px(4.)))
                 .child(
                     div()
                         .id(("show-ep-play-btn", row_key))
                         .relative()
                         .flex_none()
-                        .size(px(if poster { 34. } else { 32. }))
+                        .when(poster, |d| d.w(px(32.)).h(px(28.)))
+                        .when(!poster, |d| d.size(px(32.)))
                         .when(poster, |d| {
                             d.rounded_full()
-                                .bg(rgba(0xffffff0a))
+                                .bg(rgba(0xffffff12))
                                 .border_1()
                                 .border_color(rgba(0xffffff14))
+                                .hover(|s| s.bg(rgba(0xfd5c472e)).border_color(rgba(0xfd5c4770)))
                         })
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
                         .text_size(px(11.))
-                        .text_color(if poster {
-                            gpui::Hsla::from(rgba(0xf7f4eecc))
-                        } else {
-                            play_col
-                        })
+                        .text_color(play_col)
                         .when(poster, |d| {
-                            d.child(crate::icons::icon("play", 14., rgba(0xf7f4eecc)))
+                            let col = if is_live_row {
+                                p.accent
+                            } else {
+                                play_col.into()
+                            };
+                            d.child(crate::icons::icon(
+                                if is_live_row { "pause" } else { "play" },
+                                12.,
+                                col,
+                            ))
                         })
                         .when(!poster, |d| d.child("▶"))
                         .child(self.rt.motion().hover_probe(&play_key, &play_key))
@@ -237,12 +290,14 @@ impl AppState {
                         .id(("show-ep-add-btn", row_key))
                         .relative()
                         .flex_none()
-                        .size(px(if poster { 34. } else { 32. }))
+                        .when(poster, |d| d.w(px(32.)).h(px(28.)))
+                        .when(!poster, |d| d.size(px(32.)))
                         .when(poster, |d| {
                             d.rounded_full()
-                                .bg(rgba(0xffffff0a))
+                                .bg(rgba(0xffffff12))
                                 .border_1()
                                 .border_color(rgba(0xffffff14))
+                                .hover(|s| s.bg(rgba(0xfd5c472e)).border_color(rgba(0xfd5c4770)))
                         })
                         .flex()
                         .items_center()
@@ -250,13 +305,9 @@ impl AppState {
                         .cursor_pointer()
                         .text_size(px(15.))
                         .font_family(MONO)
-                        .text_color(if poster {
-                            gpui::Hsla::from(rgba(0xf7f4eecc))
-                        } else {
-                            add_col
-                        })
+                        .text_color(add_col)
                         .when(poster, |d| {
-                            d.child(crate::icons::icon("plus", 14., rgba(0xf7f4eecc)))
+                            d.child(crate::icons::icon("plus", 12., add_col.into()))
                         })
                         .when(!poster, |d| d.child("＋"))
                         .child(self.rt.motion().hover_probe(&add_key, &add_key))

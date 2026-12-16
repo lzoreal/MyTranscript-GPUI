@@ -21,7 +21,6 @@ impl AppState {
             return self.page_library(p, cx);
         };
         let builtin = self.library.catalog().shows.iter().any(|s| s.slug == slug);
-        let on = self.library.subscribed().contains(&slug);
         let eps: Vec<crate::data::Episode> = self
             .library
             .episodes()
@@ -69,7 +68,9 @@ impl AppState {
                 0.,
             ));
         }
-        // brightness(.88) 的压暗
+        // brightness(.88) 的压暗 + 真壳双层遮罩：
+        // 1) `.show-hero > div` 整幅纵向黑幕（顶 .05 → 底 .92）
+        // 2) `.show-hero::after` 顶段 .34→0 + 从 28% 高度开始渐隐到页面底色的下段
         hero = hero
             .child(
                 div()
@@ -79,94 +80,49 @@ impl AppState {
                     .size_full()
                     .bg(rgba(0x00000024)),
             )
-            // 顶部压暗 + 底部过渡到页面底色（分段叠加近似真壳 5 段渐变）
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x0000000d), 0.),
+                        linear_color_stop(rgba(0x000000eb), 1.),
+                    )),
+            )
             .child(
                 div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(hero_h * 0.34))
+                    .h(px(hero_h * 0.30))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(rgba(0x0000008c), 0.),
+                        linear_color_stop(rgba(0x00000057), 0.),
                         linear_color_stop(rgba(0x00000000), 1.),
                     )),
             )
             .child(
                 div()
                     .absolute()
+                    .top(px(hero_h * 0.28))
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .h(px(hero_h * 0.56))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(rgba(0x00000000), 0.),
-                        linear_color_stop(rgba(0x000000e0), 0.72),
-                    )),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(px(hero_h * 0.24))
-                    .bg(linear_gradient(
-                        0.,
-                        linear_color_stop(p.bg, 0.),
-                        linear_color_stop(rgba(0x00000000), 1.),
+                        linear_color_stop(rgba(0x0000001a), 0.),
+                        linear_color_stop(p.bg, 1.),
                     )),
             );
 
-        // Hero 底部操作按钮
-        let first = eps.first().cloned();
-        let play_btn = {
-            let m = self.rt.motion();
-            ui::pill_button(m, p, "▶ 播放最新", true)
-                .id("show-play-latest")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(ep) = first.clone() {
-                        this.play_episode(ep, cx);
-                    }
-                }))
-        };
-        let sub_label = match (builtin, on) {
-            (true, true) => "✓ 已订阅 · 退订",
-            (true, false) => "＋ 订阅",
-            (false, true) => "移除订阅",
-            (false, false) => "＋ 订阅",
-        };
-        let sub_btn = {
-            let m = self.rt.motion();
-            ui::pill_button(m, p, sub_label, !on)
-                .id("show-sub")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let s = this.library.show_slug().clone();
-                    if this.library.subscribed().contains(&s) {
-                        this.library.subscribed_mut().remove(&s);
-                        this.toast("已退订", cx);
-                    } else {
-                        this.library.subscribed_mut().insert(s.clone());
-                        this.toast("已订阅", cx);
-                    }
-                    this.save();
-                    cx.notify();
-                }))
-        };
-        let actions_bar = div()
-            .absolute()
-            .left(px(pad))
-            .right(px(pad))
-            .bottom(px(18.))
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(play_btn)
-            .child(sub_btn);
-
-        // 绝对定位大标题（top = 54vh - 150px）
+        // 真壳 `#page-podcast .show-hero > div` 两个子块各占 100% 高度，`detail-actions`
+        // 被第二块推到 hero 外并被 `overflow:hidden` 裁掉，实际节目页不渲染可见操作栏
+        // （参考图 ref-folia-show.png 中 hero 底部为空）；这里不再挂错误定位到整页底部的 actions。
+        // 绝对定位大标题（top = 54vh - 176px）
         let eyebrow = if builtin {
             "BUILT-IN SHOW"
         } else {
@@ -177,11 +133,12 @@ impl AppState {
         } else {
             " · 站外节目仅音频"
         };
+        let h1_size = (vw * 0.042).clamp(34., 60.);
         let head = div()
             .absolute()
             .left_0()
             .right_0()
-            .top(px((hero_h - 150.).max(12.)))
+            .top(px((hero_h - 176.).max(12.)))
             .px(px(pad))
             .flex()
             .flex_col()
@@ -190,26 +147,26 @@ impl AppState {
                 div()
                     .mb(px(10.))
                     .text_size(px(11.))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.accent)
                     .child(ui::tracked(eyebrow)),
             )
             .child(
                 div()
-                    .line_height(px(50.))
+                    .line_height(px(h1_size * 0.98))
                     .font_family(p.font())
-                    .text_size(px(50.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(h1_size))
+                    .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .line_clamp(1)
                     .child(show.name.clone()),
             )
             .child(
                 div()
-                    .mt(px(8.))
-                    .text_size(px(13.))
+                    .mt(px(10.))
+                    .text_size(px(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgba(0xf7f4eeb8))
+                    .text_color(rgba(0xf7f4ee9e))
                     .child(format!("{total} 集{suffix}")),
             );
 
@@ -379,7 +336,6 @@ impl AppState {
             .flex_col()
             .w_full()
             .child(hero)
-            .child(actions_bar)
             .child(head)
             .child(back_btn)
             .child(

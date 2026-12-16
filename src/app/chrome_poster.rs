@@ -31,7 +31,8 @@ impl AppState {
             if !self.sidebar_module_on(id) || self.sidebar_hidden(id) {
                 continue;
             }
-            let active = self.nav_active(page);
+            // 真壳节目页属于播客库子页，但左侧玻璃栏不点亮任何项（参考 ref-folia-show）
+            let active = self.nav_active(page) && self.ui.page() != Page::Show;
             let fg = if active {
                 rgb(0x111113)
             } else {
@@ -542,7 +543,7 @@ impl AppState {
             .justify_between()
             .border_b_1()
             .border_color(rgba(0xffffff0e))
-            .bg(rgba(0x08080ae6))
+            .bg(rgba(0x08080af0))
             .child(left)
             .child(right)
             .into_any_element()
