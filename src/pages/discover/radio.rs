@@ -116,26 +116,38 @@ impl AppState {
             search,
         );
 
-        let mut chips = div().flex().items_center().gap(px(8.));
+        let mut chips = div()
+            .flex()
+            .items_center()
+            .gap(px(if p.pack.poster() { 6. } else { 8. }));
         for (i, name) in names.iter().enumerate() {
             let on = i == tab;
+            let poster = p.pack.poster();
             chips = chips.child(
                 div()
                     .id(("rd-chip", i))
                     .relative()
                     .flex()
                     .items_center()
-                    .h(px(34.))
-                    .px(px(14.))
-                    .rounded(p.r(4.))
-                    .border_1()
-                    .border_color(self.rt.motion().hover_color(
-                        format!("rdchip-{i}"),
-                        if on { p.accent_ink } else { p.line },
-                        p.accent,
-                    ))
-                    .when(on, |d| d.bg(p.accent.opacity(0.1)))
-                    .text_size(px(11.5))
+                    .h(px(if poster { 30. } else { 34. }))
+                    .px(px(if poster { 12. } else { 14. }))
+                    .rounded(if poster { px(999.) } else { p.r(4.) })
+                    .when(!poster, |d| {
+                        d.border_1().border_color(self.rt.motion().hover_color(
+                            format!("rdchip-{i}"),
+                            if on { p.accent_ink } else { p.line },
+                            p.accent,
+                        ))
+                    })
+                    .when(poster, |d| {
+                        d.bg(if on {
+                            p.ink.opacity(0.10)
+                        } else {
+                            p.ink.opacity(0.04)
+                        })
+                    })
+                    .when(!poster && on, |d| d.bg(p.accent.opacity(0.1)))
+                    .text_size(px(if poster { 12. } else { 11.5 }))
                     .text_color(self.rt.motion().hover_color(
                         format!("rdchip-{i}"),
                         if on { p.bright } else { p.muted },
@@ -220,7 +232,26 @@ impl AppState {
             4 => self.library.my_stations().clone(),
             _ => self.library.radio_rows().clone(),
         };
-        let mut grid = div().flex().flex_wrap().gap(px(10.)).mt(px(14.));
+        // 海报墙真壳电台网格随视口等分 3 列铺满；其余主题沿用 4 列定宽
+        let poster = p.pack.poster();
+        let avail = if poster {
+            let vw = self.ui.page_w();
+            (vw - vw * 0.064 - 52.).max(300.)
+        } else {
+            1042.
+        };
+        let cols_n = if poster { 3. } else { 4. };
+        let card_w = if poster {
+            ((avail - (cols_n - 1.) * 10.) / cols_n - 0.5).floor()
+        } else {
+            (1042. - 30.) / 4.
+        };
+        let mut grid = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(10.))
+            .mt(px(14.))
+            .when(poster, |d| d.w(px(avail)));
         if rows.is_empty() {
             let hint = match tab {
                 3 => "还没有收藏电台：在卡片右侧点 ☆，收藏会跟着账号存在本机。",
@@ -249,7 +280,7 @@ impl AppState {
                 grid = grid.child(
                     div()
                         .id(("rd-skel", i as usize))
-                        .w(px((1042. - 30.) / 4.))
+                        .w(px(card_w))
                         .h(px(66.))
                         .rounded(p.r(14.))
                         .border_1()
@@ -309,7 +340,7 @@ impl AppState {
                     div()
                         .id(("rd-card", i))
                         .relative()
-                        .w(px((1042. - 30.) / 4.))
+                        .w(px(card_w))
                         .h(px(66.))
                         .overflow_hidden()
                         .rounded(p.r(14.))

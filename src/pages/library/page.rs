@@ -353,7 +353,9 @@ impl AppState {
         if p.pack.poster() {
             let panel_w = (self.ui.page_w() - self.ui.page_w() * 0.032 - 78. - 32.).max(300.);
             let cols = ((panel_w + 2.) / 198.).floor().max(1.);
-            let tile_w = (panel_w - (cols - 1.) * 2.) / cols;
+            // 减 0.5 抵消 flex-wrap 的亚像素取整，避免 4 列恰好在边界被折成 3 列
+            let tile_w = ((panel_w - (cols - 1.) * 2.) / cols - 0.5).floor();
+            let poster_cat = |s: &str| crate::pages::home::poster::cn_cat(s);
             let body = if shows.is_empty() {
                 div()
                     .flex()
@@ -383,7 +385,7 @@ impl AppState {
                         .categories
                         .iter()
                         .take(2)
-                        .cloned()
+                        .map(|c| poster_cat(c))
                         .collect::<Vec<_>>()
                         .join(" · ");
                     let num = format!("{:02}", i + 1);

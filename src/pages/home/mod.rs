@@ -6,4 +6,4 @@ mod dispatch;
 mod maxi;
 mod news;
 mod plate;
-mod poster;
+pub(crate) mod poster;

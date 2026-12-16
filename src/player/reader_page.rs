@@ -5,11 +5,11 @@ use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{BoxShadow, Context, Div, div, px};
+use gpui::{BoxShadow, Context, Div, Window, div, px};
 /// 阅读页一行：时间码、秒数、英文、中文、术语高亮窗口。
 impl AppState {
     /// 阅读页：44px 阅读顶栏 + 720 版心逐句双语文字稿 + 底部控制条。
-    pub fn page_reader(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    pub fn page_reader(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(ep) = self.current_episode().cloned() else {
             return div().child("没有正在播放的单集");
         };
@@ -94,10 +94,57 @@ impl AppState {
                 }
             }
         }
+        // 海报墙阅读页：播放/切句时把当前句滚到视口中上部（真壳 transcript 跟随效果）。
+        // 只在当前句下标变化时触发一次，用户手动往上翻不会被强行拽回。
+        let col_top = f32::from(col_b.top()) + COL_PY;
+        let pending_goal = self.ui.reader_follow_goal();
+        if pending_goal.abs() > 1. {
+            let cur_off = f32::from(self.ui.scroll().offset().y);
+            if (pending_goal - cur_off).abs() > 1. {
+                self.ui
+                    .scroll()
+                    .set_offset(gpui::point(gpui::px(0.), gpui::px(pending_goal)));
+                // 渲染期 notify 会被忽略；等这一帧的滚动偏移落地后下一帧再重排虚拟区间
+                cx.on_next_frame(window, |_this, _w, cx| cx.notify());
+            } else {
+                *self.ui.reader_follow_goal_mut() = 0.;
+            }
+        }
+        if poster && total > 0 && vp_h > 100. && self.ui.reader_follow() != active {
+            let mut want = None;
+            if let Some(a) = active.filter(|a| *a < total) {
+                let heights = vrows::Rows::new(self.ui.reader_page_rows());
+                if heights.usable() {
+                    let mut row_y = 0.;
+                    for i in 0..a {
+                        row_y += heights.get(i);
+                    }
+                    let cur_y = col_top + row_y;
+                    let target = f32::from(vb.top()) + vp_h * 0.36;
+                    let old_off = f32::from(self.ui.scroll().offset().y);
+                    let max_off = f32::from(self.ui.scroll().max_offset().y);
+                    let new_off = (old_off - (cur_y - target)).clamp(-max_off.max(0.), 0.);
+                    want = Some((a, old_off, new_off));
+                }
+            }
+            if let Some((a, old_off, new_off)) = want {
+                *self.ui.reader_follow_mut() = Some(a);
+                *self.ui.reader_follow_goal_mut() = if (new_off - old_off).abs() > 4. {
+                    new_off
+                } else {
+                    0.
+                };
+                if (new_off - old_off).abs() > 4. {
+                    self.ui
+                        .scroll()
+                        .set_offset(gpui::point(gpui::px(0.), gpui::px(new_off)));
+                    cx.on_next_frame(window, |_this, _w, cx| cx.notify());
+                }
+            }
+        }
         let (first, last, head_h, tail_h) = {
             let heights = vrows::Rows::new(self.ui.reader_page_rows());
             let known = heights.usable() && total > 0;
-            let col_top = f32::from(col_b.top()) + COL_PY;
             // `bounds` 记的是**窗口坐标**（跟着滚动一起平移），所以直接和视口比：
             // 行的绘制 y = col_top + 行在列内的 y（同一坐标系，不掺滚动量）。
             let band = (

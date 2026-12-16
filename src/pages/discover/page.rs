@@ -136,10 +136,14 @@ impl AppState {
                 )
                 .child(
                     div()
-                        .font_family("Consolas")
-                        .text_size(px(10.))
-                        .text_color(p.dim)
-                        .child(ui::tracked(&tail)),
+                        .font_family(if poster { p.font() } else { "Consolas" })
+                        .text_size(px(if poster { 11.5 } else { 10. }))
+                        .text_color(if poster { p.muted } else { p.dim })
+                        .child(if poster {
+                            tail.to_string()
+                        } else {
+                            ui::tracked(&tail)
+                        }),
                 )
         };
         // 一个只读搜索框：点它进搜索页（真站是原生 input，这里用同一套 `.input` 外观）
@@ -152,9 +156,10 @@ impl AppState {
                 .min_w_0()
                 .h(px(36.))
                 .px(px(12.))
+                .rounded(if poster { px(10.) } else { px(0.) })
                 .border_1()
-                .border_color(p.line)
-                .bg(p.bg)
+                .border_color(if poster { p.ink.opacity(0.08) } else { p.line })
+                .bg(if poster { p.ink.opacity(0.03) } else { p.bg })
                 .cursor_text()
                 .child(icons::icon("search", 13., p.muted))
                 .child(
@@ -188,14 +193,27 @@ impl AppState {
             .flex_col()
             .gap(px(10.))
             .p(px(16.))
-            .child(
+            .child(if poster {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .pl(px(4.))
+                    .pr(px(4.))
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(p.ink.opacity(0.08))
+                    .bg(p.ink.opacity(0.04))
+                    .child(div().flex_1().min_w(px(0.)).child(field))
+                    .child(go)
+            } else {
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
                     .child(div().flex_1().min_w(px(0.)).child(field))
-                    .child(go),
-            )
+                    .child(go)
+            })
             .child(
                 div()
                     .flex()
@@ -220,14 +238,14 @@ impl AppState {
                                 .items_center()
                                 .h(px(28.))
                                 .px(px(11.))
-                                .rounded(if p.sharp { px(0.) } else { px(999.) })
+                                .rounded(px(999.))
                                 .border_1()
                                 .border_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
-                                    p.line,
+                                    if poster { p.ink.opacity(0.08) } else { p.line },
                                     p.accent,
                                 ))
-                                .bg(p.panel)
+                                .bg(if poster { p.ink.opacity(0.03) } else { p.panel })
                                 .text_size(px(11.5))
                                 .text_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
@@ -270,17 +288,24 @@ impl AppState {
                         .gap(px(4.))
                         .child(div().text_size(px(11.5)).text_color(p.dim).child(
                             if term.is_empty() {
-                                "输入关键词，在 Apple Podcasts 目录里搜节目。".to_string()
+                                if poster {
+                                    "这里用于搜索全网并订阅新节目；查找已订阅内容请用顶部搜索。"
+                                        .to_string()
+                                } else {
+                                    "输入关键词，在 Apple Podcasts 目录里搜节目。".to_string()
+                                }
                             } else {
                                 format!("「{}」没有搜到节目，换个词试试。", term)
                             },
                         ))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(p.dim)
-                                .child("搜到后可直接订阅，会真去拉 feed 并解析出最近单集。"),
-                        ),
+                        .when(!poster || !term.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(p.dim)
+                                    .child("搜到后可直接订阅，会真去拉 feed 并解析出最近单集。"),
+                            )
+                        }),
                 );
         } else {
             online_body =
@@ -358,7 +383,11 @@ impl AppState {
                 .flex_col()
                 .child(card_head(
                     "在线搜索并添加",
-                    "APPLE PODCASTS · PODCAST INDEX".into(),
+                    if poster {
+                        "Apple Podcasts · Podcast Index".to_string()
+                    } else {
+                        "APPLE PODCASTS · PODCAST INDEX".to_string()
+                    },
                 ))
                 .child(online_body),
         );
@@ -370,10 +399,12 @@ impl AppState {
                 .items_center()
                 .justify_between()
                 .gap(px(10.))
-                .h(px(34.))
-                .px(px(10.))
+                .h(px(if poster { 36. } else { 34. }))
+                .px(px(if poster { 12. } else { 10. }))
+                .rounded(if poster { px(10.) } else { px(0.) })
                 .border_1()
-                .border_color(p.line)
+                .border_color(if poster { p.ink.opacity(0.08) } else { p.line })
+                .when(poster, |d| d.bg(p.ink.opacity(0.03)))
                 .cursor_pointer()
                 .child(div().text_size(px(11.5)).text_color(p.soft).child(label))
                 .child(icons::icon("chevron_down", 11., p.muted))

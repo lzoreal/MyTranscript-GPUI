@@ -14,7 +14,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        if p.kind == Kind::Console {
+        if p.kind == Kind::Console || p.pack.poster() {
             return self.local_console(p, cx);
         }
         let files = [

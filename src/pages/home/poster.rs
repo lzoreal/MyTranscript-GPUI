@@ -73,7 +73,7 @@ const TEMPLATES: [[(u8, u8, u8, u8); 12]; 4] = [
     ],
 ];
 
-fn cn_cat(raw: &str) -> String {
+pub(crate) fn cn_cat(raw: &str) -> String {
     match raw.trim() {
         "Arts" => "艺术",
         "Design" => "设计",

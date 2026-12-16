@@ -67,7 +67,7 @@ impl AppState {
     pub fn page_body(
         &mut self,
         p: &Palette,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) -> AnyElement {
         // 窄窗判定要在组装页面之前算：真壳 600 宽时首页右列会整块折到左列下方。
@@ -80,7 +80,7 @@ impl AppState {
             } else {
                 0.
             };
-            let avail0 = (_window.viewport_size().width.as_f32() - side0 - 52.).max(320.);
+            let avail0 = (window.viewport_size().width.as_f32() - side0 - 52.).max(320.);
             *self.ui.narrow_mut() = avail0 < 680.;
             *self.ui.content_w_mut() = avail0;
         }
@@ -107,7 +107,7 @@ impl AppState {
             Page::Bites => self.page_bites(p, cx).into_any_element(),
             Page::Settings => self.page_settings(p, cx).into_any_element(),
             Page::Episode => self.page_episode(p, cx).into_any_element(),
-            Page::Reader => self.page_reader(p, cx).into_any_element(),
+            Page::Reader => self.page_reader(p, window, cx).into_any_element(),
         };
         // 报纸 / 影集 / 播控台是宽版式，内容区跟着放宽；海报墙要更宽
         // 官方 console：`html[data-theme="console"] .page{padding:26px 26px 46px}` 且 max-width 被放开，
@@ -121,13 +121,13 @@ impl AppState {
         };
         let poster = p.pack.poster();
         let page_now = self.ui.page();
-        let vw0 = _window.viewport_size().width.as_f32();
+        let vw0 = window.viewport_size().width.as_f32();
         let width = if poster {
             // 真壳 `.page{max-width:none}`：海报墙主题内容就是整幅视口
             vw0.max(crate::layout::MIN_COL_W)
         } else if p.kind == crate::theme::Kind::Console {
             // 真壳 console 的 `.page` 自带 26 内距、宽度就是整幅；外层再减 52 会变成双重内缩
-            (_window.viewport_size().width.as_f32() - rail).max(crate::layout::MIN_COL_W)
+            (window.viewport_size().width.as_f32() - rail).max(crate::layout::MIN_COL_W)
         } else if p.pack.poster() {
             (crate::layout::PAGE_NEWS_W - rail).max(crate::layout::MIN_COL_W)
         } else {
@@ -149,14 +149,14 @@ impl AppState {
         // 否则内容宽会少一整条（1120 下 1068 → 1016，电台四列会掉成三列）。
         let own_pad =
             poster || p.kind == crate::theme::Kind::Console || self.ui.page() == Page::Settings;
-        let avail = crate::layout::avail_w(_window.viewport_size().width.as_f32(), side, own_pad);
+        let avail = crate::layout::avail_w(window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
         *self.ui.page_w_mut() = width;
         if crate::probe::on("MYT_GEO") {
             crate::log_debug!(
                 "geo",
                 "vw={:.0} side={:.0} own_pad={} avail={:.0} width={:.0}",
-                _window.viewport_size().width.as_f32(),
+                window.viewport_size().width.as_f32(),
                 side,
                 own_pad,
                 avail,
@@ -227,7 +227,50 @@ impl AppState {
     ) -> Div {
         // 真壳 `.empty-line`：min-height:clamp(170px,30vh,260px)，700 高视口即 210；
         // margin:14px 0；淡面板底 + 虚线边。_h/_mt 仅保留调用兼容，不再压扁空态框。
-        let mut card = div()
+        // 海报墙单独走无虚线边框的淡面板（GPUI 圆角虚线边会画出对角三角带）。
+        if p.pack.poster() {
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .h(px(210.))
+                .px(px(20.))
+                .py(px(26.))
+                .bg(p.panel)
+                .rounded(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(34.))
+                        .mb(px(2.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(p.line)
+                        .child(
+                            div()
+                                .size(px(10.))
+                                .rounded_full()
+                                .bg(p.accent.opacity(0.26)),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .line_height(px(22.5))
+                        .text_color(p.muted)
+                        .text_align(gpui::TextAlign::Center)
+                        .child(text.to_string()),
+                );
+            if let Some(a) = action {
+                card = card.child(a);
+            }
+            return card;
+        }
+        let card = div()
             .flex()
             .flex_col()
             .items_center()
@@ -240,7 +283,8 @@ impl AppState {
             .border_dashed()
             .border_color(p.line.opacity(0.78))
             .bg(p.panel.opacity(0.4))
-            .rounded(p.r(13.))
+            .rounded(p.r(13.));
+        let mut card = card
             .child(
                 div()
                     .flex()
