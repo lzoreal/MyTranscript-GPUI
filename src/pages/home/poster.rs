@@ -640,6 +640,20 @@ impl AppState {
                             }))
                             .child(cover)
                             .child(overlay)
+                            // 真壳 `.pod-card:hover img { filter: brightness(1.05) saturate(1.08) }`：
+                            // 半透明白蒙层压在封面与压暗层之上、文字之下，近似提亮 5%。
+                            // 原先把 hovered bg 挂在卡片最底层，被 cover 整张盖住不可见。
+                            .when(hovered, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.))
+                                        .left(px(0.))
+                                        .right(px(0.))
+                                        .bottom(px(0.))
+                                        .bg(rgba(0xffffff0f)),
+                                )
+                            })
                             .child(content);
 
                         if hovered {

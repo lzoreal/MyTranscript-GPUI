@@ -616,9 +616,12 @@ impl AppState {
             .flex()
             .flex_col()
             .w_full()
+            // 海报墙阅读页顶栏是 fixed 覆盖层（poster_reader_top），正文按真壳
+            // `.transcript` 的 padding-top:48px 留白，不再在流内塞一条 56px 顶栏。
+            .when(poster, |d| d.pt(px(48.)))
             // 底部控制条 56px + 呼吸空间，别让最后一句压在条子下面
             .pb(px(if immersive { 24. } else { 184. }));
-        if !immersive {
+        if !immersive && !poster {
             page = page.child(top);
         }
         let bar_w = self.prefs.reader_w();

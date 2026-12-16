@@ -367,9 +367,9 @@ impl Render for AppState {
             let body = self.page_body(&p, window, cx);
             let body = div().w_full().min_w_0().child(body).with_animation(
                 ("page-in", self.ui.page_gen()),
-                Animation::new(std::time::Duration::from_millis(180))
+                Animation::new(std::time::Duration::from_millis(340))
                     .with_easing(gpui::ease_out_quint()),
-                |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
+                |el, t| el.opacity(t),
             );
             let scroller = div()
                 .id("scroller")
@@ -408,7 +408,10 @@ impl Render for AppState {
             if chrome_on && page_now == Page::Home {
                 root = root.child(self.poster_search_pill(&p, vw, cx));
             }
-            if !self.ui.player_open() && !self.ui.immersive() && page_now != Page::Episode {
+            if page_now == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
+                root = root.child(self.poster_reader_top(&p, vw, cx));
+            }
+            if !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_dock(&p, vw, cx));
             }
             if let Some(live) = self.live_bar_layer(&p, cx) {

@@ -445,4 +445,106 @@ impl AppState {
             )
             .into_any_element()
     }
+
+    /// 海报墙阅读页顶栏（真壳 `#readerTop.reader-top-actions`）：
+    /// fixed 左/右 clamp(18px,3vw,48px)、top 15、h56、下边框 line2、玻璃黑底；
+    /// 左组「← 主页 / 剧集 / 笔记 / 精听」，右组「◉ 精听刚才 + 当前节目名」。
+    /// 真壳 `.reader-top-actions` 是 position:fixed，不能跟着正文滚走。
+    pub(crate) fn poster_reader_top(
+        &self,
+        p: &Palette,
+        vw: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let side = (vw * 0.03).clamp(18., 48.);
+        let edge = rgba(0xffffff24);
+        let pill = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .h(px(30.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(999.))
+                .border_1()
+                .border_color(edge)
+                .bg(rgba(0x00000000))
+                .text_size(px(11.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.ink)
+                .cursor_pointer()
+                .hover(|s| s.border_color(rgba(0xffffff42)).bg(rgba(0xffffff0f)))
+                .child(label)
+        };
+        let mut left = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                pill("poster-rd-back", "← 主页").on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.page_mut() = Page::Episode;
+                    cx.notify();
+                })),
+            )
+            .child(
+                pill("poster-rd-series", "剧集").on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.sheet_mut() = Some(Sheet::Chapters);
+                    cx.notify();
+                })),
+            )
+            .child(
+                pill("poster-rd-notes", "笔记").on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.page_mut() = Page::Notes;
+                    cx.notify();
+                })),
+            );
+        if self.library.intensive_collapsed() {
+            left = left.child(pill("poster-rd-sharp", "精听").on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.toggle_intensive(cx);
+                },
+            )));
+        }
+        let show_name = self
+            .current_episode()
+            .map(|e| e.show.clone())
+            .unwrap_or_default();
+        let right = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                pill("poster-rd-clipnow", "◉ 精听刚才").on_click(cx.listener(|this, _, _, cx| {
+                    this.clip_now_click(15, cx);
+                })),
+            )
+            .child(
+                div()
+                    .max_w(px(vw * 0.42))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgba(0xf7f4ee8c))
+                    .child(ui::tracked(&show_name)),
+            );
+        div()
+            .absolute()
+            .top(px(15.))
+            .left(px(side))
+            .right(px(side))
+            .h(px(56.))
+            .px(px(14.))
+            .flex()
+            .items_center()
+            .justify_between()
+            .border_b_1()
+            .border_color(rgba(0xffffff0e))
+            .bg(rgba(0x08080ae6))
+            .child(left)
+            .child(right)
+            .into_any_element()
+    }
 }
