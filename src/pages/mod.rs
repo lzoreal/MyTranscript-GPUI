@@ -170,11 +170,21 @@ impl AppState {
             .flex_col()
             .when(
                 poster && page_now != Page::Home && page_now != Page::Reader,
-                |d| d.pt(px(26.)).pl(px(78.)).pr(px(vw0 * 0.032)),
+                |d| {
+                    if page_now == Page::Show {
+                        d
+                    } else {
+                        d.pt(px(26.)).pl(px(78.)).pr(px(vw0 * 0.032))
+                    }
+                },
             )
             // 阅读页底栏是浮在内容上的 60 高圆角条（下边距 12），末段留够空间别被压住
             .pb(px(if poster {
-                if page_now == Page::Home { 0. } else { 44. }
+                if page_now == Page::Home || page_now == Page::Show {
+                    0.
+                } else {
+                    44.
+                }
             } else if matches!(self.ui.page(), Page::Reader) {
                 92.
             } else {

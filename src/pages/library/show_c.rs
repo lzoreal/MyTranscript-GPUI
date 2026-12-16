@@ -25,16 +25,25 @@ impl AppState {
             .text_size(px(11.))
             .text_color(p.muted)
             .child("只影响本节目");
+        let poster = p.pack.poster();
         let mut card = div()
             .flex()
             .flex_col()
             .w_full()
-            .mt(px(16.))
-            .p(px(18.))
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.line)
-            .rounded(if p.sharp { px(0.) } else { px(12.) })
+            .mt(px(if poster { 34. } else { 16. }))
+            .when(poster, |d| {
+                d.p(px(0.))
+                    .border_0()
+                    .rounded(px(0.))
+                    .bg(gpui::rgba(0x00000000))
+            })
+            .when(!poster, |d| {
+                d.p(px(18.))
+                    .bg(p.panel)
+                    .border_1()
+                    .border_color(p.line)
+                    .rounded(if p.sharp { px(0.) } else { px(12.) })
+            })
             .child(self.show_card_title(
                 p,
                 "这档节目的设置",

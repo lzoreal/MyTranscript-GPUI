@@ -393,6 +393,13 @@ pub struct Ui {
     intensive_blind: bool,
     /// 海报墙主题底栏是否处于悬停展开态（收起时是 300px 药丸）
     poster_dock_open: bool,
+    /// 海报墙横向无限平面：当前拖拽偏移（0..视口宽）、列相位、按下时的指针 x
+    poster_wall_x: f32,
+    poster_wall_shift: i32,
+    poster_wall_drag: Option<f32>,
+    poster_wall_moved: bool,
+    /// 当前 hover 的海报瓦片（variant*10000+n）；用于显示右上角快捷操作
+    poster_hover_tile: Option<usize>,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -524,6 +531,11 @@ impl Ui {
             subs_pick_open: false,
             intensive_blind: false,
             poster_dock_open: false,
+            poster_wall_x: 0.,
+            poster_wall_shift: 0,
+            poster_wall_drag: None,
+            poster_wall_moved: false,
+            poster_hover_tile: None,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1067,6 +1079,37 @@ impl Ui {
     }
     pub fn poster_dock_open_mut(&mut self) -> &mut bool {
         &mut self.poster_dock_open
+    }
+
+    pub fn poster_wall_x(&self) -> f32 {
+        self.poster_wall_x
+    }
+    pub fn poster_wall_x_mut(&mut self) -> &mut f32 {
+        &mut self.poster_wall_x
+    }
+    pub fn poster_wall_shift(&self) -> i32 {
+        self.poster_wall_shift
+    }
+    pub fn poster_wall_shift_mut(&mut self) -> &mut i32 {
+        &mut self.poster_wall_shift
+    }
+    pub fn poster_wall_drag(&self) -> Option<f32> {
+        self.poster_wall_drag
+    }
+    pub fn poster_wall_drag_mut(&mut self) -> &mut Option<f32> {
+        &mut self.poster_wall_drag
+    }
+    pub fn poster_wall_moved(&self) -> bool {
+        self.poster_wall_moved
+    }
+    pub fn poster_wall_moved_mut(&mut self) -> &mut bool {
+        &mut self.poster_wall_moved
+    }
+    pub fn poster_hover_tile(&self) -> Option<usize> {
+        self.poster_hover_tile
+    }
+    pub fn poster_hover_tile_mut(&mut self) -> &mut Option<usize> {
+        &mut self.poster_hover_tile
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {

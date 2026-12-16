@@ -14,6 +14,7 @@ impl AppState {
             return div().child("没有正在播放的单集");
         };
         let duration = ep.seconds.max(1) as f32;
+        let poster = p.pack.poster();
         // 借用稿子（不 clone）：这页也是每帧过一遍全部句子。
         // 先只借一下句数：下面要动 `ui`，长借会把 `&mut` 挡死。
         let total = self.cues_ref().len();
@@ -199,14 +200,18 @@ impl AppState {
         };
 
         let mut top = div()
-            .h(px(44.))
+            .when(poster, |d| {
+                d.h(px(56.))
+                    .bg(gpui::rgba(0x08080ae6))
+                    .border_color(gpui::rgba(0xffffff0e))
+            })
+            .when(!poster, |d| d.h(px(44.)).border_color(p.line))
             .w_full()
             .flex()
             .items_center()
             .justify_between()
-            .px(px(10.))
+            .px(px(if poster { 16. } else { 10. }))
             .border_b_1()
-            .border_color(p.line)
             .child(
                 div()
                     .id("rd-back")
@@ -302,7 +307,7 @@ impl AppState {
                             .max_w(px(230.))
                             .overflow_hidden()
                             .text_size(px(9.))
-                            .text_color(p.accent2)
+                            .text_color(if poster { p.accent } else { p.accent2 })
                             .child(ui::tracked("NOW PLAYING")),
                     ),
             );
@@ -313,8 +318,8 @@ impl AppState {
 
         // 阅读面板的五根滑杆真正落到排版上
         let scale = self.prefs.reader_scale() / 100.;
-        let en_size = 21.5 * scale;
-        let zh_size = 17.5 * scale;
+        let en_size = if poster { 16. * scale } else { 21.5 * scale };
+        let zh_size = if poster { 14. * scale } else { 17.5 * scale };
         let lh_en = en_size * self.prefs.reader_lh();
         let lh_zh = zh_size * (self.prefs.reader_lh() - 0.08).max(1.3);
         let gap_y = 6. + self.prefs.reader_gap() / 2.;
@@ -389,8 +394,19 @@ impl AppState {
                     .mx(px(-14.))
                     .px(px(14.))
                     .py(px(gap_y))
-                    .rounded(p.r(8.))
-                    .when(is_active, |el| el.bg(p.wash()))
+                    .rounded(if poster { px(0.) } else { p.r(8.) })
+                    .when(poster, |el| {
+                        el.border_b_1()
+                            .border_color(gpui::rgba(0xffffff0e))
+                            .when(is_active, |d| {
+                                d.bg(gpui::linear_gradient(
+                                    90.,
+                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
+                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
+                                ))
+                            })
+                    })
+                    .when(!poster && is_active, |el| el.bg(p.wash()))
                     .when(find_cur == Some(i), |el| {
                         el.bg(crate::app::find::find_cur_bg(p))
                     })
@@ -412,7 +428,7 @@ impl AppState {
                             .w(px(2.))
                             .rounded(p.r(2.))
                             .bg(if is_active {
-                                p.accent2
+                                if poster { p.accent } else { p.accent2 }
                             } else {
                                 crate::theme::tokens::clear()
                             }),
@@ -439,7 +455,11 @@ impl AppState {
                                     .flex_shrink_0()
                                     .pt(px(7.))
                                     .text_size(px(9.5))
-                                    .text_color(if is_active { p.accent2 } else { p.muted })
+                                    .text_color(if is_active {
+                                        if poster { p.accent } else { p.accent2 }
+                                    } else {
+                                        p.muted
+                                    })
                                     .child(stamp.to_string()),
                             )
                             .child(

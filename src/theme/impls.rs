@@ -63,6 +63,9 @@ impl Palette {
     /// 落在深底上约 `rgb(113,97,61)`——`shots/player-1120.png` 里 "used" 下面那条实测就是这个值。
     /// 注意：换词那 160ms 里整个词还带淡入系数（`--motion-fast`），别在词首那一刻量色，会叠暗。
     pub fn word_band(&self) -> Rgba {
+        if self.pack.poster() {
+            return self.accent;
+        }
         // 与 #fff4dc 按 25% 相混：小比例就够，多了在浅色主题上会糊掉
         const CREAM: (f32, f32, f32) = (1.0, 0.957, 0.863);
         const T: f32 = 0.25;

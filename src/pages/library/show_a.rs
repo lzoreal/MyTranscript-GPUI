@@ -8,6 +8,9 @@ use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_show(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+        if p.pack.poster() {
+            return self.page_show_poster(p, cx);
+        }
         let slug = self.library.show_slug().clone();
         let Some(show) = self.show_by_slug(&slug) else {
             *self.ui.page_mut() = Page::Library;

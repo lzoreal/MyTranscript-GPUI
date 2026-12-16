@@ -236,6 +236,7 @@ struct Look {
     shade_top: Option<(f32, Rgba, Rgba, Rgba)>,
     shade_bottom: Option<(Rgba, Rgba)>,
     panel_light: bool,
+    poster_wall: bool,
     kicker_dot: Dot,
     kicker_box: bool,
     kicker_rule: bool,
@@ -284,6 +285,7 @@ impl Look {
             shade_top: Some((90., rgba(0x120b06f0), rgba(0x2214098f), rgba(0x100a06db))),
             shade_bottom: Some((rgba(0x080503c7), rgba(0x08050300))),
             panel_light: false,
+            poster_wall: false,
             kicker_dot: Dot::None,
             kicker_box: false,
             kicker_rule: false,
@@ -674,30 +676,36 @@ impl Look {
                 l.side_l = (16., 0.017, 32.);
             }
             Pack::FoliaPoster => {
-                l.bg = rgba(0xf2ead9ff);
-                l.grad = None;
-                l.fg = rgba(0x17151cff);
+                // 深墨墙面 + 米色印刷海报（纸面由当前句块自带）
+                l.bg = rgba(0x120f0bff);
+                l.grad = Some((180., rgba(0x17120dff), rgba(0x0c0a07ff)));
+                l.fg = rgba(0x17110bff);
                 l.kicker = rgba(0xe14a34ff);
-                l.title = rgba(0x17151cff);
-                l.side = rgba(0x17151cad);
-                l.side_past_op = 0.72;
-                l.side_future_op = 0.4;
-                l.zh = rgba(0x17151c99);
+                l.title = rgba(0xf1e6d0ff);
+                l.side = rgba(0xefe4cf80);
+                l.side_past_op = 0.56;
+                l.side_future_op = 0.34;
+                l.zh = rgba(0x17110ba0);
                 l.accent = rgba(0xe14a34ff);
-                l.on_accent = rgba(0xfff8ecff);
-                l.word_past = rgba(0x17151cff);
-                l.word_active = rgba(0x17151cff);
-                l.band = rgba(0xfd5c4766);
+                l.on_accent = rgba(0xfff6e6ff);
+                l.word_past = rgba(0x17110bff);
+                l.word_active = rgba(0x17110bff);
+                l.band = rgba(0xe14a348c);
                 l.arr = Arr::Footer;
-                l.bar = BarKind::Rule;
-                l.bg_opacity = 0.1;
+                l.bar = BarKind::None;
+                l.bg_opacity = 0.0;
                 l.shade_top = None;
                 l.shade_bottom = None;
-                l.panel_light = true;
+                l.panel_light = false;
+                l.poster_wall = true;
                 l.kicker_dot = Dot::Square;
                 l.title_upper = true;
-                l.title_size = (28., 0.039, 72.);
-                l.act_m = (32., 0.042, 80.);
+                l.title_size = (26., 0.032, 60.);
+                l.pending = 1.0;
+                l.act_m = (24., 0.026, 44.);
+                l.act_s = (20., 0.022, 38.);
+                l.act_l = (28., 0.032, 54.);
+                l.side_m = (14., 0.014, 24.);
             }
         }
         l
@@ -1001,7 +1009,10 @@ impl AppState {
                 k = k.font_family(if look.mono { "Consolas" } else { "Georgia" });
             }
             if look.kicker_dot != Dot::None {
-                let dot = div().flex_none().w(px(7.)).h(px(7.));
+                let dot = div()
+                    .flex_none()
+                    .w(px(if look.poster_wall { 9. } else { 7. }))
+                    .h(px(if look.poster_wall { 9. } else { 7. }));
                 let dot = match look.kicker_dot {
                     Dot::Circle => dot.rounded_full().bg(look.kicker),
                     Dot::Square => dot.rounded(px(2.)).bg(look.accent),
@@ -1051,7 +1062,19 @@ impl AppState {
             } else {
                 text.to_string()
             };
-            d = d.child(shown);
+            if look.poster_wall {
+                d = d
+                    .child(
+                        div()
+                            .w(px(vw * 0.09))
+                            .h(px(6.))
+                            .mb(px(clamp_v(10., 0.014, 18., vh)))
+                            .bg(rgba(0xe14a34ff)),
+                    )
+                    .child(shown);
+            } else {
+                d = d.child(shown);
+            }
             if look.title_rule {
                 d = d.child(
                     div()
@@ -1260,6 +1283,9 @@ impl AppState {
             for (j, cue) in win_cues.iter().enumerate() {
                 let idx_global = win_from + j;
                 let active = idx_global == ci;
+                if look.poster_wall && !active {
+                    continue;
+                }
                 let is_past = idx_global < ci;
                 let txt = cue.en.trim();
                 if txt.is_empty() {
@@ -1287,8 +1313,47 @@ impl AppState {
                         .w_full()
                         .flex()
                         .flex_col()
-                        .py(px(clamp_v(6., 0.010, 16., vh)))
-                        .pl(px(pl))
+                        .when(look.poster_wall, |d| {
+                            d.px(px(clamp_v(18., 0.020, 30., vw)))
+                                .pt(px(clamp_v(14., 0.014, 22., vh)))
+                                .pb(px(clamp_v(12., 0.012, 20., vh)))
+                                .pl(px(clamp_v(34., 0.030, 52., vw)))
+                                .bg(linear_gradient(
+                                    178.,
+                                    linear_color_stop(rgba(0xf6ecd4ff), 0.),
+                                    linear_color_stop(rgba(0xe7d8b9ff), 1.),
+                                ))
+                                .border_1()
+                                .border_color(rgba(0x17151c75))
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .left(px(clamp_v(8., 0.008, 14., vw)))
+                                        .top(px(clamp_v(2., 0.003, 6., vh)))
+                                        .font_family("Georgia")
+                                        .text_size(px(clamp_v(26., 0.024, 42., vw)))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgba(0xe14a34eb))
+                                        .child("\u{201c}"),
+                                )
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .right(px(-24.))
+                                        .top(px(-34.))
+                                        .px(px(10.))
+                                        .pt(px(5.))
+                                        .pb(px(4.))
+                                        .bg(rgba(0xe14a34ff))
+                                        .font_family("Consolas")
+                                        .text_size(px(9.5))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgba(0xfff6e6ff))
+                                        .child(crate::ui::tracked("POSTER WALL")),
+                                )
+                        })
+                        .when(!look.poster_wall, |d| d.py(px(clamp_v(6., 0.010, 16., vh))))
+                        .pl(px(if look.poster_wall { 0. } else { pl }))
                         .text_align(text_align)
                         .when(align == WpAlign::Center, |d| d.items_center());
                     if look.active_frame {
@@ -1545,38 +1610,69 @@ impl AppState {
                 }
                 Arr::Footer => {
                     // 展签 / 海报：题签左上、正文偏上、标题压底
-                    let mut top = div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .w_full()
-                        .pt(px(pad_t))
-                        .px(px(clamp_v(24., 0.06, 88., vw)))
-                        .child(kicker_el(kicker_text.clone()))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_h_0()
-                                .w(px((vw * 0.48).min(820.)))
-                                .justify_center()
-                                .mt(px(clamp_v(10., 0.05, 60., vh)))
-                                .child(lines),
-                        )
-                        .when(show_title, |d| {
-                            d.child(
+                    if look.poster_wall {
+                        let top = div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .pt(px(clamp_v(36., 0.09, 96., vh)))
+                            .px(px(clamp_v(24., 0.07, 120., vw)))
+                            .child(kicker_el(kicker_text.clone()))
+                            .when(show_title, |d| {
+                                d.child(
+                                    div()
+                                        .mt(px(clamp_v(10., 0.015, 20., vh)))
+                                        .max_w(px(vw * 0.62))
+                                        .child(title_el(&title)),
+                                )
+                            })
+                            .child(
                                 div()
-                                    .pb(px(clamp_v(48., 0.09, 110., vh)))
-                                    .max_w(px(vw * 0.68))
-                                    .child(title_el(&title)),
+                                    .flex()
+                                    .flex_col()
+                                    .w(px(vw * 0.52))
+                                    .max_w(px(vw * 0.52 - 56.))
+                                    .mt(px(clamp_v(30., 0.15, 150., vh)))
+                                    .child(lines),
+                            );
+                        div().relative().flex().flex_col().size_full().child(top)
+                    } else {
+                        let mut top = div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .pt(px(pad_t))
+                            .px(px(clamp_v(24., 0.06, 88., vw)))
+                            .child(kicker_el(kicker_text.clone()))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w(px((vw * 0.48).min(820.)))
+                                    .justify_center()
+                                    .mt(px(clamp_v(10., 0.05, 60., vh)))
+                                    .child(lines),
                             )
-                        });
-                    if !show_title {
-                        top = top.pb(px(pad_b));
+                            .when(show_title, |d| {
+                                d.child(
+                                    div()
+                                        .pb(px(clamp_v(48., 0.09, 110., vh)))
+                                        .max_w(px(vw * 0.68))
+                                        .child(title_el(&title)),
+                                )
+                            });
+                        if !show_title {
+                            top = top.pb(px(pad_b));
+                        }
+                        div().relative().flex().flex_col().size_full().child(top)
                     }
-                    div().relative().flex().flex_col().size_full().child(top)
                 }
                 Arr::RightPane => {
                     // 玻璃拟态 2.0：题签/标题在左，字幕推到右侧

@@ -4,7 +4,7 @@ use super::super::*;
 use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{Context, Div, FontWeight, Hsla, div, px};
+use gpui::{Context, Div, FontWeight, Hsla, div, px, rgba};
 
 impl AppState {
     /// 列表点进来查看单集详情（不影响正在播放的队列位置）。
@@ -24,7 +24,15 @@ impl AppState {
         mid: Option<gpui::AnyElement>,
         right: Option<gpui::AnyElement>,
     ) -> Div {
-        let left = if p.sharp {
+        let left = if p.pack.poster() {
+            div()
+                .font_family(p.font())
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(p.muted)
+                .child(ui::tracked(title))
+        } else if p.sharp {
             div()
                 .font_family(MONO)
                 .text_size(px(11.))
@@ -45,10 +53,12 @@ impl AppState {
             .justify_between()
             .gap(px(12.))
             .w_full()
-            .pt(px(9.))
-            .pb(px(13.))
-            .border_t_1()
-            .border_color(p.line);
+            .pt(px(if p.pack.poster() { 0. } else { 9. }))
+            .pb(px(if p.pack.poster() { 10. } else { 13. }))
+            .when(p.pack.poster(), |d| {
+                d.border_b_1().border_color(gpui::rgba(0xffffff1a))
+            })
+            .when(!p.pack.poster(), |d| d.border_t_1().border_color(p.line));
         match (mid, right) {
             (Some(m), Some(r)) => base.child(left.into_any_element()).child(m).child(r),
             (Some(m), None) => base.child(left.into_any_element()).child(m),
@@ -81,13 +91,27 @@ impl AppState {
             .rt
             .motion()
             .hover_color(&add_key, p.muted, p.accent_ink);
-        let cover_r = if p.sharp { px(0.) } else { px(8.) };
+        let poster = p.pack.poster();
+        let cover_size = if poster { 46. } else { 44. };
+        let cover_r = if poster {
+            px(6.)
+        } else if p.sharp {
+            px(0.)
+        } else {
+            px(8.)
+        };
         let art = ui::cover(
             self.rt.art(),
             ui::initial_of(show_name),
-            44.,
+            cover_size,
             &ep.slug,
-            if p.sharp { 0. } else { 8. },
+            if p.sharp {
+                0.
+            } else if poster {
+                6.
+            } else {
+                8.
+            },
         );
         let row_bg = div()
             .id(("show-ep-row", row_key))
@@ -95,8 +119,9 @@ impl AppState {
             .w_full()
             .flex()
             .items_center()
-            .gap(px(12.))
-            .py(px(8.))
+            .gap(px(if poster { 14. } else { 12. }))
+            .when(poster, |d| d.py(px(16.)).px(px(4.)))
+            .when(!poster, |d| d.py(px(8.)))
             .cursor_pointer()
             .child(
                 self.rt
@@ -104,14 +129,18 @@ impl AppState {
                     .hover_wash(key_wash, Hsla::from(p.wash()), px(0.)),
             );
         let mut row = row_bg;
-        if !last {
-            row = row.border_b_1().border_color(p.line);
+        if !last || poster {
+            row = row.border_b_1().border_color(if poster {
+                gpui::rgba(0xffffff14)
+            } else {
+                p.line
+            });
         }
         row.child(
             div()
                 .flex_none()
-                .w(px(44.))
-                .h(px(44.))
+                .w(px(cover_size))
+                .h(px(cover_size))
                 .overflow_hidden()
                 .rounded(cover_r)
                 .border_1()
@@ -128,10 +157,18 @@ impl AppState {
                 .child(
                     div()
                         .font_family("Segoe UI")
-                        .text_size(px(13.))
-                        .line_height(px(17.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.ink)
+                        .when(poster, |d| {
+                            d.text_size(px(19.))
+                                .line_height(px(23.5))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(p.ink)
+                        })
+                        .when(!poster, |d| {
+                            d.text_size(px(13.))
+                                .line_height(px(17.5))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(p.ink)
+                        })
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .text_ellipsis()
@@ -139,15 +176,19 @@ impl AppState {
                 )
                 .child(
                     div()
-                        .font_family(MONO)
-                        .text_size(px(10.5))
-                        .line_height(px(14.))
+                        .font_family(if poster { p.font() } else { MONO })
+                        .when(poster, |d| d.text_size(px(11.5)).line_height(px(16.)))
+                        .when(!poster, |d| d.text_size(px(10.5)).line_height(px(14.)))
                         .text_color(p.muted)
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .child(format!(
                             "{} · {} · {}",
-                            ep.show.to_uppercase(),
+                            if poster {
+                                ep.show.clone()
+                            } else {
+                                ep.show.to_uppercase()
+                            },
                             crate::app::episode_date(ep),
                             crate::app::show_time(ep.seconds)
                         )),
@@ -158,19 +199,33 @@ impl AppState {
                 .flex_none()
                 .flex()
                 .items_center()
+                .when(poster, |d| d.gap(px(8.)))
                 .child(
                     div()
                         .id(("show-ep-play-btn", row_key))
                         .relative()
                         .flex_none()
-                        .size(px(32.))
+                        .size(px(if poster { 34. } else { 32. }))
+                        .when(poster, |d| {
+                            d.rounded_full()
+                                .bg(rgba(0xffffff0a))
+                                .border_1()
+                                .border_color(rgba(0xffffff14))
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
                         .text_size(px(11.))
-                        .text_color(play_col)
-                        .child("▶")
+                        .text_color(if poster {
+                            gpui::Hsla::from(rgba(0xf7f4eecc))
+                        } else {
+                            play_col
+                        })
+                        .when(poster, |d| {
+                            d.child(crate::icons::icon("play", 14., rgba(0xf7f4eecc)))
+                        })
+                        .when(!poster, |d| d.child("▶"))
                         .child(self.rt.motion().hover_probe(&play_key, &play_key))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -182,15 +237,28 @@ impl AppState {
                         .id(("show-ep-add-btn", row_key))
                         .relative()
                         .flex_none()
-                        .size(px(32.))
+                        .size(px(if poster { 34. } else { 32. }))
+                        .when(poster, |d| {
+                            d.rounded_full()
+                                .bg(rgba(0xffffff0a))
+                                .border_1()
+                                .border_color(rgba(0xffffff14))
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
                         .text_size(px(15.))
                         .font_family(MONO)
-                        .text_color(add_col)
-                        .child("＋")
+                        .text_color(if poster {
+                            gpui::Hsla::from(rgba(0xf7f4eecc))
+                        } else {
+                            add_col
+                        })
+                        .when(poster, |d| {
+                            d.child(crate::icons::icon("plus", 14., rgba(0xf7f4eecc)))
+                        })
+                        .when(!poster, |d| d.child("＋"))
                         .child(self.rt.motion().hover_probe(&add_key, &add_key))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -265,13 +333,23 @@ impl AppState {
                 ),
             );
         }
+        let poster = p.pack.poster();
         let mut card = div()
             .w_full()
-            .p(px(18.))
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.line)
-            .rounded(if p.sharp { px(0.) } else { px(12.) })
+            .when(poster, |d| {
+                d.mt(px(34.))
+                    .p(px(0.))
+                    .border_0()
+                    .rounded(px(0.))
+                    .bg(gpui::rgba(0x00000000))
+            })
+            .when(!poster, |d| {
+                d.p(px(18.))
+                    .bg(p.panel)
+                    .border_1()
+                    .border_color(p.line)
+                    .rounded(if p.sharp { px(0.) } else { px(12.) })
+            })
             .flex()
             .flex_col()
             .child(self.show_card_title(p, "节目资料", None, None))

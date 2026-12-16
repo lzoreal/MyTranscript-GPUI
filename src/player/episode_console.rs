@@ -36,7 +36,10 @@ impl AppState {
         let cap_on = self.module_on("transcript");
         let cues_n = self.cues_ref().len();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
-        let ep_label = if !cap_on {
+        let poster = p.pack.poster();
+        let ep_label = if poster {
+            "网页版仅音频"
+        } else if !cap_on {
             if builtin { "无字幕" } else { "仅音频" }
         } else if has_transcript {
             "含双语文字稿"
@@ -144,7 +147,7 @@ impl AppState {
             .flex_wrap()
             .gap(px(8.))
             .child(play_btn)
-            .when(self.module_on("offline"), |d| d.child(dl_btn))
+            .when(!poster && self.module_on("offline"), |d| d.child(dl_btn))
             .child(more_btn);
 
         let cover_r = if p.sharp { 0. } else { 8. };
@@ -156,6 +159,11 @@ impl AppState {
             .rounded(if p.sharp { px(0.) } else { px(8.) })
             .border_1()
             .border_color(if p.sharp { p.line2 } else { p.line })
+            .when(poster, |d| {
+                d.size(px(46.))
+                    .rounded(px(6.))
+                    .border_color(gpui::rgba(0xffffff1f))
+            })
             .child(ui::cover(
                 self.rt.art(),
                 ui::initial_of(&ep.show),
@@ -169,7 +177,8 @@ impl AppState {
             .text_size(px(10.5))
             .line_height(px(14.7))
             .font_weight(FontWeight::BOLD)
-            .text_color(p.accent_ink)
+            .text_color(if poster { p.accent } else { p.accent_ink })
+            .when(poster, |d| d.font_family(p.font()).text_size(px(11.)))
             .mb(px(7.))
             .child(ui::tracked("EPISODE"));
         let title = div()
@@ -210,6 +219,16 @@ impl AppState {
             .border_1()
             .border_color(p.line)
             .rounded(if p.sharp { px(0.) } else { px(8.) })
+            .when(poster, |d| {
+                d.p(px(26.))
+                    .rounded(px(16.))
+                    .border_color(gpui::rgba(0xffffff1a))
+                    .bg(gpui::linear_gradient(
+                        115.,
+                        gpui::linear_color_stop(gpui::rgba(0x51241bff), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x1b1315ff), 1.),
+                    ))
+            })
             .overflow_hidden()
             .when(p.sharp, |el| {
                 el.child(
@@ -257,11 +276,21 @@ impl AppState {
             .flex_col()
             .w_full()
             .mt(px(16.))
-            .p(px(18.))
+            .p(px(if poster { 26. } else { 18. }))
             .bg(p.panel)
             .border_1()
-            .border_color(p.line)
-            .rounded(if p.sharp { px(0.) } else { px(10.) });
+            .border_color(if poster {
+                gpui::rgba(0xffffff1a)
+            } else {
+                p.line
+            })
+            .rounded(if p.sharp {
+                px(0.)
+            } else if poster {
+                px(16.)
+            } else {
+                px(10.)
+            });
         if p.sharp {
             intro = intro.child(
                 div()
@@ -277,10 +306,14 @@ impl AppState {
         } else {
             intro = intro.child(
                 div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(if poster { 15. } else { 13. }))
+                    .font_weight(if poster {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::SEMIBOLD
+                    })
                     .text_color(p.ink)
-                    .mb(px(12.))
+                    .mb(px(if poster { 14. } else { 12. }))
                     .child("简介"),
             );
         }
@@ -298,26 +331,37 @@ impl AppState {
                         .max_w(px(600.))
                         .mb(px(10.))
                         .font_family(if p.sharp { SERIF } else { "Segoe UI" })
-                        .text_size(px(15.))
-                        .line_height(px(25.5))
-                        .text_color(p.muted)
+                        .text_size(px(if poster { 15.5 } else { 15. }))
+                        .line_height(px(if poster { 27.1 } else { 25.5 }))
+                        .text_color(if poster {
+                            gpui::rgba(0xf7f4eea8)
+                        } else {
+                            p.muted
+                        })
                         .child(para.to_string()),
                 );
             }
         }
 
-        div()
+        let base = div()
             .flex()
             .flex_col()
-            .px(px(26.))
-            .pt(px(22.))
-            .pb(px(46.))
+            .px(px(if poster { 0. } else { 26. }))
+            .pt(px(if poster { 4. } else { 22. }))
+            .pb(px(if poster { 24. } else { 46. }))
             .child(ep_head)
-            .child(hero)
-            .children(p20)
-            .children(ad_panel)
-            .children(ask)
-            .child(intro)
+            .child(hero);
+        if poster {
+            base.child(intro)
+                .children(p20)
+                .children(ad_panel)
+                .children(ask)
+        } else {
+            base.children(p20)
+                .children(ad_panel)
+                .children(ask)
+                .child(intro)
+        }
     }
 
     fn episode_missing(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
