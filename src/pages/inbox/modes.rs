@@ -15,6 +15,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
+        let poster = p.pack.poster();
         // 官方 #page-listening 的骨架：
         //   界面（2 张卡：默认界面 / 简洁驾驶）
         //   播完行为（3 张卡：播完即停 / 连续播放 / 节目电台）
@@ -64,15 +65,22 @@ impl AppState {
                     .border_color(if on { p.accent_ink } else { p.line })
                     .bg(if on {
                         crate::theme::tokens::console_accent_09()
+                    } else if poster {
+                        gpui::rgba(0xffffff0b)
                     } else {
                         p.panel
                     })
                     .cursor_pointer()
-                    .child(preview(p, if car { "drive" } else { "doc" }))
+                    .child(preview(
+                        p,
+                        if car { "drive" } else { "doc" },
+                        if poster { 451.4 } else { 475. },
+                    ))
                     .child(
                         div()
-                            .mt(px(4.))
+                            .mt(px(0.))
                             .text_size(px(13.5))
+                            .line_height(px(if poster { 20.925 } else { 19. }))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(label),
@@ -136,21 +144,25 @@ impl AppState {
                     .flex_col()
                     .gap(px(4.))
                     .p(px(16.))
-                    .w(px(509.))
+                    .when(poster, |d| d.flex_1().min_w(px(0.)))
+                    .when(!poster, |d| d.w(px(509.)))
                     .rounded(p.r(13.))
                     .border_1()
                     .border_color(if on { p.accent_ink } else { p.line })
                     .bg(if on {
                         crate::theme::tokens::console_accent_09()
+                    } else if poster {
+                        gpui::rgba(0xffffff0b)
                     } else {
                         p.panel
                     })
                     .cursor_pointer()
-                    .child(preview(p, icon))
+                    .child(preview(p, icon, if poster { 288.1 } else { 475. }))
                     .child(
                         div()
-                            .mt(px(4.))
+                            .mt(px(0.))
                             .text_size(px(13.5))
+                            .line_height(px(if poster { 20.925 } else { 19. }))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(label),
@@ -514,7 +526,7 @@ impl AppState {
             .child(sleep)
             .child(
                 div()
-                    .mt(px(12.))
+                    .mt(px(if poster { 13. } else { 12. }))
                     .text_size(px(11.))
                     .text_color(p.muted)
                     .child(sleep_state),
@@ -524,7 +536,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(26.))
+            .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
             .child(big)

@@ -125,13 +125,24 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(px(41.))
+            .when(p.pack.poster(), |d| d.h(px(45.4)).py(px(5.)))
+            .when(!p.pack.poster(), |d| d.h(px(41.)))
             .pl(px(13.))
             .pr(px(6.))
             .rounded(px(11.))
             .border_1()
-            .border_color(if focused { p.accent } else { p.line })
-            .bg(p.panel)
+            .border_color(if focused {
+                p.accent
+            } else if p.pack.poster() {
+                gpui::rgba(0xffffff1a)
+            } else {
+                p.line
+            })
+            .bg(if p.pack.poster() {
+                gpui::rgba(0xffffff0b)
+            } else {
+                p.panel
+            })
             .cursor_text()
             .child(icons::icon("search", 14., p.dim))
             .child(field)
@@ -155,6 +166,11 @@ impl AppState {
             .rounded(p.r(10.))
             .bg(p.panel)
             .gap(px(10.))
+            .when(p.pack.poster(), |d| {
+                d.rounded(px(14.))
+                    .border_color(gpui::rgba(0xffffff16))
+                    .bg(gpui::rgba(0xffffff0e))
+            })
             .child(search);
 
         let q = self.ui.dl_q().trim().to_lowercase();
@@ -282,7 +298,7 @@ impl AppState {
         // 真壳：有在飞/失败的行时不再显示空态（否则「还没有下载」和进度行会同时出现）
         if rows.is_empty() && !in_flight && !failed {
             if p.pack.poster() {
-                card = card.child(div().mt(px(2.)).child(Self::con_empty(
+                card = card.child(div().mt(px(2.)).mb(px(14.)).child(Self::con_empty(
                     p,
                     "还没有下载到本机的单集。在单集页点「⤓ 整集下载」。",
                     None,
@@ -472,7 +488,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(26.))
+            .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
             .child(card)

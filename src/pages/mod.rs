@@ -238,11 +238,11 @@ impl AppState {
                 .h(px(210.))
                 .px(px(20.))
                 .py(px(26.))
+                // GPUI 圆角虚线边会画出对角三角带：海报墙改用同色淡实线边框，保留圆角与底色。
                 .border_1()
-                .border_dashed()
-                .border_color(p.ink.opacity(0.13))
+                .border_color(p.line)
                 .bg(p.panel)
-                .rounded(px(12.))
+                .rounded(px(14.))
                 .child(
                     div()
                         .flex()

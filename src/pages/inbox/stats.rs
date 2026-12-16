@@ -533,7 +533,7 @@ impl AppState {
             .flex_col()
             // 官方 console：`.page{padding:26px 26px 46px}`
             .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(26.))
+            .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
             .child(kvs)

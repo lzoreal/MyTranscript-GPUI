@@ -75,13 +75,14 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .h(px(41.))
+                .h(px(45.4))
                 .pl(px(13.))
                 .pr(px(6.))
+                .py(px(5.))
                 .border_1()
-                .border_color(p.line)
+                .border_color(gpui::rgba(0xffffff1a))
                 .rounded(px(11.))
-                .bg(p.panel)
+                .bg(gpui::rgba(0xffffff0b))
                 .child(icons::icon("search", 14., p.muted))
                 .child(field)
                 .child(go)
@@ -114,30 +115,32 @@ impl AppState {
             &["全部", "我的播客", "单集", "当前文字稿", "文字稿库"]
         };
         let mut tabs = div().flex().items_center().gap(px(22.)).mt(px(16.));
+        if poster {
+            tabs = tabs.h(px(32.4));
+        }
         for (i, n) in names.iter().enumerate() {
             let on = i == tab;
-            tabs = tabs.child(
-                div()
-                    .id(("sq-tab", i))
-                    .h(px(30.))
-                    .flex()
-                    .items_center()
-                    .pb(px(2.))
-                    .cursor_pointer()
-                    .text_size(px(11.5))
-                    .text_color(if on { p.accent_ink } else { p.muted })
-                    .border_b_2()
-                    .border_color(if on {
-                        p.accent
-                    } else {
-                        crate::theme::tokens::clear()
-                    })
-                    .child(n.to_string())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        *this.ui.search_tab_mut() = i as u8;
-                        cx.notify();
-                    })),
-            );
+            let tab_el = div()
+                .id(("sq-tab", i))
+                .h(px(if poster { 32.4 } else { 30. }))
+                .flex()
+                .items_center()
+                .pb(px(2.))
+                .cursor_pointer()
+                .text_size(px(11.5))
+                .text_color(if on { p.accent_ink } else { p.muted })
+                .border_b_2()
+                .border_color(if on {
+                    p.accent
+                } else {
+                    crate::theme::tokens::clear()
+                })
+                .child(n.to_string())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    *this.ui.search_tab_mut() = i as u8;
+                    cx.notify();
+                }));
+            tabs = tabs.child(tab_el);
         }
 
         let total_eps: u32 = self
@@ -252,20 +255,23 @@ impl AppState {
 
         if q.is_empty() {
             body = body.child(
-                div().mt(px(14.)).child(Self::con_empty(
-                    p,
-                    "输入关键词，在我的播客中搜索。",
-                    Some(
-                        ui::pill_button(self.rt.motion(), p, "去发现页添加新播客", false)
-                            .id("sq-discover")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.go(Page::Discover, cx);
-                            }))
-                            .into_any_element(),
-                    ),
-                    220.,
-                    16.,
-                )),
+                div()
+                    .mt(px(14.))
+                    .when(poster, |d| d.mb(px(14.)))
+                    .child(Self::con_empty(
+                        p,
+                        "输入关键词，在我的播客中搜索。",
+                        Some(
+                            ui::pill_button(self.rt.motion(), p, "去发现页添加新播客", false)
+                                .id("sq-discover")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Discover, cx);
+                                }))
+                                .into_any_element(),
+                        ),
+                        220.,
+                        16.,
+                    )),
             );
         } else if rows.is_empty() && shows.is_empty() {
             body = body.child(div().mt(px(14.)).child(Self::con_empty(
@@ -342,7 +348,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(if poster { 0. } else { 26. }))
-            .pt(px(26.))
+            .pt(px(if poster { 0. } else { 26. }))
             .pb(px(46.))
             .child(head);
         if poster {
@@ -351,10 +357,10 @@ impl AppState {
                     .flex()
                     .flex_col()
                     .p(px(18.))
-                    .rounded(px(13.))
+                    .rounded(px(14.))
                     .border_1()
-                    .border_color(p.line)
-                    .bg(p.panel)
+                    .border_color(gpui::rgba(0xffffff16))
+                    .bg(gpui::rgba(0xffffff0e))
                     .child(row)
                     .child(tabs)
                     .child(body),

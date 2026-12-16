@@ -254,7 +254,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(26.))
+            .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
             .child(body)

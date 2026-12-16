@@ -11,19 +11,25 @@ use crate::ui;
 
 /// 官方 `.card.card-pad`：面板底 + 1px 边 + 18 内边距，标题是 `.section-title`
 pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
-    let mut card = div()
-        .flex()
-        .flex_col()
-        .p(px(18.))
+    let mut card = div().flex().flex_col().p(px(18.));
+    if p.pack.poster() {
+        card = card
+            .rounded(p.r(14.))
+            .bg(gpui::rgba(0xffffff0e))
+            .border_1()
+            .border_color(gpui::rgba(0xffffff16));
+    } else {
         // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
-        .rounded(if p.kind == Kind::Console {
-            px(0.)
-        } else {
-            p.r(8.)
-        })
-        .bg(p.panel)
-        .border_1()
-        .border_color(p.line);
+        card = card
+            .rounded(if p.kind == Kind::Console {
+                px(0.)
+            } else {
+                p.r(8.)
+            })
+            .bg(p.panel)
+            .border_1()
+            .border_color(p.line);
+    }
     if !title.is_empty() {
         card = card.child(sub_title(p, title, small));
     }
@@ -31,6 +37,31 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
 }
 
 pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
+    if p.pack.poster() {
+        let mut row = div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap(px(12.))
+            .mb(px(13.))
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .line_height(px(19.5))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.ink)
+                    .child(title.to_string()),
+            );
+        if !small.is_empty() {
+            row = row.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child(small.to_string()),
+            );
+        }
+        return row;
+    }
     // 官方 `.section-title`：console 为 11 mono muted 带字距、顶部 1px 分隔线 + padding-top 9 / mb 13；
     // 其它主题保持 11 小字无分隔线。
     if p.kind == Kind::Console {
@@ -90,6 +121,35 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
 }
 
 pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
+    if p.pack.poster() {
+        return div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(14.))
+            .h(px(210.))
+            .mt(px(16.))
+            .rounded(p.r(14.))
+            .bg(p.panel)
+            // GPUI 半透明大圆角块会画出对角三角带：改用不透明面板底 + 淡实线边。
+            .border_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .size(px(18.))
+                    .rounded_full()
+                    .bg(p.wash_strong())
+                    .border_1()
+                    .border_color(p.hair()),
+            )
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(gpui::rgba(0xf7f4ee9e))
+                    .child(caption.to_string()),
+            );
+    }
     div()
         .flex()
         .flex_col()

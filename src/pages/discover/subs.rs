@@ -353,8 +353,8 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .px(px(26.))
-            .pt(px(26.))
+            .px(px(if p.pack.poster() { 0. } else { 26. }))
+            .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(ui::page_head(
                 p,

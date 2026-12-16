@@ -26,25 +26,36 @@ pub fn switch(p: &Palette, on: bool) -> Div {
 /// 细进度线：底轨 + 已播段。
 /// 官方 `.stat` 小卡：上标签、大数字、下说明，三张并排（历史 / 统计页头下面那排）。
 pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
+    let poster = p.pack.poster();
     div()
         .flex()
         .flex_col()
         .flex_1()
         .min_w_0()
         .p(px(16.))
-        // 真壳 `.stat`：radius 20（console 也是 20，不是直角）
+        // 真壳 `.stat`：radius 20（console 也是 20，不是直角）；海报墙改用半透明底与更亮细边
         .rounded(if p.kind == crate::theme::Kind::Console {
             px(20.)
+        } else if poster {
+            p.r(20.)
         } else {
             p.r(12.)
         })
         .border_1()
-        .border_color(p.line)
-        .bg(p.panel)
+        .border_color(if poster {
+            gpui::rgba(0xffffff1a)
+        } else {
+            p.line
+        })
+        .bg(if poster {
+            gpui::rgba(0xffffff0b)
+        } else {
+            p.panel
+        })
         .child(
             div()
                 .text_size(px(11.))
-                .line_height(px(17.6))
+                .line_height(px(if poster { 17. } else { 17.6 }))
                 .text_color(p.muted)
                 .child(label.to_string()),
         )
@@ -54,7 +65,11 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                 .mb(px(2.))
                 .text_size(px(20.))
                 .line_height(px(23.))
-                .font_weight(FontWeight::BOLD)
+                .font_weight(if poster {
+                    FontWeight::EXTRA_BOLD
+                } else {
+                    FontWeight::BOLD
+                })
                 .text_color(p.ink)
                 .child(value.to_string()),
         )
