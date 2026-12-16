@@ -107,16 +107,6 @@ impl AppState {
         *self.ui.page_mut() = Page::Reader;
         true
     }
-    /// 精听四步入口守卫：真壳在还没播到句子时只弹 toast，不弹空面板。
-    pub(crate) fn open_intensive(&mut self, cx: &mut gpui::Context<Self>) {
-        let has_cue = self.rt.doc().as_ref().is_some_and(|d| !d.cues.is_empty());
-        if !has_cue || self.library.elapsed() < 1.5 {
-            self.toast("先播放几秒，再来精听刚才这一句。", cx);
-            return;
-        }
-        *self.ui.sheet_mut() = Some(crate::app::Sheet::Intensive);
-        cx.notify();
-    }
 
     /// 章节：只认真实章节（Podcasting 2.0 / Podlove）。真壳没有章节就显示空态，
     /// 绝不拿文字稿均分伪造「第 N 段」。

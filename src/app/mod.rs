@@ -54,8 +54,6 @@ pub enum Sheet {
     NoteShow,
     /// 添加直播流（自建电台）
     AddStation,
-    /// 精听四步（听大意 / 看文字 / 跟读 ×3 / 复述写笔记）
-    Intensive,
     /// dock 右下「⋯ 播放工具」：官方的 dockSheet（剧集信息 / 全部单集 / 播放速度 / 睡眠）
     Tools,
     /// 阅读页「阅读排版」：真壳 `#typeSheet`（320×462，贴右下）

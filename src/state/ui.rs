@@ -389,6 +389,8 @@ pub struct Ui {
     /// 字幕中心「更多」下拉与「选择应用」列表
     subs_more_open: bool,
     subs_pick_open: bool,
+    /// 精听第 1 步「盲听」：文字稿临时压暗，直到点看稿/复述/重来
+    intensive_blind: bool,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -518,6 +520,7 @@ impl Ui {
             drawer_show_open: false,
             subs_more_open: false,
             subs_pick_open: false,
+            intensive_blind: false,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1049,6 +1052,12 @@ impl Ui {
     }
     pub fn subs_pick_open_mut(&mut self) -> &mut bool {
         &mut self.subs_pick_open
+    }
+    pub fn intensive_blind(&self) -> bool {
+        self.intensive_blind
+    }
+    pub fn intensive_blind_mut(&mut self) -> &mut bool {
+        &mut self.intensive_blind
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {

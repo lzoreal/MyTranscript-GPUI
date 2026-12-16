@@ -64,19 +64,6 @@ impl AppState {
                 let _ = (on, n);
                 ("导入内置源", String::new())
             }
-            Sheet::Intensive => {
-                let k = self
-                    .current_episode()
-                    .map(|e| e.id.clone())
-                    .unwrap_or_default();
-                let n = self
-                    .library
-                    .intensive()
-                    .get(&k)
-                    .map(|v| v.iter().filter(|b| **b).count())
-                    .unwrap_or(0);
-                ("精听四步", format!("{n}/4"))
-            }
             Sheet::Tools => ("更多", "播放工具".to_string()),
         }
     }
@@ -100,7 +87,6 @@ impl AppState {
             Sheet::RadioQ => self.sheet_arm_radio_q(body, p, cx),
             Sheet::AddStation => self.sheet_arm_add_station(body, p, cx),
             Sheet::NoteShow => self.sheet_arm_note_show(body, p, cx),
-            Sheet::Intensive => self.sheet_arm_intensive(body, p, cx),
             Sheet::Tools => self.sheet_arm_tools(body, p, cx),
         }
     }

@@ -131,11 +131,13 @@ impl AppState {
                             cx.notify();
                         },
                     )))
-                    .child(rail("rdx-tab-sharp", "精听", true).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.open_intensive(cx);
-                        },
-                    ))),
+                    .when(self.library.intensive_collapsed(), |d| {
+                        d.child(rail("rdx-tab-sharp", "精听", true).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.toggle_intensive(cx);
+                            },
+                        )))
+                    }),
             )
             .child(
                 div()

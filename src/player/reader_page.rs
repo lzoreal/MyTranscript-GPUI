@@ -259,13 +259,13 @@ impl AppState {
                                 cx.notify();
                             })),
                     )
-                    .child(
-                        icon_btn("headphones", "精听四步")
-                            .id("rd-sharp")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_intensive(cx);
-                            })),
-                    )
+                    .when(self.library.intensive_collapsed(), |d| {
+                        d.child(icon_btn("headphones", "精听四步").id("rd-sharp").on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.toggle_intensive(cx);
+                            }),
+                        ))
+                    })
                     .child(
                         // 真壳 `#readerBookmarkBtn`：句级 ☆，`syncBookmarkBtn` 让 ±2s 内有书签时点亮
                         div()
@@ -385,6 +385,7 @@ impl AppState {
                 div()
                     .id(format!("cue-{}", i))
                     .relative()
+                    .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
                     .mx(px(-14.))
                     .px(px(14.))
                     .py(px(gap_y))
@@ -552,6 +553,17 @@ impl AppState {
             .pb(px(if immersive { 24. } else { 184. }));
         if !immersive {
             page = page.child(top);
+        }
+        let bar_w = self.prefs.reader_w();
+        if let Some(bar) = self.intensive_bar(p, bar_w, cx) {
+            page = page.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .px(px(22.))
+                    .child(bar),
+            );
         }
         page.child(
             div()

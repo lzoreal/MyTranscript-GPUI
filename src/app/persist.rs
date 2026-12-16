@@ -31,6 +31,7 @@ impl AppState {
         *self.library.radio_favs_mut() = saved.radio_favs.clone();
         *self.library.my_stations_mut() = saved.my_stations.clone();
         *self.library.intensive_mut() = saved.intensive.clone();
+        *self.library.intensive_collapsed_mut() = saved.intensive_collapsed;
         *self.library.study_mut() = saved.study.clone();
         self.library.study_mut().normalize();
         // 学习缓存与问答线程在独立文件里（`study-cache.json`，见 `mt-core::study_store`）
@@ -203,6 +204,7 @@ impl AppState {
             radio_favs: self.library.radio_favs().clone(),
             my_stations: self.library.my_stations().clone(),
             intensive: self.library.intensive().clone(),
+            intensive_collapsed: self.library.intensive_collapsed(),
             study: self.library.study().clone(),
             custom: self.library.custom().clone(),
             listen_log: self.library.listen_log().clone(),

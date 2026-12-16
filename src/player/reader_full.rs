@@ -323,6 +323,7 @@ impl AppState {
                 div()
                     .id(("rdx-cue", i))
                     .relative()
+                    .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
                     .w(px(760.))
                     .flex_none()
                     .when(find_cur == Some(i), |d| {
@@ -928,6 +929,21 @@ impl AppState {
                         .w(px(1.))
                         .bg(p.line2),
                 );
+        }
+        let intensive = if immersive {
+            None
+        } else {
+            self.intensive_bar(p, 760., cx)
+        };
+        if let Some(bar) = intensive {
+            body = body.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .px(px(if console_skin { 26. } else { 22. }))
+                    .child(bar),
+            );
         }
         root_div = root_div.child(body.child(scroller));
         // 真壳 `#jumpPill.on`：用户滚离当前句时浮在顶部（player-open 下 top:14px / left:47%）。

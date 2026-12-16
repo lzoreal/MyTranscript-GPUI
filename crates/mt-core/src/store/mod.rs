@@ -152,6 +152,10 @@ pub struct Saved {
     /// 精听四步：episode id -> [bool;4]
     #[serde(default)]
     pub intensive: std::collections::HashMap<String, Vec<bool>>,
+    /// 精听四步内联栏是否收起（真壳 localStorage `myt-intensive-collapsed`）；
+    /// 旧档缺省收起，保持现有阅读页参考基线，点顶栏「精听」即可展开。
+    #[serde(default = "default_true")]
+    pub intensive_collapsed: bool,
     /// 单流播放：视频集只取音轨（真壳默认开）。
     #[serde(default = "default_true")]
     pub single_stream: bool,
@@ -371,6 +375,7 @@ impl Default for Saved {
             radio_favs: vec![],
             my_stations: vec![],
             intensive: Default::default(),
+            intensive_collapsed: true,
             single_stream: true,
             skip_level: default_level(),
             skip_chapter_ads: false,

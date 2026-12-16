@@ -9,6 +9,7 @@ mod drawer_episodes;
 mod drawer_tools;
 mod episode;
 mod episode_console;
+mod intensive;
 mod live;
 mod overlay;
 mod p20panel;

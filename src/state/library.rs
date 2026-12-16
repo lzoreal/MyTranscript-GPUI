@@ -69,6 +69,7 @@ pub struct Library {
 
     // —— 学习 / 笔记 / 摘录 ——
     intensive: HashMap<String, Vec<bool>>,
+    intensive_collapsed: bool,
     intensive_note: String,
     notes: Vec<NoteItem>,
     /// 摘录本（真壳 distill 插件；落 `state.json` 的 `excerpts`）
@@ -128,6 +129,7 @@ impl Default for Library {
             radio_favs: Vec::new(),
             my_stations: Vec::new(),
             intensive: HashMap::new(),
+            intensive_collapsed: true,
             intensive_note: String::new(),
             notes: Vec::new(),
             excerpts: Vec::new(),
@@ -390,6 +392,12 @@ impl Library {
     }
     pub fn intensive_mut(&mut self) -> &mut HashMap<String, Vec<bool>> {
         &mut self.intensive
+    }
+    pub fn intensive_collapsed(&self) -> bool {
+        self.intensive_collapsed
+    }
+    pub fn intensive_collapsed_mut(&mut self) -> &mut bool {
+        &mut self.intensive_collapsed
     }
     pub fn intensive_note(&self) -> &String {
         &self.intensive_note

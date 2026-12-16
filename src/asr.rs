@@ -193,17 +193,204 @@ pub fn transcribe(
         .unwrap_or_default();
     Ok(segs)
 }
+/// 常驻识别脚本：一次载入模型，按目录里 `in-*.json` 请求逐个识别，
+/// 结果写成 `res-*.json`（临时文件 + `os.replace` 原子落盘）。
+/// 不用 stdin/stdout 管道：从 GUI 进程拉起 piped Python 在 Windows 上曾偶发卡死。
+fn warm_script() -> &'static str {
+    r#"
+import sys, os, json, time, glob, re
+model, lang, d = sys.argv[1], sys.argv[2], sys.argv[3]
+err = open(os.path.join(d, "err.log"), "w", encoding="utf-8", buffering=1)
+try:
+    from faster_whisper import WhisperModel
+    m = WhisperModel(model, device="cpu", compute_type="int8")
+    kw = dict(vad_filter=True, beam_size=1, condition_on_previous_text=False)
+    if lang and lang != "auto":
+        kw["language"] = lang
+    open(os.path.join(d, "ready"), "w").close()
+    stop = os.path.join(d, "stop")
+    while not os.path.exists(stop):
+        files = glob.glob(os.path.join(d, "in-*.json"))
+        if not files:
+            time.sleep(0.02)
+            continue
+        files.sort(key=lambda p: int(re.search(r"in-(\d+)\.json$", p).group(1)))
+        for p in files:
+            if os.path.exists(stop):
+                break
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    req = json.load(f)
+                os.remove(p)
+            except Exception as e:
+                err.write("req: %r\n" % (e,))
+                continue
+            out = os.path.join(d, req["out"])
+            try:
+                res = []
+                with open(req["wav"], "rb") as af:
+                    segs, info = m.transcribe(af, **kw)
+                for s in segs:
+                    t = (s.text or "").strip()
+                    if t:
+                        res.append({"t": round(float(s.start), 3), "text": t})
+            except Exception as e:
+                err.write("asr: %r\n" % (e,))
+                res = {"error": str(e)}
+            tmp = out + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(res, f, ensure_ascii=False)
+            os.replace(tmp, out)
+except Exception:
+    import traceback
+    traceback.print_exc(file=err)
+    open(os.path.join(d, "failed"), "w").close()
+"#
+}
+
+struct Warm {
+    dir: PathBuf,
+    child: std::process::Child,
+    seq: u64,
+}
+
+impl Warm {
+    fn spawn(e: &Engine, model: &str, lang: &str) -> Option<Self> {
+        let py = e.python.clone()?;
+        let base = crate::store::dir().join("asr");
+        let _ = std::fs::create_dir_all(&base);
+        let sc = base.join("run_warm.py");
+        if std::fs::read_to_string(&sc).ok().as_deref() != Some(warm_script()) {
+            std::fs::write(&sc, warm_script()).ok()?;
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let dir = base
+            .join(format!("warm-{stamp}-{:?}", std::thread::current().id()))
+            .to_string_lossy()
+            .replace(['(', ')', ' '], "");
+        let dir = PathBuf::from(dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let errlog = dir.join("spawn-err.log");
+        let errfile = std::fs::File::create(&errlog).ok()?;
+        let mut cmd = std::process::Command::new(&py);
+        cmd.arg(&sc)
+            .arg(model)
+            .arg(lang)
+            .arg(&dir)
+            .env("HF_HUB_OFFLINE", "1")
+            .env("PYTHONIOENCODING", "utf-8")
+            .env("KMP_DUPLICATE_LIB_OK", "TRUE")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::from(errfile));
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut child = cmd.spawn().ok()?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+        loop {
+            if dir.join("ready").exists() {
+                break;
+            }
+            if dir.join("failed").exists() || matches!(child.try_wait(), Ok(Some(_))) {
+                let _ = std::fs::remove_dir_all(&dir);
+                return None;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = std::fs::write(dir.join("stop"), "1");
+                let _ = std::fs::remove_dir_all(&dir);
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        Some(Self { dir, child, seq: 0 })
+    }
+
+    fn run(&mut self, wav: &Path) -> crate::error::AppResult<String> {
+        self.seq += 1;
+        let in_name = format!("in-{}.json", self.seq);
+        let out_name = format!("res-{}.json", self.seq);
+        let in_path = self.dir.join(&in_name);
+        let tmp = self.dir.join(format!("{in_name}.tmp"));
+        let body = serde_json::json!({
+            "wav": wav.to_string_lossy(),
+            "out": out_name,
+        });
+        std::fs::write(&tmp, serde_json::to_string(&body).unwrap_or_default())
+            .map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &in_path).map_err(|e| e.to_string())?;
+        let out_path = self.dir.join(&out_name);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&out_path) {
+                let _ = std::fs::remove_file(&out_path);
+                let v: serde_json::Value =
+                    serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                if let Some(err) = v.get("error").and_then(|x| x.as_str()) {
+                    return Err(format!("识别失败：{err}").into());
+                }
+                let segs = v
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|s| {
+                                Some(Seg {
+                                    t: s.get("t")?.as_f64()?,
+                                    text: s.get("text")?.as_str()?.to_string(),
+                                })
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let parts: Vec<String> = segs
+                    .into_iter()
+                    .map(|s| s.text.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                return Ok(parts.join(" "));
+            }
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return Err("识别进程已退出".into());
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err("识别超时（120 秒没有产出结果）".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    }
+}
+
+impl Drop for Warm {
+    fn drop(&mut self) {
+        let _ = std::fs::write(self.dir.join("stop"), "1");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+        while std::time::Instant::now() < deadline {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 /// 实时识别 / 精听刚才共用的识别入口。
 ///
-/// 历史上这里常驻一个 Python 子进程走 stdin/stdout 管道，但从 GUI 进程用 piped-stdio
-/// 方式拉起 Python 在 Windows 上会偶发卡死在 `Command::spawn()`（子进程实际在跑、父线程
-/// 几十秒不返回，还会连带卡住实时识别和精听）。现在改为复用已经验证可靠的整段
-/// `transcribe`：每次调用起一个 `Command::output()` 子进程，模型冷启动约 2 秒、
-/// 3 秒音频识别约 1.5 秒，结果稳定且不会把调用线程永久挂住。
+/// `open` 只校验引擎；第一次 `run` 惰性启动一个常驻 Python 识别进程，模型只在启动时
+/// 加载一次，后续窗口复用同一模型（桌面字幕每 2.5 秒一次滑窗，冷启动每次 4 秒会一直
+/// 追不上采样）。常驻进程走目录文件收发请求，不碰 stdio 管道——以前管道方案在 Windows
+/// GUI 进程里偶发卡在启动/等待。若常驻进程起不来或中途失败，自动回退到已验证可靠的
+/// 一次性 `transcribe`，功能不会因此不可用。
 pub struct LiveAsr {
     engine: Engine,
     model: String,
     lang: String,
+    warm: Option<Warm>,
 }
 
 impl LiveAsr {
@@ -215,6 +402,7 @@ impl LiveAsr {
             engine: e.clone(),
             model: model.to_string(),
             lang: lang.to_string(),
+            warm: None,
         })
     }
 }
@@ -222,6 +410,18 @@ impl LiveAsr {
 impl LiveAsr {
     /// 跑一段 WAV，返回拼好的文本（空串表示这段没识别出词）。
     pub fn run(&mut self, wav: &Path) -> crate::error::AppResult<String> {
+        if self.warm.is_none() {
+            self.warm = Warm::spawn(&self.engine, &self.model, &self.lang);
+        }
+        if let Some(w) = self.warm.as_mut() {
+            match w.run(wav) {
+                Ok(text) => return Ok(text),
+                Err(_) => {
+                    // 常驻进程坏了就丢掉，本次立刻用一次性链路兜底。
+                    self.warm = None;
+                }
+            }
+        }
         let segs = transcribe(&self.engine, wav, &self.model, &self.lang, 0.0)?;
         let parts: Vec<String> = segs
             .into_iter()
@@ -356,5 +556,24 @@ mod tests {
         let segs = transcribe(&e, Path::new(&p), "small.en", "en", 0.).expect("转写失败");
         println!("segs = {:#?}", segs);
         assert!(!segs.is_empty());
+    }
+
+    /// 真跑两次常驻识别：同一实例第二次应复用已加载模型。
+    /// `cargo test --lib asr_warm -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    #[allow(clippy::print_stdout)]
+    fn asr_warm() {
+        let p = crate::probe::var("MYT_ASR_AUDIO").expect("设 MYT_ASR_AUDIO=<音频路径>");
+        let e = detect();
+        let mut live = LiveAsr::open(&e, "small.en", "en").expect("引擎不可用");
+        let t0 = std::time::Instant::now();
+        let a = live.run(Path::new(&p)).expect("第一次识别失败");
+        let t1 = t0.elapsed();
+        let b = live.run(Path::new(&p)).expect("第二次识别失败");
+        let t2 = t0.elapsed();
+        println!("first={a:?} in {t1:?}; second={b:?} at {t2:?}");
+        assert!(!a.is_empty());
+        assert_eq!(a, b);
     }
 }
