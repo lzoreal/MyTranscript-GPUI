@@ -59,6 +59,9 @@ path = "src/bin/at.rs"
 
 [profile.dev]
 opt-level = 1
+# 快速迭代：dev 只保留行号级调试信息（之前依赖 + 主程序完整 DWARF 让 app.pdb 涨到 277MB，
+# 每次增量链接光写 PDB 就几十秒）。行号仍保留，panic 栈回溯还能看到文件/行号。
+debug = 1
 
 [profile.dev.package."*"]
 opt-level = 2

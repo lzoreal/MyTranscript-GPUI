@@ -2,18 +2,23 @@
 // 用法：
 //   node gate.mjs            截新图并比对
 //   node gate.mjs --reuse    复用已有 g-<page>-1120.png，只比对（几秒出结果）
+//   node gate.mjs --only=reader  只跑名字含 reader 的项
 // 退出码：任一页超出该页阈值 → 1。
 //
 // 阈值为什么不是统一一个数：内容数据不同会主导像素差（真壳 15 个订阅 / 21 条历史，
 // 探针 3 个订阅 / 12 条历史），结构对齐后剩下的差值主要是封面排数、列表条数。
 // 阈值设在「结构坏了就一定超」的位置：普通页 16，列表/封面类 60。
-import { execSync } from 'node:child_process';
+//
+// 性能：截帧全部交给 tools/snap-batch.ps1 在同一个 pwsh 里串行跑（省 50 次 pwsh 冷启动），
+// 默认 settle 1600ms（之前 6500ms 纯等待占掉了整轮门禁大半时间；抽样对比阈值不变）。
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const reuse = process.argv.includes('--reuse');
 const only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 const OUT = 'out/gate';
 fs.mkdirSync(OUT, { recursive: true });
+const DEFAULT_SETTLE = 1600;
 const pages = [
   // home 是数据驱动页：参考壳 15 订阅 / 21 历史，探针用的是真实用户存档（多一个 Crime Junkie 订阅 +
   // 顶部日期串随当天变化），这两处会稳稳贡献 30+ 的差值；结构坏了会到 60 以上，所以阈值单列 40。
@@ -40,7 +45,8 @@ const pages = [
   { page: 'settings', sec: 0, ref: 'set-play', limit: 14 },
   // 下拉弹层（自基线）：真壳参考帧要靠点击才能出，本机合成点击进不了窗口，
   // 用 `MYT_SEL=0` 让第一个下拉自开，只守「菜单里每行文案/高亮/宽度」不回归。
-  { page: 'settings', sec: 0, ref: 'set-select', limit: 3, self: true, env: 'MYT_SEL=0', settle: 7500 },  { page: 'settings', sec: 1, ref: 'set-modules', limit: 14 },
+  { page: 'settings', sec: 0, ref: 'set-select', limit: 3, self: true, env: 'MYT_SEL=0', settle: 2500 },
+  { page: 'settings', sec: 1, ref: 'set-modules', limit: 14 },
   { page: 'settings', sec: 2, ref: 'set-nav', limit: 14 },
   { page: 'settings', sec: 3, ref: 'set-sidebar', limit: 14 },
   { page: 'settings', sec: 4, ref: 'set-study', limit: 14 },
@@ -89,68 +95,109 @@ const pages = [
   // 跟随滚动丢了、已读/未读两档亮度错了），所以自基线在这里够用。
   // 取 1689.30（词 "myself," 说到一半）而不是整秒：换词瞬间整词还在 160ms 淡入里，量到的带子是叠暗的。
   {
-    page: 'reader', ref: 'self-word-follow', self: true, limit: 3, env: 'MYT_AT=1689.30', settle: 7000,
+    page: 'reader', ref: 'self-word-follow', self: true, limit: 3, env: 'MYT_AT=1689.30', settle: 2000,
   },
   // 全屏壁纸模式（真壳 #wallpaper）：三帧守住「歌词版式（原型主题）+ 逐词带子 / 样式面板 / 监控日志版」。
   // 真实壳侧同样没法脚本化进全屏壁纸，所以走自基线；版式与配色逐条照真壳 player.css 与主题包 CSS。
   {
-    page: 'reader', ref: 'self-wallpaper', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 7000,
+    page: 'reader', ref: 'self-wallpaper', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 2000,
   },
   {
-    page: 'reader', ref: 'self-wallpaper-panel', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1;MYT_WP_PANEL=1', settle: 7000,
+    page: 'reader', ref: 'self-wallpaper-panel', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1;MYT_WP_PANEL=1', settle: 2000,
   },
   {
-    page: 'reader', ref: 'self-wallpaper-log', self: true, limit: 3, theme: 'surveillance', env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 7000,
+    page: 'reader', ref: 'self-wallpaper-log', self: true, limit: 3, theme: 'surveillance', env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 2000,
   },
   // 沉浸阅读（真壳 setImmersive）：藏底部 dock 与阅读顶栏动作，左下角浮封面缩略图（点它 / Esc 退出）。
   {
-    page: 'reader', ref: 'self-immersive', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_IMMERSIVE=1', settle: 7000,
+    page: 'reader', ref: 'self-immersive', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_IMMERSIVE=1', settle: 2000,
   },
 ];
 
-const sh = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
+const sh = (cmd, args) => execFileSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
 const rows = [];
 let failed = 0;
 const updateSelf = process.argv.includes('--update-self');
 
-for (const { page, ref, limit, sec, sheet, crop, player, note, settle, self, base, env, scroll, scrollAt, theme } of pages) {
+// 1) 先把所有要重截的条目整理出来；同一个 base 帧（章节/金句共用）只截一次。
+const prepared = [];
+const jobsById = new Map();
+for (const item of pages) {
+  const { page, ref, sec, sheet, player, base, self, env, scroll, scrollAt, theme, settle } = item;
   if (only && !ref.includes(only)) continue;
-  // 一个条目可以指定 `base`：多条裁切共用同一张截图（学英语章节/金句就是同一屏的两段）
   const frame = base || ref;
   const ours = self || sheet || player ? `${OUT}/g-${frame}-1120.png` : sec === undefined ? `${OUT}/g-${page}-1120.png` : `${OUT}/g-set-${ref.replace('set-', '')}-1120.png`;
   const reference = self ? `shots/self/${frame}-1120.png` : `shots/${ref}-1120.png`;
+  const snapOut = `${OUT}/` + (self || sheet || player ? `g-${frame}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
+  const needSnap = updateSelf || !reuse || !fs.existsSync(ours);
+  const itemEnv =
+    env !== undefined ? env
+    : page === 'show' ? 'MYT_SHOW=the-daily'
+    : page === 'episode' ? 'MYT_EP=35451939-87b4-4c1d-bbc6-693c40725c0b'
+    : '';
+  if (needSnap) {
+    const job = {
+      id: snapOut,
+      out: `${snapOut}.png`,
+      page,
+      theme: theme ?? 'console',
+      settle: settle ?? DEFAULT_SETTLE,
+      ...(sec !== undefined ? { sec } : {}),
+      ...(sheet ? { sheet } : {}),
+      ...(player ? { player: true } : {}),
+      ...(itemEnv ? { env: itemEnv } : {}),
+      ...(scroll ? { scroll, scrollAt: scrollAt ?? '' } : {}),
+    };
+    if (!jobsById.has(job.id)) jobsById.set(job.id, job);
+  }
+  prepared.push({ item, frame, ours, reference, snapOut, needSnap });
+}
+
+// 2) 一个 pwsh 批次串行截完全部需要的帧（每项仍独立起停 app 进程 + 干净 MYT_* 环境）。
+const jobResults = new Map();
+if (jobsById.size > 0) {
+  const jobsFile = `${OUT}/snap-jobs.json`;
+  fs.writeFileSync(jobsFile, JSON.stringify([...jobsById.values()], null, 2));
+  let stdout = '';
+  try {
+    stdout = sh('pwsh', ['-NoProfile', '-File', 'tools/snap-batch.ps1', '-Jobs', jobsFile]);
+  } catch (e) {
+    stdout = `${e.stdout ?? ''}`;
+  }
+  const line = stdout.split(/\r?\n/).reverse().find(l => l.startsWith('SNAP_BATCH_RESULT '));
+  if (line) {
+    const arr = JSON.parse(line.slice('SNAP_BATCH_RESULT '.length));
+    for (const r of Array.isArray(arr) ? arr : [arr]) jobResults.set(r.id, r);
+  }
+}
+
+// 3) 缩放 + 比对（仍保持单进程一页，耗时已只剩几十毫秒级）。
+for (const { item, frame, ours, reference, snapOut, needSnap } of prepared) {
+  const { page, ref, limit, sec, self, note } = item;
+  const res = jobResults.get(snapOut);
+  if (needSnap && (!res || !res.ok)) {
+    failed += 1;
+    rows.push({ page, ref, avg: null, limit, ok: false, note: res?.error ? `截图失败：${res.error}` : '截图失败（批次无结果）' });
+    continue;
+  }
+  if (needSnap) {
+    sh('node', ['tools/resize.mjs', `${snapOut}.png`, ours, '1120', '700']);
+  }
   if (self && updateSelf) {
-    // 重新生成基线：截我们的当前版，缩放后直接成为 `shots/self/` 里的新基线
-    const extra = env ? ` -Extra "${env}"` : '';
-    const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page} -Theme ${theme ?? 'console'} -W 1680 -H 1050 -Out ${OUT}/g-${frame}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
     fs.mkdirSync('shots/self', { recursive: true });
-    sh(`node tools/resize.mjs ${OUT}/g-${frame}.png ${ours} 1120 700`);
     fs.copyFileSync(ours, reference);
     rows.push({ page, ref, avg: 0, limit, ok: true, note: '基线已更新' });
     continue;
   }
   if (!fs.existsSync(reference)) {
-    rows.push({ page, avg: null, limit, note: self ? '缺自基线（先跑 --update-self）' : '缺参考图' });
+    rows.push({ page, ref, avg: null, limit, note: self ? '缺自基线（先跑 --update-self）' : '缺参考图' });
     continue;
   }
-  if (!reuse || !fs.existsSync(ours)) {
-    const extra =
-      env !== undefined ? ` -Extra "${env}"`
-      : page === 'show' ? ' -Extra "MYT_SHOW=the-daily"'
-      : page === 'episode' ? ' -Extra "MYT_EP=35451939-87b4-4c1d-bbc6-693c40725c0b"'
-      : '';
-    const scrollArg = scroll ? ` -Scroll ${scroll}${scrollAt ? ` -ScrollAt "${scrollAt}"` : ''}` : '';
-    const secArg = sec === undefined ? "" : ` -Sec ${sec}`;
-    const sheetArg = sheet ? ` -Sheet ${sheet}` : "";
-    const snapOut = `${OUT}/` + (self || sheet || player ? `g-${frame}` : sec === undefined ? `g-${page}` : ours.replace(`${OUT}/`, '').replace('-1120.png', ''));
-    const playerArg = player ? ' -Player' : '';
-    sh(`pwsh -NoProfile -File tools/snap.ps1 -Page ${page}${secArg}${sheetArg}${playerArg} -Theme ${theme ?? 'console'} -W 1680 -H 1050 -Out ${snapOut}.png -SettleMs ${settle ?? 6500}${extra}${scrollArg}`);
-    sh(`node tools/resize.mjs ${snapOut}.png ${ours} 1120 700`);
-  }
   const tag = sec === undefined ? page : ref;
-  const cropArg = crop ? `--crop ${crop} ` : '';
-  const out = sh(`node tools/diff.mjs ${cropArg}${reference} ${ours} ${OUT}/d-${tag}.png`);
+  const diffArgs = ['tools/diff.mjs'];
+  if (item.crop) diffArgs.push('--crop', item.crop);
+  diffArgs.push(reference, ours, `${OUT}/d-${tag}.png`);
+  const out = sh('node', diffArgs);
   const m = out.match(/总体平均差\s*([\d.]+)/);
   const avg = m ? parseFloat(m[1]) : null;
   const ok = avg !== null && avg <= limit;
