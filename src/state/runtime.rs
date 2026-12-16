@@ -75,6 +75,7 @@ pub struct Runtime {
     vid_asr: Option<(String, bool)>,
     vid_dur: f64,
     vid_err: Option<String>,
+    vid_loading: bool,
     autoplay_video: bool,
     no_chapters: bool,
 
@@ -181,6 +182,7 @@ impl Runtime {
             vid_asr: None,
             vid_dur: 0.,
             vid_err: None,
+            vid_loading: false,
             autoplay_video: false,
             no_chapters: false,
 
@@ -463,6 +465,12 @@ impl Runtime {
     }
     pub fn vid_err_mut(&mut self) -> &mut Option<String> {
         &mut self.vid_err
+    }
+    pub fn vid_loading(&self) -> bool {
+        self.vid_loading
+    }
+    pub fn vid_loading_mut(&mut self) -> &mut bool {
+        &mut self.vid_loading
     }
     pub fn autoplay_video(&self) -> bool {
         self.autoplay_video

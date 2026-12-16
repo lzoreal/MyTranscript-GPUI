@@ -162,71 +162,188 @@ impl AppState {
                 ),
         );
 
-        // 订阅清单：官方渲染成一行行 feed 卡片
-        let subs: Vec<(String, String)> = self
-            .library
-            .catalog()
-            .shows
-            .iter()
-            .filter(|s| self.library.subscribed().contains(&s.slug))
-            .map(|s| {
-                (
-                    s.name.clone(),
-                    format!("已订阅 · {} 集 · {} 篇文字稿", s.episodes, s.transcripts),
-                )
-            })
-            .collect();
-        if subs.is_empty() {
-            out = out.child(note(
-                p,
-                "还没有订阅。播客库里点「订阅」，或从上面的按钮加一个 feed。",
-            ));
+        // 订阅清单：按真壳 renderSettings 的 `#settingsSubs` 结构渲染 `.ep-row`
+        // （标题 + 大写 feed 地址 + 内置/站外 pill + ✕ 移除）。
+        let mut subs: Vec<(String, String, String, bool)> = Vec::new();
+        for s in self.library.catalog().shows.iter() {
+            if !self.library.subscribed().contains(&s.slug) {
+                continue;
+            }
+            let url = if s.feed.is_empty() {
+                "仅保存链接".to_string()
+            } else {
+                crate::app::show_absolute_feed(&s.feed)
+            };
+            subs.push((s.slug.clone(), s.name.clone(), url, true));
         }
-        for (i, (title, author)) in subs.iter().enumerate() {
+        for c in self.library.custom().iter() {
+            let key = c.slug();
+            if !self.library.subscribed().contains(&key) {
+                continue;
+            }
+            let url = if c.feed.is_empty() {
+                "仅保存链接".to_string()
+            } else {
+                crate::app::show_absolute_feed(&c.feed)
+            };
+            subs.push((key, c.name.clone(), url, false));
+        }
+        if subs.is_empty() {
             out = out.child(
-                row(
-                    p,
-                    title,
-                    author.as_str(),
-                    div().text_size(px(10.5)).text_color(p.muted).child("RSS"),
-                )
-                .id(("sub", i)),
+                div()
+                    .py(px(10.))
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child("还没有订阅。"),
             );
         }
-        out = out.child(row(
-            p,
-            "订阅健康检查",
-            "检查失效、重复和超过 90 天没更新的 feed",
-            div()
-                .id("sub-health")
+        for (i, (key, title, url, builtin)) in subs.iter().enumerate() {
+            let key_rm = key.clone();
+            let pill = div()
+                .px(px(7.))
+                .py(px(3.))
+                .rounded(p.r(if p.sharp { 0. } else { 8. }))
+                .border_1()
+                .border_color(p.line2)
+                .text_size(px(9.))
+                .line_height(px(12.))
+                .font_family(if p.kind == crate::theme::Kind::Console {
+                    "Consolas"
+                } else {
+                    p.font()
+                })
+                .text_color(p.dim)
+                .child(ui::tracked(if *builtin { "内置" } else { "站外" }));
+            let rm = div()
+                .id(("sub-rm", i))
+                .h(px(28.))
+                .px(px(8.))
                 .flex()
                 .items_center()
-                .h(px(30.))
-                .px(px(12.))
-                .rounded(p.r(6.))
-                .border_1()
-                .border_color(p.line)
-                .text_size(px(11.5))
-                .text_color(p.muted)
+                .justify_center()
+                .rounded(p.r(if p.sharp { 0. } else { 6. }))
+                .text_size(px(12.))
                 .cursor_pointer()
-                .child("检查")
-                .on_click(cx.listener(|this, _, _, cx| this.check_subscriptions(cx))),
-        ));
-        out = out.child(self.input_row(
-            p,
-            crate::form::Field::Proxy,
-            "网络代理",
-            "音频与 feed 的 HTTP 请求都走它；留空直连",
-            260.,
-            cx,
-        ));
-        out.child(note(
-            p,
-            "桌面端没有跨域限制，这一行在官方是给浏览器用的 CORS 代理；这里改成真代理：填 http://host:port 后立刻作用到音频拉流。",
-        ))
+                .relative()
+                .text_color(
+                    self.rt
+                        .motion()
+                        .hover_color(format!("sub-rm-{i}"), p.dim, p.ink),
+                )
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe(format!("sub-rm-{i}"), format!("sub-rm-{i}")),
+                )
+                .child("✕")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.remove_subscription(&key_rm, cx);
+                }));
+            out = out.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .py(px(8.))
+                    .border_b_1()
+                    .border_color(p.line)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(13.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .line_height(px(19.))
+                                    .text_color(p.ink)
+                                    .child(title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(2.))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_size(px(9.5))
+                                    .line_height(px(13.))
+                                    .font_family("Consolas")
+                                    .child(ui::tracked(&url.to_uppercase())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .flex_shrink_0()
+                            .child(pill)
+                            .child(rm),
+                    ),
+            );
+        }
+        out = out.child(
+            row(
+                p,
+                "订阅健康检查",
+                "检查失效、重复和超过 90 天没更新的 feed",
+                div()
+                    .id("sub-health")
+                    .flex()
+                    .items_center()
+                    .h(px(30.))
+                    .px(px(12.))
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(self.rt.motion().hover_color("set-检查", p.line, p.ink))
+                    .text_size(px(11.5))
+                    .text_color(self.rt.motion().hover_color("set-检查", p.muted, p.ink))
+                    .cursor_pointer()
+                    .relative()
+                    .child(self.rt.motion().hover_probe("set-检查", "set-检查"))
+                    .child("检查")
+                    .on_click(cx.listener(|this, _, _, cx| this.check_subscriptions(cx))),
+            )
+            .mt(px(12.)),
+        );
+        out = out.child(
+            self.input_setting_row(
+                p,
+                crate::form::Field::Proxy,
+                "CORS 代理",
+                "站外 feed 直连失败时使用；用 {url} 代表编码后的 feed 地址",
+                "https://proxy.example/?url={url}",
+                230.,
+                cx,
+            )
+            .mt(px(12.)),
+        );
+        out.child(
+            div().mt(px(8.)).flex().justify_end().child(
+                div()
+                    .id("cors-save")
+                    .h(px(26.))
+                    .px(px(9.))
+                    .flex()
+                    .items_center()
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(self.rt.motion().hover_color("set-保存代理", p.line, p.ink))
+                    .text_size(px(11.))
+                    .text_color(self.rt.motion().hover_color("set-保存代理", p.muted, p.ink))
+                    .cursor_pointer()
+                    .relative()
+                    .child(self.rt.motion().hover_probe("set-保存代理", "set-保存代理"))
+                    .child("保存代理")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.save();
+                        this.toast("已保存 CORS 代理。", cx);
+                    })),
+            ),
+        )
     }
     pub(crate) fn pane_data(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let path = crate::store::path();
         let mut out = div().flex().flex_col();
         out = out.child(row(
             p,
@@ -263,44 +380,47 @@ impl AppState {
             p,
             "从文件同步",
             "导入另一台设备导出的 JSON；合并订阅、进度、收藏和已听记录",
-            div()
-                .id("data-import")
-                .px(px(12.))
-                .py(px(7.))
-                .rounded(p.r(6.))
-                .border_1()
-                .border_color(self.rt.motion().hover_color("set-导入 JSON", p.line, p.ink))
-                .text_size(px(11.5))
-                .cursor_pointer()
-                .relative()
-                .child(
-                    self.rt
-                        .motion()
-                        .hover_probe("set-导入 JSON", "set-导入 JSON"),
-                )
-                .child("导入 JSON")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let Some(path) = pick_file(&["json"], "导入本地数据") else {
-                        return;
-                    };
-                    let msg = match std::fs::read_to_string(&path)
-                        .map_err(|e| e.to_string())
-                        .and_then(|t| {
-                            serde_json::from_str::<crate::store::Saved>(&t)
-                                .map_err(|e| e.to_string())
-                        }) {
-                        Ok(saved) => {
-                            let subs = saved.subscribed.len();
-                            let favs = saved.favorites.len();
-                            *this.rt.saved_mut() = saved;
-                            this.restore();
-                            this.save();
-                            format!("已导入：{subs} 档订阅、{favs} 条摘录")
-                        }
-                        Err(e) => format!("导入失败：{e}"),
-                    };
-                    this.toast(&msg, cx);
-                })),
+            // 真壳 `.setting-row>div{flex:1 1 0}`：包在 flex:1 的 div 里，按钮从右半栏左缘起排
+            div().flex_1().flex().child(
+                div()
+                    .id("data-import")
+                    .px(px(12.))
+                    .py(px(7.))
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(self.rt.motion().hover_color("set-导入 JSON", p.line, p.ink))
+                    .text_size(px(11.5))
+                    .cursor_pointer()
+                    .relative()
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_probe("set-导入 JSON", "set-导入 JSON"),
+                    )
+                    .child("选择文件")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let Some(path) = pick_file(&["json"], "导入本地数据") else {
+                            return;
+                        };
+                        let msg = match std::fs::read_to_string(&path)
+                            .map_err(|e| e.to_string())
+                            .and_then(|t| {
+                                serde_json::from_str::<crate::store::Saved>(&t)
+                                    .map_err(|e| e.to_string())
+                            }) {
+                            Ok(saved) => {
+                                let subs = saved.subscribed.len();
+                                let favs = saved.favorites.len();
+                                *this.rt.saved_mut() = saved;
+                                this.restore();
+                                this.save();
+                                format!("已导入：{subs} 档订阅、{favs} 条摘录")
+                            }
+                            Err(e) => format!("导入失败：{e}"),
+                        };
+                        this.toast(&msg, cx);
+                    })),
+            ),
         ));
         out = out.child(row(
             p,
@@ -328,11 +448,11 @@ impl AppState {
                     this.prefs.off_modules_mut().clear();
                     this.prefs.nav_hidden_mut().clear();
                     this.prefs.sidebar_order_mut().clear();
-                    *this.prefs.auto_next_mut() = false;
+                    *this.prefs.auto_next_mut() = true;
                     *this.prefs.remember_mut() = true;
                     *this.prefs.skip_ads_mut() = false;
                     *this.prefs.skip_chapter_ads_mut() = false;
-                    *this.prefs.lang_mut() = crate::store::LangMode::Both;
+                    *this.prefs.lang_mut() = crate::store::LangMode::En;
                     *this.prefs.queue_order_mut() = crate::store::QueueOrder::Sequential;
                     *this.prefs.vol_cap_mut() = 1.;
                     *this.prefs.skip_level_mut() = crate::store::SkipLevel::AdsPromo;
@@ -342,7 +462,7 @@ impl AppState {
                     this.toast("本机数据已清除（存档文件已删）", cx);
                 })),
         ));
-        out.child(note(p, &format!("存档位置：{}", path.display())))
+        out
     }
     pub(crate) fn pane_about(p: &Palette) -> Div {
         let kv = |k: &'static str, v: &'static str| {

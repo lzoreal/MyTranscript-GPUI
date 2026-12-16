@@ -93,11 +93,11 @@ impl Default for Prefs {
             region_json: String::new(),
             sidebar: true,
 
-            auto_next: false,
+            auto_next: true,
             advance_secs: 60,
             single_stream: true,
             remember: true,
-            lang: LangMode::Both,
+            lang: LangMode::En,
             queue_order: QueueOrder::Sequential,
             vol_cap: 1.,
             skip_ads: false,
@@ -114,9 +114,9 @@ impl Default for Prefs {
 
             reader_scale: 100.,
             reader_lh: 1.78,
-            reader_w: 720.,
-            reader_gap: 10.,
-            reader_pending: 38.,
+            reader_w: 780.,
+            reader_gap: 4.,
+            reader_pending: 42.,
             reader_ls: 0.06,
             rd_segment: true,
             font_size: 17.,
@@ -706,7 +706,7 @@ mod tests {
         assert_eq!(p.kind, Kind::Prototype);
         assert_eq!(p.speed, 1.0);
         assert!(!p.bilingual, "首启是单语（真壳 dock 写着 EN）");
-        assert_eq!(p.reader_w, 720.);
+        assert_eq!(p.reader_w, 780.);
         assert!(p.sidebar);
     }
 

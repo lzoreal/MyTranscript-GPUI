@@ -22,19 +22,23 @@ impl AppState {
         let today0 = now_ms - (now_ms % day_ms);
         let (cur_year, _, _) = ymd(now_ms);
 
+        use std::collections::{HashMap, HashSet};
         // —— 最近 7 天（`for (i = 6; i >= 0; i--)`，label 是周几短名） ——
+        // 真壳 readAllProgress() 一集一条记录，`N 集` 按**去重单集数**算；我们的
+        // listen_log 是增量流水（同一集可有多行），必须按 ep 去重，不能按行数报「146 集」。
         let mut days: Vec<(String, u32, u32)> = Vec::new();
         for i in (0..7).rev() {
             let start = today0.saturating_sub(i * day_ms);
             let end = start + day_ms;
             let mut secs = 0u32;
-            let mut n = 0u32;
+            let mut eps: HashSet<&str> = HashSet::new();
             for e in self.library.listen_log().iter() {
                 if e.at >= start && e.at < end {
                     secs += e.secs;
-                    n += 1;
+                    eps.insert(e.ep.as_str());
                 }
             }
+            let n = eps.len() as u32;
             let weekday = (start / day_ms + 4) % 7;
             let label = ["日", "一", "二", "三", "四", "五", "六"][weekday as usize].to_string();
             days.push((label, secs, n));
@@ -42,7 +46,6 @@ impl AppState {
         let max_day = days.iter().map(|d| d.1).max().unwrap_or(0).max(1) as f32;
 
         // —— 逐集累计（听最多 / 听完 / 年度都从这一份派生） ——
-        use std::collections::HashMap;
         let mut ep_secs: HashMap<String, u32> = HashMap::new();
         for e in self.library.listen_log().iter() {
             *ep_secs.entry(e.ep.clone()).or_insert(0) += e.secs;
@@ -56,14 +59,19 @@ impl AppState {
                 .map(|e| e.seconds)
                 .unwrap_or(0)
         };
+        let capped = |id: &str, sec: u32| -> u32 {
+            let d = dur_of(id);
+            if d > 0 { sec.min(d) } else { sec }
+        };
         let finished = ep_secs
             .iter()
             .filter(|(id, sec)| {
                 let d = dur_of(id);
-                d > 0 && **sec >= d / 100 * 95
+                let v = capped(id, **sec);
+                d > 0 && v >= d / 100 * 95
             })
             .count();
-        let total_sec: u32 = self.library.listen_log().iter().map(|e| e.secs).sum();
+        let total_sec: u32 = ep_secs.iter().map(|(id, sec)| capped(id, *sec)).sum();
 
         let head = ui::page_head(
             p,
@@ -92,16 +100,24 @@ impl AppState {
             ))
             .child(ui::kv_card(p, "听完", &finished.to_string(), "接近结尾"));
 
-        // —— 卡一：听最多的节目 ——
-        let mut by_show: HashMap<String, (u32, u32)> = HashMap::new();
+        // —— 卡一：听最多的节目（集数按单集 ID 去重；秒数也按单集时长封顶，
+        // 保证三项相加 = 累计收听，不会像早先那样明细加起来超过总数） ——
+        let mut ep_show: HashMap<&str, &str> = HashMap::new();
         for row in self.library.listen_log().iter() {
-            let e = by_show.entry(row.show.clone()).or_insert((0, 0));
-            e.0 += row.secs;
-            e.1 += 1;
+            ep_show.entry(row.ep.as_str()).or_insert(row.show.as_str());
+        }
+        let mut by_show: HashMap<String, (u32, HashSet<String>)> = HashMap::new();
+        for (id, sec) in ep_secs.iter() {
+            let show = ep_show.get(id.as_str()).copied().unwrap_or("未知节目");
+            let e = by_show
+                .entry(show.to_string())
+                .or_insert_with(|| (0, HashSet::new()));
+            e.0 += capped(id, *sec);
+            e.1.insert(id.clone());
         }
         let mut top: Vec<(String, u32, u32)> = by_show
             .into_iter()
-            .map(|(k, (sec, n))| (k, sec, n))
+            .map(|(k, (sec, eps))| (k, sec, eps.len() as u32))
             .collect();
         top.sort_by_key(|t| std::cmp::Reverse(t.1));
         let top: Vec<(String, u32, u32)> = top.into_iter().take(6).collect();
@@ -253,31 +269,26 @@ impl AppState {
             cur_year
         };
 
-        let mut year_sec = 0u32;
-        let mut year_count = 0u32;
         let mut months = [0u32; 12];
-        let mut by_show_year: HashMap<String, (u32, u32)> = HashMap::new();
         let mut year_eps: HashMap<String, u32> = HashMap::new();
         for row in self.library.listen_log().iter() {
             let (y, m, _) = ymd(row.at);
             if y != want {
                 continue;
             }
-            year_sec += row.secs;
-            year_count += 1;
             if (1..=12).contains(&m) {
                 months[(m - 1) as usize] += row.secs;
             }
-            let e = by_show_year.entry(row.show.clone()).or_insert((0, 0));
-            e.0 += row.secs;
-            e.1 += 1;
             *year_eps.entry(row.ep.clone()).or_insert(0) += row.secs;
         }
+        let year_count = year_eps.len() as u32;
+        let year_sec: u32 = year_eps.iter().map(|(id, sec)| capped(id, *sec)).sum();
         let year_finished = year_eps
             .iter()
             .filter(|(id, sec)| {
                 let d = dur_of(id);
-                d > 0 && **sec >= d / 100 * 95
+                let v = capped(id, **sec);
+                d > 0 && v >= d / 100 * 95
             })
             .count();
         let busiest = months
@@ -323,10 +334,20 @@ impl AppState {
         if year_eps.is_empty() {
             echo_body = echo_body.child(empty_card(p, "这一年还没有收听记录。"));
         } else {
-            let mut tops: Vec<(String, u32, u32)> = by_show_year
-                .into_iter()
-                .map(|(k, (sec, n))| (k, sec, n))
-                .collect();
+            let mut tops: Vec<(String, u32, u32)> = {
+                let mut by: HashMap<String, (u32, HashSet<String>)> = HashMap::new();
+                for (id, sec) in year_eps.iter() {
+                    let show = ep_show.get(id.as_str()).copied().unwrap_or("未知节目");
+                    let e = by
+                        .entry(show.to_string())
+                        .or_insert_with(|| (0, HashSet::new()));
+                    e.0 += capped(id, *sec);
+                    e.1.insert(id.clone());
+                }
+                by.into_iter()
+                    .map(|(k, (sec, eps))| (k, sec, eps.len() as u32))
+                    .collect()
+            };
             tops.sort_by_key(|t| std::cmp::Reverse(t.1));
             let tops: Vec<(String, u32, u32)> = tops.into_iter().take(5).collect();
             let max_top = tops.first().map(|t| t.1).unwrap_or(1).max(1);

@@ -118,11 +118,12 @@ pub enum Pick {
     TrTarget,
     AutoCount,
     AutoCap,
+    AiProvider,
 }
 
 impl Pick {
     /// 枚举的完整清单：`spec.rs` 的覆盖测试与表下标都从这里取（加变体忘了加表会在这里露馅）。
-    pub const ALL: [Pick; 11] = [
+    pub const ALL: [Pick; 12] = [
         Pick::Speed,
         Pick::QueueOrder,
         Pick::VolCap,
@@ -134,6 +135,7 @@ impl Pick {
         Pick::TrTarget,
         Pick::AutoCount,
         Pick::AutoCap,
+        Pick::AiProvider,
     ];
 }
 
@@ -165,7 +167,7 @@ pub(crate) fn slide_steps(s: Slide) -> &'static [f32] {
         Slide::Lh => &[1.4, 1.5, 1.6, 1.7, 1.78, 1.9, 2.0, 2.1, 2.2],
         Slide::Width => &[560., 620., 680., 720., 780., 840., 900., 960., 1020., 1100.],
         Slide::Gap => &[0., 4., 8., 12., 16., 20., 24., 32.],
-        Slide::Pending => &[15., 25., 35., 45., 55., 65., 80.],
+        Slide::Pending => &[15., 25., 35., 42., 48., 55., 65., 80.],
     }
 }
 
@@ -236,6 +238,7 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
         .child(
             div()
                 .flex_1()
+                .min_w(px(0.))
                 .flex()
                 .flex_col()
                 .child(

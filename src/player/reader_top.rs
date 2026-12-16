@@ -6,18 +6,41 @@ use crate::theme::Palette;
 use gpui::{Context, Div, div, px};
 impl AppState {
     pub(crate) fn reader_full_top(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        // ---- 顶部 44 条 ----
-        // 未选中页签用 p.dim（真壳比「主页」更淡），hover 提亮到 ink
-        let tab = |id: &'static str, label: &'static str| {
+        // ---- 顶部阅读器条（console：真壳 `.reader-top-actions` 后段覆盖） ----
+        // 紧贴 62px 通道条：`html[data-theme="console"] .reader-top-actions` 高 52
+        // 为背景 panel、下边框 line2；所有按钮高 26、直角、line2 描边、等宽 11px。
+        let rail = |id: &'static str, label: &'static str, on: bool| {
+            let edge = |hovered: gpui::Hsla| {
+                if on {
+                    gpui::Hsla::from(p.accent_ink)
+                } else {
+                    hovered
+                }
+            };
             div()
                 .id(id)
                 .relative()
-                .px(px(14.))
-                .h(px(44.))
+                .h(px(26.))
+                .min_w(px(44.))
+                .px(px(10.))
                 .flex()
                 .items_center()
-                .text_size(px(12.5))
-                .text_color(self.rt.motion().hover_color(id, p.dim, p.ink))
+                .justify_center()
+                .rounded(px(0.))
+                .border_1()
+                .border_color(edge(self.rt.motion().hover_color(
+                    id,
+                    p.line2,
+                    p.accent_ink,
+                )))
+                .when(on, |d| d.bg(p.accent.opacity(0.08)))
+                .font_family("Consolas")
+                .text_size(px(11.))
+                .text_color(edge(self.rt.motion().hover_color(
+                    id,
+                    p.muted,
+                    p.accent_ink,
+                )))
                 .cursor_pointer()
                 .child(self.rt.motion().hover_probe(id, id))
                 .child(label)
@@ -40,100 +63,143 @@ impl AppState {
                 .child(icons::icon(icon, size, p.dim))
         };
 
+        let back = div()
+            .id("rdx-back")
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .h(px(26.))
+            .px(px(8.))
+            .rounded(px(0.))
+            .border_1()
+            .border_color(
+                self.rt
+                    .motion()
+                    .hover_color("rdx-back", p.line2, p.accent_ink),
+            )
+            .font_family("Consolas")
+            .text_size(px(11.))
+            .text_color(
+                self.rt
+                    .motion()
+                    .hover_color("rdx-back", p.muted, p.accent_ink),
+            )
+            .cursor_pointer()
+            .child(self.rt.motion().hover_probe("rdx-back", "rdx-back"))
+            .child(icons::icon(
+                "chevron_left",
+                11.,
+                gpui::Rgba::from(
+                    self.rt
+                        .motion()
+                        .hover_color("rdx-back", p.muted, p.accent_ink),
+                ),
+            ))
+            .child("主页")
+            .on_click(cx.listener(|this, _, _, cx| {
+                *this.ui.page_mut() = Page::Home;
+                cx.notify();
+            }));
+
         div()
-            .h(px(44.))
+            .h(px(52.))
             .flex_none()
             .w_full()
             .flex()
             .items_center()
             .justify_between()
+            .px(px(22.))
+            .bg(p.panel)
             .border_b_1()
-            .border_color(p.line)
+            .border_color(p.line2)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .h_full()
-                    .child(
-                        div()
-                            .id("rdx-back")
-                            .relative()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .px(px(22.))
-                            .h_full()
-                            .text_size(px(12.5))
-                            .text_color(self.rt.motion().hover_color("rdx-back", p.soft, p.ink))
-                            .cursor_pointer()
-                            .child(self.rt.motion().hover_probe("rdx-back", "rdx-back"))
-                            .child(icons::icon(
-                                "chevron_left",
-                                13.,
-                                gpui::Rgba::from(
-                                    self.rt.motion().hover_color("rdx-back", p.soft, p.ink),
-                                ),
-                            ))
-                            .child("主页")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                *this.ui.page_mut() = Page::Home;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        tab("rdx-tab-series", "剧集").on_click(cx.listener(|this, _, _, cx| {
+                    .gap(px(8.))
+                    .child(back)
+                    .child(rail("rdx-tab-series", "剧集", false).on_click(cx.listener(
+                        |this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(Sheet::Chapters);
                             cx.notify();
-                        })),
-                    )
-                    .child(
-                        tab("rdx-tab-notes", "笔记").on_click(cx.listener(|this, _, _, cx| {
+                        },
+                    )))
+                    .child(rail("rdx-tab-notes", "笔记", false).on_click(cx.listener(
+                        |this, _, _, cx| {
                             *this.ui.page_mut() = Page::Notes;
                             cx.notify();
-                        })),
-                    )
-                    .child(
-                        tab("rdx-tab-sharp", "精听").on_click(cx.listener(|this, _, _, cx| {
+                        },
+                    )))
+                    .child(rail("rdx-tab-sharp", "精听", true).on_click(cx.listener(
+                        |this, _, _, cx| {
                             this.open_intensive(cx);
-                        })),
-                    ),
+                        },
+                    ))),
             )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .h_full()
-                    .gap(px(0.))
+                    .gap(px(8.))
                     .child(
+                        // 真壳 `#clipNowBtn.reader-rail-btn`：◉ 精听刚才（不依赖文字稿重识别刚才 15 秒）。
+                        // 这里只保留入口与样式；等本地实时识别接好后直接走同一按钮。
                         div()
+                            .id("rdx-clip-now")
+                            .relative()
                             .flex()
                             .items_center()
-                            .gap(px(7.))
-                            .px(px(12.))
-                            .text_size(px(11.5))
-                            .text_color(p.dim)
-                            .child(div().size(px(5.)).rounded_full().bg(p.accent))
-                            .child("精听刚才"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(26.))
-                            .mr(px(10.))
-                            .rounded_full()
+                            .gap(px(5.))
+                            .h(px(26.))
+                            .min_w(px(44.))
+                            .px(px(10.))
+                            .rounded(px(0.))
                             .border_1()
-                            .border_color(p.line)
-                            .child(icons::icon("info", 12., p.dim)),
+                            .border_color(self.rt.motion().hover_color(
+                                "rdx-clip-now",
+                                p.line2,
+                                p.accent_ink,
+                            ))
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .text_color(self.rt.motion().hover_color(
+                                "rdx-clip-now",
+                                p.muted,
+                                p.accent_ink,
+                            ))
+                            .cursor_pointer()
+                            .child(self.rt.motion().hover_probe("rdx-clip-now", "rdx-clip-now"))
+                            .child(icons::icon(
+                                "headphones",
+                                12.,
+                                gpui::Rgba::from(self.rt.motion().hover_color(
+                                    "rdx-clip-now",
+                                    p.muted,
+                                    p.accent_ink,
+                                )),
+                            ))
+                            .child("精听刚才")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_intensive(cx);
+                            })),
                     )
-                    .child(winbtn("rdx-min", "win_min", 12., 44.))
-                    .child(winbtn("rdx-max", "win_max", 11., 44.))
+                    .child(
+                        // 真壳 `data-win="mini"`：两片叠放方框，点开桌面迷你窗。
+                        winbtn("rdx-mini", "win_mini", 13., 28.).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.toggle_float(cx);
+                            },
+                        )),
+                    )
+                    .child(winbtn("rdx-min", "win_min", 12., 40.))
+                    .child(winbtn("rdx-max", "win_max", 11., 40.))
                     .child(
                         div()
                             .id("rdx-close")
                             .relative()
-                            .w(px(46.))
+                            .w(px(44.))
                             .h_full()
                             .flex()
                             .items_center()

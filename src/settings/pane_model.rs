@@ -4,7 +4,6 @@
 use crate::app::AppState;
 use crate::icons;
 use crate::theme::Palette;
-use mt_core::llm;
 
 use crate::settings::*;
 
@@ -23,11 +22,9 @@ fn asr_btn(
     } else {
         (p.panel, p.line, p.soft)
     };
-    let text = if p.kind == crate::theme::Kind::Console {
-        crate::ui::tracked(label)
-    } else {
-        label.to_string()
-    };
+    // console 的 `.btn` 是等宽 11px 但**没有**额外字距；早先 `ui::tracked` 把中文
+    // 逐字插 thin space，生成「获 取 列 表」比参考宽一截，也把按钮挤出右边界。
+    let text = label.to_string();
     let base = div()
         .flex()
         .items_center()
@@ -62,157 +59,115 @@ impl AppState {
     /// 「AI 学英语」pane：7 家服务商 + 地址 / Key / 模型 + 拉模型列表 + 测试连接 + 讲解语言。
     pub(crate) fn pane_study(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
-        let cur = llm::provider(self.prefs.ai_provider())
-            .map(|x| x.id)
-            .unwrap_or("custom");
-
-        // —— 状态行：真壳 syncStudySettings 的文案顺序 ——
-        let provider_id = self.prefs.ai_provider().trim();
-        let (status, bad) = if provider_id == "custom" && self.prefs.ai_base().trim().is_empty() {
-            ("还缺接口地址".to_string(), true)
-        } else if self.prefs.ai_key().trim().is_empty() {
-            ("还缺 API Key".to_string(), true)
-        } else if self.study_model().is_empty() {
-            ("还缺模型".to_string(), true)
-        } else {
-            let name = llm::provider(provider_id)
-                .map(|x| x.label)
-                .unwrap_or("自定义");
-            (format!("已配置 · {name} / {}", self.study_model()), false)
-        };
-        out = out.child(row(
-            p,
-            "当前状态",
-            "三屏（当前句 / 整集 / 问答）都靠这一份配置",
-            div()
-                .text_size(px(10.5))
-                .text_color(if bad { p.accent } else { p.accent2 })
-                .child(status),
-        ));
-
-        // —— 服务商：七格，点了就把默认地址与模型一起填上（真壳 applyStudyProvider）——
-        let mut chips = div().flex().flex_wrap().gap(px(6.)).max_w(px(360.));
-        for (i, prov) in llm::PROVIDERS.iter().enumerate() {
-            let on = prov.id == cur;
-            let id = prov.id;
-            let endpoint = prov.endpoint.to_string();
-            let model = prov.model.to_string();
-            chips = chips.child(
-                div()
-                    .id(("ai-prov", i))
-                    .px(px(9.))
-                    .py(px(5.))
-                    .rounded(p.r(6.))
-                    .border_1()
-                    .border_color(if on { p.accent } else { p.line })
-                    .when(on, |el| el.bg(p.accent.opacity(0.14)).text_color(p.bright))
-                    .when(!on, |el| el.text_color(p.muted))
-                    .text_size(px(11.))
-                    .cursor_pointer()
-                    .child(prov.label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        *this.prefs.ai_provider_mut() = id.to_string();
-                        // 真壳只在换服务商时盖掉地址与模型（custom 留空让用户填）
-                        *this.prefs.ai_base_mut() = endpoint.clone();
-                        *this.prefs.ai_model_mut() = model.clone();
-                        this.rt.ai_models_mut().clear();
-                        *this.rt.ai_models_status_mut() = None;
-                        this.after_field_edit(crate::form::Field::AiBase);
-                        cx.notify();
-                    })),
-            );
-        }
-        out = out.child(row(
-            p,
-            "服务商",
-            "选一家就把默认地址与模型填好；「自定义」自己填 OpenAI 兼容的 endpoint",
-            chips,
-        ));
-
-        let ph_base = llm::provider(self.prefs.ai_provider())
-            .map(|x| x.endpoint)
-            .unwrap_or("");
-        out = out.child(self.input_row(
+        out = out.child(self.pick_row(p, Pick::AiProvider, cx));
+        out = out.child(self.input_setting_row(
             p,
             crate::form::Field::AiBase,
-            "接口地址",
-            if ph_base.is_empty() {
-                "https://example.com/v1"
-            } else {
-                ph_base
-            },
-            300.,
+            "AI 接口地址",
+            "选服务商会自动填默认地址；也可填完整 endpoint",
+            "https://api.openai.com/v1",
+            174.,
             cx,
         ));
-        out = out.child(self.input_row(
+        out = out.child(self.input_setting_row(
             p,
             crate::form::Field::AiKey,
             "API Key",
-            "只存在本机 state.json，不写日志",
-            300.,
-            cx,
-        ));
-        out = out.child(self.input_row(
-            p,
-            crate::form::Field::AiModel,
-            "模型",
-            if self.prefs.ai_model().trim().is_empty() {
-                "留空则用服务商默认模型"
-            } else {
-                "换成别的模型可以点下面的「拉取列表」"
-            },
-            300.,
+            "只保存在本机，不会写进日志",
+            "sk-...",
+            174.,
             cx,
         ));
 
-        // —— 模型列表：拉一次列前几个，点一下就换成它 ——
+        // 模型：输入框 + 「获取列表」同排（真壳 `.setting-row` 右侧一行两件）
         let busy = self.busy(crate::events::Task::AiModels);
-        let mut list_row = div().flex().flex_wrap().items_center().gap(px(8.));
-        list_row = list_row.child(
+        let model_input =
+            self.input_box_only(p, crate::form::Field::AiModel, "gpt-4o-mini", 177., cx);
+        let pull = asr_btn(
+            self.rt.motion(),
+            p,
+            "ai-models-pull",
+            if busy { "拉取中…" } else { "获取列表" },
+            false,
+            busy,
+        )
+        .id("ai-models-pull");
+        let pull = if busy {
+            pull
+        } else {
+            pull.on_click(cx.listener(|this, _, _, cx| this.pull_models(cx)))
+        };
+        out = out.child(row(
+            p,
+            "模型",
+            "建议用支持中文的通用模型，如 gpt-4o-mini",
             div()
-                .id("ai-models-pull")
-                .px(px(12.))
-                .py(px(6.))
-                .rounded(p.r(6.))
-                .border_1()
-                .border_color(
-                    self.rt
-                        .motion()
-                        .hover_color("ai-models-pull", p.line, p.ink),
-                )
-                .text_size(px(11.5))
-                .text_color(
-                    self.rt
-                        .motion()
-                        .hover_color("ai-models-pull", p.muted, p.ink),
-                )
-                .cursor_pointer()
-                .relative()
-                .child(
-                    self.rt
-                        .motion()
-                        .hover_probe("ai-models-pull", "ai-models-pull"),
-                )
-                .child(if busy { "拉取中…" } else { "拉取列表" })
-                .on_click(cx.listener(|this, _, _, cx| this.pull_models(cx))),
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(model_input)
+                .child(pull),
+        ));
+
+        // 连接测试 + 清空学习缓存（右下，两个 ghost 按钮）
+        let probing = self.busy(crate::events::Task::AiProbe);
+        let probe = asr_btn(
+            self.rt.motion(),
+            p,
+            "ai-probe",
+            if probing {
+                "连接中…"
+            } else {
+                "测试连接"
+            },
+            false,
+            probing,
+        )
+        .id("ai-probe");
+        let probe = if probing {
+            probe
+        } else {
+            probe.on_click(cx.listener(|this, _, _, cx| {
+                this.probe_ai(cx);
+                cx.notify();
+            }))
+        };
+        let clear = asr_btn(
+            self.rt.motion(),
+            p,
+            "ai-clear-cache",
+            "清空学习缓存",
+            false,
+            false,
+        )
+        .id("ai-clear-cache")
+        .on_click(cx.listener(|this, _, _, cx| {
+            *this.ui.study_ai_mut() = Default::default();
+            this.toast("已清空学习缓存。", cx);
+            cx.notify();
+        }));
+        out = out.child(
+            div()
+                .mt(px(8.))
+                .flex()
+                .justify_end()
+                .gap(px(8.))
+                .child(probe)
+                .child(clear),
         );
+
         if let Some((txt, bad)) = self.rt.ai_models_status().clone() {
-            list_row = list_row.child(
+            out = out.child(
                 div()
+                    .mt(px(8.))
                     .text_size(px(10.5))
                     .text_color(if bad { p.accent } else { p.muted })
                     .child(txt),
             );
         }
-        out = out.child(row(
-            p,
-            "模型列表",
-            "GET {接口地址}/models；点一个就填进上面的「模型」",
-            list_row,
-        ));
         if !self.rt.ai_models().is_empty() {
             let models = self.rt.ai_models().clone();
-            let mut grid = div().flex().flex_wrap().gap(px(6.)).px(px(14.)).pb(px(10.));
+            let mut grid = div().flex().flex_wrap().gap(px(6.)).mt(px(8.));
             for (i, (id, name)) in models.iter().take(10).enumerate() {
                 let on = self.prefs.ai_model() == id;
                 let id2 = id.clone();
@@ -244,33 +199,7 @@ impl AppState {
             out = out.child(grid);
         }
 
-        // —— 连接测试 ——
-        let probing = self.busy(crate::events::Task::AiProbe);
-        out = out.child(row(
-            p,
-            "连接测试",
-            "发一句 OK? 过去，用回复证明 Key、地址与模型这一路都通",
-            div()
-                .id("ai-probe")
-                .px(px(12.))
-                .py(px(7.))
-                .rounded(p.r(6.))
-                .bg(p.accent)
-                .text_color(p.on_accent)
-                .text_size(px(11.5))
-                .cursor_pointer()
-                .child(if probing {
-                    "连接中…"
-                } else {
-                    "测试连接"
-                })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.probe_ai(cx);
-                    cx.notify();
-                })),
-        ));
-
-        // —— 讲解语言（真壳原生 select，这里点击轮转，落盘 study_lang）——
+        // 讲解语言（真壳原生 select，这里点击轮转，落盘 study_lang）
         let label = self.prefs.study_lang().label();
         out = out.child(row(
             p,
@@ -281,16 +210,16 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .h(px(30.))
+                .h(px(32.))
                 .px(px(10.))
                 .border_1()
                 .border_color(p.line)
-                .rounded(p.r(6.))
-                .text_size(px(11.5))
+                .rounded(p.r(if p.sharp { 0. } else { 4. }))
+                .text_size(px(12.5))
                 .text_color(p.ink)
                 .cursor_pointer()
                 .child(label)
-                .child(icons::icon("chevron_down", 11., p.muted))
+                .child(icons::icon("chev-d", 10., p.muted))
                 .on_click(cx.listener(|this, _, _, cx| {
                     *this.prefs.study_lang_mut() = this.prefs.study_lang().next();
                     cx.notify();
@@ -299,7 +228,7 @@ impl AppState {
 
         out.child(note(
             p,
-            "Key 与地址存在本机 state.json，不进日志、不随主题导出；练习与生词本不联网也能用。",
+            "按需调用，不分析就不消耗 token；Key 与地址存在本机 state.json，不进日志、不随主题导出。",
         ))
     }
 
@@ -564,141 +493,276 @@ impl AppState {
 
     pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
+        let ghost =
+            |motion: &crate::motion::Motion, key: &str, label: &str| -> gpui::Stateful<Div> {
+                div()
+                    .id(format!("plug-{key}"))
+                    .h(px(30.))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .rounded(p.r(if p.sharp { 0. } else { 7. }))
+                    .border_1()
+                    .border_color(motion.hover_color(format!("set-{label}"), p.line, p.ink))
+                    .text_size(px(11.))
+                    .text_color(motion.hover_color(format!("set-{label}"), p.muted, p.ink))
+                    .cursor_pointer()
+                    .relative()
+                    .child(motion.hover_probe(format!("set-{label}"), format!("set-{label}")))
+                    .child(label.to_string())
+            };
+        let import =
+            ghost(self.rt.motion(), "in", "导入插件").on_click(cx.listener(|this, _, _, cx| {
+                let Some(dir) = pick_dir("选一个插件目录") else {
+                    return;
+                };
+                let files: Vec<String> = std::fs::read_dir(&dir)
+                    .map(|rd| {
+                        rd.filter_map(|e| e.ok())
+                            .map(|e| e.file_name().to_string_lossy().to_string())
+                            .filter(|n| {
+                                n.ends_with(".json") || n.ends_with(".js") || n.ends_with(".css")
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let dst = plugins_dir();
+                let _ = std::fs::create_dir_all(&dst);
+                let mut copied = 0;
+                for f in files.iter() {
+                    if std::fs::copy(dir.join(f), dst.join(f)).is_ok() {
+                        copied += 1;
+                    }
+                }
+                this.toast(
+                    format!(
+                        "复制 {copied} 个文件到本机插件目录（共 {}）",
+                        scan_plugins().len()
+                    ),
+                    cx,
+                );
+            }));
+        let open_dir = ghost(self.rt.motion(), "dir", "打开插件目录").on_click(cx.listener(
+            |this, _, _, cx| {
+                let dir = plugins_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+                this.toast(format!("已打开 {}", dir.display()), cx);
+            },
+        ));
+        let reload = ghost(self.rt.motion(), "reload", "重新加载").on_click(cx.listener(
+            |this, _, _, cx| {
+                let list = scan_plugins();
+                this.toast(format!("扫到 {} 个本机插件文件", list.len()), cx);
+            },
+        ));
+        let sample = ghost(self.rt.motion(), "sample", "生成示例插件").on_click(cx.listener(
+            |this, _, _, cx| {
+                let dir = plugins_dir().join("search-echo");
+                let _ = std::fs::create_dir_all(&dir);
+                let manifest = "{\n  \"id\": \"search-echo\",\n  \"name\": \"搜索回显示例\",\n  \"version\": \"0.1.0\",\n  \"description\": \"官方示例插件：把当前搜索词显示在页面顶部。\",\n  \"author\": \"MyTranscript\",\n  \"enabled\": false,\n  \"apiVersion\": \"2.2\",\n  \"permissions\": [\"ui.dom\"],\n  \"main\": \"main.js\"\n}\n";
+                let main = "// MyTranscript 示例插件：入口文件\nmodule.exports = { activate() {} };\n";
+                let ok = std::fs::write(dir.join("plugin.json"), manifest).is_ok()
+                    && std::fs::write(dir.join("main.js"), main).is_ok();
+                if ok {
+                    this.toast("已生成示例插件：plugins/search-echo", cx);
+                } else {
+                    this.toast("生成示例插件失败（插件目录不可写）", cx);
+                }
+            },
+        ));
         out = out.child(row(
             p,
             "本机插件",
-            "桌面版随应用内置若干官方插件，可在这里逐个开关；网页版不加载本地插件",
+            "桌面版随应用内置若干官方插件，可在这里逐个开关，也可以手动导入第三方插件文件夹；网页版不加载本地插件。插件拥有完整页面与网络权限，只装自己信得过的代码。",
             div()
                 .flex()
+                .items_center()
                 .gap(px(8.))
-                .child(
-                    div()
-                        .id("plug-in")
-                        .px(px(12.))
-                        .py(px(7.))
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(self.rt.motion().hover_color("set-导入插件", p.line, p.ink))
-                        .text_size(px(11.5))
-                        .text_color(self.rt.motion().hover_color("set-导入插件", p.muted, p.ink))
-                        .cursor_pointer()
-                        .relative()
-                        .child(self.rt.motion().hover_probe("set-导入插件", "set-导入插件"))
-                        .child("导入插件")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let Some(dir) = pick_dir("选一个插件目录") else {
-                                return;
-                            };
-                            let files: Vec<String> = std::fs::read_dir(&dir)
-                                .map(|rd| {
-                                    rd.filter_map(|e| e.ok())
-                                        .map(|e| e.file_name().to_string_lossy().to_string())
-                                        .filter(|n| {
-                                            n.ends_with(".json")
-                                                || n.ends_with(".js")
-                                                || n.ends_with(".css")
-                                        })
-                                        .collect()
-                                })
-                                .unwrap_or_default();
-                            let dst = plugins_dir();
-                            let _ = std::fs::create_dir_all(&dst);
-                            let mut copied = 0;
-                            for f in files.iter() {
-                                if std::fs::copy(dir.join(f), dst.join(f)).is_ok() {
-                                    copied += 1;
-                                }
-                            }
-                            this.toast(
-                                format!(
-                                    "复制 {copied} 个文件到本机插件目录（共 {}）",
-                                    scan_plugins().len()
-                                ),
-                                cx,
-                            );
-                        })),
-                )
-                .child(
-                    div()
-                        .id("plug-dir")
-                        .px(px(12.))
-                        .py(px(7.))
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(self.rt.motion().hover_color(
-                            "set-打开插件目录",
-                            p.line,
-                            p.ink,
-                        ))
-                        .text_size(px(11.5))
-                        .text_color(self.rt.motion().hover_color(
-                            "set-打开插件目录",
-                            p.muted,
-                            p.ink,
-                        ))
-                        .cursor_pointer()
-                        .relative()
-                        .child(
-                            self.rt
-                                .motion()
-                                .hover_probe("set-打开插件目录", "set-打开插件目录"),
-                        )
-                        .child("打开插件目录")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let dir = plugins_dir();
-                            let _ = std::fs::create_dir_all(&dir);
-                            let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-                            this.toast(format!("已打开 {}", dir.display()), cx);
-                        })),
-                )
-                .child(
-                    div()
-                        .id("plug-reload")
-                        .px(px(12.))
-                        .py(px(7.))
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(self.rt.motion().hover_color("set-重新加载", p.line, p.ink))
-                        .text_size(px(11.5))
-                        .text_color(self.rt.motion().hover_color("set-重新加载", p.muted, p.ink))
-                        .cursor_pointer()
-                        .relative()
-                        .child(self.rt.motion().hover_probe("set-重新加载", "set-重新加载"))
-                        .child("重新加载")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let list = scan_plugins();
-                            this.toast(format!("扫到 {} 个本机插件文件", list.len()), cx);
-                        })),
-                ),
+                .flex_shrink_0()
+                .child(import)
+                .child(open_dir)
+                .child(reload)
+                .child(sample),
         ));
-        // 内置插件＝播放器那几个可开关模块，开关直接复用模块表
-        for (id, name, sub) in [
+        out = out.child(
+            div()
+                .mt(px(10.))
+                .text_size(px(11.))
+                .line_height(px(17.6))
+                .text_color(p.muted)
+                .child("启用状态保存在插件目录里，改完点「重新加载」生效。"),
+        );
+
+        let plugins: [(&str, &str, &str, &str); 8] = [
             (
-                "transcript",
-                "字幕与文字稿",
-                "关闭后书签/生词入口收起，但已有数据仍可看",
+                "podcast20",
+                "Podcasting 2.0 扩展",
+                "v0.1.0 · MyTranscript · 把 feed 里的嘉宾（podcast:person）和替代音源（podcast:alternateEnclosure）显示到单集页，可复制直链。",
+                "权限：UI.DOM、PLAYER",
             ),
-            ("exportShare", "导出与分享", "字幕导出与当前句分享图"),
-            ("chapters", "章节", "章节列表与跳转"),
-            ("offline", "离线下载", "下载按钮与离线列表"),
-        ] {
-            let on = self.module_on(id);
-            out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
+            (
+                "downloads",
+                "下载管理",
+                "v0.1.0 · MyTranscript · 本机下载、离线队列、分组与清理。",
+                "权限：全部（老清单未声明）",
+            ),
+            (
+                "subtitles",
+                "字幕",
+                "v0.3.0 · MyTranscript · 接管播放器与桌面的全部字幕功能；停用后只保留音频播放。",
+                "权限：全部（内置）",
+            ),
+            (
+                "study",
+                "学英语",
+                "v0.1.0 · MyTranscript · AI 学英语：句子卡、整集总结、复习、生词本与词卡。",
+                "权限：全部（内置）",
+            ),
+            (
+                "distill",
+                "随手摘录",
+                "v0.1.0 · MyTranscript · 听到就摘：把当前句前后一小段收进摘录本，可回跳、可导出。",
+                "权限：UI.DOM、STORAGE、PLAYER、MEDIA",
+            ),
+            (
+                "soundbite",
+                "片段收藏",
+                "v0.1.0 · MyTranscript · 把正在听的 60 秒裁成本机音频片段，留路径可分享。",
+                "权限：UI.DOM、STORAGE、PLAYER、MEDIA",
+            ),
+            (
+                "ask",
+                "本集问答",
+                "v0.2.0 · MyTranscript · 在当前这一集的文字稿里检索并让模型作答。",
+                "权限：UI.DOM、PLAYER、LLM",
+            ),
+            (
+                "adscan",
+                "广告区间",
+                "v0.1.0 · MyTranscript · 用字幕里的赞助句式找出疑似广告区间，可一键跳过。",
+                "权限：UI.DOM、STORAGE、PLAYER",
+            ),
+        ];
+        for (i, (id, name, meta, perms)) in plugins.iter().enumerate() {
+            let key = format!("plugin:{id}");
+            let on = self.module_on(&key);
+            let sw = ui::switch(p, on)
+                .id(("plug-sw", i))
+                .cursor_pointer()
+                .on_click(cx.listener({
+                    let key = key.clone();
+                    let name = name.to_string();
+                    move |this, _, _, cx| {
+                        let was = this.module_on(&key);
+                        if was {
+                            if !this.prefs.off_modules().iter().any(|m| m == &key) {
+                                this.prefs.off_modules_mut().push(key.clone());
+                            }
+                            this.toast(format!("已停用「{name}」。"), cx);
+                        } else {
+                            this.prefs
+                                .off_modules_mut()
+                                .retain(|m| crate::settings::canonical_module(m) != key.as_str());
+                            this.toast(format!("已授权并启用「{name}」。"), cx);
+                        }
+                        this.save();
+                        cx.notify();
+                    }
+                }));
+            let pill = |txt: String| {
+                div()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .border_1()
+                    .border_color(p.line2)
+                    .rounded(p.r(if p.sharp { 0. } else { 8. }))
+                    .text_size(px(9.))
+                    .line_height(px(12.))
+                    .font_family(if p.kind == crate::theme::Kind::Console {
+                        "Consolas"
+                    } else {
+                        p.font()
+                    })
+                    .text_color(p.dim)
+                    .child(ui::tracked(&txt.to_uppercase()))
+            };
+            let mut pills1 = div().flex().items_center().gap(px(6.)).mt(px(4.));
+            if on {
+                pills1 = pills1.child(pill("已授权运行".to_string()));
+                let key_rev = key.clone();
+                pills1 = pills1.child(
+                    div()
+                        .id(("plug-rev", i))
+                        .text_size(px(10.))
+                        .text_color(p.muted)
+                        .border_b_1()
+                        .border_color(p.line2)
+                        .cursor_pointer()
+                        .child("撤销授权")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.prefs.off_modules().iter().any(|m| m == &key_rev) {
+                                this.prefs.off_modules_mut().push(key_rev.clone());
+                            }
+                            this.save();
+                            this.toast("已撤销授权，下次加载会重新询问。", cx);
+                            cx.notify();
+                        })),
+                );
+            } else {
+                pills1 = pills1.child(pill("已停用".to_string()));
+            }
+            let row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .py(px(10.))
+                .border_b_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .line_height(px(19.))
+                                        .text_color(p.ink)
+                                        .child(name.to_string()),
+                                )
+                                .child(pill(id.to_uppercase())),
+                        )
+                        .child(
+                            div()
+                                .mt(px(3.))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_size(px(9.5))
+                                .line_height(px(13.))
+                                .font_family("Consolas")
+                                .text_color(p.muted)
+                                .child(ui::tracked(&meta.to_uppercase())),
+                        )
+                        .child(pills1)
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .child(pill("未签名（首次启用需授权）".to_string())),
+                        )
+                        .child(div().mt(px(4.)).child(pill(perms.to_string()))),
+                )
+                .child(sw);
+            out = out.child(row);
         }
-        // 广告区间 ADSCAN：真壳把这三项放在插件里（纯文本启发式，不碰音频指纹）。
-        out = out.child(section(
-            p,
-            "广告区间 ADSCAN",
-            "用字幕里的赞助句式找出疑似广告区间；纯文本启发式，不碰音频指纹",
-        ));
-        let skip_ads = self.prefs.skip_ads();
-        out = out.child(self.toggle_row(p, Togg::SkipAds, skip_ads, cx));
-        out = out.child(self.pick_row(p, Pick::SkipLevel, cx));
-        let skip_chapters = self.prefs.skip_chapter_ads();
-        out = out.child(self.toggle_row(p, Togg::SkipChapterAds, skip_chapters, cx));
-        out.child(note(
-            p,
-            "插件状态跟播放器模块共用一份开关，改完立刻生效，不需要重新加载。",
-        ))
+        out
     }
 }

@@ -26,12 +26,12 @@ impl AppState {
         } else {
             short(&ep.title, 30)
         };
-        // 播控台：官方 html[data-theme="console"] .dock 拉成贴底全宽直角条
-        // （left/right:0、radius:0、border-top:1px、bg=panel、padding 8/22/10、无阴影），
+        // 播控台：官方 `html[data-theme="console"] .dock` 拉成贴底全宽直角条
+        // （left/right:0、radius:0、border-top:1px、bg=dock2、padding 10/22、无阴影），
         // 行内 grid 为 minmax(0,1fr) auto auto auto / gap 16。
+        // 早先误把 `body.player-open .pbar` 当成「当前句字幕条」，普通页面因此多出
+        // 36px 高亮句区、底栏被顶到 96px 把页面下沿挤出视口——真壳没有这条。
         if p.kind == Kind::Console {
-            // 真壳 .mini-bar = 96：上 36 是当前句字幕，下 60 是 mini-main
-            // （padding 8 22 / gap 16：封面 46 → 标题 12.5/600 + 副标 11 → 控制 30/36/30 → 轨 357 → 收起 28）。
             let cur = if self.library.live() {
                 0.
             } else {
@@ -39,14 +39,6 @@ impl AppState {
             };
             let total = if self.library.live() { 0 } else { ep.seconds };
             let mono = "Consolas";
-            // 借用稿子：这里每帧都跑，`.cues()` 会把整份上万词的稿子 clone 一遍。
-            let line = self
-                .cues_ref()
-                .iter()
-                .take_while(|c| c.t <= cur as f64)
-                .last()
-                .map(|c| c.en.clone())
-                .unwrap_or_default();
 
             let step = |id: &'static str, icon: &'static str| {
                 div()
@@ -69,201 +61,162 @@ impl AppState {
                 .id("mini-player")
                 .flex_none()
                 .w_full()
-                .h(px(96.))
-                .bg(p.bg)
+                .px(px(22.))
+                .pt(px(8.))
+                .pb(px(10.))
+                .bg(p.panel)
                 .border_t_1()
-                .border_color(p.line2)
+                .border_color(p.line)
                 .flex()
-                .flex_col()
+                .items_center()
+                .gap(px(16.))
                 .child(
                     div()
-                        .h(px(36.))
+                        .id("mini-cover")
+                        .size(px(48.))
                         .flex_none()
-                        .px(px(15.))
+                        .border_1()
+                        .border_color(p.line2)
                         .flex()
                         .items_center()
-                        .gap(px(10.))
+                        .justify_center()
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open_player(cx);
+                        }))
+                        .child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(&ep.show),
+                            46.,
+                            &ep.slug,
+                            0.,
+                        )),
+                )
+                .child(
+                    div()
+                        .id("mini-info")
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .flex_1()
+                        .min_w_0()
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open_player(cx);
+                        }))
                         .child(
                             div()
-                                .font_family(mono)
-                                .text_size(px(11.))
-                                .text_color(p.soft)
+                                .text_size(px(13.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(p.bright)
                                 .overflow_hidden()
-                                .child(if line.is_empty() {
-                                    short(&ep.show, 40)
-                                } else {
-                                    short(&line, 96)
-                                }),
+                                .whitespace_nowrap()
+                                .child(title_line.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_family(mono)
+                                .text_color(p.muted)
+                                .overflow_hidden()
+                                .child(format!("{} · {}", ep.show.to_uppercase(), ep.date)),
                         ),
                 )
                 .child(
                     div()
-                        .h(px(60.))
-                        .flex_none()
-                        .px(px(22.))
-                        .py(px(8.))
                         .flex()
                         .items_center()
-                        .gap(px(16.))
+                        .gap(px(4.))
+                        .flex_none()
+                        .child(step("mini-prev", "skip_prev").on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.prev_episode();
+                                cx.notify();
+                            },
+                        )))
                         .child(
                             div()
-                                .id("mini-cover")
-                                .size(px(46.))
-                                .flex_none()
-                                .border_1()
-                                .border_color(p.line2)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_player(cx);
-                                }))
-                                .child(ui::cover(
-                                    self.rt.art(),
-                                    ui::initial_of(&ep.show),
-                                    44.,
-                                    &ep.slug,
-                                    0.,
-                                )),
-                        )
-                        .child(
-                            div()
-                                .id("mini-info")
-                                .flex()
-                                .flex_col()
-                                .gap(px(4.))
-                                .flex_1()
-                                .min_w_0()
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_player(cx);
-                                }))
-                                .child(
-                                    div()
-                                        .text_size(px(12.5))
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(p.bright)
-                                        .overflow_hidden()
-                                        .child(title_line.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .font_family(mono)
-                                        .text_color(p.muted)
-                                        .overflow_hidden()
-                                        .child(format!("{} · {}", ep.show.to_uppercase(), ep.date)),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .flex_none()
-                                .child(step("mini-prev", "skip_prev").on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.prev_episode();
-                                        cx.notify();
-                                    },
-                                )))
-                                .child(
-                                    // 真壳 `.mini-player` 顺序是 prev / back15 / play / next，
-                                    // back15 是「回退 15 秒」，此前漏移植（现在补上）。
-                                    step("mini-back15", "back15").on_click(cx.listener(
-                                        |this, _, _, cx| {
-                                            this.skip_by(-15.);
-                                            cx.notify();
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    div()
-                                        .id("mini-toggle")
-                                        .relative()
-                                        .size(px(36.))
-                                        .rounded_full()
-                                        .bg(p.accent)
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .cursor_pointer()
-                                        .child(self.rt.motion().hover_wash(
-                                            "mini-toggle",
-                                            gpui::Hsla::from(p.bg).opacity(0.12),
-                                            px(999.),
-                                        ))
-                                        .child(icons::icon(
-                                            if self.library.playing() {
-                                                "pause"
-                                            } else {
-                                                "play"
-                                            },
-                                            14.,
-                                            p.on_accent,
-                                        ))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_play();
-                                            cx.notify();
-                                        })),
-                                )
-                                .child(step("mini-next", "skip_next").on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.next_episode();
-                                        cx.notify();
-                                    },
-                                ))),
-                        )
-                        .child(
-                            div()
-                                .w(px(357.))
-                                .flex_none()
-                                .flex()
-                                .flex_col()
-                                .gap(px(3.))
-                                .child(ui::meter_anim(
-                                    self.rt.motion(),
-                                    p,
-                                    ratio,
-                                    3.,
-                                    "mini-meter-a",
-                                ))
-                                .child(
-                                    div().flex().justify_end().child(
-                                        div()
-                                            .text_size(px(11.))
-                                            .font_family(mono)
-                                            .text_color(p.dim)
-                                            .child(format!(
-                                                "{} / {}",
-                                                clock(cur),
-                                                clock(total as f32)
-                                            )),
-                                    ),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .id("mini-open")
+                                .id("mini-toggle")
                                 .relative()
-                                .size(px(28.))
-                                .flex_none()
+                                .size(px(44.))
+                                .rounded_full()
+                                .bg(p.accent)
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
                                 .child(self.rt.motion().hover_wash(
-                                    "mini-open",
-                                    gpui::Hsla::from(p.line2),
-                                    px(0.),
+                                    "mini-toggle",
+                                    gpui::Hsla::from(p.bg).opacity(0.12),
+                                    px(999.),
                                 ))
-                                .child(icons::icon("chevron_down", 14., p.dim))
+                                .child(icons::icon(
+                                    if self.library.playing() {
+                                        "pause"
+                                    } else {
+                                        "play"
+                                    },
+                                    16.,
+                                    p.on_accent,
+                                ))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    *this.ui.player_open_mut() = false;
+                                    this.toggle_play();
                                     cx.notify();
                                 })),
+                        )
+                        .child(step("mini-next", "skip_next").on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.next_episode();
+                                cx.notify();
+                            },
+                        ))),
+                )
+                .child(
+                    div()
+                        .w(px(357.))
+                        .h(px(48.))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .justify_center()
+                        .gap(px(10.))
+                        .child(ui::meter_anim(
+                            self.rt.motion(),
+                            p,
+                            ratio,
+                            3.,
+                            "mini-meter-a",
+                        ))
+                        .child(
+                            div().flex().justify_end().child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_family(mono)
+                                    .text_color(p.dim)
+                                    .child(format!("{} / {}", clock(cur), clock(total as f32))),
+                            ),
                         ),
+                )
+                .child(
+                    div()
+                        .id("mini-open")
+                        .relative()
+                        .size(px(28.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .child(self.rt.motion().hover_wash(
+                            "mini-open",
+                            gpui::Hsla::from(p.line2),
+                            px(0.),
+                        ))
+                        .child(icons::icon("chevron_down", 14., p.dim))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.ui.player_open_mut() = false;
+                            cx.notify();
+                        })),
                 )
                 .into_any_element();
         }
@@ -360,33 +313,43 @@ impl AppState {
     }
     pub(crate) fn toast_layer(&self, p: &Palette) -> Option<Div> {
         self.ui.toast().as_ref().map(|msg| {
+            // 真壳 `.toast`：贴在底栏上方 14px，深底 panel2 + line 描边 + 4px 圆角，
+            // 12px 正文、最大宽 560。`body.player-open .toast{bottom:118px}` 是覆盖层
+            // 专用值（底栏更高），普通页面按底栏高度收口。
+            let gap = if self.ui.player_open() { 109. } else { 71. };
             div()
                 .absolute()
                 .top_0()
                 .left_0()
-                .size_full()
+                .right_0()
+                .bottom_0()
                 .flex()
                 .justify_center()
                 .items_end()
-                .pb(px(96.))
+                .pb(px(gap))
                 .child(
                     div()
-                        .px(px(16.))
-                        .py(px(9.))
-                        .rounded_full()
-                        .bg(p.ink)
-                        .text_color(p.bg)
+                        .max_w(px(560.))
+                        .px(px(15.))
+                        .py(px(10.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(p.line)
+                        .bg(p.panel2)
+                        .text_color(p.ink)
                         .text_size(px(12.))
+                        .line_height(px(17.4))
+                        .text_align(gpui::TextAlign::Center)
                         .shadow(vec![
-                            gpui::BoxShadow::new(px(0.), px(6.), p.shadow().into())
-                                .blur_radius(px(18.)),
+                            gpui::BoxShadow::new(px(0.), px(16.), p.shadow().into())
+                                .blur_radius(px(36.)),
                         ])
                         .child(msg.clone())
                         .with_animation(
                             ("toast-in", self.ui.toast_gen()),
                             gpui::Animation::new(std::time::Duration::from_millis(220))
                                 .with_easing(gpui::ease_out_quint()),
-                            |el, t| el.opacity(t).relative().bottom(px(10.0 * (1.0 - t))),
+                            |el, t| el.opacity(t).relative().bottom(px(8.0 * (1.0 - t))),
                         ),
                 )
         })

@@ -18,7 +18,7 @@ pub struct PickSpec {
 }
 
 /// 下标必须与 `Pick` 的声明顺序一致（`#[test] pick_specs_cover_all` 把关）。
-pub const PICK_SPECS: [PickSpec; 11] = [
+pub const PICK_SPECS: [PickSpec; 12] = [
     PickSpec {
         title: "默认播放速度",
         sub: "新单集开始播放时使用",
@@ -128,6 +128,19 @@ pub const PICK_SPECS: [PickSpec; 11] = [
             ("不限", "0"),
         ],
     },
+    PickSpec {
+        title: "服务商",
+        sub: "OpenAI 官方或任意 OpenAI 兼容接口",
+        opts: &[
+            ("OpenAI", "openai"),
+            ("Claude", "claude"),
+            ("Gemini", "gemini"),
+            ("DeepSeek", "deepseek"),
+            ("Kimi", "kimi"),
+            ("GLM", "glm"),
+            ("自定义", "custom"),
+        ],
+    },
 ];
 
 pub fn pick_spec(f: Pick) -> &'static PickSpec {
@@ -170,6 +183,7 @@ pub fn read(f: Pick, p: &Prefs) -> String {
         Pick::TrTarget => p.tr_target().clone(),
         Pick::AutoCount => p.auto_download_count().to_string(),
         Pick::AutoCap => p.auto_cap_mb().to_string(),
+        Pick::AiProvider => p.ai_provider().to_string(),
     }
 }
 
@@ -215,6 +229,12 @@ pub fn write(f: Pick, p: &mut Prefs, v: &str) {
             if let Ok(x) = v.parse::<u32>() {
                 *p.auto_cap_mb_mut() = x;
             }
+        }
+        Pick::AiProvider => {
+            *p.ai_provider_mut() = v.to_string();
+            let prov = mt_core::llm::provider(v);
+            *p.ai_base_mut() = prov.map(|x| x.endpoint.to_string()).unwrap_or_default();
+            *p.ai_model_mut() = prov.map(|x| x.model.to_string()).unwrap_or_default();
         }
     }
 }

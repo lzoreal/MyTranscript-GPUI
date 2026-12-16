@@ -15,9 +15,9 @@ impl AppState {
         out = out.child(self.slider_row(p, Slide::Scale, &scale, cx));
         let lh = format!("{:.2}", self.prefs.reader_lh());
         out = out.child(self.slider_row(p, Slide::Lh, &lh, cx));
-        let w = format!("{:.0}", self.prefs.reader_w());
+        let w = format!("{:.0} px", self.prefs.reader_w());
         out = out.child(self.slider_row(p, Slide::Width, &w, cx));
-        let gap = format!("{:.0}", self.prefs.reader_gap());
+        let gap = format!("{:.0} px", self.prefs.reader_gap());
         out = out.child(self.slider_row(p, Slide::Gap, &gap, cx));
         let pend = format!("{:.0}%", self.prefs.reader_pending());
         out = out.child(self.slider_row(p, Slide::Pending, &pend, cx));

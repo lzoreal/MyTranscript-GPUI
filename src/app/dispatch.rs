@@ -307,6 +307,10 @@ impl AppState {
                 res,
             } => self.local_asr_msg(id, done, total, res, cx),
             AppEvent::Chapters { ep, url, res } => self.chapters_msg(ep, url, res),
+            AppEvent::VideoReady { path, wav, base } => {
+                self.video_ready(path, wav, base, cx);
+                true
+            }
         }
     }
 }

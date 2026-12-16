@@ -226,7 +226,10 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
             .or_else(|| tag_text(seg, "summary"))
             .map(|d| strip_tags(&d))
             .unwrap_or_default();
-        let chapters_url = attr_in(seg, "podcast:chapters", "url").unwrap_or_default();
+        // Podcasting 2.0 文档写 `url`，但 Podigee 等真实托管方普遍写 `href`；两种都收。
+        let chapters_url = attr_in(seg, "podcast:chapters", "url")
+            .or_else(|| attr_in(seg, "podcast:chapters", "href"))
+            .unwrap_or_default();
         let chapters = parse_podlove_chapters(seg);
         items.push(CustomItem {
             title: strip_tags(&it_title),

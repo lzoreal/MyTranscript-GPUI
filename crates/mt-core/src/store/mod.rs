@@ -271,7 +271,7 @@ fn default_true() -> bool {
     true
 }
 fn default_lang() -> LangMode {
-    LangMode::Both
+    LangMode::En
 }
 fn default_order() -> QueueOrder {
     QueueOrder::Sequential
@@ -289,13 +289,13 @@ fn default_lh() -> f32 {
     1.78
 }
 fn default_rw() -> f32 {
-    720.
+    780.
 }
 fn default_gap() -> f32 {
-    10.
+    4.
 }
 fn default_pending() -> f32 {
-    38.
+    42.
 }
 fn default_ls() -> f32 {
     0.06
@@ -344,7 +344,7 @@ impl Default for Saved {
             speed: default_speed(),
             sleep_min: 0,
             font_size: default_font(),
-            bilingual: true,
+            bilingual: false,
             word_mode: true,
             study_lang: StudyLang::ZhHans,
             translate_auto: false,
@@ -359,7 +359,7 @@ impl Default for Saved {
             sidebar: true,
             mode: 0,
             station: None,
-            auto_next: false,
+            auto_next: true,
             remember: true,
             lang: default_lang(),
             queue_order: default_order(),

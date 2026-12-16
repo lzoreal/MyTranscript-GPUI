@@ -72,6 +72,8 @@ pub enum Field {
     AskQ,
     /// 本集文字稿查找栏（真壳 `#findInput`）
     FindQ,
+    /// 剧集抽屉搜索框（真壳 `#drawer` 搜索）
+    DrawerQ,
 }
 
 impl Field {
@@ -105,6 +107,7 @@ impl Field {
             Field::LibraryQ => "library_q",
             Field::AskQ => "ask_q",
             Field::FindQ => "find_q",
+            Field::DrawerQ => "drawer_q",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -137,6 +140,7 @@ impl Field {
             Field::LibraryQ => "在我的播客中搜索…",
             Field::AskQ => "问这一集：他为什么这么说？/ 这集提过哪些车？",
             Field::FindQ => "在本集文字稿里搜…",
+            Field::DrawerQ => "搜索集号或标题…",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -153,6 +157,7 @@ impl Field {
                 | Field::LibraryQ
                 | Field::AskQ
                 | Field::FindQ
+                | Field::DrawerQ
         )
     }
 
@@ -197,6 +202,7 @@ impl Field {
             Field::LibraryQ,
             Field::AskQ,
             Field::FindQ,
+            Field::DrawerQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -255,6 +261,7 @@ impl AppState {
             Field::LibraryQ => self.ui.library_q(),
             Field::AskQ => self.ui.ask_input(),
             Field::FindQ => self.ui.find_q(),
+            Field::DrawerQ => self.ui.drawer_q(),
         }
     }
 
@@ -288,6 +295,7 @@ impl AppState {
             Field::LibraryQ => self.ui.library_q_mut(),
             Field::AskQ => self.ui.ask_input_mut(),
             Field::FindQ => self.ui.find_q_mut(),
+            Field::DrawerQ => self.ui.drawer_q_mut(),
         }
     }
 

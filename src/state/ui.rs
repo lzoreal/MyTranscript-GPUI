@@ -379,6 +379,11 @@ pub struct Ui {
 
     // —— 窗口几何 ——
     scroll: ScrollHandle,
+    /// 单集抽屉（EPISODES）自己的滚动句柄 + 下次打开是否要先定位当前集
+    drawer_scroll: ScrollHandle,
+    /// 剧集抽屉搜索词（真壳 #drawer 的搜索框）
+    drawer_q: String,
+    drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
     /// 上一帧跟着滚过的句子下标：换句才认一次，别每帧抢用户的手动滚动
@@ -501,6 +506,9 @@ impl Ui {
             st_url: String::new(),
 
             scroll: ScrollHandle::new(),
+            drawer_scroll: ScrollHandle::new(),
+            drawer_q: String::new(),
+            drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
             reader_anchor: None,
@@ -992,6 +1000,24 @@ impl Ui {
     }
     pub fn scroll_mut(&mut self) -> &mut ScrollHandle {
         &mut self.scroll
+    }
+    pub fn drawer_scroll(&self) -> &ScrollHandle {
+        &self.drawer_scroll
+    }
+    pub fn drawer_scroll_mut(&mut self) -> &mut ScrollHandle {
+        &mut self.drawer_scroll
+    }
+    pub fn drawer_q(&self) -> &String {
+        &self.drawer_q
+    }
+    pub fn drawer_q_mut(&mut self) -> &mut String {
+        &mut self.drawer_q
+    }
+    pub fn drawer_pending_scroll(&self) -> bool {
+        self.drawer_pending_scroll
+    }
+    pub fn set_drawer_pending_scroll(&mut self, v: bool) {
+        self.drawer_pending_scroll = v;
     }
     pub fn reader_scroll(&self) -> &ScrollHandle {
         &self.reader_scroll

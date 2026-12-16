@@ -32,7 +32,7 @@ impl AppState {
             .p(px(if menu_card { 8. } else { 10. }))
             .self_start();
         for (i, (_, name)) in PANES.iter().enumerate() {
-            let on = self.ui.set_sec == i;
+            let on = self.ui.set_sec() == i;
             let hard = matches!(p.kind, Kind::News | Kind::Plate | Kind::Console);
             let bar = if p.kind == Kind::News {
                 p.ink
@@ -59,17 +59,20 @@ impl AppState {
                     }))
                     .when(p.kind == Kind::Console, |d| d.font_family("Consolas"))
                     .when(hard, |d| {
-                        d.border_l_2()
-                            .border_color(if on { bar } else { rgba(0x00000000) })
+                        d.border_l_2().border_color(if on {
+                            bar
+                        } else {
+                            crate::theme::tokens::clear()
+                        })
                     })
                     .when(on, |d| {
                         d.text_color(p.accent_ink).font_weight(FontWeight::BOLD).bg(
                             if p.kind == Kind::News {
                                 p.panel2
                             } else if p.kind == Kind::Plate {
-                                rgba(0xc8b98f1a)
+                                crate::theme::tokens::plate_accent_10()
                             } else if p.kind == Kind::Console {
-                                rgba(0xd8a33c14)
+                                crate::theme::tokens::console_accent_08()
                             } else {
                                 p.wash_strong()
                             },
@@ -84,8 +87,8 @@ impl AppState {
                         } else {
                             p.muted
                         };
-                        d.text_color(crate::motion::hover_color(&key, base, p.ink))
-                            .child(crate::motion::hover_wash(
+                        d.text_color(self.rt.motion().hover_color(&key, base, p.ink))
+                            .child(self.rt.motion().hover_wash(
                                 key,
                                 gpui::Hsla::from(p.wash()),
                                 p.r(if hard { 0. } else { 8. }),
@@ -93,7 +96,7 @@ impl AppState {
                     })
                     .child(name.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.ui.set_sec = i;
+                        *this.ui.set_sec_mut() = i;
                         cx.notify();
                     })),
             );
@@ -139,17 +142,20 @@ impl AppState {
                             .find(|(k, _)| *k == self.pane_of())
                             .map(|(_, n)| *n)
                             .unwrap_or("");
+                        let show_title = !matches!(self.pane_of(), "nav" | "sidebar");
                         card(p)
                             .flex_1()
                             .min_w(px(0.))
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .line_height(px(20.))
-                                    .mb(px(8.))
-                                    .child(name.to_string()),
-                            )
+                            .when(show_title, |c| {
+                                c.child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .line_height(px(20.))
+                                        .mb(px(8.))
+                                        .child(name.to_string()),
+                                )
+                            })
                             .child(pane)
                     }),
             )

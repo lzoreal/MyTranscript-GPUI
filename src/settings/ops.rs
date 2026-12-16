@@ -23,24 +23,31 @@ impl AppState {
         let mut hit = 0;
         let mut queued = 0;
         for (text, url) in pairs.iter() {
-            let matched = self.library.catalog.shows.iter().find(|sh| {
-                (!sh.feed.is_empty() && url.ends_with(&sh.feed.replace("%25", "%")))
-                    || (!text.is_empty()
-                        && sh.name.to_lowercase().contains(
-                            &text
-                                .to_lowercase()
-                                .trim_end_matches(" (unofficial) - transcripts")
-                                .to_string(),
-                        ))
-            });
+            let matched = self
+                .library
+                .catalog()
+                .shows
+                .iter()
+                .find(|sh| {
+                    (!sh.feed.is_empty() && url.ends_with(&sh.feed.replace("%25", "%")))
+                        || (!text.is_empty()
+                            && sh.name.to_lowercase().contains(
+                                &text
+                                    .to_lowercase()
+                                    .trim_end_matches(" (unofficial) - transcripts")
+                                    .to_string(),
+                            ))
+                })
+                .map(|sh| sh.slug.clone());
             match matched {
-                Some(sh) => {
-                    self.library.subscribed.insert(sh.slug.clone());
+                Some(slug) => {
+                    self.library.subscribed_mut().insert(slug);
                     hit += 1;
                 }
                 None => {
-                    if url.starts_with("http") && !self.rt.pending_feeds.iter().any(|u| u == url) {
-                        self.rt.pending_feeds.push(url.clone());
+                    if url.starts_with("http") && !self.rt.pending_feeds().iter().any(|u| u == url)
+                    {
+                        self.rt.pending_feeds_mut().push(url.clone());
                         queued += 1;
                     }
                 }
@@ -78,8 +85,8 @@ impl AppState {
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n<head><title>MyTranscript 订阅</title></head>\n<body>\n",
         );
         let mut n = 0;
-        for sh in self.library.catalog.shows.iter() {
-            if !self.library.subscribed.contains(&sh.slug) || sh.feed.is_empty() {
+        for sh in self.library.catalog().shows.iter() {
+            if !self.library.subscribed().contains(&sh.slug) || sh.feed.is_empty() {
                 continue;
             }
             let abs = if sh.feed.starts_with("http") {
@@ -95,8 +102,8 @@ impl AppState {
             ));
             n += 1;
         }
-        for c in self.library.custom.iter() {
-            if !self.library.subscribed.contains(&c.slug()) {
+        for c in self.library.custom().iter() {
+            if !self.library.subscribed().contains(&c.slug()) {
                 continue;
             }
             xml.push_str(&format!(
@@ -115,11 +122,38 @@ impl AppState {
         self.toast(&msg, cx);
     }
 
+    /// RSS 面板的 ✕：内置节目退订、自定义 feed 连同已抓单集一起移除。
+    pub fn remove_subscription(&mut self, key: &str, cx: &mut Context<Self>) {
+        let name = self
+            .library
+            .catalog()
+            .shows
+            .iter()
+            .find(|s| s.slug == key)
+            .map(|s| s.name.clone())
+            .or_else(|| {
+                self.library
+                    .custom()
+                    .iter()
+                    .find(|c| c.slug() == key)
+                    .map(|c| c.name.clone())
+            })
+            .unwrap_or_else(|| key.to_string());
+        let removed = self.library.subscribed_mut().remove(key);
+        self.library.custom_mut().retain(|c| c.slug() != key);
+        self.sync_custom_episodes();
+        self.save();
+        if removed {
+            self.toast(format!("已移除订阅「{name}」。"), cx);
+        }
+        cx.notify();
+    }
+
     /// 订阅健康检查（本机、无网络）：重复 feed、非法地址、超过 90 天没更新。
     /// 90 天线按今天 2026-12-13 往前推，`latest` 是 ISO 日期，按字符串比较足够。
     pub fn check_subscriptions(&mut self, cx: &mut Context<Self>) {
         const CUTOFF: &str = "2026-09-14";
-        let shows = &self.library.catalog.shows;
+        let shows = &self.library.catalog().shows;
         let mut seen = std::collections::HashSet::new();
         let mut dup = 0;
         let mut bad = 0;
@@ -132,7 +166,7 @@ impl AppState {
                 bad += 1;
             }
             // 没有 feed 的 lastBuildDate 时用最近一集日期兜底
-            if let Some(ep) = self.library.episodes.iter().find(|e| e.slug == s.slug)
+            if let Some(ep) = self.library.episodes().iter().find(|e| e.slug == s.slug)
                 && ep.date.len() >= 10
                 && ep.date.as_str() < CUTOFF
             {

@@ -24,18 +24,49 @@ impl AppState {
             .map(|e| e.show.clone())
             .unwrap_or_else(|| "全部节目".into());
 
-        let mut rows = div()
+        let q = self.ui.drawer_q().trim().to_lowercase();
+        let rows: Vec<usize> = eps
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| {
+                q.is_empty()
+                    || e.title.to_lowercase().contains(&q)
+                    || e.show.to_lowercase().contains(&q)
+                    || format!("#{}", total.saturating_sub(*i)).contains(&q)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let rows_n = rows.len();
+        // 首次打开抽屉：自动滚到当前播放集，别让用户从最新一集一路往下找。
+        // 打开期间用户自己滚走后不再抢位置（pending 只认一次）。
+        let cur_idx = rows.iter().position(|&ix| eps[ix].id == cur_id);
+        if self.ui.drawer_pending_scroll() {
+            if let Some(ix) = cur_idx {
+                // 行高约 88（一行标题 4 + 两行标题 23 + 日期/间距），先粗落位；
+                // 落到视口里之后由用户自由滚动，不逐帧校正。
+                let y = -(ix as f32 * 88. - 24.);
+                self.ui
+                    .drawer_scroll_mut()
+                    .set_offset(gpui::point(px(0.), px(y.min(0.))));
+            }
+            self.ui.set_drawer_pending_scroll(false);
+        }
+        let mut list = div()
+            .id("drawer-list")
             .flex()
             .flex_col()
             .flex_1()
-            .min_h(px(0.))
-            .overflow_hidden();
-        for (i, ep) in eps.iter().enumerate() {
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(self.ui.drawer_scroll());
+        for orig in rows {
+            let ep = &eps[orig];
             let id = ep.id.clone();
             let on = id == cur_id;
-            rows = rows.child(
+            // 循环计数用原全集序号 orig（id/hover key/集号都按它）。
+            list = list.child(
                 div()
-                    .id(("epd", i))
+                    .id(("epd", orig))
                     .relative()
                     .flex()
                     .items_start()
@@ -47,7 +78,7 @@ impl AppState {
                     .cursor_pointer()
                     .when(on, |d| d.bg(crate::theme::tokens::console_accent_07()))
                     .child(self.rt.motion().hover_wash(
-                        format!("epd-{i}"),
+                        format!("epd-{orig}"),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
                     ))
@@ -56,6 +87,8 @@ impl AppState {
                             this.play_index(pos, cx);
                         }
                         *this.ui.sheet_mut() = None;
+                        *this.ui.drawer_q_mut() = String::new();
+                        this.ui.set_drawer_pending_scroll(true);
                         cx.notify();
                     }))
                     .when(on, |d| {
@@ -89,7 +122,7 @@ impl AppState {
                                     .text_size(px(11.))
                                     .text_color(p.dim)
                                     // 真壳写的是集号（#269 = 最新一集），不是内部 id
-                                    .child(format!("#{}", total.saturating_sub(i))),
+                                    .child(format!("#{}", total.saturating_sub(orig))),
                             )
                             .child(
                                 div()
@@ -143,6 +176,8 @@ impl AppState {
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
                     *this.ui.sheet_mut() = None;
+                    *this.ui.drawer_q_mut() = String::new();
+                    this.ui.set_drawer_pending_scroll(true);
                     cx.notify();
                 }),
             )
@@ -189,7 +224,7 @@ impl AppState {
                                 div()
                                     .text_size(px(10.5))
                                     .text_color(p.dim)
-                                    .child(format!("{total} / {total}")),
+                                    .child(format!("{rows_n} / {total}")),
                             )
                             .child(
                                 div()
@@ -208,6 +243,8 @@ impl AppState {
                                     ))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         *this.ui.sheet_mut() = None;
+                                        *this.ui.drawer_q_mut() = String::new();
+                                        this.ui.set_drawer_pending_scroll(true);
                                         cx.notify();
                                     }))
                                     .child(icons::icon("x", 14., p.muted)),
@@ -246,7 +283,10 @@ impl AppState {
                                     .child(icons::icon("chevron_down", 11., p.muted)),
                             ),
                     )
-                    .child(
+                    .child({
+                        let focused = self.ui.field_focus() == Some(crate::form::Field::DrawerQ);
+                        let field =
+                            self.input_row_bare_grow(p, crate::form::Field::DrawerQ, 32., cx);
                         div()
                             .mt(px(12.))
                             .mb(px(8.))
@@ -256,15 +296,21 @@ impl AppState {
                             .items_center()
                             .gap(px(8.))
                             .border_b_1()
-                            .border_color(p.line)
+                            .border_color(if focused { p.accent } else { p.line })
+                            .cursor_text()
+                            .on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _, window, cx| {
+                                    *this.ui.field_focus_mut() = Some(crate::form::Field::DrawerQ);
+                                    let handle = this.ui.field_handle().clone();
+                                    window.focus(&handle, cx);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
                             .child(icons::icon("search", 12., p.dim))
-                            .child(
-                                div()
-                                    .text_size(px(12.5))
-                                    .text_color(p.dim)
-                                    .child("搜索集号或标题…"),
-                            ),
-                    )
+                            .child(field)
+                    })
                     .child(
                         div()
                             .mt(px(8.))
@@ -272,8 +318,7 @@ impl AppState {
                             .flex_col()
                             .flex_1()
                             .min_h(px(0.))
-                            .overflow_hidden()
-                            .child(rows),
+                            .child(list),
                     ),
             )
             .into_any_element()

@@ -9,8 +9,8 @@ use crate::settings::*;
 
 impl AppState {
     pub(crate) fn pane_theme(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let now_kind = self.prefs.kind;
-        let now_pack = self.prefs.pack;
+        let now_kind = self.prefs.kind();
+        let now_pack = self.prefs.pack();
         // 官方 `.theme-grid`：4 列等宽（卡宽 = (面板宽 - 3×10) / 4，1120 下 196），
         // 12 张内置卡 + 第 4 行第 1 张「存为自定义主题」。
         type Card = (
@@ -73,7 +73,7 @@ impl AppState {
                 .id(("thc", i))
                 .flex_1()
                 .min_w(px(0.))
-                .h(px(82.5))
+                .h(px(79.))
                 .p(px(9.))
                 .flex()
                 .flex_col()
@@ -104,7 +104,7 @@ impl AppState {
                         .bg(rgb(sw_bg))
                         .border_1()
                         .border_color(if kp.dark {
-                            rgba(0xffffff30)
+                            crate::theme::tokens::white_19()
                         } else {
                             kp.ink.opacity(0.18)
                         })
@@ -152,11 +152,11 @@ impl AppState {
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(k) = kk {
-                        this.prefs.kind = k;
-                        this.prefs.pack = Pack::None;
+                        *this.prefs.kind_mut() = k;
+                        *this.prefs.pack_mut() = Pack::None;
                     }
                     if let Some(pk) = pp {
-                        this.prefs.pack = pk;
+                        *this.prefs.pack_mut() = pk;
                     }
                     this.save();
                     cx.notify();
@@ -178,7 +178,7 @@ impl AppState {
         let custom = div()
             .id("theme-custom")
             .w(px(196.))
-            .h(px(82.5))
+            .h(px(79.))
             .flex()
             .flex_col()
             .items_center()
@@ -186,17 +186,18 @@ impl AppState {
             .gap(px(4.))
             .rounded(p.r(if p.sharp { 0. } else { 11. }))
             .border_1()
-            .border_color(crate::motion::hover_color(
-                "set-存为自定义主题",
-                p.line2,
-                p.muted,
-            ))
+            .border_color(
+                self.rt
+                    .motion()
+                    .hover_color("set-存为自定义主题", p.line2, p.muted),
+            )
             .cursor_pointer()
             .relative()
-            .child(crate::motion::hover_probe(
-                "set-存为自定义主题",
-                "set-存为自定义主题",
-            ))
+            .child(
+                self.rt
+                    .motion()
+                    .hover_probe("set-存为自定义主题", "set-存为自定义主题"),
+            )
             .child(div().text_size(px(20.)).text_color(p.muted).child("＋"))
             .child(
                 div()
@@ -205,7 +206,7 @@ impl AppState {
                     .child("存为自定义主题"),
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                this.ui.field_focus = Some(crate::form::Field::ThemeName);
+                *this.ui.field_focus_mut() = Some(crate::form::Field::ThemeName);
                 cx.notify();
             }));
         rows.push(div().flex().w_full().gap(px(10.)).child(custom));
@@ -226,18 +227,24 @@ impl AppState {
             ("b", "skel-b", "变体 b"),
             ("c", "skel-c", "变体 c"),
         ] {
-            let on = self.prefs.skeleton == id;
-            chips = chips.child(ui::chip(p, label, on).id(key).cursor_pointer().on_click(
-                cx.listener(move |this, _, _, cx| {
-                    this.prefs.skeleton = id.to_string();
-                    this.save();
-                    cx.notify();
-                }),
-            ));
+            let on = self.prefs.skeleton() == id;
+            chips = chips.child(
+                ui::chip(self.rt.motion(), p, label, on)
+                    .id(key)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.prefs.skeleton_mut() = id.to_string();
+                        this.save();
+                        cx.notify();
+                    })),
+            );
         }
 
+        let motion = self.rt.motion().clone();
         let btn = |label: &'static str, key: &'static str, filled: bool| {
-            ui::pill_button(p, label, filled).id(key).cursor_pointer()
+            ui::pill_button(&motion, p, label, filled)
+                .id(key)
+                .cursor_pointer()
         };
 
         let form = div()
@@ -304,16 +311,16 @@ impl AppState {
                         },
                     )))
                     .child(btn("停用", "thb-off", false).on_click(cx.listener(|this, _, _, cx| {
-                        this.prefs.css_override.clear();
-                        this.prefs.theme_mobile.clear();
-                        this.prefs.html_override.clear();
-                        this.prefs.region_json.clear();
+                        this.prefs.css_override_mut().clear();
+                        this.prefs.theme_mobile_mut().clear();
+                        this.prefs.html_override_mut().clear();
+                        this.prefs.region_json_mut().clear();
                         this.save();
                         this.toast("已停用自定义主题，回到内置主题", cx);
                         cx.notify();
                     })))
                     .child(btn("插入模板", "thb-tpl", false).on_click(cx.listener(|this, _, _, cx| {
-                        this.prefs.css_override =
+                        *this.prefs.css_override_mut() =
                             ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}".to_string();
                         cx.notify();
                     })))
@@ -325,22 +332,22 @@ impl AppState {
                                         let get = |k: &str| {
                                             v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
                                         };
-                                        this.prefs.theme_name = get("name");
-                                        this.prefs.css_override = v
+                                        *this.prefs.theme_name_mut() = get("name");
+                                        *this.prefs.css_override_mut() = v
                                             .get("css")
                                             .and_then(|x| x.as_str())
                                             .unwrap_or("")
                                             .to_string();
-                                        this.prefs.theme_mobile = v
+                                        *this.prefs.theme_mobile_mut() = v
                                             .get("mobileCss")
                                             .and_then(|x| x.as_str())
                                             .unwrap_or("")
                                             .to_string();
-                                        this.prefs.html_override = get("html");
-                                        this.prefs.region_json = get("region");
+                                        *this.prefs.html_override_mut() = get("html");
+                                        *this.prefs.region_json_mut() = get("region");
                                         let sk = get("skeleton");
                                         if !sk.is_empty() {
-                                            this.prefs.skeleton = sk;
+                                            *this.prefs.skeleton_mut() = sk;
                                         }
                                         this.save();
                                         this.toast("已导入主题并应用", cx);
@@ -354,17 +361,17 @@ impl AppState {
                     })))
                     .child(btn("导出主题", "thb-out", false).on_click(cx.listener(|this, _, _, cx| {
                         let payload = serde_json::json!({
-                            "name": this.prefs.theme_name,
-                            "css": this.prefs.css_override,
-                            "mobileCss": this.prefs.theme_mobile,
-                            "html": this.prefs.html_override,
-                            "region": this.prefs.region_json,
-                            "skeleton": this.prefs.skeleton,
+                            "name": this.prefs.theme_name(),
+                            "css": this.prefs.css_override(),
+                            "mobileCss": this.prefs.theme_mobile(),
+                            "html": this.prefs.html_override(),
+                            "region": this.prefs.region_json(),
+                            "skeleton": this.prefs.skeleton(),
                         });
-                        let name = if this.prefs.theme_name.is_empty() {
+                        let name = if this.prefs.theme_name().is_empty() {
                             "my-theme.json".to_string()
                         } else {
-                            format!("{}.json", this.prefs.theme_name)
+                            format!("{}.json", this.prefs.theme_name())
                         };
                         if let Some(path) = save_file("json", &name, "导出主题") {
                             let _ = std::fs::write(
@@ -376,23 +383,23 @@ impl AppState {
                     })))
                     .child(btn("复制配置", "thb-copy", false).on_click(cx.listener(|this, _, _, cx| {
                         let payload = serde_json::json!({
-                            "name": this.prefs.theme_name,
-                            "css": this.prefs.css_override,
-                            "mobileCss": this.prefs.theme_mobile,
-                            "html": this.prefs.html_override,
-                            "region": this.prefs.region_json,
-                            "skeleton": this.prefs.skeleton,
+                            "name": this.prefs.theme_name(),
+                            "css": this.prefs.css_override(),
+                            "mobileCss": this.prefs.theme_mobile(),
+                            "html": this.prefs.html_override(),
+                            "region": this.prefs.region_json(),
+                            "skeleton": this.prefs.skeleton(),
                         });
                         crate::app::copy_to_clipboard(&payload.to_string());
                         this.toast("配置 JSON 已复制", cx);
                     })))
                     .child(btn("恢复默认", "thb-reset", false).on_click(cx.listener(|this, _, _, cx| {
-                        this.prefs.theme_name.clear();
-                        this.prefs.css_override.clear();
-                        this.prefs.theme_mobile.clear();
-                        this.prefs.html_override.clear();
-                        this.prefs.region_json.clear();
-                        this.prefs.skeleton = "base".to_string();
+                        this.prefs.theme_name_mut().clear();
+                        this.prefs.css_override_mut().clear();
+                        this.prefs.theme_mobile_mut().clear();
+                        this.prefs.html_override_mut().clear();
+                        this.prefs.region_json_mut().clear();
+                        *this.prefs.skeleton_mut() = "base".to_string();
                         this.save();
                         this.toast("已恢复默认主题配置", cx);
                         cx.notify();

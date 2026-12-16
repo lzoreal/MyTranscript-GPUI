@@ -27,6 +27,8 @@ impl AppState {
             Some(width),
             false,
             false,
+            false,
+            false,
             cx,
         )
     }
@@ -34,7 +36,63 @@ impl AppState {
     /// 撑满剩余宽度的输入框：真壳里「本集问答」的 `.ask-input` 是 `flex:1`，
     /// 按钮紧随其后，所以宽度由外层容器决定（`wrap` 只用于长文本换行估算）。
     pub fn input_row_grow(&mut self, p: &Palette, f: Field, cx: &mut Context<Self>) -> Div {
-        self.input_row_full(p, f, None, None, None, None, None, false, false, cx)
+        self.input_row_full(
+            p, f, None, None, None, None, None, false, false, false, false, cx,
+        )
+    }
+
+    /// 只返回输入框本体（用于「输入框 + 按钮」同排的控件）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn input_box_only(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        ph: &str,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        self.input_row_full(
+            p,
+            f,
+            None,
+            None,
+            Some(ph.to_string()),
+            Some(32.),
+            Some(width),
+            false,
+            false,
+            false,
+            true,
+            cx,
+        )
+    }
+
+    /// 设置页 `.setting-row` 里的横向输入行：左 strong + 说明，右侧固定宽输入框。
+    #[allow(clippy::too_many_arguments)]
+    pub fn input_setting_row(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        title: &'static str,
+        sub: &'static str,
+        ph: &str,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        self.input_row_full(
+            p,
+            f,
+            Some(title),
+            Some(sub),
+            Some(ph.to_string()),
+            Some(32.),
+            Some(width),
+            false,
+            false,
+            true,
+            false,
+            cx,
+        )
     }
 
     /// 无外壳的输入框，自带 placeholder 与高度：浮层里的内联作答框用
@@ -58,6 +116,8 @@ impl AppState {
             Some(width),
             false,
             false,
+            false,
+            false,
             cx,
         )
     }
@@ -70,7 +130,20 @@ impl AppState {
         height: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.input_row_full(p, f, None, None, None, Some(height), None, true, false, cx)
+        self.input_row_full(
+            p,
+            f,
+            None,
+            None,
+            None,
+            Some(height),
+            None,
+            true,
+            false,
+            false,
+            false,
+            cx,
+        )
     }
 
     /// 表单字段（真壳 `.note-form`）：小号 muted 标签 + 38 高输入框 / 96 高文本框，
@@ -93,6 +166,8 @@ impl AppState {
             Some(width),
             false,
             true,
+            false,
+            false,
             cx,
         )
     }
@@ -109,6 +184,8 @@ impl AppState {
         width: Option<f32>,
         bare: bool,
         note: bool,
+        setting: bool,
+        box_only: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let focused = self.ui.field_focus() == Some(f);
@@ -384,6 +461,9 @@ impl AppState {
             Some(w) => area.w(px(w)),
             None => area.flex_1().min_w(px(0.)),
         };
+        if box_only {
+            return div().w(px(width.unwrap_or(100.))).flex_none().child(area);
+        }
 
         if f.inline() {
             // 搜索框形态：只要那颗 30 高的框（撑满款再包一层 flex，好让 flex:1 生效）
@@ -403,6 +483,41 @@ impl AppState {
                         .text_size(px(11.))
                         .text_color(p.muted)
                         .child(title.unwrap_or_default().to_string()),
+                )
+                .child(area);
+        }
+        if setting {
+            return div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .py(px(12.))
+                .border_b_1()
+                .border_color(p.line)
+                .w_full()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .line_height(px(17.))
+                                .text_color(p.ink)
+                                .child(title.unwrap_or_default().to_string()),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .text_size(px(11.))
+                                .text_color(p.muted)
+                                .line_height(px(15.))
+                                .child(sub.unwrap_or_default().to_string()),
+                        ),
                 )
                 .child(area);
         }

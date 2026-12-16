@@ -299,10 +299,10 @@ impl AppState {
             ("home", "home", "首页", Page::Home),
             ("library", "library", "播客库", Page::Library),
             ("local", "folder", "本地文件", Page::LocalFiles),
-            ("downloads", "download", "下载管理", Page::Downloads),
             ("discover", "compass", "发现", Page::Discover),
-            ("radio", "radio", "电台", Page::Radio),
             ("search", "search", "搜索", Page::Search),
+            ("downloads", "download", "下载管理", Page::Downloads),
+            ("radio", "radio", "电台", Page::Radio),
             ("inbox", "inbox", "收件箱", Page::Inbox),
             ("queue", "list", "播放队列", Page::Queue),
             ("history", "history", "收听历史", Page::History),
@@ -648,7 +648,9 @@ mod tests {
         let got = AppState::normalize_sidebar_order(&legacy);
         assert_eq!(got, AppState::sidebar_default_order());
         assert_eq!(got[0], "home");
-        assert_eq!(got[6], "search");
+        assert_eq!(got[4], "search");
+        assert_eq!(got[5], "downloads");
+        assert_eq!(got[6], "radio");
         assert_eq!(got[7], "inbox");
         assert_eq!(got.last().map(|s| s.as_str()), Some("settings"));
         assert!(!got.iter().any(|x| x == "text"));
@@ -673,9 +675,9 @@ mod tests {
                 "local",
                 "discover",
                 "library",
+                "search",
                 "downloads",
-                "radio",
-                "search"
+                "radio"
             ]
         );
         // 底部：settings 被保留在用户位置，其余按默认补齐；旧 text 丢弃

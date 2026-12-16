@@ -326,7 +326,7 @@ impl AppState {
                         .child(ui::cover(
                             self.rt.art(),
                             ui::initial_of(&show),
-                            40.,
+                            44.,
                             &show,
                             6.,
                         ))
@@ -337,7 +337,7 @@ impl AppState {
                                 .gap(px(3.))
                                 .child(
                                     div()
-                                        .text_size(px(14.))
+                                        .text_size(px(15.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(p.ink)
                                         .child(show.clone()),

@@ -109,6 +109,12 @@ pub enum AppEvent {
         url: String,
         res: Result<Vec<mt_core::models::Chapter>, String>,
     },
+    /// 视频准备完成：远程/本地视频的音轨抽取在后台线程做完后回传。
+    VideoReady {
+        path: String,
+        wav: Option<String>,
+        base: f64,
+    },
     /// 本地文件批量预转写：逐条回传（id 是本地条目键，done/total 是进度）
     LocalAsr {
         id: String,
@@ -146,6 +152,7 @@ impl AppEvent {
             Self::Download { .. } => "download",
             Self::Model { .. } => "model",
             Self::Chapters { .. } => "chapters",
+            Self::VideoReady { .. } => "video-ready",
             Self::LocalAsr { .. } => "local-asr",
         }
     }

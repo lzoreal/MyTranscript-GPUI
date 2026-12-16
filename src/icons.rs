@@ -57,6 +57,8 @@ pub const INFO: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 /// 真壳自绘标题栏的三颗窗钮：最小化 / 最大化 / 关闭
 pub const WIN_MIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg>"#;
 pub const WIN_MAX: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12"/></svg>"#;
+/// 真壳 `data-win="mini"`：两片叠放的圆角方框（打开桌面迷你窗 / 悬浮字幕窗）。
+pub const WIN_MINI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="11" height="11" rx="1.6"/><path d="M8.5 9V6.2A1.2 1.2 0 0 1 9.7 5h8.1A1.2 1.2 0 0 1 19 6.2v8.1a1.2 1.2 0 0 1-1.2 1.2H15"/></svg>"#;
 pub const SLIDERS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>"#;
 
 pub const SKIP_NEXT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M18 5v14"/><path d="M6 6l8 6-8 6z"/></svg>"#;
@@ -113,6 +115,7 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         "sliders" => SLIDERS,
         "win_min" => WIN_MIN,
         "win_max" => WIN_MAX,
+        "win_mini" => WIN_MINI,
         _ => wrap(""),
     };
     svg().data(body.as_bytes()).size(px(size)).text_color(color)

@@ -24,6 +24,7 @@ impl AppState {
             .on_click(cx.listener(|this, _, _, cx| {
                 *this.rt.vid_mut() = None;
                 *this.rt.vid_playing_mut() = false;
+                *this.rt.vid_loading_mut() = false;
                 this.rt.audio().pause();
                 this.go(Page::LocalFiles, cx);
             }));
@@ -83,7 +84,9 @@ impl AppState {
                         div()
                             .text_size(px(13.))
                             .text_color(crate::theme::tokens::white_53())
-                            .child(if self.video_current().is_some() {
+                            .child(if self.rt.vid_loading() {
+                                "正在准备视频…"
+                            } else if self.video_current().is_some() {
                                 "点播放键开始；画面走 ffmpeg 抽帧，声音走本机音轨"
                             } else {
                                 "还没有导入视频"
@@ -188,11 +191,13 @@ impl AppState {
             .child(cue_abs)
             .child(ctrl)
             .child(pbar);
-        picture = picture.child(
-            gpui::deferred(overlay)
-                .with_priority(120)
-                .into_any_element(),
-        );
+        if self.video_current().is_some() {
+            picture = picture.child(
+                gpui::deferred(overlay)
+                    .with_priority(120)
+                    .into_any_element(),
+            );
+        }
 
         // 错误 / 转写状态 / 说明（真壳：`.video-asr` 一行 + 小字一段）
         let mut body = div().flex().flex_col().w_full().child(
@@ -222,16 +227,18 @@ impl AppState {
                     .child(text),
             );
         }
-        body = body.child(
-            div()
-                .mt(px(10.))
-                .text_size(px(11.5))
-                .line_height(px(18.))
-                .text_color(p.muted)
-                .child(
-                    "画面走本进程的 ffmpeg 抽帧 + 本机音轨，边看边用本机模型转写：字幕晚一两句出现，拖动后从新位置重来。关掉再打开也能从上次的位置继续。",
-                ),
-        );
+        if self.video_current().is_some() {
+            body = body.child(
+                div()
+                    .mt(px(10.))
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(p.muted)
+                    .child(
+                        "画面走本进程的 ffmpeg 抽帧 + 本机音轨，边看边用本机模型转写：字幕晚一两句出现，拖动后从新位置重来。关掉再打开也能从上次的位置继续。",
+                    ),
+            );
+        }
         // 真壳页头只有「← 返回」；导入入口放在页尾（无视频时露出，避免和参考页头错位）。
         if self.video_current().is_none() {
             body = body.child(

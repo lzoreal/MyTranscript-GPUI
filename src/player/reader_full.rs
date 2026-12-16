@@ -7,7 +7,7 @@ use crate::pages::MONO;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Context, Div, Window, div, px};
+use gpui::{Context, Div, Window, div, linear_color_stop, linear_gradient, px};
 impl AppState {
     /// 播控台的播放页（真壳 `body.player-open` 那一屏）：
     /// 44 顶部条（← 主页 / 剧集 笔记 精听 / ⓘ 窗钮）→ 760 宽逐句稿 → 95 贴底 dock。
@@ -45,6 +45,21 @@ impl AppState {
         // 滚动行程、跟随滚动、点击命中都与全量渲染一致，没摆出来的本来也不在屏幕上。
         // 先只借一下句数：下面要动 ui 里的行高表，长借会把 &mut 挡死
         let total = self.cues_ref().len();
+        // ---- 正文排版（真壳 console 覆盖） ----
+        // `html[data-theme="console"] .transcript .cue`：sans 16px / line-height 1.95 /
+        // 颜色 soft，活动句 ink；`body.player-open .cue`：padding 16 竖向、底边一条 accent 8% 的线。
+        let console_skin = p.kind == crate::theme::Kind::Console;
+        let cue_scale = self.prefs.reader_scale() / 100.;
+        let cue_size = if console_skin { 16. } else { 18.5 } * cue_scale;
+        let cue_lh = cue_size
+            * if console_skin {
+                1.95
+            } else {
+                self.prefs.reader_lh()
+            };
+        // active 词高亮带：`.word.active` 的 background-image 罩住行盒下半截（56%~95%）。
+        let band_top = 3. + cue_lh * 0.56;
+        let band_h = cue_lh * 0.39;
         let vp = self.ui.reader_scroll().bounds();
         let off_y: f32 = (-self.ui.reader_scroll().offset().y).into();
         let vp_h: f32 = vp.size.height.into();
@@ -146,6 +161,8 @@ impl AppState {
             // 换句时排一个「待摆正」：本帧先最小滚动兜底（首帧行几何还没量），下一帧量到了再落位
             *self.ui.reader_anchor_mut() = active;
         }
+        // 当前句被用户滚出视野时，显示「回到当前句」浮动药丸（真壳 `#jumpPill.on`）。
+        let mut jump_away = false;
         if let Some(a) = active.filter(|a| self.ui.reader_anchor() == Some(*a)) {
             let boxr = self.ui.reader_scroll().bounds();
             let h = boxr.size.height;
@@ -197,10 +214,25 @@ impl AppState {
                 }
                 self.ui.reader_scroll().set_offset(off);
             }
+            let cur_top = boxr.top() + off.y + row_top;
+            jump_away = cur_top < boxr.top() - px(4.) || cur_top > boxr.top() + h - px(24.);
             // 只有「用实测几何」落位成功才算完。首帧行高还全是估值（换集 / 换窗口尺寸），
             // 这时候落位会差出几十行 —— 留着 anchor，下一帧量到真实行高再落一次。
             if precise {
                 *self.ui.reader_anchor_mut() = None;
+            }
+        } else if let Some(a) = active {
+            // 没在「待摆正」状态：用户自己滚走了，按当前实测几何判断当前句是否还在视野里。
+            let boxr = self.ui.reader_scroll().bounds();
+            let h = boxr.size.height;
+            if let Some(row) = self
+                .ui
+                .reader_scroll()
+                .bounds_for_item(a.saturating_sub(prev_from) + 1)
+            {
+                let off = self.ui.reader_scroll().offset();
+                let cur_top = boxr.top() + off.y + row.top();
+                jump_away = cur_top < boxr.top() - px(4.) || cur_top > boxr.top() + h - px(24.);
             }
         }
 
@@ -312,8 +344,13 @@ impl AppState {
                         )
                     })
                     .flex()
-                    .py(px(16.5))
+                    .py(px(16.))
                     .pl(px(26.))
+                    .font_family(if console_skin { "Segoe UI" } else { p.font() })
+                    .text_size(px(cue_size))
+                    .line_height(px(cue_lh))
+                    .border_b_1()
+                    .border_color(p.accent.opacity(0.08))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(seek_to);
@@ -321,16 +358,20 @@ impl AppState {
                         cx.notify();
                     }))
                     .child(
+                        // 真壳 `.cue::before`：左侧 2px 渐变竖条；`body.player-open` 下
+                        // left -14 / top 19 / bottom 19，从 accent2 渐变到 accent 22%。
                         div()
                             .absolute()
-                            .left(px(-8.))
-                            .top(px(16.))
-                            .bottom(px(16.))
+                            .left(px(-14.))
+                            .top(px(19.))
+                            .bottom(px(19.))
                             .w(px(2.))
-                            .bg(if is_active {
-                                p.accent
-                            } else {
-                                crate::theme::tokens::clear()
+                            .when(is_active, |d| {
+                                d.bg(linear_gradient(
+                                    180.,
+                                    linear_color_stop(p.accent2.opacity(0.85), 0.),
+                                    linear_color_stop(p.accent.opacity(0.19), 1.),
+                                ))
                             }),
                     )
                     .child(
@@ -340,7 +381,9 @@ impl AppState {
                             .pt(px(5.))
                             .font_family("Consolas")
                             .text_size(px(11.))
-                            .text_color(if is_active { p.soft } else { p.dim })
+                            .line_height(px(15.4))
+                            // 真壳 `.cue.active .stamp{color:var(--accent2)}`
+                            .text_color(if is_active { p.accent2 } else { p.dim })
                             .child(stamp),
                     )
                     .child(
@@ -349,80 +392,73 @@ impl AppState {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .font_family("Segoe UI")
-                                    .text_size(px(16.))
-                                    .children(words.iter().enumerate().map(|(wi, w)| {
-                                        // 真壳 `.word` 三态：已读满亮 / 当前词带高亮带 / 未读降不透明度，
-                                        // 换词时 160ms 线性过渡（`words::Words` 出帧系数，这里插值）
-                                        let on = Some(wi) == idx;
-                                        let level = if is_active { wstate.level(wi) } else { 1. };
-                                        let alpha = if is_active {
-                                            pending + (1. - pending) * level
+                            .child(div().flex().flex_wrap().flex_1().min_w_0().children(
+                                words.iter().enumerate().map(|(wi, w)| {
+                                    // 真壳 `.word` 三态：已读满亮 / 当前词带高亮带 / 未读降不透明度，
+                                    // 换词时 160ms 线性过渡（`words::Words` 出帧系数，这里插值）
+                                    let on = Some(wi) == idx;
+                                    let level = if is_active { wstate.level(wi) } else { 1. };
+                                    let alpha = if is_active {
+                                        pending + (1. - pending) * level
+                                    } else {
+                                        1.
+                                    };
+                                    // 点词查词（真壳长按/选中 → lookupWord(raw, at)）：
+                                    // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
+                                    let text = w.text.clone();
+                                    let at = w.s;
+                                    // 生词本三态 + 术语表记号（真壳 `.word.study-*` / `.word.vocab-mark`）
+                                    let st = self.library.study().status_of(&w.text);
+                                    // 一个词只出一个 div：词间距/上下留白/相对定位全挂在它身上。
+                                    // 早年是「外层 pr(4) + 内层 relative py(3)」两个 div，一万词就是
+                                    // 两万个节点，一帧光排版就几十毫秒。
+                                    // 真壳 `.word.active` 高亮带是罩住行盒下半截的实心色块（56%~95%），
+                                    // 必须画在文字**前面**（先入子节点=在下层），否则会盖住字形。
+                                    let mut wd = div()
+                                        .id(("rdx-w", (i << 16) | wi))
+                                        .relative()
+                                        .pr(px(4.))
+                                        .py(px(3.))
+                                        .cursor_pointer()
+                                        .text_color(if on {
+                                            p.bright
+                                        } else if is_active {
+                                            p.ink
                                         } else {
-                                            1.
-                                        };
-                                        // 点词查词（真壳长按/选中 → lookupWord(raw, at)）：
-                                        // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
-                                        let text = w.text.clone();
-                                        let at = w.s;
-                                        // 生词本三态 + 术语表记号（真壳 `.word.study-*` / `.word.vocab-mark`）
-                                        let st = self.library.study().status_of(&w.text);
-                                        // 一个词只出一个 div：词间距/上下留白/相对定位全挂在它身上。
-                                        // 早年是「外层 pr(4) + 内层 relative py(3)」两个 div，一万词就是
-                                        // 两万个节点，一帧光排版就几十毫秒。高亮带的 right 减去 pr(4)，
-                                        // 保证带宽仍然只罩住词本身（真壳 band 不含空格）。
-                                        super::wordpanel::word_term_mark(
+                                            p.soft
+                                        });
+                                    if on {
+                                        wd = wd.child(
                                             div()
-                                                .id(("rdx-w", (i << 16) | wi))
-                                                .relative()
-                                                .pr(px(4.))
-                                                .py(px(3.))
-                                                .cursor_pointer()
-                                                .text_color(if on {
-                                                    p.bright
-                                                } else if is_active {
-                                                    p.ink
-                                                } else {
-                                                    p.soft
-                                                })
-                                                .child(w.text.clone())
-                                                // 高亮带用**实心块**而不是 border：1px 级的边框在
-                                                // 150% 缩放下会被分摊成三行半透明，看起来很脏
-                                                .when(on, |d| {
-                                                    d.child(
-                                                        div()
-                                                            .absolute()
-                                                            .left(px(0.))
-                                                            .right(px(4.))
-                                                            .bottom(px(2.))
-                                                            .h(px(2.))
-                                                            .bg(p.word_band()),
-                                                    )
-                                                }),
-                                            p,
-                                            st,
-                                            marks.get(wi).and_then(|m| m.as_ref()),
-                                            alpha,
-                                        )
-                                        .on_mouse_down(
-                                            gpui::MouseButton::Left,
-                                            cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {
-                                                cx.stop_propagation()
-                                            }),
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.word_open(&text, Some(at), cx);
-                                            }),
-                                        )
-                                    })),
-                            )
+                                                .absolute()
+                                                .left(px(0.))
+                                                .right(px(4.))
+                                                .top(px(band_top))
+                                                .h(px(band_h))
+                                                .bg(p.word_band()),
+                                        );
+                                    }
+                                    wd = wd.child(w.text.clone());
+                                    super::wordpanel::word_term_mark(
+                                        wd,
+                                        p,
+                                        st,
+                                        marks.get(wi).and_then(|m| m.as_ref()),
+                                        alpha,
+                                    )
+                                    .on_mouse_down(
+                                        gpui::MouseButton::Left,
+                                        cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {
+                                            cx.stop_propagation()
+                                        }),
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            this.word_open(&text, Some(at), cx);
+                                        },
+                                    ))
+                                }),
+                            ))
                             .when(
                                 self.prefs.bilingual() && !c.zh.as_deref().unwrap_or("").is_empty(),
                                 |d| {
@@ -868,8 +904,66 @@ impl AppState {
             root_div = root_div.child(top);
         }
         // 列尾留白：最后一句别贴着 dock（原 `.pb(96)`）
-        root_div = root_div
-            .child(column.child(div().h(px(if immersive { 24. } else { 96. })).flex_none()));
+        let scroller = column.child(div().h(px(if immersive { 24. } else { 96. })).flex_none());
+        // console：`.transcript::before/::after` 两条 1px 竖线固定在版心两侧（中点 ±380）
+        let mut body = div().relative().flex_1().min_h_0().flex().flex_col();
+        if console_skin && !immersive {
+            let edge = ((width - 760.) / 2.).max(24.);
+            body = body
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(edge))
+                        .top_0()
+                        .bottom_0()
+                        .w(px(1.))
+                        .bg(p.line2),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(edge))
+                        .top_0()
+                        .bottom_0()
+                        .w(px(1.))
+                        .bg(p.line2),
+                );
+        }
+        root_div = root_div.child(body.child(scroller));
+        // 真壳 `#jumpPill.on`：用户滚离当前句时浮在顶部（player-open 下 top:14px / left:47%）。
+        if jump_away && let Some(a) = active {
+            let pill = div()
+                .id("rdx-jump-pill")
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(32.))
+                .pl(px(12.))
+                .pr(px(15.))
+                .rounded_full()
+                .border_1()
+                .border_color(p.accent.opacity(0.38))
+                .bg(p.panel2)
+                .text_size(px(11.5))
+                .text_color(p.ink)
+                .cursor_pointer()
+                .shadow(vec![
+                    gpui::BoxShadow::new(px(0.), px(16.), p.shadow().into()).blur_radius(px(36.)),
+                ])
+                .child(icons::icon("refresh", 12., p.ink))
+                .child("回到当前句")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    *this.ui.reader_anchor_mut() = Some(a);
+                    cx.notify();
+                }));
+            root_div = root_div.child(
+                div()
+                    .absolute()
+                    .top(px(14.))
+                    .left(px(width * 0.47 - 66.))
+                    .child(pill),
+            );
+        }
         if !immersive {
             root_div = root_div.child(dock);
         }

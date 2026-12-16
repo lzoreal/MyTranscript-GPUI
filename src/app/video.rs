@@ -145,11 +145,35 @@ impl AppState {
             return;
         }
         let base = self.video_saved_pos(&path);
-        let wav = crate::video::prepare_audio(&path)
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.clone());
+        *self.rt.vid_loading_mut() = true;
+        let tx = self.rt.bus().sender();
+        let p = path.clone();
+        crate::task::spawn("video-prepare", move || {
+            let wav = crate::video::prepare_audio(&p).map(|x| x.to_string_lossy().to_string());
+            let _ = tx.send(crate::events::AppEvent::VideoReady { path: p, wav, base });
+        });
+        cx.notify();
+    }
+
+    /// 后台音轨抽取完成：回到 UI 线程后再起音频与抽帧，避免远程视频卡死界面。
+    pub(crate) fn video_ready(
+        &mut self,
+        path: String,
+        wav: Option<String>,
+        base: f64,
+        cx: &mut Context<Self>,
+    ) {
+        if self.ui.page() != Page::Video {
+            *self.rt.vid_loading_mut() = false;
+            return;
+        }
+        if self.video_current().map(|(p, _)| p) != Some(path.clone()) {
+            return;
+        }
+        *self.rt.vid_loading_mut() = false;
+        let play_path = wav.unwrap_or_else(|| path.clone());
         self.rt.audio().stop();
-        self.rt.audio().play(&wav, "video", 0);
+        self.rt.audio().play(&play_path, "video", 0);
         *self.rt.vid_mut() = crate::video::Frames::open(&path, base, 640, 360);
         *self.rt.vid_playing_mut() = true;
         if base >= 8. && self.video_saved_pos(&path) > 0. {
@@ -164,6 +188,9 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
+        if self.rt.vid_loading() {
+            return;
+        }
         if self.rt.vid_playing() {
             self.rt.audio().pause();
             *self.rt.vid_playing_mut() = false;

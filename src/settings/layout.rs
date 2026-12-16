@@ -56,6 +56,10 @@ impl AppState {
             }
             Pick::TrEngine => *self.rt.tr_status_mut() = None,
             Pick::TrTarget => *self.rt.tr_status_mut() = None,
+            Pick::AiProvider => {
+                self.rt.ai_models_mut().clear();
+                *self.rt.ai_models_status_mut() = None;
+            }
             _ => {}
         }
     }
@@ -305,7 +309,12 @@ impl AppState {
         let n = spec.len().max(1);
         // 真壳 `.setting-row select` 是内容宽度、`max-width:230px`，不是固定 58
         let widest = spec.widest_chars() as f32;
-        let sel_w = (widest * 7.6 + 42.).clamp(58., 230.);
+        let sel_w = if matches!(f, Pick::AiProvider) {
+            // 真壳 `.setting-row select` 受浏览器原生下拉最小宽度影响实测 154px（OpenAI）
+            154.
+        } else {
+            (widest * 7.6 + 42.).clamp(58., 230.)
+        };
         let mut control = div()
             .id(("pick-sel", id as usize))
             .relative()

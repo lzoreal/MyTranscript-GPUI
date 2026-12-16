@@ -69,10 +69,14 @@ impl AppState {
             .flex()
             .flex_col()
             .child(section(p, "底栏", "4 个主槽，最右固定「更多」"))
-            .child(div().mt(px(8.)).child(note(
+            .child(div().mt(px(4.)).child(note(
                 p,
                 "手机底栏固定五项：首页 / 播客 / 电台 / 发现 / 我的。其他页面从「我的 → 全部功能」进入。",
             )))
+            .child(note(
+                p,
+                "底栏只放最常用的入口，其余功能都在「更多」弹出的底部面板里。",
+            ))
     }
     pub(crate) fn pane_sidebar(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         // 真壳 `#pane-sidebar`：工作台（top 7）+ 你的收听（bottom 9）两组，各自排序/显隐

@@ -68,6 +68,13 @@ impl AppState {
     /// 重扫 `media/`，把结果灌进 `library.dl_files`（真壳 `refreshOffline()`）。
     pub fn refresh_media(&mut self) {
         let dir = media_dir();
+        let known: Vec<String> = self
+            .library
+            .episodes()
+            .iter()
+            .map(|e| e.id.clone())
+            .chain(self.library.queue().iter().map(|e| e.id.clone()))
+            .collect();
         let mut out: Vec<DlFile> = Vec::new();
         if let Ok(rd) = std::fs::read_dir(&dir) {
             for e in rd.flatten() {
@@ -88,10 +95,17 @@ impl AppState {
                     .and_then(|x| x.to_str())
                     .unwrap_or("")
                     .to_string();
+                // 文件名是 safe_id 后的结果（`:`/`#` 等被换成 `_`）；反查真实单集 id，
+                // 否则下载页永远认不出这一集属于哪个节目、点播放也找不到对应音频。
+                let id = known
+                    .iter()
+                    .find(|x| safe_id(x) == stem)
+                    .cloned()
+                    .unwrap_or(stem);
                 let Ok(meta) = e.metadata() else { continue };
-                let tr = transcript_size(&stem);
+                let tr = transcript_size(&id);
                 out.push(DlFile {
-                    id: stem,
+                    id,
                     path,
                     bytes: meta.len(),
                     has_tr: tr.is_some(),
