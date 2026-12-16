@@ -249,27 +249,14 @@ impl AppState {
         }
     }
 
-    /// 封面后台下载完成 / hover 渐变仍在跑时标 dirty（`tick_delay` 据此切 16ms）。
+    /// 封面后台下载完成时标 dirty。
+    /// hover 渐变已改由 `drive_hover` 独立驱动，不再从这里按 tick 推进（否则和
+    /// 16ms 驱动叠加会按 2 倍速走完，而且空闲 tick 的 400ms 会让 hover 先卡半秒）。
     pub(crate) fn poll_art_motion(&mut self) -> bool {
-        let mut dirty = false;
-        // 封面后台下载完，重绘一帧把真图换上去
         if self.rt.art().version() != self.rt.art_seen() {
             *self.rt.art_seen_mut() = self.rt.art().version();
-            dirty = true;
+            return true;
         }
-        // hover 描边/字色的表驱动渐变：还在动就标 dirty，`tick_delay` 会自动切到 16ms。
-        // 步长取真实墙钟间隔：写死 50ms 时，播放中 33ms 一帧（快 1.5×）、hover 时 16ms
-        // 一帧（慢 3×），hover 渐变时长与手感随 tick 节奏漂移。上限截到 0.25s，
-        // 窗口被拖住/休眠回来后不至于一帧直接跳到终态。
-        let now = std::time::Instant::now();
-        let dt = now
-            .duration_since(self.rt.motion_at())
-            .as_secs_f32()
-            .clamp(0.001, 0.25);
-        *self.rt.motion_at_mut() = now;
-        if self.rt.motion().advance(dt) {
-            dirty = true;
-        }
-        dirty
+        false
     }
 }

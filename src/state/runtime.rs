@@ -120,8 +120,6 @@ pub struct Runtime {
     /// 拉回起点，不记这一笔就会在区间里反复跳（真壳有音频，不存在这种回拉）。
     ad_skipped: Option<(f32, f32)>,
     last_save: Instant,
-    /// 上一次推进动效表的时刻：`motion.advance` 按真实墙钟步长走，不写死 50ms。
-    motion_at: Instant,
     keys_ready: bool,
 }
 
@@ -196,7 +194,6 @@ impl Runtime {
             ch_ad_at: None,
             ad_skipped: None,
             last_save: Instant::now(),
-            motion_at: Instant::now(),
             keys_ready: false,
         }
     }
@@ -584,12 +581,6 @@ impl Runtime {
     }
     pub fn last_save_mut(&mut self) -> &mut Instant {
         &mut self.last_save
-    }
-    pub fn motion_at(&self) -> Instant {
-        self.motion_at
-    }
-    pub fn motion_at_mut(&mut self) -> &mut Instant {
-        &mut self.motion_at
     }
     pub fn keys_ready(&self) -> bool {
         self.keys_ready

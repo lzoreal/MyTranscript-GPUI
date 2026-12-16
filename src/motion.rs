@@ -6,11 +6,16 @@
 //! 约定：
 //! - key 用元素自己的稳定标识（导航 label、控件 id），不要每帧变化，否则弹簧每次重建。
 //! - `on_hover` 只在 enter/leave 各触发一次，`notify` 一次即可，不会随鼠标移动刷帧。
+//!
+//! 三张表（hover / fade / ratio）以前是三个模块级 `OnceLock<Mutex<..>>`；现在统一收进
+//! [`Motion`] 实例，由 `Runtime.motion` 持有。字段都是 `Arc`，克隆句柄很便宜，
+//! 所以事件回调与返回的 element 闭包（要求 `'static`）都能各拿一份 owned 句柄。
 
 use gpui::prelude::*;
 use gpui::{AnimationExt, Hsla, InteractiveElement, Pixels, SpringAnimation, SpringConfig, div};
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// hover / fade 两张表都是渲染期按 key 生长的（`format!("cs-item-{i}")` 一类），
 /// 元素消失后没人删键，换页翻列表只增不减。上限到了直接清空：
@@ -18,34 +23,312 @@ use std::sync::{Mutex, OnceLock};
 /// 比「长会话内存一直涨」划算得多。
 const ANIM_TABLE_CAP: usize = 4096;
 
-/// hover 表用 `String` 键：页面里的行/卡按 `id` 生成 key（`chome-row-<id>`），
-/// 只要同一个元素每帧用同一个串，弹簧状态就连续；元素消失后留下的键不影响渲染。
-fn table() -> &'static Mutex<HashMap<String, bool>> {
-    static T: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
-    T.get_or_init(|| Mutex::new(HashMap::new()))
+/// 窗口级「立刻重绘」回调：由 AppState / Mini 在渲染时各绑一次。
+type Waker = Arc<dyn Fn(&mut gpui::App) + Send + Sync>;
+
+#[derive(Default)]
+struct MotionTable {
+    /// hover 表用 `String` 键：页面里的行/卡按 `id` 生成 key（`chome-row-<id>`），
+    /// 只要同一个元素每帧用同一个串，状态就连续；元素消失后留下的键不影响渲染。
+    hover: HashMap<String, bool>,
+    /// hover 颜色渐变的进度表：**只存曾经用 fade 读过的 key**（hover_color / hover_fade）。
+    /// 单纯用 `with_spring` 的洗底层不在这里，避免白白拖起逐帧驱动。
+    fade: HashMap<String, f32>,
+    /// 正在过渡的 key（最多是鼠标刚扫过的那一两个），`advance` 只遍历它，
+    /// 不再每 16ms 扫全表、也不对每个 key 再锁一次 hover 表。
+    active: HashSet<String>,
 }
 
-pub fn hovered(key: &str) -> bool {
-    table()
-        .lock()
-        .map(|g| *g.get(key).unwrap_or(&false))
-        .unwrap_or(false)
+/// hover / fade / ratio 三张表 + hover 过渡逻辑的持有者（`Runtime.motion`）。
+#[derive(Clone, Default)]
+pub struct Motion {
+    table: Arc<Mutex<MotionTable>>,
+    /// 进度条的插值状态：记住上一帧的比例，变化时生成新的 animation id（GPUI 靠 id 重启动画）。
+    ratio: Arc<Mutex<HashMap<&'static str, RatioState>>>,
+    /// 主窗/迷你窗各自注册的「立刻重绘」回调（键是 EntityId）。
+    /// 以前 on_hover 只改表不通知视图：空闲 tick 400ms 一轮，hover 要先干等最多 400ms
+    /// 才第一次重绘，整页的描边/洗底/字色都像卡住一样。
+    wakers: Arc<Mutex<HashMap<gpui::EntityId, Waker>>>,
+    /// 同一时刻只有一个 hover 驱动循环在按 16ms 推 fade 表。
+    driver: Arc<AtomicBool>,
 }
 
-pub fn set_hovered(key: &str, on: bool) {
-    let changed = table()
-        .lock()
-        .map(|mut g| {
-            if g.len() > ANIM_TABLE_CAP {
-                g.clear();
+impl Motion {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn table(&self) -> std::sync::MutexGuard<'_, MotionTable> {
+        self.table.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn bind_waker(&self, id: gpui::EntityId, waker: Waker) {
+        let mut g = self.wakers.lock().unwrap_or_else(|p| p.into_inner());
+        g.insert(id, waker);
+    }
+
+    pub fn has_waker(&self, id: gpui::EntityId) -> bool {
+        self.wakers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&id)
+    }
+
+    /// 通知所有挂载的窗口立刻重绘（hover 事件与驱动帧共用）。
+    pub fn wake(&self, app: &mut gpui::App) {
+        let list: Vec<_> = self
+            .wakers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .values()
+            .cloned()
+            .collect();
+        for w in list {
+            w(app);
+        }
+    }
+
+    pub fn claim_driver(&self) -> bool {
+        self.driver
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    pub fn release_driver(&self) {
+        self.driver.store(false, Ordering::Release);
+    }
+
+    pub fn hovered(&self, key: &str) -> bool {
+        *self.table().hover.get(key).unwrap_or(&false)
+    }
+
+    pub fn set_hovered(&self, key: &str, on: bool) -> bool {
+        let mut t = self.table();
+        if t.hover.len() > ANIM_TABLE_CAP {
+            t.hover.clear();
+        }
+        let old = *t.hover.get(key).unwrap_or(&false);
+        if old != on {
+            t.hover.insert(key.to_string(), on);
+            // 只有用过 fade 的 key 才需要表驱动颜色渐变；hover_wash 走 with_spring，
+            // 重绘后自己动，不要为了它拉起 16ms 循环。
+            if let Some(v) = t.fade.get(key) {
+                let target = if on { 1.0 } else { 0.0 };
+                if (target - *v).abs() > 0.004 {
+                    t.active.insert(key.to_string());
+                }
             }
-            let old = *g.get(key).unwrap_or(&false);
-            g.insert(key.to_string(), on);
-            old != on
-        })
-        .unwrap_or(false);
-    if changed {
-        crate::log_debug!("motion", "hover {key} -> {on}");
+        }
+        if old != on {
+            crate::log_debug!("motion", "hover {key} -> {on}");
+        }
+        old != on
+    }
+
+    /// hover 事件统一入口：改状态 → 推进第一帧 → 立刻通知窗口（并视需要启动驱动）。
+    pub fn hover(&self, key: &str, on: bool, app: &mut gpui::App) {
+        if self.set_hovered(key, on) {
+            if self.animating() {
+                self.advance(0.016);
+            }
+            self.wake(app);
+        }
+    }
+
+    /// hover 渐变用的目标值：当前是否悬停在该 key 上。
+    pub fn hover_target(&self, key: &str) -> f32 {
+        if *self.table().hover.get(key).unwrap_or(&false) {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// 当前进度；第一次见到的 key 直接落在终态，避免首帧从 0 弹一下。
+    pub fn fade(&self, key: &str) -> f32 {
+        let mut t = self.table();
+        let target = if *t.hover.get(key).unwrap_or(&false) {
+            1.0
+        } else {
+            0.0
+        };
+        if let Some(v) = t.fade.get(key) {
+            return *v;
+        }
+        if t.fade.len() > ANIM_TABLE_CAP {
+            t.fade.clear();
+            t.active.clear();
+        }
+        t.fade.insert(key.to_string(), target);
+        target
+    }
+
+    /// 只推进 `active` 里的 key：`dt` 秒，指数逼近，约 180ms 收敛。
+    /// 返回「还有元素在动」——驱动循环据此决定是否继续下一帧。
+    pub fn advance(&self, dt: f32) -> bool {
+        let mut t = self.table();
+        if t.active.is_empty() {
+            return false;
+        }
+        let keys: Vec<String> = t.active.iter().cloned().collect();
+        let mut moving = false;
+        for k in keys {
+            let target = if *t.hover.get(&k).unwrap_or(&false) {
+                1.0
+            } else {
+                0.0
+            };
+            let mut done = false;
+            if let Some(v) = t.fade.get_mut(&k) {
+                let d = target - *v;
+                if d.abs() > 0.004 {
+                    *v += d * (dt / 0.09).min(1.0);
+                    if (target - *v).abs() <= 0.004 {
+                        *v = target;
+                        done = true;
+                    } else {
+                        moving = true;
+                    }
+                } else {
+                    *v = target;
+                    done = true;
+                }
+            } else {
+                done = true;
+            }
+            if done {
+                t.active.remove(&k);
+            }
+        }
+        moving
+    }
+
+    /// 是否还有 hover 渐变在跑。
+    pub fn animating(&self) -> bool {
+        !self.table().active.is_empty()
+    }
+
+    /// 当前进度对应的颜色：给图标之类「不能自己挂 hover」的子元素用。
+    pub fn hover_color(
+        &self,
+        key: impl AsRef<str>,
+        from: impl Into<Hsla>,
+        to: impl Into<Hsla>,
+    ) -> Hsla {
+        tween(from.into(), to.into(), self.fade(key.as_ref()))
+    }
+
+    /// hover 描边 + 字色工厂：泛型保留调用方的元素类型（`Div` / `Stateful<Div>`），
+    /// 颜色按当前进度逐通道插值。
+    /// 用法：删掉原 `.hover(|s| s.border_color(..).text_color(..))`，把
+    /// `motion.hover_fade(key, 常态描边, hover 描边, 常态字色, hover 字色)(div()...)` 包在最外层；
+    /// 弹簧颜色要盖住外层终态色，所以工厂必须在最外层。
+    pub fn hover_fade<E>(
+        &self,
+        key: impl Into<String>,
+        from_border: impl Into<Hsla>,
+        to_border: impl Into<Hsla>,
+        from_text: impl Into<Hsla>,
+        to_text: impl Into<Hsla>,
+    ) -> impl FnOnce(E) -> E
+    where
+        E: gpui::Styled + gpui::ParentElement + 'static,
+    {
+        let key: String = key.into();
+        let v = self.fade(&key);
+        let (fb, tb): (Hsla, Hsla) = (from_border.into(), to_border.into());
+        let (ft, tt): (Hsla, Hsla) = (from_text.into(), to_text.into());
+        let probe_key = key;
+        let motion = self.clone();
+        move |el: E| {
+            // `on_hover` 只挂在 Stateful 上，所以用一层透明的绝对定位探针接鼠标，
+            // 主角元素类型不变（调用方的 `.id()/.on_click()` 链不受影响）。
+            el.relative()
+                .border_color(tween(fb, tb, v))
+                .text_color(tween(ft, tt, v))
+                .child(motion.hover_probe(probe_key.clone(), probe_key.clone()))
+        }
+    }
+
+    /// 透明悬停探针：铺满父元素，只负责把 hover 状态写进本实例的 hover 表。
+    pub fn hover_probe(
+        &self,
+        key: impl Into<String>,
+        id: impl Into<String>,
+    ) -> impl gpui::IntoElement {
+        let key: String = key.into();
+        let id: String = id.into();
+        let motion = self.clone();
+        div()
+            .id(gpui::ElementId::Name(format!("probe-{id}").into()))
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .on_hover(
+                move |on: &bool, _w: &mut gpui::Window, app: &mut gpui::App| {
+                    motion.hover(&key, *on, app);
+                },
+            )
+    }
+
+    /// 通用「hover 洗底」层：绝对定位铺满父元素，自管 hover 状态并让背景 alpha 走弹簧。
+    /// 用法：父元素 `.relative()`，把这个 layer 作为**第一个 child**（画在内容下面）。
+    /// 只有背景会渐变；描边/字色仍由 `.hover()` 瞬切——叠图门禁按像素比对，
+    /// 逐通道插值要等所有站点都迁完再统一，别一半渐变一半瞬切造成「更怪」的观感。
+    pub fn hover_wash(
+        &self,
+        key: impl Into<String>,
+        color: Hsla,
+        radius: Pixels,
+    ) -> impl gpui::IntoElement {
+        let key: String = key.into();
+        let hit = eid("wash-hit", &key);
+        let anim = eid("wash-bg", &key);
+        let target = self.hover_target(&key);
+        let hover_key = key.clone();
+        let motion = self.clone();
+        div()
+            .id(hit)
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .rounded(radius)
+            .on_hover(
+                move |on: &bool, _w: &mut gpui::Window, app: &mut gpui::App| {
+                    motion.hover(&hover_key, *on, app);
+                },
+            )
+            .with_spring(anim, spring(target), move |d, v| {
+                d.bg(color.opacity(color.a * v))
+            })
+    }
+
+    /// 读取/推进某个进度条的插值状态。key 必须在这个进度条上稳定且唯一
+    /// （同一个 key 只能对应一个元素，否则两个条会互抢上一帧值）。
+    pub fn ratio(&self, key: &'static str, to: f32) -> RatioAnim {
+        let to = to.clamp(0., 1.);
+        // 毒锁不 panic：ratio 只是进度动画的上一帧比例，读半截脏数据最多闪一帧，
+        // 比「渲染线程直接 panic → 整窗白屏」可接受得多（和 audio/winchrome 的处理一致）。
+        let mut g = self
+            .ratio
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let st = g.entry(key).or_insert(RatioState {
+            last: to,
+            generation: 0,
+        });
+        if (st.last - to).abs() > 0.0002 {
+            st.generation += 1;
+        }
+        let from = st.last;
+        st.last = to;
+        RatioAnim {
+            from,
+            to,
+            id: gpui::ElementId::Name(format!("ratio-{key}-{}", st.generation).into()),
+        }
     }
 }
 
@@ -55,11 +338,6 @@ pub fn spring(target: f32) -> SpringAnimation<f32> {
     SpringAnimation::new(SpringConfig::new(520., 46., 1.))
         .to(target)
         .from(0.)
-}
-
-/// hover 渐变用的目标值：当前是否悬停在该 key 上。
-pub fn hover_target(key: &str) -> f32 {
-    if hovered(key) { 1.0 } else { 0.0 }
 }
 
 /// 稳定 element id：`with_spring` 靠它保存弹簧状态，前缀区分「洗底 / 当前页底色」两类弹簧。
@@ -74,7 +352,6 @@ pub fn fade_bg(color: Hsla, v: f32) -> Hsla {
 
 /// 颜色线性插值（h 走最短弧），用于「常态色 → hover 色」的过渡；v=1 必须等于目标色，
 /// 否则动画结束态与无动画时像素不一致，叠图门禁会漂。
-#[allow(dead_code)]
 pub fn tween(from: Hsla, to: Hsla, v: f32) -> Hsla {
     let v = v.clamp(0., 1.);
     let mut dh = to.h - from.h;
@@ -91,148 +368,10 @@ pub fn tween(from: Hsla, to: Hsla, v: f32) -> Hsla {
     }
 }
 
-/// hover 渐变的「浮点表」：0..1 的进度由 `tick` 推进，渲染时直接读，元素仍是普通 `Div`。
-/// 之前用 `with_spring` 会把元素包成 `SpringAnimationElement`，`chip()` 的返回型就保不住 `Div`，
-/// 调用方的 `.id()/.on_click()` 链会断（E0061）。改成表驱动后签名零变化。
-fn fade_table() -> &'static Mutex<HashMap<String, f32>> {
-    static T: OnceLock<Mutex<HashMap<String, f32>>> = OnceLock::new();
-    T.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-/// 当前进度；第一次见到的 key 直接落在终态，避免首帧从 0 弹一下。
-pub fn fade(key: &str) -> f32 {
-    let target = hover_target(key);
-    fade_table()
-        .lock()
-        .map(|mut g| {
-            if g.len() > ANIM_TABLE_CAP {
-                g.clear();
-            }
-            *g.entry(key.to_string()).or_insert(target)
-        })
-        .unwrap_or(target)
-}
-
-/// 推进所有 key：`dt` 秒，指数逼近，约 180ms 收敛（与 `spring` 的手感一致）。
-/// 返回「还有元素在动」——调用方据此把这一帧标 dirty 并继续以 16ms 轮询。
-pub fn advance(dt: f32) -> bool {
-    let mut moving = false;
-    if let Ok(mut g) = fade_table().lock() {
-        for (k, v) in g.iter_mut() {
-            let target = if hovered(k) { 1.0 } else { 0.0 };
-            let d = target - *v;
-            if d.abs() > 0.004 {
-                *v += d * (dt / 0.09).min(1.0);
-                moving = true;
-            } else if *v != target {
-                *v = target;
-            }
-        }
-    }
-    moving
-}
-
-/// 是否还有 hover 渐变在跑：`tick_delay` 据此把空闲的 400ms 收紧到 16ms。
-pub fn animating() -> bool {
-    fade_table()
-        .lock()
-        .map(|g| {
-            g.iter().any(|(k, v)| {
-                let target = if hovered(k) { 1.0 } else { 0.0 };
-                (target - *v).abs() > 0.004
-            })
-        })
-        .unwrap_or(false)
-}
-
-/// 当前进度对应的颜色：给图标之类「不能自己挂 hover」的子元素用。
-pub fn hover_color(key: impl AsRef<str>, from: impl Into<Hsla>, to: impl Into<Hsla>) -> Hsla {
-    tween(from.into(), to.into(), fade(key.as_ref()))
-}
-
-/// hover 描边 + 字色工厂：泛型保留调用方的元素类型（`Div` / `Stateful<Div>`），
-/// 颜色按当前进度逐通道插值。
-/// 用法：删掉原 `.hover(|s| s.border_color(..).text_color(..))`，把
-/// `motion::hover_fade(key, 常态描边, hover 描边, 常态字色, hover 字色)(div()...)` 包在最外层；
-/// 弹簧颜色要盖住外层终态色，所以工厂必须在最外层。
-pub fn hover_fade<E>(
-    key: impl Into<String>,
-    from_border: impl Into<Hsla>,
-    to_border: impl Into<Hsla>,
-    from_text: impl Into<Hsla>,
-    to_text: impl Into<Hsla>,
-) -> impl FnOnce(E) -> E
-where
-    E: gpui::Styled + gpui::ParentElement + 'static,
-{
-    let key: String = key.into();
-    let v = fade(&key);
-    let (fb, tb): (Hsla, Hsla) = (from_border.into(), to_border.into());
-    let (ft, tt): (Hsla, Hsla) = (from_text.into(), to_text.into());
-    let probe_key = key;
-    move |el: E| {
-        // `on_hover` 只挂在 Stateful 上，所以用一层透明的绝对定位探针接鼠标，
-        // 主角元素类型不变（调用方的 `.id()/.on_click()` 链不受影响）。
-        el.relative()
-            .border_color(tween(fb, tb, v))
-            .text_color(tween(ft, tt, v))
-            .child(hover_probe(probe_key.clone(), probe_key.clone()))
-    }
-}
-
-/// 透明悬停探针：铺满父元素，只负责把 hover 状态写进全局表。
-pub fn hover_probe(key: impl Into<String>, id: impl Into<String>) -> impl gpui::IntoElement {
-    let key: String = key.into();
-    let id: String = id.into();
-    div()
-        .id(gpui::ElementId::Name(format!("probe-{id}").into()))
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .on_hover(
-            move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
-                set_hovered(&key, *on);
-            },
-        )
-}
-
-/// 通用「hover 洗底」层：绝对定位铺满父元素，自管 hover 状态并让背景 alpha 走弹簧。
-/// 用法：父元素 `.relative()`，把这个 layer 作为**第一个 child**（画在内容下面）。
-/// 只有背景会渐变；描边/字色仍由 `.hover()` 瞬切——叠图门禁按像素比对，
-/// 逐通道插值要等所有站点都迁完再统一，别一半渐变一半瞬切造成「更怪」的观感。
-pub fn hover_wash(key: impl Into<String>, color: Hsla, radius: Pixels) -> impl gpui::IntoElement {
-    let key: String = key.into();
-    let hit = eid("wash-hit", &key);
-    let anim = eid("wash-bg", &key);
-    let target = hover_target(&key);
-    let hover_key = key.clone();
-    div()
-        .id(hit)
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .rounded(radius)
-        .on_hover(
-            move |on: &bool, _w: &mut gpui::Window, _cx: &mut gpui::App| {
-                set_hovered(&hover_key, *on);
-            },
-        )
-        .with_spring(anim, spring(target), move |d, v| {
-            d.bg(color.opacity(color.a * v))
-        })
-}
-
 /// 进度条的插值状态：记住上一帧的比例，变化时生成新的 animation id（GPUI 靠 id 重启动画）。
 struct RatioState {
     last: f32,
     generation: u64,
-}
-
-fn ratio_table() -> &'static Mutex<HashMap<&'static str, RatioState>> {
-    static T: OnceLock<Mutex<HashMap<&'static str, RatioState>>> = OnceLock::new();
-    T.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// 一次进度动画：`from` 是上一帧比例，`to` 是这一次算出来的比例，`id` 每次变化都换。
@@ -242,27 +381,64 @@ pub struct RatioAnim {
     pub id: gpui::ElementId,
 }
 
-/// 读取/推进某个进度条的插值状态。key 必须在这个进度条上稳定且唯一
-/// （同一个 key 只能对应一个元素，否则两个条会互抢上一帧值）。
-pub fn ratio(key: &'static str, to: f32) -> RatioAnim {
-    let to = to.clamp(0., 1.);
-    // 毒锁不 panic：ratio 只是进度动画的上一帧比例，读半截脏数据最多闪一帧，
-    // 比「渲染线程直接 panic → 整窗白屏」可接受得多（和 audio/winchrome 的处理一致）。
-    let mut g = ratio_table()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let st = g.entry(key).or_insert(RatioState {
-        last: to,
-        generation: 0,
-    });
-    if (st.last - to).abs() > 0.0002 {
-        st.generation += 1;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fade_seeds_at_rest_and_animates_on_hover() {
+        let m = Motion::new();
+        // 首次渲染读到常态 0，并登记这个 key 用表驱动
+        assert_eq!(m.fade("card"), 0.0);
+        assert!(!m.animating());
+        assert!(m.set_hovered("card", true));
+        assert!(m.animating());
+        assert_eq!(m.fade("card"), 0.0);
+        let mut steps = 0;
+        while m.advance(0.016) {
+            steps += 1;
+            assert!(steps < 40, "hover 渐变应在约 180ms 内收敛");
+        }
+        assert_eq!(m.fade("card"), 1.0);
+        assert!(!m.animating());
+        assert!(m.set_hovered("card", false));
+        assert!(m.animating());
+        while m.advance(0.016) {}
+        assert_eq!(m.fade("card"), 0.0);
+        assert!(!m.animating());
     }
-    let from = st.last;
-    st.last = to;
-    RatioAnim {
-        from,
-        to,
-        id: gpui::ElementId::Name(format!("ratio-{key}-{}", st.generation).into()),
+
+    #[test]
+    fn spring_only_key_does_not_start_fade_driver() {
+        let m = Motion::new();
+        assert!(m.set_hovered("wash-only", true));
+        assert_eq!(m.hover_target("wash-only"), 1.0);
+        // hover_wash 走 with_spring，不该拉起 16ms 表驱动
+        assert!(!m.animating());
+        assert!(!m.advance(0.016));
+        // 之后才出现的 hover_color 首帧直接落终态
+        assert_eq!(m.fade("wash-only"), 1.0);
+        assert!(!m.animating());
+    }
+
+    #[test]
+    fn hovered_before_first_fade_snaps_to_target() {
+        let m = Motion::new();
+        assert!(m.set_hovered("fresh", true));
+        assert_eq!(m.fade("fresh"), 1.0);
+        assert!(!m.animating());
+    }
+
+    #[test]
+    fn repeated_hover_signal_is_ignored() {
+        let m = Motion::new();
+        assert_eq!(m.fade("btn"), 0.0);
+        assert!(m.set_hovered("btn", true));
+        assert!(m.advance(0.016));
+        let mid = m.fade("btn");
+        assert!(mid > 0.0 && mid < 1.0);
+        // 同一个 on_hover 布尔重复送出，不应重置当前进度
+        assert!(!m.set_hovered("btn", true));
+        assert_eq!(m.fade("btn"), mid);
     }
 }

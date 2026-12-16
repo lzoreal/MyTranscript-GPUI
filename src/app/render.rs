@@ -3,6 +3,8 @@ use crate::theme::{Kind, Shell};
 use gpui::{Animation, AnimationExt, Context, IntoElement, KeyDownEvent, Window, div, px};
 impl Render for AppState {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // hover 事件要能立刻把当前窗口标脏（以前只能等空闲 tick 400ms 一轮，hover 先卡半秒）。
+        self.ensure_motion_waker(cx);
         // 构树耗时探针：`MYT_PROF=1` 每帧一行，平时只在超过 3ms 时打。
         // 为什么用 Drop 而不是在函数末尾打：阅读页那条分支是提前 `return root` 的，
         // 末尾那句永远走不到——曾经因此以为「阅读页构树很快」，其实是没在量。
@@ -415,6 +417,61 @@ struct BuildTimer {
     page: crate::app::Page,
     t0: std::time::Instant,
     always: bool,
+}
+
+impl AppState {
+    /// 把 Motion 的「立刻重绘」回调绑到当前窗口（每个 Entity 只绑一次）。
+    /// 回调只负责 notify；是否拉起 16ms 驱动循环由 `animating` 决定，
+    /// 这样 hover_wash 的原生 spring 只重绘一帧就交给 GPUI 自己插帧。
+    pub(crate) fn ensure_motion_waker(&mut self, cx: &mut Context<Self>) {
+        let id = cx.entity_id();
+        let motion = self.rt.motion().clone();
+        if motion.has_waker(id) {
+            return;
+        }
+        let weak = cx.entity().downgrade();
+        motion.bind_waker(
+            id,
+            std::sync::Arc::new(move |app: &mut gpui::App| {
+                let _ = weak.update(app, |this, cx| {
+                    cx.notify();
+                    if this.rt.motion().animating() {
+                        this.drive_hover(cx);
+                    }
+                });
+            }),
+        );
+    }
+
+    /// 表驱动 hover_fade（描边/字色/图标色）的 16ms 驱动：不再依赖主 tick 的节奏，
+    /// 从 hover 发生的第一帧就跑到收敛（约 180ms），不把播放中的 33ms 心跳当上限。
+    pub(crate) fn drive_hover(&mut self, cx: &mut Context<Self>) {
+        let motion = self.rt.motion().clone();
+        if !motion.claim_driver() {
+            return;
+        }
+        cx.spawn(async move |_this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(16))
+                    .await;
+                let moving = cx.update(|app: &mut gpui::App| {
+                    let moving = motion.advance(0.016);
+                    motion.wake(app);
+                    moving
+                });
+                if !moving {
+                    motion.release_driver();
+                    // 收尾瞬间如果又有新的 hover 进入 active，继续下一轮，别把它漏在 0.0。
+                    if motion.animating() && motion.claim_driver() {
+                        continue;
+                    }
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
 }
 
 impl BuildTimer {

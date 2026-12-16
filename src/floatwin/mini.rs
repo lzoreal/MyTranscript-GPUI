@@ -6,6 +6,10 @@ use super::*;
 
 pub struct Mini {
     _tick: Task<()>,
+    /// 封面缓存句柄（迷你窗是独立窗口，从主窗拿一份克隆）
+    art: crate::art::Art,
+    /// 动效表句柄（迷你窗自己的 tick 推 hover 渐变用）
+    motion: crate::motion::Motion,
     /// 上一次按字幕开关算出的窗口高（真壳 `mini_fit` 的等价物）
     last_h: f32,
 }
@@ -114,24 +118,38 @@ fn pin_mini() {
 fn pin_mini() {}
 
 impl Mini {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        cx: &mut Context<Self>,
+        art: crate::art::Art,
+        motion: crate::motion::Motion,
+    ) -> Self {
+        // hover 渐变由主窗的 16ms 驱动统一推进；这里只按常规节奏重绘快照。
+        // 以前这里也在调 anim.advance：两个窗口共享同一张表时，主窗 hover 会被
+        // mini 的 16ms 循环再推进一遍（双倍速），所以把推进权收给主窗驱动。
         let tick = cx.spawn(async move |this, cx| {
-            // 迷你窗是独立窗口，主窗的 tick 跑不到这里；hover 渐变必须自己推。
-            // 空闲 120ms 一轮（文案/进度够用），有渐变在跑时收到 16ms。
-            let mut dt = 0.12f32;
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_secs_f32(dt))
+                    .timer(Duration::from_millis(120))
                     .await;
-                let moving = crate::motion::advance(dt);
-                dt = if moving { 0.016 } else { 0.12 };
                 if this.update(cx, |_, cx| cx.notify()).is_err() {
                     break;
                 }
             }
         });
+        let id = cx.entity_id();
+        if !motion.has_waker(id) {
+            let weak = cx.entity().downgrade();
+            motion.bind_waker(
+                id,
+                std::sync::Arc::new(move |app: &mut gpui::App| {
+                    let _ = weak.update(app, |_, cx| cx.notify());
+                }),
+            );
+        }
         Self {
             _tick: tick,
+            art,
+            motion,
             last_h: 0.,
         }
     }
@@ -193,7 +211,7 @@ impl Render for Mini {
             .justify_center()
             .text_color(p.muted)
             .text_size(px(13.));
-        cover = match crate::art::bitmap(&snap.seed) {
+        cover = match self.art.bitmap(&snap.seed) {
             Some(pic) => cover.child(img(pic).object_fit(gpui::ObjectFit::Cover).size_full()),
             None => cover.child(initial),
         };
@@ -255,7 +273,7 @@ impl Render for Mini {
                                     .justify_center()
                                     .text_size(px(10.))
                                     .when(!cap_on, |d| d.opacity(0.55))
-                                    .child(crate::motion::hover_wash(
+                                    .child(self.motion.hover_wash(
                                         "fw-cap",
                                         gpui::Hsla::from(p.panel2),
                                         px(4.),
@@ -276,14 +294,14 @@ impl Render for Mini {
                                     .items_center()
                                     .justify_center()
                                     .text_size(px(11.))
-                                    .text_color(crate::motion::hover_color(
+                                    .text_color(self.motion.hover_color(
                                         "fw-close",
                                         p.muted,
-                                        rgb(0xffffff),
+                                        crate::theme::tokens::white_solid(),
                                     ))
-                                    .child(crate::motion::hover_wash(
+                                    .child(self.motion.hover_wash(
                                         "fw-close",
-                                        gpui::Hsla::from(rgb(0xd13438)),
+                                        gpui::Hsla::from(crate::theme::tokens::mini_red()),
                                         px(4.),
                                     ))
                                     .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
