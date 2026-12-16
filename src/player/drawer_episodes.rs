@@ -19,15 +19,49 @@ impl AppState {
             .current_episode()
             .map(|e| e.id.clone())
             .unwrap_or_default();
-        let show_name = self
+        let cur_slug = self
+            .current_episode()
+            .map(|e| e.slug.clone())
+            .unwrap_or_default();
+        let cur_show = self
             .current_episode()
             .map(|e| e.show.clone())
             .unwrap_or_else(|| "全部节目".into());
+        // 节目筛选项：按库中实际出现的节目去重，保持目录顺序
+        let mut show_opts: Vec<(String, String)> = Vec::new();
+        for e in &eps {
+            if e.slug.is_empty() || show_opts.iter().any(|(s, _)| s == &e.slug) {
+                continue;
+            }
+            show_opts.push((e.slug.clone(), e.show.clone()));
+        }
+        let selected = self.ui.drawer_show().clone();
+        let filter_slug = if selected.is_empty() {
+            cur_slug
+        } else if selected == "__all__" {
+            String::new()
+        } else {
+            selected.clone()
+        };
+        let show_name = if filter_slug.is_empty() {
+            "全部节目".to_string()
+        } else {
+            show_opts
+                .iter()
+                .find(|(s, _)| s == &filter_slug)
+                .map(|(_, n)| n.clone())
+                .unwrap_or(cur_show)
+        };
 
         let q = self.ui.drawer_q().trim().to_lowercase();
+        let show_total = eps
+            .iter()
+            .filter(|e| filter_slug.is_empty() || e.slug == filter_slug)
+            .count();
         let rows: Vec<usize> = eps
             .iter()
             .enumerate()
+            .filter(|(_, e)| filter_slug.is_empty() || e.slug == filter_slug)
             .filter(|(i, e)| {
                 q.is_empty()
                     || e.title.to_lowercase().contains(&q)
@@ -88,6 +122,8 @@ impl AppState {
                         }
                         *this.ui.sheet_mut() = None;
                         *this.ui.drawer_q_mut() = String::new();
+                        *this.ui.drawer_show_mut() = String::new();
+                        this.ui.set_drawer_show_open(false);
                         this.ui.set_drawer_pending_scroll(true);
                         cx.notify();
                     }))
@@ -177,6 +213,8 @@ impl AppState {
                 cx.listener(|this, _, _, cx| {
                     *this.ui.sheet_mut() = None;
                     *this.ui.drawer_q_mut() = String::new();
+                    *this.ui.drawer_show_mut() = String::new();
+                    this.ui.set_drawer_show_open(false);
                     this.ui.set_drawer_pending_scroll(true);
                     cx.notify();
                 }),
@@ -200,7 +238,10 @@ impl AppState {
                     ])
                     .flex()
                     .flex_col()
-                    .on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {}))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|_this, _, _, cx| cx.stop_propagation()),
+                    )
                     .child(
                         div()
                             .flex()
@@ -224,7 +265,7 @@ impl AppState {
                                 div()
                                     .text_size(px(10.5))
                                     .text_color(p.dim)
-                                    .child(format!("{rows_n} / {total}")),
+                                    .child(format!("{rows_n} / {show_total}")),
                             )
                             .child(
                                 div()
@@ -244,6 +285,8 @@ impl AppState {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         *this.ui.sheet_mut() = None;
                                         *this.ui.drawer_q_mut() = String::new();
+                                        *this.ui.drawer_show_mut() = String::new();
+                                        this.ui.set_drawer_show_open(false);
                                         this.ui.set_drawer_pending_scroll(true);
                                         cx.notify();
                                     }))
@@ -254,34 +297,117 @@ impl AppState {
                         div()
                             .mt(px(14.))
                             .flex()
-                            .items_center()
-                            .gap(px(8.))
+                            .flex_col()
+                            .gap(px(4.))
                             .child(
                                 div()
-                                    .w(px(28.))
-                                    .text_size(px(11.))
-                                    .text_color(p.muted)
-                                    .child("节目"),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .h(px(32.))
-                                    .px(px(6.))
                                     .flex()
                                     .items_center()
-                                    .justify_between()
-                                    .border_b_1()
-                                    .border_color(p.line)
+                                    .gap(px(8.))
                                     .child(
                                         div()
-                                            .text_size(px(11.5))
-                                            .text_color(p.ink)
-                                            .overflow_hidden()
-                                            .child(short(&show_name, 30)),
+                                            .w(px(28.))
+                                            .text_size(px(11.))
+                                            .text_color(p.muted)
+                                            .child("节目"),
                                     )
-                                    .child(icons::icon("chevron_down", 11., p.muted)),
-                            ),
+                                    .child(
+                                        div()
+                                            .id("drawer-show")
+                                            .relative()
+                                            .flex_1()
+                                            .h(px(32.))
+                                            .px(px(6.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .border_b_1()
+                                            .border_color(if self.ui.drawer_show_open() {
+                                                p.accent
+                                            } else {
+                                                p.line
+                                            })
+                                            .cursor_pointer()
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.5))
+                                                    .text_color(p.ink)
+                                                    .overflow_hidden()
+                                                    .child(short(&show_name, 30)),
+                                            )
+                                            .child(icons::icon(
+                                                if self.ui.drawer_show_open() {
+                                                    "chevron_up"
+                                                } else {
+                                                    "chevron_down"
+                                                },
+                                                11.,
+                                                p.muted,
+                                            ))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let open = this.ui.drawer_show_open();
+                                                this.ui.set_drawer_show_open(!open);
+                                                cx.notify();
+                                            })),
+                                    ),
+                            )
+                            .when(self.ui.drawer_show_open(), |d| {
+                                let mut menu = div()
+                                    .id("drawer-show-menu")
+                                    .ml(px(36.))
+                                    .mt(px(2.))
+                                    .rounded(p.r(6.))
+                                    .border_1()
+                                    .border_color(p.line)
+                                    .bg(p.bg)
+                                    .flex()
+                                    .flex_col()
+                                    .max_h(px(164.))
+                                    .overflow_y_scroll();
+                                // 全部节目（不做节目过滤）
+                                let all_on = filter_slug.is_empty();
+                                menu = menu.child(
+                                    div()
+                                        .id("drawer-show-all")
+                                        .h(px(30.))
+                                        .px(px(10.))
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(11.5))
+                                        .text_color(if all_on { p.accent_ink } else { p.soft })
+                                        .cursor_pointer()
+                                        .child("全部节目")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            *this.ui.drawer_show_mut() = "__all__".into();
+                                            this.ui.set_drawer_show_open(false);
+                                            this.ui.set_drawer_pending_scroll(true);
+                                            cx.notify();
+                                        })),
+                                );
+                                for (slug, name) in &show_opts {
+                                    let on = filter_slug == *slug;
+                                    let slug2 = slug.clone();
+                                    menu = menu.child(
+                                        div()
+                                            .id(format!("drawer-show-{slug}"))
+                                            .h(px(30.))
+                                            .px(px(10.))
+                                            .flex()
+                                            .items_center()
+                                            .text_size(px(11.5))
+                                            .text_color(if on { p.accent_ink } else { p.soft })
+                                            .cursor_pointer()
+                                            .child(short(name, 30))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                *this.ui.drawer_show_mut() = slug2.clone();
+                                                this.ui.set_drawer_show_open(false);
+                                                this.ui.set_drawer_pending_scroll(true);
+                                                cx.notify();
+                                            })),
+                                    );
+                                }
+                                d.child(menu)
+                            }),
                     )
                     .child({
                         let focused = self.ui.field_focus() == Some(crate::form::Field::DrawerQ);

@@ -271,15 +271,29 @@ impl AppState {
 
         let mut months = [0u32; 12];
         let mut year_eps: HashMap<String, u32> = HashMap::new();
+        // 月度柱状图也按「每集封顶后的年度总秒数」折算：listen_log 是增量流水，
+        // 直接累加各行会超过该集真实时长，和上面「听最多的节目」口径对不上。
+        let mut month_raw: HashMap<(String, usize), u32> = HashMap::new();
         for row in self.library.listen_log().iter() {
             let (y, m, _) = ymd(row.at);
             if y != want {
                 continue;
             }
             if (1..=12).contains(&m) {
-                months[(m - 1) as usize] += row.secs;
+                *month_raw
+                    .entry((row.ep.clone(), (m - 1) as usize))
+                    .or_insert(0) += row.secs;
             }
             *year_eps.entry(row.ep.clone()).or_insert(0) += row.secs;
+        }
+        for ((id, mi), raw) in month_raw {
+            let total_raw = year_eps.get(&id).copied().unwrap_or(0);
+            if total_raw == 0 {
+                continue;
+            }
+            let share =
+                (capped(&id, total_raw) as f64 * raw as f64 / total_raw as f64).round() as u32;
+            months[mi] += share;
         }
         let year_count = year_eps.len() as u32;
         let year_sec: u32 = year_eps.iter().map(|(id, sec)| capped(id, *sec)).sum();

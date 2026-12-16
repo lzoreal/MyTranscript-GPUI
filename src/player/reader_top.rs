@@ -171,16 +171,7 @@ impl AppState {
                             ))
                             .cursor_pointer()
                             .child(self.rt.motion().hover_probe("rdx-clip-now", "rdx-clip-now"))
-                            .child(icons::icon(
-                                "headphones",
-                                12.,
-                                gpui::Rgba::from(self.rt.motion().hover_color(
-                                    "rdx-clip-now",
-                                    p.muted,
-                                    p.accent_ink,
-                                )),
-                            ))
-                            .child("精听刚才")
+                            .child("◉ 精听刚才")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.open_intensive(cx);
                             })),

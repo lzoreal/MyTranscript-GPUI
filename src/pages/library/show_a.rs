@@ -88,10 +88,9 @@ impl AppState {
         let desc_text = if desc_full.is_empty() {
             "这档节目还没有简介。".to_string()
         } else if long_desc && !desc_open {
-            // 真壳 `-webkit-line-clamp:3`：三行高度内截断并补省略号
-            let flat = desc_full.split_whitespace().collect::<Vec<_>>().join(" ");
-            let cut: String = flat.chars().take(317).collect();
-            format!("{}…", cut.trim_end())
+            // 真壳 `-webkit-line-clamp:3`：交给 GPUI 原生 line_clamp 在第三行末尾补省略号，
+            // 不再按固定字数硬切（之前 317 字会在参考仍能排下的地方提前截断）。
+            desc_full.split_whitespace().collect::<Vec<_>>().join(" ")
         } else {
             desc_full
         };
@@ -103,12 +102,7 @@ impl AppState {
             .items_start()
             .child(
                 div()
-                    .max_h(if long_desc && !desc_open {
-                        px(66.)
-                    } else {
-                        px(2000.)
-                    })
-                    .overflow_hidden()
+                    .when(long_desc && !desc_open, |d| d.line_clamp(3))
                     .font_family(SERIF)
                     .text_size(px(13.))
                     .line_height(px(21.84))
@@ -117,7 +111,7 @@ impl AppState {
             );
         if long_desc {
             let key = "show-desc-toggle";
-            let tcol = self.rt.motion().hover_color(key, p.muted, p.ink);
+            let tcol = self.rt.motion().hover_color(key, p.accent_ink, p.accent);
             desc_col = desc_col.child(
                 div()
                     .id(key)

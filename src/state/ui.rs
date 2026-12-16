@@ -383,6 +383,9 @@ pub struct Ui {
     drawer_scroll: ScrollHandle,
     /// 剧集抽屉搜索词（真壳 #drawer 的搜索框）
     drawer_q: String,
+    /// 抽屉「节目」下拉当前选中的 slug（空 = 跟随正在播的单集所属节目）
+    drawer_show: String,
+    drawer_show_open: bool,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -508,6 +511,8 @@ impl Ui {
             scroll: ScrollHandle::new(),
             drawer_scroll: ScrollHandle::new(),
             drawer_q: String::new(),
+            drawer_show: String::new(),
+            drawer_show_open: false,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1013,6 +1018,22 @@ impl Ui {
     pub fn drawer_q_mut(&mut self) -> &mut String {
         &mut self.drawer_q
     }
+    pub fn drawer_show(&self) -> &String {
+        &self.drawer_show
+    }
+
+    pub fn drawer_show_mut(&mut self) -> &mut String {
+        &mut self.drawer_show
+    }
+
+    pub fn drawer_show_open(&self) -> bool {
+        self.drawer_show_open
+    }
+
+    pub fn set_drawer_show_open(&mut self, v: bool) {
+        self.drawer_show_open = v;
+    }
+
     pub fn drawer_pending_scroll(&self) -> bool {
         self.drawer_pending_scroll
     }
