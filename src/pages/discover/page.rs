@@ -85,12 +85,12 @@ impl AppState {
         );
 
         let poster = p.pack.poster();
-        let card = |inner: Div| {
+        let card = |inner: Div, mb: f32| {
             div()
-                .mb(px(if poster { 16. } else { 12. }))
+                .mb(px(if poster { mb } else { 12. }))
                 .border_1()
                 .border_color(if poster {
-                    gpui::rgba(0xffffff14)
+                    gpui::rgba(0xffffff16)
                 } else {
                     p.line
                 })
@@ -99,22 +99,26 @@ impl AppState {
                 } else {
                     p.panel
                 })
-                .when(poster, |d| d.rounded(px(16.)))
+                .when(poster, |d| d.rounded(px(14.)))
                 .child(inner)
         };
         let card_head = |title: &str, tail: String| {
             if poster {
+                // 真壳 `.card-pad` / `.section-title`：标题 15/19.5 EXTRA_BOLD，
+                // 尾部 11 muted，标题自身 margin-bottom 13。
                 return div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .pt(px(14.))
+                    .gap(px(12.))
+                    .pt(px(18.))
                     .px(px(18.))
-                    .pb(px(6.))
+                    .mb(px(13.))
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::BOLD)
+                            .line_height(px(19.5))
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.ink)
                             .child(title.to_string()),
                     )
@@ -148,6 +152,28 @@ impl AppState {
         };
         // 一个只读搜索框：点它进搜索页（真站是原生 input，这里用同一套 `.input` 外观）
         let fake_field = |placeholder: &str, _target: Option<&str>| {
+            if poster {
+                // 真壳 `.pod-filter input`：37.4 高、11 横内距、8 圆角、白 .043 底 / .1 边，
+                // 12.5px 字号，无放大镜图标。
+                return div()
+                    .flex()
+                    .items_center()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(37.4))
+                    .px(px(11.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffff1a))
+                    .bg(gpui::rgba(0xffffff0b))
+                    .cursor_text()
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(p.dim)
+                            .child(placeholder.to_string()),
+                    );
+            }
             div()
                 .flex()
                 .items_center()
@@ -156,10 +182,9 @@ impl AppState {
                 .min_w_0()
                 .h(px(36.))
                 .px(px(12.))
-                .rounded(if poster { px(10.) } else { px(0.) })
                 .border_1()
-                .border_color(if poster { p.ink.opacity(0.08) } else { p.line })
-                .bg(if poster { p.ink.opacity(0.03) } else { p.bg })
+                .border_color(p.line)
+                .bg(p.bg)
                 .cursor_text()
                 .child(icons::icon("search", 13., p.muted))
                 .child(
@@ -177,38 +202,59 @@ impl AppState {
             360.
         };
         let field = if poster {
-            self.input_row_bare_grow(p, crate::form::Field::DiscQ, 30., cx)
+            self.input_row_bare_grow(p, crate::form::Field::DiscQ, 33.4, cx)
         } else {
             self.input_row(p, crate::form::Field::DiscQ, "", "", field_w, cx)
         };
-        let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
-            .id("disc-online-go")
-            .on_click(cx.listener(|this, _, _, cx| {
-                let q = this.ui.disc_q().trim().to_string();
-                if q.is_empty() {
-                    this.toast("先输入关键词", cx);
-                    return;
-                }
-                this.rt.feed().run_search(&q);
-                this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
-            }));
+        let go_accent = p.accent;
+        let go_accent2 = p.accent2;
+        let go = if poster {
+            div()
+                .id("disc-online-go")
+                .h(px(33.))
+                .px(px(12.))
+                .rounded(px(8.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(go_accent)
+                .line_height(px(11.))
+                .text_size(px(11.))
+                .text_color(gpui::rgb(0x141008))
+                .cursor_pointer()
+                .hover(move |s| s.bg(go_accent2))
+                .child("搜索")
+        } else {
+            ui::pill_button(self.rt.motion(), p, "搜索", true).id("disc-online-go")
+        }
+        .on_click(cx.listener(|this, _, _, cx| {
+            let q = this.ui.disc_q().trim().to_string();
+            if q.is_empty() {
+                this.toast("先输入关键词", cx);
+                return;
+            }
+            this.rt.feed().run_search(&q);
+            this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
+        }));
         let mut online_body = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .p(px(16.))
+            .when(poster, |d| d.px(px(18.)).pb(px(31.)))
+            .when(!poster, |d| d.p(px(16.)).gap(px(10.)))
             .child(if poster {
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .h(px(41.))
+                    .h(px(45.))
                     .pl(px(13.))
                     .pr(px(6.))
+                    .py(px(5.))
                     .rounded(px(11.))
                     .border_1()
-                    .border_color(p.line)
-                    .bg(p.panel)
+                    .border_color(gpui::rgba(0xffffff1a))
+                    .bg(gpui::rgba(0xffffff0b))
+                    .child(icons::icon("search", 14., p.muted))
                     .child(div().flex_1().min_w(px(0.)).child(field))
                     .child(go)
             } else {
@@ -225,6 +271,7 @@ impl AppState {
                     .items_center()
                     .flex_wrap()
                     .gap(px(8.))
+                    .when(poster, |d| d.mt(px(10.)))
                     .children(
                         [
                             "technology",
@@ -241,20 +288,34 @@ impl AppState {
                                 .relative()
                                 .flex()
                                 .items_center()
-                                .h(px(28.))
-                                .px(px(11.))
                                 .rounded(px(999.))
                                 .border_1()
                                 .border_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
-                                    if poster { p.ink.opacity(0.08) } else { p.line },
+                                    if poster {
+                                        gpui::rgba(0xffffff1a)
+                                    } else {
+                                        p.line
+                                    },
                                     p.accent,
                                 ))
-                                .bg(if poster { p.ink.opacity(0.03) } else { p.panel })
-                                .text_size(px(11.5))
+                                .when(poster, |d| {
+                                    d.h(px(30.))
+                                        .px(px(10.))
+                                        .bg(gpui::rgba(0x00000000))
+                                        .line_height(px(11.))
+                                        .text_size(px(11.))
+                                })
+                                .when(!poster, |d| {
+                                    d.h(px(28.)).px(px(11.)).bg(p.panel).text_size(px(11.5))
+                                })
                                 .text_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
-                                    p.muted,
+                                    if poster {
+                                        gpui::rgba(0xf7f4ee9e)
+                                    } else {
+                                        p.muted
+                                    },
                                     p.ink,
                                 ))
                                 .cursor_pointer()
@@ -285,14 +346,21 @@ impl AppState {
                     .child(format!("正在检索「{}」…", term)),
             );
         } else if hits.is_empty() {
-            online_body =
-                online_body.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .child(div().text_size(px(11.5)).text_color(p.dim).child(
-                            if term.is_empty() {
+            online_body = online_body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .when(poster, |d| d.mt(px(9.)))
+                    .child(
+                        div()
+                            .when(poster, |d| {
+                                d.line_height(px(17.6))
+                                    .text_size(px(11.))
+                                    .text_color(gpui::rgba(0xf7f4ee9e))
+                            })
+                            .when(!poster, |d| d.text_size(px(11.5)).text_color(p.dim))
+                            .child(if term.is_empty() {
                                 if poster {
                                     "这里用于搜索全网并订阅新节目；查找已订阅内容请用顶部搜索。"
                                         .to_string()
@@ -301,17 +369,17 @@ impl AppState {
                                 }
                             } else {
                                 format!("「{}」没有搜到节目，换个词试试。", term)
-                            },
-                        ))
-                        .when(!poster || !term.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(p.dim)
-                                    .child("搜到后可直接订阅，会真去拉 feed 并解析出最近单集。"),
-                            )
-                        }),
-                );
+                            }),
+                    )
+                    .when(!poster || !term.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(p.dim)
+                                .child("搜到后可直接订阅，会真去拉 feed 并解析出最近单集。"),
+                        )
+                    }),
+            );
         } else {
             online_body =
                 online_body.child(div().text_size(px(11.)).text_color(p.dim).child(format!(
@@ -395,24 +463,45 @@ impl AppState {
                     },
                 ))
                 .child(online_body),
+            18.,
         );
 
         // 卡 2：本站目录（搜索框 + 三个下拉）
         let select_label = |label: String| {
-            div()
+            let mut d = div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(10.))
-                .h(px(if poster { 36. } else { 34. }))
-                .px(px(if poster { 12. } else { 10. }))
-                .rounded(if poster { px(10.) } else { px(0.) })
-                .border_1()
-                .border_color(if poster { p.ink.opacity(0.08) } else { p.line })
-                .when(poster, |d| d.bg(p.ink.opacity(0.03)))
-                .cursor_pointer()
-                .child(div().text_size(px(11.5)).text_color(p.soft).child(label))
-                .child(icons::icon("chevron_down", 11., p.muted))
+                .cursor_pointer();
+            if poster {
+                // 真壳 `.pod-filter select`：30.5 高、10 横内距、8 圆角、12.5px 字，
+                // 外观里没有自绘 chevron（原生 select 外观已去掉）。
+                d = d
+                    .h(px(30.5))
+                    .px(px(10.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffff1a))
+                    .bg(gpui::rgba(0xffffff0b))
+                    .line_height(px(12.5))
+                    .text_size(px(12.5))
+                    .text_color(p.ink);
+            } else {
+                d = d
+                    .gap(px(10.))
+                    .h(px(34.))
+                    .px(px(10.))
+                    .border_1()
+                    .border_color(p.line)
+                    .text_size(px(11.5))
+                    .text_color(p.soft);
+            }
+            let d = d.child(div().child(label));
+            if poster {
+                d
+            } else {
+                d.child(icons::icon("chevron_down", 11., p.muted))
+            }
         };
         let cat_label = if tab == 0 {
             "全部分类".to_string()
@@ -528,51 +617,59 @@ impl AppState {
             );
         }
 
-        let directory =
-            card(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(card_head(
-                        "本站目录",
-                        format!("{} / {} 个节目", shown, total),
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .p(px(16.))
-                            .child(
-                                fake_field("搜索本站节目、简介、分类…", None)
-                                    .id("disc-dir-field")
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.go(Page::Search, cx)),
-                                    ),
-                            )
-                            .child(select_label(cat_label).id("disc-sel-cat").on_click(
-                                cx.listener(move |this, _, _, cx| {
+        let directory = card(
+            div()
+                .flex()
+                .flex_col()
+                .child(card_head(
+                    "本站目录",
+                    format!("{} / {} 个节目", shown, total),
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .when(poster, |d| d.px(px(18.)).pb(px(26.)))
+                        .when(!poster, |d| d.p(px(16.)))
+                        .child(
+                            fake_field("搜索本站节目、简介、分类…", None)
+                                .id("disc-dir-field")
+                                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Search, cx))),
+                        )
+                        .child(
+                            select_label(cat_label)
+                                .when(poster, |d| d.min_w(px(74.)))
+                                .id("disc-sel-cat")
+                                .on_click(cx.listener(move |this, _, _, cx| {
                                     *this.ui.tab_mut() = (this.ui.tab() + 1) % (cat_count + 1);
                                     cx.notify();
-                                }),
-                            ))
-                            .child(select_label(sort_label).id("disc-sel-sort").on_click(
-                                cx.listener(|this, _, _, cx| {
+                                })),
+                        )
+                        .child(
+                            select_label(sort_label)
+                                .when(poster, |d| d.min_w(px(100.)))
+                                .id("disc-sel-sort")
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     *this.ui.disc_sort_mut() = (this.ui.disc_sort() + 1) % 3;
                                     cx.notify();
-                                }),
-                            ))
-                            .child(select_label(sub_label).id("disc-sel-sub").on_click(
-                                cx.listener(|this, _, _, cx| {
+                                })),
+                        )
+                        .child(
+                            select_label(sub_label)
+                                .when(poster, |d| d.min_w(px(100.)))
+                                .id("disc-sel-sub")
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     *this.ui.disc_sub_mut() = (this.ui.disc_sub() + 1) % 3;
                                     cx.notify();
-                                }),
-                            )),
-                    )
-                    .when(!poster, |d| {
-                        d.child(div().px(px(16.)).pb(px(16.)).child(grid))
-                    }),
-            );
+                                })),
+                        ),
+                )
+                .when(!poster, |d| {
+                    d.child(div().px(px(16.)).pb(px(16.)).child(grid))
+                }),
+            14.,
+        );
 
         let root = div()
             .flex()
@@ -586,17 +683,19 @@ impl AppState {
                 div()
                     .flex()
                     .flex_col()
-                    .mt(px(10.))
+                    // 真壳：目录卡 mb14 + 站外订阅区块 margin-top 折叠后总距离 48。
+                    .mt(px(34.))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .justify_between()
-                            .mb(px(12.))
+                            .mb(px(13.))
                             .child(
                                 div()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::BOLD)
+                                    .line_height(px(19.5))
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(p.ink)
                                     .child("站外订阅"),
                             )
@@ -619,7 +718,7 @@ impl AppState {
                                 }))
                                 .into_any_element(),
                         ),
-                        210.,
+                        213.5,
                         14.,
                     )),
             )

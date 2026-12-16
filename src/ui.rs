@@ -183,9 +183,10 @@ pub fn page_head(
             .flex()
             .items_end()
             .justify_between()
-            .gap(px(24.))
-            .mb(px(22.))
-            .pb(px(8.))
+            .gap(px(20.))
+            .pt(px(6.))
+            .pb(px(18.))
+            .mb(px(20.))
             .flex_wrap()
             .child(
                 div()
@@ -194,9 +195,14 @@ pub fn page_head(
                     .items_start()
                     .flex_shrink_1()
                     .min_w(px(0.))
+                    // 真壳实测（1120）：eyebrow 32..43（11/800，字距，mb7），
+                    // h1 50..96.1（47/46.1），subtitle 102.1..122.1（12.5/20，mt6），
+                    // 页头底 160.1 = pb18 + mb20。
                     .child(
                         div()
-                            .h(px(14.))
+                            .h(px(11.))
+                            .line_height(px(11.))
+                            .mb(px(7.))
                             .flex()
                             .items_center()
                             .text_size(px(11.))
@@ -206,7 +212,6 @@ pub fn page_head(
                     )
                     .child(
                         div()
-                            .mt(px(6.))
                             .line_height(px(46.1))
                             .font_family(p.font())
                             .text_size(px(47.))
@@ -216,9 +221,10 @@ pub fn page_head(
                     )
                     .child(
                         div()
-                            .mt(px(5.))
-                            .text_size(px(13.))
-                            .text_color(p.muted)
+                            .mt(px(6.))
+                            .line_height(px(20.))
+                            .text_size(px(12.5))
+                            .text_color(gpui::rgba(0xf7f4ee9e))
                             .child(sub.to_string()),
                     ),
             )

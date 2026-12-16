@@ -170,9 +170,14 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
                 .child(label_node(p, label)),
         )
     } else {
+        let (ghost_bg, ghost_line) = if p.pack.poster() {
+            (gpui::rgba(0xffffff0b), gpui::rgba(0xffffff1a))
+        } else {
+            (crate::theme::tokens::clear(), p.line)
+        };
         motion.hover_fade(format!("pill-{label}"), p.line, p.ink, p.muted, p.ink)(
-            base.bg(crate::theme::tokens::clear())
-                .border_color(p.line)
+            base.bg(ghost_bg)
+                .border_color(ghost_line)
                 .text_color(p.muted)
                 .child(label_node(p, label)),
         )
