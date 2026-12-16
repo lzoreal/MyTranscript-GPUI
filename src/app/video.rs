@@ -26,8 +26,10 @@ impl AppState {
                     if us > 1500 {
                         crate::log_debug!("tick", "{}us", us);
                     }
-                    let busy =
-                        this.library.playing() || this.rt.vid_playing() || this.ui.float_open();
+                    let busy = this.library.playing()
+                        || this.rt.vid_playing()
+                        || this.ui.float_open()
+                        || this.rt.caption().on;
                     (dirty, busy)
                 });
                 let Ok((dirty, busy)) = res else { break };

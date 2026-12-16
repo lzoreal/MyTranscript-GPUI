@@ -281,6 +281,9 @@ impl Render for AppState {
             if let Some(live) = self.live_bar_layer(&p, cx) {
                 root = root.child(live);
             }
+            if let Some(clip) = self.clip_now_layer(&p, cx) {
+                root = root.child(clip);
+            }
             if self.ui.sheet().is_some() {
                 root = root.child(self.sheet_overlay(&p, cx));
             }
@@ -385,6 +388,9 @@ impl Render for AppState {
         root = root.child(main);
         if let Some(live) = self.live_bar_layer(&p, cx) {
             root = root.child(live);
+        }
+        if let Some(clip) = self.clip_now_layer(&p, cx) {
+            root = root.child(clip);
         }
 
         if self.ui.player_open() {

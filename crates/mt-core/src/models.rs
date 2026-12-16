@@ -179,6 +179,8 @@ pub struct Rank {
     pub genre: String,
     pub art: String,
     pub feed: String,
+    /// 节目总集数（Apple lookup 的 trackCount；0 表示未解析）
+    pub count: u32,
 }
 
 // —— 电台（radio-browser）——

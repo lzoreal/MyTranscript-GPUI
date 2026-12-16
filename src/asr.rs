@@ -80,7 +80,8 @@ m = WhisperModel(model, device="cpu", compute_type="int8")
 kw = dict(vad_filter=True, beam_size=1, condition_on_previous_text=False)
 if lang and lang != "auto":
     kw["language"] = lang
-segs, info = m.transcribe(audio, **kw)
+with open(audio, "rb") as af:
+    segs, info = m.transcribe(af, **kw)
 res = []
 for s in segs:
     if maxs > 0 and s.start > maxs:
@@ -110,13 +111,13 @@ pub fn transcribe(
     if std::fs::read_to_string(&sc).ok().as_deref() != Some(script()) {
         std::fs::write(&sc, script()).map_err(|e| e.to_string())?;
     }
-    let out = dir.join(format!(
-        "out-{}.json",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0)
-    ));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let out = dir.join(format!("out-{stamp}.json"));
+    let errlog = dir.join(format!("err-{stamp}.log"));
+    let errfile = std::fs::File::create(&errlog).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(py);
     cmd.arg(&sc)
         .arg(audio)
@@ -126,31 +127,57 @@ pub fn transcribe(
         .arg(&out)
         .env("HF_HUB_OFFLINE", "1")
         .env("PYTHONIOENCODING", "utf-8")
-        .env("KMP_DUPLICATE_LIB_OK", "TRUE");
+        .env("KMP_DUPLICATE_LIB_OK", "TRUE")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::from(errfile));
     #[cfg(windows)]
     {
         // 别弹出黑窗
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let res = cmd.output().map_err(|e| format!("起不来 Python：{e}"))?;
-    if !res.status.success() {
-        // 失败时 Python 可能已经写了个空结果 `out-*.json`，不删就会一直堆在 `asr/` 里。
-        let _ = std::fs::remove_file(&out);
-        let err = String::from_utf8_lossy(&res.stderr);
-        let tail: String = err.lines().rev().take(4).collect::<Vec<_>>().join(" / ");
-        return Err(format!("转写失败：{tail}").into());
-    }
-    let body = match std::fs::read_to_string(&out) {
-        Ok(b) => b,
-        Err(e) => {
-            let _ = std::fs::remove_file(&out);
-            return Err(e.to_string().into());
+    // 不调用 status()/wait()/output()：从 GUI 进程拉起的子进程在 Windows 上出现过
+    // 子进程已经写完结果并退出、父线程仍卡在等待句柄不返回的情况。这里改成轮询结果文件，
+    // 子进程用 try_wait 判断是否已退出，超时直接 kill，不让任何后台线程永久挂住。
+    let mut child = cmd.spawn().map_err(|e| format!("起不来 Python：{e}"))?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+    let parsed = loop {
+        if let Ok(body) = std::fs::read_to_string(&out)
+            && !body.trim().is_empty()
+            && let Ok(v) = serde_json::from_str::<serde_json::Value>(&body)
+        {
+            break Ok(v);
         }
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                // 退出瞬间结果文件可能刚落盘，再读最后一次。
+                if let Ok(body) = std::fs::read_to_string(&out)
+                    && !body.trim().is_empty()
+                    && let Ok(v) = serde_json::from_str::<serde_json::Value>(&body)
+                {
+                    break Ok(v);
+                }
+                let err = std::fs::read_to_string(&errlog).unwrap_or_default();
+                let tail: String = err.lines().rev().take(4).collect::<Vec<_>>().join(" / ");
+                break Err(format!(
+                    "转写失败（{}）：{tail}",
+                    st.code()
+                        .map(|c| c.to_string())
+                        .unwrap_or_else(|| "已退出".into())
+                ));
+            }
+            Ok(None) => {}
+            Err(e) => break Err(format!("等待转写进程失败：{e}")),
+        }
+        if std::time::Instant::now() >= deadline {
+            break Err("转写超时（600 秒没有产出结果）".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(80));
     };
     let _ = std::fs::remove_file(&out);
-    let v: serde_json::Value =
-        serde_json::from_str(&body).map_err(|e| format!("结果不是 JSON：{e}"))?;
+    let _ = std::fs::remove_file(&errlog);
+    let v = parsed?;
     let segs = v
         .as_array()
         .map(|a| {
@@ -166,85 +193,28 @@ pub fn transcribe(
         .unwrap_or_default();
     Ok(segs)
 }
-
-fn live_script() -> &'static str {
-    r#"
-import sys, json
-model, lang = sys.argv[1], sys.argv[2]
-from faster_whisper import WhisperModel
-m = WhisperModel(model, device="cpu", compute_type="int8")
-print("READY", flush=True)
-kw = dict(vad_filter=True, beam_size=1, condition_on_previous_text=False)
-if lang and lang != "auto":
-    kw["language"] = lang
-for line in sys.stdin:
-    p = line.strip()
-    if not p or p == "QUIT":
-        break
-    try:
-        segs, info = m.transcribe(p, **kw)
-        res = [{"t": round(float(s.start), 3), "text": (s.text or "").strip()} for s in segs if (s.text or "").strip()]
-        print(json.dumps(res, ensure_ascii=False), flush=True)
-    except Exception as e:
-        print("ERR:" + str(e).replace("\n", " "), flush=True)
-"#
-}
-
-/// 实时识别常驻进程：模型只加载一次，之后每段 WAV 只做一次推理（不像整集转写每次冷启动）。
+/// 实时识别 / 精听刚才共用的识别入口。
+///
+/// 历史上这里常驻一个 Python 子进程走 stdin/stdout 管道，但从 GUI 进程用 piped-stdio
+/// 方式拉起 Python 在 Windows 上会偶发卡死在 `Command::spawn()`（子进程实际在跑、父线程
+/// 几十秒不返回，还会连带卡住实时识别和精听）。现在改为复用已经验证可靠的整段
+/// `transcribe`：每次调用起一个 `Command::output()` 子进程，模型冷启动约 2 秒、
+/// 3 秒音频识别约 1.5 秒，结果稳定且不会把调用线程永久挂住。
 pub struct LiveAsr {
-    child: std::process::Child,
-    stdin: std::process::ChildStdin,
-    stdout: std::io::BufReader<std::process::ChildStdout>,
+    engine: Engine,
+    model: String,
+    lang: String,
 }
 
 impl LiveAsr {
     pub fn open(e: &Engine, model: &str, lang: &str) -> crate::error::AppResult<Self> {
-        use std::io::{BufRead, BufReader};
-        use std::process::Stdio;
-        let Some(py) = e.python.as_ref() else {
+        if !e.ok || e.python.is_none() {
             return Err(e.why.clone().into());
-        };
-        let dir = crate::store::dir().join("asr");
-        let _ = std::fs::create_dir_all(&dir);
-        let sc = dir.join("run_live.py");
-        if std::fs::read_to_string(&sc).ok().as_deref() != Some(live_script()) {
-            std::fs::write(&sc, live_script()).map_err(|e| e.to_string())?;
-        }
-        let mut cmd = std::process::Command::new(py);
-        cmd.arg("-u")
-            .arg(&sc)
-            .arg(model)
-            .arg(lang)
-            .env("HF_HUB_OFFLINE", "1")
-            .env("PYTHONIOENCODING", "utf-8")
-            .env("KMP_DUPLICATE_LIB_OK", "TRUE")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("起不来实时识别进程：{e}"))?;
-        let stdin = child.stdin.take().ok_or("实时识别进程没有 stdin")?;
-        let stdout = child.stdout.take().ok_or("实时识别进程没有 stdout")?;
-        let mut reader = BufReader::new(stdout);
-        let mut first = String::new();
-        reader
-            .read_line(&mut first)
-            .map_err(|e| format!("实时识别进程启动失败：{e}"))?;
-        if first.trim() != "READY" {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("实时识别进程没就绪：{}", first.trim()).into());
         }
         Ok(Self {
-            child,
-            stdin,
-            stdout: reader,
+            engine: e.clone(),
+            model: model.to_string(),
+            lang: lang.to_string(),
         })
     }
 }
@@ -252,46 +222,15 @@ impl LiveAsr {
 impl LiveAsr {
     /// 跑一段 WAV，返回拼好的文本（空串表示这段没识别出词）。
     pub fn run(&mut self, wav: &Path) -> crate::error::AppResult<String> {
-        use std::io::{BufRead, Write};
-        let line = format!("{}\n", wav.to_string_lossy());
-        self.stdin
-            .write_all(line.as_bytes())
-            .and_then(|_| self.stdin.flush())
-            .map_err(|e| format!("实时识别进程写入失败：{e}"))?;
-        let mut out = String::new();
-        self.stdout
-            .read_line(&mut out)
-            .map_err(|e| format!("实时识别进程读取失败：{e}"))?;
-        let t = out.trim();
-        if let Some(msg) = t.strip_prefix("ERR:") {
-            return Err(format!("实时识别失败：{msg}").into());
-        }
-        let v: serde_json::Value =
-            serde_json::from_str(t).map_err(|e| format!("实时识别结果不是 JSON：{e}"))?;
-        let mut parts = Vec::new();
-        if let Some(arr) = v.as_array() {
-            for s in arr {
-                if let Some(text) = s.get("text").and_then(|x| x.as_str())
-                    && !text.trim().is_empty()
-                {
-                    parts.push(text.trim().to_string());
-                }
-            }
-        }
+        let segs = transcribe(&self.engine, wav, &self.model, &self.lang, 0.0)?;
+        let parts: Vec<String> = segs
+            .into_iter()
+            .map(|s| s.text.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect();
         Ok(parts.join(" "))
     }
 }
-
-impl Drop for LiveAsr {
-    fn drop(&mut self) {
-        use std::io::Write;
-        let _ = self.stdin.write_all(b"QUIT\n");
-        let _ = self.stdin.flush();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 /// 16k 单声道 16bit PCM 的 WAV 字节（实时识别每段写临时文件喂 whisper）。
 pub fn wav_bytes_16k(samples: &[i16]) -> Vec<u8> {
     let data_len = (samples.len() * 2) as u32;

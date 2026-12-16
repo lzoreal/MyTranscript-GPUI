@@ -10,6 +10,7 @@ impl AppState {
     pub fn tick(&mut self, cx: &mut Context<Self>) -> bool {
         let mut dirty = false;
         self.float_sync(cx);
+        self.caption_publish_sync();
         // 后台结果统一在这里泵干（单通道，见 `app::dispatch`）
         if self.drain_events(cx) {
             dirty = true;

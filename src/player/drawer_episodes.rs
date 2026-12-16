@@ -76,12 +76,9 @@ impl AppState {
         let cur_idx = rows.iter().position(|&ix| eps[ix].id == cur_id);
         if self.ui.drawer_pending_scroll() {
             if let Some(ix) = cur_idx {
-                // 行高约 88（一行标题 4 + 两行标题 23 + 日期/间距），先粗落位；
-                // 落到视口里之后由用户自由滚动，不逐帧校正。
-                let y = -(ix as f32 * 88. - 24.);
-                self.ui
-                    .drawer_scroll_mut()
-                    .set_offset(gpui::point(px(0.), px(y.min(0.))));
+                // 交给 GPUI 的实测几何按项滚动（单/双行标题、封面列高度都不再靠 88px 估算）；
+                // active_item 在首帧还没量到 child_bounds 时会保留到下一次 prepaint 生效。
+                self.ui.drawer_scroll().scroll_to_top_of_item(ix);
             }
             self.ui.set_drawer_pending_scroll(false);
         }

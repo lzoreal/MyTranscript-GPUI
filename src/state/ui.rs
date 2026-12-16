@@ -386,6 +386,9 @@ pub struct Ui {
     /// 抽屉「节目」下拉当前选中的 slug（空 = 跟随正在播的单集所属节目）
     drawer_show: String,
     drawer_show_open: bool,
+    /// 字幕中心「更多」下拉与「选择应用」列表
+    subs_more_open: bool,
+    subs_pick_open: bool,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -513,6 +516,8 @@ impl Ui {
             drawer_q: String::new(),
             drawer_show: String::new(),
             drawer_show_open: false,
+            subs_more_open: false,
+            subs_pick_open: false,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1032,6 +1037,18 @@ impl Ui {
 
     pub fn set_drawer_show_open(&mut self, v: bool) {
         self.drawer_show_open = v;
+    }
+    pub fn subs_more_open(&self) -> bool {
+        self.subs_more_open
+    }
+    pub fn subs_more_open_mut(&mut self) -> &mut bool {
+        &mut self.subs_more_open
+    }
+    pub fn subs_pick_open(&self) -> bool {
+        self.subs_pick_open
+    }
+    pub fn subs_pick_open_mut(&mut self) -> &mut bool {
+        &mut self.subs_pick_open
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {

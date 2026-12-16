@@ -28,11 +28,13 @@ impl AppState {
             div()
                 .font_family(MONO)
                 .text_size(px(11.))
+                .line_height(px(14.3))
                 .text_color(p.muted)
                 .child(ui::tracked(title))
         } else {
             div()
                 .text_size(px(13.))
+                .line_height(px(16.9))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .child(title.to_string())
@@ -245,15 +247,22 @@ impl AppState {
                 .border_b_1()
                 .border_color(p.line);
             kv = kv.child(
-                r.child(div().text_size(px(12.)).text_color(p.muted).child(k))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.ink)
-                            .text_align(gpui::TextAlign::Right)
-                            .child(v),
-                    ),
+                r.child(
+                    div()
+                        .text_size(px(12.5))
+                        .line_height(px(19.375))
+                        .text_color(p.muted)
+                        .child(k),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .line_height(px(19.375))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.ink)
+                        .text_align(gpui::TextAlign::Right)
+                        .child(v),
+                ),
             );
         }
         let mut card = div()

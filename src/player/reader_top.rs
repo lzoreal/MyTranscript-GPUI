@@ -173,7 +173,7 @@ impl AppState {
                             .child(self.rt.motion().hover_probe("rdx-clip-now", "rdx-clip-now"))
                             .child("◉ 精听刚才")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_intensive(cx);
+                                this.clip_now_click(15, cx);
                             })),
                     )
                     .child(

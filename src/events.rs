@@ -52,6 +52,20 @@ pub enum AppEvent {
         ep: String,
         res: AppResult<Vec<Seg>>,
     },
+    /// 精听刚才 15 秒：ffmpeg 截取当前播放窗口 → 本地 ASR 重识别
+    ClipNow {
+        seq: u64,
+        res: AppResult<String>,
+    },
+    /// 桌面字幕（系统混音 loopback + 本地 ASR）状态推送
+    Caption {
+        seq: u64,
+        text: String,
+        listening: bool,
+        silent: bool,
+        active: bool,
+        err: Option<String>,
+    },
     /// 实时识别：一段采样跑出的最新一句文本（`ep` 用于丢掉换集后的迟到结果）。
     LiveAsr {
         ep: String,
@@ -135,6 +149,8 @@ impl AppEvent {
             Self::TrProbe(_) => "tr-probe",
             Self::TrPrime(_) => "tr-prime",
             Self::Asr { .. } => "asr",
+            Self::ClipNow { .. } => "clip-now",
+            Self::Caption { .. } => "caption",
             Self::LiveAsr { .. } => "live-asr",
             Self::VidAsr { .. } => "vid-asr",
             Self::Word { .. } => "word",

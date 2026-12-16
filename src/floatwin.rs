@@ -20,7 +20,7 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::{
     App, AppContext, Context, MouseDownEvent, Task, Window, WindowBounds, WindowKind,
-    WindowOptions, div, img, point, px, relative, rgb, size,
+    WindowOptions, div, img, point, px, relative, size,
 };
 
 use crate::theme::{Kind, Pack};
@@ -97,12 +97,19 @@ fn push(c: Cmd) {
 
 /// 打开迷你窗（已开就只激活，不叠第二个 —— 真壳 `get_webview_window("mini")` 语义）。
 /// 必须从 AsyncApp 打开：`App::open_window` 本身是异步任务，同步入口里拿不到它。
-pub fn open_sync(cx: &mut App, x: f32, y: f32) {
+pub fn open_sync(
+    cx: &mut App,
+    x: f32,
+    y: f32,
+    art: crate::art::Art,
+    motion: crate::motion::Motion,
+) {
     if OPEN.swap(true, Ordering::Relaxed) {
         return;
     }
     let opts = options(x, y);
-    cx.open_window(opts, |_w, cx| cx.new(Mini::new)).detach();
+    cx.open_window(opts, |_w, cx| cx.new(|cx| Mini::new(cx, art, motion)))
+        .detach();
 }
 
 fn options(x: f32, y: f32) -> WindowOptions {
@@ -127,14 +134,20 @@ fn options(x: f32, y: f32) -> WindowOptions {
     }
 }
 
-pub fn open(cx: &mut gpui::AsyncApp, x: f32, y: f32) {
+pub fn open(
+    cx: &mut gpui::AsyncApp,
+    x: f32,
+    y: f32,
+    art: crate::art::Art,
+    motion: crate::motion::Motion,
+) {
     if OPEN.swap(true, Ordering::Relaxed) {
         return;
     }
     let opts = options(x, y);
     let t = cx.open_window(opts, |_w, cx| {
         crate::log_debug!("mini", "build root");
-        cx.new(Mini::new)
+        cx.new(|cx| Mini::new(cx, art, motion))
     });
     cx.spawn(async move |_cx| match t.await {
         Ok(_) => crate::log_debug!("mini", "created"),
@@ -145,6 +158,7 @@ pub fn open(cx: &mut gpui::AsyncApp, x: f32, y: f32) {
     })
     .detach();
 }
+pub mod caption;
 mod mini;
 
 pub use mini::Mini;

@@ -18,6 +18,34 @@ use crate::store::Saved;
 use crate::transcript::Doc;
 use crate::video::Frames;
 
+/// 「精听刚才」浮层状态（真壳 `#clipNowPop`）。
+#[derive(Clone, Default)]
+pub struct ClipNow {
+    pub seq: u64,
+    pub span: u32,
+    pub loading: bool,
+    pub text: String,
+    pub error: String,
+}
+
+/// 桌面字幕会话状态（字幕中心状态行 + 字幕浮窗）。
+#[derive(Clone, Default)]
+pub struct CaptionState {
+    pub on: bool,
+    pub listening: bool,
+    pub silent: bool,
+    pub text: String,
+    pub error: String,
+}
+
+/// 一条正在播放音频的桌面应用（「选择应用」列表）。
+#[derive(Clone)]
+pub struct CaptionApp {
+    pub pid: u32,
+    pub name: String,
+    pub active: bool,
+}
+
 pub struct Runtime {
     // —— 音频与音频图 ——
     audio: audio::Audio,
@@ -66,6 +94,14 @@ pub struct Runtime {
     live_progress: f32,
     live_seq: u64,
     live_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// 精听刚才浮层
+    clip_now: Option<ClipNow>,
+    /// 桌面字幕状态、会话代号与取消开关
+    caption: CaptionState,
+    caption_gen: u64,
+    caption_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    caption_pid: Option<u32>,
+    caption_apps: Vec<CaptionApp>,
 
     // —— 视频 ——
     vid: Option<Frames>,
@@ -174,6 +210,12 @@ impl Runtime {
             live_progress: 0.,
             live_seq: 0,
             live_cancel: None,
+            clip_now: None,
+            caption: CaptionState::default(),
+            caption_gen: 0,
+            caption_cancel: None,
+            caption_pid: None,
+            caption_apps: Vec::new(),
 
             vid: None,
             vid_img: None,
@@ -423,6 +465,42 @@ impl Runtime {
     }
     pub fn live_cancel_mut(&mut self) -> &mut Option<Arc<std::sync::atomic::AtomicBool>> {
         &mut self.live_cancel
+    }
+    pub fn clip_now(&self) -> &Option<ClipNow> {
+        &self.clip_now
+    }
+    pub fn clip_now_mut(&mut self) -> &mut Option<ClipNow> {
+        &mut self.clip_now
+    }
+    pub fn caption(&self) -> &CaptionState {
+        &self.caption
+    }
+    pub fn caption_mut(&mut self) -> &mut CaptionState {
+        &mut self.caption
+    }
+    pub fn caption_gen(&self) -> u64 {
+        self.caption_gen
+    }
+    pub fn caption_gen_mut(&mut self) -> &mut u64 {
+        &mut self.caption_gen
+    }
+    pub fn caption_cancel(&self) -> &Option<Arc<std::sync::atomic::AtomicBool>> {
+        &self.caption_cancel
+    }
+    pub fn caption_cancel_mut(&mut self) -> &mut Option<Arc<std::sync::atomic::AtomicBool>> {
+        &mut self.caption_cancel
+    }
+    pub fn caption_pid(&self) -> Option<u32> {
+        self.caption_pid
+    }
+    pub fn caption_pid_mut(&mut self) -> &mut Option<u32> {
+        &mut self.caption_pid
+    }
+    pub fn caption_apps(&self) -> &[CaptionApp] {
+        &self.caption_apps
+    }
+    pub fn set_caption_apps(&mut self, apps: Vec<CaptionApp>) {
+        self.caption_apps = apps;
     }
     pub fn vid(&self) -> &Option<Frames> {
         &self.vid

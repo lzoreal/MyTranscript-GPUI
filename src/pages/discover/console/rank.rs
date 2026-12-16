@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::icons;
-use gpui::rgba;
 
 const CATS: [(&str, u8); 10] = [
     ("科技", 1),
@@ -67,16 +66,16 @@ impl AppState {
                     .h(px(30.))
                     .px(px(12.))
                     .border_1()
-                    .border_color(crate::motion::hover_color("dc-refresh", p.line, p.accent))
+                    .border_color(self.rt.motion().hover_color("dc-refresh", p.line, p.accent))
                     .rounded(px(6.))
                     .text_size(px(11.))
-                    .text_color(crate::motion::hover_color("dc-refresh", p.soft, p.soft))
+                    .text_color(self.rt.motion().hover_color("dc-refresh", p.soft, p.soft))
                     .cursor_pointer()
                     .child("刷新")
-                    .child(crate::motion::hover_probe("dc-refresh", "dc-refresh"))
+                    .child(self.rt.motion().hover_probe("dc-refresh", "dc-refresh"))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.disc_cat = 0;
-                        this.rt.feed.force_top(0);
+                        *this.ui.disc_cat_mut() = 0;
+                        this.rt.feed().force_top(0);
                         cx.notify();
                     })),
             )
@@ -84,7 +83,7 @@ impl AppState {
 
     /// 分类 chips：选中态强调描边 + 12% 强调底。
     fn disc_cat_chips(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let cat_now = self.ui.disc_cat;
+        let cat_now = self.ui.disc_cat();
         let mut chips = div()
             .flex()
             .items_center()
@@ -105,23 +104,27 @@ impl AppState {
                     .px(px(12.))
                     .rounded_full()
                     .border_1()
-                    .border_color(crate::motion::hover_color(
+                    .border_color(self.rt.motion().hover_color(
                         &key,
                         if on { p.accent } else { p.line },
                         p.accent,
                     ))
-                    .bg(if on { rgba(0xd8a33c1f) } else { p.panel })
+                    .bg(if on {
+                        crate::theme::tokens::console_accent_10()
+                    } else {
+                        p.panel
+                    })
                     .text_size(px(11.))
-                    .text_color(crate::motion::hover_color(
+                    .text_color(self.rt.motion().hover_color(
                         &key,
                         if on { p.accent_ink } else { p.muted },
                         p.ink,
                     ))
                     .cursor_pointer()
                     .child(label.to_string())
-                    .child(crate::motion::hover_probe(&key, &key))
+                    .child(self.rt.motion().hover_probe(&key, &key))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.ui.disc_cat = idx;
+                        *this.ui.disc_cat_mut() = idx;
                         cx.notify();
                     })),
             );
@@ -131,17 +134,27 @@ impl AppState {
 
     /// 榜单列表：状态行 + 加载 / 空 / 正常三态。
     fn disc_rank_list(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let cat_now = self.ui.disc_cat;
+        let cat_now = self.ui.disc_cat();
         let cat_name = CATS
             .iter()
             .find(|(_, i)| *i == cat_now)
             .map(|(n, _)| *n)
             .unwrap_or("");
-        let status = if cat_now == 0 {
+        let mut status = if cat_now == 0 {
             "Apple Podcasts 总榜 · 中国大陆 · 前 50".to_string()
         } else {
             format!("Apple Podcasts 分类榜 · 中国大陆 · {} · 前 50", cat_name)
         };
+        let updated = self.rt.feed().top_updated();
+        if !updated.is_empty() {
+            status.push_str(&format!(" · 更新于 {updated}"));
+        }
+        let unresolved = self.rt.feed().top_unresolved();
+        if unresolved > 0 {
+            status.push_str(&format!(
+                " · {unresolved} 条订阅地址未解析，暂时只能查看榜单"
+            ));
+        }
 
         let mut col = div().flex().flex_col().pt(px(10.)).child(
             div()
@@ -152,8 +165,8 @@ impl AppState {
                 .child(status),
         );
 
-        let loading = self.rt.feed.top_loading();
-        let rows = self.rt.feed.top_cached().unwrap_or_default();
+        let loading = self.rt.feed().top_loading();
+        let rows = self.rt.feed().top_cached().unwrap_or_default();
         if loading {
             col = col.child(Self::disc_rank_loading(p));
         } else if rows.is_empty() {
@@ -161,6 +174,7 @@ impl AppState {
         } else {
             for (i, r) in rows.iter().enumerate() {
                 let key = r.name.clone();
+                let feed = r.feed.clone();
                 let sub = {
                     let mut parts = Vec::new();
                     if !r.artist.is_empty() {
@@ -169,9 +183,17 @@ impl AppState {
                     if !r.genre.is_empty() {
                         parts.push(r.genre.clone());
                     }
+                    if r.count > 0 {
+                        parts.push(format!("{} 集", r.count));
+                    }
+                    let host = crate::app::show_host(&r.feed);
+                    if !host.is_empty() {
+                        parts.push(host);
+                    }
                     parts.join(" · ")
                 };
-                let on = self.library.subscribed.contains(&key);
+                let on = self.library.subscribed().contains(&key)
+                    || (!feed.is_empty() && self.library.custom().iter().any(|c| c.feed == feed));
                 col = col.child(
                     div()
                         .id(("dc-row", i))
@@ -181,7 +203,7 @@ impl AppState {
                         .h(px(76.))
                         .px(px(16.))
                         .border_b_1()
-                        .border_color(rgba(0xffffff0a))
+                        .border_color(crate::theme::tokens::white_04())
                         .child(
                             div()
                                 .w(px(22.))
@@ -189,7 +211,13 @@ impl AppState {
                                 .text_color(p.dim)
                                 .child(format!("{}", i + 1)),
                         )
-                        .child(ui::cover(ui::initial_of(&r.name), 64., &r.name, 6.))
+                        .child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(&r.name),
+                            64.,
+                            &r.name,
+                            6.,
+                        ))
                         .child(
                             div()
                                 .flex_1()
@@ -223,15 +251,27 @@ impl AppState {
                                 .px(px(14.))
                                 .rounded(px(6.))
                                 .border_1()
-                                .border_color(p.accent)
+                                .border_color(if on { p.line } else { p.accent })
+                                .bg(if on {
+                                    crate::theme::tokens::clear()
+                                } else {
+                                    p.accent
+                                })
                                 .text_size(px(11.5))
-                                .text_color(p.accent_ink)
+                                .text_color(if on { p.muted } else { p.on_accent })
                                 .cursor_pointer()
                                 .child(if on { "已订阅" } else { "订阅" })
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if !this.library.subscribed.remove(&key) {
-                                        this.library.subscribed.insert(key.clone());
-                                        this.toast("已加入订阅列表", cx);
+                                    if on {
+                                        return;
+                                    }
+                                    if feed.starts_with("http") {
+                                        this.subscribe_feed(feed.clone(), cx);
+                                    } else {
+                                        this.toast(
+                                            "这条榜单的订阅地址未解析，暂时只能查看榜单",
+                                            cx,
+                                        );
                                     }
                                     cx.notify();
                                 })),

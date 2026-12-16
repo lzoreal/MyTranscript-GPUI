@@ -154,6 +154,63 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::ClipNow { seq, res } => {
+                let Some(c) = self.rt.clip_now_mut().as_mut() else {
+                    return false;
+                };
+                if c.seq != seq {
+                    return false;
+                }
+                c.loading = false;
+                match res {
+                    Ok(text) => {
+                        c.text = text;
+                        c.error.clear();
+                    }
+                    Err(e) => {
+                        c.text.clear();
+                        c.error = e.to_string();
+                    }
+                }
+                true
+            }
+            AppEvent::Caption {
+                seq,
+                text,
+                listening,
+                silent,
+                active,
+                err,
+            } => {
+                if self.rt.caption_gen() != seq {
+                    return false;
+                }
+                let mut err_msg = None;
+                {
+                    let s = self.rt.caption_mut();
+                    if let Some(msg) = err {
+                        s.on = false;
+                        s.listening = false;
+                        s.silent = true;
+                        s.error = msg.clone();
+                        err_msg = Some(msg);
+                    } else {
+                        s.on = active;
+                        s.listening = listening;
+                        s.silent = silent;
+                        if !text.trim().is_empty() {
+                            s.text = text;
+                        }
+                        if !active {
+                            s.listening = false;
+                        }
+                    }
+                }
+                if let Some(msg) = err_msg {
+                    self.toast_for(format!("桌面字幕失败：{msg}"), 3600);
+                }
+                true
+            }
             AppEvent::LiveAsr { ep, seq, res } => {
                 // 旧会话/换集后的迟到结果丢弃
                 if !self.rt.live_on()

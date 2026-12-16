@@ -412,8 +412,35 @@ fn urlencode(s: &str) -> String {
     out
 }
 
-/// 官方「排行榜」用的是 Apple Marketing Tools 的公开 top 榜（无需 key）。
-pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
+/// 一次榜单拉取的结果：条目 + 没解析出订阅地址的条数（真壳在状态行提示）。
+#[derive(Clone, Default)]
+pub struct RankFeed {
+    pub rows: Vec<Rank>,
+    pub unresolved: usize,
+}
+
+/// 用 Apple 旧版 RSS 榜单（响应约 0.4s）+ 一次批量 lookup 补全作者/分类/集数/feed。
+/// 新 Marketing Tools 接口在本网络下要 2s+ 且已不接受 genre 路径，作为回退保留。
+pub fn fetch_top(region: &str, genre: u32) -> RankFeed {
+    let legacy = if genre > 0 {
+        format!("https://itunes.apple.com/{region}/rss/toppodcasts/limit=50/genre={genre}/json")
+    } else {
+        format!("https://itunes.apple.com/{region}/rss/toppodcasts/limit=50/json")
+    };
+    if let Some(body) = http_json(&legacy, 8) {
+        let parsed = parse_legacy_top(&body);
+        if !parsed.is_empty() {
+            let resolved = enrich_lookup(parsed, region, 8);
+            let unresolved = resolved
+                .iter()
+                .filter(|r| !r.feed.starts_with("http"))
+                .count();
+            return RankFeed {
+                rows: resolved,
+                unresolved,
+            };
+        }
+    }
     let mut url = format!(
         "https://rss.applemarketingtools.com/api/v2/{region}/podcasts/top/50/podcasts.json"
     );
@@ -422,24 +449,80 @@ pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
             "https://rss.applemarketingtools.com/api/v2/{region}/podcasts/top/50/genre={genre}/podcasts.json"
         );
     }
+    let rows = http_json(&url, 20)
+        .map(|b| parse_marketing_top(&b))
+        .unwrap_or_default();
+    let unresolved = rows.iter().filter(|r| !r.feed.starts_with("http")).count();
+    RankFeed { rows, unresolved }
+}
+
+fn http_json(url: &str, timeout_secs: u64) -> Option<String> {
     let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(timeout_secs))
         .user_agent("MyTranscript-GPUI/0.1")
         .build();
-    let Ok(resp) = agent.get(&url).call() else {
-        return Vec::new();
-    };
+    let resp = agent.get(url).call().ok()?;
     let mut body = String::new();
     use std::io::Read as _;
-    if resp
-        .into_reader()
+    resp.into_reader()
         .take(8 * 1024 * 1024)
         .read_to_string(&mut body)
-        .is_err()
-    {
+        .ok()?;
+    Some(body)
+}
+
+/// 解析旧版 iTunes 榜单 JSON（`feed.entry[]`），同时带出 Apple collection id。
+fn parse_legacy_top(body: &str) -> Vec<(Rank, String)> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
         return Vec::new();
+    };
+    let arr = match v.get("feed").and_then(|f| f.get("entry")) {
+        Some(serde_json::Value::Array(a)) => a.clone(),
+        Some(serde_json::Value::Object(o)) => vec![serde_json::Value::Object(o.clone())],
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for entry in arr {
+        let label = |ptr: &[&str]| -> String {
+            let mut cur = &entry;
+            for key in ptr {
+                match cur.get(*key) {
+                    Some(v) => cur = v,
+                    None => return String::new(),
+                }
+            }
+            cur.as_str().unwrap_or("").to_string()
+        };
+        let name = label(&["im:name", "label"]);
+        if name.is_empty() {
+            continue;
+        }
+        let id = label(&["id", "attributes", "im:id"]);
+        let mut art = String::new();
+        if let Some(imgs) = entry.get("im:image").and_then(|x| x.as_array()) {
+            for im in imgs {
+                if let Some(l) = im.get("label").and_then(|x| x.as_str()) {
+                    art = l.to_string();
+                }
+            }
+        }
+        out.push((
+            Rank {
+                name,
+                artist: label(&["im:artist", "label"]),
+                genre: label(&["category", "attributes", "label"]),
+                art,
+                feed: String::new(),
+                count: 0,
+            },
+            id,
+        ));
     }
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+    out
+}
+
+fn parse_marketing_top(body: &str) -> Vec<Rank> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
         return Vec::new();
     };
     let arr = v
@@ -479,9 +562,88 @@ pub fn fetch_top(region: &str, genre: u32) -> Vec<Rank> {
                 .unwrap_or("")
                 .to_string(),
             feed: String::new(),
+            count: 0,
         });
     }
     out
+}
+
+/// 用 `lookup?id=a,b,c&entity=podcast` 一次批量补齐 feedUrl / trackCount / 600 封面。
+fn enrich_lookup(parsed: Vec<(Rank, String)>, region: &str, timeout_secs: u64) -> Vec<Rank> {
+    let ids: Vec<String> = parsed
+        .iter()
+        .map(|(_, id)| id.clone())
+        .filter(|id| !id.is_empty())
+        .collect();
+    let mut by_id: std::collections::HashMap<String, serde_json::Value> =
+        std::collections::HashMap::new();
+    if !ids.is_empty()
+        && let Some(body) = http_json(
+            &format!(
+                "https://itunes.apple.com/lookup?id={}&entity=podcast&country={region}",
+                ids.join(",")
+            ),
+            timeout_secs,
+        )
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&body)
+        && let Some(arr) = v.get("results").and_then(|r| r.as_array())
+    {
+        for item in arr {
+            if let Some(id) = item.get("collectionId").and_then(|x| x.as_u64()) {
+                by_id.insert(id.to_string(), item.clone());
+            }
+        }
+    }
+    parsed
+        .into_iter()
+        .map(|(mut r, id)| {
+            if let Some(v) = by_id.get(&id) {
+                let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let feed = s("feedUrl");
+                if feed.starts_with("http") {
+                    r.feed = feed;
+                }
+                r.count = v.get("trackCount").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+                let artist = s("artistName");
+                if !artist.is_empty() {
+                    r.artist = artist;
+                }
+                if r.genre.is_empty() {
+                    r.genre = zh_genre(&s("primaryGenreName"));
+                }
+                let art = s("artworkUrl600");
+                if !art.is_empty() {
+                    r.art = art;
+                }
+            }
+            r
+        })
+        .collect()
+}
+
+fn zh_genre(en: &str) -> String {
+    match en {
+        "Technology" => "科技",
+        "Business" => "商业",
+        "Entrepreneurship" => "创业",
+        "Comedy" => "喜剧",
+        "News" => "新闻",
+        "Society & Culture" => "社会与文化",
+        "Science" => "科学",
+        "Health & Fitness" => "健康",
+        "History" => "历史",
+        "True Crime" => "真实犯罪",
+        "Arts" => "艺术",
+        "Music" => "音乐",
+        "Education" => "教育",
+        "Kids & Family" => "儿童与家庭",
+        "Leisure" => "休闲",
+        "Sports" => "体育",
+        "TV & Film" => "影视",
+        "Fiction" => "小说",
+        _ => en,
+    }
+    .to_string()
 }
 
 #[cfg(test)]
@@ -499,6 +661,18 @@ mod tests {
       <enclosure url="https://cdn.example/2.mp3"/>
       <itunes:duration>3723</itunes:duration></item>
     </channel></rss>"#;
+
+    #[test]
+    fn parses_legacy_itunes_top_with_collection_id() {
+        let body = r#"{"feed":{"entry":[{"im:name":{"label":"声动早咖啡"},"im:artist":{"label":"声动活泼"},"category":{"attributes":{"label":"创业"}},"id":{"attributes":{"im:id":"1573189055"}},"im:image":[{"label":"https://img/60.png"},{"label":"https://img/170.png"}]}]}}"#;
+        let rows = parse_legacy_top(body);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "1573189055");
+        assert_eq!(rows[0].0.name, "声动早咖啡");
+        assert_eq!(rows[0].0.artist, "声动活泼");
+        assert_eq!(rows[0].0.genre, "创业");
+        assert_eq!(rows[0].0.art, "https://img/170.png");
+    }
 
     #[test]
     fn parses_feed_into_custom_show() {

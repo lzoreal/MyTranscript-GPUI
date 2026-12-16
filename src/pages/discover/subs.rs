@@ -36,6 +36,75 @@ impl AppState {
             "逐句"
         };
 
+        let live_on = self.rt.live_on();
+        let caption_on = self.rt.caption().on;
+        let caption_err = self.rt.caption().error.clone();
+        let multi_open = self.ui.subs_more_open();
+        let pick_open = self.ui.subs_pick_open();
+        let menu_btn = |label: &str| {
+            div()
+                .id(format!("subs-menu-{label}"))
+                .w_full()
+                .px(px(10.))
+                .py(px(8.))
+                .rounded(p.r(6.))
+                .text_size(px(12.))
+                .text_color(p.ink)
+                .cursor_pointer()
+                .hover(|s| s.bg(p.wash()).text_color(p.accent_ink))
+                .child(label.to_string())
+        };
+        let more_list = div()
+            .absolute()
+            .top(px(38.))
+            .right(px(0.))
+            .w(px(210.))
+            .p(px(6.))
+            .rounded(p.r(8.))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel)
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.), px(12.), p.shadow().into()).blur_radius(px(28.)),
+            ])
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .child(
+                menu_btn("精听刚才 15 秒").on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.subs_more_open_mut() = false;
+                    this.clip_now_click(15, cx);
+                })),
+            )
+            .child(
+                menu_btn("导出当前字幕").on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.subs_more_open_mut() = false;
+                    this.export_subtitle("txt", cx);
+                })),
+            )
+            .when(crate::wasapi::available(), |d| {
+                d.child(
+                    menu_btn(if caption_on {
+                        "停止桌面字幕"
+                    } else {
+                        "开始桌面字幕"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.subs_more_open_mut() = false;
+                        this.caption_toggle(cx);
+                    })),
+                )
+                .child(menu_btn("选择应用").on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.subs_more_open_mut() = false;
+                    *this.ui.subs_pick_open_mut() = !this.ui.subs_pick_open();
+                    this.caption_refresh_apps(cx);
+                })))
+            });
+
         let actions = div()
             .flex()
             .flex_wrap()
@@ -45,7 +114,11 @@ impl AppState {
                 ui::pill_button(self.rt.motion(), p, "打开播放器", true)
                     .id("subs-player")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.player_open_mut() = true;
+                        if this.current_episode().is_none() {
+                            this.toast("先在播放器里打开一集。", cx);
+                            return;
+                        }
+                        *this.ui.page_mut() = Page::Reader;
                         cx.notify();
                     })),
             )
@@ -68,24 +141,132 @@ impl AppState {
                     })),
             )
             .child(
-                ui::pill_button(self.rt.motion(), p, "开启实时识别", false)
-                    .id("subs-live")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.toast(
-                            "实时识别要本机模型：设置 › 模型管理 里选好模型后由播放器接管",
-                            cx,
-                        );
-                    })),
+                ui::pill_button(
+                    self.rt.motion(),
+                    p,
+                    if live_on {
+                        "停止实时识别"
+                    } else {
+                        "开启实时识别"
+                    },
+                    false,
+                )
+                .id("subs-live")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.live_toggle(cx);
+                })),
             )
             .child(
-                ui::pill_button(self.rt.motion(), p, "更多", false)
-                    .id("subs-more")
-                    .child(icons::icon("chevron_down", 10., p.muted))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.sheet_mut() = Some(crate::app::Sheet::Tools);
-                        cx.notify();
-                    })),
+                div()
+                    .relative()
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "更多", false)
+                            .id("subs-more")
+                            .child(icons::icon("chevron_down", 10., p.muted))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                *this.ui.subs_more_open_mut() = !this.ui.subs_more_open();
+                                cx.notify();
+                            })),
+                    )
+                    .when(multi_open, |d| {
+                        d.child(gpui::deferred(more_list).with_priority(1))
+                    }),
             );
+
+        let caption_line = if crate::wasapi::available() {
+            let mut line = format!("桌面字幕：{}", if caption_on { "采集中" } else { "未开始" });
+            if !caption_err.is_empty() {
+                line.push_str(" · ");
+                line.push_str(&caption_err);
+            }
+            line
+        } else {
+            "当前壳没有桌面字幕能力（仅桌面端可用）。".to_string()
+        };
+        let apps = self.rt.caption_apps().to_vec();
+        let picker = if pick_open && crate::wasapi::available() {
+            div()
+                .mt(px(12.))
+                .p(px(12.))
+                .rounded(p.r(8.))
+                .border_1()
+                .border_color(p.line)
+                .bg(p.panel)
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .px(px(8.))
+                        .py(px(6.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child("选择要采集音频的应用"),
+                )
+                .child(
+                    div()
+                        .id("subs-pick-all")
+                        .px(px(8.))
+                        .py(px(7.))
+                        .rounded(p.r(6.))
+                        .text_size(px(12.5))
+                        .text_color(p.ink)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.wash()).text_color(p.accent_ink))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.rt.caption_pid_mut() = None;
+                            this.caption_start(None, cx);
+                        }))
+                        .child("整个系统混音（默认输出）"),
+                )
+                .when(apps.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .px(px(8.))
+                            .py(px(6.))
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child("没有发现正在播放音频的应用；可先用整个系统。"),
+                    )
+                })
+                .children(apps.into_iter().map(|app| {
+                    let pid = app.pid;
+                    div()
+                        .id(format!("subs-pick-{}", app.pid))
+                        .px(px(8.))
+                        .py(px(7.))
+                        .rounded(p.r(6.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.wash()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            *this.rt.caption_pid_mut() = Some(pid);
+                            this.caption_start(Some(pid), cx);
+                        }))
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(p.ink)
+                                .child(app.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .font_family("Consolas")
+                                .text_size(px(10.5))
+                                .text_color(p.muted)
+                                .child(format!(
+                                    "{} · {}",
+                                    app.pid,
+                                    if app.active { "播放中" } else { "空闲" }
+                                )),
+                        )
+                }))
+        } else {
+            div()
+        };
 
         let inner = div()
             .w_full()
@@ -139,13 +320,24 @@ impl AppState {
                     }),
             )
             .child(actions)
+            .child(picker)
             .child(
                 div()
+                    .mt(px(16.))
                     .mb(px(16.))
                     .text_size(px(12.5))
                     .line_height(px(21.))
-                    .text_color(p.ink)
-                    .child("当前壳没有桌面字幕能力（仅桌面端可用）。"),
+                    .text_color(if caption_err.is_empty() {
+                        p.ink
+                    } else {
+                        gpui::Rgba {
+                            r: 0.79,
+                            g: 0.39,
+                            b: 0.39,
+                            a: 1.,
+                        }
+                    })
+                    .child(caption_line),
             )
             .child(
                 div()
