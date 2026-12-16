@@ -124,14 +124,22 @@ impl AppState {
         if self.rt.no_chapters() || !self.module_on("chapters") {
             return Vec::new();
         }
-        self.current_episode()
-            .map(|e| {
-                e.chapters
-                    .iter()
-                    .map(|c| (c.start, c.title.clone()))
-                    .collect()
-            })
-            .unwrap_or_default()
+        let Some(e) = self.current_episode() else {
+            return Vec::new();
+        };
+        let list: &[crate::data::Chapter] = if !e.chapters.is_empty() {
+            &e.chapters
+        } else if !e.chapters_url.is_empty() {
+            self.rt
+                .remote_chapters()
+                .get(&e.id)
+                .filter(|(u, _)| u == &e.chapters_url)
+                .map(|(_, v)| v.as_slice())
+                .unwrap_or(&[])
+        } else {
+            &[]
+        };
+        list.iter().map(|c| (c.start, c.title.clone())).collect()
     }
     pub fn ratio(&self, ep: &Episode) -> f32 {
         if let Some((_, v)) = self.library.continued().iter().find(|(id, _)| *id == ep.id) {

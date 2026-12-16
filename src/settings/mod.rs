@@ -425,25 +425,6 @@ pub(crate) fn dir_size(p: &std::path::Path) -> u64 {
     n
 }
 
-pub(crate) fn human(b: u64) -> String {
-    let mb = b as f64 / 1048576.0;
-    if mb >= 1024. {
-        format!("{:.1} GB", mb / 1024.)
-    } else {
-        format!("{:.0} MB", mb.max(1.))
-    }
-}
-
-pub(crate) fn model_label(name: &str) -> String {
-    match name {
-        "en-mini" => "英文 · 迷你（实时）".into(),
-        "en-standard" => "英文 · 标准（实时）".into(),
-        "punct-en" => "英文标点模型".into(),
-        "whisper-base-en" => "英文 · Whisper Base（离线）".into(),
-        _ => name.to_string(),
-    }
-}
-
 /// 列出模型目录里的真实模型（跳过隐藏目录与空目录）。
 pub fn model_dirs() -> Vec<(String, u64)> {
     let root = model_root();

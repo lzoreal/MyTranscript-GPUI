@@ -8,19 +8,69 @@ use mt_core::llm;
 
 use crate::settings::*;
 
+fn asr_btn(
+    motion: &crate::motion::Motion,
+    p: &Palette,
+    key: impl Into<String>,
+    label: &str,
+    primary: bool,
+    disabled: bool,
+) -> Div {
+    let (bg, border, fg) = if primary {
+        (p.accent, p.accent_ink, p.on_accent)
+    } else if disabled {
+        (p.panel, p.line, p.dim)
+    } else {
+        (p.panel, p.line, p.soft)
+    };
+    let text = if p.kind == crate::theme::Kind::Console {
+        crate::ui::tracked(label)
+    } else {
+        label.to_string()
+    };
+    let base = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(32.))
+        .px(px(10.))
+        .rounded(p.r(8.))
+        .border_1()
+        .border_color(border)
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(11.))
+        .font_family(if p.kind == crate::theme::Kind::Console {
+            "Consolas"
+        } else {
+            ""
+        })
+        .when(!disabled, |d| d.cursor_pointer())
+        .child(text);
+    let key = key.into();
+    if disabled {
+        return base;
+    }
+    if primary {
+        motion.hover_fade(format!("asr-btn-{key}"), border, p.accent2, fg, p.on_accent)(base)
+    } else {
+        motion.hover_fade(format!("asr-btn-{key}"), border, p.accent_ink, fg, p.ink)(base)
+    }
+}
+
 impl AppState {
     /// 「AI 学英语」pane：7 家服务商 + 地址 / Key / 模型 + 拉模型列表 + 测试连接 + 讲解语言。
     pub(crate) fn pane_study(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
-        let cur = llm::provider(&self.prefs.ai_provider)
+        let cur = llm::provider(self.prefs.ai_provider())
             .map(|x| x.id)
             .unwrap_or("custom");
 
         // —— 状态行：真壳 syncStudySettings 的文案顺序 ——
-        let provider_id = self.prefs.ai_provider.trim();
-        let (status, bad) = if provider_id == "custom" && self.prefs.ai_base.trim().is_empty() {
+        let provider_id = self.prefs.ai_provider().trim();
+        let (status, bad) = if provider_id == "custom" && self.prefs.ai_base().trim().is_empty() {
             ("还缺接口地址".to_string(), true)
-        } else if self.prefs.ai_key.trim().is_empty() {
+        } else if self.prefs.ai_key().trim().is_empty() {
             ("还缺 API Key".to_string(), true)
         } else if self.study_model().is_empty() {
             ("还缺模型".to_string(), true)
@@ -61,12 +111,12 @@ impl AppState {
                     .cursor_pointer()
                     .child(prov.label)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.prefs.ai_provider = id.to_string();
+                        *this.prefs.ai_provider_mut() = id.to_string();
                         // 真壳只在换服务商时盖掉地址与模型（custom 留空让用户填）
-                        this.prefs.ai_base = endpoint.clone();
-                        this.prefs.ai_model = model.clone();
-                        this.rt.ai_models.clear();
-                        this.rt.ai_models_status = None;
+                        *this.prefs.ai_base_mut() = endpoint.clone();
+                        *this.prefs.ai_model_mut() = model.clone();
+                        this.rt.ai_models_mut().clear();
+                        *this.rt.ai_models_status_mut() = None;
                         this.after_field_edit(crate::form::Field::AiBase);
                         cx.notify();
                     })),
@@ -79,7 +129,7 @@ impl AppState {
             chips,
         ));
 
-        let ph_base = llm::provider(&self.prefs.ai_provider)
+        let ph_base = llm::provider(self.prefs.ai_provider())
             .map(|x| x.endpoint)
             .unwrap_or("");
         out = out.child(self.input_row(
@@ -106,7 +156,7 @@ impl AppState {
             p,
             crate::form::Field::AiModel,
             "模型",
-            if self.prefs.ai_model.trim().is_empty() {
+            if self.prefs.ai_model().trim().is_empty() {
                 "留空则用服务商默认模型"
             } else {
                 "换成别的模型可以点下面的「拉取列表」"
@@ -125,19 +175,28 @@ impl AppState {
                 .py(px(6.))
                 .rounded(p.r(6.))
                 .border_1()
-                .border_color(crate::motion::hover_color("ai-models-pull", p.line, p.ink))
+                .border_color(
+                    self.rt
+                        .motion()
+                        .hover_color("ai-models-pull", p.line, p.ink),
+                )
                 .text_size(px(11.5))
-                .text_color(crate::motion::hover_color("ai-models-pull", p.muted, p.ink))
+                .text_color(
+                    self.rt
+                        .motion()
+                        .hover_color("ai-models-pull", p.muted, p.ink),
+                )
                 .cursor_pointer()
                 .relative()
-                .child(crate::motion::hover_probe(
-                    "ai-models-pull",
-                    "ai-models-pull",
-                ))
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe("ai-models-pull", "ai-models-pull"),
+                )
                 .child(if busy { "拉取中…" } else { "拉取列表" })
                 .on_click(cx.listener(|this, _, _, cx| this.pull_models(cx))),
         );
-        if let Some((txt, bad)) = self.rt.ai_models_status.clone() {
+        if let Some((txt, bad)) = self.rt.ai_models_status().clone() {
             list_row = list_row.child(
                 div()
                     .text_size(px(10.5))
@@ -151,11 +210,11 @@ impl AppState {
             "GET {接口地址}/models；点一个就填进上面的「模型」",
             list_row,
         ));
-        if !self.rt.ai_models.is_empty() {
-            let models = self.rt.ai_models.clone();
+        if !self.rt.ai_models().is_empty() {
+            let models = self.rt.ai_models().clone();
             let mut grid = div().flex().flex_wrap().gap(px(6.)).px(px(14.)).pb(px(10.));
             for (i, (id, name)) in models.iter().take(10).enumerate() {
-                let on = self.prefs.ai_model == *id;
+                let on = self.prefs.ai_model() == id;
                 let id2 = id.clone();
                 grid = grid.child(
                     div()
@@ -176,7 +235,7 @@ impl AppState {
                             format!("{id} · {name}")
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.prefs.ai_model = id2.clone();
+                            *this.prefs.ai_model_mut() = id2.clone();
                             this.after_field_edit(crate::form::Field::AiModel);
                             cx.notify();
                         })),
@@ -212,8 +271,7 @@ impl AppState {
         ));
 
         // —— 讲解语言（真壳原生 select，这里点击轮转，落盘 study_lang）——
-        let lang = self.prefs.study_lang.min(2);
-        let label = ["简体中文", "繁體中文", "English"][lang as usize];
+        let label = self.prefs.study_lang().label();
         out = out.child(row(
             p,
             "讲解语言",
@@ -234,7 +292,7 @@ impl AppState {
                 .child(label)
                 .child(icons::icon("chevron_down", 11., p.muted))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.prefs.study_lang = (this.prefs.study_lang + 1) % 3;
+                    *this.prefs.study_lang_mut() = this.prefs.study_lang().next();
                     cx.notify();
                 })),
         ));
@@ -246,159 +304,262 @@ impl AppState {
     }
 
     pub(crate) fn pane_models(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        self.models_ensure();
+        let cards = self.rt.models().cards.clone();
+        let free_line = crate::models::free_text(self.rt.models().free);
+        let dl = self.rt.models().dl.clone();
         let mut out = div().flex().flex_col();
-        let dirs = model_dirs();
-        let here = model_root();
-        let used = dirs
-            .iter()
-            .find(|(n, _)| *n == self.prefs.asr_model)
-            .map(|(n, _)| n.clone());
+
+        let import = asr_btn(
+            self.rt.motion(),
+            p,
+            "mdl-import",
+            "导入本地模型",
+            false,
+            false,
+        )
+        .id("mdl-import")
+        .on_click(cx.listener(|this, _, _, cx| this.model_import(cx)));
         out = out.child(row(
             p,
             "本机识别模型",
-            "实时字幕用流式模型；整集预转写用离线 Whisper。与真壳共用同一目录",
-            div()
-                .text_size(px(10.5))
-                .text_color(p.muted)
-                .child(if dirs.is_empty() {
-                    "未安装".to_string()
-                } else {
-                    format!("已安装 {} 个", dirs.len())
-                }),
+            "实时字幕用流式 zipformer；整集预转写用离线 Whisper，两套模型分开选。迷你最快、标准更准，大模型最吃 CPU。",
+            import,
         ));
-        for (i, (name, size)) in dirs.iter().enumerate() {
-            let title = model_label(name);
-            let on = used.as_deref() == Some(name.as_str());
-            let path = here.join(name);
-            let pick_name = name.clone();
-            let mut right = div().flex().items_center().gap(px(8.));
-            if on {
-                right = right.child(
-                    div()
-                        .px(px(8.))
-                        .py(px(3.))
-                        .rounded(p.r(5.))
-                        .bg(p.accent)
-                        .text_size(px(10.))
-                        .text_color(p.panel)
-                        .child("使用中"),
-                );
-            }
-            right = right
+
+        let mut list = div().flex().flex_col().gap(px(8.));
+        if let Some(txt) = free_line {
+            list = list.child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(17.6))
+                    .text_color(p.muted)
+                    .child(txt),
+            );
+        }
+        for m in cards.iter() {
+            let active = self.model_is_active(m);
+            let busy = dl.as_ref().filter(|(cur, _, _)| cur == &m.id);
+            let title = if active {
+                format!("{} · 使用中", m.name)
+            } else {
+                m.name.clone()
+            };
+            let status = if let Some((_, got, total)) = busy {
+                if *total > 0 {
+                    format!(
+                        "下载中 {}%（{} / {}）",
+                        ((*got as f32 / *total as f32) * 100.).min(100.) as u32,
+                        crate::models::fmt_bytes(*got),
+                        crate::models::fmt_bytes(*total)
+                    )
+                } else {
+                    "下载中…".to_string()
+                }
+            } else if m.installed {
+                format!("已安装 {}", crate::models::fmt_bytes(m.bytes))
+            } else {
+                "未安装".to_string()
+            };
+            let src = m
+                .source
+                .strip_prefix("https://")
+                .or_else(|| m.source.strip_prefix("http://"))
+                .unwrap_or(&m.source);
+            let meta = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
                 .child(
                     div()
-                        .id(("md-open", i))
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(crate::motion::hover_color("set-打开目录", p.line, p.ink))
-                        .text_size(px(11.))
-                        .text_color(crate::motion::hover_color("set-打开目录", p.muted, p.ink))
-                        .cursor_pointer()
-                        .relative()
-                        .child(crate::motion::hover_probe("set-打开目录", "set-打开目录"))
-                        .child("打开目录")
-                        .on_click(move |_, _, _| {
-                            let _ = std::process::Command::new("explorer")
-                                .arg(path.to_string_lossy().to_string())
-                                .spawn();
-                        }),
+                        .text_size(px(13.5))
+                        .font_weight(FontWeight::BOLD)
+                        .line_height(px(20.9))
+                        .text_color(p.ink)
+                        .child(title),
                 )
-                .child({
-                    // 「已选用 / 设为实时」是条件态：字色随 on 变，所以只让描边渐变，
-                    // 字色 from/to 传同一个值（`hover_fade` 就退化成常量）
-                    let fg = if on { p.muted } else { p.ink };
-                    crate::motion::hover_fade(format!("md-use-{i}"), p.line, p.ink, fg, fg)(
-                        div()
-                            .id(("md-use", i))
-                            .px(px(10.))
-                            .py(px(5.))
-                            .rounded(p.r(6.))
-                            .border_1()
-                            .border_color(p.line)
-                            .text_size(px(11.))
-                            .text_color(fg)
-                            .cursor_pointer()
-                            .child(if on { "已选用" } else { "设为实时" }),
+                .child(
+                    div()
+                        .mt(px(2.))
+                        .text_size(px(12.5))
+                        .line_height(px(19.4))
+                        .text_color(p.muted)
+                        .child(format!("{} · {}", m.desc, status)),
+                )
+                .child(
+                    div()
+                        .mt(px(3.))
+                        .text_size(px(11.))
+                        .line_height(px(17.6))
+                        .text_color(p.muted)
+                        .child(format!("{} · {}", m.license, src)),
+                );
+
+            let mut ops = div().flex().items_center().gap(px(4.)).flex_none();
+            if busy.is_some() {
+                ops = ops.child(
+                    asr_btn(
+                        self.rt.motion(),
+                        p,
+                        format!("{}-cancel", m.id),
+                        "取消",
+                        false,
+                        false,
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.prefs.asr_model = pick_name.clone();
-                        this.save();
-                        cx.notify();
-                    }))
-                });
-            out = out.child(row(
-                p,
-                &title,
-                &format!("{} · {}", name, human(*size)),
-                right,
-            ));
+                    .id(format!("mdl-cancel-{}", m.id))
+                    .on_click(cx.listener({
+                        let id = m.id.clone();
+                        move |this, _, _, cx| this.model_cancel(&id, cx)
+                    })),
+                );
+            } else {
+                if !m.installed {
+                    let id = m.id.clone();
+                    ops = ops.child(
+                        asr_btn(
+                            self.rt.motion(),
+                            p,
+                            format!("{}-dl", m.id),
+                            "下载",
+                            true,
+                            false,
+                        )
+                        .id(format!("mdl-dl-{}", m.id))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.model_download(&id, false, cx)),
+                        ),
+                    );
+                }
+                if !active {
+                    let id = m.id.clone();
+                    let label = if m.installed {
+                        "使用"
+                    } else {
+                        "下载并使用"
+                    };
+                    ops = ops.child(
+                        asr_btn(
+                            self.rt.motion(),
+                            p,
+                            format!("{}-use", m.id),
+                            label,
+                            false,
+                            false,
+                        )
+                        .id(format!("mdl-use-{}", m.id))
+                        .on_click(cx.listener(move |this, _, _, cx| this.model_use(&id, cx))),
+                    );
+                }
+                if m.installed {
+                    let open_id = m.id.clone();
+                    ops = ops.child(
+                        asr_btn(
+                            self.rt.motion(),
+                            p,
+                            format!("{}-dir", m.id),
+                            "目录",
+                            false,
+                            false,
+                        )
+                        .id(format!("mdl-dir-{}", m.id))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.model_open_dir(&open_id, cx)),
+                        ),
+                    );
+                    let del_disabled = active;
+                    let id = m.id.clone();
+                    let btn = asr_btn(
+                        self.rt.motion(),
+                        p,
+                        format!("{}-del", m.id),
+                        "删除",
+                        false,
+                        del_disabled,
+                    )
+                    .id(format!("mdl-del-{}", m.id));
+                    let btn = if del_disabled {
+                        btn
+                    } else {
+                        btn.on_click(cx.listener(move |this, _, _, cx| this.model_remove(&id, cx)))
+                    };
+                    ops = ops.child(btn);
+                }
+            }
+
+            let card = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .px(px(11.))
+                .py(px(9.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(if active {
+                    p.accent.opacity(0.55)
+                } else {
+                    p.line
+                })
+                .bg(p.panel2)
+                .child(meta)
+                .child(ops);
+            list = list.child(card);
         }
-        // 整集预转写：真壳靠 WebView 里的 WASM，本机没有 WebView —— 走同一条管线的
-        // Python 3.10 + faster-whisper（AGENTS.md 指定），有引擎就真转，没有就照实说原因。
-        let eng = crate::asr::engine();
-        let (asr_txt, asr_bad) = self.rt.asr_status.clone().unwrap_or_else(|| {
+        out = out.child(list.mt(px(10.)));
+
+        // #asrModelStatus：引擎探测/整集转写状态（真壳空态为空行，有状态才显示）
+        let eng = self.rt.asr_engine();
+        let (asr_txt, asr_bad) = self.rt.asr_status().clone().unwrap_or_else(|| {
             if eng.ok {
                 (format!("引擎就绪 · {}", eng.why), false)
             } else {
                 (eng.why.clone(), true)
             }
         });
-        let mut asr_right = div().flex().items_center().gap(px(10.)).child(
+        out = out.child(
             div()
-                .text_size(px(10.5))
+                .mt(px(8.))
+                .text_size(px(11.))
+                .line_height(px(17.6))
                 .text_color(if asr_bad { p.accent } else { p.muted })
                 .child(asr_txt),
         );
-        if eng.ok {
-            asr_right = asr_right.child({
-                let fg = if self.busy(crate::events::Task::Asr) {
-                    p.dim
-                } else {
-                    p.ink
-                };
-                crate::motion::hover_fade("asr-run", p.line, p.ink, fg, fg)(
-                    div()
-                        .id("asr-run")
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(p.line)
-                        .text_size(px(11.))
-                        .text_color(fg)
-                        .cursor_pointer()
-                        .child(if self.busy(crate::events::Task::Asr) {
-                            "转写中…"
-                        } else {
-                            "转写当前集"
-                        }),
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.transcribe_current(cx);
-                }))
-            });
-        }
-        out = out.child(row(
-            p,
-            "整集预转写（离线）",
-            "独立于实时字幕模型；整集离线跑完写进本集文字稿，缺中文的句子可接着自动翻译",
-            asr_right,
-        ));
-        out = out.child(row(
-            p,
-            "模型来源",
-            "官方：模型管理只在桌面版可用；网页版固定使用内置的 WASM 模型。",
+
+        let offline_name = {
+            let id = self.model_offline_active();
+            let found = self.rt.models().cards.iter().find(|m| m.id == id);
+            let base = found.map(|m| m.name.clone()).unwrap_or_else(|| id.clone());
+            let missing = found.map(|m| !m.installed).unwrap_or(true);
+            if missing {
+                format!("{base}（未安装，会先下载） · 整集预转写会用这一档")
+            } else {
+                format!("{base} · 整集预转写会用这一档")
+            }
+        };
+        out = out.child(
+            row(
+                p,
+                "整集预转写（离线）",
+                "独立于实时字幕模型；首次使用会下载，之后整集离线跑，支持断点续转。",
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(17.6))
+                    .text_color(p.muted)
+                    .child(offline_name),
+            )
+            .mt(px(16.)),
+        );
+        out.child(
             div()
-                .text_size(px(10.5))
+                .mt(px(10.))
+                .text_size(px(11.))
+                .line_height(px(17.6))
                 .text_color(p.muted)
-                .child("共享真壳目录"),
-        ));
-        out.child(note(
-            p,
-            "这一栏读的是真壳已经装好的模型目录，两边同一份文件；下载与删除留在真壳里做，免得动到真壳正在用的模型。词级文字稿在本探针里直接读站点转好的 JSON。",
-        ))
+                .child(
+                    "模型存在 C:\\ProgramData\\MyTranscript\\models，删掉也能在这里重新下载。识别不准时优先换「Whisper Small」，人名和术语的改善比调参数明显。",
+                ),
+        )
     }
 
     pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -417,12 +578,12 @@ impl AppState {
                         .py(px(7.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(crate::motion::hover_color("set-导入插件", p.line, p.ink))
+                        .border_color(self.rt.motion().hover_color("set-导入插件", p.line, p.ink))
                         .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color("set-导入插件", p.muted, p.ink))
+                        .text_color(self.rt.motion().hover_color("set-导入插件", p.muted, p.ink))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe("set-导入插件", "set-导入插件"))
+                        .child(self.rt.motion().hover_probe("set-导入插件", "set-导入插件"))
                         .child("导入插件")
                         .on_click(cx.listener(|this, _, _, cx| {
                             let Some(dir) = pick_dir("选一个插件目录") else {
@@ -464,23 +625,24 @@ impl AppState {
                         .py(px(7.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(crate::motion::hover_color(
+                        .border_color(self.rt.motion().hover_color(
                             "set-打开插件目录",
                             p.line,
                             p.ink,
                         ))
                         .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color(
+                        .text_color(self.rt.motion().hover_color(
                             "set-打开插件目录",
                             p.muted,
                             p.ink,
                         ))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe(
-                            "set-打开插件目录",
-                            "set-打开插件目录",
-                        ))
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe("set-打开插件目录", "set-打开插件目录"),
+                        )
                         .child("打开插件目录")
                         .on_click(cx.listener(|this, _, _, cx| {
                             let dir = plugins_dir();
@@ -496,12 +658,12 @@ impl AppState {
                         .py(px(7.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(crate::motion::hover_color("set-重新加载", p.line, p.ink))
+                        .border_color(self.rt.motion().hover_color("set-重新加载", p.line, p.ink))
                         .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color("set-重新加载", p.muted, p.ink))
+                        .text_color(self.rt.motion().hover_color("set-重新加载", p.muted, p.ink))
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe("set-重新加载", "set-重新加载"))
+                        .child(self.rt.motion().hover_probe("set-重新加载", "set-重新加载"))
                         .child("重新加载")
                         .on_click(cx.listener(|this, _, _, cx| {
                             let list = scan_plugins();
@@ -529,10 +691,10 @@ impl AppState {
             "广告区间 ADSCAN",
             "用字幕里的赞助句式找出疑似广告区间；纯文本启发式，不碰音频指纹",
         ));
-        let skip_ads = self.prefs.skip_ads;
+        let skip_ads = self.prefs.skip_ads();
         out = out.child(self.toggle_row(p, Togg::SkipAds, skip_ads, cx));
         out = out.child(self.pick_row(p, Pick::SkipLevel, cx));
-        let skip_chapters = self.prefs.skip_chapter_ads;
+        let skip_chapters = self.prefs.skip_chapter_ads();
         out = out.child(self.toggle_row(p, Togg::SkipChapterAds, skip_chapters, cx));
         out.child(note(
             p,

@@ -16,6 +16,7 @@ impl AppState {
     /// 取这一集的文字稿：优先磁盘缓存，其次后台拉。没有稿就是空态（界面显示
     /// 「正在加载字幕…」占位）—— 不再填演示句子，假稿会让人以为播的是别的节目。
     pub fn load_doc_for(&mut self, ep: &Episode) {
+        self.load_chapters_for(ep);
         // 验收钩子：`MYT_NO_DOC=1` 一律当成「还没加载文字稿」（验空态用）
         if crate::probe::on("MYT_NO_DOC") {
             *self.rt.doc_for_mut() = ep.id.clone();

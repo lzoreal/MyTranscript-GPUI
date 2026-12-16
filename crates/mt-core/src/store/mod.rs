@@ -242,6 +242,9 @@ pub struct Saved {
     pub last_id: String,
     #[serde(default)]
     pub last_pos: f32,
+    /// 本地文件列表：`(路径, 字节)`（真壳 `app.local` 同样持久化在 localStorage）
+    #[serde(default)]
+    pub local_files: Vec<(String, u64)>,
 }
 
 fn default_kind() -> ThemeKind {
@@ -411,6 +414,7 @@ impl Default for Saved {
             study: Study::default(),
             last_id: String::new(),
             last_pos: 0.,
+            local_files: Vec::new(),
         }
     }
 }

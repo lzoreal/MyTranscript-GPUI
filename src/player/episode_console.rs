@@ -381,6 +381,9 @@ impl AppState {
         if self.module_on("study") && has_transcript {
             items.push(("AI 总结", 0));
         }
+        if !ep.video_url.is_empty() {
+            items.push(("▶ 视频", 6));
+        }
         items.push(("＋ 队列", 1));
         items.push((if fav { "★ 已收藏" } else { "☆ 收藏" }, 2));
         items.push((
@@ -515,6 +518,11 @@ impl AppState {
                                 4 => {
                                     *this.ui.sheet_mut() = Some(Sheet::AddPlaylist);
                                 }
+                                6 => {
+                                    if let Some(e) = this.detail_episode() {
+                                        this.video_play_episode(e, cx);
+                                    }
+                                }
                                 _ => {
                                     let link =
                                         format!("{}#/episode/{}/{}", crate::data::SITE, slug, id);
@@ -551,6 +559,10 @@ impl AppState {
             })
             .unwrap_or(false);
         let ai = self.module_on("study") && (ep_has || builtin);
-        if ai { 6 } else { 5 }
+        let video = self
+            .detail_episode()
+            .map(|e| !e.video_url.is_empty())
+            .unwrap_or(false);
+        5 + usize::from(ai) + usize::from(video)
     }
 }

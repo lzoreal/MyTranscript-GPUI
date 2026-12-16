@@ -15,6 +15,7 @@
 pub mod adscan;
 pub mod ask;
 pub mod catalog;
+pub mod chapters;
 pub mod excerpt;
 pub mod hash;
 pub mod llm;

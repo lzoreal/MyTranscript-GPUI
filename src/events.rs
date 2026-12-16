@@ -100,6 +100,22 @@ pub enum AppEvent {
         id: String,
         msg: DlMsg,
     },
+    Model {
+        id: String,
+        msg: DlMsg,
+    },
+    Chapters {
+        ep: String,
+        url: String,
+        res: Result<Vec<mt_core::models::Chapter>, String>,
+    },
+    /// 本地文件批量预转写：逐条回传（id 是本地条目键，done/total 是进度）
+    LocalAsr {
+        id: String,
+        done: usize,
+        total: usize,
+        res: AppResult<usize>,
+    },
 }
 
 impl AppEvent {
@@ -128,6 +144,9 @@ impl AppEvent {
             Self::Search(_) => "search",
             Self::Ask(_) => "ask",
             Self::Download { .. } => "download",
+            Self::Model { .. } => "model",
+            Self::Chapters { .. } => "chapters",
+            Self::LocalAsr { .. } => "local-asr",
         }
     }
 }
@@ -152,6 +171,8 @@ pub enum Task {
     StudyQ,
     Feed,
     Download,
+    Model,
+    LocalAsr,
 }
 
 /// 一条通道的两端。`Runtime` 持有它，克隆 `tx` 交给后台线程。

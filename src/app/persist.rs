@@ -37,6 +37,7 @@ impl AppState {
         *self.library.study_store_mut() = store::study_load();
         self.import_legacy_vocab();
         *self.library.custom_mut() = saved.custom.clone();
+        *self.library.local_files_mut() = saved.local_files.clone();
         *self.library.listen_log_mut() = saved.listen_log.clone();
         self.sync_custom_episodes();
         crate::audio::set_proxy(self.prefs.proxy());
@@ -205,6 +206,7 @@ impl AppState {
             study: self.library.study().clone(),
             custom: self.library.custom().clone(),
             listen_log: self.library.listen_log().clone(),
+            local_files: self.library.local_files().clone(),
             last_id: self
                 .current_episode()
                 .map(|e| e.id.clone())

@@ -36,6 +36,8 @@ pub struct Episode {
     pub transcript_url: String,
     /// Podcasting 2.0 的 `podcast:person`（谁在这集里）
     pub persons: Vec<Person>,
+    /// 视频直链（feed 主 enclosure/media:content 是视频时非空；空表示纯音频）
+    pub video_url: String,
     /// Podcasting 2.0 的 `podcast:alternateEnclosure`（其他音源 / 视频源）
     pub alternates: Vec<Alternate>,
     /// 真实章节（Podcasting 2.0 / Podlove；没有就是空，禁止用文字稿均分伪造）
@@ -82,6 +84,9 @@ pub struct CustomItem {
     pub date: String,
     #[serde(default)]
     pub audio: String,
+    /// feed 里的视频直链（真壳 parseFeed 的 `videoUrl`）
+    #[serde(default, alias = "videoUrl")]
+    pub video_url: String,
     #[serde(default)]
     pub seconds: u32,
     #[serde(default)]
@@ -146,6 +151,7 @@ impl CustomShow {
                 audio_url: it.audio.clone(),
                 transcript_url: String::new(),
                 persons: Vec::new(),
+                video_url: it.video_url.clone(),
                 alternates: Vec::new(),
                 chapters: it.chapters.clone(),
                 chapters_url: it.chapters_url.clone(),

@@ -6,7 +6,7 @@
 //! 后台结果**只有一条通道**：`bus`（见 `crate::events`）。任务在飞用 `inflight` 表达，
 //! 不再为每个任务挂一个 `Option<Receiver<T>>`。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -109,6 +109,14 @@ pub struct Runtime {
     dl_progress: Option<(String, u64, u64)>,
     /// 上一次失败的下载（集 id, 错误文案），供下载管理页显示「失败 + ↻ 重试」
     dl_err: Option<(String, String)>,
+    /// 模型管理页缓存：清单 / 剩余空间 / 在飞下载
+    models: crate::models::ModelState,
+    /// 远程章节缓存：episode id → (chapters_url, 已拉到的章节)
+    remote_chapters: HashMap<String, (String, Vec<mt_core::models::Chapter>)>,
+    /// 本地文件批量预转写进度（已完成, 总数）；None 表示没有在跑
+    local_asr: Option<(u64, u64)>,
+    /// 从单集页「▶ 视频」进来的 feed 视频单集；None 时视频页用本机导入的视频列表
+    video_ep: Option<crate::data::Episode>,
     /// 自动化钩子：进 tick 后立刻下载这一集（MYT_DL_TEST）
     dl_want: Option<String>,
     /// 自动化钩子：下载完成后立刻裁一个片段（`MYT_BITE_TEST`）
@@ -195,6 +203,10 @@ impl Runtime {
             sleep_until: None,
             dl_progress: None,
             dl_err: None,
+            models: crate::models::ModelState::default(),
+            remote_chapters: HashMap::new(),
+            local_asr: None,
+            video_ep: None,
             dl_want: None,
             bite_want: false,
             quote_demo: None,
@@ -553,6 +565,40 @@ impl Runtime {
     }
     pub fn sleep_until_mut(&mut self) -> &mut Option<Instant> {
         &mut self.sleep_until
+    }
+    pub fn remote_chapters(
+        &self,
+    ) -> &std::collections::HashMap<String, (String, Vec<mt_core::models::Chapter>)> {
+        &self.remote_chapters
+    }
+    pub fn has_remote_chapters(&self, ep: &str, url: &str) -> bool {
+        self.remote_chapters.get(ep).is_some_and(|(u, _)| u == url)
+    }
+    pub fn set_remote_chapters(
+        &mut self,
+        ep: String,
+        url: String,
+        list: Vec<mt_core::models::Chapter>,
+    ) {
+        self.remote_chapters.insert(ep, (url, list));
+    }
+    pub fn local_asr(&self) -> Option<(u64, u64)> {
+        self.local_asr
+    }
+    pub fn local_asr_mut(&mut self) -> &mut Option<(u64, u64)> {
+        &mut self.local_asr
+    }
+    pub fn video_ep(&self) -> Option<&crate::data::Episode> {
+        self.video_ep.as_ref()
+    }
+    pub fn video_ep_mut(&mut self) -> &mut Option<crate::data::Episode> {
+        &mut self.video_ep
+    }
+    pub fn models(&self) -> &crate::models::ModelState {
+        &self.models
+    }
+    pub fn models_mut(&mut self) -> &mut crate::models::ModelState {
+        &mut self.models
     }
     pub fn dl_progress(&self) -> &Option<(String, u64, u64)> {
         &self.dl_progress

@@ -299,6 +299,14 @@ impl AppState {
             }
             AppEvent::Ask(res) => self.ask_result(res),
             AppEvent::Download { id, msg } => self.download_msg(id, msg, cx),
+            AppEvent::Model { id, msg } => self.model_msg(id, msg, cx),
+            AppEvent::LocalAsr {
+                id,
+                done,
+                total,
+                res,
+            } => self.local_asr_msg(id, done, total, res, cx),
+            AppEvent::Chapters { ep, url, res } => self.chapters_msg(ep, url, res),
         }
     }
 }

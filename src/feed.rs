@@ -182,19 +182,42 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
                 .or_else(|| tag_text(seg, "published"))
                 .unwrap_or_default(),
         );
-        let audio = attr_in(seg, "enclosure", "url")
-            .filter(|u| u.starts_with("http"))
-            .or_else(|| {
-                let i = seg.find("<link")?;
-                let rest = &seg[i..];
-                let gt = rest.find('>')?;
-                let head = &rest[..gt];
-                if head.contains("audio") {
-                    attr_in(rest, "link", "href")
-                } else {
-                    None
-                }
-            })
+        let enc_url = attr_in(seg, "enclosure", "url").filter(|u| u.starts_with("http"));
+        let link_audio = || -> Option<String> {
+            let i = seg.find("<link")?;
+            let rest = &seg[i..];
+            let gt = rest.find('>')?;
+            let head = &rest[..gt];
+            if head.contains("audio") {
+                attr_in(rest, "link", "href")
+            } else {
+                None
+            }
+        };
+        let enc_type = attr_in(seg, "enclosure", "type").unwrap_or_default();
+        let media_url = attr_in(seg, "media:content", "url").filter(|u| u.starts_with("http"));
+        let media_type = attr_in(seg, "media:content", "type").unwrap_or_default();
+        let is_video_ext = |u: &str| {
+            let lower = u.split('?').next().unwrap_or(u).to_ascii_lowercase();
+            [".mp4", ".m4v", ".webm", ".mov", ".mkv"]
+                .iter()
+                .any(|e| lower.ends_with(e))
+        };
+        let is_video = enc_type.to_ascii_lowercase().starts_with("video/")
+            || media_type.to_ascii_lowercase().starts_with("video/")
+            || enc_url.as_deref().is_some_and(is_video_ext)
+            || media_url.as_deref().is_some_and(is_video_ext);
+        let video_url = if is_video {
+            enc_url
+                .clone()
+                .or_else(|| media_url.clone())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let audio = enc_url
+            .or_else(|| media_url.clone().filter(|_| is_video))
+            .or_else(link_audio)
             .unwrap_or_default();
         let seconds = tag_text(seg, "itunes:duration")
             .map(|d| duration_secs(&d))
@@ -209,6 +232,7 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
             title: strip_tags(&it_title),
             date,
             audio,
+            video_url,
             seconds,
             desc,
             chapters,
@@ -487,5 +511,25 @@ mod tests {
         assert!(show.slug().starts_with("u:"));
         assert_eq!(show.as_show().episodes, 2);
         assert_eq!(show.episodes().len(), 2);
+    }
+
+    #[test]
+    fn detects_video_enclosure_and_media_content() {
+        let xml = r#"<rss><channel><title>V</title>
+        <item><title>Enclosure</title>
+          <enclosure url="https://cdn.example/v.mp4" type="video/mp4"/></item>
+        <item><title>Media</title>
+          <media:content url="https://cdn.example/m.webm" type="video/webm"/></item>
+        <item><title>Audio</title>
+          <enclosure url="https://cdn.example/a.mp3" type="audio/mpeg"/></item>
+        </channel></rss>"#;
+        let p = parse_feed(xml, "https://x/feed.xml");
+        assert_eq!(p.items[0].video_url, "https://cdn.example/v.mp4");
+        assert_eq!(p.items[0].audio, "https://cdn.example/v.mp4");
+        assert_eq!(p.items[1].video_url, "https://cdn.example/m.webm");
+        assert_eq!(p.items[1].audio, "https://cdn.example/m.webm");
+        assert!(p.items[2].video_url.is_empty());
+        let eps = to_custom("https://x/feed.xml", p).episodes();
+        assert_eq!(eps[0].video_url, "https://cdn.example/v.mp4");
     }
 }

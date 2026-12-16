@@ -47,12 +47,33 @@ impl AppState {
 
     // ---------------- 视频播放页（真壳 #page-video / renderVideo） ----------------
 
-    /// 当前视频：(路径, 名字)。
+    /// 当前视频：(路径或远程直链, 页头副标)。
     pub fn video_current(&self) -> Option<(String, String)> {
+        if let Some(ep) = self.rt.video_ep()
+            && !ep.video_url.is_empty()
+        {
+            let sub = [ep.show.as_str(), ep.title.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            return Some((ep.video_url.clone(), sub));
+        }
         self.library
             .videos()
             .get(self.library.video_i())
             .map(|v| (v.path.clone(), v.name.clone()))
+    }
+
+    /// 从单集页「▶ 视频」进：记住 feed 视频单集并开播。
+    pub(crate) fn video_play_episode(&mut self, ep: crate::data::Episode, cx: &mut Context<Self>) {
+        if ep.video_url.is_empty() {
+            self.toast("这一集没有可播放的视频。", cx);
+            return;
+        }
+        *self.rt.video_ep_mut() = Some(ep);
+        self.go(Page::Video, cx);
+        self.video_open(cx);
     }
 
     /// 真壳的 `myt-video-progress:<id>`，这里用 (路径, 秒) 存。
@@ -77,6 +98,7 @@ impl AppState {
             if let Some(v) = crate::probe::var("MYT_VIDEO")
                 && !v.is_empty()
             {
+                *self.rt.video_ep_mut() = None;
                 let name = std::path::Path::new(&v)
                     .file_name()
                     .map(|s| s.to_string_lossy().to_string())
@@ -92,6 +114,7 @@ impl AppState {
             return;
         };
         let p = path.to_string_lossy().to_string();
+        *self.rt.video_ep_mut() = None;
         let name = path
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -115,7 +138,8 @@ impl AppState {
         let Some((path, _)) = self.video_current() else {
             return;
         };
-        if !std::path::Path::new(&path).exists() {
+        let remote = path.starts_with("http://") || path.starts_with("https://");
+        if !remote && !std::path::Path::new(&path).exists() {
             *self.rt.vid_err_mut() = Some("这个本地视频文件不见了，请重新导入。".into());
             cx.notify();
             return;

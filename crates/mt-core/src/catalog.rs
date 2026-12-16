@@ -201,6 +201,12 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
                     .and_then(|u| u.as_str())
                     .unwrap_or("")
                     .to_string();
+                let video_url = e
+                    .get("videoUrl")
+                    .or_else(|| e.get("video_url"))
+                    .and_then(|u| u.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 let transcript_url = e
                     .get("transcript")
                     .and_then(|t| t.get("url"))
@@ -223,6 +229,7 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
                     audio_url,
                     transcript_url,
                     persons: parse_persons(e),
+                    video_url,
                     alternates: parse_alternates(e),
                     chapters: Vec::new(),
                     chapters_url: String::new(),
@@ -298,6 +305,7 @@ pub fn demo() -> Catalog {
                 audio_url: String::new(),
                 transcript_url: String::new(),
                 persons: Vec::new(),
+                video_url: String::new(),
                 alternates: Vec::new(),
                 chapters: Vec::new(),
                 chapters_url: String::new(),
