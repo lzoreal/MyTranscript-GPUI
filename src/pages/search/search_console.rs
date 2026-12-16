@@ -1,6 +1,8 @@
 //! 检索台：输入框、命中分组、键盘上下选择。
 
 use super::*;
+use crate::data::Episode;
+use crate::icons;
 
 impl AppState {
     pub(in crate::pages) fn search_console(
@@ -8,10 +10,10 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let query = self.ui.query.clone();
+        let query = self.ui.query().clone();
         let q = query.to_lowercase();
-        let tab = self.ui.search_tab as usize;
-        let head = Self::con_head(
+        let tab = self.ui.search_tab() as usize;
+        let head = ui::page_head(
             p,
             "MY LIBRARY",
             "搜索我的播客",
@@ -21,17 +23,17 @@ impl AppState {
 
         let input = div()
             .id("sq-input")
-            .track_focus(&self.ui.focus)
+            .track_focus(self.ui.focus())
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "backspace" {
-                    this.ui.query.pop();
+                    this.ui.query_mut().pop();
                     cx.notify();
                     return;
                 }
                 if let Some(ch) = &ev.keystroke.key_char
                     && ch.chars().all(|c| !c.is_control())
                 {
-                    this.ui.query.push_str(ch);
+                    this.ui.query_mut().push_str(ch);
                     cx.notify();
                 }
             }))
@@ -40,11 +42,11 @@ impl AppState {
             .gap(px(10.))
             .flex_1()
             .min_w(px(0.))
-            .h(px(50.))
-            .px(px(14.))
+            .h(px(41.))
+            .px(px(13.))
             .border_1()
             .border_color(p.line)
-            .rounded(p.r(8.))
+            .rounded(p.r(11.))
             .bg(p.panel)
             .cursor_text()
             .child(icons::icon("search", 14., p.muted))
@@ -59,24 +61,18 @@ impl AppState {
                     }),
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.ui.focus.focus(window, cx);
+                this.ui.focus().focus(window, cx);
                 cx.notify();
             }));
 
-        let row = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .mt(px(20.))
-            .child(input)
-            .child(
-                ui::pill_button(p, "搜索", true)
-                    .id("sq-go")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.search_tab = 0;
-                        cx.notify();
-                    })),
-            );
+        let row = div().flex().items_center().gap(px(8.)).child(input).child(
+            ui::pill_button(self.rt.motion(), p, "搜索", true)
+                .id("sq-go")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.search_tab_mut() = 0;
+                    cx.notify();
+                })),
+        );
 
         let names = ["全部", "我的播客", "单集", "当前文字稿", "文字稿库"];
         let mut tabs = div().flex().items_center().gap(px(22.)).mt(px(16.));
@@ -93,17 +89,27 @@ impl AppState {
                     .text_size(px(11.5))
                     .text_color(if on { p.accent_ink } else { p.muted })
                     .border_b_2()
-                    .border_color(if on { p.accent } else { rgba(0x00000000) })
+                    .border_color(if on {
+                        p.accent
+                    } else {
+                        crate::theme::tokens::clear()
+                    })
                     .child(n.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.ui.search_tab = i as u8;
+                        *this.ui.search_tab_mut() = i as u8;
                         cx.notify();
                     })),
             );
         }
 
-        let total_eps: u32 = self.library.catalog.shows.iter().map(|s| s.episodes).sum();
-        let covered = self.library.indexed.len() as u32;
+        let total_eps: u32 = self
+            .library
+            .catalog()
+            .shows
+            .iter()
+            .map(|s| s.episodes)
+            .sum();
+        let covered = self.library.indexed().len() as u32;
         let pct = (covered * 100).checked_div(total_eps).unwrap_or(0).min(100);
         let index_row = div()
             .flex()
@@ -132,7 +138,7 @@ impl AppState {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        ui::pill_button(p, "索引当前节目", false)
+                        ui::pill_button(self.rt.motion(), p, "索引当前节目", false)
                             .id("sq-idx-cur")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let slug = this.current_episode().map(|e| e.slug.clone());
@@ -140,15 +146,15 @@ impl AppState {
                             })),
                     )
                     .child(
-                        ui::pill_button(p, "索引全部订阅", false)
+                        ui::pill_button(self.rt.motion(), p, "索引全部订阅", false)
                             .id("sq-idx-all")
                             .on_click(cx.listener(|this, _, _, cx| this.index_episodes(None, cx))),
                     )
                     .child(
-                        ui::pill_button(p, "清空索引", false)
+                        ui::pill_button(self.rt.motion(), p, "清空索引", false)
                             .id("sq-idx-clear")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.library.indexed.clear();
+                                this.library.indexed_mut().clear();
                                 this.toast("索引已清空（磁盘上的文字稿缓存保留）", cx);
                             })),
                     ),
@@ -168,16 +174,16 @@ impl AppState {
         if want_ep {
             rows = self
                 .library
-                .episodes
+                .episodes()
                 .iter()
                 .filter(|e| {
                     // tab 3 = 当前文字稿；tab 4 = 文字稿库（只查索引里有的）
                     if tab == 3 {
-                        return e.id == self.rt.doc_for
-                            && (q.is_empty() || doc_has(self.rt.doc.as_ref(), &q));
+                        return &e.id == self.rt.doc_for()
+                            && (q.is_empty() || doc_has(self.rt.doc().as_ref(), &q));
                     }
                     if tab == 4 {
-                        return self.library.indexed.contains(&e.id)
+                        return self.library.indexed().contains(&e.id)
                             && (q.is_empty()
                                 || e.title.to_lowercase().contains(&q)
                                 || e.show.to_lowercase().contains(&q)
@@ -197,7 +203,7 @@ impl AppState {
         if want_show {
             shows = self
                 .library
-                .catalog
+                .catalog_mut()
                 .shows
                 .iter()
                 .filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q))
@@ -207,28 +213,30 @@ impl AppState {
         }
 
         if q.is_empty() {
-            body = body.child(Self::con_empty(
-                p,
-                "输入关键词，在我的播客中搜索。",
-                Some(
-                    ui::pill_button(p, "去发现页添加新播客", false)
-                        .id("sq-discover")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.go(Page::Discover, cx);
-                        }))
-                        .into_any_element(),
-                ),
-                220.,
-                16.,
-            ));
+            body = body.child(
+                div().mt(px(14.)).child(Self::con_empty(
+                    p,
+                    "输入关键词，在我的播客中搜索。",
+                    Some(
+                        ui::pill_button(self.rt.motion(), p, "去发现页添加新播客", false)
+                            .id("sq-discover")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.go(Page::Discover, cx);
+                            }))
+                            .into_any_element(),
+                    ),
+                    220.,
+                    16.,
+                )),
+            );
         } else if rows.is_empty() && shows.is_empty() {
-            body = body.child(Self::con_empty(
+            body = body.child(div().mt(px(14.)).child(Self::con_empty(
                 p,
                 "没有匹配结果，换个关键词试试（只查已订阅内容）。",
                 None,
                 200.,
                 16.,
-            ));
+            )));
         } else {
             let mut list = div()
                 .flex()
@@ -241,7 +249,7 @@ impl AppState {
             for name in &shows {
                 let slug = self
                     .library
-                    .catalog
+                    .catalog()
                     .shows
                     .iter()
                     .find(|s| &s.name == name)
@@ -252,7 +260,7 @@ impl AppState {
                         .id(format!("sshow-{}", name))
                         .relative()
                         .cursor_pointer()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             format!("search-row-{}", slug),
                             gpui::Hsla::from(p.wash()),
                             px(0.),
@@ -268,8 +276,14 @@ impl AppState {
                         .h(px(56.))
                         .px(px(14.))
                         .border_b_1()
-                        .border_color(rgba(0xffffff0a))
-                        .child(ui::cover(ui::initial_of(name), 36., name, 6.))
+                        .border_color(crate::theme::tokens::white_04())
+                        .child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(name),
+                            36.,
+                            name,
+                            6.,
+                        ))
                         .child(
                             div()
                                 .flex_1()
@@ -290,7 +304,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(26.))
-            .pt(px(18.))
+            .pt(px(26.))
             .pb(px(46.))
             .child(head)
             .child(row)

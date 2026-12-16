@@ -10,7 +10,7 @@ use crate::data::Episode;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgba};
+use gpui::{Div, FontWeight, div, px};
 
 /// 一集的展示信息（真壳 `downloadInfo`）：节目名 + 集标题 + 封面种子。
 #[derive(Clone)]
@@ -27,16 +27,16 @@ impl AppState {
     /// 按 id 反查目录里的这一集；没有（例如 feed 换过）就返回 None。
     fn ep_by_id(&self, id: &str) -> Option<Episode> {
         self.library
-            .episodes
+            .episodes()
             .iter()
             .find(|e| e.id == id)
             .cloned()
-            .or_else(|| self.library.queue.iter().find(|e| e.id == id).cloned())
+            .or_else(|| self.library.queue().iter().find(|e| e.id == id).cloned())
     }
 
     fn dl_rows(&self) -> Vec<Row> {
         self.library
-            .dl_files
+            .dl_files()
             .iter()
             .map(|f| {
                 let ep = self.ep_by_id(&f.id);
@@ -78,8 +78,8 @@ impl AppState {
         shows.sort_unstable();
         shows.dedup();
         let show_n = shows.len();
-        let in_flight = self.rt.dl_progress.is_some();
-        let failed = self.rt.dl_err.is_some();
+        let in_flight = self.rt.dl_progress().is_some();
+        let failed = self.rt.dl_err().is_some();
 
         // 真壳 `downloadsHint`：段落按「有条目 → 下载中 → 转写中 → 失败」拼
         let hint = {
@@ -105,12 +105,12 @@ impl AppState {
             }
         };
 
-        let head = Self::con_head(
+        let head = ui::page_head(
             p,
             "OFFLINE LIBRARY",
             "下载管理",
             &hint,
-            ui::pill_button(p, "↻ 刷新", false)
+            ui::pill_button(self.rt.motion(), p, "↻ 刷新", false)
                 .id("dl-console-refresh")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.refresh_media();
@@ -118,21 +118,46 @@ impl AppState {
                 })),
         );
 
-        let field = self.input_row(p, crate::form::Field::DlQ, "", "", 560., cx);
+        let focused = self.ui.field_focus() == Some(crate::form::Field::DlQ);
+        let field = self.input_row_bare_grow(p, crate::form::Field::DlQ, 39., cx);
+        let search = div()
+            .id("dl-search")
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .h(px(41.))
+            .pl(px(13.))
+            .pr(px(6.))
+            .rounded(px(11.))
+            .border_1()
+            .border_color(if focused { p.accent } else { p.line })
+            .bg(p.panel)
+            .cursor_text()
+            .child(icons::icon("search", 14., p.dim))
+            .child(field)
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    *this.ui.field_focus_mut() = Some(crate::form::Field::DlQ);
+                    let handle = this.ui.field_handle().clone();
+                    window.focus(&handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
 
         let mut card = div()
             .flex()
             .flex_col()
             .p(px(18.))
-            .mt(px(20.))
             .border_1()
             .border_color(p.line)
             .rounded(p.r(10.))
             .bg(p.panel)
             .gap(px(10.))
-            .child(field);
+            .child(search);
 
-        let q = self.ui.dl_q.trim().to_lowercase();
+        let q = self.ui.dl_q().trim().to_lowercase();
         let match_q = |r: &Row| {
             q.is_empty()
                 || format!("{} {}", r.show, r.title)
@@ -141,7 +166,7 @@ impl AppState {
         };
 
         // —— 失败行（真壳 `dl-error-row`）——
-        if let Some((id, msg)) = self.rt.dl_err.clone() {
+        if let Some((id, msg)) = self.rt.dl_err().clone() {
             let label = self.dl_label(&id);
             card = card.child(
                 div()
@@ -172,13 +197,13 @@ impl AppState {
                             .items_center()
                             .rounded(px(6.))
                             .border_1()
-                            .border_color(crate::motion::hover_color("dl-retry", p.line, p.line2))
+                            .border_color(self.rt.motion().hover_color("dl-retry", p.line, p.line2))
                             .text_size(px(11.))
                             .text_color(p.ink)
                             .cursor_pointer()
                             .relative()
-                            .child(crate::motion::hover_probe("dl-retry", "dl-retry"))
-                            .child(crate::motion::hover_wash(
+                            .child(self.rt.motion().hover_probe("dl-retry", "dl-retry"))
+                            .child(self.rt.motion().hover_wash(
                                 "dl-retry",
                                 gpui::Hsla::from(p.soft),
                                 px(6.),
@@ -187,7 +212,7 @@ impl AppState {
                             .on_click(cx.listener({
                                 let id = id.clone();
                                 move |this, _, _, cx| {
-                                    this.rt.dl_err = None;
+                                    *this.rt.dl_err_mut() = None;
                                     this.ep_download(&id, cx);
                                 }
                             })),
@@ -196,7 +221,7 @@ impl AppState {
         }
 
         // —— 下载中行（真壳 `dl-active-row`：进度条 + 已收/总量）——
-        if let Some((id, got, total)) = self.rt.dl_progress.clone() {
+        if let Some((id, got, total)) = self.rt.dl_progress().clone() {
             let label = self.dl_label(&id);
             let pct = if total > 0 {
                 (got as f32 / total as f32) * 100.
@@ -298,7 +323,13 @@ impl AppState {
                         .items_center()
                         .gap(px(12.))
                         .pt(px(10.))
-                        .child(ui::cover(ui::initial_of(&show), 40., &show, 6.))
+                        .child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(&show),
+                            40.,
+                            &show,
+                            6.,
+                        ))
                         .child(
                             div()
                                 .flex()
@@ -339,7 +370,7 @@ impl AppState {
                             .gap(px(12.))
                             .h(px(56.))
                             .border_b_1()
-                            .border_color(rgba(0xffffff0a))
+                            .border_color(crate::theme::tokens::white_04())
                             .child(
                                 div()
                                     .flex_1()
@@ -368,12 +399,12 @@ impl AppState {
                                     .text_size(px(11.5))
                                     .relative()
                                     .cursor_pointer()
-                                    .text_color(crate::motion::hover_color(
+                                    .text_color(self.rt.motion().hover_color(
                                         format!("dl-play-{}", id),
                                         p.soft,
                                         p.accent_ink,
                                     ))
-                                    .child(crate::motion::hover_probe(
+                                    .child(self.rt.motion().hover_probe(
                                         format!("dl-play-{}", id),
                                         format!("dl-play-{}", id),
                                     ))
@@ -390,7 +421,7 @@ impl AppState {
                                                     ..Default::default()
                                                 });
                                             this.play_episode(ep, cx);
-                                            this.ui.page = Page::Reader;
+                                            *this.ui.page_mut() = Page::Reader;
                                             cx.notify();
                                         }
                                     })),
@@ -405,12 +436,12 @@ impl AppState {
                                     .text_size(px(11.5))
                                     .relative()
                                     .cursor_pointer()
-                                    .text_color(crate::motion::hover_color(
+                                    .text_color(self.rt.motion().hover_color(
                                         format!("dl-del-{}", id),
                                         p.muted,
                                         p.ink,
                                     ))
-                                    .child(crate::motion::hover_probe(
+                                    .child(self.rt.motion().hover_probe(
                                         format!("dl-del-{}", id),
                                         format!("dl-del-{}", id),
                                     ))
@@ -431,7 +462,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(26.))
-            .pt(px(18.))
+            .pt(px(26.))
             .pb(px(46.))
             .child(head)
             .child(card)

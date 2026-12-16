@@ -19,9 +19,9 @@ impl AppState {
         }
         let favs: Vec<Episode> = self
             .library
-            .episodes
+            .episodes()
             .iter()
-            .filter(|e| self.library.favorites.contains(&e.id))
+            .filter(|e| self.library.favorites().contains(&e.id))
             .cloned()
             .collect();
         let head = ui::page_head(
@@ -53,7 +53,13 @@ impl AppState {
                     .h(px(60.))
                     .border_b_1()
                     .border_color(p.line2)
-                    .child(ui::cover(ui::initial_of(&ep.show), 38., &ep.slug, 4.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        38.,
+                        &ep.slug,
+                        4.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -82,7 +88,7 @@ impl AppState {
                             .cursor_pointer()
                             .child("移除")
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.library.favorites.remove(&rm);
+                                this.library.favorites_mut().remove(&rm);
                                 cx.notify();
                             })),
                     ),
@@ -100,18 +106,18 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let items = self.library.bookmarks.clone();
+        let items = self.library.bookmarks().clone();
         let count = div()
             .text_size(px(11.))
             .text_color(p.muted)
             .child(format!("{} 条", items.len()));
         let head = if p.kind == Kind::Console {
-            Self::con_head(
+            ui::page_head(
                 p,
                 "BOOKMARKS",
                 "书签",
                 "播放器里点 ☆ 收藏当前句，随时跳回。",
-                count,
+                div(),
             )
         } else {
             ui::page_head(
@@ -133,7 +139,7 @@ impl AppState {
                 .flex()
                 .flex_col()
                 .px(px(pad))
-                .pt(px(if p.kind == Kind::Console { 18. } else { 0. }))
+                .pt(px(if p.kind == Kind::Console { 26. } else { 0. }))
                 .pb(px(if p.kind == Kind::Console { 46. } else { 56. }))
                 .child(head)
                 .child(empty);
@@ -172,7 +178,7 @@ impl AppState {
                     })
                     .relative()
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("bm-{}", n),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -214,18 +220,19 @@ impl AppState {
                             .text_color(p.muted)
                             .relative()
                             .cursor_pointer()
-                            .text_color(crate::motion::hover_color(
+                            .text_color(self.rt.motion().hover_color(
                                 format!("bm-x-{}", n),
                                 p.muted,
                                 p.ink,
                             ))
-                            .child(crate::motion::hover_probe(
-                                format!("bm-x-{}", n),
-                                format!("bm-x-{}", n),
-                            ))
+                            .child(
+                                self.rt
+                                    .motion()
+                                    .hover_probe(format!("bm-x-{}", n), format!("bm-x-{}", n)),
+                            )
                             .child("✕")
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.library.bookmarks.retain(|b| b.id != del);
+                                this.library.bookmarks_mut().retain(|b| b.id != del);
                                 this.save();
                                 cx.notify();
                             })),
@@ -258,7 +265,7 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.notes_console(p, cx);
         }
-        let notes = self.library.notes.len();
+        let notes = self.library.notes().len();
         let head = ui::page_head(
             p,
             "NOTES",
@@ -275,14 +282,14 @@ impl AppState {
                         .child(format!("{} 条", notes)),
                 )
                 .child(
-                    ui::pill_button(p, "＋ 新建笔记", true)
+                    ui::pill_button(self.rt.motion(), p, "＋ 新建笔记", true)
                         .id("new-note")
                         .on_click(cx.listener(|this, _, _, cx| {
                             let (title, show) = this
                                 .current_episode()
                                 .map(|e| (short(&e.title, 24), e.show.clone()))
                                 .unwrap_or(("未命名笔记".into(), "未关联节目".into()));
-                            this.library.notes.insert(
+                            this.library.notes_mut().insert(
                                 0,
                                 NoteItem {
                                     title,
@@ -299,10 +306,10 @@ impl AppState {
         );
 
         let mut list = div().flex().flex_col().mt(px(6.));
-        if self.library.notes.is_empty() {
+        if self.library.notes().is_empty() {
             list = list.child(empty_card(p, "还没有笔记：点右上「新建笔记」。"));
         }
-        for note in &self.library.notes {
+        for note in self.library.notes() {
             list = list.child(
                 div()
                     .flex()
@@ -378,13 +385,13 @@ impl AppState {
                 "睡眠 30 分 · 音量 40%",
             ),
         ];
-        let current = self.prefs.mode;
+        let current = self.prefs.mode();
         let head = ui::page_head(
             p,
             "LISTENING MODE",
             "收听模式",
             "一套预设的外观与时长；切回「默认」即恢复完整播放器。",
-            ui::ghost_chip(p, "headphones", "4 种模式"),
+            ui::ghost_chip(self.rt.motion(), p, "headphones", "4 种模式"),
         );
 
         let mut grid = div().flex().flex_col().gap(px(12.)).mt(px(6.));
@@ -403,7 +410,7 @@ impl AppState {
                     .border_color(if on { p.accent } else { p.line2 })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.prefs.mode = i;
+                        *this.prefs.mode_mut() = i;
                         this.set_sleep(if i == 3 { 30 } else { 0 }, cx);
                         this.toast(format!("已切到「{}」", name), cx);
                     }))
