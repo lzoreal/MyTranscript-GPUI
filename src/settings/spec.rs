@@ -18,7 +18,7 @@ pub struct PickSpec {
 }
 
 /// 下标必须与 `Pick` 的声明顺序一致（`#[test] pick_specs_cover_all` 把关）。
-pub const PICK_SPECS: [PickSpec; 7] = [
+pub const PICK_SPECS: [PickSpec; 11] = [
     PickSpec {
         title: "默认播放速度",
         sub: "新单集开始播放时使用",
@@ -90,6 +90,44 @@ pub const PICK_SPECS: [PickSpec; 7] = [
             ("每 3 天", "72"),
         ],
     },
+    PickSpec {
+        title: "翻译引擎",
+        sub: "内置免费无需配置；其他引擎按下方填写",
+        opts: &[
+            ("内置免费（MyMemory，无需 Key）", "mymemory"),
+            ("Google 网页接口（海外网络）", "google"),
+            ("OpenAI 兼容", "openai"),
+            ("DeepL", "deepl"),
+            ("微软翻译（Azure）", "microsoft"),
+            ("LibreTranslate", "libre"),
+        ],
+    },
+    PickSpec {
+        title: "目标语言",
+        sub: "译文显示语言",
+        opts: &[
+            ("简体中文", "简体中文"),
+            ("繁體中文", "繁體中文"),
+            ("English", "English"),
+            ("日本語", "日本語"),
+        ],
+    },
+    PickSpec {
+        title: "每档播客最多下载",
+        sub: "每次刷新最多自动下载的集数",
+        opts: &[("1 集", "1"), ("2 集", "2"), ("3 集", "3"), ("5 集", "5")],
+    },
+    PickSpec {
+        title: "离线容量上限",
+        sub: "超过上限时自动清理最旧的、未在队列的下载",
+        opts: &[
+            ("512 MB", "512"),
+            ("1 GB", "1024"),
+            ("2 GB", "2048"),
+            ("5 GB", "5120"),
+            ("不限", "0"),
+        ],
+    },
 ];
 
 pub fn pick_spec(f: Pick) -> &'static PickSpec {
@@ -121,13 +159,17 @@ impl PickSpec {
 /// 当前落盘值的字符串形式（与 `PickSpec::opts` 的 value 同构）。
 pub fn read(f: Pick, p: &Prefs) -> String {
     match f {
-        Pick::Speed => fmt_num(p.speed as f64),
-        Pick::QueueOrder => p.queue_order.clone(),
-        Pick::VolCap => fmt_num(p.vol_cap as f64),
-        Pick::SkipLevel => (p.skip_level.max(1)).to_string(),
-        Pick::Lang => p.lang.clone(),
-        Pick::Advance => p.advance_secs.to_string(),
-        Pick::Refresh => p.auto_refresh_h.to_string(),
+        Pick::Speed => fmt_num(p.speed() as f64),
+        Pick::QueueOrder => p.queue_order().id().to_string(),
+        Pick::VolCap => fmt_num(p.vol_cap() as f64),
+        Pick::SkipLevel => p.skip_level().as_u8().to_string(),
+        Pick::Lang => p.lang().id().to_string(),
+        Pick::Advance => p.advance_secs().to_string(),
+        Pick::Refresh => p.auto_refresh_h().to_string(),
+        Pick::TrEngine => p.tr_engine().clone(),
+        Pick::TrTarget => p.tr_target().clone(),
+        Pick::AutoCount => p.auto_download_count().to_string(),
+        Pick::AutoCap => p.auto_cap_mb().to_string(),
     }
 }
 
@@ -137,29 +179,41 @@ pub fn write(f: Pick, p: &mut Prefs, v: &str) {
     match f {
         Pick::Speed => {
             if let Ok(x) = v.parse::<f32>() {
-                p.speed = x;
+                *p.speed_mut() = x;
             }
         }
-        Pick::QueueOrder => p.queue_order = v.to_string(),
+        Pick::QueueOrder => *p.queue_order_mut() = crate::store::QueueOrder::from_id(v),
         Pick::VolCap => {
             if let Ok(x) = v.parse::<f32>() {
-                p.vol_cap = x;
+                *p.vol_cap_mut() = x;
             }
         }
         Pick::SkipLevel => {
             if let Ok(x) = v.parse::<u8>() {
-                p.skip_level = x.clamp(1, 3);
+                *p.skip_level_mut() = crate::store::SkipLevel::from_u8(x);
             }
         }
-        Pick::Lang => p.lang = v.to_string(),
+        Pick::Lang => *p.lang_mut() = crate::store::LangMode::from_id(v),
         Pick::Advance => {
             if let Ok(x) = v.parse::<u32>() {
-                p.advance_secs = x;
+                *p.advance_secs_mut() = x;
             }
         }
         Pick::Refresh => {
             if let Ok(x) = v.parse::<u32>() {
-                p.auto_refresh_h = x;
+                *p.auto_refresh_h_mut() = x;
+            }
+        }
+        Pick::TrEngine => *p.tr_engine_mut() = v.to_string(),
+        Pick::TrTarget => *p.tr_target_mut() = v.to_string(),
+        Pick::AutoCount => {
+            if let Ok(x) = v.parse::<u32>() {
+                *p.auto_download_count_mut() = x.clamp(1, 20);
+            }
+        }
+        Pick::AutoCap => {
+            if let Ok(x) = v.parse::<u32>() {
+                *p.auto_cap_mb_mut() = x;
             }
         }
     }
@@ -223,8 +277,16 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
         Togg::Subtitles => ("实时字幕", "播放器的逐词滚动条"),
         Togg::Translate => (
             "自动翻译",
-            "实时识别与缺失中文的句子自动译成目标语言（桌面版可用，网页版受跨域限制）",
+            "实时识别与缺失中文的句子自动译成目标语言；桌面版才能用（网页版受跨域限制）",
         ),
+        Togg::AutoDownload => (
+            "自动下载新单集",
+            "刷新发现新集后，自动下载最新几集到本机（含文字稿）",
+        ),
+        Togg::AutoDeletePlayed => ("播放完删除离线", "单集播完后删掉本机文件，节省空间"),
+        Togg::AutoDeleteNotInQueue => ("删除不在队列的离线", "只保留播放队列里的下载，其余清掉"),
+        Togg::AutoKeepFavorites => ("收藏保护", "自动清理时保留已收藏单集的离线文件"),
+        Togg::AutoNotify => ("新单集通知", "刷新发现新集时弹系统通知"),
         Togg::Module(_) => return None,
     })
 }
@@ -252,20 +314,31 @@ fn fmt_num(x: f64) -> String {
 mod tests {
     use super::*;
 
-    const ALL: [Pick; 7] = [
-        Pick::Speed,
-        Pick::QueueOrder,
-        Pick::VolCap,
-        Pick::SkipLevel,
-        Pick::Lang,
-        Pick::Advance,
-        Pick::Refresh,
-    ];
+    /// 覆盖闸：把三个枚举的完整清单（`ALL` / `ALL_FIXED`）各过一遍，防止「加了变体忘了进表」。
+    #[test]
+    fn spec_cover_all() {
+        for f in Pick::ALL {
+            let spec = pick_spec(f);
+            assert!(!spec.title.is_empty(), "{f:?} 没有标题");
+            assert!(!spec.sub.is_empty(), "{f:?} 没有说明");
+            assert!(!spec.opts.is_empty(), "{f:?} 没有选项");
+        }
+        for s in Slide::ALL {
+            let (t, sub) = slide_spec(s);
+            assert!(!t.is_empty() && !sub.is_empty(), "{s:?} 文案缺失");
+        }
+        for t in Togg::ALL_FIXED {
+            let (title, sub) = togg_spec(&t).expect("固定变体必须在表里");
+            assert!(!title.is_empty() && !sub.is_empty(), "{t:?} 文案缺失");
+        }
+        // 模块开关的文案来自模块表，不该在这张表里
+        assert!(togg_spec(&Togg::Module("compass")).is_none());
+    }
 
     #[test]
     fn specs_cover_all_variants() {
         // 表的下标必须与枚举顺序对齐：任何一项错位都会在这里炸
-        for f in ALL {
+        for f in Pick::ALL {
             let spec = pick_spec(f);
             assert!(!spec.title.is_empty(), "{f:?} 没有标题");
             assert!(!spec.opts.is_empty(), "{f:?} 没有选项");
@@ -275,7 +348,7 @@ mod tests {
     #[test]
     fn every_option_round_trips() {
         // 点第 i 项 → 再读回来必须是 i（这是「下拉能选但值没变」的守门测试）
-        for f in ALL {
+        for f in Pick::ALL {
             for (i, (_, v)) in pick_spec(f).opts.iter().enumerate() {
                 let mut p = Prefs::default();
                 write(f, &mut p, v);
@@ -289,7 +362,7 @@ mod tests {
     /// 一旦有空洞，菜单里就会出现一行空白，鼠标点上去等于点了空气。
     #[test]
     fn every_index_has_a_label() {
-        for f in ALL {
+        for f in Pick::ALL {
             let spec = pick_spec(f);
             assert_eq!(
                 spec.len(),
@@ -327,38 +400,7 @@ mod tests {
         write(Pick::Speed, &mut p, "1.5");
         assert_eq!(index_of(Pick::Speed, &p), 3);
         // 落盘被外部写成 1.0 也要认成「1×」
-        p.speed = 1.0;
+        *p.speed_mut() = 1.0;
         assert_eq!(index_of(Pick::Speed, &p), 1);
-    }
-
-    #[test]
-    fn slide_and_toggle_specs_are_filled() {
-        for s in [
-            Slide::Scale,
-            Slide::Lh,
-            Slide::Width,
-            Slide::Gap,
-            Slide::Pending,
-        ] {
-            let (t, sub) = slide_spec(s);
-            assert!(!t.is_empty() && !sub.is_empty(), "{s:?} 文案缺失");
-        }
-        for t in [
-            Togg::AutoNext,
-            Togg::Remember,
-            Togg::SkipAds,
-            Togg::SkipChapterAds,
-            Togg::SkipSilence,
-            Togg::Loudness,
-            Togg::SingleStream,
-            Togg::Bilingual,
-            Togg::Subtitles,
-            Togg::Translate,
-        ] {
-            let (title, sub) = togg_spec(&t).expect("固定变体必须在表里");
-            assert!(!title.is_empty() && !sub.is_empty(), "{t:?} 文案缺失");
-        }
-        // 模块开关的文案来自模块表，不该在这张表里
-        assert!(togg_spec(&Togg::Module("compass")).is_none());
     }
 }

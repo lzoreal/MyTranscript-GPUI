@@ -177,8 +177,14 @@ impl AppState {
                 "intensive" => Sheet::Intensive,
                 "type" => Sheet::Type,
                 "playlist" => Sheet::AddPlaylist,
+                "exportsub" => Sheet::ExportSub,
                 _ => Sheet::AddRss,
             });
+        }
+        if let Some(q) = crate::probe::var("MYT_FIND") {
+            *self.ui.find_open_mut() = true;
+            *self.ui.find_q_mut() = q.clone();
+            *self.ui.field_focus_mut() = Some(crate::form::Field::FindQ);
         }
         if crate::probe::var("MYT_SIDEBAR")
             .map(|v| v == "0")

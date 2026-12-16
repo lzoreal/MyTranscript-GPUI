@@ -226,6 +226,25 @@ impl AppState {
                         let n = show.items.len();
                         let name = show.name.clone();
                         let slug = show.slug();
+                        let old_keys: Vec<String> = self
+                            .library
+                            .custom()
+                            .iter()
+                            .find(|c| c.slug() == slug)
+                            .map(|c| {
+                                c.episodes()
+                                    .iter()
+                                    .map(|e| {
+                                        if e.audio_url.is_empty() {
+                                            e.title.clone()
+                                        } else {
+                                            e.audio_url.clone()
+                                        }
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        self.on_feed_refreshed(&old_keys, &show);
                         self.library.custom_mut().retain(|c| c.slug() != slug);
                         self.library.custom_mut().insert(0, show);
                         self.library.subscribed_mut().insert(slug);
@@ -237,6 +256,7 @@ impl AppState {
                 }
                 // 队列里还有下一条就接着拉
                 self.pump_feed_queue(cx);
+                self.maybe_finish_refresh(cx);
                 true
             }
             AppEvent::Search(res) => {
@@ -254,7 +274,7 @@ impl AppState {
                 true
             }
             AppEvent::Ask(res) => self.ask_result(res),
-            AppEvent::Download { id, msg } => self.download_msg(id, msg),
+            AppEvent::Download { id, msg } => self.download_msg(id, msg, cx),
         }
     }
 }

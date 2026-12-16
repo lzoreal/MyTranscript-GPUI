@@ -10,50 +10,73 @@ impl AppState {
     pub(crate) fn pane_auto(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         out = out.child(self.pick_row(p, Pick::Refresh, cx));
-        let subs = self.library.subscribed.len();
-        out = out.child(row(
-            p,
-            "立即刷新",
-            "手动检查所有订阅的新单集",
-            div()
-                .id("refresh-now")
-                .px(px(12.))
-                .py(px(7.))
-                .rounded(p.r(6.))
-                .border_1()
-                .border_color(crate::motion::hover_color("set-立即刷新", p.line, p.ink))
-                .text_size(px(11.5))
-                .cursor_pointer()
-                .relative()
-                .child(crate::motion::hover_probe("set-立即刷新", "set-立即刷新"))
-                .child("立即刷新")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let before = this.library.episodes.len();
-                    let fresh = crate::data::load();
-                    let mut added = 0usize;
-                    for e in fresh.episodes.iter() {
-                        if !this.library.episodes.iter().any(|x| x.id == e.id) {
-                            this.library.episodes.push(e.clone());
-                            added += 1;
-                        }
-                    }
-                    this.library.catalog = fresh;
-                    if added > 0 {
-                        this.library.inbox_read = false;
-                    }
-                    let msg = if added > 0 {
-                        format!("刷新完成：新增 {added} 集（原来 {before} 集）")
-                    } else {
-                        "刷新完成：没有新单集".to_string()
-                    };
-                    this.toast(&msg, cx);
-                })),
-        ));
+        let auto_dl = self.prefs.auto_download();
+        out = out.child(self.toggle_row(p, Togg::AutoDownload, auto_dl, cx));
+        out = out.child(self.pick_row(p, Pick::AutoCount, cx));
+        let del_played = self.prefs.auto_delete_played();
+        out = out.child(self.toggle_row(p, Togg::AutoDeletePlayed, del_played, cx));
+        let del_queue = self.prefs.auto_delete_not_in_queue();
+        out = out.child(self.toggle_row(p, Togg::AutoDeleteNotInQueue, del_queue, cx));
+        let keep_fav = self.prefs.auto_keep_favorites();
+        out = out.child(self.toggle_row(p, Togg::AutoKeepFavorites, keep_fav, cx));
+        out = out.child(self.pick_row(p, Pick::AutoCap, cx));
+        let notify = self.prefs.auto_notify();
+        out = out.child(self.toggle_row(p, Togg::AutoNotify, notify, cx));
+
+        let busy = self.busy(crate::events::Task::Feed) || !self.rt.pending_feeds().is_empty();
+        let last = self.prefs.last_refresh_at();
+        let inbox_n = self.library.episodes().len();
+        let status = if busy {
+            "正在刷新…".to_string()
+        } else if last > 0 {
+            let ago_ms = crate::app::AppState::now_ms().saturating_sub(last);
+            let mins = ago_ms / 60_000;
+            let ago = if mins < 1 {
+                "刚刚".to_string()
+            } else if mins < 60 {
+                format!("{mins} 分钟前")
+            } else if mins < 1440 {
+                format!("{} 小时前", mins / 60)
+            } else {
+                format!("{} 天前", mins / 1440)
+            };
+            format!("上次刷新：{ago} · 收件箱 {inbox_n} 集")
+        } else {
+            format!("尚未刷新 · 收件箱 {inbox_n} 集")
+        };
+        let refresh_ctl = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .id("auto-status")
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child(status),
+            )
+            .child(
+                div()
+                    .id("refresh-now")
+                    .px(px(12.))
+                    .py(px(7.))
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(self.rt.motion().hover_color("set-立即刷新", p.line, p.ink))
+                    .text_size(px(11.5))
+                    .text_color(self.rt.motion().hover_color("set-立即刷新", p.muted, p.ink))
+                    .cursor_pointer()
+                    .relative()
+                    .child(self.rt.motion().hover_probe("set-立即刷新", "set-立即刷新"))
+                    .child(if busy { "刷新中…" } else { "立即刷新" })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.refresh_subscriptions_now(cx);
+                    })),
+            );
+        out = out.child(row(p, "立即刷新", "手动检查所有订阅的新单集", refresh_ctl));
         out.child(note(
             p,
-            &format!(
-                "当前订阅 {subs} 档；刷新读的是本机 catalog.json，所以「新增」只会出现在目录文件被换掉的时候。新单集先进入「收件箱」。"
-            ),
+            "新单集先进入「收件箱」；自动清理不会动正在播放的单集。",
         ))
     }
 
@@ -77,7 +100,7 @@ impl AppState {
                         .cursor_pointer()
                         .child("＋ 添加 RSS")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = Some(crate::app::Sheet::AddRss);
+                            *this.ui.sheet_mut() = Some(crate::app::Sheet::AddRss);
                             cx.notify();
                         })),
                 )
@@ -88,19 +111,24 @@ impl AppState {
                         .py(px(7.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(crate::motion::hover_color("set-⇧ OPML 导入", p.line, p.ink))
-                        .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color(
+                        .border_color(self.rt.motion().hover_color(
                             "set-⇧ OPML 导入",
-                            p.muted,
+                            p.line,
                             p.ink,
                         ))
+                        .text_size(px(11.5))
+                        .text_color(
+                            self.rt
+                                .motion()
+                                .hover_color("set-⇧ OPML 导入", p.muted, p.ink),
+                        )
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe(
-                            "set-⇧ OPML 导入",
-                            "set-⇧ OPML 导入",
-                        ))
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe("set-⇧ OPML 导入", "set-⇧ OPML 导入"),
+                        )
                         .child("⇧ OPML 导入")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_import(cx))),
                 )
@@ -111,19 +139,24 @@ impl AppState {
                         .py(px(7.))
                         .rounded(p.r(6.))
                         .border_1()
-                        .border_color(crate::motion::hover_color("set-⇩ OPML 导出", p.line, p.ink))
-                        .text_size(px(11.5))
-                        .text_color(crate::motion::hover_color(
+                        .border_color(self.rt.motion().hover_color(
                             "set-⇩ OPML 导出",
-                            p.muted,
+                            p.line,
                             p.ink,
                         ))
+                        .text_size(px(11.5))
+                        .text_color(
+                            self.rt
+                                .motion()
+                                .hover_color("set-⇩ OPML 导出", p.muted, p.ink),
+                        )
                         .cursor_pointer()
                         .relative()
-                        .child(crate::motion::hover_probe(
-                            "set-⇩ OPML 导出",
-                            "set-⇩ OPML 导出",
-                        ))
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe("set-⇩ OPML 导出", "set-⇩ OPML 导出"),
+                        )
                         .child("⇩ OPML 导出")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_export(cx))),
                 ),
@@ -132,10 +165,10 @@ impl AppState {
         // 订阅清单：官方渲染成一行行 feed 卡片
         let subs: Vec<(String, String)> = self
             .library
-            .catalog
+            .catalog()
             .shows
             .iter()
-            .filter(|s| self.library.subscribed.contains(&s.slug))
+            .filter(|s| self.library.subscribed().contains(&s.slug))
             .map(|s| {
                 (
                     s.name.clone(),
@@ -205,11 +238,15 @@ impl AppState {
                 .py(px(7.))
                 .rounded(p.r(6.))
                 .border_1()
-                .border_color(crate::motion::hover_color("set-导出 JSON", p.line, p.ink))
+                .border_color(self.rt.motion().hover_color("set-导出 JSON", p.line, p.ink))
                 .text_size(px(11.5))
                 .cursor_pointer()
                 .relative()
-                .child(crate::motion::hover_probe("set-导出 JSON", "set-导出 JSON"))
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe("set-导出 JSON", "set-导出 JSON"),
+                )
                 .child("导出 JSON")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.save();
@@ -232,11 +269,15 @@ impl AppState {
                 .py(px(7.))
                 .rounded(p.r(6.))
                 .border_1()
-                .border_color(crate::motion::hover_color("set-导入 JSON", p.line, p.ink))
+                .border_color(self.rt.motion().hover_color("set-导入 JSON", p.line, p.ink))
                 .text_size(px(11.5))
                 .cursor_pointer()
                 .relative()
-                .child(crate::motion::hover_probe("set-导入 JSON", "set-导入 JSON"))
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe("set-导入 JSON", "set-导入 JSON"),
+                )
                 .child("导入 JSON")
                 .on_click(cx.listener(|this, _, _, cx| {
                     let Some(path) = pick_file(&["json"], "导入本地数据") else {
@@ -251,7 +292,7 @@ impl AppState {
                         Ok(saved) => {
                             let subs = saved.subscribed.len();
                             let favs = saved.favorites.len();
-                            this.rt.saved = saved;
+                            *this.rt.saved_mut() = saved;
                             this.restore();
                             this.save();
                             format!("已导入：{subs} 档订阅、{favs} 条摘录")
@@ -271,32 +312,32 @@ impl AppState {
                 .py(px(7.))
                 .rounded(p.r(6.))
                 .border_1()
-                .border_color(crate::motion::hover_color("set-清除", p.line, p.accent))
+                .border_color(self.rt.motion().hover_color("set-清除", p.line, p.accent))
                 .text_size(px(11.5))
-                .text_color(crate::motion::hover_color("set-清除", p.muted, p.ink))
+                .text_color(self.rt.motion().hover_color("set-清除", p.muted, p.ink))
                 .cursor_pointer()
                 .relative()
-                .child(crate::motion::hover_probe("set-清除", "set-清除"))
+                .child(self.rt.motion().hover_probe("set-清除", "set-清除"))
                 .child("清除")
                 .on_click(cx.listener(|this, _, _, cx| {
                     let _ = std::fs::remove_file(crate::store::path());
-                    this.library.favorites.clear();
-                    this.library.downloaded.clear();
-                    this.library.subscribed.clear();
-                    this.library.notes.clear();
-                    this.prefs.off_modules.clear();
-                    this.prefs.nav_hidden.clear();
-                    this.prefs.sidebar_order.clear();
-                    this.prefs.auto_next = false;
-                    this.prefs.remember = true;
-                    this.prefs.skip_ads = false;
-                    this.prefs.skip_chapter_ads = false;
-                    this.prefs.lang = "both".into();
-                    this.prefs.queue_order = "sequential".into();
-                    this.prefs.vol_cap = 1.;
-                    this.prefs.skip_level = 2;
-                    this.prefs.auto_refresh_h = 0;
-                    this.rt.saved = Default::default();
+                    this.library.favorites_mut().clear();
+                    this.library.downloaded_mut().clear();
+                    this.library.subscribed_mut().clear();
+                    this.library.notes_mut().clear();
+                    this.prefs.off_modules_mut().clear();
+                    this.prefs.nav_hidden_mut().clear();
+                    this.prefs.sidebar_order_mut().clear();
+                    *this.prefs.auto_next_mut() = false;
+                    *this.prefs.remember_mut() = true;
+                    *this.prefs.skip_ads_mut() = false;
+                    *this.prefs.skip_chapter_ads_mut() = false;
+                    *this.prefs.lang_mut() = crate::store::LangMode::Both;
+                    *this.prefs.queue_order_mut() = crate::store::QueueOrder::Sequential;
+                    *this.prefs.vol_cap_mut() = 1.;
+                    *this.prefs.skip_level_mut() = crate::store::SkipLevel::AdsPromo;
+                    *this.prefs.auto_refresh_h_mut() = 0;
+                    *this.rt.saved_mut() = Default::default();
                     this.save();
                     this.toast("本机数据已清除（存档文件已删）", cx);
                 })),
@@ -328,7 +369,6 @@ impl AppState {
             .child(kv("站点", "MyTranscript"))
             .child(kv("数据来源", "非官方 transcript 增强 RSS"))
             .child(kv("播放与订阅", "全部保存在本机"))
-            .child(kv("重制", "GPUI 探针 · 1440×900"))
             .child(note(
                 p,
                 "站外播客的 feed 需要允许跨域；不允许时可在 RSS 设置里配置代理，或导入时粘贴 feed 内容。",

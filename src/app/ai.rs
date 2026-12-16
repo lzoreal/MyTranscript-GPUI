@@ -56,7 +56,7 @@ impl AppState {
 
     /// 真壳 `trReady()`：开关开着、且引擎需要的凭据齐了。
     pub fn tr_ready(&self) -> bool {
-        if !self.prefs.translate_auto() {
+        if !self.prefs.translate_auto() || !self.module_on("translate") {
             return false;
         }
         match self.prefs.tr_engine().as_str() {

@@ -137,6 +137,9 @@ impl AppState {
                 // 这集没有音频地址：按倍速走模拟进度
                 *self.library.elapsed_mut() += 0.25 * self.prefs.speed();
                 if self.library.elapsed() >= duration {
+                    if let Some(id) = self.current_episode().map(|e| e.id.clone()) {
+                        self.auto_delete_played(&id);
+                    }
                     self.next_episode();
                 }
             } else if !self
@@ -147,6 +150,9 @@ impl AppState {
                 .load(std::sync::atomic::Ordering::Relaxed)
                 && self.library.elapsed() >= duration - 1.
             {
+                if let Some(id) = self.current_episode().map(|e| e.id.clone()) {
+                    self.auto_delete_played(&id);
+                }
                 self.next_episode();
             }
         }

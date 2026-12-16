@@ -34,6 +34,8 @@ impl AppState {
         if self.poll_sleep() {
             dirty = true;
         }
+        // 订阅自动化：定时刷新（间隔到点才发网络，不等同每 tick 请求）
+        self.poll_auto_refresh(cx);
         if self.poll_audio_error() {
             dirty = true;
         }

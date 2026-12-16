@@ -148,6 +148,21 @@ impl Render for AppState {
                 if this.ui.page() == Page::Search && this.ui.focus().is_focused(window) {
                     return;
                 }
+                // 任何输入框拿到焦点时，普通快捷键让位给输入（只保留查找框的 Enter/Esc）
+                if this.ui.field_focus().is_some() {
+                    if this.ui.field_focus() == Some(crate::form::Field::FindQ) {
+                        match ev.keystroke.key.as_str() {
+                            "enter" => {
+                                let dir = if ev.keystroke.modifiers.shift { -1 } else { 1 };
+                                this.find_step(dir, true, cx);
+                            }
+                            "escape" => this.find_close(cx),
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
+                let key_l = ev.keystroke.key.to_lowercase();
                 match ev.keystroke.key.as_str() {
                     "space" => {
                         this.toggle_play();
@@ -161,9 +176,30 @@ impl Render for AppState {
                         this.skip_by(30.);
                         cx.notify();
                     }
+                    "/" => this.find_open(cx),
+                    "up" | "[" => this.jump_cue(-1, cx),
+                    "down" | "]" => this.jump_cue(1, cx),
+                    "m" | "M" => this.toggle_mute_toast(cx),
+                    "s" | "S" => {
+                        if this.ui.study().open {
+                            this.study_close(cx);
+                        } else {
+                            this.study_open(None, cx);
+                        }
+                    }
+                    "n" | "N" => this.step_episode(1, cx),
+                    "p" | "P" => this.step_episode(-1, cx),
+                    "k" | "K" => this.jump_cue(-1, cx),
+                    "j" | "J" => this.jump_cue(1, cx),
+                    _ if matches!(key_l.as_str(), "up" | "down") => {
+                        this.jump_cue(if key_l == "up" { -1 } else { 1 }, cx);
+                    }
                     "escape" => {
+                        // 查找栏优先：Esc 先收查找
+                        if this.ui.find_open() {
+                            this.find_close(cx);
                         // 全屏壁纸：先收样式面板，再退出壁纸（真壳 Esc 关面板，fullscreenchange 兜底退出）
-                        if this.ui.wallpaper_open() {
+                        } else if this.ui.wallpaper_open() {
                             if this.ui.wp_style_open() {
                                 *this.ui.wp_style_open_mut() = false;
                                 cx.notify();
@@ -234,6 +270,9 @@ impl Render for AppState {
             }
             if self.ui.wallpaper_open() {
                 root = root.child(self.wallpaper_layer(&p, window, cx));
+            }
+            if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
+                root = root.child(bar);
             }
             if let Some(toast) = self.toast_layer(&p) {
                 root = root.child(toast);
@@ -353,6 +392,9 @@ impl Render for AppState {
         // 全屏壁纸模式（真壳 body.wallpaper-mode 的 #wallpaper 全屏层）：盖在整棵树上，toast 之下
         if self.ui.wallpaper_open() {
             root = root.child(self.wallpaper_layer(&p, window, cx));
+        }
+        if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
+            root = root.child(bar);
         }
         if let Some(toast) = self.toast_layer(&p) {
             root = root.child(toast);

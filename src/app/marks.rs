@@ -110,7 +110,7 @@ impl AppState {
     /// 章节：有文字稿就从句子时间轴上均分六段，标签取该段第一句的前半句；
     /// 没有文字稿就按总时长均分，标签写「第 N 段」。不再用写死的假章节。
     pub fn chapters(&self) -> Vec<(f32, String)> {
-        if self.rt.no_chapters() {
+        if self.rt.no_chapters() || !self.module_on("chapters") {
             return Vec::new();
         }
         // 借句子（不 clone 整份稿子）：这张表 dock 每帧都要算一次

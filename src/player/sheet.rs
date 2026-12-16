@@ -3,10 +3,10 @@ use crate::app::{AppState, Sheet};
 use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
-use gpui::{AnimationExt, AnyElement, BoxShadow, Context, Div, MouseButton, div, px, rgba};
+use gpui::{AnimationExt, AnyElement, BoxShadow, Context, Div, MouseButton, div, px};
 impl AppState {
     pub fn sheet_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(kind) = self.ui.sheet else {
+        let Some(kind) = self.ui.sheet() else {
             return div().into_any_element();
         };
         // 真壳的「更多」不是居中弹层，而是右上角抽屉（四段 11 项）
@@ -41,24 +41,25 @@ impl AppState {
             }
             Sheet::Queue => ("播放队列", "按顺序播".to_string()),
             Sheet::Speed => ("倍速", "1.0× 默认".to_string()),
+            Sheet::ExportSub => ("导出字幕", String::new()),
             Sheet::Downloads => ("下载管理", "离线可用".to_string()),
             Sheet::AddRss => ("添加 RSS", "订阅源 URL".to_string()),
             Sheet::AddPlaylist => (
                 "加入播放列表",
-                format!("{} 个列表", self.library.playlists.len()),
+                format!("{} 个列表", self.library.playlists().len()),
             ),
             Sheet::NoteShow => ("关联节目", "只列已订阅".to_string()),
             Sheet::RadioQ => ("搜索电台", "radio-browser · 目录检索".to_string()),
             Sheet::AddStation => ("添加直播流", "自建电台".to_string()),
             Sheet::Type => ("阅读排版", String::new()),
             Sheet::Builtin => {
-                let n = self.library.catalog.shows.len();
+                let n = self.library.catalog().shows.len();
                 let on = self
                     .library
-                    .catalog
+                    .catalog()
                     .shows
                     .iter()
-                    .filter(|s| self.library.subscribed.contains(&s.slug))
+                    .filter(|s| self.library.subscribed().contains(&s.slug))
                     .count();
                 let _ = (on, n);
                 ("导入内置源", String::new())
@@ -70,7 +71,7 @@ impl AppState {
                     .unwrap_or_default();
                 let n = self
                     .library
-                    .intensive
+                    .intensive()
                     .get(&k)
                     .map(|v| v.iter().filter(|b| **b).count())
                     .unwrap_or(0);
@@ -92,6 +93,7 @@ impl AppState {
             Sheet::Queue => self.sheet_arm_queue(body, p, cx),
             Sheet::Type => self.sheet_arm_type(body, p, cx),
             Sheet::Speed => self.sheet_arm_speed(body, p, cx),
+            Sheet::ExportSub => self.sheet_arm_export_sub(body, p, cx),
             Sheet::Downloads => self.sheet_arm_downloads(body, p, cx),
             Sheet::AddRss => self.sheet_arm_add_rss(body, p, cx),
             Sheet::Builtin => self.sheet_arm_builtin(body, p, cx),
@@ -147,7 +149,9 @@ impl AppState {
                             ),
                     )
                     .child(
-                        crate::motion::hover_fade("sheet-x", p.line, p.ink, p.muted, p.muted)(
+                        self.rt
+                            .motion()
+                            .hover_fade("sheet-x", p.line, p.ink, p.muted, p.muted)(
                             div()
                                 .id("sheet-x")
                                 .size(px(26.))
@@ -161,7 +165,7 @@ impl AppState {
                                 .child(icons::icon("x", 12., p.muted)),
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = None;
+                            *this.ui.sheet_mut() = None;
                             cx.notify();
                         })),
                     ),
@@ -172,7 +176,7 @@ impl AppState {
         // id 里带 sheet_gen：同一浮层开着时不会反复播；换浮层才会重来一次。
         let panel = panel.on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {}));
         let panel = panel.with_animation(
-            ("sheet-panel", self.ui.sheet_gen),
+            ("sheet-panel", self.ui.sheet_gen()),
             gpui::Animation::new(std::time::Duration::from_millis(200))
                 .with_easing(gpui::ease_out_quint()),
             |el, t| el.opacity(t).relative().top(px(14.0 * (1.0 - t))),
@@ -188,17 +192,17 @@ impl AppState {
             .flex_col()
             .items_center()
             .justify_center()
-            .bg(rgba(0x00000066))
+            .bg(crate::theme::tokens::black_40())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.ui.sheet = None;
+                    *this.ui.sheet_mut() = None;
                     cx.notify();
                 }),
             )
             .child(panel)
             .with_animation(
-                ("sheet-backdrop", self.ui.sheet_gen),
+                ("sheet-backdrop", self.ui.sheet_gen()),
                 gpui::Animation::new(std::time::Duration::from_millis(160)),
                 |el, t| el.opacity(t),
             )

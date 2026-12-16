@@ -11,35 +11,39 @@ impl AppState {
     pub(crate) fn tools_drawer(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> AnyElement {
         type Tile = (&'static str, &'static str, String);
         let sleep = self.sleep_tile_label();
+        let mut play_tiles: Vec<Tile> = vec![
+            ("info", "info", "剧集信息".into()),
+            ("list", "list", "全部单集".into()),
+        ];
+        if self.module_on("chapters") {
+            play_tiles.push(("chapters", "text", "本集章节".into()));
+        }
+        play_tiles.push(("sleep", "moon", sleep));
+        play_tiles.push(("immersive", "headphones", "沉浸阅读".into()));
+
+        let mut view_tiles: Vec<Tile> = vec![
+            ("type", "sliders", "阅读排版".into()),
+            ("theme", "sun", "外观与主题".into()),
+            ("wallpaper", "panel", "壁纸模式".into()),
+        ];
+        if self.module_on("floatWindow") {
+            view_tiles.push(("float", "drag", "悬浮窗".into()));
+        }
+
+        let mut learn_tiles: Vec<Tile> = Vec::new();
+        if self.module_on("study") {
+            learn_tiles.push(("study", "study", "AI 学英语".into()));
+        }
+        if self.module_on("exportShare") {
+            learn_tiles.push(("export", "download", "导出字幕".into()));
+            learn_tiles.push(("share", "share", "分享当前句".into()));
+        }
+        learn_tiles.push(("bookmark", "bookmark", "收藏句子".into()));
+
         let sections: Vec<(&str, Vec<Tile>)> = vec![
-            (
-                "播放",
-                vec![
-                    ("info", "info", "剧集信息".into()),
-                    ("list", "list", "全部单集".into()),
-                    ("chapters", "text", "本集章节".into()),
-                    ("sleep", "moon", sleep),
-                    ("immersive", "headphones", "沉浸阅读".into()),
-                ],
-            ),
-            (
-                "视图",
-                vec![
-                    ("type", "sliders", "阅读排版".into()),
-                    ("theme", "sun", "外观与主题".into()),
-                    ("wallpaper", "panel", "壁纸模式".into()),
-                    ("float", "drag", "悬浮窗".into()),
-                ],
-            ),
-            (
-                "学习与 AI",
-                vec![
-                    ("study", "study", "AI 学英语".into()),
-                    ("export", "download", "导出字幕".into()),
-                    ("share", "share", "分享当前句".into()),
-                    ("bookmark", "bookmark", "收藏句子".into()),
-                ],
-            ),
+            ("播放", play_tiles),
+            ("视图", view_tiles),
+            ("学习与 AI", learn_tiles),
         ];
 
         let mut panel = div().flex().flex_col().gap(px(4.)).flex_shrink_0().child(
@@ -532,8 +536,9 @@ impl AppState {
                 self.toggle_float(cx);
             }
             "export" => {
-                *self.ui.sheet_mut() = None;
-                self.share_action(1, cx);
+                // 真壳 `#exportSubBtn`：先弹格式选择（SRT / VTT / 纯文本），不直接落盘
+                *self.ui.sheet_mut() = Some(Sheet::ExportSub);
+                cx.notify();
                 return;
             }
             "study" => {

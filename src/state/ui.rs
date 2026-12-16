@@ -303,6 +303,12 @@ pub struct Ui {
     disc_q: String,
     /// 下载管理页的过滤词（真壳 `#downloadsFilter`）
     dl_q: String,
+    /// 本集文字稿查找栏（真壳 `#findBar`）：开关 / 关键词 / 当前命中序号
+    find_open: bool,
+    find_q: String,
+    /// 上次已按 runFind 归位过的关键词（渲染层检测输入变化）
+    find_last_q: String,
+    find_at: usize,
     radio_tab: u8,
     search_tab: u8,
     query: String,
@@ -429,6 +435,10 @@ impl Ui {
             disc_cat: 0,
             disc_q: String::new(),
             dl_q: String::new(),
+            find_open: false,
+            find_q: String::new(),
+            find_last_q: String::new(),
+            find_at: 0,
             radio_tab: 0,
             search_tab: 0,
             query: String::new(),
@@ -665,6 +675,30 @@ impl Ui {
     }
     pub fn dl_q_mut(&mut self) -> &mut String {
         &mut self.dl_q
+    }
+    pub fn find_open(&self) -> bool {
+        self.find_open
+    }
+    pub fn find_open_mut(&mut self) -> &mut bool {
+        &mut self.find_open
+    }
+    pub fn find_q(&self) -> &String {
+        &self.find_q
+    }
+    pub fn find_q_mut(&mut self) -> &mut String {
+        &mut self.find_q
+    }
+    pub fn find_last_q(&self) -> &String {
+        &self.find_last_q
+    }
+    pub fn find_last_q_mut(&mut self) -> &mut String {
+        &mut self.find_last_q
+    }
+    pub fn find_at(&self) -> usize {
+        self.find_at
+    }
+    pub fn find_at_mut(&mut self) -> &mut usize {
+        &mut self.find_at
     }
     pub fn radio_tab(&self) -> u8 {
         self.radio_tab

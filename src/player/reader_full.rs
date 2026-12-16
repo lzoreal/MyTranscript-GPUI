@@ -221,6 +221,8 @@ impl AppState {
         if total == 0 {
             column = column.child(self.doc_placeholder(&ep, p));
         }
+        let find_hits = self.find_hits();
+        let find_cur = find_hits.get(self.ui.find_at()).copied();
         let cues = self.cues_ref();
         let word_mode = self.prefs.word_mode();
         let pending = self.prefs.reader_pending() / 100.;
@@ -291,6 +293,12 @@ impl AppState {
                     .relative()
                     .w(px(760.))
                     .flex_none()
+                    .when(find_cur == Some(i), |d| {
+                        d.bg(crate::app::find::find_cur_bg(p))
+                    })
+                    .when(find_cur != Some(i) && find_hits.contains(&i), |d| {
+                        d.bg(crate::app::find::find_hit_bg(p))
+                    })
                     .flex()
                     .py(px(16.5))
                     .pl(px(26.))

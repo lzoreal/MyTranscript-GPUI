@@ -34,6 +34,7 @@ pub enum Field {
     /// 自动翻译：接口地址 / Key / 模型（Azure 与 OpenAI 兼容用）
     TrEndpoint,
     TrKey,
+    TrRegion,
     TrModel,
     Proxy,
     Css,
@@ -67,6 +68,8 @@ pub enum Field {
     DlQ,
     /// 单集页「本集问答」的提问框（真壳 `.ask-input`）
     AskQ,
+    /// 本集文字稿查找栏（真壳 `#findInput`）
+    FindQ,
 }
 
 impl Field {
@@ -77,6 +80,7 @@ impl Field {
             Field::AiModel => "ai_model",
             Field::TrEndpoint => "tr_endpoint",
             Field::TrKey => "tr_key",
+            Field::TrRegion => "tr_region",
             Field::TrModel => "tr_model",
             Field::Proxy => "proxy",
             Field::Css => "css",
@@ -97,6 +101,7 @@ impl Field {
             Field::AskInput => "ask_input",
             Field::DlQ => "dl_q",
             Field::AskQ => "ask_q",
+            Field::FindQ => "find_q",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -104,8 +109,9 @@ impl Field {
             Field::AiKey => "sk-…",
             Field::AiBase => "https://api.openai.com/v1",
             Field::AiModel => "gpt-4o-mini / whisper-1",
-            Field::TrEndpoint => "https://api.cognitive.microsofttranslator.com",
-            Field::TrKey => "翻译服务的 Key",
+            Field::TrEndpoint => "https://api.openai.com/v1",
+            Field::TrKey => "sk-...",
+            Field::TrRegion => "eastasia",
             Field::TrModel => "gpt-4o-mini",
             Field::Proxy => "http://127.0.0.1:7890",
             Field::Css => "--accent: #7c5cff;\n--bg: #0e0b16;",
@@ -126,6 +132,7 @@ impl Field {
             Field::AskInput => "例如：这集说的三个方法是什么？",
             Field::DlQ => "搜索节目或单集…",
             Field::AskQ => "问这一集：他为什么这么说？/ 这集提过哪些车？",
+            Field::FindQ => "在本集文字稿里搜…",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -140,6 +147,7 @@ impl Field {
                 | Field::AskInput
                 | Field::DlQ
                 | Field::AskQ
+                | Field::FindQ
         )
     }
 
@@ -160,6 +168,10 @@ impl Field {
             Field::AiKey,
             Field::AiBase,
             Field::AiModel,
+            Field::TrEndpoint,
+            Field::TrKey,
+            Field::TrRegion,
+            Field::TrModel,
             Field::Proxy,
             Field::Css,
             Field::Html,
@@ -178,6 +190,7 @@ impl Field {
             Field::AskInput,
             Field::DlQ,
             Field::AskQ,
+            Field::FindQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -208,88 +221,92 @@ pub(crate) fn byte_at(s: &str, mut i: usize) -> usize {
 impl AppState {
     pub fn field_value(&self, f: Field) -> &String {
         match f {
-            Field::AiKey => &self.prefs.ai_key,
-            Field::AiBase => &self.prefs.ai_base,
-            Field::AiModel => &self.prefs.ai_model,
-            Field::TrEndpoint => &self.prefs.tr_endpoint,
-            Field::TrKey => &self.prefs.tr_key,
-            Field::TrModel => &self.prefs.tr_model,
-            Field::Proxy => &self.prefs.proxy,
-            Field::Css => &self.prefs.css_override,
-            Field::Html => &self.prefs.html_override,
-            Field::Region => &self.prefs.region_json,
-            Field::ThemeName => &self.prefs.theme_name,
-            Field::ThemeMobile => &self.prefs.theme_mobile,
-            Field::FeedUrl => &self.ui.feed_url,
-            Field::DiscQ => &self.ui.disc_q,
-            Field::RadioQ => &self.library.radio_q,
-            Field::StName => &self.ui.st_name,
-            Field::StUrl => &self.ui.st_url,
-            Field::NoteTitle => &self.ui.note_title,
-            Field::NoteBody => &self.ui.note_body,
-            Field::IntNote => &self.library.intensive_note,
-            Field::PlaylistName => &self.ui.pl_name,
-            Field::StudyAnswer => &self.ui.practice.input,
-            Field::AskInput => &self.ui.study_ai.ask.input,
-            Field::DlQ => &self.ui.dl_q,
-            Field::AskQ => &self.ui.ask_input,
+            Field::AiKey => self.prefs.ai_key(),
+            Field::AiBase => self.prefs.ai_base(),
+            Field::AiModel => self.prefs.ai_model(),
+            Field::TrEndpoint => self.prefs.tr_endpoint(),
+            Field::TrKey => self.prefs.tr_key(),
+            Field::TrRegion => self.prefs.tr_region(),
+            Field::TrModel => self.prefs.tr_model(),
+            Field::Proxy => self.prefs.proxy(),
+            Field::Css => self.prefs.css_override(),
+            Field::Html => self.prefs.html_override(),
+            Field::Region => self.prefs.region_json(),
+            Field::ThemeName => self.prefs.theme_name(),
+            Field::ThemeMobile => self.prefs.theme_mobile(),
+            Field::FeedUrl => self.ui.feed_url(),
+            Field::DiscQ => self.ui.disc_q(),
+            Field::RadioQ => self.library.radio_q(),
+            Field::StName => self.ui.st_name(),
+            Field::StUrl => self.ui.st_url(),
+            Field::NoteTitle => self.ui.note_title(),
+            Field::NoteBody => self.ui.note_body(),
+            Field::IntNote => self.library.intensive_note(),
+            Field::PlaylistName => self.ui.pl_name(),
+            Field::StudyAnswer => &self.ui.practice().input,
+            Field::AskInput => &self.ui.study_ai().ask.input,
+            Field::DlQ => self.ui.dl_q(),
+            Field::AskQ => self.ui.ask_input(),
+            Field::FindQ => self.ui.find_q(),
         }
     }
 
     pub fn field_mut(&mut self, f: Field) -> &mut String {
         match f {
-            Field::AiKey => &mut self.prefs.ai_key,
-            Field::AiBase => &mut self.prefs.ai_base,
-            Field::AiModel => &mut self.prefs.ai_model,
-            Field::TrEndpoint => &mut self.prefs.tr_endpoint,
-            Field::TrKey => &mut self.prefs.tr_key,
-            Field::TrModel => &mut self.prefs.tr_model,
-            Field::Proxy => &mut self.prefs.proxy,
-            Field::Css => &mut self.prefs.css_override,
-            Field::Html => &mut self.prefs.html_override,
-            Field::Region => &mut self.prefs.region_json,
-            Field::ThemeName => &mut self.prefs.theme_name,
-            Field::ThemeMobile => &mut self.prefs.theme_mobile,
-            Field::FeedUrl => &mut self.ui.feed_url,
-            Field::DiscQ => &mut self.ui.disc_q,
-            Field::RadioQ => &mut self.library.radio_q,
-            Field::StName => &mut self.ui.st_name,
-            Field::StUrl => &mut self.ui.st_url,
-            Field::NoteTitle => &mut self.ui.note_title,
-            Field::NoteBody => &mut self.ui.note_body,
-            Field::IntNote => &mut self.library.intensive_note,
-            Field::PlaylistName => &mut self.ui.pl_name,
-            Field::StudyAnswer => &mut self.ui.practice.input,
-            Field::AskInput => &mut self.ui.study_ai.ask.input,
-            Field::DlQ => &mut self.ui.dl_q,
-            Field::AskQ => &mut self.ui.ask_input,
+            Field::AiKey => self.prefs.ai_key_mut(),
+            Field::AiBase => self.prefs.ai_base_mut(),
+            Field::AiModel => self.prefs.ai_model_mut(),
+            Field::TrEndpoint => self.prefs.tr_endpoint_mut(),
+            Field::TrKey => self.prefs.tr_key_mut(),
+            Field::TrRegion => self.prefs.tr_region_mut(),
+            Field::TrModel => self.prefs.tr_model_mut(),
+            Field::Proxy => self.prefs.proxy_mut(),
+            Field::Css => self.prefs.css_override_mut(),
+            Field::Html => self.prefs.html_override_mut(),
+            Field::Region => self.prefs.region_json_mut(),
+            Field::ThemeName => self.prefs.theme_name_mut(),
+            Field::ThemeMobile => self.prefs.theme_mobile_mut(),
+            Field::FeedUrl => self.ui.feed_url_mut(),
+            Field::DiscQ => self.ui.disc_q_mut(),
+            Field::RadioQ => self.library.radio_q_mut(),
+            Field::StName => self.ui.st_name_mut(),
+            Field::StUrl => self.ui.st_url_mut(),
+            Field::NoteTitle => self.ui.note_title_mut(),
+            Field::NoteBody => self.ui.note_body_mut(),
+            Field::IntNote => self.library.intensive_note_mut(),
+            Field::PlaylistName => self.ui.pl_name_mut(),
+            Field::StudyAnswer => &mut self.ui.practice_mut().input,
+            Field::AskInput => &mut self.ui.study_ai_mut().ask.input,
+            Field::DlQ => self.ui.dl_q_mut(),
+            Field::AskQ => self.ui.ask_input_mut(),
+            Field::FindQ => self.ui.find_q_mut(),
         }
     }
 
     /// 长内容跟光标：用最近一次绘制的框宽重排，把光标行夹进可视区。
     /// 只对多行字段生效；单行永远滚 0。
     pub fn sync_field_scroll(&mut self, window: &Window) {
-        let (Some(f), Some((w, h))) = (self.ui.field_focus, self.ui.field_box) else {
+        let (Some(f), Some((w, h))) = (self.ui.field_focus(), self.ui.field_box()) else {
             return;
         };
         if !f.tall() {
-            self.ui.field_scroll = 0.;
+            *self.ui.field_scroll_mut() = 0.;
             return;
         }
         let value = self.field_value(f).clone();
         let wrap = (w - 18.).max(24.);
         let g = Geom::build(window, &value, "Consolas", gpui::black(), wrap);
-        let caret = g.pos_of(byte_at(&value, self.ui.field_sel.1)).y.as_f32();
+        let caret = g.pos_of(byte_at(&value, self.ui.field_sel().1)).y.as_f32();
         let vis = (h - 16.).max(LH);
         let max = (g.height - vis).max(0.);
-        let mut sc = self.ui.field_scroll.clamp(0., max);
+        let mut sc = self.ui.field_scroll().clamp(0., max);
         if caret + LH - sc > vis {
             sc = caret + LH - vis;
         }
         if caret - sc < 0. {
             sc = caret;
         }
-        self.ui.field_scroll = sc.clamp(0., max);
+        *self.ui.field_scroll_mut() = sc.clamp(0., max);
     }
 
     /// 阅读面板里的滑杆已经用过；这里给文本域提供右上角的小计数。

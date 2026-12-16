@@ -12,7 +12,8 @@
 //! 因为 GPUI 每次开单集都要重新拉，网络往返代价太高）。清空入口在设置页。
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, Default)]
 pub struct Config {
@@ -24,55 +25,76 @@ pub struct Config {
     pub model: String,
 }
 
-fn cache() -> &'static Mutex<BTreeMap<String, String>> {
-    static C: OnceLock<Mutex<BTreeMap<String, String>>> = OnceLock::new();
-    C.get_or_init(|| {
+/// 译文缓存：以前是进程级全局表，现在由 Runtime 持有（rt.tr_cache），
+/// 后台线程拿 clone() 出来的句柄（内部 Arc）读写。
+/// 落盘文件仍是 store::dir()/translate-cache.json；单元测试可建内存版不碰磁盘。
+#[derive(Clone)]
+pub struct TranslateCache {
+    map: Arc<Mutex<BTreeMap<String, String>>>,
+    path: Option<PathBuf>,
+}
+
+impl TranslateCache {
+    pub fn new(dir: PathBuf) -> Self {
+        let path = dir.join("translate-cache.json");
         let mut m = BTreeMap::new();
-        if let Ok(s) = std::fs::read_to_string(path())
+        if let Ok(s) = std::fs::read_to_string(&path)
             && let Ok(v) = serde_json::from_str::<BTreeMap<String, String>>(&s)
         {
             m = v;
         }
-        Mutex::new(m)
-    })
-}
-
-fn path() -> std::path::PathBuf {
-    crate::store::dir().join("translate-cache.json")
-}
-
-fn flush() {
-    if let Ok(m) = cache().lock()
-        && let Ok(s) = serde_json::to_string(&*m)
-    {
-        let _ = std::fs::write(path(), s);
+        Self {
+            map: Arc::new(Mutex::new(m)),
+            path: Some(path),
+        }
     }
-}
 
-/// 句子缓存命中（真壳 `TR_CACHE.get(text)`）。
-pub fn cached(text: &str) -> Option<String> {
-    cache().lock().ok().and_then(|m| m.get(text).cloned())
-}
-
-pub fn put(text: &str, zh: &str) {
-    if text.trim().is_empty() || zh.trim().is_empty() {
-        return;
+    /// 不落盘的纯内存缓存（单测用）。
+    pub fn in_memory() -> Self {
+        Self {
+            map: Arc::new(Mutex::new(BTreeMap::new())),
+            path: None,
+        }
     }
-    if let Ok(mut m) = cache().lock() {
-        m.insert(text.to_string(), zh.to_string());
-    }
-    flush();
-}
 
-pub fn cache_len() -> usize {
-    cache().lock().map(|m| m.len()).unwrap_or(0)
-}
-
-pub fn clear_cache() {
-    if let Ok(mut m) = cache().lock() {
-        m.clear();
+    fn flush(&self) {
+        let Some(path) = &self.path else { return };
+        if let Ok(m) = self.map.lock()
+            && let Ok(s) = serde_json::to_string(&*m)
+        {
+            let _ = std::fs::write(path, s);
+        }
     }
-    flush();
+
+    /// 句子缓存命中（真壳 TR_CACHE.get(text)）。
+    pub fn cached(&self, text: &str) -> Option<String> {
+        self.map.lock().ok().and_then(|m| m.get(text).cloned())
+    }
+
+    pub fn put(&self, text: &str, zh: &str) {
+        if text.trim().is_empty() || zh.trim().is_empty() {
+            return;
+        }
+        if let Ok(mut m) = self.map.lock() {
+            m.insert(text.to_string(), zh.to_string());
+        }
+        self.flush();
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.lock().map(|m| m.len()).unwrap_or(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn clear(&self) {
+        if let Ok(mut m) = self.map.lock() {
+            m.clear();
+        }
+        self.flush();
+    }
 }
 
 /// 目标语言的 BCP-47 码（设置里给的是中文名，真壳存 `zh-CN` 这类码）。
@@ -99,7 +121,7 @@ fn percent(s: &str) -> String {
     out
 }
 
-fn one(cfg: &Config, text: &str) -> Result<String, String> {
+fn one(cfg: &Config, text: &str) -> crate::error::AppResult<String> {
     let target = target_code(&cfg.target);
     match cfg.engine.as_str() {
         "google" => {
@@ -129,7 +151,7 @@ fn one(cfg: &Config, text: &str) -> Result<String, String> {
             }
             Ok(out)
         }
-        "azure" => {
+        "microsoft" | "azure" => {
             let base = if cfg.endpoint.trim().is_empty() {
                 "https://api.cognitive.microsofttranslator.com".to_string()
             } else {
@@ -214,7 +236,85 @@ fn one(cfg: &Config, text: &str) -> Result<String, String> {
             let arr = extract_array(content);
             arr.into_iter()
                 .next()
-                .ok_or_else(|| "模型没有按 JSON 数组返回".to_string())
+                .ok_or_else(|| crate::error::AppError::ai("模型没有按 JSON 数组返回"))
+        }
+        "deepl" => {
+            let key = cfg.key.trim();
+            if key.is_empty() {
+                return Err("DeepL 需要 API Key".into());
+            }
+            let base = if cfg.endpoint.trim().is_empty() {
+                if key.ends_with(":fx") {
+                    "https://api-free.deepl.com".to_string()
+                } else {
+                    "https://api.deepl.com".to_string()
+                }
+            } else {
+                cfg.endpoint.trim().trim_end_matches('/').to_string()
+            };
+            let url = format!("{base}/v2/translate");
+            let lang = match target {
+                "zh-TW" => "ZH-HANT",
+                "en" => "EN",
+                "ja" => "JA",
+                _ => "ZH-HANS",
+            };
+            let body = ureq::post(&url)
+                .timeout(std::time::Duration::from_secs(15))
+                .set("Authorization", &format!("DeepL-Auth-Key {key}"))
+                .send_form(&[("text", text), ("target_lang", lang)])
+                .map_err(|e| e.to_string())?
+                .into_string()
+                .map_err(|e| e.to_string())?;
+            let v: serde_json::Value =
+                serde_json::from_str(&body).map_err(|e| format!("返回不是 JSON：{e}"))?;
+            let out = v
+                .get("translations")
+                .and_then(|t| t.get(0))
+                .and_then(|t| t.get("text"))
+                .and_then(|t| t.as_str())
+                .ok_or_else(|| format!("DeepL 返回没有译文：{body}"))?;
+            Ok(out.to_string())
+        }
+        "libre" => {
+            let base = if cfg.endpoint.trim().is_empty() {
+                "https://libretranslate.com".to_string()
+            } else {
+                cfg.endpoint.trim().trim_end_matches('/').to_string()
+            };
+            let url = if base.ends_with("/translate") {
+                base
+            } else {
+                format!("{base}/translate")
+            };
+            let lang = match target {
+                "zh-CN" => "zh",
+                "zh-TW" => "zt",
+                other => other,
+            };
+            let mut payload = serde_json::json!({
+                "q": text,
+                "source": "auto",
+                "target": lang,
+                "format": "text",
+            });
+            if !cfg.key.trim().is_empty() {
+                payload["api_key"] = serde_json::Value::String(cfg.key.trim().to_string());
+            }
+            let body = ureq::post(&url)
+                .timeout(std::time::Duration::from_secs(20))
+                .set("Content-Type", "application/json")
+                .send_string(&payload.to_string())
+                .map_err(|e| e.to_string())?
+                .into_string()
+                .map_err(|e| e.to_string())?;
+            let v: serde_json::Value =
+                serde_json::from_str(&body).map_err(|e| format!("返回不是 JSON：{e}"))?;
+            let out = v
+                .get("translatedText")
+                .and_then(|x| x.as_str())
+                .ok_or_else(|| format!("LibreTranslate 返回没有译文：{body}"))?;
+            Ok(out.to_string())
         }
         // 默认 mymemory：免 Key，国内直连可用（实测 200）
         _ => {
@@ -269,22 +369,29 @@ fn extract_array(s: &str) -> Vec<String> {
 }
 
 /// 批量翻译（与输入等长）。命中缓存的不发请求。
-pub fn translate_batch(cfg: &Config, texts: &[String]) -> Result<Vec<String>, String> {
+pub fn translate_batch(
+    cfg: &Config,
+    texts: &[String],
+    cache: &TranslateCache,
+) -> crate::error::AppResult<Vec<String>> {
     if cfg.engine == "openai" && cfg.key.trim().is_empty() {
         return Err("OpenAI 兼容接口需要 API Key".into());
     }
-    if cfg.engine == "azure" && cfg.key.trim().is_empty() {
-        return Err("Azure 需要 API Key".into());
+    if (cfg.engine == "microsoft" || cfg.engine == "azure") && cfg.key.trim().is_empty() {
+        return Err("微软翻译需要 API Key".into());
+    }
+    if cfg.engine == "deepl" && cfg.key.trim().is_empty() {
+        return Err("DeepL 需要 API Key".into());
     }
     let mut out = Vec::with_capacity(texts.len());
     for (i, t) in texts.iter().enumerate() {
-        if let Some(hit) = cached(t) {
+        if let Some(hit) = cache.cached(t) {
             out.push(hit);
             continue;
         }
         match one(cfg, t) {
             Ok(zh) => {
-                put(t, &zh);
+                cache.put(t, &zh);
                 out.push(zh);
             }
             Err(e) => {
@@ -295,7 +402,10 @@ pub fn translate_batch(cfg: &Config, texts: &[String]) -> Result<Vec<String>, St
                 out.push(String::new());
             }
         }
-        if cfg.engine != "openai" && cfg.engine != "azure" {
+        if !matches!(
+            cfg.engine.as_str(),
+            "openai" | "microsoft" | "azure" | "deepl"
+        ) {
             // 免费接口有速率限制（MyMemory 约 5 req/s），批量时压一下
             std::thread::sleep(std::time::Duration::from_millis(120));
         }
@@ -304,9 +414,13 @@ pub fn translate_batch(cfg: &Config, texts: &[String]) -> Result<Vec<String>, St
 }
 
 /// 设置页「测试」用：翻一条固定句子，返回耗时与译文。
-pub fn probe(cfg: &Config) -> Result<String, String> {
+pub fn probe(cfg: &Config, cache: &TranslateCache) -> crate::error::AppResult<String> {
     let t0 = std::time::Instant::now();
-    let out = translate_batch(cfg, &["Good morning, and welcome to the show.".to_string()])?;
+    let out = translate_batch(
+        cfg,
+        &["Good morning, and welcome to the show.".to_string()],
+        cache,
+    )?;
     let zh = out.into_iter().next().unwrap_or_default();
     if zh.trim().is_empty() {
         return Err("接口通，但没有返回译文".into());
@@ -328,8 +442,12 @@ mod tests {
             target: "简体中文".into(),
             ..Default::default()
         };
-        let out = translate_batch(&cfg, &["Good morning, and welcome to the show.".into()])
-            .expect("mymemory 请求失败");
+        let out = translate_batch(
+            &cfg,
+            &["Good morning, and welcome to the show.".into()],
+            &TranslateCache::in_memory(),
+        )
+        .expect("mymemory 请求失败");
         println!("mymemory => {:?}", out);
         assert!(!out[0].trim().is_empty());
     }

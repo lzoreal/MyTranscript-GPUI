@@ -18,7 +18,12 @@ impl AppState {
         }
     }
     pub fn module_on(&self, id: &str) -> bool {
-        !self.prefs.off_modules().iter().any(|m| m == id)
+        let id = crate::settings::canonical_module(id);
+        !self
+            .prefs
+            .off_modules()
+            .iter()
+            .any(|m| crate::settings::canonical_module(m) == id)
     }
 
     /// 官方 13 个面板顺序里，`set_sec` 是下标；0 是播放设置。
@@ -43,6 +48,14 @@ impl AppState {
             Pick::Lang => {
                 *self.prefs.bilingual_mut() = self.prefs.lang() != crate::store::LangMode::En
             }
+            Pick::Refresh => {
+                // 真壳：刚开启定时刷新且还没记录过时间，就从现在开始计时
+                if self.prefs.auto_refresh_h() > 0 && self.prefs.last_refresh_at() == 0 {
+                    *self.prefs.last_refresh_at_mut() = crate::app::AppState::now_ms();
+                }
+            }
+            Pick::TrEngine => *self.rt.tr_status_mut() = None,
+            Pick::TrTarget => *self.rt.tr_status_mut() = None,
             _ => {}
         }
     }
@@ -233,12 +246,32 @@ impl AppState {
             }
             Togg::Subtitles => *self.prefs.subtitles_on_mut() = !self.prefs.subtitles_on(),
             Togg::Translate => *self.prefs.translate_auto_mut() = !self.prefs.translate_auto(),
+            Togg::AutoDownload => {
+                *self.prefs.auto_download_mut() = !self.prefs.auto_download();
+            }
+            Togg::AutoDeletePlayed => {
+                *self.prefs.auto_delete_played_mut() = !self.prefs.auto_delete_played();
+            }
+            Togg::AutoDeleteNotInQueue => {
+                *self.prefs.auto_delete_not_in_queue_mut() = !self.prefs.auto_delete_not_in_queue();
+            }
+            Togg::AutoKeepFavorites => {
+                *self.prefs.auto_keep_favorites_mut() = !self.prefs.auto_keep_favorites();
+            }
+            Togg::AutoNotify => {
+                *self.prefs.auto_notify_mut() = !self.prefs.auto_notify();
+            }
             Togg::Module(id) => {
+                let id = crate::settings::canonical_module(id);
                 let was = self.module_on(id);
                 if was {
-                    self.prefs.off_modules_mut().push(id.to_string());
+                    if !self.prefs.off_modules().iter().any(|m| m == id) {
+                        self.prefs.off_modules_mut().push(id.to_string());
+                    }
                 } else {
-                    self.prefs.off_modules_mut().retain(|m| m != id);
+                    self.prefs
+                        .off_modules_mut()
+                        .retain(|m| crate::settings::canonical_module(m) != id);
                 }
                 // 悬浮窗是「开窗」而不是纯开关：打开时真开迷你窗，关掉时真关窗口
                 if id == "floatWindow" {

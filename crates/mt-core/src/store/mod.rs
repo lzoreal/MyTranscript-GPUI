@@ -12,17 +12,22 @@ use serde::{Deserialize, Serialize};
 use crate::models::{CustomShow, Station};
 use crate::study::Study;
 
+mod enums;
 mod items;
 #[cfg(test)]
 mod tests;
 
+pub use enums::*;
 pub use items::*;
 
 /// v1：扁平 `Saved`，无版本号；v2：写入 `v`，并修 `subtitles_on` 缺字段导致整档失败的问题；
 /// v3：`videos` / `video_pos` / `progress` / `cue_favs` / `listen_log` 从**元组数组**换成
 /// **具名结构体数组**——元组加不了字段、也做不了单字段迁移（`listen_log` 的 v1 三元组已经
-/// 为此写过一次 `deserialize_with` 补丁）。
-pub const SCHEMA: u32 = 3;
+/// 为此写过一次 `deserialize_with` 补丁）；
+/// v4：模块关表 `off_modules` 从旧版图标名（`compass` / `folder` / `list` …）改为真壳
+/// `data-module` 语义 id（`discover` / `local` / `queue` / `stats` / `favorites` / `notes` /
+/// `listening`），并补订阅自动化的落盘字段。
+pub const SCHEMA: u32 = 4;
 
 fn schema_version() -> u32 {
     SCHEMA
@@ -68,9 +73,9 @@ pub struct Saved {
     #[serde(default, deserialize_with = "de_cue")]
     pub cue_favs: Vec<CueFav>,
     #[serde(default = "default_kind")]
-    pub kind: String,
+    pub kind: ThemeKind,
     #[serde(default)]
-    pub pack: String,
+    pub pack: ThemePack,
     #[serde(default = "default_page")]
     pub page: String,
     #[serde(default = "default_speed")]
@@ -86,7 +91,7 @@ pub struct Saved {
     pub word_mode: bool,
     /// 讲解语言：0 简体中文 / 1 繁體中文 / 2 English（官方 `state.studyTarget`）
     #[serde(default)]
-    pub study_lang: u8,
+    pub study_lang: StudyLang,
     #[serde(default)]
     pub translate_auto: bool,
     /// 自动翻译引擎：mymemory / google / azure / openai（真壳 `TR.engine`）
@@ -118,9 +123,9 @@ pub struct Saved {
     #[serde(default = "default_true")]
     pub remember: bool,
     #[serde(default = "default_lang")]
-    pub lang: String,
+    pub lang: LangMode,
     #[serde(default = "default_order")]
-    pub queue_order: String,
+    pub queue_order: QueueOrder,
     #[serde(default = "default_cap")]
     pub vol_cap: f32,
     #[serde(default)]
@@ -130,7 +135,7 @@ pub struct Saved {
     pub advance_secs: u32,
     /// 播完行为：0 停 / 1 连续 / 2 同节目
     #[serde(default = "default_cont")]
-    pub cont_mode: u8,
+    pub cont_mode: ContMode,
     /// 睡眠定时「本集结束」
     #[serde(default)]
     pub sleep_episode: bool,
@@ -147,7 +152,7 @@ pub struct Saved {
     #[serde(default = "default_true")]
     pub single_stream: bool,
     #[serde(default = "default_level")]
-    pub skip_level: u8,
+    pub skip_level: SkipLevel,
     #[serde(default)]
     pub skip_chapter_ads: bool,
     /// 跳过静音（实验）：音频图里超过 1.2s 的静音直接跳到末尾
@@ -164,6 +169,23 @@ pub struct Saved {
     pub sidebar_order: Vec<String>,
     #[serde(default)]
     pub auto_refresh_h: u32,
+    /// 订阅自动化（真壳 `myt-auto`）：自动下载、每档上限、播完删除、收藏保护、容量上限、通知
+    #[serde(default)]
+    pub auto_download: bool,
+    #[serde(default = "default_auto_count")]
+    pub auto_download_count: u32,
+    #[serde(default)]
+    pub auto_delete_played: bool,
+    #[serde(default)]
+    pub auto_delete_not_in_queue: bool,
+    #[serde(default = "default_true")]
+    pub auto_keep_favorites: bool,
+    #[serde(default = "default_auto_cap")]
+    pub auto_cap_mb: u32,
+    #[serde(default = "default_true")]
+    pub auto_notify: bool,
+    #[serde(default)]
+    pub last_refresh_at: u64,
     #[serde(default = "default_scale")]
     pub reader_scale: f32,
     #[serde(default = "default_lh")]
@@ -218,8 +240,8 @@ pub struct Saved {
     pub last_pos: f32,
 }
 
-fn default_kind() -> String {
-    "news".into()
+fn default_kind() -> ThemeKind {
+    ThemeKind::News
 }
 fn default_page() -> String {
     "home".into()
@@ -230,8 +252,8 @@ fn default_speed() -> f32 {
 fn default_font() -> f32 {
     17.
 }
-fn default_cont() -> u8 {
-    1
+fn default_cont() -> ContMode {
+    ContMode::Continuous
 }
 
 fn default_advance() -> u32 {
@@ -241,17 +263,17 @@ fn default_advance() -> u32 {
 fn default_true() -> bool {
     true
 }
-fn default_lang() -> String {
-    "both".into()
+fn default_lang() -> LangMode {
+    LangMode::Both
 }
-fn default_order() -> String {
-    "sequential".into()
+fn default_order() -> QueueOrder {
+    QueueOrder::Sequential
 }
 fn default_cap() -> f32 {
     1.
 }
-fn default_level() -> u8 {
-    2
+fn default_level() -> SkipLevel {
+    SkipLevel::AdsPromo
 }
 fn default_scale() -> f32 {
     100.
@@ -270,6 +292,12 @@ fn default_pending() -> f32 {
 }
 fn default_ls() -> f32 {
     0.06
+}
+fn default_auto_count() -> u32 {
+    1
+}
+fn default_auto_cap() -> u32 {
+    2048
 }
 
 fn d_asr_model() -> String {
@@ -304,14 +332,14 @@ impl Default for Saved {
             notes: vec![],
             cue_favs: vec![],
             kind: default_kind(),
-            pack: String::new(),
+            pack: ThemePack::None,
             page: default_page(),
             speed: default_speed(),
             sleep_min: 0,
             font_size: default_font(),
             bilingual: true,
             word_mode: true,
-            study_lang: 0,
+            study_lang: StudyLang::ZhHans,
             translate_auto: false,
             tr_engine: d_tr_engine(),
             tr_target: d_tr_target(),
@@ -347,6 +375,14 @@ impl Default for Saved {
             nav_hidden: vec![],
             sidebar_order: vec![],
             auto_refresh_h: 0,
+            auto_download: false,
+            auto_download_count: default_auto_count(),
+            auto_delete_played: false,
+            auto_delete_not_in_queue: false,
+            auto_keep_favorites: true,
+            auto_cap_mb: default_auto_cap(),
+            auto_notify: true,
+            last_refresh_at: 0,
             reader_scale: default_scale(),
             reader_lh: default_lh(),
             reader_w: default_rw(),
@@ -411,6 +447,31 @@ pub fn migrate(obj: &mut serde_json::Map<String, serde_json::Value>, from: u32) 
                 }
             }
             *item = serde_json::Value::Object(m);
+        }
+    }
+    if from < 4 {
+        // v3 → v4：旧版拿图标名当模块 id，折成真壳 data-module 语义 id。
+        // 已经是语义 id 的（或未知 id）原样保留。
+        if let Some(arr) = obj.get_mut("off_modules").and_then(|v| v.as_array_mut()) {
+            for item in arr.iter_mut() {
+                let Some(old) = item.as_str() else { continue };
+                let new = match old {
+                    "compass" => "discover",
+                    "folder" => "local",
+                    "list" => "queue",
+                    "chart" => "stats",
+                    "star" => "favorites",
+                    "note" => "notes",
+                    "modes" | "headphones" => "listening",
+                    other => other,
+                };
+                if new != old {
+                    *item = serde_json::Value::String(new.to_string());
+                }
+            }
+            // 迁移后可能出现重复项（例如同时关了 compass 与 discover），去重保序
+            let mut seen = std::collections::HashSet::new();
+            arr.retain(|v| v.as_str().is_none_or(|s| seen.insert(s.to_string())));
         }
     }
     if from < 3 {

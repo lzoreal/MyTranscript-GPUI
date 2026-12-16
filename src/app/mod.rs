@@ -62,6 +62,8 @@ pub enum Sheet {
     Type,
     /// 单集页「＋ 列表」：真壳 addToPlaylistDialog（选已有列表或新建）
     AddPlaylist,
+    /// 导出字幕格式选择：真壳 `#exportSubBtn` 弹的 modal（SRT / VTT / 纯文本）
+    ExportSub,
 }
 
 pub use crate::state::library::{Library, NoteItem};
@@ -80,6 +82,7 @@ pub struct AppState {
 mod adscan;
 mod ai;
 pub(crate) mod ask;
+mod auto_subs;
 mod boot;
 mod chrome_bar;
 mod chrome_mini;
@@ -89,6 +92,7 @@ mod dispatch;
 pub(crate) mod download;
 mod excerpts;
 mod feed_ops;
+pub(crate) mod find;
 mod float;
 mod marks;
 mod persist;
@@ -247,19 +251,19 @@ impl AppState {
     /// 页面归属的模块 id（核心模块返回 None，不可关）。
     pub fn page_module(page: &Page) -> Option<&'static str> {
         match page {
-            Page::LocalFiles => Some("folder"),
-            Page::Discover => Some("compass"),
+            Page::LocalFiles => Some("local"),
+            Page::Discover => Some("discover"),
             Page::Radio => Some("radio"),
             Page::Search => Some("search"),
             Page::Inbox => Some("inbox"),
-            Page::Queue => Some("list"),
+            Page::Queue => Some("queue"),
             Page::History => Some("history"),
-            Page::Stats => Some("chart"),
-            Page::Favorites => Some("star"),
-            Page::Bookmarks => Some("bookmark"),
-            Page::Video => Some("play"),
-            Page::Notes => Some("note"),
-            Page::Modes => Some("modes"),
+            Page::Stats => Some("stats"),
+            Page::Favorites => Some("favorites"),
+            Page::Bookmarks => Some("bookmarks"),
+            Page::Video => Some("video"),
+            Page::Notes => Some("notes"),
+            Page::Modes => Some("listening"),
             Page::Subs => Some("subs"),
             Page::Excerpts => Some("text"),
             _ => None,
@@ -269,9 +273,10 @@ impl AppState {
         if let Some(m) = Self::page_module(&page)
             && !self.module_on(m)
         {
+            let key = crate::settings::canonical_module(m);
             let name = crate::settings::PAGE_MODULES
                 .iter()
-                .find(|(id, _, _)| *id == m)
+                .find(|(id, _, _)| *id == key)
                 .map(|(_, n, _)| *n)
                 .unwrap_or("该模块");
             self.toast(format!("{name}已在设置里关闭"), cx);
@@ -435,15 +440,6 @@ pub(crate) fn copy_to_clipboard(text: &str) {
         }
         let _ = child.wait();
     }
-}
-
-pub(crate) fn srt_time(secs: f64) -> String {
-    let s = secs.max(0.);
-    let h = (s / 3600.).floor() as u64;
-    let m = ((s % 3600.) / 60.).floor() as u64;
-    let sec = (s % 60.).floor() as u64;
-    let ms = ((s.fract()) * 1000.).round() as u64;
-    format!("{h:02}:{m:02}:{sec:02},{ms:03}")
 }
 
 pub(crate) fn dirs_export() -> std::path::PathBuf {

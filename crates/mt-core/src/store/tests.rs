@@ -158,3 +158,30 @@ fn v3_writes_named_objects() {
     assert!(v["cue_favs"][0].get("text").is_some(), "cue_favs 应是对象");
     assert_eq!(v["v"], SCHEMA);
 }
+
+/// v3 → v4：旧版图标名模块 id 折成真壳语义 id 并去重，同时补订阅自动化字段默认值。
+#[test]
+fn v3_off_modules_migrate_to_shell_ids() {
+    let raw = r#"{"v":3,"off_modules":["compass","folder","list","chart","star","note","modes",
+        "compass","discover","liveAsr"]}"#;
+    let s = parse(raw).expect("v3 档应能迁移");
+    assert_eq!(
+        s.off_modules,
+        vec![
+            "discover",
+            "local",
+            "queue",
+            "stats",
+            "favorites",
+            "notes",
+            "listening",
+            "liveAsr"
+        ]
+    );
+    assert!(!s.auto_download);
+    assert_eq!(s.auto_download_count, 1);
+    assert!(s.auto_keep_favorites);
+    assert_eq!(s.auto_cap_mb, 2048);
+    assert!(s.auto_notify);
+    assert_eq!(s.v, SCHEMA);
+}

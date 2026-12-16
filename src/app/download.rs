@@ -210,7 +210,7 @@ impl AppState {
     }
 
     /// 下载进度 / 结果（由 `app::dispatch` 在收到 `AppEvent::Download` 时调用）。
-    pub fn download_msg(&mut self, id: String, msg: DlMsg) -> bool {
+    pub fn download_msg(&mut self, id: String, msg: DlMsg, cx: &mut Context<Self>) -> bool {
         if let DlMsg::Progress(got, total) = msg {
             *self.rt.dl_progress_mut() = Some((id, got, total));
             return true;
@@ -232,6 +232,9 @@ impl AppState {
             }
             DlMsg::Progress(..) => {}
         }
+        // 自动下载队列接着下一集；离线容量 / 队列外清理也在完成时落一次
+        self.cleanup_offline(cx);
+        self.pump_auto_download(cx);
         true
     }
 

@@ -80,6 +80,12 @@ pub struct Runtime {
     // —— 网络队列 ——
     feed_waiting: Option<String>,
     pending_feeds: Vec<String>,
+    /// 订阅批量刷新在飞：这轮 Feed 结果算「新集」，可触发自动下载/通知/清理
+    refreshing_subs: bool,
+    /// 本轮刷新发现的新集数（用于结束 toast / 通知）
+    refresh_new: usize,
+    /// 自动下载排队（集 id），当前下载完成后继续下一集
+    auto_dl_queue: Vec<String>,
 
     // —— 缓存与生命周期 ——
     saved: Saved,
@@ -159,6 +165,9 @@ impl Runtime {
 
             feed_waiting: None,
             pending_feeds: Vec::new(),
+            refreshing_subs: false,
+            refresh_new: 0,
+            auto_dl_queue: Vec::new(),
 
             saved: Saved::default(),
             log_seen: None,
@@ -424,6 +433,24 @@ impl Runtime {
     }
     pub fn pending_feeds_mut(&mut self) -> &mut Vec<String> {
         &mut self.pending_feeds
+    }
+    pub fn refreshing_subs(&self) -> bool {
+        self.refreshing_subs
+    }
+    pub fn refreshing_subs_mut(&mut self) -> &mut bool {
+        &mut self.refreshing_subs
+    }
+    pub fn refresh_new(&self) -> usize {
+        self.refresh_new
+    }
+    pub fn refresh_new_mut(&mut self) -> &mut usize {
+        &mut self.refresh_new
+    }
+    pub fn auto_dl_queue(&self) -> &Vec<String> {
+        &self.auto_dl_queue
+    }
+    pub fn auto_dl_queue_mut(&mut self) -> &mut Vec<String> {
+        &mut self.auto_dl_queue
     }
     pub fn saved(&self) -> &Saved {
         &self.saved
