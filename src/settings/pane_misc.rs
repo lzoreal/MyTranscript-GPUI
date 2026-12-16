@@ -90,8 +90,10 @@ impl AppState {
                 .child(
                     div()
                         .id("rss-add")
+                        .h(px(36.))
                         .px(px(14.))
-                        .py(px(8.))
+                        .flex()
+                        .items_center()
                         .rounded(p.r(6.))
                         .bg(p.accent)
                         .text_color(p.on_accent)
@@ -107,8 +109,10 @@ impl AppState {
                 .child(
                     div()
                         .id("opml-in")
-                        .px(px(12.))
-                        .py(px(7.))
+                        .h(px(36.))
+                        .px(px(14.))
+                        .flex()
+                        .items_center()
                         .rounded(p.r(6.))
                         .border_1()
                         .border_color(self.rt.motion().hover_color(
@@ -135,8 +139,10 @@ impl AppState {
                 .child(
                     div()
                         .id("opml-out")
-                        .px(px(12.))
-                        .py(px(7.))
+                        .h(px(36.))
+                        .px(px(14.))
+                        .flex()
+                        .items_center()
                         .rounded(p.r(6.))
                         .border_1()
                         .border_color(self.rt.motion().hover_color(
@@ -171,8 +177,12 @@ impl AppState {
             }
             let url = if s.feed.is_empty() {
                 "仅保存链接".to_string()
+            } else if s.feed.starts_with("http://") || s.feed.starts_with("https://") {
+                s.feed.clone()
             } else {
-                crate::app::show_absolute_feed(&s.feed)
+                // 真壳桌面端 `absoluteUrl(feed)` 以 Tauri 本地源为 base，内置 feed 显示为
+                // `http://tauri.localhost/<相对路径>`；这里只影响设置页展示口径。
+                format!("http://tauri.localhost/{}", s.feed.trim_start_matches('/'))
             };
             subs.push((s.slug.clone(), s.name.clone(), url, true));
         }
@@ -205,8 +215,8 @@ impl AppState {
                 .rounded(p.r(if p.sharp { 0. } else { 8. }))
                 .border_1()
                 .border_color(p.line2)
-                .text_size(px(9.))
-                .line_height(px(12.))
+                .text_size(px(11.))
+                .line_height(px(11.))
                 .font_family(if p.kind == crate::theme::Kind::Console {
                     "Consolas"
                 } else {
@@ -216,26 +226,27 @@ impl AppState {
                 .child(ui::tracked(if *builtin { "内置" } else { "站外" }));
             let rm = div()
                 .id(("sub-rm", i))
-                .h(px(28.))
-                .px(px(8.))
+                .size(px(32.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(p.r(if p.sharp { 0. } else { 6. }))
-                .text_size(px(12.))
                 .cursor_pointer()
                 .relative()
-                .text_color(
-                    self.rt
-                        .motion()
-                        .hover_color(format!("sub-rm-{i}"), p.dim, p.ink),
-                )
-                .child(
-                    self.rt
-                        .motion()
-                        .hover_probe(format!("sub-rm-{i}"), format!("sub-rm-{i}")),
-                )
-                .child("✕")
+                .child(self.rt.motion().hover_wash(
+                    format!("sub-rm-{i}"),
+                    gpui::Hsla::from(p.wash()),
+                    p.r(8.),
+                ))
+                .child(crate::icons::icon(
+                    "x",
+                    12.,
+                    gpui::Rgba::from(self.rt.motion().hover_color(
+                        format!("sub-rm-{i}"),
+                        p.muted,
+                        p.ink,
+                    )),
+                ))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.remove_subscription(&key_rm, cx);
                 }));
@@ -246,7 +257,7 @@ impl AppState {
                     .gap(px(12.))
                     .py(px(8.))
                     .border_b_1()
-                    .border_color(p.line)
+                    .border_color(p.line2)
                     .child(
                         div()
                             .flex_1()
@@ -255,19 +266,19 @@ impl AppState {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(13.5))
+                                    .text_size(px(15.))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .line_height(px(19.))
+                                    .line_height(px(20.))
                                     .text_color(p.ink)
                                     .child(title.clone()),
                             )
                             .child(
                                 div()
-                                    .mt(px(2.))
+                                    .mt(px(4.))
                                     .overflow_hidden()
                                     .whitespace_nowrap()
-                                    .text_size(px(9.5))
-                                    .line_height(px(13.))
+                                    .text_size(px(11.))
+                                    .line_height(px(14.))
                                     .font_family("Consolas")
                                     .child(ui::tracked(&url.to_uppercase())),
                             ),

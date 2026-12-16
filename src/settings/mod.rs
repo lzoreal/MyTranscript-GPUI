@@ -232,7 +232,7 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
         .items_center()
         .justify_between()
         .gap(px(16.))
-        .py(px(if p.kind == Kind::Console { 12. } else { 14. }))
+        .py(px(14.))
         .border_b_1()
         .border_color(p.line)
         .child(
@@ -243,18 +243,18 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(px(17.))
+                        .line_height(px(17.5))
                         .text_color(p.ink)
                         .child(title.to_string()),
                 )
                 .child(
                     div()
                         .mt(px(4.))
-                        .text_size(px(11.))
+                        .text_size(px(11.5))
                         .text_color(p.muted)
-                        .line_height(px(if p.kind == Kind::Console { 15. } else { 17.6 }))
+                        .line_height(px(if p.kind == Kind::Console { 17.5 } else { 18.4 }))
                         .child(sub.to_string()),
                 ),
         )

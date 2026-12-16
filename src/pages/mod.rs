@@ -201,19 +201,21 @@ impl AppState {
         _h: f32,
         _mt: f32,
     ) -> Div {
-        let height = if _h > 0. && _h < 180. { _h } else { 210. };
+        // 真壳 `.empty-line`：min-height:clamp(170px,30vh,260px)，700 高视口即 210；
+        // margin:14px 0；淡面板底 + 虚线边。_h/_mt 仅保留调用兼容，不再压扁空态框。
         let mut card = div()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .h(px(height))
+            .h(px(210.))
             .px(px(20.))
             .py(px(26.))
             .border_1()
             .border_dashed()
-            .border_color(p.line)
+            .border_color(p.line.opacity(0.78))
+            .bg(p.panel.opacity(0.4))
             .rounded(p.r(13.))
             .child(
                 div()

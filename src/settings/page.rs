@@ -133,7 +133,6 @@ impl AppState {
                     .flex()
                     .w_full()
                     .min_w(px(0.))
-                    .items_start()
                     .gap(px(16.))
                     .child(rail)
                     .child({

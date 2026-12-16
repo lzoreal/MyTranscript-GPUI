@@ -103,8 +103,9 @@ impl AppState {
                                 div()
                                     .when(console, |d| d.font_family("Segoe UI"))
                                     .when(!console, |d| d.font_family(p.font()))
-                                    .text_size(px(if console { 13.5 } else { 14. }))
-                                    .line_height(px(if console { 18.225 } else { 20. }))
+                                    // 真壳 console `.page.active .ep-row .ep-title` 用 `--fs-body` 15px / 1.35。
+                                    .text_size(px(if console { 15. } else { 14. }))
+                                    .line_height(px(if console { 20.25 } else { 20. }))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(p.ink)
                                     .overflow_hidden()

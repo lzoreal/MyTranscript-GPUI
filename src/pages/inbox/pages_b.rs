@@ -149,9 +149,11 @@ impl AppState {
             .flex_col()
             .mt(px(if p.kind == Kind::Console { 20. } else { 10. }))
             .when(p.kind == Kind::Console, |d| {
-                d.border_1()
+                // 真壳 `#bookmarkList.card.card-pad`：卡内 18px，行是 .ep-row（padding 8px 0）
+                d.p(px(18.))
+                    .border_1()
                     .border_color(p.line)
-                    .rounded(p.r(10.))
+                    .rounded(p.r(13.))
                     .bg(p.panel)
             });
         for (n, b) in items.iter().enumerate() {
@@ -160,21 +162,31 @@ impl AppState {
             let secs = b.t as f32;
             let del = b.id.clone();
             let sub = if b.zh.trim().is_empty() {
-                format!("{} · {}", b.show, b.title)
+                format!("{} · {}", b.show, b.title).to_uppercase()
             } else {
-                format!("{} · {} · {}", b.show, b.title, b.zh)
+                format!(
+                    "{} · {} · {}",
+                    b.show.to_uppercase(),
+                    b.title.to_uppercase(),
+                    b.zh
+                )
             };
             list = list.child(
                 div()
                     .id(format!("bm-{}", n))
                     .flex()
                     .items_center()
-                    .gap(px(14.))
-                    .min_h(px(60.))
+                    .gap(px(12.))
                     .py(px(8.))
-                    .px(px(if p.kind == Kind::Console { 14. } else { 0. }))
+                    .when(p.kind == Kind::Console, |d| {
+                        d.px(px(0.)).when(n + 1 < items.len(), |r| {
+                            r.border_b_1().border_color(p.line2)
+                        })
+                    })
                     .when(p.kind != Kind::Console, |d| {
-                        d.border_b_1().border_color(p.line2)
+                        d.px(px(0.))
+                            .min_h(px(64.))
+                            .when(n + 1 < items.len(), |r| r.border_b_1().border_color(p.line))
                     })
                     .relative()
                     .cursor_pointer()
@@ -185,10 +197,10 @@ impl AppState {
                     ))
                     .child(
                         div()
-                            .w(px(54.))
                             .flex_none()
                             .font_family("Consolas")
                             .text_size(px(11.))
+                            .line_height(px(15.))
                             .text_color(p.muted)
                             .child(clock(secs)),
                     )
@@ -201,37 +213,54 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(12.5))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_size(px(if p.kind == Kind::Console { 15. } else { 12.5 }))
+                                    .line_height(px(if p.kind == Kind::Console {
+                                        20.
+                                    } else {
+                                        18.
+                                    }))
                                     .text_color(p.ink)
+                                    .overflow_hidden()
                                     .child(format!("“{}”", short(&b.en, 72))),
                             )
                             .child(
                                 div()
-                                    .mt(px(3.))
-                                    .text_size(px(9.5))
+                                    .mt(px(4.))
+                                    .font_family("Consolas")
+                                    .text_size(px(11.))
+                                    .line_height(px(14.))
                                     .text_color(p.muted)
+                                    .overflow_hidden()
                                     .child(sub),
                             ),
                     )
                     .child(
                         div()
                             .id(format!("bm-del-{}", n))
-                            .text_size(px(10.5))
-                            .text_color(p.muted)
                             .relative()
+                            .size(px(32.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .cursor_pointer()
-                            .text_color(self.rt.motion().hover_color(
+                            .child(self.rt.motion().hover_wash(
                                 format!("bm-x-{}", n),
-                                p.muted,
-                                p.ink,
+                                gpui::Hsla::from(p.wash()),
+                                p.r(8.),
                             ))
-                            .child(
-                                self.rt
-                                    .motion()
-                                    .hover_probe(format!("bm-x-{}", n), format!("bm-x-{}", n)),
-                            )
-                            .child("✕")
+                            .child(icons::icon(
+                                "x",
+                                12.,
+                                gpui::Rgba::from(self.rt.motion().hover_color(
+                                    format!("bm-x-{}", n),
+                                    p.muted,
+                                    p.ink,
+                                )),
+                            ))
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
                                 this.library.bookmarks_mut().retain(|b| b.id != del);
                                 this.save();
                                 cx.notify();
