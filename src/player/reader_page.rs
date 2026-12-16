@@ -263,8 +263,7 @@ impl AppState {
                         icon_btn("headphones", "精听四步")
                             .id("rd-sharp")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                *this.ui.sheet_mut() = Some(Sheet::Intensive);
-                                cx.notify();
+                                this.open_intensive(cx);
                             })),
                     )
                     .child(

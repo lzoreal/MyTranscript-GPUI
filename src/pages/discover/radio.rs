@@ -4,12 +4,19 @@ use super::super::*;
 use crate::app::{AppState, short};
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, div, px};
+use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub fn radio_load(&mut self, key: String, url: String, cx: &mut gpui::Context<Self>) {
         let rows = crate::feed::fetch_radio_url(&url);
         let n = rows.len();
+        // 台标：交给 art 的幂等远端抓取（失败保留首字色块）。
+        let art = self.rt.art().clone();
+        for st in &rows {
+            if !st.favicon.is_empty() {
+                art.ensure_remote(&st.favicon, &st.favicon);
+            }
+        }
         *self.library.radio_key_mut() = key;
         *self.library.radio_rows_mut() = rows;
         cx.notify();
@@ -26,6 +33,21 @@ impl AppState {
         self.rt.feed().ensure_radio();
         let tab = self.ui.radio_tab() as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
+        {
+            let urls: Vec<String> = self
+                .library
+                .radio_rows()
+                .iter()
+                .chain(self.library.radio_favs().iter())
+                .chain(self.library.my_stations().iter())
+                .map(|s| s.favicon.clone())
+                .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                .collect();
+            let art = self.rt.art();
+            for u in urls {
+                art.ensure_remote(&u, &u);
+            }
+        }
         if self.library.radio_rows().is_empty()
             && let Some(rows) = self.rt.feed().radio_cached()
             && !rows.is_empty()
@@ -255,6 +277,34 @@ impl AppState {
                     }
                     parts.join(" · ")
                 };
+                let logo = {
+                    let base = div()
+                        .size(px(44.))
+                        .flex_shrink_0()
+                        .rounded(px(12.))
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(p.accent.opacity(0.16));
+                    let pic = if s.favicon.is_empty() {
+                        None
+                    } else {
+                        self.rt.art().bitmap(&s.favicon)
+                    };
+                    if let Some(pic) = pic {
+                        base.child(
+                            gpui::img(pic)
+                                .object_fit(gpui::ObjectFit::Cover)
+                                .size_full(),
+                        )
+                    } else {
+                        base.font_weight(FontWeight::BOLD)
+                            .text_size(px(17.))
+                            .text_color(p.accent)
+                            .child(ui::initial_of(&s.name).to_string())
+                    }
+                };
                 grid = grid.child(
                     div()
                         .id(("rd-card", i))
@@ -270,10 +320,11 @@ impl AppState {
                             p.accent,
                         ))
                         .bg(p.panel)
-                        .px(px(11.))
+                        .pl(px(11.))
+                        .pr(px(8.))
                         .flex()
                         .items_center()
-                        .gap(px(11.))
+                        .gap(px(10.))
                         .cursor_pointer()
                         .child(
                             self.rt
@@ -283,6 +334,7 @@ impl AppState {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.tune_any(&name, &url, cx);
                         }))
+                        .child(logo)
                         .child(
                             div()
                                 .flex_1()
@@ -296,6 +348,7 @@ impl AppState {
                                         .text_color(p.ink)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
+                                        .text_ellipsis()
                                         .child(label),
                                 )
                                 .child(
@@ -304,6 +357,7 @@ impl AppState {
                                         .text_color(p.muted)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
+                                        .text_ellipsis()
                                         .child(meta),
                                 ),
                         )

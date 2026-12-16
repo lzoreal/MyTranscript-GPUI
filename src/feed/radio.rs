@@ -100,6 +100,12 @@ pub fn fetch_radio_url(url: &str) -> Vec<Station> {
             tags: tags.join(" · "),
             bitrate: r.get("bitrate").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
             url,
+            favicon: r
+                .get("favicon")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string(),
         });
         if out.len() >= 24 {
             break;

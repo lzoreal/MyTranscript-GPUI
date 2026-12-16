@@ -224,6 +224,8 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
                     transcript_url,
                     persons: parse_persons(e),
                     alternates: parse_alternates(e),
+                    chapters: Vec::new(),
+                    chapters_url: String::new(),
                 });
             }
         }
@@ -297,6 +299,8 @@ pub fn demo() -> Catalog {
                 transcript_url: String::new(),
                 persons: Vec::new(),
                 alternates: Vec::new(),
+                chapters: Vec::new(),
+                chapters_url: String::new(),
             });
         }
     }

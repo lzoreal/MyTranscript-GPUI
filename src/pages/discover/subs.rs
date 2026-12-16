@@ -35,11 +35,6 @@ impl AppState {
         } else {
             "逐句"
         };
-        let desk = if self.ui.player_open() {
-            "播放中"
-        } else {
-            "未开始"
-        };
 
         let actions = div()
             .flex()
@@ -150,7 +145,7 @@ impl AppState {
                     .text_size(px(12.5))
                     .line_height(px(21.))
                     .text_color(p.ink)
-                    .child(format!("桌面字幕：{desk}")),
+                    .child("当前壳没有桌面字幕能力（仅桌面端可用）。"),
             )
             .child(
                 div()

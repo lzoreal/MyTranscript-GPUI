@@ -24,6 +24,8 @@ pub struct Art {
     blurred: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
     /// 正在后台压缩的 key，避免同一个文件反复排队。
     shrinking: Arc<Mutex<HashSet<String>>>,
+    /// 已尝试过远端抓取的 key（电台台标等），避免每帧重复排队。
+    attempted: Arc<Mutex<HashSet<String>>>,
     version: Arc<AtomicUsize>,
 }
 
@@ -40,6 +42,7 @@ impl Art {
             decoded: Arc::new(Mutex::new(HashMap::new())),
             blurred: Arc::new(Mutex::new(HashMap::new())),
             shrinking: Arc::new(Mutex::new(HashSet::new())),
+            attempted: Arc::new(Mutex::new(HashSet::new())),
             version: Arc::new(AtomicUsize::new(0)),
         }
     }
@@ -231,6 +234,27 @@ impl Art {
                 }
             });
         }
+    }
+
+    /// 幂等的远端图抓取：同一 key 每个进程只排队一次，成功后自动 bump 让外壳重绘。
+    pub fn ensure_remote(&self, key: &str, url: &str) {
+        if url.is_empty() || self.path_of(key).is_some() {
+            return;
+        }
+        let mut set = match self.attempted.lock() {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        if !set.insert(key.to_string()) {
+            return;
+        }
+        drop(set);
+        let this = self.clone();
+        let key = key.to_string();
+        let url = url.to_string();
+        crate::task::spawn("art-remote", move || {
+            this.fetch_one(&key, &url);
+        });
     }
 
     /// 给「在线搜索结果 / 手填 RSS」用：先把图下载到本地，成功后注册到 key。

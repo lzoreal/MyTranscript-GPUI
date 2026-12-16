@@ -107,51 +107,31 @@ impl AppState {
         *self.ui.page_mut() = Page::Reader;
         true
     }
-    /// 章节：有文字稿就从句子时间轴上均分六段，标签取该段第一句的前半句；
-    /// 没有文字稿就按总时长均分，标签写「第 N 段」。不再用写死的假章节。
+    /// 精听四步入口守卫：真壳在还没播到句子时只弹 toast，不弹空面板。
+    pub(crate) fn open_intensive(&mut self, cx: &mut gpui::Context<Self>) {
+        let has_cue = self.rt.doc().as_ref().is_some_and(|d| !d.cues.is_empty());
+        if !has_cue || self.library.elapsed() < 1.5 {
+            self.toast("先播放几秒，再来精听刚才这一句。", cx);
+            return;
+        }
+        *self.ui.sheet_mut() = Some(crate::app::Sheet::Intensive);
+        cx.notify();
+    }
+
+    /// 章节：只认真实章节（Podcasting 2.0 / Podlove）。真壳没有章节就显示空态，
+    /// 绝不拿文字稿均分伪造「第 N 段」。
     pub fn chapters(&self) -> Vec<(f32, String)> {
         if self.rt.no_chapters() || !self.module_on("chapters") {
             return Vec::new();
         }
-        // 借句子（不 clone 整份稿子）：这张表 dock 每帧都要算一次
-        let cues = self.cues_ref();
-        let duration = self.current_episode().map(|e| e.seconds).unwrap_or(2400) as f32;
-        if cues.len() >= 6 {
-            let step = cues.len() / 6;
-            let mut out = Vec::new();
-            let mut i = 0;
-            while i < cues.len() && out.len() < 6 {
-                // 段首那句可能只是「Yeah.」，往后挑一句像话的当标签
-                let pick = cues[i..(i + step).min(cues.len())]
+        self.current_episode()
+            .map(|e| {
+                e.chapters
                     .iter()
-                    .find(|c| c.en.chars().count() >= 18)
-                    .unwrap_or(&cues[i]);
-                let en = pick.en.lines().next().unwrap_or("").trim();
-                let mut label = String::new();
-                for word in en.split_whitespace() {
-                    if label.chars().count() + word.chars().count() > 32 {
-                        break;
-                    }
-                    if !label.is_empty() {
-                        label.push(' ');
-                    }
-                    label.push_str(word);
-                }
-                if label.is_empty() {
-                    label = en.chars().take(12).collect();
-                }
-                label.push('…');
-                if label.is_empty() {
-                    label = format!("第 {} 段", out.len() + 1);
-                }
-                out.push((pick.t as f32, label));
-                i += step;
-            }
-            return out;
-        }
-        (0..6)
-            .map(|i| (duration * i as f32 / 6., format!("第 {} 段", i + 1)))
-            .collect()
+                    .map(|c| (c.start, c.title.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
     pub fn ratio(&self, ep: &Episode) -> f32 {
         if let Some((_, v)) = self.library.continued().iter().find(|(id, _)| *id == ep.id) {

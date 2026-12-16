@@ -203,12 +203,16 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
             .or_else(|| tag_text(seg, "summary"))
             .map(|d| strip_tags(&d))
             .unwrap_or_default();
+        let chapters_url = attr_in(seg, "podcast:chapters", "url").unwrap_or_default();
+        let chapters = parse_podlove_chapters(seg);
         items.push(CustomItem {
             title: strip_tags(&it_title),
             date,
             audio,
             seconds,
             desc,
+            chapters,
+            chapters_url,
         });
     }
 
@@ -219,6 +223,28 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
         desc,
         items,
     }
+}
+
+/// 解析 feed 内嵌的 `<podlove:chapters>` JSON（Podcasting 2.0 真实章节）。
+fn parse_podlove_chapters(seg: &str) -> Vec<mt_core::models::Chapter> {
+    let Some(i) = seg.find("<podlove:chapters") else {
+        return Vec::new();
+    };
+    let rest = &seg[i..];
+    let Some(gt) = rest.find('>') else {
+        return Vec::new();
+    };
+    let body = &rest[gt + 1..];
+    let end = body.find("</podlove:chapters").unwrap_or(body.len());
+    let json = body[..end]
+        .trim()
+        .trim_start_matches("<![CDATA[")
+        .trim_end_matches("]]>")
+        .trim();
+    if json.is_empty() {
+        return Vec::new();
+    }
+    serde_json::from_str::<Vec<mt_core::models::Chapter>>(json).unwrap_or_default()
 }
 
 /// 把解析结果拼成可落盘的 `CustomShow`。

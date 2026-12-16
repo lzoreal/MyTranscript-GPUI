@@ -38,6 +38,18 @@ pub struct Episode {
     pub persons: Vec<Person>,
     /// Podcasting 2.0 的 `podcast:alternateEnclosure`（其他音源 / 视频源）
     pub alternates: Vec<Alternate>,
+    /// 真实章节（Podcasting 2.0 / Podlove；没有就是空，禁止用文字稿均分伪造）
+    pub chapters: Vec<Chapter>,
+    pub chapters_url: String,
+}
+
+/// 一集里的章节（真壳 `chapters: [{start,title}]`）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Chapter {
+    #[serde(default)]
+    pub start: f32,
+    #[serde(default)]
+    pub title: String,
 }
 
 /// 一集里的嘉宾（真壳 `podcast:person` → `{name, role, group}`）。
@@ -74,6 +86,10 @@ pub struct CustomItem {
     pub seconds: u32,
     #[serde(default)]
     pub desc: String,
+    #[serde(default)]
+    pub chapters: Vec<Chapter>,
+    #[serde(default)]
+    pub chapters_url: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -131,6 +147,8 @@ impl CustomShow {
                 transcript_url: String::new(),
                 persons: Vec::new(),
                 alternates: Vec::new(),
+                chapters: it.chapters.clone(),
+                chapters_url: it.chapters_url.clone(),
             })
             .collect()
     }
@@ -171,6 +189,8 @@ pub struct Station {
     pub bitrate: u32,
     #[serde(default)]
     pub url: String,
+    #[serde(default)]
+    pub favicon: String,
 }
 
 #[cfg(test)]

@@ -94,8 +94,7 @@ impl AppState {
                     )
                     .child(
                         tab("rdx-tab-sharp", "精听").on_click(cx.listener(|this, _, _, cx| {
-                            *this.ui.sheet_mut() = Some(Sheet::Intensive);
-                            cx.notify();
+                            this.open_intensive(cx);
                         })),
                     ),
             )

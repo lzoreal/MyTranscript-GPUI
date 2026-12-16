@@ -168,22 +168,38 @@ impl AppState {
             *self.ui.note_show_open_mut() = true;
         }
         if let Some(sheet) = crate::probe::var("MYT_SHEET") {
-            *self.ui.sheet_mut() = Some(match sheet.as_str() {
-                "chapters" => Sheet::Chapters,
-                "queue" => Sheet::Queue,
-                "speed" => Sheet::Speed,
-                "downloads" => Sheet::Downloads,
-                "builtin" => Sheet::Builtin,
-                "radioq" => Sheet::RadioQ,
-                "noteshows" => Sheet::NoteShow,
-                "addstation" => Sheet::AddStation,
-                "tools" => Sheet::Tools,
-                "intensive" => Sheet::Intensive,
-                "type" => Sheet::Type,
-                "playlist" => Sheet::AddPlaylist,
-                "exportsub" => Sheet::ExportSub,
-                _ => Sheet::AddRss,
-            });
+            match sheet.as_str() {
+                // 真壳「睡眠」「分享当前句」都不开面板，只弹一条 toast。
+                // 截图验收要稳态帧，所以这里直接留一条不自动消失的提示。
+                "sleep" => {
+                    *self.prefs.sleep_min_mut() = 30;
+                    *self.rt.sleep_until_mut() =
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(30 * 60));
+                    *self.ui.toast_mut() = Some("已设置 30 分钟睡眠定时。".into());
+                }
+                "share" => {
+                    *self.ui.toast_mut() = Some("先播放到一句再分享。".into());
+                }
+                "chapters" => *self.ui.sheet_mut() = Some(Sheet::Chapters),
+                "queue" => *self.ui.sheet_mut() = Some(Sheet::Queue),
+                "speed" => *self.ui.sheet_mut() = Some(Sheet::Speed),
+                "downloads" => *self.ui.sheet_mut() = Some(Sheet::Downloads),
+                "builtin" => *self.ui.sheet_mut() = Some(Sheet::Builtin),
+                "radioq" => *self.ui.sheet_mut() = Some(Sheet::RadioQ),
+                "noteshows" => *self.ui.sheet_mut() = Some(Sheet::NoteShow),
+                "addstation" => *self.ui.sheet_mut() = Some(Sheet::AddStation),
+                "tools" => *self.ui.sheet_mut() = Some(Sheet::Tools),
+                // 截图时阅读页刚打开（0:00），真壳点精听只会提示先播几秒
+                "intensive" => {
+                    *self.ui.toast_mut() = Some("先播放几秒，再来精听刚才这一句。".into());
+                }
+                "type" => *self.ui.sheet_mut() = Some(Sheet::Type),
+                "playlist" => *self.ui.sheet_mut() = Some(Sheet::AddPlaylist),
+                "exportsub" => *self.ui.sheet_mut() = Some(Sheet::ExportSub),
+                "addrss" => *self.ui.sheet_mut() = Some(Sheet::AddRss),
+                // 拼错的场景不再悄悄落到「添加 RSS」弹窗，免得截图验收失真
+                _ => {}
+            }
         }
         if let Some(q) = crate::probe::var("MYT_FIND") {
             *self.ui.find_open_mut() = true;

@@ -193,55 +193,6 @@ impl AppState {
         }
     }
 
-    pub(super) fn con_head(
-        p: &Palette,
-        tracked: &str,
-        title: &str,
-        sub: &str,
-        right: impl IntoElement,
-    ) -> Div {
-        div()
-            .flex()
-            .items_end()
-            .justify_between()
-            .gap(px(24.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w(px(0.))
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(p.muted)
-                            .child(ui::tracked(tracked)),
-                    )
-                    .child(
-                        div()
-                            .mt(px(7.))
-                            .text_size(px(26.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(p.ink)
-                            .child(title.to_string()),
-                    )
-                    .child(
-                        div()
-                            .mt(px(9.))
-                            .text_size(px(12.))
-                            .text_color(p.muted)
-                            .child(sub.to_string()),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_none()
-                    .gap(px(8.))
-                    .child(right),
-            )
-    }
-
     /// console 空态：真壳 `.empty-line`（虚线框 + 34px 圆底点 + 12.5/1.8 说明，可带按钮）。
     pub(super) fn con_empty(
         p: &Palette,

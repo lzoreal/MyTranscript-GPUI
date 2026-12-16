@@ -79,14 +79,15 @@ impl AppState {
                     div()
                         .h(px(36.))
                         .flex_none()
-                        .px(px(22.))
+                        .px(px(15.))
                         .flex()
                         .items_center()
                         .gap(px(10.))
                         .child(
                             div()
+                                .font_family(mono)
                                 .text_size(px(11.))
-                                .text_color(p.muted)
+                                .text_color(p.soft)
                                 .overflow_hidden()
                                 .child(if line.is_empty() {
                                     short(&ep.show, 40)
