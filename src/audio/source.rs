@@ -545,6 +545,20 @@ pub struct Shared {
     pub speed: AtomicU32,
     pub err: Mutex<Option<String>>,
     pub title: Mutex<Option<String>>,
+    /// 实时识别采样开关与 16k 单声道缓冲。
+    pub tap_on: AtomicBool,
+    pub tap: Mutex<TapBuf>,
+}
+
+/// 实时识别采样率：16k 单声道 16bit 是 whisper 的输入规格。
+pub const TAP_RATE: u32 = 16_000;
+
+/// 解码 PCM 抽头：只在实时识别开启时写入，别的路径完全无感。
+#[derive(Default)]
+pub struct TapBuf {
+    rate: u32,
+    acc: u32,
+    pub buf: Vec<i16>,
 }
 
 impl Shared {
@@ -559,5 +573,54 @@ impl Shared {
     }
     pub fn take_error(&self) -> Option<String> {
         self.err.lock().ok().and_then(|mut g| g.take())
+    }
+
+    /// 开/关采样。开启时清空旧缓冲（换集/重新开启不混入上一段）。
+    pub fn tap_enable(&self, on: bool) {
+        self.tap_on.store(on, Ordering::Relaxed);
+        if on && let Ok(mut t) = self.tap.lock() {
+            t.rate = 0;
+            t.acc = 0;
+            t.buf.clear();
+        }
+    }
+
+    /// 解码线程调用：源采样率/声道 → 16k 单声道 PCM，攒够 30s 丢最旧。
+    pub fn tap_push(&self, samples: &[i16], channels: usize, rate: u32) {
+        if rate == 0 {
+            return;
+        }
+        let Ok(mut t) = self.tap.lock() else {
+            return;
+        };
+        if t.rate != rate {
+            t.rate = rate;
+            t.acc = 0;
+        }
+        let ch = channels.max(1);
+        for frame in samples.chunks_exact(ch) {
+            t.acc = t.acc.saturating_add(TAP_RATE);
+            if t.acc >= rate {
+                t.acc %= rate;
+                let mut sum: i32 = 0;
+                for &s in frame {
+                    sum += s as i32;
+                }
+                t.buf.push((sum / ch as i32) as i16);
+            }
+        }
+        const CAP: usize = TAP_RATE as usize * 30;
+        if t.buf.len() > CAP {
+            let cut = t.buf.len() - CAP;
+            t.buf.drain(..cut);
+        }
+    }
+
+    /// 后台识别线程取走当前缓冲（取后清空，持续累加下一段）。
+    pub fn tap_take(&self) -> Vec<i16> {
+        self.tap
+            .lock()
+            .map(|mut t| std::mem::take(&mut t.buf))
+            .unwrap_or_default()
     }
 }

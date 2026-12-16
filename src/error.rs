@@ -88,6 +88,18 @@ impl From<std::io::Error> for AppError {
     }
 }
 
+impl From<String> for AppError {
+    fn from(msg: String) -> Self {
+        Self::Other(msg)
+    }
+}
+
+impl From<&str> for AppError {
+    fn from(msg: &str) -> Self {
+        Self::Other(msg.to_string())
+    }
+}
+
 impl From<serde_json::Error> for AppError {
     fn from(e: serde_json::Error) -> Self {
         Self::Parse(e.to_string())

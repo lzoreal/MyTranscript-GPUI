@@ -59,6 +59,13 @@ pub struct Runtime {
     asr_status: Option<(String, bool)>,
     /// 本机 ASR 引擎探测结果（首次调用 `asr_engine()` 时探测一次，之后复用）。
     asr_engine: Mutex<Option<Arc<crate::asr::Engine>>>,
+    /// 实时识别会话：是否开启、取消开关、最新一格文本/是否失败，以及会话代号（丢弃旧会话结果）。
+    live_on: bool,
+    live_err: bool,
+    live_text: String,
+    live_progress: f32,
+    live_seq: u64,
+    live_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 
     // —— 视频 ——
     vid: Option<Frames>,
@@ -149,6 +156,12 @@ impl Runtime {
             asr_autotest: false,
             asr_status: None,
             asr_engine: Mutex::new(None),
+            live_on: false,
+            live_err: false,
+            live_text: String::new(),
+            live_progress: 0.,
+            live_seq: 0,
+            live_cancel: None,
 
             vid: None,
             vid_img: None,
@@ -355,6 +368,42 @@ impl Runtime {
     }
     pub fn asr_status_mut(&mut self) -> &mut Option<(String, bool)> {
         &mut self.asr_status
+    }
+    pub fn live_on(&self) -> bool {
+        self.live_on
+    }
+    pub fn live_on_mut(&mut self) -> &mut bool {
+        &mut self.live_on
+    }
+    pub fn live_err(&self) -> bool {
+        self.live_err
+    }
+    pub fn live_err_mut(&mut self) -> &mut bool {
+        &mut self.live_err
+    }
+    pub fn live_text(&self) -> &str {
+        &self.live_text
+    }
+    pub fn live_text_mut(&mut self) -> &mut String {
+        &mut self.live_text
+    }
+    pub fn live_progress(&self) -> f32 {
+        self.live_progress
+    }
+    pub fn live_progress_mut(&mut self) -> &mut f32 {
+        &mut self.live_progress
+    }
+    pub fn live_seq(&self) -> u64 {
+        self.live_seq
+    }
+    pub fn live_seq_mut(&mut self) -> &mut u64 {
+        &mut self.live_seq
+    }
+    pub fn live_cancel(&self) -> &Option<Arc<std::sync::atomic::AtomicBool>> {
+        &self.live_cancel
+    }
+    pub fn live_cancel_mut(&mut self) -> &mut Option<Arc<std::sync::atomic::AtomicBool>> {
+        &mut self.live_cancel
     }
     pub fn vid(&self) -> &Option<Frames> {
         &self.vid

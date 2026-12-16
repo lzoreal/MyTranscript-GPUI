@@ -274,7 +274,7 @@ impl AppState {
                             .child(format!("{:.0}%", pct * 100.)),
                     ),
             );
-        let live_on = self.module_on("liveAsr");
+        let live_on = self.rt.live_on();
         let live_row = div()
             .flex()
             .items_center()
@@ -313,16 +313,7 @@ impl AppState {
                         cx.listener(|_, _, _, cx| cx.stop_propagation()),
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.apply_togg(crate::settings::Togg::Module("liveAsr"), cx);
-                        let on = this.module_on("liveAsr");
-                        this.toast(
-                            if on {
-                                "已开启实时识别"
-                            } else {
-                                "已关闭实时识别"
-                            },
-                            cx,
-                        );
+                        this.live_toggle(cx);
                     }))
                     .child(icons::icon(
                         "waves",
@@ -331,7 +322,11 @@ impl AppState {
                     ))
                     .child("实时识别"),
             );
-        panel = panel.child(vol_row).child(live_row);
+        panel = panel.child(vol_row);
+        // 真壳 `body.mod-off-liveAsr #liveBtn, #liveBar{display:none}`：模块关了整行隐藏
+        if self.module_on("liveAsr") {
+            panel = panel.child(live_row);
+        }
 
         // 快捷键提示（真壳 `<details class="dshint-wrap">`，默认折叠）
         let hint_open = self.ui.tools_hint_open();

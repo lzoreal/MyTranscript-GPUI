@@ -94,6 +94,7 @@ mod excerpts;
 mod feed_ops;
 pub(crate) mod find;
 mod float;
+mod live;
 mod marks;
 mod persist;
 mod playback;

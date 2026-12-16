@@ -35,6 +35,8 @@ impl Audio {
             speed: AtomicU32::new(1000),
             err: Mutex::new(None),
             title: Mutex::new(None),
+            tap_on: AtomicBool::new(false),
+            tap: Mutex::new(TapBuf::default()),
         });
         let (tx, rx) = mpsc::channel::<Cmd>();
         let s = shared.clone();
@@ -74,6 +76,14 @@ impl Audio {
     }
     pub fn set_volume(&self, v: f32) {
         let _ = self.tx.send(Cmd::Volume((v.clamp(0., 1.) * 1000.) as u32));
+    }
+    /// 实时识别：开/关解码 PCM 采样。
+    pub fn live_tap(&self, on: bool) {
+        self.shared.tap_enable(on);
+    }
+    /// 取走一段 16k 单声道 PCM 缓冲（持续累加后清空）。
+    pub fn live_pcm(&self) -> Vec<i16> {
+        self.shared.tap_take()
     }
 }
 

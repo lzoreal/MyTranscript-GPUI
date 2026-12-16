@@ -154,6 +154,30 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::LiveAsr { ep, seq, res } => {
+                // 旧会话/换集后的迟到结果丢弃
+                if !self.rt.live_on()
+                    || self.rt.live_seq() != seq
+                    || self.current_episode().map(|e| e.id.as_str()) != Some(ep.as_str())
+                {
+                    return false;
+                }
+                match res {
+                    Ok(text) => {
+                        *self.rt.live_err_mut() = false;
+                        *self.rt.live_progress_mut() = 0.8;
+                        if !text.trim().is_empty() {
+                            *self.rt.live_text_mut() = text;
+                        }
+                    }
+                    Err(e) => {
+                        *self.rt.live_err_mut() = true;
+                        *self.rt.live_progress_mut() = 0.;
+                        *self.rt.live_text_mut() = format!("实时识别不可用：{e}");
+                    }
+                }
+                true
+            }
             AppEvent::VidAsr { path, res } => {
                 self.done(Task::VidAsr);
                 // 换过视频：旧结果不该贴到新视频上

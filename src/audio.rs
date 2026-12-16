@@ -374,6 +374,9 @@ impl Session {
             while self.pending.len() < BUFSZ / 2 && !self.finished {
                 match self.next_samples() {
                     Some(raw) => {
+                        if shared.tap_on.load(Ordering::Relaxed) {
+                            shared.tap_push(&raw, self.channels, self.rate);
+                        }
                         let mut v = if resample {
                             self.resample(&raw, step)
                         } else {

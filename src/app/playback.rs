@@ -77,6 +77,8 @@ impl AppState {
             self.ui.ask_mut().reset_for(&ep.id);
             self.ui.ask_input_mut().clear();
         }
+        // 换集/重开流：实时识别采样对应的是旧音频，直接停掉会话
+        self.live_stop_silent();
         self.load_doc_for(&ep);
         // 已下到本机的优先放本地文件（真壳 playOffline：断网也能听）；本地文件解不开时
         // 由引擎退回远程流（`play_alt` 的备选音源）。

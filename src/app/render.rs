@@ -256,6 +256,9 @@ impl Render for AppState {
                     |el, t| el.opacity(t).relative().top(px(10.0 * (1.0 - t))),
                 );
             root = root.child(reader);
+            if let Some(live) = self.live_bar_layer(&p, cx) {
+                root = root.child(live);
+            }
             if self.ui.sheet().is_some() {
                 root = root.child(self.sheet_overlay(&p, cx));
             }
@@ -358,6 +361,9 @@ impl Render for AppState {
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
         root = root.child(main);
+        if let Some(live) = self.live_bar_layer(&p, cx) {
+            root = root.child(live);
+        }
 
         if self.ui.player_open() {
             // 注意：这里不能写 `.relative()` —— 覆盖层自己是 `.absolute().top_0().left_0().size_full()`，

@@ -20,6 +20,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use crate::asr::Seg;
 use crate::audiograph::Graph;
 use crate::data::CustomShow;
+use crate::error::AppResult;
 use crate::feed::Hit;
 use crate::transcript::Doc;
 
@@ -41,54 +42,60 @@ pub enum AppEvent {
     },
     Graph {
         ep: String,
-        res: Result<Graph, String>,
+        res: AppResult<Graph>,
     },
     AiProbe(String),
-    AiModels(Result<Vec<(String, String)>, String>),
-    TrProbe(Result<String, String>),
+    AiModels(AppResult<Vec<(String, String)>>),
+    TrProbe(AppResult<String>),
     TrPrime(Vec<(String, String)>),
     Asr {
         ep: String,
-        res: Result<Vec<Seg>, String>,
+        res: AppResult<Vec<Seg>>,
+    },
+    /// 实时识别：一段采样跑出的最新一句文本（`ep` 用于丢掉换集后的迟到结果）。
+    LiveAsr {
+        ep: String,
+        seq: u64,
+        res: AppResult<String>,
     },
     VidAsr {
         path: String,
-        res: Result<Vec<Seg>, String>,
+        res: AppResult<Vec<Seg>>,
     },
     Word {
         word: String,
-        res: Result<crate::word::Entry, String>,
+        res: AppResult<crate::word::Entry>,
     },
     StudyCard {
         key: String,
-        res: Result<mt_core::study_ai::Current, String>,
+        res: AppResult<mt_core::study_ai::Current>,
     },
     StudyAsk {
         idx: usize,
-        res: Result<mt_core::study_ai::Answer, String>,
+        res: AppResult<mt_core::study_ai::Answer>,
     },
     /// 整集：`(key, 已完成块数, 结果)`，每完成一块发一次
     StudyEp {
         key: String,
         done: usize,
-        res: Result<mt_core::study_ai::Episode, String>,
+        res: AppResult<mt_core::study_ai::Episode>,
     },
     StudyEpEnd,
     StudyCh {
         key: String,
         done: usize,
-        res: Result<Vec<mt_core::study_ai::Chapter>, String>,
+        res: AppResult<Vec<mt_core::study_ai::Chapter>>,
     },
     StudyChEnd,
     StudyQ {
         key: String,
         done: usize,
-        res: Result<Vec<mt_core::study_ai::Quote>, String>,
+        res: AppResult<Vec<mt_core::study_ai::Quote>>,
     },
     StudyQEnd,
-    Feed(Result<CustomShow, String>),
-    Search(Result<Vec<Hit>, String>),
-    Ask(Result<String, String>),
+    Feed(AppResult<CustomShow>),
+    Search(AppResult<Vec<Hit>>),
+    Ask(AppResult<String>),
     Download {
         id: String,
         msg: DlMsg,
@@ -106,6 +113,7 @@ impl AppEvent {
             Self::TrProbe(_) => "tr-probe",
             Self::TrPrime(_) => "tr-prime",
             Self::Asr { .. } => "asr",
+            Self::LiveAsr { .. } => "live-asr",
             Self::VidAsr { .. } => "vid-asr",
             Self::Word { .. } => "word",
             Self::StudyCard { .. } => "study-card",
