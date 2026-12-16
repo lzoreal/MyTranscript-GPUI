@@ -398,6 +398,14 @@ pub struct Ui {
     poster_wall_shift: i32,
     poster_wall_drag: Option<f32>,
     poster_wall_moved: bool,
+    /// 纵向无限平面：归一化偏移（按整面墙高度取模）、按下指针 y、滚轮待走量、惯性速度
+    poster_wall_y: f32,
+    poster_wall_drag_y: Option<f32>,
+    poster_wall_pending_y: f32,
+    poster_wall_mom_x: f32,
+    poster_wall_mom_y: f32,
+    poster_wall_anim: bool,
+    poster_wall_last: Option<std::time::Instant>,
     /// 当前 hover 的海报瓦片（variant*10000+n）；用于显示右上角快捷操作
     poster_hover_tile: Option<usize>,
     drawer_pending_scroll: bool,
@@ -540,6 +548,13 @@ impl Ui {
             poster_wall_shift: 0,
             poster_wall_drag: None,
             poster_wall_moved: false,
+            poster_wall_y: 0.,
+            poster_wall_drag_y: None,
+            poster_wall_pending_y: 0.,
+            poster_wall_mom_x: 0.,
+            poster_wall_mom_y: 0.,
+            poster_wall_anim: false,
+            poster_wall_last: None,
             poster_hover_tile: None,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
@@ -1111,6 +1126,48 @@ impl Ui {
     }
     pub fn poster_wall_moved_mut(&mut self) -> &mut bool {
         &mut self.poster_wall_moved
+    }
+    pub fn poster_wall_y(&self) -> f32 {
+        self.poster_wall_y
+    }
+    pub fn poster_wall_y_mut(&mut self) -> &mut f32 {
+        &mut self.poster_wall_y
+    }
+    pub fn poster_wall_drag_y(&self) -> Option<f32> {
+        self.poster_wall_drag_y
+    }
+    pub fn poster_wall_drag_y_mut(&mut self) -> &mut Option<f32> {
+        &mut self.poster_wall_drag_y
+    }
+    pub fn poster_wall_pending_y(&self) -> f32 {
+        self.poster_wall_pending_y
+    }
+    pub fn poster_wall_pending_y_mut(&mut self) -> &mut f32 {
+        &mut self.poster_wall_pending_y
+    }
+    pub fn poster_wall_mom_x(&self) -> f32 {
+        self.poster_wall_mom_x
+    }
+    pub fn poster_wall_mom_x_mut(&mut self) -> &mut f32 {
+        &mut self.poster_wall_mom_x
+    }
+    pub fn poster_wall_mom_y(&self) -> f32 {
+        self.poster_wall_mom_y
+    }
+    pub fn poster_wall_mom_y_mut(&mut self) -> &mut f32 {
+        &mut self.poster_wall_mom_y
+    }
+    pub fn poster_wall_anim(&self) -> bool {
+        self.poster_wall_anim
+    }
+    pub fn poster_wall_anim_mut(&mut self) -> &mut bool {
+        &mut self.poster_wall_anim
+    }
+    pub fn poster_wall_last(&self) -> Option<std::time::Instant> {
+        self.poster_wall_last
+    }
+    pub fn poster_wall_last_mut(&mut self) -> &mut Option<std::time::Instant> {
+        &mut self.poster_wall_last
     }
     pub fn poster_hover_tile(&self) -> Option<usize> {
         self.poster_hover_tile

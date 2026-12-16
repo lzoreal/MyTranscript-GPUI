@@ -7,11 +7,20 @@ use super::super::*;
 use crate::app::AppState;
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+use gpui::{
+    Div, FontWeight, ScrollDelta, ScrollEvent, div, linear_color_stop, linear_gradient, px, rgb,
+    rgba,
+};
 
 const COLS: u8 = 12;
 const ROWS: u8 = 8;
 const GAP: f32 = 2.;
+/// 视口纵向预渲染高度（设计稿逻辑像素，多留一截防底部露空）
+const WALL_VIEW_H: f32 = 780.;
+/// 滚轮平滑：80ms 时间常数、单帧上限 260px、积压上限 720px（对应真壳 rAF 惯量）
+const WHEEL_TAU: f32 = 0.08;
+const WHEEL_MAX_STEP: f32 = 260.;
+const WHEEL_MAX_PENDING: f32 = 720.;
 
 // 4 套 12 格拼块模板（每块 12 张卡，满 12×8 网格）
 const TEMPLATES: [[(u8, u8, u8, u8); 12]; 4] = [
@@ -110,7 +119,208 @@ fn poster_meta(show: &crate::data::Show) -> String {
     parts.join(" · ")
 }
 
+/// 把矩形按最均衡面积切 k 份（真壳 `partitionRect` 的逐行移植）。
+fn partition_rect(x: u8, y: u8, w: u8, h: u8, k: u8, out: &mut Vec<(u8, u8, u8, u8)>) -> bool {
+    if k == 1 {
+        out.push((x, y, w, h));
+        return true;
+    }
+    if w < 2 || h < 2 || (w as u32) * (h as u32) < 4 * (k as u32) {
+        return false;
+    }
+    let mut cuts: Vec<(u8, u8, u8, f32)> = Vec::new();
+    if w >= 4 {
+        for cut in 2..=w - 2 {
+            let a1 = (cut as u32) * (h as u32);
+            let a2 = ((w - cut) as u32) * (h as u32);
+            for k1 in 1..k {
+                if a1 >= 4 * (k1 as u32) && a2 >= 4 * ((k - k1) as u32) {
+                    let skew = (a1 as f32 / k1 as f32 - a2 as f32 / (k - k1) as f32).abs();
+                    cuts.push((0, cut, k1, skew));
+                }
+            }
+        }
+    }
+    if h >= 4 {
+        for cut in 2..=h - 2 {
+            let a1 = (w as u32) * (cut as u32);
+            let a2 = (w as u32) * ((h - cut) as u32);
+            for k1 in 1..k {
+                if a1 >= 4 * (k1 as u32) && a2 >= 4 * ((k - k1) as u32) {
+                    let skew = (a1 as f32 / k1 as f32 - a2 as f32 / (k - k1) as f32).abs();
+                    cuts.push((1, cut, k1, skew));
+                }
+            }
+        }
+    }
+    cuts.sort_by(|a, b| a.3.total_cmp(&b.3));
+    for (axis, cut, k1, _) in cuts {
+        let mark = out.len();
+        let ok = if axis == 0 {
+            partition_rect(x, y, cut, h, k1, out)
+                && partition_rect(x + cut, y, w - cut, h, k - k1, out)
+        } else {
+            partition_rect(x, y, w, cut, k1, out)
+                && partition_rect(x, y + cut, w, h - cut, k - k1, out)
+        };
+        if ok {
+            return true;
+        }
+        out.truncate(mark);
+    }
+    false
+}
+
+/// 真壳 `reflowBlockRects`：在播瓦片占 6×6，其余 11 张按剩余条带面积均衡重排。
+/// 返回 12 个 `(x, y, w, h)`，首项固定是放大的在播瓦片。
+fn reflow_block_rects(ax: u8, ay: u8) -> Option<Vec<(u8, u8, u8, u8)>> {
+    let mut free: Vec<(u8, u8, u8, u8)> = Vec::new();
+    if ay > 0 {
+        free.push((0, 0, 12, ay));
+    }
+    if ay + 6 < 8 {
+        free.push((0, ay + 6, 12, 8 - ay - 6));
+    }
+    if ax > 0 {
+        free.push((0, ay, ax, 6));
+    }
+    if ax + 6 < 12 {
+        free.push((ax + 6, ay, 12 - ax - 6, 6));
+    }
+    let k = 11usize;
+    let mut counts: Vec<usize> = vec![1; free.len()];
+    let mut assigned = free.len();
+    while assigned < k {
+        let mut pick: Option<usize> = None;
+        let mut best = -1f32;
+        for (i, r) in free.iter().enumerate() {
+            let area = (r.2 as f32) * (r.3 as f32);
+            if counts[i] >= ((area / 4.) as usize) {
+                continue;
+            }
+            let per = area / counts[i] as f32;
+            if per > best {
+                best = per;
+                pick = Some(i);
+            }
+        }
+        let Some(p) = pick else { break };
+        counts[p] += 1;
+        assigned += 1;
+    }
+    let mut out: Vec<(u8, u8, u8, u8)> = Vec::new();
+    for (i, r) in free.iter().enumerate() {
+        if !partition_rect(r.0, r.1, r.2, r.3, counts[i] as u8, &mut out) {
+            return None;
+        }
+    }
+    if out.len() != k {
+        return None;
+    }
+    let mut rects = Vec::with_capacity(12);
+    rects.push((ax, ay, 6, 6));
+    rects.extend(out);
+    Some(rects)
+}
+
+/// 单块 12 格在播展开：命中在播卡则返回重排后的 12 个格位，否则 None。
+fn expanded_block(tpl: &[(u8, u8, u8, u8); 12], play_slot: usize) -> Option<Vec<(u8, u8, u8, u8)>> {
+    let (sx, sy, _, _) = tpl[play_slot];
+    let ax = match sx {
+        1 => 2,
+        5 => 4,
+        v => v,
+    }
+    .min(6);
+    let ay = if sy <= 1 { 0 } else { 2 };
+    let rs = reflow_block_rects(ax, ay)?;
+    let mut arr = vec![(0u8, 0u8, 0u8, 0u8); 12];
+    arr[play_slot] = rs[0];
+    let mut pool: Vec<(u8, u8, u8, u8)> = rs[1..].to_vec();
+    for slot in 0..12 {
+        if slot == play_slot {
+            continue;
+        }
+        let ox = tpl[slot].0 as f32 + 0.5;
+        let oy = tpl[slot].1 as f32 + 0.5;
+        let mut pick = 0usize;
+        let mut best = f32::INFINITY;
+        for (i, r) in pool.iter().enumerate() {
+            let cx = r.0 as f32 + r.2 as f32 / 2.;
+            let cy = r.1 as f32 + r.3 as f32 / 2.;
+            let d = (cx - ox) * (cx - ox) + (cy - oy) * (cy - oy);
+            if d < best {
+                best = d;
+                pick = i;
+            }
+        }
+        arr[slot] = pool.remove(pick);
+    }
+    Some(arr)
+}
+
 impl AppState {
+    /// 海报墙动画帧：消费滚轮积压（指数步进）+ 拖拽抬手惯性，横向无限换列、纵向无限换行。
+    fn poster_wall_step(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        use std::time::Instant;
+        let now = Instant::now();
+        let dt = self
+            .ui
+            .poster_wall_last()
+            .map(|t| now.duration_since(t).as_secs_f32().clamp(0.001, 0.05))
+            .unwrap_or(0.016);
+        *self.ui.poster_wall_last_mut() = Some(now);
+        let pending = self.ui.poster_wall_pending_y();
+        let step =
+            (pending * (1. - (-dt / WHEEL_TAU).exp())).clamp(-WHEEL_MAX_STEP, WHEEL_MAX_STEP);
+        let remain = if (pending - step).abs() < 0.5 {
+            0.
+        } else {
+            pending - step
+        };
+        *self.ui.poster_wall_pending_y_mut() = remain;
+
+        let vw_ui = self.ui.page_w();
+        let avail = if vw_ui > 100. { vw_ui } else { 1120. };
+        let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+        let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
+
+        let mut nx = self.ui.poster_wall_x() + self.ui.poster_wall_mom_x();
+        let mut sh = self.ui.poster_wall_shift();
+        while nx >= avail {
+            nx -= avail;
+            sh -= 1;
+        }
+        while nx < 0. {
+            nx += avail;
+            sh += 1;
+        }
+        let ny = (self.ui.poster_wall_y() + step + self.ui.poster_wall_mom_y()).rem_euclid(wrap_h);
+        let mut mx = self.ui.poster_wall_mom_x() * 0.94;
+        let mut my = self.ui.poster_wall_mom_y() * 0.94;
+        if mx.abs() < 0.3 {
+            mx = 0.;
+        }
+        if my.abs() < 0.3 {
+            my = 0.;
+        }
+        *self.ui.poster_wall_x_mut() = nx;
+        *self.ui.poster_wall_shift_mut() = sh.rem_euclid(4);
+        *self.ui.poster_wall_y_mut() = ny;
+        *self.ui.poster_wall_mom_x_mut() = mx;
+        *self.ui.poster_wall_mom_y_mut() = my;
+
+        let more = remain.abs() > 0.5 || mx.abs() > 0.3 || my.abs() > 0.3;
+        if more {
+            *self.ui.poster_wall_anim_mut() = true;
+            cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+        } else {
+            *self.ui.poster_wall_anim_mut() = false;
+            *self.ui.poster_wall_last_mut() = None;
+        }
+        cx.notify();
+    }
+
     pub(in crate::pages) fn home_poster(
         &mut self,
         p: &Palette,
@@ -144,8 +354,11 @@ impl AppState {
         }
 
         let blocks = 4usize;
+        let block_h = ROWS as f32 * (row_h + GAP);
+        let wrap_h = blocks as f32 * block_h;
         let total_h = blocks as f32 * ROWS as f32 * (row_h + GAP) + 128.;
         let wall_x = self.ui.poster_wall_x();
+        let wall_y = self.ui.poster_wall_y();
         let shift = self.ui.poster_wall_shift();
         let hover = self.ui.poster_hover_tile();
         let now_playing = self.library.playing();
@@ -163,27 +376,58 @@ impl AppState {
             .overflow_hidden()
             .bg(p.bg)
             .cursor_grab()
+            .on_scroll(cx.listener(|this, ev: &ScrollEvent, window, cx| {
+                // 墙面自己消费滚轮（不滚外层页面），走 80ms 指数平滑
+                let dy = match ev.delta {
+                    ScrollDelta::Pixels(p) => f32::from(p.y),
+                    ScrollDelta::Lines(p) => p.y * 32.,
+                };
+                if dy.abs() < 0.01 {
+                    return;
+                }
+                cx.stop_propagation();
+                let mut pending = this.ui.poster_wall_pending_y() + dy;
+                pending = pending.clamp(-WHEEL_MAX_PENDING, WHEEL_MAX_PENDING);
+                *this.ui.poster_wall_pending_y_mut() = pending;
+                *this.ui.poster_wall_mom_x_mut() = 0.;
+                *this.ui.poster_wall_mom_y_mut() = 0.;
+                if !this.ui.poster_wall_anim() {
+                    *this.ui.poster_wall_anim_mut() = true;
+                    *this.ui.poster_wall_last_mut() = Some(std::time::Instant::now());
+                    cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+                }
+                cx.notify();
+            }))
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     *this.ui.poster_wall_drag_mut() = Some(f32::from(ev.position.x));
+                    *this.ui.poster_wall_drag_y_mut() = Some(f32::from(ev.position.y));
                     *this.ui.poster_wall_moved_mut() = false;
+                    *this.ui.poster_wall_mom_x_mut() = 0.;
+                    *this.ui.poster_wall_mom_y_mut() = 0.;
                     cx.notify();
                 }),
             )
             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
-                let Some(last) = this.ui.poster_wall_drag() else {
+                let (Some(last), Some(last_y)) =
+                    (this.ui.poster_wall_drag(), this.ui.poster_wall_drag_y())
+                else {
                     return;
                 };
                 let x = f32::from(ev.position.x);
+                let y = f32::from(ev.position.y);
                 let dx = x - last;
-                if dx.abs() < 0.01 {
+                let dy = y - last_y;
+                if dx.abs() < 0.01 && dy.abs() < 0.01 {
                     return;
                 }
-                if dx.abs() > 2. {
+                if dx.hypot(dy) > 7. {
                     *this.ui.poster_wall_moved_mut() = true;
                 }
                 let vw = this.ui.page_w().max(100.);
+                let col_w = (vw - (COLS as f32 - 1.) * GAP) / COLS as f32;
+                let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
                 let mut nx = this.ui.poster_wall_x() + dx;
                 let mut sh = this.ui.poster_wall_shift();
                 while nx >= vw {
@@ -196,13 +440,34 @@ impl AppState {
                 }
                 *this.ui.poster_wall_x_mut() = nx;
                 *this.ui.poster_wall_shift_mut() = sh.rem_euclid(4);
+                *this.ui.poster_wall_y_mut() = (this.ui.poster_wall_y() + dy).rem_euclid(wrap_h);
+                *this.ui.poster_wall_mom_x_mut() = (dx * 0.55).clamp(-90., 90.);
+                *this.ui.poster_wall_mom_y_mut() = (dy * 0.55).clamp(-90., 90.);
                 *this.ui.poster_wall_drag_mut() = Some(x);
+                *this.ui.poster_wall_drag_y_mut() = Some(y);
                 cx.notify();
             }))
             .on_mouse_up(
                 gpui::MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, _, window, cx| {
+                    let dragged = this.ui.poster_wall_drag().is_some();
                     *this.ui.poster_wall_drag_mut() = None;
+                    *this.ui.poster_wall_drag_y_mut() = None;
+                    if !dragged {
+                        return;
+                    }
+                    if !this.ui.poster_wall_moved() {
+                        *this.ui.poster_wall_mom_x_mut() = 0.;
+                        *this.ui.poster_wall_mom_y_mut() = 0.;
+                    }
+                    if (this.ui.poster_wall_mom_x().abs() > 0.3
+                        || this.ui.poster_wall_mom_y().abs() > 0.3)
+                        && !this.ui.poster_wall_anim()
+                    {
+                        *this.ui.poster_wall_anim_mut() = true;
+                        *this.ui.poster_wall_last_mut() = Some(std::time::Instant::now());
+                        cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+                    }
                     cx.notify();
                 }),
             );
@@ -230,244 +495,264 @@ impl AppState {
                 .left(px(col_left))
                 .w(px(avail))
                 .h(px(total_h));
-            let mut n = 0usize;
             for b in 0..blocks {
                 let tpl = &TEMPLATES[b % TEMPLATES.len()];
-                for (gx, gy, gw, gh) in tpl.iter() {
-                    let idx = (n + variant * 13) % pool.len();
-                    let show = &pool[idx];
-                    let slug = show.slug.clone();
-                    let slug_play = show.slug.clone();
-                    let name = show.name.clone();
-                    let meta = poster_meta(show);
-                    let num = format!("{:02}", n + 1);
-                    let x = *gx as f32 * (col_w + GAP);
-                    let y = b as f32 * ROWS as f32 * (row_h + GAP) + *gy as f32 * (row_h + GAP);
-                    let w = *gw as f32 * col_w + (*gw as f32 - 1.) * GAP;
-                    let h = *gh as f32 * row_h + (*gh as f32 - 1.) * GAP;
-                    let big = *gw >= 4;
-                    let small = *gw <= 2;
-                    let title_size = if big {
-                        30.2
-                    } else if small {
-                        18.5
-                    } else {
-                        24.5
-                    };
-                    let px_pad = if small { 10. } else { 14. };
-                    let num_pad = if small {
-                        (16., 10., 4.)
-                    } else {
-                        (20., 14., 5.)
-                    };
-                    let title_pad = if small { 9. } else { 12. };
-                    let meta_pad = if small { 8. } else { 10. };
-                    let cover =
-                        ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
-                    let key = variant * 10000 + n;
-                    let hovered = hover == Some(key);
-                    let is_playing_tile = now_playing && cur_slug == show.slug;
+                // 在播瓦片所在块：该卡放大到 6×6，其余 11 张按真壳 reflowBlockRects 重排
+                let play_slot = if now_playing && !cur_slug.is_empty() {
+                    tpl.iter().enumerate().find_map(|(slot, _)| {
+                        let idx = (b * 12 + slot + variant * 13) % pool.len();
+                        (pool[idx].slug == cur_slug).then_some(slot)
+                    })
+                } else {
+                    None
+                };
+                let layout = play_slot.and_then(|p| expanded_block(tpl, p));
+                // 纵向无限：整面墙高度取模，落到视口附近的两份都画（最多一屏两块）
+                let sy0 = (b as f32 * block_h - wall_y).rem_euclid(wrap_h);
+                for sy in [sy0, sy0 - wrap_h] {
+                    if sy + block_h <= -24. || sy >= WALL_VIEW_H + 24. {
+                        continue;
+                    }
+                    for slot in 0..12usize {
+                        let (gx, gy, gw, gh) = match &layout {
+                            Some(arr) => arr[slot],
+                            None => tpl[slot],
+                        };
+                        let n = b * 12 + slot;
+                        let idx = (n + variant * 13) % pool.len();
+                        let show = &pool[idx];
+                        let slug = show.slug.clone();
+                        let slug_play = show.slug.clone();
+                        let name = show.name.clone();
+                        let meta = poster_meta(show);
+                        let num = format!("{:02}", n + 1);
+                        let x = gx as f32 * (col_w + GAP);
+                        let y = sy + gy as f32 * (row_h + GAP);
+                        let w = gw as f32 * col_w + (gw as f32 - 1.) * GAP;
+                        let h = gh as f32 * row_h + (gh as f32 - 1.) * GAP;
+                        let big = gw >= 4;
+                        let small = gw <= 2;
+                        let title_size = if big {
+                            30.2
+                        } else if small {
+                            18.5
+                        } else {
+                            24.5
+                        };
+                        let px_pad = if small { 10. } else { 14. };
+                        let num_pad = if small {
+                            (16., 10., 4.)
+                        } else {
+                            (20., 14., 5.)
+                        };
+                        let title_pad = if small { 9. } else { 12. };
+                        let meta_pad = if small { 8. } else { 10. };
+                        let cover =
+                            ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
+                        let key = variant * 10000 + n;
+                        let hovered = hover == Some(key);
+                        let is_playing_tile = now_playing && cur_slug == show.slug;
 
-                    let overlay = div()
-                        .absolute()
-                        .top(px(0.))
-                        .left(px(0.))
-                        .right(px(0.))
-                        .bottom(px(0.))
-                        .bg(linear_gradient(
-                            180.,
-                            linear_color_stop(rgba(0x00000000), 0.34),
-                            linear_color_stop(rgba(0x000000c2), 1.),
-                        ));
+                        let overlay = div()
+                            .absolute()
+                            .top(px(0.))
+                            .left(px(0.))
+                            .right(px(0.))
+                            .bottom(px(0.))
+                            .bg(linear_gradient(
+                                180.,
+                                linear_color_stop(rgba(0x00000000), 0.34),
+                                linear_color_stop(rgba(0x000000c2), 1.),
+                            ));
 
-                    let content = div()
-                        .absolute()
-                        .left(px(0.))
-                        .right(px(0.))
-                        .bottom(px(0.))
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .pt(px(num_pad.0))
-                                .px(px(num_pad.1))
-                                .pb(px(num_pad.2))
-                                .font_family("Consolas")
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xf08a68))
-                                .child(num),
-                        )
-                        .child(
-                            div()
-                                .px(px(px_pad))
-                                .pt(px(title_pad))
-                                .pb(px(if small { 2. } else { 3. }))
-                                .text_size(px(title_size))
-                                .line_height(px(title_size * 1.04))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xf6f2ea))
-                                .line_clamp(if big { 3 } else { 2 })
-                                .child(name),
-                        )
-                        .child(
-                            div()
-                                .px(px(px_pad))
-                                .pb(px(meta_pad))
-                                .text_size(px(if small { 10. } else { 11.5 }))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgba(0xf6f2eabd))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .child(meta),
-                        );
+                        let content = div()
+                            .absolute()
+                            .left(px(0.))
+                            .right(px(0.))
+                            .bottom(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .pt(px(num_pad.0))
+                                    .px(px(num_pad.1))
+                                    .pb(px(num_pad.2))
+                                    .font_family("Consolas")
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0xf08a68))
+                                    .child(num),
+                            )
+                            .child(
+                                div()
+                                    .px(px(px_pad))
+                                    .pt(px(title_pad))
+                                    .pb(px(if small { 2. } else { 3. }))
+                                    .text_size(px(title_size))
+                                    .line_height(px(title_size * 1.04))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0xf6f2ea))
+                                    .line_clamp(if big { 3 } else { 2 })
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .px(px(px_pad))
+                                    .pb(px(meta_pad))
+                                    .text_size(px(if small { 10. } else { 11.5 }))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgba(0xf6f2eabd))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .child(meta),
+                            );
 
-                    let mut card = div()
-                        .id(format!("poster-tile-{variant}-{n}"))
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(w))
-                        .h(px(h))
-                        .overflow_hidden()
-                        .cursor_pointer()
-                        .when(hovered, |d| d.bg(rgba(0xffffff0a)))
-                        .when(is_playing_tile, |d| d.border_2().border_color(p.accent))
-                        .on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                            let hit = if *on { Some(key) } else { None };
-                            let cur = this.ui.poster_hover_tile();
-                            if *on {
-                                if cur != Some(key) {
-                                    *this.ui.poster_hover_tile_mut() = Some(key);
+                        let mut card = div()
+                            .id(format!("poster-tile-{variant}-{n}"))
+                            .absolute()
+                            .left(px(x))
+                            .top(px(y))
+                            .w(px(w))
+                            .h(px(h))
+                            .overflow_hidden()
+                            .cursor_pointer()
+                            .when(hovered, |d| d.bg(rgba(0xffffff0a)))
+                            .when(is_playing_tile, |d| d.border_2().border_color(p.accent))
+                            .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                                let hit = if *on { Some(key) } else { None };
+                                let cur = this.ui.poster_hover_tile();
+                                if *on {
+                                    if cur != Some(key) {
+                                        *this.ui.poster_hover_tile_mut() = Some(key);
+                                        cx.notify();
+                                    }
+                                } else if cur == Some(key) {
+                                    *this.ui.poster_hover_tile_mut() = None;
                                     cx.notify();
                                 }
-                            } else if cur == Some(key) {
-                                *this.ui.poster_hover_tile_mut() = None;
-                                cx.notify();
-                            }
-                            let _ = hit;
-                        }))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if this.ui.poster_wall_moved() {
-                                return;
-                            }
-                            this.open_show(&slug, cx);
-                        }))
-                        .child(cover)
-                        .child(overlay)
-                        .child(content);
+                                let _ = hit;
+                            }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.ui.poster_wall_moved() {
+                                    return;
+                                }
+                                this.open_show(&slug, cx);
+                            }))
+                            .child(cover)
+                            .child(overlay)
+                            .child(content);
 
-                    if hovered {
-                        let subbed = self.library.subscribed().contains(&show.slug);
-                        let slug_sub = show.slug.clone();
-                        let slug_open = show.slug.clone();
-                        let btn = |id: String, icon: &'static str, col: gpui::Rgba| {
-                            div()
-                                .id(id)
-                                .size(px(36.))
-                                .rounded_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(rgba(0x121214cc))
-                                .border_1()
-                                .border_color(rgba(0xffffff24))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(rgba(0xfd5c47ee)))
-                                .child(crate::icons::icon(icon, 15., col))
-                        };
-                        card = card.child(
-                            div()
-                                .absolute()
-                                .top(px(14.))
-                                .right(px(14.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(
-                                    btn(
-                                        format!("poster-act-sub-{variant}-{n}"),
-                                        if subbed { "check" } else { "plus" },
-                                        rgb(0xf7f4ee),
+                        if hovered {
+                            let subbed = self.library.subscribed().contains(&show.slug);
+                            let slug_sub = show.slug.clone();
+                            let slug_open = show.slug.clone();
+                            let btn = |id: String, icon: &'static str, col: gpui::Rgba| {
+                                div()
+                                    .id(id)
+                                    .size(px(36.))
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(rgba(0x121214cc))
+                                    .border_1()
+                                    .border_color(rgba(0xffffff24))
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(rgba(0xfd5c47ee)))
+                                    .child(crate::icons::icon(icon, 15., col))
+                            };
+                            card = card.child(
+                                div()
+                                    .absolute()
+                                    .top(px(14.))
+                                    .right(px(14.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(
+                                        btn(
+                                            format!("poster-act-sub-{variant}-{n}"),
+                                            if subbed { "check" } else { "plus" },
+                                            rgb(0xf7f4ee),
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                if this.library.subscribed().contains(&slug_sub) {
+                                                    this.library.subscribed_mut().remove(&slug_sub);
+                                                    this.toast("已退订", cx);
+                                                } else {
+                                                    this.library
+                                                        .subscribed_mut()
+                                                        .insert(slug_sub.clone());
+                                                    this.toast("已订阅", cx);
+                                                }
+                                                this.save();
+                                                cx.notify();
+                                            }),
+                                        ),
                                     )
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            if this.library.subscribed().contains(&slug_sub) {
-                                                this.library.subscribed_mut().remove(&slug_sub);
-                                                this.toast("已退订", cx);
-                                            } else {
-                                                this.library
-                                                    .subscribed_mut()
-                                                    .insert(slug_sub.clone());
-                                                this.toast("已订阅", cx);
-                                            }
-                                            this.save();
-                                            cx.notify();
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    btn(
-                                        format!("poster-act-play-{variant}-{n}"),
-                                        "play",
-                                        rgb(0xf7f4ee),
+                                    .child(
+                                        btn(
+                                            format!("poster-act-play-{variant}-{n}"),
+                                            "play",
+                                            rgb(0xf7f4ee),
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                if let Some(ep) = this
+                                                    .library
+                                                    .episodes()
+                                                    .iter()
+                                                    .find(|e| e.slug == slug_play)
+                                                    .cloned()
+                                                {
+                                                    this.play_episode(ep, cx);
+                                                } else {
+                                                    this.open_show(&slug_play, cx);
+                                                }
+                                            }),
+                                        ),
                                     )
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            if let Some(ep) = this
-                                                .library
-                                                .episodes()
-                                                .iter()
-                                                .find(|e| e.slug == slug_play)
-                                                .cloned()
-                                            {
-                                                this.play_episode(ep, cx);
-                                            } else {
-                                                this.open_show(&slug_play, cx);
-                                            }
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    btn(
-                                        format!("poster-act-open-{variant}-{n}"),
-                                        "chevron_right",
-                                        rgb(0xf7f4ee),
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            this.open_show(&slug_open, cx);
-                                        },
-                                    )),
-                                ),
-                        );
+                                    .child(
+                                        btn(
+                                            format!("poster-act-open-{variant}-{n}"),
+                                            "chevron_right",
+                                            rgb(0xf7f4ee),
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                this.open_show(&slug_open, cx);
+                                            }),
+                                        ),
+                                    ),
+                            );
+                        }
+                        if is_playing_tile {
+                            card = card.child(
+                                div()
+                                    .absolute()
+                                    .bottom(px(58.))
+                                    .right(px(12.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.))
+                                    .px(px(9.))
+                                    .h(px(22.))
+                                    .rounded_full()
+                                    .bg(rgba(0x0b0b0cd9))
+                                    .border_1()
+                                    .border_color(rgba(0xfd5c4780))
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(0xf7f4ee))
+                                    .child("● 正在播放"),
+                            );
+                        }
+                        col = col.child(card);
                     }
-                    if is_playing_tile {
-                        card = card.child(
-                            div()
-                                .absolute()
-                                .bottom(px(58.))
-                                .right(px(12.))
-                                .flex()
-                                .items_center()
-                                .gap(px(5.))
-                                .px(px(9.))
-                                .h(px(22.))
-                                .rounded_full()
-                                .bg(rgba(0x0b0b0cd9))
-                                .border_1()
-                                .border_color(rgba(0xfd5c4780))
-                                .text_size(px(10.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(0xf7f4ee))
-                                .child("● 正在播放"),
-                        );
-                    }
-                    col = col.child(card);
-                    n += 1;
                 }
             }
             plane = plane.child(col);
@@ -479,4 +764,46 @@ impl AppState {
 /// 首页环境光高度：取主滚动窗一屏高（700 设计稿；视口由 GPUI 像素换算）
 fn env_h() -> f32 {
     700.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reflow_covers_grid_without_overlap() {
+        for ax in 0..=6u8 {
+            for ay in [0u8, 2u8] {
+                let rs = reflow_block_rects(ax, ay).expect("reflow should exist");
+                assert_eq!(rs.len(), 12);
+                assert_eq!(rs[0], (ax, ay, 6, 6));
+                let mut cells = [0u8; 12 * 8];
+                for (i, (x, y, w, h)) in rs.iter().enumerate() {
+                    assert!(*w >= 1 && *h >= 1, "ax={ax} ay={ay} idx={i} empty");
+                    assert!(*x + *w <= 12 && *y + *h <= 8);
+                    for yy in *y..*y + *h {
+                        for xx in *x..*x + *w {
+                            cells[(yy as usize) * 12 + xx as usize] += 1;
+                        }
+                    }
+                }
+                assert!(
+                    cells.iter().all(|&c| c == 1),
+                    "ax={ax} ay={ay}: grid must be tiled exactly once: {cells:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn expanded_block_keeps_play_tile_and_others() {
+        for tpl in &TEMPLATES {
+            for play in 0..12 {
+                let arr = expanded_block(tpl, play).expect("expanded layout");
+                assert_eq!(arr.len(), 12);
+                assert_eq!(arr[play].2, 6);
+                assert_eq!(arr[play].3, 6);
+            }
+        }
+    }
 }

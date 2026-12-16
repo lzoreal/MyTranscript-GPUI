@@ -984,6 +984,101 @@ impl AppState {
             }
         }
 
+        // 海报墙壁纸：深墨墙面 + 细网格 + 旧海报残片 + 右上红灯 + 内嵌细框
+        if look.poster_wall {
+            let mut wall = div().absolute().top_0().left_0().size_full();
+            let mut x = 0.;
+            while x < vw {
+                wall = wall.child(
+                    div()
+                        .absolute()
+                        .left(px(x))
+                        .top_0()
+                        .w(px(1.))
+                        .h_full()
+                        .bg(rgba(0xffffff0a)),
+                );
+                x += 88.;
+            }
+            let mut y = 0.;
+            while y < vh {
+                wall = wall.child(
+                    div()
+                        .absolute()
+                        .top(px(y))
+                        .left_0()
+                        .h(px(1.))
+                        .w_full()
+                        .bg(rgba(0x00000033)),
+                );
+                y += 116.;
+            }
+            // 墙上三张旧海报残片（对应 CSS background-position/size 的百分比口径）
+            for (w_p, h_p, x_p, y_p, a) in [
+                (0.21, 0.31, 0.80, 0.06, 0xefe4cf21u32),
+                (0.13, 0.17, 0.66, 0.46, 0xefe4cf1a),
+                (0.15, 0.13, 0.22, 0.78, 0xefe4cf14),
+            ] {
+                let w = vw * w_p;
+                let h = vh * h_p;
+                wall = wall.child(
+                    div()
+                        .absolute()
+                        .left(px((vw - w) * x_p))
+                        .top(px((vh - h) * y_p))
+                        .w(px(w))
+                        .h(px(h))
+                        .bg(rgba(a)),
+                );
+            }
+            let dia = vw * 0.17;
+            wall = wall.child(
+                div()
+                    .absolute()
+                    .left(px(vw * 0.88 - dia / 2.))
+                    .top(px(vh * 0.13 - dia / 2.))
+                    .size(px(dia))
+                    .rounded_full()
+                    .bg(rgba(0xe14a343f)),
+            );
+            // 顶部暖光 + 四角压暗 + 26px 内嵌展框
+            wall = wall.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .bg(linear_gradient(
+                        -90.,
+                        linear_color_stop(rgba(0xffd89c29), 0.),
+                        linear_color_stop(rgba(0xffd89c00), 0.58),
+                    )),
+            );
+            wall = wall.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(rgba(0x00000000), 0.55),
+                        linear_color_stop(rgba(0x0000006b), 1.),
+                    )),
+            );
+            wall = wall.child(
+                div()
+                    .absolute()
+                    .top(px(26.))
+                    .left(px(26.))
+                    .right(px(26.))
+                    .bottom(px(26.))
+                    .border_1()
+                    .border_color(rgba(0xefe4ca33)),
+            );
+            layer = layer.child(wall);
+        }
+
         // —— 2. 题签 / 标题 / 字幕正文 ——
         let kicker_code = code_of(&title);
         let mut kicker_text = show.to_uppercase();
@@ -1318,44 +1413,91 @@ impl AppState {
                                 .pt(px(clamp_v(14., 0.014, 22., vh)))
                                 .pb(px(clamp_v(12., 0.012, 20., vh)))
                                 .pl(px(clamp_v(34., 0.030, 52., vw)))
-                                .bg(linear_gradient(
-                                    178.,
-                                    linear_color_stop(rgba(0xf6ecd4ff), 0.),
-                                    linear_color_stop(rgba(0xe7d8b9ff), 1.),
-                                ))
-                                .border_1()
-                                .border_color(rgba(0x17151c75))
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .left(px(clamp_v(8., 0.008, 14., vw)))
-                                        .top(px(clamp_v(2., 0.003, 6., vh)))
-                                        .font_family("Georgia")
-                                        .text_size(px(clamp_v(26., 0.024, 42., vw)))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgba(0xe14a34eb))
-                                        .child("\u{201c}"),
-                                )
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .right(px(-24.))
-                                        .top(px(-34.))
-                                        .px(px(10.))
-                                        .pt(px(5.))
-                                        .pb(px(4.))
-                                        .bg(rgba(0xe14a34ff))
-                                        .font_family("Consolas")
-                                        .text_size(px(9.5))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgba(0xfff6e6ff))
-                                        .child(crate::ui::tracked("POSTER WALL")),
-                                )
                         })
-                        .when(!look.poster_wall, |d| d.py(px(clamp_v(6., 0.010, 16., vh))))
-                        .pl(px(if look.poster_wall { 0. } else { pl }))
+                        .when(!look.poster_wall, |d| {
+                            d.py(px(clamp_v(6., 0.010, 16., vh))).pl(px(pl))
+                        })
                         .text_align(text_align)
                         .when(align == WpAlign::Center, |d| d.items_center());
+                    if look.poster_wall {
+                        // 第二张衬纸（CSS ::after：右下略斜露出一条旧纸边）
+                        block = block
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(-7.))
+                                    .right(px(-30.))
+                                    .bottom(px(-12.))
+                                    .left(px(-14.))
+                                    .bg(linear_gradient(
+                                        176.,
+                                        linear_color_stop(rgba(0xcfbf9fff), 0.),
+                                        linear_color_stop(rgba(0xb3a184ff), 1.),
+                                    ))
+                                    .border_1()
+                                    .border_color(rgba(0x17151c57))
+                                    .shadow(vec![
+                                        BoxShadow::new(px(0.), px(18.), rgba(0x000000a6).into())
+                                            .blur_radius(px(46.)),
+                                    ]),
+                            )
+                            // 前纸（CSS ::before：米色旧纸 + 内嵌 7px 白细框 + 投影）
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(-20.))
+                                    .right(px(-22.))
+                                    .bottom(px(-16.))
+                                    .left(px(-26.))
+                                    .bg(linear_gradient(
+                                        178.,
+                                        linear_color_stop(rgba(0xf6ecd4ff), 0.),
+                                        linear_color_stop(rgba(0xe7d8b9ff), 1.),
+                                    ))
+                                    .border_1()
+                                    .border_color(rgba(0x17151c75))
+                                    .shadow(vec![
+                                        BoxShadow::new(px(0.), px(26.), rgba(0x000000c7).into())
+                                            .blur_radius(px(58.)),
+                                    ])
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top(px(7.))
+                                            .left(px(7.))
+                                            .right(px(7.))
+                                            .bottom(px(7.))
+                                            .border_1()
+                                            .border_color(rgba(0xffffff6b)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(clamp_v(8., 0.008, 14., vw)))
+                                    .top(px(clamp_v(2., 0.003, 6., vh)))
+                                    .font_family("Georgia")
+                                    .text_size(px(clamp_v(26., 0.024, 42., vw)))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgba(0xe14a34eb))
+                                    .child("\u{201c}"),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right(px(-24.))
+                                    .top(px(-34.))
+                                    .px(px(10.))
+                                    .pt(px(5.))
+                                    .pb(px(4.))
+                                    .bg(rgba(0xe14a34ff))
+                                    .font_family("Consolas")
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgba(0xfff6e6ff))
+                                    .child(crate::ui::tracked("POSTER WALL")),
+                            );
+                    }
                     if look.active_frame {
                         block = block
                             .py(px(clamp_v(12., 0.018, 24., vh)))
@@ -2144,10 +2286,24 @@ fn wp_word(w: &Word, st: WState, level: f32, fs: f32, look: &Look, log: bool) ->
             // （白字必须坐在紫底上），其余主题只压一条下划线色带。
             let (h, bottom) = if look.arr == Arr::Prototype {
                 (fs * 0.86, fs * 0.07)
+            } else if look.poster_wall {
+                (fs * 0.44, fs * 0.0)
             } else {
                 (fs * 0.28, fs * 0.08)
             };
-            d = d.child(
+            let band = if look.poster_wall {
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(bottom))
+                    .h(px(h))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(with_a(rgba(0xe14a348c), level), 0.),
+                        linear_color_stop(with_a(rgba(0xe14a3442), level), 1.),
+                    ))
+            } else {
                 div()
                     .absolute()
                     .left_0()
@@ -2155,8 +2311,9 @@ fn wp_word(w: &Word, st: WState, level: f32, fs: f32, look: &Look, log: bool) ->
                     .bottom(px(bottom))
                     .h(px(h))
                     .rounded(px(2.))
-                    .bg(with_a(look.band, level)),
-            );
+                    .bg(with_a(look.band, level))
+            };
+            d = d.child(band);
         }
         return d.child(div().relative().text_color(color).child(w.text.clone()));
     }

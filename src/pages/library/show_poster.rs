@@ -5,7 +5,9 @@ use super::super::*;
 use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+use gpui::{
+    Div, FontWeight, ObjectFit, div, img, linear_color_stop, linear_gradient, px, rgb, rgba,
+};
 
 impl AppState {
     pub(in crate::pages) fn page_show_poster(
@@ -38,21 +40,45 @@ impl AppState {
         let pad = vw * 0.032;
 
         // ---- 全幅 Hero ----
-        let cover = ui::cover_box(
-            self.rt.art(),
-            ui::initial_of(&show.name),
-            vw,
-            hero_h,
-            &show.slug,
-            0.,
-        );
-        let hero = div()
+        // 真壳：封面 blur(2.5px) saturate(1.08) brightness(.88) scale(1.03)，默认拿模糊缓冲叠在 103% 画幅上
+        let mut hero = div()
             .relative()
             .w_full()
             .h(px(hero_h))
             .overflow_hidden()
-            .bg(rgb(0x0a0a0b))
-            .child(cover)
+            .bg(rgb(0x0a0a0b));
+        if let Some(pic) = self.rt.art().blurred(&show.slug) {
+            let ox = vw * 0.015;
+            let oy = hero_h * 0.015;
+            hero = hero.child(
+                div()
+                    .absolute()
+                    .left(px(-ox))
+                    .top(px(-oy))
+                    .w(px(vw * 1.03))
+                    .h(px(hero_h * 1.03))
+                    .child(img(pic).object_fit(ObjectFit::Cover).size_full()),
+            );
+        } else {
+            hero = hero.child(ui::cover_box(
+                self.rt.art(),
+                ui::initial_of(&show.name),
+                vw,
+                hero_h,
+                &show.slug,
+                0.,
+            ));
+        }
+        // brightness(.88) 的压暗
+        hero = hero
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .bg(rgba(0x00000024)),
+            )
             // 顶部压暗 + 底部过渡到页面底色（分段叠加近似真壳 5 段渐变）
             .child(
                 div()
