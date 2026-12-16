@@ -2,17 +2,16 @@
 
 use super::super::*;
 use crate::app::{AppState, short};
-use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgba};
+use gpui::{Div, div, px};
 
 impl AppState {
     pub fn radio_load(&mut self, key: String, url: String, cx: &mut gpui::Context<Self>) {
         let rows = crate::feed::fetch_radio_url(&url);
         let n = rows.len();
-        self.library.radio_key = key;
-        self.library.radio_rows = rows;
+        *self.library.radio_key_mut() = key;
+        *self.library.radio_rows_mut() = rows;
         cx.notify();
         if n == 0 {
             self.toast("目录没有响应，稍后再试（radio-browser 需要网络）", cx);
@@ -24,101 +23,78 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        self.rt.feed.ensure_radio();
-        let tab = self.ui.radio_tab as usize;
+        self.rt.feed().ensure_radio();
+        let tab = self.ui.radio_tab() as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
-        if self.library.radio_rows.is_empty()
-            && let Some(rows) = self.rt.feed.radio_cached()
+        if self.library.radio_rows().is_empty()
+            && let Some(rows) = self.rt.feed().radio_cached()
             && !rows.is_empty()
         {
-            self.library.radio_rows = rows;
-            self.library.radio_key = "top".into();
+            *self.library.radio_rows_mut() = rows;
+            *self.library.radio_key_mut() = "top".into();
         }
 
-        let head = div()
+        let search = div()
+            .id("rd-search")
             .flex()
-            .items_end()
-            .justify_between()
-            .gap(px(24.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w(px(0.))
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(p.muted)
-                            .child(ui::tracked("LIVE RADIO")),
-                    )
-                    .child(
-                        div()
-                            .mt(px(7.))
-                            .text_size(px(26.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(p.ink)
-                            .child("电台"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(9.))
-                            .text_size(px(12.))
-                            .text_color(p.muted)
-                            .child(
-                                "全球直播电台，点一下就开始；播放走底栏，迷你窗和媒体键一起跟。",
-                            ),
-                    ),
+            .items_center()
+            .w(px(320.))
+            .h(px(44.))
+            .px(px(14.))
+            .rounded_full()
+            .border_1()
+            .border_color(
+                if self.ui.field_focus() == Some(crate::form::Field::RadioQ) {
+                    p.accent
+                } else {
+                    p.line
+                },
             )
+            .bg(p.panel2)
+            .flex_none()
+            .cursor_text()
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .w(px(316.))
-                    .h(px(44.))
-                    .px(px(16.))
-                    .rounded_full()
-                    .bg(rgba(0xffffff0a))
-                    .flex_none()
-                    // 真壳这里就是原生 <input id="radioQuery">：点进去就能打字，不是点开浮层的假胶囊
-                    .child(icons::icon("search", 14., p.muted))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .overflow_hidden()
-                            .text_size(px(12.5))
-                            .text_color(if self.library.radio_q.is_empty() {
-                                p.dim
-                            } else {
-                                p.ink
-                            })
-                            .child(if self.library.radio_q.is_empty() {
-                                "搜电台名，比如 BBC、爵士…".to_string()
-                            } else {
-                                self.library.radio_q.clone()
-                            })
-                            .child(div().w(px(1.5)).h(px(15.)).ml(px(1.)).bg(
-                                if self.ui.field_focus == Some(crate::form::Field::RadioQ) {
-                                    p.accent
-                                } else {
-                                    rgba(0x00000000)
-                                },
-                            )),
-                    )
-                    .id("rd-search")
-                    .cursor_text()
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.ui.field_focus = Some(crate::form::Field::RadioQ);
-                        this.ui.field_scroll = 0.;
-                        window.focus(&this.ui.keys, cx);
-                        cx.notify();
-                    })),
-            );
+                    .overflow_hidden()
+                    .text_size(px(12.5))
+                    .text_color(if self.library.radio_q().is_empty() {
+                        p.dim
+                    } else {
+                        p.ink
+                    })
+                    .child(if self.library.radio_q().is_empty() {
+                        "搜电台名，比如 BBC、爵士…".to_string()
+                    } else {
+                        self.library.radio_q().clone()
+                    })
+                    .child(div().w(px(1.5)).h(px(15.)).ml(px(1.)).bg(
+                        if self.ui.field_focus() == Some(crate::form::Field::RadioQ) {
+                            p.accent
+                        } else {
+                            crate::theme::tokens::clear()
+                        },
+                    )),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                *this.ui.field_focus_mut() = Some(crate::form::Field::RadioQ);
+                *this.ui.field_scroll_mut() = 0.;
+                window.focus(this.ui.keys(), cx);
+                cx.notify();
+            }));
 
-        let mut chips = div().flex().items_center().gap(px(8.)).mt(px(20.));
+        let head = ui::page_head(
+            p,
+            "LIVE RADIO",
+            "电台",
+            "全球直播电台，点一下就开始；播放走底栏，迷你窗和媒体键一起跟。",
+            search,
+        );
+
+        let mut chips = div().flex().items_center().gap(px(8.));
         for (i, name) in names.iter().enumerate() {
             let on = i == tab;
             chips = chips.child(
@@ -131,36 +107,38 @@ impl AppState {
                     .px(px(14.))
                     .rounded(p.r(4.))
                     .border_1()
-                    .border_color(crate::motion::hover_color(
+                    .border_color(self.rt.motion().hover_color(
                         format!("rdchip-{i}"),
-                        if on { p.accent } else { p.line },
+                        if on { p.accent_ink } else { p.line },
                         p.accent,
                     ))
+                    .when(on, |d| d.bg(p.accent.opacity(0.1)))
                     .text_size(px(11.5))
-                    .text_color(crate::motion::hover_color(
+                    .text_color(self.rt.motion().hover_color(
                         format!("rdchip-{i}"),
-                        if on { p.accent_ink } else { p.muted },
+                        if on { p.bright } else { p.muted },
                         p.ink,
                     ))
                     .cursor_pointer()
                     .child(name.to_string())
-                    .child(crate::motion::hover_probe(
-                        format!("rdchip-{i}"),
-                        format!("rdchip-{i}"),
-                    ))
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_probe(format!("rdchip-{i}"), format!("rdchip-{i}")),
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.ui.radio_tab = i as u8;
+                        *this.ui.radio_tab_mut() = i as u8;
                         // 精选 / 本地 / 分类 都要真去 radio-browser 拉一次（按 key 缓存，切回不重拉）
                         let (key, url) = match i {
                             0 => ("top".to_string(), crate::feed::radio_top_url()),
                             1 => ("cn".to_string(), crate::feed::radio_country_url("CN")),
                             2 => (
-                                format!("tag:{}", this.library.radio_tag),
-                                crate::feed::radio_tag_url(&this.library.radio_tag),
+                                format!("tag:{}", this.library.radio_tag()),
+                                crate::feed::radio_tag_url(this.library.radio_tag()),
                             ),
                             _ => (String::new(), String::new()),
                         };
-                        if !key.is_empty() && this.library.radio_key != key {
+                        if !key.is_empty() && this.library.radio_key() != &key {
                             this.radio_load(key, url, cx);
                         }
                         cx.notify();
@@ -187,7 +165,7 @@ impl AppState {
                 .mt(px(12.))
                 .flex_wrap();
             for (tag, label) in tags {
-                let on = self.library.radio_tag == tag;
+                let on = self.library.radio_tag() == tag;
                 tagrow = tagrow.child(
                     div()
                         .id(format!("rd-tag-{}", tag))
@@ -203,7 +181,7 @@ impl AppState {
                         .cursor_pointer()
                         .child(label)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.library.radio_tag = tag.to_string();
+                            *this.library.radio_tag_mut() = tag.to_string();
                             this.radio_load(
                                 format!("tag:{tag}"),
                                 crate::feed::radio_tag_url(tag),
@@ -216,11 +194,11 @@ impl AppState {
         }
 
         let rows: Vec<crate::feed::Station> = match tab {
-            3 => self.library.radio_favs.clone(),
-            4 => self.library.my_stations.clone(),
-            _ => self.library.radio_rows.clone(),
+            3 => self.library.radio_favs().clone(),
+            4 => self.library.my_stations().clone(),
+            _ => self.library.radio_rows().clone(),
         };
-        let mut grid = div().flex().flex_wrap().gap(px(12.)).mt(px(20.));
+        let mut grid = div().flex().flex_wrap().gap(px(10.)).mt(px(14.));
         if rows.is_empty() {
             let hint = match tab {
                 3 => "还没有收藏电台：在卡片右侧点 ☆，收藏会跟着账号存在本机。",
@@ -249,10 +227,12 @@ impl AppState {
                 grid = grid.child(
                     div()
                         .id(("rd-skel", i as usize))
-                        .w(px((1042. - 36.) / 4.))
-                        .h(px(76.))
-                        .rounded(p.r(6.))
-                        .bg(rgba(0xffffff08)),
+                        .w(px((1042. - 30.) / 4.))
+                        .h(px(66.))
+                        .rounded(p.r(14.))
+                        .border_1()
+                        .border_color(p.line)
+                        .bg(p.panel),
                 );
             }
         } else {
@@ -260,7 +240,7 @@ impl AppState {
                 let label = s.name.clone();
                 let url = s.url.clone();
                 let name = s.name.clone();
-                let fav_on = self.library.radio_favs.iter().any(|f| f.url == s.url);
+                let fav_on = self.library.radio_favs().iter().any(|f| f.url == s.url);
                 let fav_station = s.clone();
                 let meta = {
                     let mut parts = Vec::new();
@@ -279,26 +259,27 @@ impl AppState {
                     div()
                         .id(("rd-card", i))
                         .relative()
-                        .w(px((1042. - 36.) / 4.))
-                        .h(px(76.))
+                        .w(px((1042. - 30.) / 4.))
+                        .h(px(66.))
                         .overflow_hidden()
-                        .rounded(p.r(6.))
+                        .rounded(p.r(14.))
                         .border_1()
-                        .border_color(crate::motion::hover_color(
+                        .border_color(self.rt.motion().hover_color(
                             format!("rdcard-{i}"),
                             p.line,
                             p.accent,
                         ))
                         .bg(p.panel)
-                        .px(px(12.))
+                        .px(px(11.))
                         .flex()
                         .items_center()
-                        .gap(px(10.))
+                        .gap(px(11.))
                         .cursor_pointer()
-                        .child(crate::motion::hover_probe(
-                            format!("rdcard-{i}"),
-                            format!("rdcard-{i}"),
-                        ))
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe(format!("rdcard-{i}"), format!("rdcard-{i}")),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.tune_any(&name, &url, cx);
                         }))
@@ -308,10 +289,10 @@ impl AppState {
                                 .min_w(px(0.))
                                 .flex()
                                 .flex_col()
-                                .gap(px(4.))
+                                .gap(px(3.))
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(px(14.))
                                         .text_color(p.ink)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
@@ -319,7 +300,7 @@ impl AppState {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.5))
+                                        .text_size(px(11.5))
                                         .text_color(p.muted)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
@@ -333,10 +314,10 @@ impl AppState {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .size(px(26.))
-                                .rounded_full()
+                                .size(px(32.))
+                                .rounded(p.r(10.))
                                 .cursor_pointer()
-                                .child(crate::motion::hover_wash(
+                                .child(self.rt.motion().hover_wash(
                                     format!("rdfav-{i}"),
                                     gpui::Hsla::from(p.wash()),
                                     px(999.),
@@ -349,16 +330,19 @@ impl AppState {
                                 )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let st = fav_station.clone();
-                                    if let Some(pos) =
-                                        this.library.radio_favs.iter().position(|f| f.url == st.url)
+                                    if let Some(pos) = this
+                                        .library
+                                        .radio_favs()
+                                        .iter()
+                                        .position(|f| f.url == st.url)
                                     {
-                                        this.library.radio_favs.remove(pos);
+                                        this.library.radio_favs_mut().remove(pos);
                                         this.toast(
                                             format!("已取消收藏 {}", short(&st.name, 20)),
                                             cx,
                                         );
                                     } else {
-                                        this.library.radio_favs.push(st.clone());
+                                        this.library.radio_favs_mut().push(st.clone());
                                         this.toast(format!("已收藏 {}", short(&st.name, 20)), cx);
                                     }
                                     this.save();
@@ -376,23 +360,23 @@ impl AppState {
                 .child(self.input_row(p, crate::form::Field::StName, "", "", 220., cx))
                 .child(self.input_row(p, crate::form::Field::StUrl, "", "", 380., cx))
                 .child(
-                    ui::pill_button(p, "加进我的电台", true)
+                    ui::pill_button(self.rt.motion(), p, "加进我的电台", true)
                         .id("rd-add-inline")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let name = this.ui.st_name.trim().to_string();
-                            let url = this.ui.st_url.trim().to_string();
+                            let name = this.ui.st_name().trim().to_string();
+                            let url = this.ui.st_url().trim().to_string();
                             if name.is_empty() || url.is_empty() {
                                 this.toast("台名和直播地址都要填", cx);
                                 return;
                             }
-                            this.library.my_stations.push(crate::feed::Station {
+                            this.library.my_stations_mut().push(crate::feed::Station {
                                 name: name.clone(),
                                 url,
                                 ..Default::default()
                             });
-                            this.ui.st_name.clear();
-                            this.ui.st_url.clear();
-                            this.ui.field_focus = None;
+                            this.ui.st_name_mut().clear();
+                            this.ui.st_url_mut().clear();
+                            *this.ui.field_focus_mut() = None;
                             this.save();
                             this.toast(format!("已加入 {}", short(&name, 18)), cx);
                         })),
@@ -403,7 +387,7 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(26.))
-            .pt(px(18.))
+            .pt(px(26.))
             .pb(px(46.))
             .child(head)
             .child(chips)
