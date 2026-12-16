@@ -6,7 +6,7 @@ use crate::data::clock;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, IntoElement, div, px};
+use gpui::{Div, FontWeight, IntoElement, div, px};
 
 impl AppState {
     pub(in crate::pages) fn page_video(
@@ -30,6 +30,93 @@ impl AppState {
             }));
 
         let head = ui::page_head(p, "VIDEO EPISODE", "视频播放", &sub, back);
+
+        // 海报墙真壳空态：`.card.card-pad` 里是一只 150 高的原生 `<video>` 占位
+        // （1006×152 卡片、14 圆角、黑底、1px 亮边；顶部灰→黑渐变 + 原生控件条），
+        // 下方没有整行红色导入按钮；点占位画面直接选文件导入。
+        if p.pack.poster() && self.video_current().is_none() {
+            let player = div()
+                .id("video-import-frame")
+                .relative()
+                .w_full()
+                .h(px(150.))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(gpui::rgb(0x3e3e3e), 0.),
+                    gpui::linear_color_stop(gpui::rgb(0x070707), 1.),
+                ))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| this.video_import(cx)))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(16.))
+                        .right(px(16.))
+                        .bottom(px(22.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .child(icons::icon("play", 12., crate::theme::tokens::white_87()))
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(crate::theme::tokens::white_87())
+                                        .child("0:00"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(15.))
+                                .child(icons::icon(
+                                    "speaker",
+                                    14.,
+                                    crate::theme::tokens::white_87(),
+                                ))
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .line_height(px(14.))
+                                        .text_color(crate::theme::tokens::white_87())
+                                        .child("⛶"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .line_height(px(15.))
+                                        .text_color(crate::theme::tokens::white_80())
+                                        .child("⋮"),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(19.))
+                        .right(px(19.))
+                        .bottom(px(7.))
+                        .h(px(2.5))
+                        .rounded_full()
+                        .bg(gpui::rgba(0xffffff66)),
+                );
+            let body = div()
+                .w_full()
+                .h(px(152.))
+                .rounded(px(14.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffff1a))
+                .bg(crate::theme::tokens::black_0())
+                .overflow_hidden()
+                .child(player);
+            return div().flex().flex_col().pb(px(46.)).child(head).child(body);
+        }
 
         let total = self.video_total().max(0.);
         let now = self.video_clock().max(0.);
@@ -179,7 +266,11 @@ impl AppState {
                             .items_center()
                             .gap(px(6.))
                             .child(icons::icon("list", 11., crate::theme::tokens::white_87()))
-                            .child(icons::icon("sound", 11., crate::theme::tokens::white_87())),
+                            .child(icons::icon(
+                                "speaker",
+                                11.,
+                                crate::theme::tokens::white_87(),
+                            )),
                     ),
             );
 

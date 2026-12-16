@@ -50,13 +50,28 @@ impl AppState {
         let head = ui::page_head(p, "LOCAL AUDIO", "本地文件", &sub, acts);
 
         let body = if self.library.local_files().is_empty() {
-            div().child(Self::con_empty(
+            let empty = Self::con_empty(
                 p,
                 "还没有本地音频，导入文件夹会递归扫描 3 层内的音频文件。",
                 None,
                 140.,
                 0.,
-            ))
+            );
+            if p.pack.poster() {
+                // 真壳 `#page-local .card.card-pad > .empty-line`：外层卡 18 内边距，
+                // 空态上下各 14 外边距（卡高 276）。
+                div()
+                    .flex()
+                    .flex_col()
+                    .p(px(18.))
+                    .rounded(px(14.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffff16))
+                    .bg(gpui::rgba(0xffffff0e))
+                    .child(div().my(px(14.)).child(empty))
+            } else {
+                div().child(empty)
+            }
         } else {
             self.local_list_body(p, cx)
         };
