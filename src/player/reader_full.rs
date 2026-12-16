@@ -299,6 +299,18 @@ impl AppState {
                     .when(find_cur != Some(i) && find_hits.contains(&i), |d| {
                         d.bg(crate::app::find::find_hit_bg(p))
                     })
+                    // 真壳 `.cue.find-cur{box-shadow:inset 2px 0 0 accent2}`：左侧 2px 标线
+                    .when(find_cur == Some(i), |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .top_0()
+                                .bottom_0()
+                                .w(px(2.))
+                                .bg(p.accent2),
+                        )
+                    })
                     .flex()
                     .py(px(16.5))
                     .pl(px(26.))

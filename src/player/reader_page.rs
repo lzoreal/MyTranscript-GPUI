@@ -337,6 +337,8 @@ impl AppState {
         if total == 0 {
             column = column.child(self.doc_placeholder(&ep, p));
         }
+        let find_hits = self.find_hits();
+        let find_cur = find_hits.get(self.ui.find_at()).copied();
         let cues = self.cues_ref();
         for (i, c) in cues
             .iter()
@@ -389,6 +391,12 @@ impl AppState {
                     .py(px(gap_y))
                     .rounded(p.r(8.))
                     .when(is_active, |el| el.bg(p.wash()))
+                    .when(find_cur == Some(i), |el| {
+                        el.bg(crate::app::find::find_cur_bg(p))
+                    })
+                    .when(find_cur != Some(i) && find_hits.contains(&i), |el| {
+                        el.bg(crate::app::find::find_hit_bg(p))
+                    })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_elapsed(seek_to);
@@ -409,6 +417,18 @@ impl AppState {
                                 crate::theme::tokens::clear()
                             }),
                     )
+                    // 真壳 `.cue.find-cur{box-shadow:inset 2px 0 0 accent2}`：查找当前命中的整行左缘标线
+                    .when(find_cur == Some(i), |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .top_0()
+                                .bottom_0()
+                                .w(px(2.))
+                                .bg(p.accent2),
+                        )
+                    })
                     .child(
                         div()
                             .flex()

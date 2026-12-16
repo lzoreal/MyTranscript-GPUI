@@ -92,9 +92,11 @@ pub fn canonical_module(id: &str) -> &str {
     match id {
         "compass" => "discover",
         "folder" => "local",
+        "download" | "downloads" => "offline",
         "list" => "queue",
         "chart" => "stats",
         "star" => "favorites",
+        "bookmark" => "bookmarks",
         "note" => "notes",
         "modes" | "headphones" => "listening",
         other => other,

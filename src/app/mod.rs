@@ -287,6 +287,152 @@ impl AppState {
         *self.ui.sheet_mut() = None;
         cx.notify();
     }
+    /// 侧边栏条目（真壳 `base.html` 的两组 `.nav`）：`(路由 id, 图标名, 标签, 页面)`。
+    /// 路由 id 与真壳 `data-route` 一致，也直接用作模块开关 id（`downloads` 在真壳映射 offline）。
+    pub fn sidebar_items() -> [(&'static str, &'static str, &'static str, Page); 16] {
+        [
+            ("home", "home", "首页", Page::Home),
+            ("library", "library", "播客库", Page::Library),
+            ("local", "folder", "本地文件", Page::LocalFiles),
+            ("downloads", "download", "下载管理", Page::Downloads),
+            ("discover", "compass", "发现", Page::Discover),
+            ("radio", "radio", "电台", Page::Radio),
+            ("search", "search", "搜索", Page::Search),
+            ("inbox", "inbox", "收件箱", Page::Inbox),
+            ("queue", "list", "播放队列", Page::Queue),
+            ("history", "history", "收听历史", Page::History),
+            ("stats", "chart", "统计与回顾", Page::Stats),
+            ("favorites", "star", "收藏", Page::Favorites),
+            ("bookmarks", "bookmark", "书签", Page::Bookmarks),
+            ("notes", "folder", "笔记", Page::Notes),
+            ("listening", "headphones", "收听模式", Page::Modes),
+            ("settings", "settings", "设置", Page::Settings),
+        ]
+    }
+    /// 真壳侧栏默认顺序：`SIDEBAR_TOP` 7 项 + `SIDEBAR_BOTTOM` 9 项。
+    pub fn sidebar_default_order() -> Vec<String> {
+        Self::sidebar_items()
+            .iter()
+            .map(|(id, _, _, _)| id.to_string())
+            .collect()
+    }
+    /// 旧存档里侧栏用的是图标名（folder/compass/...），迁移到真壳路由 id。
+    pub fn sidebar_route_of(id: &str) -> &str {
+        match id {
+            "folder" => "local",
+            "compass" => "discover",
+            "download" => "downloads",
+            "list" => "queue",
+            "chart" => "stats",
+            "note" => "notes",
+            "headphones" | "modes" => "listening",
+            "gear" => "settings",
+            // 旧版自己加的「字幕中心」不是真壳侧栏项，清理时丢弃
+            "text" | "subs" => "",
+            other => other,
+        }
+    }
+    pub fn sidebar_is_top(route: &str) -> bool {
+        matches!(
+            route,
+            "home" | "library" | "local" | "downloads" | "discover" | "radio" | "search"
+        )
+    }
+    /// 规范化侧栏顺序（纯函数）：路由合法、去重、保留用户顺序，顶部组始终在前，缺的按默认补齐。
+    pub fn normalize_sidebar_order(raw: &[String]) -> Vec<String> {
+        // 旧版默认顺序（=旧 nav_items 前 13 项图标 id）：没有用户定制过的存档直接迁到真壳默认两组顺序
+        let legacy_default: Vec<String> = Self::nav_items()
+            .iter()
+            .take(13)
+            .map(|(id, _, _)| id.to_string())
+            .collect();
+        if !raw.is_empty() && raw == legacy_default.as_slice() {
+            return Self::sidebar_default_order();
+        }
+        let valid: Vec<&str> = Self::sidebar_items().iter().map(|x| x.0).collect();
+        let mut top: Vec<String> = Vec::new();
+        let mut bottom: Vec<String> = Vec::new();
+        for id in raw.iter() {
+            let r = Self::sidebar_route_of(id);
+            if r.is_empty() || !valid.contains(&r) {
+                continue;
+            }
+            let bucket = if Self::sidebar_is_top(r) {
+                &mut top
+            } else {
+                &mut bottom
+            };
+            if !bucket.iter().any(|x| x == r) {
+                bucket.push(r.to_string());
+            }
+        }
+        for d in Self::sidebar_default_order() {
+            let bucket = if Self::sidebar_is_top(&d) {
+                &mut top
+            } else {
+                &mut bottom
+            };
+            if !bucket.contains(&d) {
+                bucket.push(d);
+            }
+        }
+        top.extend(bottom);
+        top
+    }
+    /// 规范化后的侧栏顺序（当前存档）。
+    pub fn sidebar_order_clean(&self) -> Vec<String> {
+        Self::normalize_sidebar_order(self.prefs.sidebar_order())
+    }
+    /// 侧栏入口是否被用户隐藏（同时认旧版图标 id）。
+    pub fn sidebar_hidden(&self, route: &str) -> bool {
+        self.prefs
+            .nav_hidden()
+            .iter()
+            .any(|h| Self::sidebar_route_of(h) == route)
+    }
+    /// 同组内移动侧栏项（真壳 `moveSidebarRoute`：只在 top / bottom 各自组内交换）。
+    pub fn sidebar_move(&mut self, route: &str, delta: i32) {
+        let mut order = self.sidebar_order_clean();
+        let top = Self::sidebar_is_top(route);
+        let mut group: Vec<usize> = order
+            .iter()
+            .enumerate()
+            .filter(|(_, id)| Self::sidebar_is_top(id) == top)
+            .map(|(i, _)| i)
+            .collect();
+        let Some(pos) = group
+            .iter()
+            .position(|&i| order.get(i).map(|s| s.as_str()) == Some(route))
+        else {
+            return;
+        };
+        let target = pos as i32 + delta;
+        if target < 0 || target >= group.len() as i32 {
+            return;
+        }
+        group.swap(pos, target as usize);
+        // 把新组顺序按 group 下标写回完整顺序里的同一组槽位
+        let slots: Vec<usize> = order
+            .iter()
+            .enumerate()
+            .filter(|(_, id)| Self::sidebar_is_top(id) == top)
+            .map(|(i, _)| i)
+            .collect();
+        let ids: Vec<String> = group.iter().map(|&i| order[i].clone()).collect();
+        for (slot, rid) in slots.into_iter().zip(ids) {
+            order[slot] = rid;
+        }
+        *self.prefs.sidebar_order_mut() = order;
+    }
+    /// 路由对应的模块开关 id（真壳 `MODULE_ROUTES`：downloads→offline）。
+    pub fn sidebar_module_on(&self, route: &str) -> bool {
+        let key = if route == "downloads" {
+            "offline"
+        } else {
+            route
+        };
+        self.module_on(key)
+    }
     pub fn nav_items() -> [(&'static str, &'static str, Page); 14] {
         // 顺序照真壳 console 条带（1120 宽实测）：
         // 首页 播客库 本地文件 发现 搜索 下载管理 电台 收件箱 播放队列 收听历史 统计与回顾 笔记 收听模式
@@ -458,7 +604,7 @@ pub(crate) fn ep_audio(url: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::reorder;
+    use super::{AppState, reorder};
 
     #[test]
     fn drag_keeps_the_playing_track() {
@@ -485,5 +631,51 @@ mod tests {
         assert!(!reorder(&mut items, &mut current, 0, 0));
         assert!(!reorder(&mut items, &mut current, 0, 5));
         assert_eq!(items, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn sidebar_legacy_default_migrates_to_true_groups() {
+        let legacy: Vec<String> = AppState::nav_items()
+            .iter()
+            .take(13)
+            .map(|(id, _, _)| id.to_string())
+            .collect();
+        let got = AppState::normalize_sidebar_order(&legacy);
+        assert_eq!(got, AppState::sidebar_default_order());
+        assert_eq!(got[0], "home");
+        assert_eq!(got[6], "search");
+        assert_eq!(got[7], "inbox");
+        assert_eq!(got.last().map(|s| s.as_str()), Some("settings"));
+        assert!(!got.iter().any(|x| x == "text"));
+        assert_eq!(got.len(), 16);
+    }
+
+    #[test]
+    fn sidebar_legacy_ids_map_and_dedupe() {
+        let raw: Vec<String> = [
+            "home", "folder", "local", "compass", "text", "settings", "home",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let got = AppState::normalize_sidebar_order(&raw);
+        // 顶部：用户顺序 home→local→discover，缺的 top 按默认补在顶部组尾部
+        let head: Vec<&str> = got[..7].iter().map(String::as_str).collect();
+        assert_eq!(
+            head,
+            [
+                "home",
+                "local",
+                "discover",
+                "library",
+                "downloads",
+                "radio",
+                "search"
+            ]
+        );
+        // 底部：settings 被保留在用户位置，其余按默认补齐；旧 text 丢弃
+        assert_eq!(got[7], "settings");
+        assert!(!got.iter().any(|x| x == "text" || x == "folder"));
+        assert_eq!(got.iter().filter(|x| x.as_str() == "home").count(), 1);
     }
 }

@@ -2,7 +2,7 @@ use crate::app::*;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnimationExt, AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
+use gpui::{AnimationExt, AnyElement, Context, Div, FontWeight, div, px};
 impl AppState {
     pub(crate) fn nav_row(
         &self,
@@ -15,13 +15,21 @@ impl AppState {
         let active = self.nav_active(&page);
         // `.nav button.active`：默认 accent 24% 洗底 + 左 2px accent 竖条；apple / spotify 各自覆盖
         let (act_bg, act_fg, act_ico) = match p.kind {
-            crate::theme::Kind::Apple => (rgba(0xefe4f8ff), rgb(0x7d2bbd), rgb(0x7d2bbd)),
-            crate::theme::Kind::Spotify => (rgb(0x1f1f1f), rgb(0xffffffff), p.accent),
+            crate::theme::Kind::Apple => (
+                crate::theme::tokens::apple_nav_bg(),
+                crate::theme::tokens::apple_accent(),
+                crate::theme::tokens::apple_accent(),
+            ),
+            crate::theme::Kind::Spotify => (
+                crate::theme::tokens::spotify_nav_bg(),
+                crate::theme::tokens::white_solid(),
+                p.accent,
+            ),
             crate::theme::Kind::News => (p.ink.opacity(0.06), p.ink, p.accent_ink),
             _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
         };
         let radius = if p.sharp { px(0.) } else { px(6.) };
-        let hover_v = crate::motion::hover_target(label);
+        let hover_v = self.rt.motion().hover_target(label);
         let act_v = if active { 1.0 } else { 0.0 };
         // 动效闭包必须 'static：颜色先拷成副本
         let wash = p.wash();
@@ -81,8 +89,8 @@ impl AppState {
                         move |d, v| d.bg(act_bg_owned.opacity(v)),
                     ),
             )
-            .on_hover(cx.listener(move |_this, on: &bool, _, cx| {
-                crate::motion::set_hovered(label, *on);
+            .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                this.rt.motion().set_hovered(label, *on);
                 cx.notify();
             }))
             // 按下反馈：GPUI 的 .active() 是即时样式（按下即深一档），作为点击确认
@@ -94,7 +102,7 @@ impl AppState {
             ))
             .child(label.to_string())
             .on_click(cx.listener(move |this, _, _, cx| {
-                let target = page.clone();
+                let target = page;
                 this.go(target, cx);
             }))
             .into_any_element()
@@ -149,35 +157,22 @@ impl AppState {
 
         // 侧栏顺序与显隐：设置页「侧边栏」面板改 `sidebar_order` / `nav_hidden`，
         // 模块开关关掉的入口这里直接不画。
-        let base = Self::nav_items();
-        let mut ordered: Vec<(&'static str, &'static str, Page)> = Vec::new();
-        for id in self.prefs.sidebar_order.iter() {
-            if let Some(t) = base.iter().find(|(i, _, _)| i == id)
-                && !ordered.iter().any(|(x, _, _)| *x == t.0)
-            {
-                ordered.push((t.0, t.1, t.2.clone()));
-            }
-        }
-        for t in base.iter() {
-            if !ordered.iter().any(|(x, _, _)| *x == t.0) {
-                ordered.push((t.0, t.1, t.2.clone()));
-            }
-        }
-        // 官方侧栏分两组：工作台 = 首页…搜索（前 7 个），你的收听 = 收件箱…收听模式 + 设置。
-        // （此前全塞在「工作台」里，收听模式在两组各出现一次，重复了。）
-        const DESK: [&str; 7] = [
-            "home", "library", "folder", "compass", "search", "download", "radio",
-        ];
+        let base = Self::sidebar_items();
+        let order = self.sidebar_order_clean();
         let mut items = div().flex().flex_col();
         let mut items2 = div().flex().flex_col();
-        for (icon, label, page) in ordered {
-            if !self.module_on(icon) || self.prefs.nav_hidden.iter().any(|h| h == icon) {
+        for id in order.iter() {
+            let Some((_, icon, label, page)) = base.iter().find(|(i, _, _, _)| i == id) else {
+                continue;
+            };
+            // 真壳 applySidebarCustomization：`!hidden.has(route) && routeModuleAllows(route)`
+            if !self.sidebar_module_on(id) || self.sidebar_hidden(id) {
                 continue;
             }
-            if DESK.contains(&icon) {
-                items = items.child(self.nav_row(p, icon, label, page, cx));
+            if Self::sidebar_is_top(id) {
+                items = items.child(self.nav_row(p, icon, label, *page, cx));
             } else {
-                items2 = items2.child(self.nav_row(p, icon, label, page, cx));
+                items2 = items2.child(self.nav_row(p, icon, label, *page, cx));
             }
         }
 
@@ -203,7 +198,7 @@ impl AppState {
                             .left(px(18.))
                             .right(px(18.))
                             .h(px(1.))
-                            .bg(rgba(0xffffff2e)),
+                            .bg(crate::theme::tokens::white_18()),
                     )
                     .child(
                         div()
@@ -215,8 +210,8 @@ impl AppState {
                             .rounded(px(20.))
                             .bg(linear_gradient(
                                 160.,
-                                linear_color_stop(rgba(0xffffff14), 0.),
-                                linear_color_stop(rgba(0xffffff00), 1.),
+                                linear_color_stop(crate::theme::tokens::white_08(), 0.),
+                                linear_color_stop(crate::theme::tokens::white_0(), 1.),
                             )),
                     )
             })
@@ -238,8 +233,7 @@ impl AppState {
                     .flex()
                     .flex_col()
                     .child(section("你的收听"))
-                    .child(items2)
-                    .child(self.nav_row(p, "settings", "设置", Page::Settings, cx)),
+                    .child(items2),
             )
             .child(div().flex_1())
             .child(
@@ -257,9 +251,9 @@ impl AppState {
                         .gap(px(6.))
                         .text_size(px(12.))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(crate::motion::hover_color("add-rss", p.ink, p.bg))
+                        .text_color(self.rt.motion().hover_color("add-rss", p.ink, p.bg))
                         .cursor_pointer()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             "add-rss",
                             gpui::Hsla::from(p.ink),
                             px(0.),
@@ -267,11 +261,11 @@ impl AppState {
                         .child(icons::icon(
                             "plus",
                             13.,
-                            gpui::Rgba::from(crate::motion::hover_color("add-rss", p.ink, p.bg)),
+                            gpui::Rgba::from(self.rt.motion().hover_color("add-rss", p.ink, p.bg)),
                         ))
                         .child("添加 RSS")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = Some(Sheet::AddRss);
+                            *this.ui.sheet_mut() = Some(Sheet::AddRss);
                             cx.notify();
                         })),
                 ),

@@ -75,115 +75,164 @@ impl AppState {
             )))
     }
     pub(crate) fn pane_sidebar(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        // 顺序表按官方做法存 id 序列，缺的按默认补齐
-        if self.prefs.sidebar_order().is_empty() {
-            *self.prefs.sidebar_order_mut() = crate::app::AppState::nav_items()
-                .iter()
-                .map(|(id, _, _)| id.to_string())
-                .collect();
-        }
+        // 真壳 `#pane-sidebar`：工作台（top 7）+ 你的收听（bottom 9）两组，各自排序/显隐
+        let order = self.sidebar_order_clean();
+        let items = crate::app::AppState::sidebar_items();
         let mut out = div().flex().flex_col();
-        out = out.child(section(
-            p,
-            "工作台",
-            "拖动排序暂未启用，用 ↑↓ 调整；右侧开关管显示",
-        ));
-        let items = crate::app::AppState::nav_items();
-        let order = self.prefs.sidebar_order().clone();
-        for (pos, id) in order.iter().enumerate() {
-            let Some((_icon, label, _)) = items.iter().find(|(i, _, _)| i == id) else {
-                continue;
-            };
-            let shown = !self.prefs.nav_hidden().iter().any(|h| h == id);
-            let id_owned = id.clone();
-            let id_up = id.clone();
-            let id_dn = id.clone();
-            let controls = div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .id(("up", pos))
-                        .relative()
-                        .size(px(24.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(p.line)
-                        .cursor_pointer()
-                        .child(self.rt.motion().hover_wash(
-                            format!("up-{pos}"),
-                            gpui::Hsla::from(p.wash()),
-                            p.r(6.),
-                        ))
-                        .child(div().text_size(px(12.)).text_color(p.muted).child("↑"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(i) =
-                                this.prefs.sidebar_order().iter().position(|x| x == &id_up)
-                                && i > 0
-                            {
-                                this.prefs.sidebar_order_mut().swap(i, i - 1);
+        out = out.child(section(p, "工作台", "拖动排序暂未启用，用 ↑↓ 调整"));
+        for (group_top, title, small) in [(true, "", ""), (false, "你的收听", "显示/隐藏与顺序")]
+        {
+            if !group_top {
+                out = out.child(div().mt(px(20.)).child(section(p, title, small)));
+            }
+            let group: Vec<&String> = order
+                .iter()
+                .filter(|id| AppState::sidebar_is_top(id) == group_top)
+                .collect();
+            let total = group.len();
+            for (gi, id) in group.into_iter().enumerate() {
+                let Some((_, icon, label, _)) = items.iter().find(|(i, _, _, _)| *i == id.as_str())
+                else {
+                    continue;
+                };
+                let id_owned = id.clone();
+                let id_up = id.clone();
+                let id_dn = id.clone();
+                let shown = !self.sidebar_hidden(id);
+                let up_on = gi > 0;
+                let dn_on = gi + 1 < total;
+                let uid = gi + if group_top { 0 } else { 32 };
+                let up = div()
+                    .id(("sb-up", uid))
+                    .h(px(24.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(p.line)
+                    .text_size(px(10.5))
+                    .text_color(p.muted)
+                    .when(!up_on, |d| d.opacity(0.35))
+                    .when(up_on, |d| {
+                        d.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.sidebar_move(&id_up, -1);
                                 this.save();
                                 cx.notify();
-                            }
-                        })),
-                )
-                .child(
-                    div()
-                        .id(("dn", pos))
-                        .relative()
-                        .size(px(24.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(p.r(6.))
-                        .border_1()
-                        .border_color(p.line)
-                        .cursor_pointer()
-                        .child(self.rt.motion().hover_wash(
-                            format!("dn-{pos}"),
-                            gpui::Hsla::from(p.wash()),
-                            p.r(6.),
-                        ))
-                        .child(div().text_size(px(12.)).text_color(p.muted).child("↓"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let n = this.prefs.sidebar_order().len();
-                            if let Some(i) =
-                                this.prefs.sidebar_order().iter().position(|x| x == &id_dn)
-                                && i + 1 < n
-                            {
-                                this.prefs.sidebar_order_mut().swap(i, i + 1);
+                            }))
+                    })
+                    .child("↑");
+                let dn = div()
+                    .id(("sb-dn", uid))
+                    .h(px(24.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(p.line)
+                    .text_size(px(10.5))
+                    .text_color(p.muted)
+                    .when(!dn_on, |d| d.opacity(0.35))
+                    .when(dn_on, |d| {
+                        d.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.sidebar_move(&id_dn, 1);
                                 this.save();
                                 cx.notify();
-                            }
-                        })),
-                )
-                .child(
-                    ui::switch(p, shown)
-                        .id(("sh", pos))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let has = this.prefs.nav_hidden().iter().any(|h| h == &id_owned);
-                            if has {
-                                this.prefs.nav_hidden_mut().retain(|h| h != &id_owned);
-                            } else {
-                                this.prefs.nav_hidden_mut().push(id_owned.clone());
-                            }
-                            this.save();
-                            cx.notify();
-                        })),
+                            }))
+                    })
+                    .child("↓");
+                let sw = ui::switch(p, shown)
+                    .id(("sb-sw", uid))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let route = id_owned.clone();
+                        let was = this.sidebar_hidden(&route);
+                        this.prefs
+                            .nav_hidden_mut()
+                            .retain(|h| AppState::sidebar_route_of(h) != route);
+                        if !was {
+                            this.prefs.nav_hidden_mut().push(route);
+                        }
+                        this.save();
+                        cx.notify();
+                    }));
+                let controls = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .flex_shrink_0()
+                    .child(up)
+                    .child(dn)
+                    .child(sw);
+                let label_row = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .size(px(18.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(p.r(8.))
+                            .border_1()
+                            .border_color(p.line2)
+                            .child(crate::icons::icon(icon, 11., p.accent2)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .line_height(px(17.))
+                            .text_color(p.ink)
+                            .child(*label),
+                    );
+                out = out.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(16.))
+                        .py(px(9.))
+                        .border_b_1()
+                        .border_color(p.line)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(label_row)
+                                .child(
+                                    div()
+                                        .mt(px(4.))
+                                        .text_size(px(11.))
+                                        .text_color(p.muted)
+                                        .line_height(px(17.6))
+                                        .child(if shown {
+                                            "显示在侧边栏"
+                                        } else {
+                                            "已从侧边栏隐藏"
+                                        }),
+                                ),
+                        )
+                        .child(controls),
                 );
-            out = out.child(row(p, label, "", controls));
+            }
         }
         out = out.child(
-            div().mt(px(14.)).flex().justify_end().child(
+            div().mt(px(16.)).flex().justify_end().child(
                 div()
                     .id("side-reset")
-                    .px(px(12.))
-                    .py(px(7.))
+                    .px(px(10.))
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(self.rt.motion().hover_color("set-恢复默认", p.line, p.ink))
@@ -197,13 +246,14 @@ impl AppState {
                         this.prefs.sidebar_order_mut().clear();
                         this.prefs.nav_hidden_mut().clear();
                         this.save();
+                        this.toast("侧边栏已恢复默认。", cx);
                         cx.notify();
                     })),
             ),
         );
-        out.child(note(
+        out.child(div().mt(px(10.)).child(note(
             p,
-            "模块开关关闭时，入口仍会隐藏；这里只控制侧边栏顺序和显示。",
-        ))
+            "模块开关关闭时，入口仍会隐藏；这里只控制侧边栏顺序和显示。移动端底栏会跟随显示/隐藏。",
+        )))
     }
 }
