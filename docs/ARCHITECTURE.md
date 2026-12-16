@@ -59,21 +59,21 @@
 | `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()/study_path()` | schema 不在这里 |
 | `src/events.rs` | `AppEvent`（全部后台结果）/ `Task`（在飞任务）/ `Bus`（一条通道）/ `StreamEnd`（多块流的 RAII 结束符）/ `DlMsg` | 后台线程只往这里发；分发在 `src/app/dispatch.rs` |
 | `src/app/writer.rs` | 单通道写队列：`push_state` / `push_study` / `flush`、降级同步写 | 唯一允许起「写线程」的地方（ADR 0004） |
-| `src/feed.rs`（+`feed/{radio,search}.rs`） | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析、检索槽位 | 缓存/线程协调在 `services/feed.rs` |
+| `src/feed.rs`（+`feed/radio.rs`） | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析（无状态） | 缓存/线程协调在 `services/feed.rs`（旧的 `feed/search.rs` 全局槽位已删） |
 | `src/services/feed.rs` | `FeedService`：榜单/电台/搜索三份缓存 + 后台线程（owned by `Runtime.feed`） | 唯一持有可变缓存的地方 |
 | `src/audio.rs`（+`audio/{source,engine}.rs`） | 音源（HTTP Range/本地文件）、播放引擎（命令/输出线程）、解码会话 | 通过 `Shared` 原子量回传 |
-| `src/asr.rs` / `translate.rs` / `video.rs` / `audiograph.rs` | 本机模型/翻译/抽帧/音频图 | 结果走 `mpsc`，由 `tick` 消费 |
+| `src/art.rs` / `asr.rs` / `translate.rs` / `video.rs` / `audiograph.rs` | 封面缓存（`Art`）/ 本机 ASR（`detect()` + `Runtime::asr_engine()` 缓存）/ 翻译缓存（`TranslateCache`）/ 抽帧 / 音频图 | 都按实例挂 `Runtime`（`rt.art` / `rt.tr_cache` / `rt.asr_engine()`），不用模块级 `OnceLock`；结果走 `events::Bus`，由 `tick` 消费 |
 | `src/ai.rs` | LLM 的 HTTP 层：`LlmConfig`、`chat`、`models`、`test_connection` | 同步 ureq，跑在后台线程；错误统一 `AppError::ai` |
 | `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
-| `src/app/`（20 文件 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`（console 播控台）、`chrome_top`（44 顶栏）、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分，全部 ≤600 行 |
+| `src/app/`（20 文件 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`（console 播控台）、`chrome_top`（44 顶栏）、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
 | `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,actions,frame,widgets,vocab,review,card,practice,current,ask,episode,quote_card}`（AI 学英语浮层：动作 / 骨架 / 共用小件 + 一屏一文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame；`studysheet/widgets.rs` 的 `study_annotated` 是术语高亮的唯一入口 |
 | `src/word.rs` | 查词客户端 + 词典响应解析 + 老 `vocab.json` 迁移（`clean_word`/`lookup`/`parse`/`meaning_of`/`import_legacy_vocab`） | 12s 超时；解析可脱离网络单测；`clean_word` 与 `mt-core::study::clean` 同一套规则 |
 | `crates/mt-core/src/study.rs` | 生词本 + 三态 + SRS（SM-2 变体，逐行移植真壳 `study/engine.js`）+ 老档 `vocab.json` 归一 | 纯逻辑，无 IO；5 条单测覆盖 clean/去重/四档评分/到期队列/老档默认值 |
 | `crates/mt-core/src/practice.rs` | 逐句练习算法：比较口径 `norm`、挖空目标词、挖空串、填空判定、听写逐位正确率（真壳 `00-kernel.js:13` + `study/ui.js:935/1000`） | 纯逻辑；6 条单测 |
 | `src/settings/`（9 文件） | `mod`（PANES/PAGE_MODULES + model_*）、`layout`、`page`、`ops` + 5 个 `pane_*` | 原 2914 行按 pane 切分 |
-| `src/theme.rs`（+`theme/{pack,css,impls}.rs`）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text,input}.rs`） | 语义色板、主题包、组件、命名几何常量、文本输入（`input.rs` = 四种 `input_row*` 行族） | 页面禁止裸色值/裸宽度；输入法只走 `form::ime` |
+| `src/theme.rs`（+`theme/{pack,css,impls,tokens}.rs`）/ `motion.rs`（`Motion` 实例）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text,input}.rs`） | 语义色板、主题包、固定色令牌 `theme::tokens`、组件、动效表 `Motion`、命名几何常量、文本输入（`input.rs` = 四种 `input_row*` 行族） | 页面禁止裸色值/裸宽度（固定色只经 `theme::tokens`，已清零）；输入法只走 `form::ime` |
 
 ## 3.1 「改这个要动哪几个文件」速查
 
@@ -143,7 +143,6 @@
 - 几何常量只从 `layout.rs` 取（`REF_W_1120` 等）；禁止页面裸 `1120/1440/1068`。
 - 浮层定位只走 `place.rs`（翻转 + 夹边）；关闭判定按落点矩形，不在根节点无脑 `take()`。
 - 可点元素三件套：`.id()`、`cursor_pointer`、hover 反馈。
-- 页面函数预算：**单文件 ≤ 600 行**；超了按「页头/网格/浮层/数据视图」拆子模块。
 
 ### 7.1 动效契约（2026-12-14 起）
 
@@ -154,10 +153,10 @@
 | 浮层（sheet） | 面板 200ms 上浮 14px、背板 160ms 淡入 | `player/sheet.rs`，key 走 `sheet_gen` |
 | toast | 220ms 淡入 + 上浮 10px | `chrome_mini.rs`，key 走 `toast_gen` |
 | 播放进度 | 20fps（`tick_delay` 50ms） | 进度条按 `elapsed` 重绘 |
-| 导航 hover | 临界阻尼 180ms 洗底淡入淡出 | `motion.rs`：`set_hovered` 写全局表 + `with_spring(eid, spring(target))`，`chrome_nav.rs` / `chrome_bar.rs` 用绝对定位 overlay 画底色 |
+| 导航 hover | 临界阻尼 180ms 洗底淡入淡出 | `motion.rs`：`Motion::set_hovered` 写 `Runtime.motion` 实例表 + `with_spring(eid, spring(target))`，`chrome_nav.rs` / `chrome_bar.rs` 用绝对定位 overlay 画底色 |
 | 导航按下 | 即时一档（无过渡） | `.active()` 叠一层 `ink 4%`，只做点击确认 |
-| 播放进度条 | 50ms 线性补间（两次 tick 之间插值） | `ui::meter_anim`：上一帧比例 → 本次比例，`motion::ratio` 存状态并给每次变化一个新的 animation id |
-| 控件 hover（描边/字色） | 约 180ms 指数逼近 | `motion::hover_fade(key, 边框from/to, 字色from/to)`：进度存在 `fade_table`，`tick` 调 `motion::advance(0.05)` 推进，`tick_delay` 在动画期间切 16ms；元素仍是 `Div` |
+| 播放进度条 | 50ms 线性补间（两次 tick 之间插值） | `ui::meter_anim`：上一帧比例 → 本次比例，`Motion::ratio` 存状态并给每次变化一个新的 animation id |
+| 控件 hover（描边/字色） | 约 180ms 指数逼近 | `motion.hover_fade(key, 边框from/to, 字色from/to)`（`self.rt.motion`）：进度存在 `Motion` 的 fade 表，`tick` 调 `self.rt.motion.advance(0.05)` 推进，`tick_delay` 在动画期间切 16ms；元素仍是 `Div` |
 
 规则：
 
@@ -168,13 +167,13 @@
 3. 新增浮层必须给唯一的 animation key（带 `sheet_gen`），否则同一浮层开着会反复播。
 4. 动画默认 `< 250ms`，不做弹簧过冲（门禁按像素比对，过冲会扫到相邻元素）。
 5. **hover 渐变不能用 `.hover()`**（它是样式瞬切）：
-   - 洗底：`motion::hover_wash(key, color, radius)`，父元素 `.relative()`，overlay 作为第一个 child；
-   - 描边/字色：`motion::hover_fade(key, 边框from/to, 字色from/to)(div()...)`，工厂包最外层，
+   - 洗底：`motion.hover_wash(key, color, radius)`（`self.rt.motion`，自由函数里传 `&Motion`），父元素 `.relative()`，overlay 作为第一个 child；
+   - 描边/字色：`motion.hover_fade(key, 边框from/to, 字色from/to)(div()...)`，工厂包最外层，
      它内部挂一层透明 `hover_probe` 接鼠标（`on_hover` 只能挂在 Stateful 上，探针保证主角仍是 `Div`）。
    闭包必须 `'static`：颜色先拷成局部 `Hsla`，不能把 `&Palette` 借进去。
 6. **进度条别用裸 `flex_grow` 逐 tick 跳**：播控条一律用 `ui::meter_anim`（线性补间，结束态与 `meter` 像素一致）。
    `motion::ratio` 的 key 在同一屏只能对应一个进度条，复用了会互相抢「上一帧值」。
-7. **列表内的 hover 键必须带索引或标签**：`hover_wash` 的 key 是全局表，循环里共用同一个键会让整列同时点亮
+7. **列表内的 hover 键必须带索引或标签**：`hover_wash` 的 key 在 `Runtime.motion` 的表里是全局键空间，循环里共用同一个键会让整列同时点亮
    （`format!("cs-item-{i}")`、`format!("tool-{label}")`）。
 8. **条件态按钮只渐变描边，字色别跟着动**：`text_color` 由 `if on {..} else {..}` 决定时，
    字色的 from/to 传同一个值即可，`hover_fade(key, line, ink, fg, fg)` 退化成常量插值
@@ -196,7 +195,7 @@
 | L1 领域单测 | `cargo test -p mt-core` | 解析、迁移、格式化、哈希、重排 | <1s |
 | L1b UI 纯函数 | `cargo test --lib` | `place`、`layout`、`form` UTF-16、`reorder` | 秒级 |
 | L2 叠图门禁 | `node tools/gate.mjs --reuse` | 45 项：每页/每 pane 对真壳的平均差，其中 2 项是「自基线」（见下） | 几秒（复用） |
-| L2b 全量门禁 | `node tools/gate.mjs` | 重截 45 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/7 浮层 + 学英语章节/金句 2 自基线） | ~5–10 分钟（`set-models` 单项 settle 11s，见下） |
+| L2b 全量门禁 | `node tools/gate.mjs` | 重截 45 项（19 页 + 13 设置 pane + 视频 2 裁切 + 书签/播放器覆盖层/7 浮层 + 学英语章节/金句 2 自基线） | ~2 分钟（`snap-batch.ps1` 单 pwsh 串行截帧，默认 settle 1600ms；`set-models` 单项 11s） |
 | L3 交互 | `tools/shot.ps1` + 坐标点击 | 「点了有反应、值变了、浮层开合」 | 分钟级 |
 
 > `set-models` 会扫模型目录，冷盘时 6.5s 内列表还没出来（历史上两次批量首项都恰好 29.51，单独复跑 10.05）。
@@ -205,8 +204,8 @@
 提交门槛：`pwsh -File tools/verify.ps1` 六步全绿（fmt / clippy `-D warnings` / test / import-audit / stale / gate `--reuse`）；改视觉必须重截并附 `out/gate/` 说明。
 
 > `gate --reuse` 只比对 `out/gate/` 里的旧图，改完代码不重截也会绿。所以第 5 步 `tools/stale.mjs`
-> 会核「最新源码 mtime vs 最新门禁截图 mtime」（容忍窗 24h），过期直接失败并给出重截命令。
-> 这就是「绿色承诺」不落空的机制。
+> 会核「最新源码 mtime vs 最新门禁 `g-*.png` 截图 mtime」（默认容忍窗 0，路径从脚本位置推导），
+> 过期直接失败并给出重截命令。这就是「绿色承诺」不落空的机制。
 日常一条命令：`pwsh -File tools/verify.ps1`（`fmt --check` → `clippy` → `test --workspace`
 → `import-audit --strict` → `gate --reuse`；只想快跑加 `-SkipClippy -SkipGate`）。
 
@@ -223,34 +222,28 @@
   要验「点了真的落盘」：`MYT_STATE_DIR=<临时目录> MYT_WRITE=1` —— 前者把存档目录整体挪走
   （不碰用户档），后者放开注入模式下的写档拦截。
 - 坏档：`.bad-<ts>` 原文保留；`.bak` 是上一版。
-- 崩溃：`run()` 里的 panic 钩子（待补）应把 `backtrace` 写 `out/logs/`，并保留窗口日志。
+- 崩溃：`run()` 安装 panic hook，把位置/消息/backtrace 写到存档目录 `logs/panic-<ts>.log`，并保留 stderr 输出。
 
 ## 10. 已知技术债与路线图
 
 | 优先级 | 债 | 影响 | 处理 |
 |---|---|---|---|
 | ~~P0~~ | ~~`AppState` 186 扁平字段~~ | — | 已完成：四域 `prefs/library/ui/rt`（ADR 0002） |
-| ~~P1~~ | ~~`app.rs 4.6k / player.rs 3.9k / settings.rs 2.9k`~~ | — | 已完成：`src/app/`、`src/player/`、`src/settings/`，全部 ≤600 行 |
 | ~~P1~~ | ~~`feed.rs` 全局缓存~~ | — | 已完成：`FeedService`（ADR 0003） |
 | ~~P2~~ | ~~无统一错误类型 / 日志~~ | — | 已完成：`AppError` + `log` 宏（ADR 0003） |
 | ~~P1~~ | ~~`pages/inbox.rs 2180`~~ | — | 已完成：`pages/inbox/{console,modes,modes_parts,pages_a,pages_b,stats}.rs`，`modes.rs 512` |
 | ~~P1~~ | ~~`pages/home.rs 1934` / `discover.rs 1604` / `library.rs 1122` / `list.rs 831`~~ | — | 已完成：按页面族拆成子模块；`pages` 下最大文件 `search/page_search.rs 303` |
-| ~~P2~~ | ~~四个临近 600 行的文件（`chrome_bar 594` / `studysheet/mod 589` / `floatwin 572` / `study 562`）~~ | — | 已完成（2026-12-15）：`chrome_bar` 拆出 `chrome_top`（44 顶栏，377 行，原文件只剩 console 播控台 235 行）；`studysheet/mod` 拆成 `actions 215`（动作）/ `frame 170`（骨架）/ `widgets 212`（小件 + `study_annotated` + `GradeHover`），`mod.rs` 只剩 47 行声明；`floatwin` 拆成 `floatwin.rs 150`（状态/通道/开窗）+ `floatwin/mini.rs 430`（迷你窗视图）。`GradeHover` 因跨文件使用从 `pub(super)` 放宽到 `pub(crate)`，并在 `mod.rs` 再导出一层 |
-| ~~P2~~ | ~~`mt-core/store.rs 620` 单文件装条目 + `Saved` + 迁移~~ | — | 已完成（2026-12-15）：切成 `store/mod.rs 413`（`Saved`/`parse`/`migrate`/`log_entries`）、`store/items.rs 161`（笔记/书签/摘录/片段/播放列表 + `bite_window`）、`store/tests.rs 54`（摊平原 `mod tests` 包裹层，减 4 格缩进）；`cargo test -p mt-core` 仍 87 passed，序列化形状与迁移一步未动 |
-| ~~P1~~ | ~~5 个基础设施文件 >600 行~~ | — | 已完成：`form.rs 636` → `form/{ime,text}.rs`；`audio.rs 323` → `audio/{source,engine}.rs`；`theme.rs 492` → `theme/{pack,css,impls}.rs`；`ui.rs 244` → `ui/{chips,covers,parts}.rs`；`feed.rs 469` → `feed/{radio,search}.rs` |
-| ~~P2~~ | ~~`study_ai.rs 1583`（mt-core）/ `app/study_ai.rs 906` 单文件~~ | — | 已完成：`mt-core` 拆成 `study_ai/{mod,model,parse,prompt,episode,tests}`（最大 `episode 601`，23 条单测仍在 `tests.rs`）；`src/app/study_ai/` 拆成 `{config,current,ask,episode,quote,extra}`（一屏一文件，最大 273 行）；`study_ai/episode.rs 601` 再切成 `episode 301 / chapter 209 / term 98`（整集 / 章节金句 / 术语）；`form.rs` 再切 `form/input.rs`，`app/tick.rs` 再切 `tick_study.rs` |
-| ~~P2~~ | ~~`form.rs` 636 行（几何与渲染同文件）~~ | — | 已完成：`Geom`/`FS`/`LH` 抽到 `form/geom.rs`，`form.rs 508` |
 | ~~P2~~ | ~~`pages` 下 hover 瞬切~~ | — | 已完成：`src/pages` 的 `.hover(` 归零（32 处 → `hover_wash` / `hover_color`+`hover_probe`，`7649843`） |
 | ~~P2~~ | ~~壳层裸 `.hover()`~~ | — | 已完成：`src` 全域 `.hover(` 归零（只剩 `motion.rs` 工厂内部 3 处 + `chrome_nav.rs` 一行注释）。最后一轮清 22 处：`floatwin` 2（迷你窗自推 `advance`）、`settings/{page,layout,pane_model,pane_play}` 9、`player/{sheet,episode_console}` 2、`ui/{parts,chips}` 3（`pill_button` / `pv_chip` 工厂，键 `pill-{label}` / `pv-{icon}-{label}`）；顺手删掉 `src/bin/home.rs`、`src/bin/player.rs` 两个早期探针 bin（前者与 `pages/home` 重复，后者连 `[[bin]]` 都没有、从不编译） |
 | ~~P3~~ | ~~子模块 `use super::*` 与显式导入重复（约 120 条 unused 警告）~~ | — | 已完成：`import-audit` 增「提供者保护」档（子模块靠 `super::*` 取符号的文件不删），glob 34→0、非提供者文件 unused 导入 43→0，unused 告警 121→60（余下是变量/不可达）。**2026-12-15 收尾**：修掉两处误报（测试子模块里的 `use super::*;` 不再污染整份文件；`use ... as _` 不再当成名字），glob 归零并挂进 `tools/verify.ps1` 第 4 步（`--strict`，非零即失败） |
-| P2 | `settings` 表单 `Pick/Slide/Togg` 与字段手写映射 | 加一项要改三处（enum 变体 / `pick_now`+`apply_pick` / 13 个 pane 的调用参数） | 定稿方案：在 `settings/spec.rs` 建三张表 `Pick` / `Slide` / `Togg` → `{title, sub, opts}` 的 `const` 表，`pick_row/slider_row/toggle_row` 只吃枚举、自己查表取文案；再加一条 `#[test] spec_cover_all`（`for v in ALL { spec(v) }` 防漏）。**pane 里不要再出现标题字符串**。迁移顺序：先 `pane_play`（7 处 pick + 8 处 togg）→ `pane_reader`（5 处 slide）→ 其余，每个 pane 跑一次 `--only=set` |
+| ~~P2~~ | ~~`settings` 表单 `Pick/Slide/Togg` 与字段手写映射~~ | — | 已完成（2026-12-15）：三张声明式表在 `settings/spec.rs`（`PICK_SPECS` / `slide_spec` / `togg_spec`），pane 只传枚举；本轮补上 `Pick::ALL` / `Slide::ALL` / `Togg::ALL_FIXED` 与覆盖测试 `spec_cover_all`（加变体忘进表直接红），并删掉测试里的本地 `ALL` 副本 |
 | ~~P1~~ | ~~`pages/search.rs 575` / `pages/discover/console.rs 574`~~ | — | 已完成：`pages/search/{mod,search_console,page_search}.rs`（311/303）、`pages/discover/console/{mod,head,rank,search,catalog}.rs`（286 最大） |
 | ~~P2~~ | ~~overlay 20 段进度条硬跳~~ | — | 已完成：保留 20 段刻度，段内按 `(ratio*20-k)` 从轨道色插值到 ink（`98db92f`） |
 | P3 | 列表未虚拟化（inbox/home/discover/library 全量构树） | 数据量大时会掉帧 | **2026-12-14 实测**：Home 1.5–2.4ms、Library/Inbox 1.1–1.3ms、Discover 1.3–1.6ms（`MYT_PROF=1`），当前数据量下构树不是瓶颈，暂缓；等单页 >4ms 或行数上千再做 |
 | ~~P1~~ | ~~阅读页没有查词（点单词无反应）~~ | — | 已完成：`src/word.rs`（dictionaryapi.dev + 解析 + `vocab.json` 落盘，4 条单测）+ `player/wordpanel.rs`（面板 UI）+ 窗口根挂载（`word_panel_layer`）。点词不触发整句 seek（`on_mouse_down` 停冒泡）、点面板外关闭、`本词 MM:SS` 胶囊 seek 并关面板、`查不到这个词（离线词典源不可用）。`/`这个词在词典里没有释义。` 与真壳逐字一致 |
 | ~~P2~~ | ~~查词面板缺「生词本 / 学习状态」一行~~ | — | 已完成（**内建降级，不是插件**）：`mt-core/study.rs`（生词本 + 三态 + SM-2 变体，移植真壳 `study/engine.js`，5 条单测）+ 面板底部 `.word-status` 三胶囊与「＋生词本/已在生词本」+ 正文 `.word.study-*` 记号（学习中琥珀下划线、已掌握绿下划线、忽略 0.55 透明度）。老 `vocab.json` 启动时自动迁移并改名 `.imported` |
 | ~~P2~~ | ~~真壳 `vocab-mark` / `study-kind-*`（生词在正文加粗+按类型着色）未做~~ | — | 已完成：`mt_core::study_ai` 的 `terms_of_data`/`kind_class`/`match_terms`（两遍：单词记号 + 2–6 词窗口短语覆盖）+ `player/wordpanel.rs::word_term_mark`（分类色 slang/idiom/phrasal/collocation/phrase > 术语表 accent 72% > 三态金/绿，ignored 再乘 0.55）+ `AppState::study_term_map`（生词本 + `cur:` 前缀命中缓存 + `ep:`/`ep::partial`）。**key 口径对齐宿主 `cleanWord`**（`site/player/05-transport-transcript-nav.js:912`：只留字母/撇号/连字符 → 空格被删，所以短语 key 是 `bestfriends`/`andi'm` 连写），`reader_full` 与 `reader_page` 两处渲染都已接入，截图 `mark3.png` 实证五色分层 |
-| P3 | 仍有无 `#[serde(default)]` 的新字段风险 | 老档读不出 | CI 检查 + 迁移测试模板 |
+| ~~P3~~ | ~~仍有无 `#[serde(default)]` 的新字段风险~~ | 老档读不出 | 已完成（2026-12-16）：新增 `tools/schema-audit.mjs`（逐条校验 `Saved` 字段带 `#[serde(default...)]` 且 `Default` 显式初始化，当前 90/90），挂进 `tools/verify.ps1` 第 5 步；迁移分支由 `store::tests` 的往返/旧档用例兜底 |
 | ~~P2~~ | ~~AI 学英语只有外壳（生词本/复习）~~ | — | 已完成：`mt-core/llm.rs` 协议层 + `mt-core/study_ai.rs`（提示词/解析/`EpisodeAcc`/`ask_context`）+ `src/ai.rs` HTTP 层 + `studysheet/{current,ask,episode}` + 设置面「AI 接口」pane；54 条 mt-core 单测、mock LLM 端到端验收 |
 | ~~P2~~ | ~~AI 学英语还缺「章节 / 金句」与结果落盘~~ | — | 已完成：`mt-core/study_store.rs`（`Cache`/`AskStore`，300 集上限 / 40 集问答 / 16 轮）统一落 `study-cache.json`；整集按块写 partial、重开自动续做；`study_ai.rs` 的 `chunk_count`/`chunk_spans`/`parse_chapters`/`parse_quotes`/`merge_*` 对齐真壳 `studyAnalyzeChapters`/`studyAnalyzeQuotes`（键 `ch:` / `q:`，±2 range，截断 18/8）|
 | ~~P2~~ | ~~精听复读（`playRange` 循环 / 听本句 / 听原句）~~ | — | 已完成：`StudySheet.loop_range`/`loop_armed` + `tick` 复读分支（对齐 `study/runtime.js:101-149`）+ `study_play_range`/`study_play_item`。**起播阶段必须钉住 `elapsed`**：音频线程未起来时 `seek` 会丢，`pos()=0` 把 `elapsed` 拉回开头会让练习 key 被判成换句（`loop7.log` 已无「换句重建」）。另修：打开整集屏按需从缓存回填章节 / 金句（真壳渲染即读 `studyChapterEntry()`），失败态文案对齐真壳 `第 N / T 块失败。已保留前 K / T 块。点「继续剩余块」只重试第 M 块。` + 「从头开始」（`study_episode_fresh` 删 `ep:<id>:partial` 后重算）；`status_label` 的 ignored 改「已忽略」；章节空标题兜底「未命名章节」 |
@@ -264,20 +257,25 @@
 | P3 | 真壳章节/金句参考帧仍缺：**卡点不在截图脚本，在 web 演示版没有字幕/学英语插件** | 自基线兜着，不阻塞 | 2026-12-15 已把 `refshot.mjs` 补到「能点、能前置注入、能换字幕」：`--pre-file`（批量塞 `localStorage`）、`--pre <js>`（可多次）、`--js`（可多次，按序执行）、`--scroll <y>`、`--transcript`（CDP `Fetch.fulfillRequest` 把 `catalog.json` 里 `transcript.url` 的 GitHub raw 响应换成本地 JSON）。实测能打开浮层骨架（`#studyBtn` → `[data-study-view=episode]`，`#studySheet` 类名有回显），**但 `#studySheet` 的 body 永远空、`hidden` 还在**，根因是 `12-subtitle.js:184` 的 `subtitlePluginOn()` 为假：`PluginHost` 在 `site/` 里没有 `subtitles` / `study` 插件（不是缺字幕——`--transcript` 注入后连 `Fetch.requestPaused` 都没触发，`cueEls=0`、页面仍是「本集只播放音频」占位）。下次出真帧只剩一条路：**用真壳桌面 exe**（`apps/windows/dist/ci/portable/mytranscript-desktop.exe`，自带 `builtin-plugins/*`）+ mock LLM（`out/scripts/mock_llm.py 8777`）手动跑一次，再 `--js` 点击取帧；脚本侧钩子已经就位 |
 | ~~P3~~ | ~~`sharecard::render_to` 里按 `Kind` 累分支~~ | — | 已完成（2026-12-15）：抽成 `Spec { w, h, script }` + `static SPECS` 注册表 + `Kind::ALL`；`render_to` 只剩 `card.kind.spec()` 两行，加卡型 = 加变体 + 写 `*_script` + 加一行 SPECS。单测改成遍历 `Kind::ALL` 并断言 `Kind::ALL.len() == SPECS.len()`，同时核每个卡的 PNG IHDR 与 `Spec.w/h` 一致（`registered_kinds_render_at_their_spec_sizes`） |
 
-| ~~P0~~ | ~~`verify.ps1` 第 5 步 `gate --reuse` 只比对旧截图，改完代码不重截也能绿~~ | — | 已完成（2026-12-15）：新增 `tools/stale.mjs`（源码最新 mtime vs `out/gate` 最新截图 mtime，容忍窗 24h），`verify.ps1` 变成六步（fmt / clippy / test / import-audit / **stale** / gate），过期直接失败并给出重截命令 |
-| ~~P0~~ | ~~clippy 不设防：只 `--quiet` 不 `-D warnings`，存量 ~160 条告警~~ | — | 已完成（2026-12-15）：`cargo clippy --fix` 清机械项（62 文件）+ 手工清类型/同块 if/冗余守卫/文档空行，`clippy --workspace --all-targets -- -D warnings` **0 告警**，已进 `verify.ps1`。**CI 仍不接 GitHub Actions**（本机 `verify.ps1` 是唯一入口，接了也没人看），要接就是一行 `pwsh -File tools/verify.ps1` |
-| ~~P1~~ | ~~文档漂移：`docs/开发方法论.md` 的数字全部失效；`eprintln!` 残留~~ | — | 已完成（2026-12-15）：过期文档顶部加「已被取代」横幅指向本文件 / `AGENTS.md` / ADR；4 处调试 `eprintln!`（启动分段、迷你窗 3 条、`MYT_GEO`）改走 `crate::log_*!`，`pages/search/mod.rs` 的 `#![allow(unused_imports)]` 保留（它是子模块的符号来源，import-audit 有「提供者保护」兜着） |
-| ~~P1~~ | ~~71 个 `MYT_*`、75 处 `env::var` 散在 `src/`~~ | — | 已完成（2026-12-15）：新增 `src/probe.rs`（`var` / `on` / `flag` / `num`），12 个文件 62 处调用统一走它；`tick.rs` 里那段 `OpenOptions` 直写 `graph-debug.log` 改成 `log_debug!`。只剩 `USERPROFILE` / `MYT_LOG`（日志级别）仍走 `std::env` |
+| ~~P0~~ | ~~`verify.ps1` 第 5 步 `gate --reuse` 只比对旧截图，改完代码不重截也能绿~~ | — | 已完成（2026-12-15）：新增 `tools/stale.mjs`（源码最新 mtime vs `out/gate` 最新 `g-*.png`，根路径从脚本位置推导，默认容忍窗 **0**，需要缓冲显式传 `--max-age=<秒>`），`verify.ps1` 变成七步（fmt / clippy / test / import-audit / schema-audit / **stale** / gate），过期直接失败并给出重截命令 |
+| ~~P0~~ | ~~clippy 不设防：只 `--quiet` 不 `-D warnings`，存量 ~160 条告警~~ | — | 已完成（2026-12-15）：`cargo clippy --fix` 清机械项（62 文件）+ 手工清类型/同块 if/冗余守卫/文档空行，`clippy --workspace --all-targets -- -D warnings` **0 告警**，已进 `verify.ps1`；`.github/workflows/verify.yml` 在 windows-latest 上跑 `verify.ps1 -SkipGate`（叠图门禁依赖真壳参考帧，只在本地跑） |
+| ~~P1~~ | ~~文档漂移：`docs/开发方法论.md` 的数字全部失效；`eprintln!` 残留~~ | — | 已完成（2026-12-15）：过期文档顶部加「已被取代」横幅指向本文件 / `AGENTS.md` / ADR；4 处调试 `eprintln!`（启动分段、迷你窗 3 条、`MYT_GEO`）改走 `crate::log_*!`；`pages/search/mod.rs` 的 `#![allow(unused_imports)]` 已删，两个子模块改为各自显式导入 |
+| ~~P1~~ | ~~71 个 `MYT_*`、75 处 `env::var` 散在 `src/`~~ | — | 已完成（2026-12-15）：新增 `src/probe.rs`（`var` / `var_os` / `on` / `flag` / `num`），`MYT_*`（含 `MYT_LOG` / `MYT_STATE_DIR` / `MYT_FFMPEG`）与 `boot` 的 9 个注入项全部走它；`tick.rs` 里那段 `OpenOptions` 直写 `graph-debug.log` 改成 `log_debug!`。`persist::write_allowed` 仍需扫描 `vars_os` 前缀，属于唯一的例外 |
 | ~~P1~~ | ~~设置页把 6 套主题色 + 7 个包的三色又抄了一遍~~ | — | 已完成（2026-12-15）：`sw_of_kind` / `sw_of_pack` 搬成 `theme::Kind::swatch()` / `theme::Pack::swatch()`（注释写明这是真壳 `.swatch` 的 `--sw-bg/--sw-accent`，**不等于** `palette()`），设置页只调用 |
-| P1 | 裸色值仍有 42 处 / 18 文件（`player/wordpanel.rs` 9、`app/chrome_nav.rs` 5、`ui/chips.rs` 4、`settings/page.rs` 3…） | 主题换肤时会漂 | 已收敛主题域两份色表；下一轮按「术语标记 → 芯片 → 窗壳」顺序提进 `Palette`，每页迁完跑 `--only` |
-| P1 | `tick()` 仍 352 行（原 460） | 顺序敏感、难读 | 2026-12-15 已切出 `poll_video`（`tick_video.rs`）、`poll_ads` / `poll_sleep` / `poll_audio_error`（`tick_poll.rs`），`dirty` 显式外传。**剩余段落**（按现有注释边界，可直接照搬）：`MYT_QUOTE` 注入 → `doc_rx` → 听本句/复读（`practice.stop_at` + `loop_armed`，**顺序敏感，最后动**）→ 查词 `word_rx` → ASR → `study_tick` / 翻译 → 音频图 `graph_rx` → 自动化钩子与下载轮询 → 搜索/榜单 → 封面 → hover 表 → 自动存盘 |
-| P2 | 状态封装只做了一半：`prefs/library/ui/rt` 仍全 `pub`；`skip_level`/`cont_mode`/`study_lang` 用 `u8`，`Saved` 里 `kind/pack/queue_order/lang` 用 `String` 存枚举 | 新代码容易绕过方法写状态 | 已有 clamp 兜底；新代码一律枚举 + `#[serde(rename)]`，老字段等第 4 次拆域时一起收 |
+| ~~P1~~ | ~~裸色值仍有 42 处 / 18 文件~~ | — | 已完成（2026-12-15）：新增 `src/theme/tokens.rs` 固定色令牌（`white_91`/`poster_*`/`crt_*`/`practice_*`… 均返回 `Rgba`，带 `alpha_suffix_matches_channel` 单测），38 个文件的 `rgb(0xRRGGBB)`/`rgba(0xRRGGBBAA)` 全部替换；`src` 非 `theme/` 下 6/8 位裸 hex 计数 **0**（剩的 `0xEF/0xBB/0xBF/0x8000` 是 UTF-8 BOM / Win32 标志无关色值） |
+| ~~P1~~ | ~~`tick()` 仍 352 行（原 460）~~ | — | 已完成（2026-12-15）：`tick.rs` 只留 ~60 行骨架（`float_sync` → `drain_events` → `poll_quote` → `poll_video` → `poll_practice` → `poll_toast` → `poll_tr_prime` → `poll_silence` → `poll_probe_hooks` → `poll_ads` → `poll_sleep` → `poll_audio_error` → `poll_art_motion` → 5s/20s 存盘），其余全部搬进 `tick_poll.rs` 的 `poll_*` 方法；听本句/复读的顺序敏感注释随代码一起搬走 |
+| ~~P2~~ | ~~`skip_level`/`cont_mode`/`study_lang` 用 `u8`，`Saved` 里 `kind/pack/queue_order/lang` 用 `String` 存枚举~~ | — | 已完成（2026-12-15）：新增 `mt-core/store/enums.rs`（`SkipLevel`/`ContMode`/`StudyLang`/`LangMode`/`QueueOrder`/`ThemeKind`/`ThemePack`），手写 serde 保持线格式不变（数字枚举仍写 `u8`、字符串枚举仍写 id，越界走 `from_u8/from_id` 兜底），`Prefs`/`Saved` 与设置页 `spec` 全部枚举化；单测 `wire_shape_stays_legacy` / `numeric_enums_clamp_like_old_code` / `string_enums_roundtrip` |
+| ~~P2~~ | ~~状态可见性只做了一半：`prefs/library/ui/rt` 仍全 `pub`~~ | — | 已完成（2026-12-15）：四个状态结构体字段全部私有，访问器（`x()` / `x_mut()`，Copy 类型按值、其余返回引用；`Runtime.writer` 为 `pub(crate)`）生成在各自 state 文件里；全仓 1573 处读、839 处写改走访问器（含 `settings/spec.rs` 的 `&Prefs` 参数；`Page` 补 `Copy`）。`_mut()` 直接赋值写作 `*x.f_mut() = v`；嵌套会话结构体（`StudySheet`/`AskPanel` 等）仍是普通数据，字段保持 `pub`。cargo fmt / clippy `-D warnings` / 单测全绿 |
+| ~~P2~~ | ~~`Result<_, String>` 满天飞（`events.rs` 后台消息 / 服务层签名）~~ | — | 已完成（2026-12-15）：服务层与 `AppEvent` 统一 `AppResult<T>`（`src/error.rs::AppError`，含 `From<String>`/`From<&str>`）；`mt-core::llm` 自己定义 `LlmError`（`Display + Error`），`src/ai.rs` 映射成 `AppError::ai`。全仓 `Result<_, String>` 计数 0（除 `error.rs` 注释） |
+| ~~P1~~ | ~~`OnceLock` 全局表：`art.rs` ×3 / `motion.rs` ×3 / `asr.rs::engine()` / `translate.rs` 缓存 / `writer` 全局 / `feed/search.rs` 槽位 / `winchrome.rs` `LAST`~~ | — | 已完成（2026-12-15）：`Art`（`rt.art`，39 处 `ui::cover*` 显式传句柄 + `FeedService`/迷你窗各持克隆）、`Motion`（`rt.motion`，字段全 `Arc`，事件回调/返回闭包拿 owned 克隆；`ui/chips.rs`/`ui/parts.rs` 加 `&Motion` 参数）、`asr::detect()` + `Runtime::asr_engine()` 懒探测缓存、`TranslateCache`（`rt.tr_cache`）、`Writer`（`rt.writer`）、删 `feed/search.rs`、删 `winchrome::LAST`。全仓 `OnceLock` 只剩 `T0` 启动计时、`Writer` 起线程闩、`store::dir()` 路径缓存 |
 
 **2026-12-15 Rust 机制评审落地（借用 / 解析 / 类型 / lint）**
 
 | 优先级 | 债 | 影响 | 处理 |
 |---|---|---|---|
-| ~~P1~~ | ~~渲染期每帧 `catalog.shows.clone()`（评审说 13+ 处）~~ | — | 已完成：全仓实测只有 **2 处**（`sheet_arms_b.rs`、`settings/ops.rs`），都改成借 `&self.library.catalog.shows`。没有引入 `Arc<Vec<Show>>`——`mt-core` 的 serde 没开 `rc`，而 2 处克隆都不在热路径上，为它改领域层类型不划算。**判断口径**：先用 `grep` 数量验证评审的"13+"，不要照抄 |
+| ~~P1~~ | ~~渲染期每帧 `catalog.shows.clone()` 深拷贝整张节目表~~ | — | 已完成：`Catalog.shows` 改为 `Arc<[Show]>`（`mt-core` 不需要 serde `rc`，Catalog 不序列化），11 处渲染克隆变 O(1)；只有 `merge` 真有新增时重建切片。`pages/library/{console,page,show_a}` 改为借用目录 + 自建订阅小 Vec（`show_a` 只 clone 命中的那一条） |
+| ~~P1~~ | ~~`store::dir()` 每次调用读 env + `create_dir_all`；`writer` 测试用 `unsafe set_var("MYT_STATE_DIR")`~~ | — | 已完成：`store::dir()` 用 `OnceLock<PathBuf>` 只在首次解析；`writer.rs` 抽成 `Writer { slots, cv, dir, worker }` 实例，单测构造临时目录的 `Writer` 并走 `store::save_at` / `study_save_at`，不再改进程环境变量 |
+| ~~P2~~ | ~~release `panic = "abort"` 与 `StreamEnd` 的 Drop 语义矛盾、崩溃无落盘；`resolver = "2"`~~ | — | 已完成：去掉 `panic = "abort"` 保留 unwind；`AppState::run` 安装 panic hook，把位置/消息/backtrace 写到存档目录 `logs/panic-<ts>.log` 并保留 stderr；`resolver = "3"` |
 | ~~P2~~ | ~~`PickSpec::labels() -> Vec<&'static str>` 每次调用建 Vec~~ | — | 已完成：换成 `label_at(i)` / `len()` / `widest_chars()`，`settings/layout.rs` 的 select 壳与弹层都改成按下标查表，渲染期零分配 |
 | ~~P2~~ | ~~`Library` 派生 `Clone` 却全仓 0 次调用~~ | — | 已完成：删掉 `Clone`，并在结构体注释写明"误克隆一次就是全量深拷贝，快照一律走 `persist::fill_saved`"。编译器从此拦住误用 |
 | ~~P1~~ | ~~`store::parse` 每次都先建 `Value` 树再 `from_value`（双次解析）~~ | — | 已完成：加快速路径——`from_str::<Saved>` 成功且 `v == SCHEMA` 直接返回，失配才回落 `Value + migrate`。`store/tests.rs` 增 `parse_fast_path_keeps_current_schema`（当前档原样读、v1 仍迁移） |
@@ -287,7 +285,7 @@
 | ~~P1~~ | ~~27 个 `unsafe` 块只有 1 条 `SAFETY`~~ | — | 已完成（`87a1e07`）：28 个块逐条补**真实不变量**（`winchrome.rs` 的 `EnumWindows` 回调 `lparam` 生命周期与 `SetWindowLongW` 线程约束、`audio.rs` 的 `waveOut` header 指向 `Session` 持不扩容的 `bufs`），`clippy::undocumented_unsafe_blocks = "deny"` 已开。上一轮"这轮不引 lint"的判断偏保守，被实测推翻 |
 | ~~P2~~ | ~~13 个 `Option<Receiver<T>>` 各自 `try_recv`~~ | — | 已完成：`Runtime` 上 16 个 `Option<Receiver<_>>` 全部删除，换成 `bus: Bus` + `inflight: HashSet<Task>`；结果统一 `AppEvent`，tick 顶部一次 `drain_events`（`app/dispatch.rs`）。**三处语义细节**：① 事件自带 `ep`/`path`/`key`，换集后迟到的旧结果在分发处丢掉（以前靠把接收端置 `None` 作废）；② 多块流（整集/章节/金句）原来靠「发送端断开」判结束，改用 `StreamEnd` 守卫——`Drop` 才发结束，panic 也不会一直转圈；③ `graph_busy`/`asr_busy`/`ai_models_busy` 三个与 `Option<Receiver>` 重复的布尔一并删掉，改读 `busy(Task::X)`。单测 2 条（`StreamEnd` 在 `Drop` 发结束、单通道保序且空时 `Empty`） |
 | ~~P2~~ | ~~27 个匿名 `thread::spawn`（只有 `writer` 具名）~~ | — | 已完成（`f6be07f`）：`src/task.rs::spawn(name, f)` 全仓替换 24 处（另 3 处是 `writer` 已具名与测试内线程），命名「域-动作」（`asr-run`/`download`/`feed-refresh`…），起线程失败打 `log_warn!`；单测 `spawned_thread_carries_its_name` 用 `thread::current().name()` 钉住 |
-| P2 | `Saved` 每 5s 全量构造 + `to_string_pretty` | 落盘有一次性深拷贝 | 先测真实体积再决定（当前档 <100KB，pretty 的可读性值这个钱）；若上千条流水再换 `to_writer` 紧凑写 |
+| ~~P2~~ | ~~`Saved` 每 5s 全量构造 + `to_string_pretty`~~ | — | 已测（2026-12-15）并维持现状：真实 `state.json` 29,582 B（compact 21,186 B）；`Saved::clone` 16µs、`to_string_pretty` 44µs（序列化在写线程，5s 一次），当前规模下 pretty 的可读性值这个钱；等 `state.json` 过 100 KB 再换 `to_writer` 紧凑写 |
 | ~~P2~~ | ~~`Saved` 的 `progress`/`videos`/`video_pos`/`cue_favs`/`listen_log` 仍是元组~~ | — | 已完成：升 `SCHEMA=3`，五个字段换成 `VideoItem`/`PosItem`/`CueFav`/`ListenEntry`（`items.rs`）；`migrate` 的 `from < 3` 分支把元组数组抬成对象数组；反序列化仍**两种形状都认**（`entry_list`），所以半升级档、手改档都不会退成默认值。三条单测：v2 五字段搬迁、同表混合形状、v3 写出的是对象。**顺带修掉两个只写不读**：`cue_favs` 以前重启就空（收藏的句子存了看不见），现在 `restore` 回灌；`progress` 以前每 5s 就按队列就地重建、老档进度第一次存盘即丢，现在照 `video_pos` 的规矩在上一份档上增量更新 |
 | P2 | `Saved.progress`（每集秒数）写盘但不回灌 `progress_seed` | 真壳重启后「继续收听」读的是它，我们读的是 demo 基线 | **这一轮刻意不接**：真壳首屏那两条进度在叠图门禁里是固定基线，灌真实进度会让首页对不上真壳参考帧。要接就先决定「首页按真实进度渲染、参考帧跟着重拍」——那是产品口径变更，不是重构 |
 

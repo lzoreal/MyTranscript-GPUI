@@ -13,40 +13,48 @@ param(
 # 2 clippy   —— `-D warnings`：有告警即失败（先把存量清干净了才敢这么开）
 # 3 test     —— 工作区全量单测
 # 4 audit    —— 导入体检（拆分后最容易退化的一层）
-# 5 stale    —— 截图是否比源码旧（`gate --reuse` 的绿灯前提）
-# 6 gate     —— 叠图门禁
+# 5 schema   —— 存档字段必须带默认值，新增字段不能破老档
+# 6 stale    —— 截图是否比源码旧（`gate --reuse` 的绿灯前提）
+# 7 gate     —— 叠图门禁
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-  $env:CARGO_TARGET_DIR = 'D:\gpui-target'
+  # 目标目录必须纯 ASCII：中文用户名会让 lld 拿乱码路径。
+  # CI 由 workflow 预设 CARGO_TARGET_DIR（runner 上没有 D:\gpui-target）。
+  if (-not $env:CARGO_TARGET_DIR) {
+    $env:CARGO_TARGET_DIR = if (Test-Path 'D:\') { 'D:\gpui-target' } else { Join-Path $root 'target' }
+  }
 
   if (-not $SkipFmt) {
-    Write-Output '[1/6] cargo fmt --check'
+    Write-Output '[1/7] cargo fmt --check'
     cargo fmt --all -- --check
   }
 
   if (-not $SkipClippy) {
-    Write-Output '[2/6] cargo clippy -D warnings'
+    Write-Output '[2/7] cargo clippy -D warnings'
     cargo clippy --workspace --all-targets --quiet -- -D warnings
   }
 
-  Write-Output '[3/6] cargo test --workspace'
+  Write-Output '[3/7] cargo test --workspace'
   cargo test --workspace --quiet
 
   # 导入体检：只剩「必须保留」与「提供者保护」，一条 `use super::*` 能覆盖的重复导入都不许留。
   # 拆分后最容易退化的就是这一层（删错一行会连锁断链），所以放进提交前门禁。
-  Write-Output '[4/6] import-audit --strict'
+  Write-Output '[4/7] import-audit --strict'
   node tools/import-audit.mjs --strict
 
+  Write-Output '[5/7] schema-audit'
+  node tools/schema-audit.mjs
+
   if (-not $SkipGate -and -not $SkipStale) {
-    Write-Output '[5/6] stale --reuse 前提'
+    Write-Output '[6/7] stale --reuse 前提'
     node tools/stale.mjs
   }
 
   if (-not $SkipGate) {
-    Write-Output '[6/6] gate --reuse'
+    Write-Output '[7/7] gate --reuse'
     node tools/gate.mjs --reuse
   }
 }
