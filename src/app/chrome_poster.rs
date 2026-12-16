@@ -10,7 +10,8 @@ use crate::ui;
 use gpui::{AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
 
 fn glass_bg() -> gpui::Rgba {
-    rgba(0x121214db)
+    // 真壳 --folia-glass: rgba(18, 18, 20, .62)
+    rgba(0x1212149e)
 }
 
 fn glass_line() -> gpui::Rgba {

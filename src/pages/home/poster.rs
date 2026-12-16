@@ -522,7 +522,6 @@ impl AppState {
                         let idx = (n + variant * 13) % pool.len();
                         let show = &pool[idx];
                         let slug = show.slug.clone();
-                        let slug_play = show.slug.clone();
                         let name = show.name.clone();
                         let meta = poster_meta(show);
                         let num = format!("{:02}", n + 1);
@@ -532,12 +531,15 @@ impl AppState {
                         let h = gh as f32 * row_h + (gh as f32 - 1.) * GAP;
                         let big = gw >= 4;
                         let small = gw <= 2;
+                        // 真壳三段 clamp：
+                        // 默认 clamp(22px, 2.35vw, 36px) / big clamp(24px, 2.7vw, 40px) /
+                        // small clamp(18px, 1.75vw, 23px)。
                         let title_size = if big {
-                            30.2
+                            (vw * 0.027).clamp(24., 40.)
                         } else if small {
-                            18.5
+                            (vw * 0.0175).clamp(18., 23.)
                         } else {
-                            24.5
+                            (vw * 0.0235).clamp(22., 36.)
                         };
                         let px_pad = if small { 10. } else { 14. };
                         let num_pad = if small {
@@ -553,17 +555,54 @@ impl AppState {
                         let hovered = hover == Some(key);
                         let is_playing_tile = now_playing && cur_slug == show.slug;
 
+                        // 真壳 `.pod-card::after`：0 @34% → .18 @55% → .52 @78% → .74 @100%。
+                        // GPUI 0.3 的 linear_gradient 只支持两段，这里按 34/55/78/100
+                        // 拆成三段首尾相接的斜坡，视觉上等价四段停靠点。
                         let overlay = div()
                             .absolute()
                             .top(px(0.))
                             .left(px(0.))
                             .right(px(0.))
                             .bottom(px(0.))
-                            .bg(linear_gradient(
-                                180.,
-                                linear_color_stop(rgba(0x00000000), 0.34),
-                                linear_color_stop(rgba(0x000000c2), 1.),
-                            ));
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(h * 0.34))
+                                    .left(px(0.))
+                                    .right(px(0.))
+                                    .h(px(h * 0.21))
+                                    .bg(linear_gradient(
+                                        180.,
+                                        linear_color_stop(rgba(0x00000000), 0.),
+                                        linear_color_stop(rgba(0x0000002e), 1.),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(h * 0.55))
+                                    .left(px(0.))
+                                    .right(px(0.))
+                                    .h(px(h * 0.23))
+                                    .bg(linear_gradient(
+                                        180.,
+                                        linear_color_stop(rgba(0x0000002e), 0.),
+                                        linear_color_stop(rgba(0x00000085), 1.),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(h * 0.78))
+                                    .left(px(0.))
+                                    .right(px(0.))
+                                    .h(px(h * 0.22))
+                                    .bg(linear_gradient(
+                                        180.,
+                                        linear_color_stop(rgba(0x00000085), 0.),
+                                        linear_color_stop(rgba(0x000000bd), 1.),
+                                    )),
+                            );
 
                         let content = div()
                             .absolute()
@@ -579,9 +618,10 @@ impl AppState {
                                     .pb(px(num_pad.2))
                                     .font_family("Consolas")
                                     .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(0xf08a68))
-                                    .child(num),
+                                    .line_height(px(11.))
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .text_color(p.accent)
+                                    .child(ui::tracked(&num)),
                             )
                             .child(
                                 div()
@@ -590,18 +630,21 @@ impl AppState {
                                     .pb(px(if small { 2. } else { 3. }))
                                     .text_size(px(title_size))
                                     .line_height(px(title_size * 1.04))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(0xf6f2ea))
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .text_color(p.ink)
                                     .line_clamp(if big { 3 } else { 2 })
                                     .child(name),
                             )
                             .child(
                                 div()
-                                    .px(px(px_pad))
+                                    .pt(px(2.))
+                                    .pl(px(px_pad))
+                                    .pr(px(if is_playing_tile { 104. } else { px_pad }))
                                     .pb(px(meta_pad))
-                                    .text_size(px(if small { 10. } else { 11.5 }))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgba(0xf6f2eabd))
+                                    .text_size(px(if small { 10.5 } else { 11.5 }))
+                                    .line_height(px(if small { 15.75 } else { 17.25 }))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgba(0xf7f4eeb8))
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .child(meta),
@@ -657,111 +700,81 @@ impl AppState {
                             .child(content);
 
                         if hovered {
+                            // 真壳 `.pod-actions` 只有一枚 36px 圆钮（右上 14,14）：
+                            // 内置未订阅＝＋（点击订阅）、已订阅＝✓（点击进节目管理）、
+                            // 站外节目＝↗（打开节目）。之前在悬停时铺了三枚按钮，和真壳不一致。
                             let subbed = self.library.subscribed().contains(&show.slug);
-                            let slug_sub = show.slug.clone();
-                            let slug_open = show.slug.clone();
-                            let btn = |id: String, icon: &'static str, col: gpui::Rgba| {
+                            let builtin = self
+                                .library
+                                .catalog()
+                                .shows
+                                .iter()
+                                .any(|s| s.slug == show.slug);
+                            let slug_act = show.slug.clone();
+                            let toggle_sub = builtin && !subbed;
+                            let glyph = if builtin {
+                                if subbed { "✓" } else { "＋" }
+                            } else {
+                                "↗"
+                            };
+                            let glyph_size = if glyph == "＋" { 16. } else { 14. };
+                            card = card.child(
                                 div()
-                                    .id(id)
+                                    .id(format!("poster-act-{variant}-{n}"))
+                                    .absolute()
+                                    .top(px(14.))
+                                    .right(px(14.))
                                     .size(px(36.))
                                     .rounded_full()
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(rgba(0x121214cc))
+                                    .bg(rgba(0x000000b8))
                                     .border_1()
                                     .border_color(rgba(0xffffff24))
+                                    .text_size(px(glyph_size))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0xffffff))
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(rgba(0xfd5c47ee)))
-                                    .child(crate::icons::icon(icon, 15., col))
-                            };
-                            card = card.child(
-                                div()
-                                    .absolute()
-                                    .top(px(14.))
-                                    .right(px(14.))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(
-                                        btn(
-                                            format!("poster-act-sub-{variant}-{n}"),
-                                            if subbed { "check" } else { "plus" },
-                                            rgb(0xf7f4ee),
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                if this.library.subscribed().contains(&slug_sub) {
-                                                    this.library.subscribed_mut().remove(&slug_sub);
-                                                    this.toast("已退订", cx);
-                                                } else {
-                                                    this.library
-                                                        .subscribed_mut()
-                                                        .insert(slug_sub.clone());
-                                                    this.toast("已订阅", cx);
-                                                }
-                                                this.save();
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        btn(
-                                            format!("poster-act-play-{variant}-{n}"),
-                                            "play",
-                                            rgb(0xf7f4ee),
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                if let Some(ep) = this
-                                                    .library
-                                                    .episodes()
-                                                    .iter()
-                                                    .find(|e| e.slug == slug_play)
-                                                    .cloned()
-                                                {
-                                                    this.play_episode(ep, cx);
-                                                } else {
-                                                    this.open_show(&slug_play, cx);
-                                                }
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        btn(
-                                            format!("poster-act-open-{variant}-{n}"),
-                                            "chevron_right",
-                                            rgb(0xf7f4ee),
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                this.open_show(&slug_open, cx);
-                                            }),
-                                        ),
-                                    ),
+                                    .hover(|s| s.bg(p.accent).border_color(p.accent))
+                                    .child(glyph)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if toggle_sub {
+                                            if this.library.subscribed().contains(&slug_act) {
+                                                this.library.subscribed_mut().remove(&slug_act);
+                                                this.toast("已退订", cx);
+                                            } else {
+                                                this.library
+                                                    .subscribed_mut()
+                                                    .insert(slug_act.clone());
+                                                this.toast("已订阅", cx);
+                                            }
+                                            this.save();
+                                            cx.notify();
+                                        } else {
+                                            this.open_show(&slug_act, cx);
+                                        }
+                                    })),
                             );
                         }
                         if is_playing_tile {
+                            // 真壳 `.pod-card.is-playing-tile .pod-card-main::after`
                             card = card.child(
                                 div()
                                     .absolute()
-                                    .bottom(px(58.))
+                                    .bottom(px(11.))
                                     .right(px(12.))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(5.))
                                     .px(px(9.))
-                                    .h(px(22.))
+                                    .py(px(5.))
                                     .rounded_full()
-                                    .bg(rgba(0x0b0b0cd9))
+                                    .bg(rgba(0xffffff14))
                                     .border_1()
-                                    .border_color(rgba(0xfd5c4780))
-                                    .text_size(px(10.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf7f4ee))
+                                    .border_color(rgba(0xffffff1a))
+                                    .line_height(px(11.))
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.accent)
                                     .child("● 正在播放"),
                             );
                         }
