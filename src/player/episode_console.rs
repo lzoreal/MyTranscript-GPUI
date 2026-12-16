@@ -73,11 +73,43 @@ impl AppState {
                     this.go(Page::Library, cx);
                 }
             }));
-        let date = episode_date(&ep);
-        let time = if ep.seconds > 0 {
-            show_time(ep.seconds)
+        let (date, time) = if poster {
+            // 真壳 `formatDate`（toLocaleDateString('zh-CN') → 2026/11/9）与 `fmtDuration`
+            // （不到 1 小时不带小时位 → 49:54）：海报墙单集页头部显示的是这两个原始格式。
+            let d = episode_date(&ep)
+                .split('/')
+                .map(|part| part.trim_start_matches('0').to_string())
+                .map(|part| {
+                    if part.is_empty() {
+                        "0".to_string()
+                    } else {
+                        part
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            let t = if ep.seconds > 0 {
+                let s = ep.seconds;
+                let h = s / 3600;
+                let m = (s % 3600) / 60;
+                let sec = s % 60;
+                if h > 0 {
+                    format!("{h}:{m:02}:{sec:02}")
+                } else {
+                    format!("{m:02}:{sec:02}")
+                }
+            } else {
+                String::new()
+            };
+            (d, t)
         } else {
-            String::new()
+            let d = episode_date(&ep);
+            let t = if ep.seconds > 0 {
+                show_time(ep.seconds)
+            } else {
+                String::new()
+            };
+            (d, t)
         };
         let head_meta = if ep.date.is_empty() {
             time
