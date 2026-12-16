@@ -299,12 +299,12 @@ impl AppState {
             ("home", "home", "首页", Page::Home),
             ("library", "library", "播客库", Page::Library),
             ("local", "folder", "本地文件", Page::LocalFiles),
-            ("discover", "compass", "发现", Page::Discover),
-            ("search", "search", "搜索", Page::Search),
             ("downloads", "download", "下载管理", Page::Downloads),
+            ("discover", "compass", "发现", Page::Discover),
             ("radio", "radio", "电台", Page::Radio),
+            ("search", "search", "搜索", Page::Search),
             ("inbox", "inbox", "收件箱", Page::Inbox),
-            ("queue", "list", "播放队列", Page::Queue),
+            ("queue", "queue", "播放队列", Page::Queue),
             ("history", "history", "收听历史", Page::History),
             ("stats", "chart", "统计与回顾", Page::Stats),
             ("favorites", "star", "收藏", Page::Favorites),
@@ -351,7 +351,30 @@ impl AppState {
             .take(13)
             .map(|(id, _, _)| id.to_string())
             .collect();
-        if !raw.is_empty() && raw == legacy_default.as_slice() {
+        // 上一版默认顺序（发现/搜索排在下载/电台前），对未定制过的存档也迁到真壳 DOM 顺序。
+        let prior_default: Vec<String> = [
+            "home",
+            "library",
+            "local",
+            "discover",
+            "search",
+            "downloads",
+            "radio",
+            "inbox",
+            "queue",
+            "history",
+            "stats",
+            "favorites",
+            "bookmarks",
+            "notes",
+            "listening",
+            "settings",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        if !raw.is_empty() && (raw == legacy_default.as_slice() || raw == prior_default.as_slice())
+        {
             return Self::sidebar_default_order();
         }
         let valid: Vec<&str> = Self::sidebar_items().iter().map(|x| x.0).collect();
@@ -648,9 +671,10 @@ mod tests {
         let got = AppState::normalize_sidebar_order(&legacy);
         assert_eq!(got, AppState::sidebar_default_order());
         assert_eq!(got[0], "home");
-        assert_eq!(got[4], "search");
-        assert_eq!(got[5], "downloads");
-        assert_eq!(got[6], "radio");
+        assert_eq!(got[3], "downloads");
+        assert_eq!(got[4], "discover");
+        assert_eq!(got[5], "radio");
+        assert_eq!(got[6], "search");
         assert_eq!(got[7], "inbox");
         assert_eq!(got.last().map(|s| s.as_str()), Some("settings"));
         assert!(!got.iter().any(|x| x == "text"));
@@ -675,9 +699,9 @@ mod tests {
                 "local",
                 "discover",
                 "library",
-                "search",
                 "downloads",
-                "radio"
+                "radio",
+                "search"
             ]
         );
         // 底部：settings 被保留在用户位置，其余按默认补齐；旧 text 丢弃
