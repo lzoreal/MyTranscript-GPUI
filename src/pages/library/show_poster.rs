@@ -260,21 +260,24 @@ impl AppState {
             .enumerate()
         {
             let active = i == tab;
+            // 真壳海报墙最终覆盖（folia-poster.css:2553-2558）：h26 / px11 / 11.5px；
+            // 选中态不是实心强调色，而是 15% 底 + 38% 边框 + 强调色字。
             chips = chips.child(
                 div()
                     .id(("show-chip", i))
-                    .h(px(28.))
-                    .px(px(12.))
+                    .h(px(26.))
+                    .px(px(11.))
                     .flex()
                     .items_center()
                     .rounded(px(999.))
-                    .bg(if active { p.accent } else { rgba(0xffffff0f) })
-                    .text_size(px(12.))
-                    .text_color(if active {
-                        rgb(0xffffff)
-                    } else {
-                        rgba(0xf7f4eea8)
+                    .when(active, |d| {
+                        d.border_1()
+                            .border_color(p.accent.opacity(0.38))
+                            .bg(p.accent.opacity(0.15))
                     })
+                    .when(!active, |d| d.bg(rgba(0xffffff0f)))
+                    .text_size(px(11.5))
+                    .text_color(if active { p.accent } else { rgba(0xf7f4eea8) })
                     .cursor_pointer()
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -307,18 +310,19 @@ impl AppState {
         } else {
             None
         };
-        let list_title = self.show_card_title(
-            p,
-            "单集",
-            Some(
-                div()
-                    .text_size(px(11.))
-                    .text_color(p.muted)
-                    .child(count_label)
-                    .into_any_element(),
-            ),
-            load_btn.map(|b| b.into_any_element()),
-        );
+        let count_el = div()
+            .font_family(MONO)
+            .text_size(px(11.5))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(gpui::rgba(0xf7f4ee73))
+            .child(count_label);
+        let mut right_meta = div().flex().items_center().gap(px(12.)).child(count_el);
+        if let Some(b) = load_btn {
+            right_meta = right_meta.child(b);
+        }
+        // 真壳 `.section-title small { margin-left: auto }` 把集数推到右侧、紧跟加载按钮；
+        // 不是三等分布局（之前中段居中，和按钮之间空出一大截）。
+        let list_title = self.show_card_title(p, "单集", None, Some(right_meta.into_any_element()));
         let list = div()
             .flex()
             .flex_col()
@@ -344,6 +348,9 @@ impl AppState {
                     .flex_col()
                     .w_full()
                     .px(px(pad))
+                    // 真壳模板 `<div class="grid two" style="margin-top:16px">` 的内联上边距
+                    // 海报墙覆盖规则 `margin:0` 压不过它，节目列表与 hero 之间保留 16px。
+                    .pt(px(16.))
                     .pb(px(40.))
                     .child(list)
                     .child(info)

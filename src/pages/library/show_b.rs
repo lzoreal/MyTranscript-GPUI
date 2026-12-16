@@ -28,9 +28,9 @@ impl AppState {
             div()
                 .font_family(p.font())
                 .text_size(px(11.))
-                .line_height(px(14.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(p.muted)
+                .line_height(px(11.))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_color(gpui::rgba(0xf7f4ee9e))
                 .child(ui::tracked(title))
         } else if p.sharp {
             div()
@@ -355,6 +355,7 @@ impl AppState {
             ("文字稿", transcript.to_string()),
             ("宿主", host),
         ];
+        let poster = p.pack.poster();
         let mut kv = div().flex().flex_col().w_full();
         for (k, v) in rows.into_iter() {
             let r = div()
@@ -362,9 +363,14 @@ impl AppState {
                 .items_center()
                 .justify_between()
                 .gap(px(12.))
-                .py(px(9.))
+                .when(poster, |d| d.py(px(12.)).px(px(4.)))
+                .when(!poster, |d| d.py(px(9.)))
                 .border_b_1()
-                .border_color(p.line);
+                .border_color(if poster {
+                    gpui::rgba(0xffffff14)
+                } else {
+                    p.line
+                });
             kv = kv.child(
                 r.child(
                     div()
@@ -384,7 +390,6 @@ impl AppState {
                 ),
             );
         }
-        let poster = p.pack.poster();
         let mut card = div()
             .w_full()
             .when(poster, |d| {
@@ -426,7 +431,7 @@ impl AppState {
                         .text_size(px(10.5))
                         .text_color(col)
                         .cursor_pointer()
-                        .child("复制 FEED 地址")
+                        .child("复制 Feed 地址")
                         .child(self.rt.motion().hover_probe(key, key))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             crate::app::copy_to_clipboard(&feed_url);

@@ -24,6 +24,12 @@ impl AppState {
         let right_note = div()
             .text_size(px(11.))
             .text_color(p.muted)
+            .when(p.pack.poster(), |d| {
+                d.font_family(crate::pages::MONO)
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(gpui::rgba(0xf7f4ee73))
+            })
             .child("只影响本节目");
         let poster = p.pack.poster();
         let mut card = div()
@@ -56,30 +62,35 @@ impl AppState {
                 "播放速度",
                 "进入本节目时使用；播放器里改速度只影响本次",
                 speed_ctl,
+                poster,
             ))
             .child(setting_row(
                 p,
                 "自动下载新集",
                 "只对刷新发现的新单集生效",
                 auto_ctl,
+                poster,
             ))
             .child(setting_row(
                 p,
                 "新集通知",
                 "这档节目有新集时发通知",
                 notify_ctl,
+                poster,
             ))
             .child(setting_row(
                 p,
                 "跳过开头",
                 "从第几秒开始播放，0 表示关闭",
                 intro_ctl,
+                poster,
             ))
             .child(setting_row(
                 p,
                 "跳过结尾",
                 "剩余多少秒时结束或续播，0 表示关闭",
                 outro_ctl,
+                poster,
             ));
         card
     }
@@ -347,7 +358,7 @@ impl AppState {
 }
 
 /// 设置行：左侧标题 + 说明，右侧控件；底边细线。
-fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement) -> Div {
+fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement, poster: bool) -> Div {
     div()
         .flex()
         .items_center()
@@ -355,8 +366,13 @@ fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement) -> D
         .gap(px(16.))
         .w_full()
         .py(px(14.))
+        .when(poster, |d| d.px(px(4.)))
         .border_b_1()
-        .border_color(p.line)
+        .border_color(if poster {
+            gpui::rgba(0xffffff14)
+        } else {
+            p.line
+        })
         .child(
             div()
                 .flex()
