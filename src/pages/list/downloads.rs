@@ -281,16 +281,26 @@ impl AppState {
         // —— 分组列表 / 空态 ——
         // 真壳：有在飞/失败的行时不再显示空态（否则「还没有下载」和进度行会同时出现）
         if rows.is_empty() && !in_flight && !failed {
-            card = card.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(px(180.))
-                    .text_size(px(11.5))
-                    .text_color(p.muted)
-                    .child("还没有下载到本机的单集。在单集页点「⤓ 整集下载」。"),
-            );
+            if p.pack.poster() {
+                card = card.child(div().mt(px(2.)).child(Self::con_empty(
+                    p,
+                    "还没有下载到本机的单集。在单集页点「⤓ 整集下载」。",
+                    None,
+                    210.,
+                    14.,
+                )));
+            } else {
+                card = card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .h(px(180.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child("还没有下载到本机的单集。在单集页点「⤓ 整集下载」。"),
+                );
+            }
         } else if !rows.is_empty() {
             let visible: Vec<Row> = rows.iter().filter(|r| match_q(r)).cloned().collect();
             if visible.is_empty() {
@@ -461,7 +471,7 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .px(px(26.))
+            .px(px(if p.pack.poster() { 0. } else { 26. }))
             .pt(px(26.))
             .pb(px(46.))
             .child(head)

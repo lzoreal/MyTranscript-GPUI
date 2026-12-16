@@ -126,7 +126,7 @@ impl Field {
             Field::ThemeName => "我的主题（留空自动编号）",
             Field::ThemeMobile => ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}",
             Field::FeedUrl => "https://example.com/feed.xml",
-            Field::DiscQ => "搜索全网播客，例如 SmartLess、design…",
+            Field::DiscQ => "搜索全网播客并订阅，例如 SmartLess、design…",
             Field::RadioQ => "搜电台名，比如 BBC、爵士…",
             Field::StName => "台名，比如 我的爵士台",
             Field::StUrl => "https://example.com/stream.mp3",

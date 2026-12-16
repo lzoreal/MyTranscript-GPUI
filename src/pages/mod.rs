@@ -238,6 +238,9 @@ impl AppState {
                 .h(px(210.))
                 .px(px(20.))
                 .py(px(26.))
+                .border_1()
+                .border_dashed()
+                .border_color(p.ink.opacity(0.13))
                 .bg(p.panel)
                 .rounded(px(12.))
                 .child(

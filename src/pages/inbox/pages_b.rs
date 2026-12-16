@@ -14,7 +14,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        if p.kind == Kind::Console {
+        if p.kind == Kind::Console || p.pack.poster() {
             return self.favorites_console(p, cx);
         }
         let favs: Vec<Episode> = self
@@ -106,12 +106,13 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
+        let con = p.kind == Kind::Console || p.pack.poster();
         let items = self.library.bookmarks().clone();
         let count = div()
             .text_size(px(11.))
             .text_color(p.muted)
             .child(format!("{} 条", items.len()));
-        let head = if p.kind == Kind::Console {
+        let head = if con {
             ui::page_head(
                 p,
                 "BOOKMARKS",
@@ -128,9 +129,9 @@ impl AppState {
                 count,
             )
         };
-        let pad = if p.kind == Kind::Console { 26. } else { 0. };
+        let pad = if con && !p.pack.poster() { 26. } else { 0. };
         if items.is_empty() {
-            let empty = if p.kind == Kind::Console {
+            let empty = if con {
                 Self::con_empty(p, "还没有书签。播放时点 ☆ 收藏当前句。", None, 240., 20.)
             } else {
                 empty_card(p, "还没有书签。播放时点 ☆ 收藏当前句。")
@@ -139,16 +140,16 @@ impl AppState {
                 .flex()
                 .flex_col()
                 .px(px(pad))
-                .pt(px(if p.kind == Kind::Console { 26. } else { 0. }))
-                .pb(px(if p.kind == Kind::Console { 46. } else { 56. }))
+                .pt(px(if con && !p.pack.poster() { 26. } else { 0. }))
+                .pb(px(if con { 46. } else { 56. }))
                 .child(head)
                 .child(empty);
         }
         let mut list = div()
             .flex()
             .flex_col()
-            .mt(px(if p.kind == Kind::Console { 20. } else { 10. }))
-            .when(p.kind == Kind::Console, |d| {
+            .mt(px(if con { 20. } else { 10. }))
+            .when(con, |d| {
                 // 真壳 `#bookmarkList.card.card-pad`：卡内 18px，行是 .ep-row（padding 8px 0）
                 d.p(px(18.))
                     .border_1()
@@ -178,12 +179,12 @@ impl AppState {
                     .items_center()
                     .gap(px(12.))
                     .py(px(8.))
-                    .when(p.kind == Kind::Console, |d| {
+                    .when(con, |d| {
                         d.px(px(0.)).when(n + 1 < items.len(), |r| {
                             r.border_b_1().border_color(p.line2)
                         })
                     })
-                    .when(p.kind != Kind::Console, |d| {
+                    .when(!con, |d| {
                         d.px(px(0.))
                             .min_h(px(64.))
                             .when(n + 1 < items.len(), |r| r.border_b_1().border_color(p.line))
@@ -214,12 +215,8 @@ impl AppState {
                                 div()
                                     .font_family(p.font())
                                     .font_weight(gpui::FontWeight::MEDIUM)
-                                    .text_size(px(if p.kind == Kind::Console { 15. } else { 12.5 }))
-                                    .line_height(px(if p.kind == Kind::Console {
-                                        20.
-                                    } else {
-                                        18.
-                                    }))
+                                    .text_size(px(if con { 15. } else { 12.5 }))
+                                    .line_height(px(if con { 20. } else { 18. }))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(format!("“{}”", short(&b.en, 72))),
@@ -278,8 +275,8 @@ impl AppState {
             .flex()
             .flex_col()
             .px(px(pad))
-            .pt(px(if p.kind == Kind::Console { 18. } else { 0. }))
-            .pb(px(if p.kind == Kind::Console { 46. } else { 56. }))
+            .pt(px(if con { 18. } else { 0. }))
+            .pb(px(if con { 46. } else { 56. }))
             .child(head)
             .child(list)
     }
@@ -291,7 +288,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        if p.kind == Kind::Console {
+        if p.kind == Kind::Console || p.pack.poster() {
             return self.notes_console(p, cx);
         }
         let notes = self.library.notes().len();
@@ -393,7 +390,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        if p.kind == Kind::Console {
+        if p.kind == Kind::Console || p.pack.poster() {
             return self.modes_console(p, cx);
         }
         let modes = [

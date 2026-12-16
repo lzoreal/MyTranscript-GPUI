@@ -176,7 +176,11 @@ impl AppState {
         } else {
             360.
         };
-        let field = self.input_row(p, crate::form::Field::DiscQ, "", "", field_w, cx);
+        let field = if poster {
+            self.input_row_bare_grow(p, crate::form::Field::DiscQ, 30., cx)
+        } else {
+            self.input_row(p, crate::form::Field::DiscQ, "", "", field_w, cx)
+        };
         let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("disc-online-go")
             .on_click(cx.listener(|this, _, _, cx| {
@@ -197,13 +201,14 @@ impl AppState {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.))
-                    .pl(px(4.))
-                    .pr(px(4.))
-                    .rounded(px(12.))
+                    .gap(px(8.))
+                    .h(px(41.))
+                    .pl(px(13.))
+                    .pr(px(6.))
+                    .rounded(px(11.))
                     .border_1()
-                    .border_color(p.ink.opacity(0.08))
-                    .bg(p.ink.opacity(0.04))
+                    .border_color(p.line)
+                    .bg(p.panel)
                     .child(div().flex_1().min_w(px(0.)).child(field))
                     .child(go)
             } else {
@@ -564,14 +569,62 @@ impl AppState {
                                 }),
                             )),
                     )
-                    .child(div().px(px(16.)).pb(px(16.)).child(grid)),
+                    .when(!poster, |d| {
+                        d.child(div().px(px(16.)).pb(px(16.)).child(grid))
+                    }),
             );
 
-        div()
+        let root = div()
             .flex()
             .flex_col()
             .child(head)
             .child(online)
-            .child(directory)
+            .child(directory);
+        if poster {
+            let ext_n = self.library.custom().len();
+            root.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .mt(px(10.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .mb(px(12.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.ink)
+                                    .child("站外订阅"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .child(format!("{} 个 · 仅音频", ext_n)),
+                            ),
+                    )
+                    .child(Self::con_empty(
+                        p,
+                        "还没有站外订阅。",
+                        Some(
+                            ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)
+                                .id("disc-ext-add")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    *this.ui.sheet_mut() = Some(Sheet::AddRss);
+                                    this.toast("粘贴 RSS 地址即可订阅新节目", cx);
+                                }))
+                                .into_any_element(),
+                        ),
+                        210.,
+                        14.,
+                    )),
+            )
+        } else {
+            root
+        }
     }
 }

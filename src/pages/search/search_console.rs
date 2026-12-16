@@ -13,15 +13,20 @@ impl AppState {
         let query = self.ui.query().clone();
         let q = query.to_lowercase();
         let tab = self.ui.search_tab() as usize;
+        let poster = p.pack.poster();
         let head = ui::page_head(
             p,
             "MY LIBRARY",
             "搜索我的播客",
-            "只查已订阅的节目、单集和当前文字稿；添加新播客请去发现页。",
+            if poster {
+                "只查已订阅的节目、单集；添加新播客请去发现页。"
+            } else {
+                "只查已订阅的节目、单集和当前文字稿；添加新播客请去发现页。"
+            },
             div(),
         );
 
-        let input = div()
+        let field = div()
             .id("sq-input")
             .track_focus(self.ui.focus())
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
@@ -42,14 +47,7 @@ impl AppState {
             .gap(px(10.))
             .flex_1()
             .min_w(px(0.))
-            .h(px(41.))
-            .px(px(13.))
-            .border_1()
-            .border_color(p.line)
-            .rounded(p.r(11.))
-            .bg(p.panel)
             .cursor_text()
-            .child(icons::icon("search", 14., p.muted))
             .child(
                 div()
                     .text_size(px(12.5))
@@ -65,16 +63,56 @@ impl AppState {
                 cx.notify();
             }));
 
-        let row = div().flex().items_center().gap(px(8.)).child(input).child(
-            ui::pill_button(self.rt.motion(), p, "搜索", true)
-                .id("sq-go")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.search_tab_mut() = 0;
-                    cx.notify();
-                })),
-        );
+        let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
+            .id("sq-go")
+            .on_click(cx.listener(|this, _, _, cx| {
+                *this.ui.search_tab_mut() = 0;
+                cx.notify();
+            }));
 
-        let names = ["全部", "我的播客", "单集", "当前文字稿", "文字稿库"];
+        let row = if poster {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(41.))
+                .pl(px(13.))
+                .pr(px(6.))
+                .border_1()
+                .border_color(p.line)
+                .rounded(px(11.))
+                .bg(p.panel)
+                .child(icons::icon("search", 14., p.muted))
+                .child(field)
+                .child(go)
+        } else {
+            let input = div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .flex_1()
+                .min_w(px(0.))
+                .h(px(41.))
+                .px(px(13.))
+                .border_1()
+                .border_color(p.line)
+                .rounded(p.r(11.))
+                .bg(p.panel)
+                .child(icons::icon("search", 14., p.muted))
+                .child(field);
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(input)
+                .child(go)
+        };
+
+        let names: &[&str] = if poster {
+            &["全部", "我的播客", "单集"]
+        } else {
+            &["全部", "我的播客", "单集", "当前文字稿", "文字稿库"]
+        };
         let mut tabs = div().flex().items_center().gap(px(22.)).mt(px(16.));
         for (i, n) in names.iter().enumerate() {
             let on = i == tab;
@@ -300,17 +338,33 @@ impl AppState {
             body = body.child(list);
         }
 
-        div()
+        let root = div()
             .flex()
             .flex_col()
-            .px(px(26.))
+            .px(px(if poster { 0. } else { 26. }))
             .pt(px(26.))
             .pb(px(46.))
-            .child(head)
-            .child(row)
-            .child(tabs)
-            .child(index_row)
-            .child(hint)
-            .child(body)
+            .child(head);
+        if poster {
+            root.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .p(px(18.))
+                    .rounded(px(13.))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.panel)
+                    .child(row)
+                    .child(tabs)
+                    .child(body),
+            )
+        } else {
+            root.child(row)
+                .child(tabs)
+                .child(index_row)
+                .child(hint)
+                .child(body)
+        }
     }
 }

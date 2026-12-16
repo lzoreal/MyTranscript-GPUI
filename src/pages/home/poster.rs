@@ -364,7 +364,7 @@ impl AppState {
                         let btn = |id: String, icon: &'static str, col: gpui::Rgba| {
                             div()
                                 .id(id)
-                                .size(px(32.))
+                                .size(px(36.))
                                 .rounded_full()
                                 .flex()
                                 .items_center()
@@ -374,13 +374,13 @@ impl AppState {
                                 .border_color(rgba(0xffffff24))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(rgba(0xfd5c47ee)))
-                                .child(crate::icons::icon(icon, 14., col))
+                                .child(crate::icons::icon(icon, 15., col))
                         };
                         card = card.child(
                             div()
                                 .absolute()
-                                .top(px(10.))
-                                .right(px(10.))
+                                .top(px(14.))
+                                .right(px(14.))
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
