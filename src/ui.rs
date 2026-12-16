@@ -1,7 +1,7 @@
 //! 复用件：字距、眉标、分区标题、芯片、生成封面、开关、进度线。
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb};
 
 use crate::icons;
 use crate::theme::Palette;
@@ -20,11 +20,25 @@ pub const SERIF: &str = "Georgia";
 /// 逐字插空模拟 `.18em` 字距，用于全大写眉标与小标签。
 pub fn tracked(text: &str) -> String {
     let mut out = String::with_capacity(text.len() * 2);
-    for (i, ch) in text.chars().enumerate() {
-        if i > 0 {
+    let mut prev: Option<char> = None;
+    for ch in text.chars() {
+        if ch == ' ' {
+            // 英文标题的词间距不能缩水（「LOCAL AUDIO」不能变成连成一串）。
             out.push('\u{2009}');
+            out.push(' ');
+            out.push('\u{2009}');
+        } else {
+            // 只有拉丁字母/数字之间需要字距；中文保持连写（否则「最近笔记」会变成
+            // 「最 近 笔 记」，和真壳 section-title 差得很明显），标点前后也不插。
+            if let Some(p) = prev
+                && p.is_ascii_alphanumeric()
+                && ch.is_ascii_alphanumeric()
+            {
+                out.push('\u{2009}');
+            }
+            out.push(ch);
         }
-        out.push(ch);
+        prev = Some(ch);
     }
     out
 }

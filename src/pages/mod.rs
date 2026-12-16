@@ -201,13 +201,14 @@ impl AppState {
         _h: f32,
         _mt: f32,
     ) -> Div {
+        let height = if _h > 0. && _h < 180. { _h } else { 210. };
         let mut card = div()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .h(px(210.))
+            .h(px(height))
             .px(px(20.))
             .py(px(26.))
             .border_1()
