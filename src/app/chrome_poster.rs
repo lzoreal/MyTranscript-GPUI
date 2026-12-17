@@ -404,7 +404,7 @@ impl AppState {
             .unwrap_or_else(|| "还没有在播的单集".to_string());
         let ep_meta = ep
             .as_ref()
-            .map(|e| format!("{} · {}", e.show.to_uppercase(), e.date))
+            .map(|e| format!("{} · {}", e.show, e.date))
             .unwrap_or_else(|| "去播客库挑一集".to_string());
         let cover: AnyElement = match ep.as_ref() {
             Some(e) => ui::cover(self.rt.art(), ui::initial_of(&e.show), 46., &e.slug, 13.)
@@ -424,7 +424,22 @@ impl AppState {
         };
         let cur = self.library.elapsed();
         let total = ep.as_ref().map(|e| e.seconds).unwrap_or(0);
-        let step = |id: &'static str, icon: &'static str, color: gpui::Rgba| {
+        // 真壳 `body.player-open .dock`：按钮行在上，进度条在底部；未开字幕模块时
+        // `#dockModeBtn/#dockLangBtn` 被 `body.subs-off` 隐藏，只留速度与更多。
+        let epstep = |id: &'static str, icon: &'static str| {
+            div()
+                .id(id)
+                .size(px(28.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(rgba(0xffffff0d)).text_color(rgba(0xf7f4eeff)))
+                .text_color(rgba(0xf7f4ee6b))
+                .child(icons::icon(icon, 14., rgba(0xf7f4ee6b)))
+        };
+        let skip_btn = |id: &'static str, label: &'static str| {
             div()
                 .id(id)
                 .size(px(34.))
@@ -433,9 +448,250 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(rgba(0xffffff10)))
-                .child(icons::icon(icon, 15., color))
+                .font_family("Consolas")
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgba(0xf7f4ee80))
+                .hover(|s| s.bg(rgba(0xffffff0f)).text_color(rgba(0xf7f4eeff)))
+                .child(label)
         };
+        let quick_btn = |id: &'static str, label: &str, on: bool| {
+            let text_color = if on { p.accent } else { rgba(0xf7f4ee8f) };
+            div()
+                .id(id)
+                .h(px(28.))
+                .px(px(9.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(text_color)
+                .hover(|s| s.bg(rgba(0xffffff13)).text_color(rgba(0xf7f4eeff)))
+                .child(label.to_string())
+        };
+        let mut quick = div()
+            .flex()
+            .items_center()
+            .gap(px(0.))
+            .p(px(2.))
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(0xffffff0b))
+            .bg(rgba(0xffffff0b));
+        if self.module_on("transcript") {
+            let word_label = if self.prefs.word_mode() {
+                "逐词"
+            } else {
+                "逐句"
+            };
+            quick = quick.child(
+                quick_btn("poster-mode", word_label, !self.prefs.word_mode()).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        *this.prefs.word_mode_mut() = !this.prefs.word_mode();
+                        this.save();
+                        cx.notify();
+                    }),
+                ),
+            );
+        }
+        quick = quick.child(
+            quick_btn(
+                "poster-rate",
+                &crate::app::speed_label(self.prefs.speed()),
+                false,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                const RATES: [f32; 6] = [1., 1.25, 1.5, 1.75, 2., 0.75];
+                let at = RATES
+                    .iter()
+                    .position(|r| (this.prefs.speed() - r).abs() < 0.01);
+                *this.prefs.speed_mut() = RATES[(at.map(|i| i + 1).unwrap_or(0)) % RATES.len()];
+                this.save();
+                cx.notify();
+            })),
+        );
+        if self.module_on("transcript") {
+            let lang_label = if self.prefs.bilingual() {
+                "双语"
+            } else if self.prefs.lang() == crate::store::LangMode::Zh {
+                "中文"
+            } else {
+                "EN"
+            };
+            quick = quick.child(
+                quick_btn("poster-lang", lang_label, self.prefs.bilingual()).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        *this.prefs.bilingual_mut() = !this.prefs.bilingual();
+                        this.save();
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        let track_w = (w - 132.).max(1.);
+        let fill_w = (track_w * ratio).max(2.);
+        let pbar = div()
+            .mx(px(2.))
+            .mt(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .w(px(38.))
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgba(0xf7f4ee75))
+                    .child(clock(cur)),
+            )
+            .child(
+                div().flex_1().h(px(18.)).flex().items_center().child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(rgba(0xffffff1a))
+                        .child(
+                            div()
+                                .relative()
+                                .h_full()
+                                .w(px(fill_w))
+                                .rounded_full()
+                                .bg(gpui::linear_gradient(
+                                    90.,
+                                    gpui::linear_color_stop(rgba(0xfea094ff), 0.),
+                                    gpui::linear_color_stop(rgba(0xfd5c47ff), 1.),
+                                ))
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top(px(-1.5))
+                                        .right(px(-3.5))
+                                        .size(px(7.))
+                                        .rounded_full()
+                                        .bg(rgb(0xffffffff)),
+                                ),
+                        ),
+                ),
+            )
+            .child(
+                div()
+                    .w(px(38.))
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgba(0xf7f4ee75))
+                    .flex()
+                    .justify_end()
+                    .child(clock(total as f32)),
+            );
+        let dock = div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(cover)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.ink)
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(ep_title),
+                    )
+                    .child(
+                        div()
+                            .mt(px(3.))
+                            .text_size(px(11.))
+                            .text_color(rgba(0xf7f4ee80))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(ep_meta),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(epstep("poster-prev", "skip_prev").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.prev_episode();
+                            cx.notify();
+                        },
+                    )))
+                    .child(skip_btn("poster-back15", "−15″").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.skip_by(-15.);
+                            cx.notify();
+                        },
+                    )))
+                    .child(
+                        div()
+                            .id("poster-play")
+                            .size(px(44.))
+                            .rounded_full()
+                            .bg(rgb(0xf4efe6))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgb(0xfffffff2)))
+                            .child(icons::icon(
+                                if playing { "pause" } else { "play" },
+                                16.,
+                                rgb(0x101013),
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_play();
+                                cx.notify();
+                            })),
+                    )
+                    .child(skip_btn("poster-fwd30", "+30″").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.skip_by(30.);
+                            cx.notify();
+                        },
+                    )))
+                    .child(epstep("poster-next", "skip_next").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.next_episode();
+                            cx.notify();
+                        },
+                    ))),
+            )
+            .child(quick)
+            .child(
+                div()
+                    .id("poster-tools")
+                    .size(px(34.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff0b))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .text_color(rgba(0xf7f4ee85))
+                    .hover(|s| s.bg(rgba(0xffffff17)).text_color(rgba(0xf7f4eeff)))
+                    .child(icons::icon("more", 14., rgba(0xf7f4ee85)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.sheet_mut() = Some(Sheet::Tools);
+                        cx.notify();
+                    })),
+            );
         div()
             .absolute()
             .bottom(px(20.))
@@ -443,131 +699,30 @@ impl AppState {
             .right(px(0.))
             .flex()
             .justify_center()
-            .child(
-                timeout
+            .child({
+                let mut card = timeout
                     .w(px(w))
                     .px(px(16.))
                     .pt(px(14.))
                     .pb(px(12.))
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
                     .rounded(px(26.))
                     .border_1()
-                    .border_color(rgba(0xfd5c4724))
+                    .border_color(glass_line())
                     .bg(glass_bg())
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(
-                                div()
-                                    .w(px(38.))
-                                    .text_size(px(11.))
-                                    .font_family("Consolas")
-                                    .text_color(p.dim)
-                                    .child(clock(cur)),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .h(px(4.))
-                                    .rounded_full()
-                                    .bg(rgba(0xffffff1a))
-                                    .overflow_hidden()
-                                    .child(div().h_full().w(px((w - 120.) * ratio)).bg(p.accent)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(38.))
-                                    .text_size(px(11.))
-                                    .font_family("Consolas")
-                                    .text_color(p.dim)
-                                    .flex()
-                                    .justify_end()
-                                    .child(clock(total as f32)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(12.))
-                            .child(cover)
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        div()
-                                            .text_size(px(15.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(p.ink)
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .child(ep_title),
-                                    )
-                                    .child(
-                                        div()
-                                            .mt(px(4.))
-                                            .text_size(px(11.))
-                                            .text_color(p.muted)
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .child(ep_meta),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(step("poster-prev", "skip_prev", p.muted).on_click(
-                                        cx.listener(|this, _, _, cx| {
-                                            this.prev_episode();
-                                            cx.notify();
-                                        }),
-                                    ))
-                                    .child(
-                                        div()
-                                            .id("poster-play")
-                                            .size(px(44.))
-                                            .rounded_full()
-                                            .bg(rgb(0xf4efe6))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .cursor_pointer()
-                                            .hover(|s| s.bg(rgb(0xfffffff2)))
-                                            .child(icons::icon(
-                                                if playing { "pause" } else { "play" },
-                                                16.,
-                                                rgb(0x101013),
-                                            ))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.toggle_play();
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(step("poster-next", "skip_next", p.muted).on_click(
-                                        cx.listener(|this, _, _, cx| {
-                                            this.next_episode();
-                                            cx.notify();
-                                        }),
-                                    )),
-                            ),
-                    )
-                    // 真壳 dock 展开：width 300→700 约 320ms ease-out（GPUI 直接插宽度）
-                    .with_animation(
-                        ("poster-dock-open", on_reader as u32),
-                        Animation::new(std::time::Duration::from_millis(320))
-                            .with_easing(gpui::ease_out_quint()),
-                        move |el, t| el.w(px(300. + (w - 300.) * t)),
-                    ),
-            )
+                    .child(dock);
+                if ep.is_some() {
+                    card = card.child(pbar);
+                }
+                // 真壳 dock 展开：width 300→700 约 320ms ease-out（GPUI 直接插宽度）
+                card.with_animation(
+                    ("poster-dock-open", on_reader as u32),
+                    Animation::new(std::time::Duration::from_millis(320))
+                        .with_easing(gpui::ease_out_quint()),
+                    move |el, t| el.w(px(300. + (w - 300.) * t)),
+                )
+            })
             .into_any_element()
     }
 
@@ -676,6 +831,7 @@ impl AppState {
             );
         }
         let bar = div()
+            .relative()
             .flex_1()
             .min_w(px(0.))
             .h_full()
@@ -683,10 +839,36 @@ impl AppState {
             .flex()
             .items_center()
             .justify_between()
-            .border_b_1()
-            .border_color(rgba(0xffffff0e))
-            .bg(rgba(0x08080af0))
             .occlude()
+            // 真壳 `body.player-open .reader-top-actions`：
+            // linear-gradient(player-bg 0%, color-mix(82%) 56%, transparent 100%)、无下边框。
+            // 两段线性层精确还原 0/56/100 三档 alpha。
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .h(px(31.36))
+                    .bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(0x0d0b09ff), 0.),
+                        gpui::linear_color_stop(rgba(0x0d0b09d2), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(31.36))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(0x0d0b09d2), 0.),
+                        gpui::linear_color_stop(rgba(0x0d0b0900), 1.),
+                    )),
+            )
             .child(left)
             .child(right)
             .into_any_element();

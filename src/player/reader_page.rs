@@ -444,15 +444,13 @@ impl AppState {
                     .py(px(gap_y))
                     .rounded(if poster { px(0.) } else { p.r(8.) })
                     .when(poster, |el| {
-                        el.border_b_1()
-                            .border_color(gpui::rgba(0xffffff0e))
-                            .when(is_active, |d| {
-                                d.bg(gpui::linear_gradient(
-                                    90.,
-                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
-                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
-                                ))
-                            })
+                        el.when(is_active, |d| {
+                            d.bg(gpui::linear_gradient(
+                                90.,
+                                gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
+                            ))
+                        })
                     })
                     .when(!poster && is_active, |el| el.bg(p.wash()))
                     .when(find_cur == Some(i), |el| {
