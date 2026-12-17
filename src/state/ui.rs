@@ -420,6 +420,10 @@ pub struct Ui {
     poster_dock_gen: u64,
     /// 海报墙顶栏悬停展开态（真壳 `.topbar:hover{height:62px}`，右上角按钮随之淡入）
     poster_top_open: bool,
+    /// 顶栏右上角按钮层是否仍挂载（240ms 淡出期间保持 true，结束后由定时器卸载）
+    poster_top_shown: bool,
+    /// 顶栏每次开合递增：作为淡入淡出动画 id，避免复用已完成状态造成瞬切
+    poster_top_gen: u64,
     /// 海报墙阅读器左右侧栏（真壳 `body.reader-series-open` / `reader-notes-open`）
     reader_series_open: bool,
     reader_notes_open: bool,
@@ -625,6 +629,8 @@ impl Ui {
             poster_dock_shown: false,
             poster_dock_gen: 0,
             poster_top_open: false,
+            poster_top_shown: false,
+            poster_top_gen: 0,
             reader_series_open: false,
             reader_notes_open: false,
             reader_series_anim: 0,
@@ -1250,6 +1256,18 @@ impl Ui {
     }
     pub fn poster_top_open_mut(&mut self) -> &mut bool {
         &mut self.poster_top_open
+    }
+    pub fn poster_top_shown(&self) -> bool {
+        self.poster_top_shown
+    }
+    pub fn poster_top_shown_mut(&mut self) -> &mut bool {
+        &mut self.poster_top_shown
+    }
+    pub fn poster_top_gen(&self) -> u64 {
+        self.poster_top_gen
+    }
+    pub fn poster_top_gen_mut(&mut self) -> &mut u64 {
+        &mut self.poster_top_gen
     }
     pub fn reader_series_open(&self) -> bool {
         self.reader_series_open

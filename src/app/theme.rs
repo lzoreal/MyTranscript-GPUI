@@ -18,7 +18,7 @@ impl AppState {
             *self.prefs.pack_mut() = pk;
         }
         *self.ui.theme_pop_open_mut() = false;
-        *self.ui.poster_top_open_mut() = false;
+        self.poster_top_hide(cx);
         self.save();
         cx.notify();
     }

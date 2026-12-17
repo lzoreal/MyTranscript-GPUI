@@ -314,6 +314,9 @@ impl AppState {
         *self.ui.poster_dock_open_mut() = false;
         *self.ui.poster_dock_shown_mut() = false;
         *self.ui.poster_dock_gen_mut() = 0;
+        *self.ui.poster_top_open_mut() = false;
+        *self.ui.poster_top_shown_mut() = false;
+        *self.ui.poster_top_gen_mut() = 0;
         *self.ui.poster_locate_flash_mut() = None;
         cx.notify();
     }

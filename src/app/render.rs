@@ -112,6 +112,7 @@ impl Render for AppState {
                         let in_btn = my <= 70. && mx >= vw - 190.;
                         if !in_pop && !in_btn {
                             *this.ui.theme_pop_open_mut() = false;
+                            this.poster_top_hide(cx);
                             menu = true;
                         }
                     }
@@ -295,6 +296,7 @@ impl Render for AppState {
                             let mut menu = false;
                             if this.ui.theme_pop_open() {
                                 *this.ui.theme_pop_open_mut() = false;
+                                this.poster_top_hide(cx);
                                 menu = true;
                             }
                             if this.ui.sel_menu_mut().take().is_some() {

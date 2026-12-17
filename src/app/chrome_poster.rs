@@ -249,6 +249,8 @@ impl AppState {
     /// 平时按钮不渲染（opacity 0 且不吃点击），和真壳一致。
     pub(crate) fn poster_topbar(&self, _p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let opened = self.ui.poster_top_open() || self.ui.theme_pop_open();
+        let shown = opened || self.ui.poster_top_shown();
+        let top_gen = self.ui.poster_top_gen();
         let motion = self.rt.motion().clone();
         let btn = |id: &'static str, icon: &'static str| {
             let motion = motion.clone();
@@ -257,45 +259,52 @@ impl AppState {
                 .relative()
                 .size(px(40.))
                 .rounded_full()
-                .border_1()
-                .border_color(rgba(0xffffff14))
-                .bg(rgba(0xffffff12))
+                .bg(rgba(0xffffff14))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(motion.hover_wash(id, gpui::Hsla::from(rgba(0xffffff10)), px(999.)))
+                .shadow(vec![BoxShadow {
+                    color: rgba(0x0000003d).into(),
+                    blur_radius: px(30.),
+                    spread_radius: px(0.),
+                    inset: false,
+                    offset: point(px(0.), px(10.)),
+                }])
+                .child(motion.hover_wash(id, gpui::Hsla::from(rgba(0xffffff24)), px(999.)))
                 .child(icons::icon(icon, 16., rgb(0xf7f4ee)))
         };
-        // 桌面窗口要求无边框自绘：右上角固定三颗窗口按钮（最小化 / 最大化 / 关闭）。
-        // 真壳桌面壳 `.win-ctl-app` 同样挂在 `.top-actions` 末尾（主题/设置右侧）。
+        // 桌面窗口的自绘窗口三键：按真壳桌面壳 `.win-ctl-app` 挂进 `.top-actions`
+        // 末尾（主题 / 设置右侧），带 4px 外边距 + 10px 内边距 + 1px 分隔线；
+        // 按钮 26×30、圆角 10、默认 60% 墨色透明，hover 提亮并加淡底，关闭键 hover 红底白字。
+        // 顶栏未展开时 `.top-actions` 整体不渲染，三键随主题/设置一起淡入。
         let win_btn = |id: &'static str, icon: &'static str, close: bool| {
             let motion = motion.clone();
             let wash = if close {
-                gpui::Hsla::from(crate::theme::tokens::alert_red())
+                gpui::Hsla::from(crate::theme::tokens::mini_red())
             } else {
-                gpui::Hsla::from(rgba(0xffffff1c))
+                gpui::Hsla::from(rgba(0xffffff24))
             };
+            let (base, bright) = if close {
+                (rgba(0xf7f4ee99), rgb(0xffffffff))
+            } else {
+                (rgba(0xf7f4ee99), rgba(0xf7f4eef5))
+            };
+            let col = gpui::Rgba::from(motion.hover_color(id, base, bright));
             div()
                 .id(id)
                 .relative()
                 .flex_none()
-                .size(px(26.))
-                .rounded(px(6.))
+                .w(px(26.))
+                .h(px(30.))
+                .rounded(px(10.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(motion.hover_wash(id, wash, px(6.)))
-                .child(icons::icon(
-                    icon,
-                    12.,
-                    if close {
-                        rgba(0xf7f4eeaa)
-                    } else {
-                        rgba(0xf7f4ee99)
-                    },
-                ))
+                .child(motion.hover_probe(id, id))
+                .child(motion.hover_wash(id, wash, px(10.)))
+                .child(icons::icon(icon, 15., col))
         };
         let mut strip = div()
             .id("poster-topbar")
@@ -309,14 +318,22 @@ impl AppState {
             // 透明感应条也要挡住下面瓦片的点击，否则点右上角会误开节目页
             .occlude()
             .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                let v = *on;
-                if *this.ui.poster_top_open_mut() != v {
-                    *this.ui.poster_top_open_mut() = v;
+                if *on {
+                    *this.ui.poster_top_open_mut() = true;
+                    if !this.ui.poster_top_shown() {
+                        *this.ui.poster_top_shown_mut() = true;
+                        *this.ui.poster_top_gen_mut() += 1;
+                    }
                     cx.notify();
+                } else {
+                    this.poster_top_hide(cx);
                 }
             }));
-        if opened {
+        if shown {
             let actions = div()
+                .absolute()
+                .top(px(12.))
+                .right(px(14.))
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -336,40 +353,82 @@ impl AppState {
                         this.go(Page::Settings, cx);
                     },
                 )))
+                .child(
+                    div()
+                        .id("poster-win-ctl")
+                        .ml(px(4.))
+                        .pl(px(10.))
+                        .h(px(30.))
+                        .border_l_1()
+                        .border_color(rgba(0xffffff1a))
+                        .flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .child(
+                            win_btn("poster-win-min", "win_min", false)
+                                .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
+                        )
+                        .child(
+                            win_btn("poster-win-max", "win_max", false).on_click(
+                                cx.listener(|_, _, window, _| window.toggle_fullscreen()),
+                            ),
+                        )
+                        .child(win_btn("poster-win-close", "x", true).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.flush_store();
+                                cx.quit();
+                            },
+                        ))),
+                )
                 .with_animation(
-                    "poster-top-actions",
-                    Animation::new(std::time::Duration::from_millis(200))
-                        .with_easing(gpui::ease_out_quint()),
-                    |el, t| el.opacity(t).pt(px(12. - 6. * (1. - t))).pr(px(104.)),
+                    ("poster-top-actions", top_gen),
+                    // 真壳 `.topbar .top-actions`：opacity / translateY(-6px→0) 240ms --ease
+                    Animation::new(std::time::Duration::from_millis(240)),
+                    move |el, t| {
+                        let e = dock_ease(t);
+                        let (o, dy) = if opened {
+                            (e, 6. * (1. - e))
+                        } else {
+                            (1. - e, 6. * e)
+                        };
+                        el.opacity(o).top(px(12. - dy)).right(px(14.))
+                    },
                 );
             strip = strip.child(actions);
         }
-        // 窗口按钮常驻右上角：即使顶栏未悬停展开也能最小化/最大化/关闭。
-        let wins = div()
-            .id("poster-win-ctl")
-            .absolute()
-            .top(px(8.))
-            .right(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .occlude()
-            .child(
-                win_btn("poster-win-min", "win_min", false)
-                    .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
-            )
-            .child(
-                win_btn("poster-win-max", "win_max", false)
-                    .on_click(cx.listener(|_, _, window, _| window.toggle_fullscreen())),
-            )
-            .child(win_btn("poster-win-close", "x", true).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.flush_store();
-                    cx.quit();
-                },
-            )));
-        strip = strip.child(wins);
         strip.into_any_element()
+    }
+
+    /// 收起海报墙顶栏右侧按钮组：真正卸载由 250ms 定时器完成（期间保留淡出层）。
+    /// 主题弹层还开着时只记下悬停离开，等弹层关闭再走淡出（真壳 `.top-actions:focus-within`）。
+    pub(crate) fn poster_top_hide(&mut self, cx: &mut Context<Self>) {
+        *self.ui.poster_top_open_mut() = false;
+        if self.ui.theme_pop_open() {
+            cx.notify();
+            return;
+        }
+        if !self.ui.poster_top_shown() {
+            cx.notify();
+            return;
+        }
+        *self.ui.poster_top_gen_mut() += 1;
+        let top_gen = self.ui.poster_top_gen();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(250))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if !this.ui.poster_top_open()
+                    && !this.ui.theme_pop_open()
+                    && this.ui.poster_top_gen() == top_gen
+                {
+                    *this.ui.poster_top_shown_mut() = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// 底部播放器（folia-poster）：阅读态 580px；普通页有封面固定 700px 常开；
