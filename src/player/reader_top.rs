@@ -121,7 +121,7 @@ impl AppState {
                     .child(back)
                     .child(rail("rdx-tab-series", "剧集", false).on_click(cx.listener(
                         |this, _, _, cx| {
-                            *this.ui.sheet_mut() = Some(Sheet::Chapters);
+                            *this.ui.sheet_mut() = Some(Sheet::Queue);
                             cx.notify();
                         },
                     )))

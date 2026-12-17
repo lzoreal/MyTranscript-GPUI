@@ -586,6 +586,7 @@ impl AppState {
         let pill = |id: &'static str, label: &'static str| {
             div()
                 .id(id)
+                .relative()
                 .h(px(30.))
                 .px(px(12.))
                 .flex()
@@ -595,6 +596,7 @@ impl AppState {
                 .border_1()
                 .border_color(edge)
                 .bg(rgba(0x00000000))
+                .occlude()
                 .text_size(px(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
@@ -608,13 +610,13 @@ impl AppState {
             .gap(px(8.))
             .child(
                 pill("poster-rd-back", "← 主页").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.page_mut() = Page::Episode;
+                    *this.ui.page_mut() = Page::Home;
                     cx.notify();
                 })),
             )
             .child(
                 pill("poster-rd-series", "剧集").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.sheet_mut() = Some(Sheet::Chapters);
+                    *this.ui.sheet_mut() = Some(Sheet::Queue);
                     cx.notify();
                 })),
             )
@@ -668,6 +670,7 @@ impl AppState {
             .border_b_1()
             .border_color(rgba(0xffffff0e))
             .bg(rgba(0x08080af0))
+            .occlude()
             .child(left)
             .child(right)
             .into_any_element()
