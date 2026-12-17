@@ -406,16 +406,59 @@ impl Render for AppState {
                 .min_w_0()
                 .min_h_0()
                 .overflow_hidden()
-                .when(
-                    page_now == Page::Reader && self.ui.reader_series_open(),
-                    |d| d.pl(px(220.)),
-                )
-                .when(
-                    page_now == Page::Reader && self.ui.reader_notes_open(),
-                    |d| d.pr(px(250.)),
-                )
                 .child(scroller);
-            root = root.child(main);
+            let mut main_el = main.into_any_element();
+            if page_now == Page::Reader {
+                // 真壳 `.reader{transition:left/right 240ms var(--ease)}`：
+                // 左右侧栏开合时正文让位跟着滑，而不是瞬间跳。
+                let srev = self.ui.reader_series_anim();
+                let sopen = self.ui.reader_series_open();
+                if srev > 0 {
+                    main_el = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .w_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .child(main_el)
+                        .with_animation(
+                            ("poster-reader-left", srev),
+                            Animation::new(std::time::Duration::from_millis(240))
+                                .with_easing(gpui::ease_out_quint()),
+                            move |el, t| {
+                                let w = if sopen { 220. * t } else { 220. * (1. - t) };
+                                el.pl(px(w))
+                            },
+                        )
+                        .into_any_element();
+                }
+                let nrev = self.ui.reader_notes_anim();
+                let nopen = self.ui.reader_notes_open();
+                if nrev > 0 {
+                    main_el = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .w_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .child(main_el)
+                        .with_animation(
+                            ("poster-reader-right", nrev),
+                            Animation::new(std::time::Duration::from_millis(240))
+                                .with_easing(gpui::ease_out_quint()),
+                            move |el, t| {
+                                let w = if nopen { 250. * t } else { 250. * (1. - t) };
+                                el.pr(px(w))
+                            },
+                        )
+                        .into_any_element();
+                }
+            }
+            root = root.child(main_el);
             let chrome_on = page_now != Page::Reader && !self.ui.player_open();
             if chrome_on && self.prefs.sidebar() {
                 let side = self.poster_sidebar(&p, cx);

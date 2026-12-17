@@ -585,8 +585,8 @@ impl AppState {
         let edge = rgba(0xffffff24);
         let open_series = self.ui.reader_series_open();
         let open_notes = self.ui.reader_notes_open();
-        let left_x = side + if open_series { 220. } else { 0. };
-        let right_x = side + if open_notes { 250. } else { 0. };
+        let series_rev = self.ui.reader_series_anim();
+        let notes_rev = self.ui.reader_notes_anim();
         let pill = |id: &'static str, label: &'static str, on: bool| {
             div()
                 .id(id)
@@ -628,6 +628,7 @@ impl AppState {
                     |this, _, _, cx| {
                         let v = !this.ui.reader_series_open();
                         *this.ui.reader_series_open_mut() = v;
+                        *this.ui.reader_series_anim_mut() += 1;
                         cx.notify();
                     },
                 )),
@@ -637,6 +638,7 @@ impl AppState {
                     |this, _, _, cx| {
                         let v = !this.ui.reader_notes_open();
                         *this.ui.reader_notes_open_mut() = v;
+                        *this.ui.reader_notes_anim_mut() += 1;
                         cx.notify();
                     },
                 )),
@@ -673,12 +675,10 @@ impl AppState {
                     .child(ui::tracked(&show_name)),
             );
         }
-        div()
-            .absolute()
-            .top(px(15.))
-            .left(px(left_x))
-            .right(px(right_x))
-            .h(px(56.))
+        let bar = div()
+            .flex_1()
+            .min_w(px(0.))
+            .h_full()
             .px(px(14.))
             .flex()
             .items_center()
@@ -689,6 +689,58 @@ impl AppState {
             .occlude()
             .child(left)
             .child(right)
+            .into_any_element();
+        let mut inner = bar;
+        if series_rev > 0 {
+            inner = div()
+                .flex()
+                .w_full()
+                .h_full()
+                .child(inner)
+                .with_animation(
+                    ("poster-top-left", series_rev),
+                    Animation::new(std::time::Duration::from_millis(240))
+                        .with_easing(gpui::ease_out_quint()),
+                    move |el, t| {
+                        let w = if open_series {
+                            220. * t
+                        } else {
+                            220. * (1. - t)
+                        };
+                        el.pl(px(w))
+                    },
+                )
+                .into_any_element();
+        }
+        if notes_rev > 0 {
+            inner = div()
+                .flex()
+                .w_full()
+                .h_full()
+                .child(inner)
+                .with_animation(
+                    ("poster-top-right", notes_rev),
+                    Animation::new(std::time::Duration::from_millis(240))
+                        .with_easing(gpui::ease_out_quint()),
+                    move |el, t| {
+                        let w = if open_notes {
+                            250. * t
+                        } else {
+                            250. * (1. - t)
+                        };
+                        el.pr(px(w))
+                    },
+                )
+                .into_any_element();
+        }
+        div()
+            .absolute()
+            .top(px(15.))
+            .left(px(side))
+            .right(px(side))
+            .h(px(56.))
+            .flex()
+            .child(inner)
             .into_any_element()
     }
 }

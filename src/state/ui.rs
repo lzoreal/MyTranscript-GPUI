@@ -400,6 +400,9 @@ pub struct Ui {
     /// 海报墙阅读器左右侧栏（真壳 `body.reader-series-open` / `reader-notes-open`）
     reader_series_open: bool,
     reader_notes_open: bool,
+    /// 侧栏每次开合递增：驱动滑入/滑出动画，0 表示尚未交互（首屏静态收起，不闪一下）
+    reader_series_anim: u64,
+    reader_notes_anim: u64,
     /// 海报墙横向无限平面：当前拖拽偏移（0..视口宽）、列相位、按下时的指针 x
     poster_wall_x: f32,
     poster_wall_shift: i32,
@@ -555,6 +558,8 @@ impl Ui {
             poster_top_open: false,
             reader_series_open: false,
             reader_notes_open: false,
+            reader_series_anim: 0,
+            reader_notes_anim: 0,
             poster_wall_x: 0.,
             poster_wall_shift: 0,
             poster_wall_drag: None,
@@ -1136,6 +1141,18 @@ impl Ui {
     }
     pub fn reader_notes_open_mut(&mut self) -> &mut bool {
         &mut self.reader_notes_open
+    }
+    pub fn reader_series_anim(&self) -> u64 {
+        self.reader_series_anim
+    }
+    pub fn reader_series_anim_mut(&mut self) -> &mut u64 {
+        &mut self.reader_series_anim
+    }
+    pub fn reader_notes_anim(&self) -> u64 {
+        self.reader_notes_anim
+    }
+    pub fn reader_notes_anim_mut(&mut self) -> &mut u64 {
+        &mut self.reader_notes_anim
     }
 
     pub fn poster_wall_x(&self) -> f32 {

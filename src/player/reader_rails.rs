@@ -99,7 +99,10 @@ impl AppState {
             title,
             "poster-series-close",
             cx,
-            |this| *this.ui.reader_series_open_mut() = false,
+            |this| {
+                *this.ui.reader_series_open_mut() = false;
+                *this.ui.reader_series_anim_mut() += 1;
+            },
         );
         let mut body = div()
             .id("poster-series-body")
@@ -220,16 +223,25 @@ impl AppState {
                     .child(header)
                     .child(body),
             );
-        if open {
+        let rev = self.ui.reader_series_anim();
+        if rev == 0 {
+            // 首次进入阅读页：静态收起在屏幕外，不能播一遍滑出动画。
+            rail.left(px(-SERIES_W)).into_any_element()
+        } else {
             rail.with_animation(
-                "poster-series-rail-in",
-                Animation::new(std::time::Duration::from_millis(260))
+                ("poster-series-rail-anim", rev),
+                Animation::new(std::time::Duration::from_millis(240))
                     .with_easing(gpui::ease_out_quint()),
-                |el, t| el.left(px(-SERIES_W * (1. - t))),
+                move |el, t| {
+                    let left = if open {
+                        -SERIES_W + SERIES_W * t
+                    } else {
+                        -SERIES_W * t
+                    };
+                    el.left(px(left))
+                },
             )
             .into_any_element()
-        } else {
-            rail.left(px(-SERIES_W)).into_any_element()
         }
     }
 
@@ -255,7 +267,10 @@ impl AppState {
             "本集".into(),
             "poster-notes-close",
             cx,
-            |this| *this.ui.reader_notes_open_mut() = false,
+            |this| {
+                *this.ui.reader_notes_open_mut() = false;
+                *this.ui.reader_notes_anim_mut() += 1;
+            },
         );
         let mut body = div()
             .id("poster-notes-body")
@@ -469,16 +484,24 @@ impl AppState {
                     .child(header)
                     .child(body),
             );
-        if open {
+        let rev = self.ui.reader_notes_anim();
+        if rev == 0 {
+            rail.right(px(-NOTES_W)).into_any_element()
+        } else {
             rail.with_animation(
-                "poster-notes-rail-in",
-                Animation::new(std::time::Duration::from_millis(260))
+                ("poster-notes-rail-anim", rev),
+                Animation::new(std::time::Duration::from_millis(240))
                     .with_easing(gpui::ease_out_quint()),
-                |el, t| el.right(px(-NOTES_W * (1. - t))),
+                move |el, t| {
+                    let right = if open {
+                        -NOTES_W + NOTES_W * t
+                    } else {
+                        -NOTES_W * t
+                    };
+                    el.right(px(right))
+                },
             )
             .into_any_element()
-        } else {
-            rail.right(px(-NOTES_W)).into_any_element()
         }
     }
 }
