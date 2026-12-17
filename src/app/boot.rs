@@ -343,5 +343,10 @@ impl AppState {
         {
             *self.ui.tab_mut() = t;
         }
+        // 截图/自动化：无封面空态注入（清空内存队列，不触发落盘），验收海报墙 300/340px 收纳底栏。
+        if crate::probe::on("MYT_NO_EP") {
+            self.library.queue_mut().clear();
+            *self.library.playing_mut() = false;
+        }
     }
 }

@@ -277,37 +277,17 @@ impl AppState {
             Some(ep) if !live => (self.library.elapsed() / ep.seconds.max(1) as f32).clamp(0., 1.),
             _ => 0.,
         };
-        // 真壳：`.dock, body.player-open .dock` 固定 700px；无封面才收 300/340px；
-        // `body.player-open .dock` 覆盖为 580px，并隐藏切集/快进/快捷/工具。
+        // 真壳 folia-poster 底部两层：
+        // - 普通页静止态是独立的 300px 药丸 `.dockpill`（body:not(.player-open)），
+        //   鼠标移入药丸 → 药丸淡出、700px `.dock` 淡入展开；移出 dock 再回到药丸。
+        // - 阅读页 `body.player-open .dock` 没有药丸，固定 580px 展开。
+        // - 无封面/无单集时 `.dock:has(.cover[hidden])` 收成 340px（悬停态）。
         let compact = !on_reader && ep.is_none() && !live;
-        let timeout = if compact {
-            div()
-                .id("poster-dock-hit")
-                .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                    let v = *on;
-                    if *this.ui.poster_dock_open_mut() != v {
-                        *this.ui.poster_dock_open_mut() = v;
-                        cx.notify();
-                    }
-                }))
-        } else {
-            div().id("poster-dock-full")
-        };
-        let compact_hover = compact && self.ui.poster_dock_open();
-        let buffering = self
-            .rt
-            .audio()
-            .shared
-            .loading
-            .load(std::sync::atomic::Ordering::Relaxed);
+        let pill = !on_reader && !self.ui.poster_dock_open();
         let w = if on_reader {
             580.0_f32.min(vw - 32.)
         } else if compact {
-            if compact_hover {
-                340.0_f32.min(vw - 32.)
-            } else {
-                300.0_f32.min(vw - 32.)
-            }
+            340.0_f32.min(vw - 32.)
         } else {
             700.0_f32.min(vw - 140.)
         };
@@ -346,7 +326,7 @@ impl AppState {
                     .size(px(46.))
                     .flex_none()
                     .rounded(px(13.))
-                    .bg(rgb(0x19191d))
+                    .bg(rgb(0x141417))
                     .border_1()
                     .border_color(rgba(0xffffff14))
                     .flex()
@@ -356,6 +336,206 @@ impl AppState {
                     .into_any_element(),
             }
         };
+        if pill {
+            let idle = ep.is_none() && !live;
+            let pill_title = if idle {
+                "还没有在播的单集".to_string()
+            } else {
+                ep_title.clone()
+            };
+            let pill_meta = if live {
+                "RADIO · LIVE".to_string()
+            } else if idle {
+                "去播客库挑一集".to_string()
+            } else {
+                [show_name.as_str(), show_date.as_str()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            };
+            let pill_cover: AnyElement = if live {
+                div()
+                    .size(px(36.))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(rgb(0x19191d))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icons::icon("radio", 15., p.accent))
+                    .into_any_element()
+            } else {
+                match ep.as_ref() {
+                    Some(e) => match self.rt.art().bitmap(&e.slug) {
+                        Some(pic) => div()
+                            .size(px(36.))
+                            .flex_none()
+                            .rounded(px(18.))
+                            .overflow_hidden()
+                            .child(
+                                gpui::img(pic)
+                                    .object_fit(gpui::ObjectFit::Cover)
+                                    .size_full()
+                                    .rounded(px(18.)),
+                            )
+                            .into_any_element(),
+                        None => {
+                            ui::cover(self.rt.art(), ui::initial_of(&e.show), 36., &e.slug, 18.)
+                                .into_any_element()
+                        }
+                    },
+                    None => div()
+                        .size(px(36.))
+                        .flex_none()
+                        .rounded_full()
+                        .bg(gpui::linear_gradient(
+                            135.,
+                            gpui::linear_color_stop(rgba(0x3b2523ff), 0.),
+                            gpui::linear_color_stop(rgba(0x171518ff), 1.),
+                        ))
+                        .border_1()
+                        .border_color(rgba(0xffffff14))
+                        .into_any_element(),
+                }
+            };
+            let pill_play = div()
+                .size(px(36.))
+                .flex_none()
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(0xfe9d91ff))
+                .bg(gpui::linear_gradient(
+                    160.,
+                    gpui::linear_color_stop(rgba(0xfe8b7cff), 0.),
+                    gpui::linear_color_stop(rgba(0xfd5c47ff), 1.),
+                ))
+                .flex()
+                .items_center()
+                .justify_center()
+                .shadow(vec![BoxShadow {
+                    color: rgba(0xfd5c47b8).into(),
+                    blur_radius: px(30.),
+                    spread_radius: px(-14.),
+                    inset: false,
+                    offset: point(px(0.), px(14.)),
+                }])
+                .child(icons::icon(
+                    if playing { "pause" } else { "play" },
+                    15.,
+                    rgb(0x14100f),
+                ));
+            let mut pfill = div().h_full().rounded_full().bg(p.accent);
+            if ratio > 0. {
+                pfill = pfill.w(relative(ratio));
+            } else {
+                pfill = pfill.w(px(0.));
+            }
+            return div()
+                .absolute()
+                .bottom(px(16.))
+                .left(px(0.))
+                .right(px(0.))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .id("poster-pill")
+                        .w(px(300.0_f32.min(vw - 32.)))
+                        .px(px(14.))
+                        .py(px(6.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .rounded(px(25.))
+                        .border_1()
+                        .border_color(glass_line())
+                        .bg(glass_bg())
+                        .occlude()
+                        .shadow(vec![
+                            BoxShadow {
+                                color: rgba(0x000000e6).into(),
+                                blur_radius: px(40.),
+                                spread_radius: px(-22.),
+                                inset: false,
+                                offset: point(px(0.), px(18.)),
+                            },
+                            BoxShadow {
+                                color: rgba(0xfd5c471f).into(),
+                                blur_radius: px(0.),
+                                spread_radius: px(1.),
+                                inset: true,
+                                offset: point(px(0.), px(0.)),
+                            },
+                            BoxShadow {
+                                color: rgba(0xffffff1a).into(),
+                                blur_radius: px(0.),
+                                spread_radius: px(0.),
+                                inset: true,
+                                offset: point(px(0.), px(1.)),
+                            },
+                        ])
+                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                            if *on && !*this.ui.poster_dock_open_mut() {
+                                *this.ui.poster_dock_open_mut() = true;
+                                cx.notify();
+                            }
+                        }))
+                        .child(
+                            div()
+                                .h(px(36.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(pill_cover)
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.))
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .text_size(px(12.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(p.ink)
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .text_ellipsis()
+                                                .child(pill_title),
+                                        )
+                                        .child(
+                                            div()
+                                                .mt(px(2.))
+                                                .font_family(MONO)
+                                                .text_size(px(10.))
+                                                .text_color(rgba(0xf7f4ee80))
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .text_ellipsis()
+                                                .child(pill_meta),
+                                        ),
+                                )
+                                .child(pill_play),
+                        )
+                        .child(
+                            div()
+                                .h(px(2.))
+                                .w_full()
+                                .rounded(px(2.))
+                                .bg(rgba(0xffffff1a))
+                                .overflow_hidden()
+                                .child(pfill),
+                        ),
+                )
+                .into_any_element();
+        }
+        let buffering = self
+            .rt
+            .audio()
+            .shared
+            .loading
+            .load(std::sync::atomic::Ordering::Relaxed);
         let cur = self.library.elapsed();
         let total = ep.as_ref().map(|e| e.seconds).unwrap_or(0);
         // 真壳 `body.player-open .dock`：按钮行在上，进度条在底部；未开字幕模块时
@@ -755,7 +935,8 @@ impl AppState {
             .flex()
             .justify_center()
             .child({
-                let mut card = timeout
+                let mut card = div()
+                    .id("poster-dock-full")
                     .w(px(w))
                     .px(px(16.))
                     .pt(px(14.))
@@ -795,6 +976,14 @@ impl AppState {
                     .child(dock);
                 if ep.is_some() || live {
                     card = card.child(pbar);
+                }
+                if !on_reader {
+                    card = card.on_hover(cx.listener(|this, on: &bool, _, cx| {
+                        if !*on && *this.ui.poster_dock_open_mut() {
+                            *this.ui.poster_dock_open_mut() = false;
+                            cx.notify();
+                        }
+                    }));
                 }
                 card
             })

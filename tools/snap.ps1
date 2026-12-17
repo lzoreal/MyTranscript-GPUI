@@ -19,6 +19,9 @@
   [string]$Click = "",
   [string]$Click2 = "",
   [string]$Click3 = "",
+  [string]$DragFrom = "",
+  [string]$DragTo = "",
+  [int]$DragSteps = 12,
   [string]$HoverAt = "",
   [string]$Keys = "",
 [string]$ScrollAt = "",
@@ -46,6 +49,7 @@ public class Snap {
   [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 }
 "@
 
@@ -130,10 +134,41 @@ function Send-ClickAt([IntPtr]$handle, [string]$xy, [int]$wait) {
   [void][Snap]::PostMessage($handle, 0x202, [IntPtr]0, $lp2)  # WM_LBUTTONUP
   Start-Sleep -Milliseconds $wait
 }
+function Send-DragAt([IntPtr]$handle, [string]$from, [string]$to, [int]$steps) {
+  $a = $from.Split(",")
+  $b = $to.Split(",")
+  $x0 = [int]([double]$a[0] * 1.5); $y0 = [int]([double]$a[1] * 1.5)
+  $x1 = [int]([double]$b[0] * 1.5); $y1 = [int]([double]$b[1] * 1.5)
+  $lp0 = [IntPtr](($y0 -shl 16) -bor ($x0 -band 0xFFFF))
+  [void][Snap]::PostMessage($handle, 0x200, [IntPtr]0, $lp0)
+  Start-Sleep -Milliseconds 60
+  [void][Snap]::PostMessage($handle, 0x201, [IntPtr]1, $lp0)
+  Start-Sleep -Milliseconds 50
+  for ($i = 1; $i -le $steps; $i++) {
+    $t = $i / [double]$steps
+    $px = [int]($x0 + ($x1 - $x0) * $t); $py = [int]($y0 + ($y1 - $y0) * $t)
+    $lp = [IntPtr](($py -shl 16) -bor ($px -band 0xFFFF))
+    [void][Snap]::PostMessage($handle, 0x200, [IntPtr]1, $lp)
+    Start-Sleep -Milliseconds 24
+  }
+  $lp1 = [IntPtr](($y1 -shl 16) -bor ($x1 -band 0xFFFF))
+  [void][Snap]::PostMessage($handle, 0x202, [IntPtr]0, $lp1)
+  Start-Sleep -Milliseconds 700
+}
 if ($HoverAt -ne "") {
   $parts = $HoverAt.Split(",")
   $hx = [int]([double]$parts[0] * 1.5)
   $hy = [int]([double]$parts[1] * 1.5)
+  # 先移到窗口左上角再进目标点：GPUI 会丢弃“坐标与上次相同”的 WM_MOUSEMOVE，
+  # 连续两次体检同一位置时若不先清位，悬停/展开就不会触发。
+  [void][Snap]::SetCursorPos(2, 2)
+  [void][Snap]::PostMessage($h, 0x200, [IntPtr]0, [IntPtr]((10 -shl 16) -bor 10))
+  Start-Sleep -Milliseconds 80
+  $pt = New-Object Snap+POINT
+  $pt.X = $hx; $pt.Y = $hy
+  [void][Snap]::ClientToScreen($h, [ref]$pt)
+  [void][Snap]::SetCursorPos($pt.X, $pt.Y)
+  Start-Sleep -Milliseconds 80
   $hlp = [IntPtr](($hy -shl 16) -bor ($hx -band 0xFFFF))
   [void][Snap]::PostMessage($h, 0x200, [IntPtr]0, $hlp)  # WM_MOUSEMOVE（只悬停不点击）
   Start-Sleep -Milliseconds 900
@@ -169,6 +204,7 @@ function Invoke-Scroll($h, $times, $at) {
 if ($ScrollFirst -and $Scroll -gt 0) { Invoke-Scroll $h $Scroll $ScrollAt }
 if ($Click -ne "") { Send-ClickAt $h $Click $ClickWait }
 if ($Click2 -ne "") { Send-ClickAt $h $Click2 $ClickWait }
+if ($DragFrom -ne "" -and $DragTo -ne "") { Send-DragAt $h $DragFrom $DragTo $DragSteps }
 
 # 往刚点中的输入框打字（WM_CHAR，逐字符）：验收填空 / 听写 / 问答要能真敲进去。
 if ($Keys -ne "") {
