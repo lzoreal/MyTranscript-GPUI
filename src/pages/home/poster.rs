@@ -97,17 +97,17 @@ fn wall_flight_ms(reach: f32) -> f32 {
 }
 
 /// 点选/收起飞行时长：按格位变化最大的像素位移估算 reach。
-fn poster_flight_ms(key: usize, closing: bool, col_w: f32, row_h: f32) -> f32 {
+fn poster_flight_ms(key: usize, closing: bool, col_w: f32, row_h: f32, pan_reach: f32) -> f32 {
     let (variant, n) = (key / 10000, key % 10000);
     let _ = variant;
     let b = n / 12;
     let slot = n % 12;
     if slot >= 12 || b >= 4 {
-        return 420.;
+        return wall_flight_ms(pan_reach);
     }
     let tpl = &TEMPLATES[b % TEMPLATES.len()];
     let Some(arr) = expanded_block(tpl, slot) else {
-        return 420.;
+        return wall_flight_ms(pan_reach);
     };
     let (sx, sy, sw, sh) = tpl[slot];
     let (ex, ey, ew, eh) = arr[slot];
@@ -118,7 +118,7 @@ fn poster_flight_ms(key: usize, closing: bool, col_w: f32, row_h: f32) -> f32 {
     let dy = (z.1 - a.1).abs() * (row_h + GAP);
     let dw = (z.2 - a.2).abs() * col_w;
     let dh = (z.3 - a.3).abs() * row_h;
-    wall_flight_ms(dx.max(dy).max(dw).max(dh))
+    wall_flight_ms(dx.max(dy).max(dw).max(dh).max(pan_reach.abs()))
 }
 
 /// 弹簧阶跃响应（0→1，质量 1，刚度 300，阻尼 34）：t 为 0..1 的归一化进度（对应 ms）。
@@ -553,6 +553,71 @@ impl AppState {
     /// 当前墙面上所有可见瓦片的屏幕矩形（含纵向两份循环副本）：
     /// `(key, (x, y, w, h))`。与 `home_poster` 的布局算法逐项一致，
     /// 供「定位到正在播放」和键盘光标选邻格共用。
+    /// 真壳 `syncPlayingTiles`：同一节目在墙上有多份副本时，只挑一张在播瓦片
+    /// （优先保留已有那张；否则挑视口内可见面积最大且离中心最近的副本）。
+    fn poster_pick_playing_key(
+        &self,
+        avail: f32,
+        vh: f32,
+        pool: &[crate::data::Show],
+    ) -> Option<usize> {
+        let ep = self.current_episode()?;
+        if self.library.live() || pool.is_empty() {
+            return None;
+        }
+        let cur_slug = ep.slug.as_str();
+        let (cw, rh, bh, wh) = poster_metrics(avail);
+        let wall_x = self.ui.poster_wall_x();
+        let wall_y = self.ui.poster_wall_y();
+        let shift = self.ui.poster_wall_shift();
+        let stored = self.ui.poster_playing_key();
+        let mut candidates: Vec<(usize, bool, f32)> = Vec::new();
+        for k in 0..2i32 {
+            let variant = (k - 1 + shift).rem_euclid(4) as usize;
+            let col_left = wall_x + (k - 1) as f32 * avail;
+            if col_left >= avail || col_left + avail <= 0. {
+                continue;
+            }
+            for b in 0..4usize {
+                let tpl = &TEMPLATES[b % TEMPLATES.len()];
+                let sy0 = (b as f32 * bh - wall_y).rem_euclid(wh);
+                for sy in [sy0, sy0 - wh] {
+                    if sy + bh <= -24. || sy >= WALL_VIEW_H + 24. {
+                        continue;
+                    }
+                    for (slot, &(gx, gy, gw, gh)) in tpl.iter().enumerate() {
+                        let n = b * 12 + slot;
+                        let idx = (n + variant * 13) % pool.len();
+                        if pool[idx].slug != cur_slug {
+                            continue;
+                        }
+                        let key = variant * 10000 + n;
+                        let x = col_left + gx as f32 * (cw + GAP);
+                        let y = sy + gy as f32 * (rh + GAP);
+                        let w = gw as f32 * cw + (gw as f32 - 1.) * GAP;
+                        let h = gh as f32 * rh + (gh as f32 - 1.) * GAP;
+                        let ix = ((x + w).min(avail) - x.max(0.)).max(0.);
+                        let iy = ((y + h).min(vh) - y.max(0.)).max(0.);
+                        let visible = ix > 0. && iy > 0.;
+                        let dx = x + w / 2. - avail / 2.;
+                        let dy = y + h / 2. - vh / 2.;
+                        candidates.push((key, visible, dx * dx + dy * dy));
+                    }
+                }
+            }
+        }
+        if let Some(k) = stored
+            && candidates.iter().any(|(key, _, _)| *key == k)
+        {
+            return Some(k);
+        }
+        candidates
+            .into_iter()
+            .filter(|(_, visible, _)| *visible)
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(key, _, _)| key)
+    }
+
     fn poster_wall_cards(&self, avail: f32) -> Vec<PosterCardHit> {
         let pool = self.poster_pool();
         if pool.is_empty() {
@@ -567,20 +632,26 @@ impl AppState {
             .current_episode()
             .map(|e| e.slug.clone())
             .unwrap_or_default();
+        let vh = self.ui.page_h().max(200.);
+        let playing_key = if now_playing && !cur_slug.is_empty() {
+            self.ui
+                .poster_playing_key()
+                .filter(|k| self.poster_slug_of_key(*k).as_deref() == Some(cur_slug.as_str()))
+                .or_else(|| self.poster_pick_playing_key(avail, vh, &pool))
+        } else {
+            None
+        };
         let mut out = Vec::new();
         for k in 0..4i32 {
             let variant = (k - 1 + shift).rem_euclid(4) as usize;
             let col_left = wall_x + (k - 1) as f32 * avail;
             for b in 0..4usize {
                 let tpl = &TEMPLATES[b % TEMPLATES.len()];
-                let play_slot = if now_playing && !cur_slug.is_empty() {
-                    tpl.iter().enumerate().find_map(|(slot, _)| {
-                        let idx = (b * 12 + slot + variant * 13) % pool.len();
-                        (pool[idx].slug == cur_slug).then_some(slot)
-                    })
-                } else {
-                    None
-                };
+                let play_slot = playing_key.and_then(|pk| {
+                    let pv = pk / 10000;
+                    let pn = pk % 10000;
+                    (pv == variant && pn / 12 == b).then_some(pn % 12)
+                });
                 let layout = play_slot.and_then(|p| expanded_block(tpl, p));
                 let sy0 = (b as f32 * bh - wall_y).rem_euclid(wh);
                 for sy in [sy0, sy0 - wh] {
@@ -1080,15 +1151,20 @@ impl AppState {
 
         // 点选放大/收起的弹簧飞行：按真实布局逐帧改几何，命中区跟着卡片走；
         // 时长按位移积分（260..560ms）与真壳 WALL_FLIGHT_MS 一致。
+        let open_pan = self
+            .ui
+            .poster_cam()
+            .map(|(_, _, _, dx, dy, _)| (dx * dx + dy * dy).sqrt())
+            .unwrap_or(0.);
         let open_ms = self
             .ui
             .poster_peek()
-            .map(|k| poster_flight_ms(k, false, col_w, col_w))
+            .map(|k| poster_flight_ms(k, false, col_w, col_w, open_pan))
             .unwrap_or(420.);
         let close_ms = self
             .ui
             .poster_peek_close()
-            .map(|(k, _)| poster_flight_ms(k, true, col_w, col_w))
+            .map(|(k, _)| poster_flight_ms(k, true, col_w, col_w, 0.))
             .unwrap_or(420.);
         let mut peek_animating = false;
         if let Some(t0) = self.ui.poster_peek_start() {
@@ -1229,11 +1305,33 @@ impl AppState {
         let peek_start = self.ui.poster_peek_start();
         let peek_close = self.ui.poster_peek_close();
         let now_render = std::time::Instant::now();
+        // 入场只在建墙/换主题时播一次（真壳 revealFoliaWall）：记录签名与起始时刻，
+        // 之后滚动新挂载的瓦片不再重复从中心错峰弹入。
+        let cur_sig = (self.ui.page_gen(), self.prefs.pack());
+        if self.ui.poster_enter_sig() != Some(cur_sig) {
+            *self.ui.poster_enter_sig_mut() = Some(cur_sig);
+            *self.ui.poster_enter_at_mut() = Some(now_render);
+        }
+        let enter_start = self.ui.poster_enter_at().unwrap_or(now_render);
+        let enter_ms_elapsed = now_render.duration_since(enter_start).as_secs_f32() * 1000.;
+        let enter_active = enter_ms_elapsed < 800.;
+        // 刚移出 hover 的瓦片保留 560ms 缩回/斜光淡出
+        let hover_out = self.ui.poster_hover_out();
+        let hover_out_key = hover_out
+            .and_then(|(k, t0)| (now_render.duration_since(t0).as_secs_f32() < 0.70).then_some(k));
+        if hover_out.is_some() && hover_out_key.is_none() {
+            *self.ui.poster_hover_out_mut() = None;
+        }
+        let open_pan = self
+            .ui
+            .poster_cam()
+            .map(|(_, _, _, dx, dy, _)| (dx * dx + dy * dy).sqrt())
+            .unwrap_or(0.);
         let peek_ms = peek
-            .map(|k| poster_flight_ms(k, false, col_w, row_h))
+            .map(|k| poster_flight_ms(k, false, col_w, row_h, open_pan))
             .unwrap_or(420.);
         let close_ms = peek_close
-            .map(|(k, _)| poster_flight_ms(k, true, col_w, row_h))
+            .map(|(k, _)| poster_flight_ms(k, true, col_w, row_h, 0.))
             .unwrap_or(420.);
         let peek_t = if peek_start.is_some() {
             spring_reflow_ms(
@@ -1284,10 +1382,49 @@ impl AppState {
         let cursor = self.ui.poster_cursor();
         let locate_flash = self.ui.poster_locate_flash();
         let now_playing = !self.library.live() && self.current_episode().is_some();
-        let cur_slug = self
-            .current_episode()
-            .map(|e| e.slug.clone())
-            .unwrap_or_default();
+        // 真壳 syncPlayingTiles：只标一张在播瓦片（同节目的其他副本保持普通卡，不再重复显示歌词/放大）。
+        let playing_key = if now_playing {
+            self.poster_pick_playing_key(avail, vh_now, &pool)
+        } else {
+            None
+        };
+        *self.ui.poster_playing_key_mut() = playing_key;
+        // 入场延迟基准：可见卡中离视口中心最近的距离（first），其他卡按差值×360ms 错峰。
+        let mut first_dist = f32::INFINITY;
+        if enter_active {
+            for k in 0..2i32 {
+                let col_left = wall_x + (k - 1) as f32 * avail;
+                if col_left >= avail || col_left + avail <= 0. {
+                    continue;
+                }
+                for b in 0..blocks {
+                    let tpl = &TEMPLATES[b % TEMPLATES.len()];
+                    let sy0 = (b as f32 * block_h - wall_y).rem_euclid(wrap_h);
+                    for sy in [sy0, sy0 - wrap_h] {
+                        if sy + block_h <= -24. || sy >= WALL_VIEW_H + 24. {
+                            continue;
+                        }
+                        for &(gx, gy, gw, gh) in tpl.iter() {
+                            let x = col_left + gx as f32 * (col_w + GAP);
+                            let y = sy + gy as f32 * (row_h + GAP);
+                            let w = gw as f32 * col_w + (gw as f32 - 1.) * GAP;
+                            let h = gh as f32 * row_h + (gh as f32 - 1.) * GAP;
+                            if x + w <= 0. || x >= avail || y + h <= 0. || y >= vh_now {
+                                continue;
+                            }
+                            let nx = (x + w * 0.5) / avail - 0.5;
+                            let ny = (y + h * 0.5) / vh_now - 0.5;
+                            first_dist = first_dist.min((nx * nx + ny * ny).sqrt());
+                        }
+                    }
+                }
+            }
+        }
+        let first_dist = if first_dist.is_finite() {
+            first_dist
+        } else {
+            0.
+        };
 
         // 三列无限平面：4 列平铺（左右各多一列），偏移到边界时换相位，视觉无缝
         let mut plane = div()
@@ -1522,6 +1659,11 @@ impl AppState {
                 .left(px(col_left))
                 .w(px(avail))
                 .h(px(total_h));
+            // GPUI 0.3 无 z-index，用 DOM 顺序模拟真壳层级：
+            // 普通卡 → 换位旧封面快照（.folia-outgoing，z7）→ 飞行主卡/peek（z8）。
+            let mut col_cards: Vec<gpui::AnyElement> = Vec::new();
+            let mut col_ghosts: Vec<gpui::AnyElement> = Vec::new();
+            let mut col_top: Vec<gpui::AnyElement> = Vec::new();
             for b in 0..blocks {
                 let tpl = &TEMPLATES[b % TEMPLATES.len()];
                 // 纵向无限：整面墙高度取模，先筛出落在视口附近的块（最多一屏两块），
@@ -1539,14 +1681,11 @@ impl AppState {
                     continue;
                 }
                 // 在播瓦片所在块：该卡放大到 6×6，其余 11 张按真壳 reflowBlockRects 重排
-                let play_slot = if now_playing && !cur_slug.is_empty() {
-                    tpl.iter().enumerate().find_map(|(slot, _)| {
-                        let idx = (b * 12 + slot + variant * 13) % pool.len();
-                        (pool[idx].slug == cur_slug).then_some(slot)
-                    })
-                } else {
-                    None
-                };
+                let play_slot = playing_key.and_then(|pk| {
+                    let pv = pk / 10000;
+                    let pn = pk % 10000;
+                    (pv == variant && pn / 12 == b).then_some(pn % 12)
+                });
                 let layout = play_slot.and_then(|p| expanded_block(tpl, p));
                 // 点选的封面也走同一套 6×6 展开 + 其余 11 张重排（真壳 `.is-peek`）
                 let peek_slot = peek.and_then(|k| {
@@ -1583,7 +1722,7 @@ impl AppState {
                         let h = gh as f32 * row_h + (gh as f32 - 1.) * GAP;
                         let big = gw >= 4;
                         let small = gw <= 2;
-                        let is_playing_tile = now_playing && cur_slug == show.slug;
+                        let is_playing_tile = playing_key == Some(key);
                         let is_live_tile = is_playing_tile && self.library.playing();
                         // 同一块里 peek 优先于在播展开（真壳 applyBlockLayout）：在播卡退成小格时
                         // 保留边框/徽标，但不再按 6×6 字号、歌词和全屏钮渲染，避免溢出。
@@ -1629,8 +1768,6 @@ impl AppState {
                         } else {
                             10.
                         };
-                        let cover =
-                            ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
                         let hovered = hover == Some(key);
                         // 放大/收起飞行期（真壳 `.is-tile-flight`）：飞行中隐藏 hover 缩放、右上快捷钮与底部操作条，
                         // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按弹簧 p>=0.86 进入。
@@ -1654,30 +1791,114 @@ impl AppState {
                             || (swap_moving
                                 && ((open_swap && peek_t < 0.86)
                                     || (close_swap && peek_close_t < 0.86)));
-                        // 真壳最新：hover 时封面推近 1.055（560ms cubic-bezier(.2,.76,.22,1)），
-                        // 标题/元信息上抬 4px（320ms），斜光层从 -18% 扫到 0（460ms）。
+                        // 真壳最新样式：`#homeRecommended .pod-card { filter:none }`，hover 已无整卡提亮；
+                        // 只有封面真实推近 1.055（560ms cubic-bezier(.2,.76,.22,1)）、标题/元信息上抬 4px（320ms）、
+                        // 斜光从 -18% 扫到 0（460ms）。移出时同样平滑缩回（hover_out 记录 560ms 窗口）。
                         let hover_fx = hovered && !peek_in_flight && !expanded && !is_playing_tile;
-                        let zoom_cover = hover_fx.then(|| {
+                        let hover_out_active = hover_out_key == Some(key)
+                            && !hovered
+                            && !peek_in_flight
+                            && !expanded
+                            && !is_playing_tile;
+                        let item_visible = col_left + x < avail
+                            && col_left + x + w > 0.
+                            && y < vh_now
+                            && y + h > 0.;
+                        // 入场动画（真壳 revealFoliaWall）：只给建墙时可见的卡做错峰；滚动新挂载的卡不重播。
+                        let card_cx = (col_left + x + w * 0.5) / avail.max(1.);
+                        let card_cy = (y + h * 0.5) / vh_now.max(1.);
+                        let card_dist = ((card_cx - 0.5).powi(2) + (card_cy - 0.5).powi(2)).sqrt();
+                        let enter_delay_ms = ((card_dist - first_dist) * 360.).clamp(0., 175.);
+                        let enter_this = enter_active && item_visible;
+                        let art_c = self.rt.art().clone();
+                        let initial_c = ui::initial_of(&name).to_string();
+                        let slug_c = slug.clone();
+                        let cover_zoom_ease = |t: f32| cubic_bezier(t, 0.2, 0.76, 0.22, 1.);
+                        let cover_node: AnyElement = if enter_this {
+                            let total = 560. + enter_delay_ms;
+                            let delay = enter_delay_ms;
+                            let art_e = art_c.clone();
+                            let init_e = initial_c.clone();
+                            let slug_e = slug_c.clone();
                             div()
-                                .absolute()
-                                .left(px(-w * 0.0275))
-                                .top(px(-h * 0.0275))
-                                .child(ui::cover_box(
-                                    self.rt.art(),
-                                    ui::initial_of(&name),
-                                    w * 1.055,
-                                    h * 1.055,
-                                    &slug,
-                                    0.,
-                                ))
                                 .with_animation(
-                                    ("poster-zoom", key as u64),
-                                    Animation::new(std::time::Duration::from_millis(560))
-                                        .with_easing(poster_ease),
-                                    |el, t| el.opacity(t),
+                                    gpui::ElementId::Name(
+                                        format!(
+                                            "poster-art-enter-{}-{:?}-{key}",
+                                            self.ui.page_gen(),
+                                            self.prefs.pack()
+                                        )
+                                        .into(),
+                                    ),
+                                    Animation::new(std::time::Duration::from_millis(
+                                        total.round() as u64
+                                    ))
+                                    .with_easing(move |t| {
+                                        let u = ((t * total - delay) / 560.).clamp(0., 1.);
+                                        cover_zoom_ease(poster_enter_ease(u))
+                                    }),
+                                    move |el, e| {
+                                        let s = 1.12 - 0.12 * e;
+                                        el.absolute()
+                                            .left(px(-w * (s - 1.) * 0.5))
+                                            .top(px(-h * (s - 1.) * 0.5))
+                                            .w(px(w * s))
+                                            .h(px(h * s))
+                                            .child(ui::cover_box(
+                                                &art_e,
+                                                &init_e,
+                                                w * s,
+                                                h * s,
+                                                &slug_e,
+                                                0.,
+                                            ))
+                                    },
                                 )
                                 .into_any_element()
-                        });
+                        } else if hover_fx || hover_out_active {
+                            let dir_in = hover_fx;
+                            let art_e = art_c.clone();
+                            let init_e = initial_c.clone();
+                            let slug_e = slug_c.clone();
+                            let anim_id = if dir_in {
+                                gpui::ElementId::Name(format!("poster-art-in-{key}").into())
+                            } else {
+                                gpui::ElementId::Name(format!("poster-art-out-{key}").into())
+                            };
+                            div()
+                                .with_animation(
+                                    anim_id,
+                                    Animation::new(std::time::Duration::from_millis(560))
+                                        .with_easing(cover_zoom_ease),
+                                    move |el, t| {
+                                        let k = if dir_in { t } else { 1. - t };
+                                        let s = 1. + 0.055 * k;
+                                        el.absolute()
+                                            .left(px(-w * (s - 1.) * 0.5))
+                                            .top(px(-h * (s - 1.) * 0.5))
+                                            .w(px(w * s))
+                                            .h(px(h * s))
+                                            .child(ui::cover_box(
+                                                &art_e,
+                                                &init_e,
+                                                w * s,
+                                                h * s,
+                                                &slug_e,
+                                                0.,
+                                            ))
+                                    },
+                                )
+                                .into_any_element()
+                        } else {
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .top(px(0.))
+                                .w(px(w))
+                                .h(px(h))
+                                .child(ui::cover_box(self.rt.art(), &initial_c, w, h, &slug_c, 0.))
+                                .into_any_element()
+                        };
                         let is_cursor_tile = cursor == Some(key);
                         let is_flash_tile = locate_flash.map(|(k, _)| k) == Some(key);
                         let flash_seq = locate_flash.map(|(_, s)| s).unwrap_or(0);
@@ -1797,18 +2018,28 @@ impl AppState {
                                 )
                             });
                         // 真壳最新：`.pod-card-main::before` / 标题 / 元信息统一由 --poster-lift 上抬 4px（320ms）。
-                        // 常驻动画节点按 hovered 切换 key 重挂，移出时同样平滑落回。
-                        let lift_key = gpui::ElementId::Name(
-                            format!("poster-lift-{variant}-{n}-{}", hover_fx as u8).into(),
-                        );
-                        let content = content.with_animation(
-                            lift_key,
-                            Animation::new(std::time::Duration::from_millis(320))
-                                .with_easing(poster_ease),
-                            move |el, t| {
-                                el.bottom(px(if hover_fx { 4. * t } else { 4. * (1. - t) }))
-                            },
-                        );
+                        // hover 进入时 0→4px；移出时 4px→0（hover_out 窗口内）；首次挂载保持静止，不再从 4px 滑入。
+                        let content: gpui::AnyElement = if hover_fx {
+                            content
+                                .with_animation(
+                                    ("poster-lift-in", key as u64),
+                                    Animation::new(std::time::Duration::from_millis(320))
+                                        .with_easing(poster_ease),
+                                    move |el, t| el.bottom(px(4. * t)),
+                                )
+                                .into_any_element()
+                        } else if hover_out_active {
+                            content
+                                .with_animation(
+                                    ("poster-lift-out", key as u64),
+                                    Animation::new(std::time::Duration::from_millis(320))
+                                        .with_easing(poster_ease),
+                                    move |el, t| el.bottom(px(4. * (1. - t))),
+                                )
+                                .into_any_element()
+                        } else {
+                            content.into_any_element()
+                        };
 
                         let from_rect = (
                             tpl[slot].0 as f32,
@@ -1834,7 +2065,6 @@ impl AppState {
                             .absolute()
                             .overflow_hidden()
                             .cursor_pointer()
-                            .when(hovered, |d| d.bg(rgba(0xffffff0a)))
                             .when(is_playing_tile, |d| d.border_2().border_color(p.accent))
                             .when(is_peek_tile && !is_playing_tile, |d| {
                                 d.border_2().border_color(rgba(0xf7f4ee38))
@@ -1875,18 +2105,20 @@ impl AppState {
                             // 按下时轻微压暗模拟缩放反馈（见 chrome_nav 同样近似）。
                             .active(|d| d.opacity(0.95))
                             .on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                                let hit = if *on { Some(key) } else { None };
                                 let cur = this.ui.poster_hover_tile();
                                 if *on {
                                     if cur != Some(key) {
                                         *this.ui.poster_hover_tile_mut() = Some(key);
+                                        *this.ui.poster_hover_out_mut() = None;
                                         cx.notify();
                                     }
                                 } else if cur == Some(key) {
                                     *this.ui.poster_hover_tile_mut() = None;
+                                    // 记录移出时刻：封面 560ms 真实缩回 / 斜光 180ms 淡出 / 文字 320ms 落回
+                                    *this.ui.poster_hover_out_mut() =
+                                        Some((key, std::time::Instant::now()));
                                     cx.notify();
                                 }
-                                let _ = hit;
                             }))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 // 子按钮已处理 / 本次点击已归属本卡；不用 stop_propagation，
@@ -1951,10 +2183,10 @@ impl AppState {
                                 });
                                 cx.notify();
                             }))
-                            .child(div().absolute().left(px(0.)).top(px(0.)).child(cover))
-                            .when_some(zoom_cover, |d, z| d.child(z))
+                            .child(cover_node)
                             .child(overlay)
-                            // 真壳最新 `.pod-art::after` 斜光：hover 从 -18% 扫到 0（460ms）
+                            // 真壳最新 `.pod-art::after` 斜光：hover 从 -18% 扫到 0（460ms，透明度 180ms 淡入）；
+                            // 移出时 180ms 淡出。
                             .when(hover_fx, |d| {
                                 d.child(
                                     div()
@@ -1969,37 +2201,39 @@ impl AppState {
                                             linear_color_stop(rgba(0xfff8e200), 0.42),
                                         ))
                                         .with_animation(
-                                            ("poster-sweep", key as u64),
+                                            ("poster-sweep-in", key as u64),
                                             Animation::new(std::time::Duration::from_millis(460))
                                                 .with_easing(poster_ease),
-                                            move |el, t| el.left(px(-w * 0.18 * (1. - t))),
+                                            move |el, t| {
+                                                let op =
+                                                    ((t * 460. / 180.).clamp(0., 1.)).powf(0.7);
+                                                el.left(px(-w * 0.18 * (1. - t))).opacity(op)
+                                            },
                                         ),
                                 )
                             })
-                            // 真壳 `.pod-card:hover img { filter: brightness(1.05) saturate(1.08) }`：
-                            // 半透明白蒙层压在封面与压暗层之上、文字之下，近似提亮 5%。
-                            // 常驻节点 + 按 hovered 切 id 重挂 180ms 淡入，避免瞬切。
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top(px(0.))
-                                    .left(px(0.))
-                                    .right(px(0.))
-                                    .bottom(px(0.))
-                                    .bg(rgba(0xffffff0f))
-                                    .with_animation(
-                                        gpui::ElementId::Name(
-                                            format!(
-                                                "poster-tile-hv-{variant}-{n}-{}",
-                                                hovered as u8
-                                            )
-                                            .into(),
+                            .when(hover_out_active, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.))
+                                        .left(px(0.))
+                                        .w(px(w * 1.16))
+                                        .h(px(h))
+                                        .bg(linear_gradient(
+                                            116.,
+                                            linear_color_stop(rgba(0xfff8e22e), 0.),
+                                            linear_color_stop(rgba(0xfff8e200), 0.42),
+                                        ))
+                                        .with_animation(
+                                            ("poster-sweep-out", key as u64),
+                                            Animation::new(std::time::Duration::from_millis(180))
+                                                .with_easing(gpui::ease_out_quint()),
+                                            move |el, t| el.opacity(1. - t),
                                         ),
-                                        Animation::new(std::time::Duration::from_millis(180))
-                                            .with_easing(gpui::ease_out_quint()),
-                                        move |el, t| el.opacity(if hovered { t } else { 0. }),
-                                    ),
-                            )
+                                )
+                            })
+                            // 真壳最新 `#homeRecommended .pod-card { filter:none }`：已移除整卡提亮蒙层。
                             // 真壳最新：暗幕是整面墙统一层 `.folia-wall-plane::after`（#07070c .48 / 280ms），
                             // 盖住非焦点卡的全部内容（含标题/元信息），这里放在 content / 歌词之后。
                             .when(!flight_hold, |d| d.child(content))
@@ -2343,66 +2577,101 @@ impl AppState {
                             px_w = (gw_i * col_w + (gw_i - 1.) * GAP).max(1.);
                             px_h = (gh_i * row_h + (gh_i - 1.) * GAP).max(1.);
                         } else if swap_moving {
-                            let (start, end, t) = if open_swap {
-                                (
-                                    tpl[slot],
-                                    layout.as_ref().map(|a| a[slot]).unwrap_or(tpl[slot]),
-                                    peek_t,
-                                )
-                            } else {
-                                (
-                                    close_layout.as_ref().map(|a| a[slot]).unwrap_or(tpl[slot]),
-                                    (gx, gy, gw, gh),
-                                    peek_close_t,
-                                )
-                            };
-                            let gx_i = start.0 as f32 + (end.0 as f32 - start.0 as f32) * t;
-                            let gy_i = start.1 as f32 + (end.1 as f32 - start.1 as f32) * t;
-                            let gw_i = start.2 as f32 + (end.2 as f32 - start.2 as f32) * t;
-                            let gh_i = start.3 as f32 + (end.3 as f32 - start.3 as f32) * t;
-                            px_l = gx_i * (col_w + GAP);
-                            px_t = sy + gy_i * (row_h + GAP);
-                            px_w = (gw_i * col_w + (gw_i - 1.) * GAP).max(1.);
-                            px_h = (gh_i * row_h + (gh_i - 1.) * GAP).max(1.);
+                            // 真壳最新 flipTile：邻卡**不插值宽高/位置**，直接留在最终布局几何并挂 `.is-tile-swap`
+                            // （文字延迟到 p>=0.86）；旧位置的封面由 outgoing 快照淡出接管，避免图片/文字被拉伸。
+                            px_l = x;
+                            px_t = y;
+                            px_w = w.max(1.);
+                            px_h = h.max(1.);
                         } else {
                             px_l = x;
                             px_t = y;
                             px_w = w.max(1.);
                             px_h = h.max(1.);
                         }
-                        // 真壳最新 `revealFoliaWall`：桌面端从中心分批入场（距视口中心越远延迟越大，
-                        // 上限 175ms；卡片 410ms opacity .18→1 + translateY 9→0 + scale .93→1）。
-                        let cxn = (px_l + px_w * 0.5 - avail * 0.5) / (avail * 0.5).max(1.);
-                        let cyn = (px_t + px_h * 0.5 - WALL_VIEW_H * 0.5) / (WALL_VIEW_H * 0.5);
-                        let dist = (cxn * cxn + cyn * cyn).sqrt();
-                        let delay_ms = (dist * 360.).min(175.);
-                        let enter_ms = 410. + delay_ms;
-                        let delay_frac = (delay_ms / enter_ms).clamp(0., 0.9);
-                        let card = card
-                            .left(px(px_l))
-                            .top(px(px_t))
-                            .w(px(px_w))
-                            .h(px(px_h))
-                            .with_animation(
+                        let card = card.left(px(px_l)).top(px(px_t)).w(px(px_w)).h(px(px_h));
+                        // 真壳最新 `revealFoliaWall`：只对建墙时与视口相交的卡错峰入场
+                        // （delay = min(175, round((dist - first) * 360))；410ms，opacity .18→1 + translateY 9→0）。
+                        // 滚动后新挂载的瓦片 enter_active=false，直接停在终态。
+                        let card: gpui::AnyElement = if enter_this {
+                            let total = 410. + enter_delay_ms;
+                            let delay = enter_delay_ms;
+                            card.with_animation(
                                 gpui::ElementId::Name(
-                                    format!("poster-enter-{}-{variant}-{n}", self.ui.page_gen())
-                                        .into(),
+                                    format!(
+                                        "poster-enter-{}-{:?}-{key}",
+                                        self.ui.page_gen(),
+                                        self.prefs.pack()
+                                    )
+                                    .into(),
                                 ),
                                 Animation::new(std::time::Duration::from_millis(
-                                    enter_ms.round() as u64
+                                    total.round() as u64
                                 )),
                                 move |el, t| {
-                                    let e = if t <= delay_frac {
-                                        0.
-                                    } else {
-                                        poster_enter_ease((t - delay_frac) / (1. - delay_frac))
-                                    };
+                                    let u = ((t * total - delay) / 410.).clamp(0., 1.);
+                                    let e = poster_enter_ease(u);
                                     el.opacity(0.18 + 0.82 * e).top(px(px_t + 9. * (1. - e)))
                                 },
-                            );
-                        col = col.child(card);
+                            )
+                            .into_any_element()
+                        } else {
+                            card.into_any_element()
+                        };
+                        // 换位邻卡的旧封面快照（真壳 wallCoverPrint → `.folia-outgoing/.folia-print`）：
+                        // 旧 rect 位置/尺寸，opacity = 1 - p²，随主卡飞行交叉淡化。
+                        if swap_moving && !is_peek_tile && closing_key != Some(key) {
+                            let (old_rect, p_now) = if open_swap {
+                                (tpl[slot], peek_t)
+                            } else {
+                                (
+                                    close_layout.as_ref().map(|a| a[slot]).unwrap_or(tpl[slot]),
+                                    peek_close_t,
+                                )
+                            };
+                            let op = (1. - p_now * p_now).clamp(0., 1.);
+                            if op > 0.01 && (open_swap || close_swap) {
+                                let (ox, oy, ow_u, oh_u) = old_rect;
+                                let gw_o = ow_u as f32;
+                                let gh_o = oh_u as f32;
+                                let ow = (gw_o * col_w + (gw_o - 1.) * GAP).max(1.);
+                                let oh = (gh_o * row_h + (gh_o - 1.) * GAP).max(1.);
+                                let ghost = div()
+                                    .absolute()
+                                    .left(px(ox as f32 * (col_w + GAP)))
+                                    .top(px(sy + oy as f32 * (row_h + GAP)))
+                                    .w(px(ow))
+                                    .h(px(oh))
+                                    .overflow_hidden()
+                                    .opacity(op)
+                                    .child(ui::cover_box(
+                                        self.rt.art(),
+                                        &initial_c,
+                                        ow,
+                                        oh,
+                                        &slug,
+                                        0.,
+                                    ))
+                                    .into_any_element();
+                                col_ghosts.push(ghost);
+                            }
+                        }
+                        if is_peek_tile || closing_key == Some(key) {
+                            col_top.push(card);
+                        } else {
+                            col_cards.push(card);
+                        }
                     }
                 }
+            }
+            for c in col_cards {
+                col = col.child(c);
+            }
+            for g in col_ghosts {
+                col = col.child(g);
+            }
+            for t in col_top {
+                col = col.child(t);
             }
             plane = plane.child(col);
         }

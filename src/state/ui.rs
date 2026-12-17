@@ -468,6 +468,13 @@ pub struct Ui {
     /// 定位正在播放成功后闪一下的瓦片 `(key, 序号)`：序号保证重复点也会重放 900ms 闪光
     poster_locate_flash: Option<(usize, u64)>,
     poster_locate_seq: u64,
+    /// 海报墙当前唯一在播瓦片 key（真壳 `syncPlayingTiles` 只标一张；墙上有同节目副本时也只展开/显示歌词一份）
+    poster_playing_key: Option<usize>,
+    /// 刚移出 hover 的瓦片 `(key, 时刻)`：驱动 560ms 封面缩回/斜光淡出，而不是瞬间消失
+    poster_hover_out: Option<(usize, std::time::Instant)>,
+    /// 海报墙入场动画的触发签名 `(page_gen, pack)` 与起始时刻：只在建墙时播一次，滚动新挂载的瓦片不再重播
+    poster_enter_sig: Option<(u64, crate::theme::Pack)>,
+    poster_enter_at: Option<std::time::Instant>,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -644,6 +651,10 @@ impl Ui {
             poster_cursor: None,
             poster_locate_flash: None,
             poster_locate_seq: 0,
+            poster_playing_key: None,
+            poster_hover_out: None,
+            poster_enter_sig: None,
+            poster_enter_at: None,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1418,6 +1429,30 @@ impl Ui {
     }
     pub fn poster_locate_seq_mut(&mut self) -> &mut u64 {
         &mut self.poster_locate_seq
+    }
+    pub fn poster_playing_key(&self) -> Option<usize> {
+        self.poster_playing_key
+    }
+    pub fn poster_playing_key_mut(&mut self) -> &mut Option<usize> {
+        &mut self.poster_playing_key
+    }
+    pub fn poster_hover_out(&self) -> Option<(usize, std::time::Instant)> {
+        self.poster_hover_out
+    }
+    pub fn poster_hover_out_mut(&mut self) -> &mut Option<(usize, std::time::Instant)> {
+        &mut self.poster_hover_out
+    }
+    pub fn poster_enter_sig(&self) -> Option<(u64, crate::theme::Pack)> {
+        self.poster_enter_sig
+    }
+    pub fn poster_enter_sig_mut(&mut self) -> &mut Option<(u64, crate::theme::Pack)> {
+        &mut self.poster_enter_sig
+    }
+    pub fn poster_enter_at(&self) -> Option<std::time::Instant> {
+        self.poster_enter_at
+    }
+    pub fn poster_enter_at_mut(&mut self) -> &mut Option<std::time::Instant> {
+        &mut self.poster_enter_at
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {
