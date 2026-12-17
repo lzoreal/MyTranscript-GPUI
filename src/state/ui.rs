@@ -422,6 +422,12 @@ pub struct Ui {
     poster_peek: Option<usize>,
     /// 点选放大前的原始格位 `(gx, gy, gw, gh)`，用于 420ms 放大飞行插值
     poster_peek_from: Option<(f32, f32, f32, f32)>,
+    /// 放大飞行起始时刻（与相机同跑 420ms，按真实布局逐帧改几何保证命中区跟着卡走）
+    poster_peek_start: Option<std::time::Instant>,
+    /// 正在收起的瓦片 key 与起始时刻：布局已恢复小格，420ms 反向插值缩回原位
+    poster_peek_close: Option<(usize, std::time::Instant)>,
+    /// 本次点击已被瓦片/按钮处理：同事件后续的墙背景与父级瓦片监听据此跳过
+    poster_click_guard: bool,
     /// 海报墙相机滑行：`(起始时刻, from_x, from_y, dx, dy, 起始列相位)`
     poster_cam: Option<(std::time::Instant, f32, f32, f32, f32, i32)>,
     /// 封面全屏舞台（真壳 `#coverStage`）当前展示的节目 slug
@@ -587,6 +593,9 @@ impl Ui {
             poster_hover_tile: None,
             poster_peek: None,
             poster_peek_from: None,
+            poster_peek_start: None,
+            poster_peek_close: None,
+            poster_click_guard: false,
             poster_cam: None,
             poster_cover_stage: None,
             poster_cursor: None,
@@ -1258,6 +1267,24 @@ impl Ui {
     }
     pub fn poster_peek_from_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
         &mut self.poster_peek_from
+    }
+    pub fn poster_peek_start(&self) -> Option<std::time::Instant> {
+        self.poster_peek_start
+    }
+    pub fn poster_peek_start_mut(&mut self) -> &mut Option<std::time::Instant> {
+        &mut self.poster_peek_start
+    }
+    pub fn poster_peek_close(&self) -> Option<(usize, std::time::Instant)> {
+        self.poster_peek_close
+    }
+    pub fn poster_peek_close_mut(&mut self) -> &mut Option<(usize, std::time::Instant)> {
+        &mut self.poster_peek_close
+    }
+    pub fn poster_click_guard(&self) -> bool {
+        self.poster_click_guard
+    }
+    pub fn poster_click_guard_mut(&mut self) -> &mut bool {
+        &mut self.poster_click_guard
     }
     pub fn poster_cam(&self) -> Option<(std::time::Instant, f32, f32, f32, f32, i32)> {
         self.poster_cam

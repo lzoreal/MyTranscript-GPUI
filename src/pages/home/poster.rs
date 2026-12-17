@@ -452,10 +452,33 @@ impl AppState {
         if let Some((key, rect, _, _)) = best {
             *self.ui.poster_peek_mut() = None;
             *self.ui.poster_peek_from_mut() = None;
+            *self.ui.poster_peek_start_mut() = None;
+            *self.ui.poster_peek_close_mut() = None;
             let seq = self.ui.poster_locate_seq() + 1;
             *self.ui.poster_locate_seq_mut() = seq;
             *self.ui.poster_locate_flash_mut() = Some((key, seq));
             self.poster_center_rect(rect, window, cx);
+        }
+    }
+
+    /// 收起当前点选放大的瓦片：布局立刻恢复小格，同时记录 420ms 反向缩回动画，
+    /// 对齐真壳 `collapseTiles()` / `flipTile()` 的收起飞行。
+    pub(crate) fn poster_peek_collapse(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        if let Some(key) = self.ui.poster_peek() {
+            let now = std::time::Instant::now();
+            *self.ui.poster_peek_mut() = None;
+            *self.ui.poster_peek_from_mut() = None;
+            *self.ui.poster_peek_start_mut() = None;
+            *self.ui.poster_cam_mut() = None;
+            *self.ui.poster_peek_close_mut() = Some((key, now));
+            *self.ui.poster_wall_anim_mut() = true;
+            *self.ui.poster_wall_last_mut() = Some(now);
+            cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+            cx.notify();
         }
     }
 
@@ -468,8 +491,7 @@ impl AppState {
     ) -> bool {
         // 真壳：方向键先把展开的 peek 收起，再移动光标
         if self.ui.poster_peek().is_some() {
-            *self.ui.poster_peek_mut() = None;
-            *self.ui.poster_peek_from_mut() = None;
+            self.poster_peek_collapse(window, cx);
         }
         let avail = self.ui.page_w().max(100.);
         let vh = window.viewport_size().height.as_f32().max(200.);
@@ -742,6 +764,23 @@ impl AppState {
             .unwrap_or(0.016);
         *self.ui.poster_wall_last_mut() = Some(now);
 
+        // 点选放大/收起的 420ms 飞行：按真实布局逐帧改几何，命中区会跟着卡片走
+        let mut peek_animating = false;
+        if let Some(t0) = self.ui.poster_peek_start() {
+            if now.duration_since(t0).as_secs_f32() >= 0.42 {
+                *self.ui.poster_peek_start_mut() = None;
+            } else {
+                peek_animating = true;
+            }
+        }
+        if let Some((_, t0)) = self.ui.poster_peek_close() {
+            if now.duration_since(t0).as_secs_f32() >= 0.42 {
+                *self.ui.poster_peek_close_mut() = None;
+            } else {
+                peek_animating = true;
+            }
+        }
+
         let vw_ui = self.ui.page_w();
         let avail = if vw_ui > 100. { vw_ui } else { 1120. };
         let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
@@ -823,7 +862,7 @@ impl AppState {
         *self.ui.poster_wall_mom_x_mut() = mx;
         *self.ui.poster_wall_mom_y_mut() = my;
 
-        let more = remain.abs() > 0.5 || mx.abs() > 0.3 || my.abs() > 0.3;
+        let more = remain.abs() > 0.5 || mx.abs() > 0.3 || my.abs() > 0.3 || peek_animating;
         if more {
             *self.ui.poster_wall_anim_mut() = true;
             cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
@@ -860,6 +899,22 @@ impl AppState {
         let hover = self.ui.poster_hover_tile();
         let peek = self.ui.poster_peek();
         let peek_from = self.ui.poster_peek_from();
+        let peek_start = self.ui.poster_peek_start();
+        let peek_close = self.ui.poster_peek_close();
+        let now_render = std::time::Instant::now();
+        let ease_out = |t: f32| 1. - (1. - t).powi(5);
+        let peek_t = ease_out(
+            peek_start
+                .map(|t0| now_render.duration_since(t0).as_secs_f32() * 1000. / 420.)
+                .unwrap_or(1.)
+                .clamp(0., 1.),
+        );
+        let peek_close_t = ease_out(
+            peek_close
+                .map(|(_, t0)| now_render.duration_since(t0).as_secs_f32() * 1000. / 420.)
+                .unwrap_or(1.)
+                .clamp(0., 1.),
+        );
         let cursor = self.ui.poster_cursor();
         let locate_flash = self.ui.poster_locate_flash();
         let now_playing = !self.library.live() && self.current_episode().is_some();
@@ -908,6 +963,7 @@ impl AppState {
                     *this.ui.poster_wall_drag_mut() = Some(f32::from(ev.position.x));
                     *this.ui.poster_wall_drag_y_mut() = Some(f32::from(ev.position.y));
                     *this.ui.poster_wall_moved_mut() = false;
+                    *this.ui.poster_click_guard_mut() = false;
                     *this.ui.poster_wall_mom_x_mut() = 0.;
                     *this.ui.poster_wall_mom_y_mut() = 0.;
                     *this.ui.poster_cam_mut() = None;
@@ -999,20 +1055,22 @@ impl AppState {
                 .top(px(0.))
                 .left(px(0.))
                 .size_full()
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.ui.poster_click_guard() {
+                        *this.ui.poster_click_guard_mut() = false;
+                        return;
+                    }
                     if this.ui.poster_wall_moved() {
                         return;
                     }
                     let had_peek = this.ui.poster_peek().is_some();
                     let had_cursor = this.ui.poster_cursor().is_some();
                     if had_peek {
-                        *this.ui.poster_peek_mut() = None;
-                        *this.ui.poster_peek_from_mut() = None;
-                        *this.ui.poster_cam_mut() = None;
+                        this.poster_peek_collapse(window, cx);
                     }
                     *this.ui.poster_cursor_mut() = None;
                     this.ui.poster_hover_tile_mut().take();
-                    if had_peek || had_cursor {
+                    if had_cursor {
                         cx.notify();
                     }
                 })),
@@ -1314,8 +1372,12 @@ impl AppState {
                                 let _ = hit;
                             }))
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                // 卡片点击已处理，别让墙面背景的「点空白收起」同帧清掉 peek
-                                cx.stop_propagation();
+                                // 子按钮已处理 / 本次点击已归属本卡；不用 stop_propagation，
+                                // 否则会把外层墙面的 on_mouse_up 一起拦掉导致拖拽状态残留。
+                                if this.ui.poster_click_guard() {
+                                    return;
+                                }
+                                *this.ui.poster_click_guard_mut() = true;
                                 if this.ui.poster_wall_moved() {
                                     return;
                                 }
@@ -1323,12 +1385,13 @@ impl AppState {
                                 // 再点一次收起；进入节目页/全屏/收起走放大卡底部按钮。
                                 *this.ui.poster_cursor_mut() = Some(key);
                                 if this.ui.poster_peek() == Some(key) {
-                                    *this.ui.poster_peek_mut() = None;
-                                    *this.ui.poster_peek_from_mut() = None;
-                                    *this.ui.poster_cam_mut() = None;
-                                    cx.notify();
+                                    this.poster_peek_collapse(window, cx);
                                     return;
                                 }
+                                // 已有别的放大卡：先让它缩回（真壳 collapseTiles(card)）
+                                let now_open = std::time::Instant::now();
+                                *this.ui.poster_peek_close_mut() =
+                                    this.ui.poster_peek().map(|k| (k, now_open));
                                 let avail_now = this.ui.page_w().max(100.);
                                 let cw = (avail_now - (COLS as f32 - 1.) * GAP) / COLS as f32;
                                 let rh = cw;
@@ -1356,7 +1419,8 @@ impl AppState {
                                 }
                                 *this.ui.poster_peek_mut() = Some(key);
                                 *this.ui.poster_peek_from_mut() = Some(from_rect);
-                                let now_i = std::time::Instant::now();
+                                *this.ui.poster_peek_start_mut() = Some(now_open);
+                                let now_i = now_open;
                                 *this.ui.poster_cam_mut() =
                                     Some((now_i, this.ui.poster_wall_x(), wall_y_now, dx, dy, sh0));
                                 *this.ui.poster_wall_pending_y_mut() = 0.;
@@ -1504,7 +1568,7 @@ impl AppState {
                                 ))
                                 .child(glyph)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
+                                    *this.ui.poster_click_guard_mut() = true;
                                     if toggle_sub {
                                         if this.library.subscribed().contains(&slug_act) {
                                             this.library.subscribed_mut().remove(&slug_act);
@@ -1558,7 +1622,7 @@ impl AppState {
                                         ))
                                         .child(crate::icons::icon("expand", 15., rgb(0xffffff)))
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            cx.stop_propagation();
+                                            *this.ui.poster_click_guard_mut() = true;
                                             *this.ui.poster_cover_stage_mut() =
                                                 Some(slug_stage.clone());
                                             cx.notify();
@@ -1631,26 +1695,25 @@ impl AppState {
                             let enter =
                                 mk_btn(format!("poster-peek-enter-{pk}"), "进入节目页", true)
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
+                                        *this.ui.poster_click_guard_mut() = true;
                                         *this.ui.poster_peek_mut() = None;
                                         *this.ui.poster_peek_from_mut() = None;
+                                        *this.ui.poster_peek_start_mut() = None;
+                                        *this.ui.poster_peek_close_mut() = None;
                                         *this.ui.poster_cam_mut() = None;
                                         this.open_show(&slug_enter, cx);
                                     }));
                             let full = mk_btn(format!("poster-peek-full-{pk}"), "全屏", false)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
+                                    *this.ui.poster_click_guard_mut() = true;
                                     *this.ui.poster_cover_stage_mut() = Some(slug_full.clone());
                                     cx.notify();
                                 }));
                             let collapse =
                                 mk_btn(format!("poster-peek-collapse-{pk}"), "收起", false)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        *this.ui.poster_peek_mut() = None;
-                                        *this.ui.poster_peek_from_mut() = None;
-                                        *this.ui.poster_cam_mut() = None;
-                                        cx.notify();
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        *this.ui.poster_click_guard_mut() = true;
+                                        this.poster_peek_collapse(window, cx);
                                     }));
                             let bar = div()
                                 .absolute()
@@ -1689,27 +1752,44 @@ impl AppState {
                             card = card.child(bar);
                         }
                         // 点选放大：从原格位 420ms 弹簧式长到 6×6 槽位；相机同时把目标滑到视口中心。
+                        // 直接算当前帧真实几何，不用 with_animation 包样式，命中区才跟着卡走。
                         if is_peek_tile && peek_from.is_some() {
                             let (fx, fy, fw, fh) = peek_from.unwrap_or(from_rect);
                             let (tx, ty, tw, th) = target_rect;
+                            let t = peek_t;
+                            let gx_i = fx + (tx - fx) * t;
+                            let gy_i = fy + (ty - fy) * t;
+                            let gw_i = fw + (tw - fw) * t;
+                            let gh_i = fh + (th - fh) * t;
+                            let wpx = gw_i * col_w + (gw_i - 1.) * GAP;
+                            let hpx = gh_i * row_h + (gh_i - 1.) * GAP;
                             col = col.child(
-                                card.with_animation(
-                                    ("poster-peek-grow", key as u64),
-                                    Animation::new(std::time::Duration::from_millis(420))
-                                        .with_easing(gpui::ease_out_quint()),
-                                    move |el, t| {
-                                        let gx_i = fx + (tx - fx) * t;
-                                        let gy_i = fy + (ty - fy) * t;
-                                        let gw_i = fw + (tw - fw) * t;
-                                        let gh_i = fh + (th - fh) * t;
-                                        let wpx = gw_i * col_w + (gw_i - 1.) * GAP;
-                                        let hpx = gh_i * row_h + (gh_i - 1.) * GAP;
-                                        el.left(px(gx_i * (col_w + GAP)))
-                                            .top(px(sy + gy_i * (row_h + GAP)))
-                                            .w(px(wpx.max(1.)))
-                                            .h(px(hpx.max(1.)))
-                                    },
-                                ),
+                                card.left(px(gx_i * (col_w + GAP)))
+                                    .top(px(sy + gy_i * (row_h + GAP)))
+                                    .w(px(wpx.max(1.)))
+                                    .h(px(hpx.max(1.))),
+                            );
+                        } else if peek_close.map(|(k, _)| k) == Some(key) {
+                            // 收起反向飞行：从原 6×6 展开格缩回当前小格
+                            let (fx, fy, fw, fh) = expanded_block(tpl, slot)
+                                .map(|arr| {
+                                    let (a, b2, c2, d2) = arr[slot];
+                                    (a as f32, b2 as f32, c2 as f32, d2 as f32)
+                                })
+                                .unwrap_or((gx as f32, gy as f32, gw as f32, gh as f32));
+                            let (tx, ty, tw, th) = (gx as f32, gy as f32, gw as f32, gh as f32);
+                            let t = peek_close_t;
+                            let gx_i = fx + (tx - fx) * t;
+                            let gy_i = fy + (ty - fy) * t;
+                            let gw_i = fw + (tw - fw) * t;
+                            let gh_i = fh + (th - fh) * t;
+                            let wpx = gw_i * col_w + (gw_i - 1.) * GAP;
+                            let hpx = gh_i * row_h + (gh_i - 1.) * GAP;
+                            col = col.child(
+                                card.left(px(gx_i * (col_w + GAP)))
+                                    .top(px(sy + gy_i * (row_h + GAP)))
+                                    .w(px(wpx.max(1.)))
+                                    .h(px(hpx.max(1.))),
                             );
                         } else {
                             col = col.child(card.left(px(x)).top(px(y)).w(px(w)).h(px(h)));

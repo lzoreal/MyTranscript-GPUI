@@ -19,11 +19,13 @@
   [string]$Click = "",
   [string]$Click2 = "",
   [string]$Click3 = "",
+  [int]$Click2Wait = 0,
   [string]$DragFrom = "",
   [string]$DragTo = "",
   [int]$DragSteps = 12,
   [string]$HoverAt = "",
   [string]$Keys = "",
+  [string]$VKeys = "",
 [string]$ScrollAt = "",
 [switch]$ScrollFirst,
 [switch]$Enter,
@@ -203,7 +205,10 @@ function Invoke-Scroll($h, $times, $at) {
 }
 if ($ScrollFirst -and $Scroll -gt 0) { Invoke-Scroll $h $Scroll $ScrollAt }
 if ($Click -ne "") { Send-ClickAt $h $Click $ClickWait }
-if ($Click2 -ne "") { Send-ClickAt $h $Click2 $ClickWait }
+if ($Click2 -ne "") {
+  $w2 = if ($Click2Wait -gt 0) { $Click2Wait } else { $ClickWait }
+  Send-ClickAt $h $Click2 $w2
+}
 if ($DragFrom -ne "" -and $DragTo -ne "") { Send-DragAt $h $DragFrom $DragTo $DragSteps }
 
 # 往刚点中的输入框打字（WM_CHAR，逐字符）：验收填空 / 听写 / 问答要能真敲进去。
@@ -223,6 +228,23 @@ if ($Enter) {
   Start-Sleep -Milliseconds $EnterWait
 }
 if ($Click3 -ne "") { Send-ClickAt $h $Click3 $ClickWait }
+# 方向键 / Esc 等虚拟键：`-VKeys "right,down,enter,esc"`（逗号分隔，按顺序发 WM_KEYDOWN + WM_KEYUP）
+if ($VKeys -ne "") {
+  $vmap = @{
+    left = 0x25; up = 0x26; right = 0x27; down = 0x28
+    enter = 0x0D; esc = 0x1B; escape = 0x1B; space = 0x20
+  }
+  foreach ($name in $VKeys.Split(',')) {
+    $k = $name.Trim().ToLower()
+    if (-not $vmap.ContainsKey($k)) { continue }
+    $vk = [IntPtr]$vmap[$k]
+    [void][Snap]::PostMessage($h, 0x100, $vk, [IntPtr]1)
+    Start-Sleep -Milliseconds 70
+    [void][Snap]::PostMessage($h, 0x101, $vk, [IntPtr]1)
+    Start-Sleep -Milliseconds 140
+  }
+  Start-Sleep -Milliseconds 700
+}
 
 # 滚到指定位置（截图看首屏之外的内容）；-ScrollFirst 已经在点击前滚过
 if ($Scroll -gt 0 -and -not $ScrollFirst) { Invoke-Scroll $h $Scroll $ScrollAt }

@@ -293,6 +293,9 @@ impl AppState {
         // 离开首页/切页时收起海报墙点选放大与封面舞台，避免回来时残留
         *self.ui.poster_peek_mut() = None;
         *self.ui.poster_peek_from_mut() = None;
+        *self.ui.poster_peek_start_mut() = None;
+        *self.ui.poster_peek_close_mut() = None;
+        *self.ui.poster_click_guard_mut() = false;
         *self.ui.poster_cam_mut() = None;
         *self.ui.poster_cover_stage_mut() = None;
         *self.ui.poster_cursor_mut() = None;

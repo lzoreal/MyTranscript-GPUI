@@ -253,9 +253,9 @@ impl Render for AppState {
                             *this.ui.poster_cover_stage_mut() = None;
                             cx.notify();
                         } else if this.ui.poster_peek().is_some() {
-                            *this.ui.poster_peek_mut() = None;
-                            *this.ui.poster_peek_from_mut() = None;
-                            *this.ui.poster_cam_mut() = None;
+                            // 真壳 Esc：collapseTiles() + clearWallCursor()，收起走 420ms 反向飞行
+                            this.poster_peek_collapse(window, cx);
+                            *this.ui.poster_cursor_mut() = None;
                             cx.notify();
                         } else if this.ui.poster_cursor().is_some() {
                             *this.ui.poster_cursor_mut() = None;
