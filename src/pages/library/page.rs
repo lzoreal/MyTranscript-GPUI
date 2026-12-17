@@ -132,7 +132,7 @@ impl AppState {
             .cursor_text()
             .when(p.pack.poster(), |d| {
                 d.h(px(42.))
-                    .mb(px(0.))
+                    .mb(px(14.))
                     .rounded(px(10.))
                     .border_color(p.line2)
                     .bg(gpui::rgba(0xffffff0a))
@@ -357,25 +357,72 @@ impl AppState {
             let tile_w = ((panel_w - (cols - 1.) * 2.) / cols - 0.5).floor();
             let poster_cat = |s: &str| crate::pages::home::poster::cn_cat(s);
             let body = if shows.is_empty() {
-                div()
+                // 海报墙 `#libraryGrid` 是 minmax(196px,1fr) 网格，空态 `.empty-line`
+                // 作为单个格位落在左侧：虚线卡 + 环形圆点 + 纵向两枚按钮。
+                let mut card = div()
                     .flex()
+                    .flex_col()
                     .items_center()
                     .justify_center()
-                    .w_full()
-                    .min_h(px(200.))
-                    .text_size(px(13.))
-                    .text_color(p.dim)
+                    .gap(px(8.))
+                    .w(px(196.))
+                    .min_h(px(248.))
+                    .px(px(12.))
+                    .py(px(44.))
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(gpui::rgba(0xffffff22))
+                    .bg(gpui::rgba(0xffffff05))
+                    .text_align(gpui::TextAlign::Center)
+                    .text_size(px(12.5))
+                    .text_color(p.muted)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .mb(px(2.))
+                            .rounded(px(17.))
+                            .border_1()
+                            .border_color(p.line2)
+                            .bg(p.panel)
+                            .child(
+                                div()
+                                    .size(px(10.))
+                                    .rounded(px(5.))
+                                    .bg(p.accent.opacity(0.26)),
+                            ),
+                    )
                     .child(if query_raw.is_empty() {
                         "还没有订阅。"
                     } else {
                         "没有匹配的播客。"
-                    })
-            } else if tab == 2 {
-                let mut list = div().flex().flex_col();
-                for ep in episodes.iter().take(16) {
-                    list = list.child(self.episode_row(p, ep, cx));
+                    });
+                if query_raw.is_empty() {
+                    card = card
+                        .child(
+                            div().mt(px(4.)).child(
+                                ui::pill_button(self.rt.motion(), p, "选择导入内置源", true)
+                                    .id("lib-empty-builtin")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
+                                        cx.notify();
+                                    })),
+                            ),
+                        )
+                        .child(
+                            div().child(
+                                ui::pill_button(self.rt.motion(), p, "去发现页", false)
+                                    .id("lib-empty-discover")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.go(Page::Discover, cx);
+                                    })),
+                            ),
+                        );
                 }
-                list
+                div().flex().w_full().child(card)
             } else {
                 let mut grid = div().flex().flex_wrap().gap(px(2.));
                 for (i, show) in shows.iter().enumerate() {
@@ -467,17 +514,15 @@ impl AppState {
                 grid
             };
             let panel = div()
-                .p(px(16.))
+                .p(px(18.))
                 .rounded(px(16.))
                 .border_1()
                 .border_color(p.line)
                 .bg(p.panel)
                 .flex()
                 .flex_col()
-                .gap(px(12.))
                 .child(div().child(searchbar))
-                .child(div().flex().items_center().justify_between().child(tabs))
-                .child(body);
+                .child(div().mt(px(16.)).child(body));
             return div().flex().flex_col().child(head).child(panel);
         }
 

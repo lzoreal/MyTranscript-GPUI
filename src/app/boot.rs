@@ -348,5 +348,10 @@ impl AppState {
             self.library.queue_mut().clear();
             *self.library.playing_mut() = false;
         }
+        // 截图/自动化：零订阅空态注入（清空内存订阅，不触发落盘），验收海报墙播客库空态。
+        if crate::probe::on("MYT_NO_SUBS") {
+            self.library.subscribed_mut().clear();
+            self.library.custom_mut().clear();
+        }
     }
 }

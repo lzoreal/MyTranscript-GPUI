@@ -129,7 +129,7 @@ impl AppState {
             "EXTERNAL FEED"
         };
         let suffix = if builtin {
-            " · 双语词级文字稿"
+            " · 网页版仅音频（桌面版支持字幕）"
         } else {
             " · 站外节目仅音频"
         };

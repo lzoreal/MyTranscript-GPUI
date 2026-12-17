@@ -84,7 +84,7 @@ impl AppState {
         let kvs = div()
             .flex()
             .items_stretch()
-            .gap(px(0.))
+            .gap(if p.pack.poster() { px(12.) } else { px(0.) })
             .mb(px(16.))
             .child(ui::kv_card(
                 p,

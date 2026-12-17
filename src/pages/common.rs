@@ -122,26 +122,36 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
 
 pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
     if p.pack.poster() {
+        // 真壳 `.empty-line`：虚线框 + 34px 圆底 accent 点 + 文案；填充 40% panel。
         return div()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(14.))
+            .gap(px(8.))
             .h(px(210.))
             .mt(px(16.))
-            .rounded(p.r(14.))
-            .bg(p.panel)
-            // GPUI 半透明大圆角块会画出对角三角带：改用不透明面板底 + 淡实线边。
+            .rounded(p.r(10.))
+            .bg(gpui::rgba(0xffffff05))
             .border_1()
-            .border_color(p.line)
+            .border_dashed()
+            .border_color(gpui::rgba(0xffffff22))
             .child(
                 div()
-                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(34.))
+                    .mb(px(2.))
                     .rounded_full()
-                    .bg(p.wash_strong())
                     .border_1()
-                    .border_color(p.hair()),
+                    .border_color(p.line)
+                    .child(
+                        div()
+                            .size(px(10.))
+                            .rounded_full()
+                            .bg(p.accent.opacity(0.26)),
+                    ),
             )
             .child(
                 div()

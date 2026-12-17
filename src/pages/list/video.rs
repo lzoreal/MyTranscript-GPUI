@@ -40,6 +40,8 @@ impl AppState {
                 .relative()
                 .w_full()
                 .h(px(150.))
+                .rounded(px(14.))
+                .overflow_hidden()
                 .bg(gpui::linear_gradient(
                     180.,
                     gpui::linear_color_stop(gpui::rgb(0x3e3e3e), 0.),
@@ -50,9 +52,9 @@ impl AppState {
                 .child(
                     div()
                         .absolute()
-                        .left(px(16.))
-                        .right(px(16.))
-                        .bottom(px(22.))
+                        .left(px(24.))
+                        .right(px(24.))
+                        .bottom(px(36.))
                         .flex()
                         .items_center()
                         .justify_between()
@@ -60,7 +62,7 @@ impl AppState {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(10.))
+                                .gap(px(16.))
                                 .child(icons::icon("play", 12., crate::theme::tokens::white_87()))
                                 .child(
                                     div()
@@ -74,7 +76,7 @@ impl AppState {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(15.))
+                                .gap(px(30.))
                                 .child(icons::icon(
                                     "speaker",
                                     14.,

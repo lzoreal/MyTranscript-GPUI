@@ -35,7 +35,7 @@ impl AppState {
         );
 
         let mut list = div().flex().flex_col();
-        if queue.is_empty() && p.kind != crate::theme::Kind::Console {
+        if queue.is_empty() && p.kind != crate::theme::Kind::Console && !p.pack.poster() {
             list = list.child(empty_card(p, "队列是空的：在单集页点「加入队列」。"));
         }
         for (i, ep) in queue.iter().enumerate() {
@@ -176,7 +176,8 @@ impl AppState {
                     ),
             );
         }
-        let list = if queue.is_empty() && p.kind == crate::theme::Kind::Console {
+        let list = if queue.is_empty() && (p.kind == crate::theme::Kind::Console || p.pack.poster())
+        {
             // 真壳 `.empty-line`：虚线空框 + 34px 圆底金色点 + 文案 + 「去播客库」按钮，
             // 外层 `.card:has(.empty-line)` 退为无边框透明。
             div()
@@ -188,10 +189,15 @@ impl AppState {
                 .px(px(20.))
                 .py(px(26.))
                 .h(px(210.))
+                .when(p.pack.poster(), |d| d.my(px(14.)))
                 .rounded(p.r(8.))
                 .border_1()
                 .border_dashed()
-                .border_color(p.line)
+                .border_color(if p.pack.poster() {
+                    gpui::rgba(0xffffff22)
+                } else {
+                    p.line
+                })
                 .child(
                     div()
                         .flex()
@@ -256,7 +262,7 @@ impl AppState {
             })
             .child(head)
             .child(list);
-        if p.kind == crate::theme::Kind::Console {
+        if p.kind == crate::theme::Kind::Console || p.pack.poster() {
             page
         } else {
             page.child(footer)

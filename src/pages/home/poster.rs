@@ -711,6 +711,9 @@ impl AppState {
                             .cursor_pointer()
                             .when(hovered, |d| d.bg(rgba(0xffffff0a)))
                             .when(is_playing_tile, |d| d.border_2().border_color(p.accent))
+                            // 真壳 `.pod-card:active { scale: .985 }`：GPUI 0.3 无 transform，
+                            // 按下时轻微压暗模拟缩放反馈（见 chrome_nav 同样近似）。
+                            .active(|d| d.opacity(0.93))
                             .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                                 let hit = if *on { Some(key) } else { None };
                                 let cur = this.ui.poster_hover_tile();
@@ -759,6 +762,31 @@ impl AppState {
                                     ),
                             )
                             .child(content);
+                        if is_playing_tile {
+                            // 真壳 `.pod-card.is-playing-tile-live::before`：
+                            // 2px accent 内描边 + `foliaBadgePulse 1.6s ease infinite`
+                            // （0/100% opacity 1，50% opacity .62），公共时钟驱动持续呼吸。
+                            card = card.child(
+                                div()
+                                    .absolute()
+                                    .left(px(0.))
+                                    .top(px(0.))
+                                    .right(px(0.))
+                                    .bottom(px(0.))
+                                    .border_2()
+                                    .border_color(p.accent)
+                                    .with_animation(
+                                        ("poster-live-pulse", variant * 10000 + n),
+                                        Animation::new(std::time::Duration::from_millis(1600))
+                                            .repeat_synced(),
+                                        |el, t| {
+                                            let pulse =
+                                                1. - 0.38 * (t * std::f32::consts::PI).sin();
+                                            el.opacity(pulse)
+                                        },
+                                    ),
+                            );
+                        }
 
                         if hovered {
                             // 真壳 `.pod-actions` 只有一枚 36px 圆钮（右上 14,14）：
@@ -798,6 +826,7 @@ impl AppState {
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(0xffffff))
                                 .cursor_pointer()
+                                .active(|d| d.opacity(0.82))
                                 // 真壳 `.btn:hover{background:accent}` 的 180ms 渐变
                                 .child(act_motion.hover_wash(
                                     act_hover_key,

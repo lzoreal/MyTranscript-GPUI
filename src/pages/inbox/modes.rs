@@ -64,7 +64,11 @@ impl AppState {
                     .border_1()
                     .border_color(if on { p.accent_ink } else { p.line })
                     .bg(if on {
-                        crate::theme::tokens::console_accent_09()
+                        if p.pack.poster() {
+                            p.accent.opacity(0.09)
+                        } else {
+                            crate::theme::tokens::console_accent_09()
+                        }
                     } else if poster {
                         gpui::rgba(0xffffff0b)
                     } else {
@@ -150,7 +154,11 @@ impl AppState {
                     .border_1()
                     .border_color(if on { p.accent_ink } else { p.line })
                     .bg(if on {
-                        crate::theme::tokens::console_accent_09()
+                        if p.pack.poster() {
+                            p.accent.opacity(0.09)
+                        } else {
+                            crate::theme::tokens::console_accent_09()
+                        }
                     } else if poster {
                         gpui::rgba(0xffffff0b)
                     } else {
