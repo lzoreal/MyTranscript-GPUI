@@ -382,5 +382,10 @@ impl AppState {
             self.library.subscribed_mut().clear();
             self.library.custom_mut().clear();
         }
+        // 截图/自动化：目录为空注入（清空内存目录，不触发落盘），验收 Folia 海报墙空态。
+        if crate::probe::on("MYT_NO_CATALOG") {
+            self.library.catalog_mut().shows = std::sync::Arc::from(Vec::new());
+            self.library.custom_mut().clear();
+        }
     }
 }

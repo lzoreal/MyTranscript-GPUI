@@ -19,8 +19,10 @@ const READER_TOP_H: f32 = 56.;
 const READER_TOP_MID: f32 = 0.56;
 
 fn glass_bg() -> gpui::Rgba {
-    // 真壳 --folia-glass: rgba(18, 18, 20, .62)
-    rgba(0x1212149e)
+    // 真壳 --folia-glass: rgba(18, 18, 20, .62) + backdrop-filter: blur(...)。
+    // GPUI 0.3 没有背景模糊，纯 62% 透明会让亮海报的文字透出来糊在图标上；
+    // 用约 90% 的深色底近似「模糊后的玻璃」，保住侧栏/搜索药丸/底栏的可读性。
+    rgba(0x121214e6)
 }
 
 fn glass_line() -> gpui::Rgba {
@@ -369,6 +371,7 @@ impl AppState {
                         let next = !this.ui.theme_pop_open();
                         *this.ui.theme_pop_open_mut() = next;
                         if next {
+                            *this.ui.theme_pop_gen_mut() += 1;
                             *this.ui.poster_top_open_mut() = true;
                         }
                         cx.notify();
@@ -396,9 +399,8 @@ impl AppState {
                                 .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
                         )
                         .child(
-                            win_btn("poster-win-max", "win_max", false).on_click(
-                                cx.listener(|_, _, window, _| window.toggle_fullscreen()),
-                            ),
+                            win_btn("poster-win-max", "win_max", false)
+                                .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
                         )
                         .child(win_btn("poster-win-close", "x", true).on_click(cx.listener(
                             |this, _, _, cx| {
@@ -690,9 +692,13 @@ impl AppState {
                                 cx.notify();
                             }
                         }))
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.open_player(cx);
+                            if idle {
+                                this.go(Page::Library, cx);
+                            } else {
+                                this.open_player(cx);
+                            }
                         }))
                         .child(
                             div()
@@ -1129,9 +1135,13 @@ impl AppState {
                     },
                 ])
                 .child(play_inner)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.toggle_play();
-                    cx.notify();
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if compact {
+                        this.go(Page::Library, cx);
+                    } else {
+                        this.toggle_play();
+                        cx.notify();
+                    }
                 })),
         );
         if !live && !compact {
@@ -1165,7 +1175,14 @@ impl AppState {
             .min_w(px(0.))
             .child(cover)
             .child(info);
-        if opens_reader {
+        if !on_reader && compact {
+            head = head
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.go(Page::Library, cx);
+                }));
+        } else if opens_reader {
             head = head
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| {

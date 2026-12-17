@@ -304,6 +304,8 @@ pub struct Ui {
     wp_fs: bool,
     /// 顶栏主题选择弹层（真壳 `#themePop`）：开关 / 当前选择的主题在 prefs 里
     theme_pop_open: bool,
+    /// 主题弹层每次打开自增，用于让 GPUI 动画 id 不缓存上一次完成态。
+    theme_pop_gen: u64,
     /// 「外观与主题」快切记住的最近浅色/深色主题
     theme_pair: crate::theme::ThemePair,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
@@ -570,6 +572,7 @@ impl Ui {
             immersive: false,
             wp_fs: false,
             theme_pop_open: false,
+            theme_pop_gen: 0,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
             float_open: false,
@@ -822,6 +825,12 @@ impl Ui {
     }
     pub fn theme_pop_open_mut(&mut self) -> &mut bool {
         &mut self.theme_pop_open
+    }
+    pub fn theme_pop_gen(&self) -> u64 {
+        self.theme_pop_gen
+    }
+    pub fn theme_pop_gen_mut(&mut self) -> &mut u64 {
+        &mut self.theme_pop_gen
     }
     pub fn theme_pair(&self) -> &crate::theme::ThemePair {
         &self.theme_pair

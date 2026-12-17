@@ -517,24 +517,26 @@ fn expanded_block(tpl: &[(u8, u8, u8, u8); 12], play_slot: usize) -> Option<Vec<
 impl AppState {
     /// 首页海报墙的节目池：与渲染路径共用一份口径（订阅集合优先但保持目录顺序）。
     fn poster_pool(&self) -> Vec<crate::data::Show> {
-        let all: Vec<crate::data::Show> = self
-            .library
+        // 真壳 `renderHome()`：海报墙固定展示目录里带 RSS 的全部节目（按 slug），
+        // 与「订阅」无关——订阅按钮只改行动作和播客库，不能让整面墙随订阅数塌缩成几档节目。
+        self.library
             .catalog()
             .shows
             .iter()
+            .filter(|s| !s.feed.is_empty())
             .cloned()
             .chain(self.library.custom().iter().map(|c| c.as_show()))
-            .collect();
-        let subscribed = self.library.subscribed().clone();
-        let mut pool: Vec<crate::data::Show> = all
-            .iter()
-            .filter(|s| subscribed.is_empty() || subscribed.contains(&s.slug))
-            .cloned()
-            .collect();
-        if pool.is_empty() {
-            pool = all;
-        }
-        pool
+            .collect()
+    }
+
+    /// 当前在播节目是否真的出现在海报墙池子里；不在时隐藏“正在播放”定位胶囊，
+    /// 避免空墙/失效节目上挂着一个点了没反应的按钮。
+    pub(crate) fn poster_has_playing_tile(&self) -> bool {
+        let Some(ep) = self.current_episode() else {
+            return false;
+        };
+        let slug = ep.slug.as_str();
+        self.poster_pool().iter().any(|s| s.slug == slug)
     }
 
     fn poster_slug_of_key(&self, key: usize) -> Option<String> {
@@ -883,6 +885,9 @@ impl AppState {
             let pool = self.poster_pool();
             if let Some(pk) = self.poster_pick_playing_key(avail, vh, &pool) {
                 *self.ui.poster_playing_key_mut() = Some(pk);
+                // 收起后镜头回落在在播瓦片：缩放窗口的居中锚点也要切回它，
+                // 否则会被刚才收起的 peek 瓦片继续占着，resize 后又飘走。
+                *self.ui.poster_center_key_mut() = Some(pk);
                 let cards = self.poster_wall_cards(avail);
                 let mut best: Option<(f32, f32, f32, f32, f32, bool)> = None;
                 for (k, r) in cards {
@@ -1097,7 +1102,27 @@ impl AppState {
         if self.rt.live_on() {
             let lines = self.rt.live_lines();
             if lines.is_empty() {
-                return None;
+                // 实时识别刚开启、尚无字幕：给安静的状态提示；出错时直接显错误文案，
+                // 不再让封面墙“看起来什么也没发生”。
+                let err = self.rt.live_err();
+                let msg = if err {
+                    self.rt.live_text().to_string()
+                } else {
+                    "实时识别中…".to_string()
+                };
+                if msg.trim().is_empty() {
+                    return None;
+                }
+                let status = div()
+                    .w_full()
+                    .when(cover, |d| d.text_center())
+                    .text_size(px(fs * 0.72))
+                    .line_height(px(fs * 0.96))
+                    .font_family(p.font())
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if err { p.accent_ink } else { rgba(0xffffffa6) })
+                    .child(msg);
+                return Some(status.into_any_element());
             }
             let mut box_el = div()
                 .flex()
@@ -1467,11 +1492,24 @@ impl AppState {
                         .border_1()
                         .border_color(rgba(0xffffff1c))
                         .flex()
+                        .flex_col()
                         .items_center()
                         .justify_center()
-                        .text_size(px(24.))
-                        .text_color(p.accent)
-                        .child("◎"),
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(4.))
+                                .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent))
+                                .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent).opacity(0.45)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(4.))
+                                .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent).opacity(0.45))
+                                .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent)),
+                        ),
                 )
                 .child(
                     div()
@@ -1487,7 +1525,7 @@ impl AppState {
                         .text_size(px(12.))
                         .line_height(px(19.))
                         .text_color(rgba(0xf7f4ee8c))
-                        .child("节目目录为空或订阅已失效。去发现页挑一档，或在播客库里添加 RSS 后再回来。"),
+                        .child("节目目录为空，或节目还没有可用的 RSS 订阅源。去发现页挑一档，或在播客库里添加 RSS 后再回来。"),
                 )
                 .child(
                     div()
@@ -2374,7 +2412,7 @@ impl AppState {
                                     offset: gpui::point(px(0.), px(26.)),
                                 }])
                             })
-                            .when(hovered && !expanded && !is_dimmed, |d| {
+                            .when(hover_fx, |d| {
                                 d.shadow(vec![gpui::BoxShadow {
                                     color: rgba(0x00000073).into(),
                                     blur_radius: px(28.),

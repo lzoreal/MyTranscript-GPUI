@@ -242,7 +242,7 @@ impl AppState {
                                         ))
                                         .child(icons::icon("win_max", 11., p.dim))
                                         .on_click(cx.listener(|_, _, window, _| {
-                                            window.toggle_fullscreen();
+                                            window.zoom_window();
                                         })),
                                 )
                                 .child(
@@ -357,6 +357,9 @@ impl AppState {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let next = !this.ui.theme_pop_open();
                                 *this.ui.theme_pop_open_mut() = next;
+                                if next {
+                                    *this.ui.theme_pop_gen_mut() += 1;
+                                }
                                 cx.notify();
                             }))
                             .child(icon_button("tb-theme-i", "theme", false)),
@@ -560,7 +563,7 @@ impl AppState {
         }
         panel
             .with_animation(
-                "theme-pop-in",
+                ("theme-pop-in", self.ui.theme_pop_gen()),
                 Animation::new(std::time::Duration::from_millis(160))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).top(px(62. - 4. * (1. - t))),

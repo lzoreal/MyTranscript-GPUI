@@ -633,6 +633,7 @@ impl Render for AppState {
                 && page_now == Page::Home
                 && !self.library.live()
                 && self.current_episode().is_some()
+                && self.poster_has_playing_tile()
             {
                 root = root.child(self.poster_locate_btn(&p, cx));
             }
