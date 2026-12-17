@@ -8,8 +8,8 @@ use crate::app::AppState;
 use crate::theme::Palette;
 use crate::ui;
 use gpui::{
-    Div, FontWeight, ScrollDelta, ScrollEvent, div, linear_color_stop, linear_gradient, px, rgb,
-    rgba,
+    Animation, AnimationExt, Div, FontWeight, ScrollDelta, ScrollEvent, div, linear_color_stop,
+    linear_gradient, px, rgb, rgba,
 };
 
 const COLS: u8 = 12;
@@ -21,6 +21,22 @@ const WALL_VIEW_H: f32 = 780.;
 const WHEEL_TAU: f32 = 0.08;
 const WHEEL_MAX_STEP: f32 = 260.;
 const WHEEL_MAX_PENDING: f32 = 720.;
+
+/// Windows 的 wheel delta 向上为正；墙面偏移取「wall_y 越大内容越往上」，
+/// 所以滚轮向下（dy<0）要让 pending 增加，整体取反。
+fn wheel_pending_delta(dy: f32) -> f32 {
+    -dy
+}
+
+/// 墙面纵坐标（模整面墙高）：滚轮步进让内容上移，拖拽/惯性 dy 让内容跟手下移。
+fn wall_y_next(wall_y: f32, wheel_step: f32, mom_y: f32, wrap_h: f32) -> f32 {
+    (wall_y + wheel_step - mom_y).rem_euclid(wrap_h)
+}
+
+/// 指针纵向位移 dy 换算成墙偏移：向下拖 dy>0 → wall_y 减小 → 瓦片 y 增大（跟手）。
+fn wall_y_drag(wall_y: f32, dy: f32, wrap_h: f32) -> f32 {
+    (wall_y - dy).rem_euclid(wrap_h)
+}
 
 // 4 套 12 格拼块模板（每块 12 张卡，满 12×8 网格）
 const TEMPLATES: [[(u8, u8, u8, u8); 12]; 4] = [
@@ -295,7 +311,15 @@ impl AppState {
             nx += avail;
             sh += 1;
         }
-        let ny = (self.ui.poster_wall_y() + step + self.ui.poster_wall_mom_y()).rem_euclid(wrap_h);
+        // 渲染口径：瓦片 y = 基准 - wall_y（wall_y 越大内容越往上）。
+        // - 滚轮向下（Windows wheel delta 为负）→ `pending` 取反为正 → wall_y 增大 → 内容上移（正常向下浏览）；
+        // - 指针向下拖（dy 为正）→ wall_y 减小 → 内容跟手下移；抬手惯性 mom_y 同向继续减 wall_y。
+        let ny = wall_y_next(
+            self.ui.poster_wall_y(),
+            step,
+            self.ui.poster_wall_mom_y(),
+            wrap_h,
+        );
         let mut mx = self.ui.poster_wall_mom_x() * 0.94;
         let mut my = self.ui.poster_wall_mom_y() * 0.94;
         if mx.abs() < 0.3 {
@@ -386,7 +410,9 @@ impl AppState {
                     return;
                 }
                 cx.stop_propagation();
-                let mut pending = this.ui.poster_wall_pending_y() + dy;
+                // GPUI Windows 的 wheel delta：滚轮向上为正、向下为负；这里要的是
+                // 「向下滚 = wall_y 增大（内容上移）」，所以取反。
+                let mut pending = this.ui.poster_wall_pending_y() + wheel_pending_delta(dy);
                 pending = pending.clamp(-WHEEL_MAX_PENDING, WHEEL_MAX_PENDING);
                 *this.ui.poster_wall_pending_y_mut() = pending;
                 *this.ui.poster_wall_mom_x_mut() = 0.;
@@ -440,7 +466,7 @@ impl AppState {
                 }
                 *this.ui.poster_wall_x_mut() = nx;
                 *this.ui.poster_wall_shift_mut() = sh.rem_euclid(4);
-                *this.ui.poster_wall_y_mut() = (this.ui.poster_wall_y() + dy).rem_euclid(wrap_h);
+                *this.ui.poster_wall_y_mut() = wall_y_drag(this.ui.poster_wall_y(), dy, wrap_h);
                 *this.ui.poster_wall_mom_x_mut() = (dx * 0.55).clamp(-90., 90.);
                 *this.ui.poster_wall_mom_y_mut() = (dy * 0.55).clamp(-90., 90.);
                 *this.ui.poster_wall_drag_mut() = Some(x);
@@ -685,18 +711,28 @@ impl AppState {
                             .child(overlay)
                             // 真壳 `.pod-card:hover img { filter: brightness(1.05) saturate(1.08) }`：
                             // 半透明白蒙层压在封面与压暗层之上、文字之下，近似提亮 5%。
-                            // 原先把 hovered bg 挂在卡片最底层，被 cover 整张盖住不可见。
-                            .when(hovered, |d| {
-                                d.child(
-                                    div()
-                                        .absolute()
-                                        .top(px(0.))
-                                        .left(px(0.))
-                                        .right(px(0.))
-                                        .bottom(px(0.))
-                                        .bg(rgba(0xffffff0f)),
-                                )
-                            })
+                            // 常驻节点 + 按 hovered 切 id 重挂 180ms 淡入，避免瞬切。
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(0.))
+                                    .left(px(0.))
+                                    .right(px(0.))
+                                    .bottom(px(0.))
+                                    .bg(rgba(0xffffff0f))
+                                    .with_animation(
+                                        gpui::ElementId::Name(
+                                            format!(
+                                                "poster-tile-hv-{variant}-{n}-{}",
+                                                hovered as u8
+                                            )
+                                            .into(),
+                                        ),
+                                        Animation::new(std::time::Duration::from_millis(180))
+                                            .with_easing(gpui::ease_out_quint()),
+                                        move |el, t| el.opacity(if hovered { t } else { 0. }),
+                                    ),
+                            )
                             .child(content);
 
                         if hovered {
@@ -718,44 +754,56 @@ impl AppState {
                                 "↗"
                             };
                             let glyph_size = if glyph == "＋" { 16. } else { 14. };
-                            card = card.child(
-                                div()
-                                    .id(format!("poster-act-{variant}-{n}"))
-                                    .absolute()
-                                    .top(px(14.))
-                                    .right(px(14.))
-                                    .size(px(36.))
-                                    .rounded_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(rgba(0x000000b8))
-                                    .border_1()
-                                    .border_color(rgba(0xffffff24))
-                                    .text_size(px(glyph_size))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(0xffffff))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(p.accent).border_color(p.accent))
-                                    .child(glyph)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        if toggle_sub {
-                                            if this.library.subscribed().contains(&slug_act) {
-                                                this.library.subscribed_mut().remove(&slug_act);
-                                                this.toast("已退订", cx);
-                                            } else {
-                                                this.library
-                                                    .subscribed_mut()
-                                                    .insert(slug_act.clone());
-                                                this.toast("已订阅", cx);
-                                            }
-                                            this.save();
-                                            cx.notify();
+                            let act_motion = self.rt.motion().clone();
+                            let act_hover_key = format!("poster-act-hv-{variant}-{n}");
+                            let act = div()
+                                .id(format!("poster-act-{variant}-{n}"))
+                                .absolute()
+                                .top(px(14.))
+                                .right(px(14.))
+                                .size(px(36.))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .bg(rgba(0x000000b8))
+                                .border_1()
+                                .border_color(rgba(0xffffff24))
+                                .text_size(px(glyph_size))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(0xffffff))
+                                .cursor_pointer()
+                                // 真壳 `.btn:hover{background:accent}` 的 180ms 渐变
+                                .child(act_motion.hover_wash(
+                                    act_hover_key,
+                                    gpui::Hsla::from(p.accent),
+                                    px(999.),
+                                ))
+                                .child(glyph)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    if toggle_sub {
+                                        if this.library.subscribed().contains(&slug_act) {
+                                            this.library.subscribed_mut().remove(&slug_act);
+                                            this.toast("已退订", cx);
                                         } else {
-                                            this.open_show(&slug_act, cx);
+                                            this.library.subscribed_mut().insert(slug_act.clone());
+                                            this.toast("已订阅", cx);
                                         }
-                                    })),
+                                        this.save();
+                                        cx.notify();
+                                    } else {
+                                        this.open_show(&slug_act, cx);
+                                    }
+                                }));
+                            // 真壳 `.pod-actions`：opacity 0→1 + translateY(-4px→0)，180ms
+                            card = card.child(
+                                act.with_animation(
+                                    ("poster-act-in", variant * 10000 + n),
+                                    Animation::new(std::time::Duration::from_millis(180))
+                                        .with_easing(gpui::ease_out_quint()),
+                                    |el, t| el.opacity(t).top(px(14. - 4. * (1. - t))),
+                                ),
                             );
                         }
                         if is_playing_tile {
@@ -832,5 +880,22 @@ mod tests {
                 assert_eq!(arr[play].3, 6);
             }
         }
+    }
+
+    #[test]
+    fn wall_follows_scroll_and_drag_direction() {
+        // 瓦片 y = 基准 - wall_y：wall_y 变大 = 内容上移。
+        let wrap = 1000.0;
+        // Windows 滚轮向下 delta < 0 → pending 取反为正 → wall_y 增大 → 内容上移（向下浏览）。
+        let pending = wheel_pending_delta(-120.0);
+        assert_eq!(pending, 120.0);
+        let after_wheel = wall_y_next(300.0, pending, 0.0, wrap);
+        assert!(after_wheel > 300.0);
+        // 指针向下拖 dy > 0 → wall_y 减小 → 瓦片 y 增大（内容跟手下移）。
+        let after_drag = wall_y_drag(300.0, 40.0, wrap);
+        assert!(after_drag < 300.0);
+        // 抬手惯性 dy > 0（mom_y > 0）继续向下：wall_y 继续减小。
+        let after_mom = wall_y_next(after_drag, 0.0, 20.0, wrap);
+        assert!(after_mom < after_drag);
     }
 }

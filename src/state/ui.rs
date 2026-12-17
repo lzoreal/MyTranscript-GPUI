@@ -283,6 +283,8 @@ pub struct Ui {
     immersive: bool,
     /// 壁纸模式是否由我们切进了系统全屏（退出时只还回自己开的）
     wp_fs: bool,
+    /// 顶栏主题选择弹层（真壳 `#themePop`）：开关 / 当前选择的主题在 prefs 里
+    theme_pop_open: bool,
     /// 「外观与主题」快切记住的最近浅色/深色主题
     theme_pair: crate::theme::ThemePair,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
@@ -393,6 +395,8 @@ pub struct Ui {
     intensive_blind: bool,
     /// 海报墙主题底栏是否处于悬停展开态（收起时是 300px 药丸）
     poster_dock_open: bool,
+    /// 海报墙顶栏悬停展开态（真壳 `.topbar:hover{height:62px}`，右上角按钮随之淡入）
+    poster_top_open: bool,
     /// 海报墙横向无限平面：当前拖拽偏移（0..视口宽）、列相位、按下时的指针 x
     poster_wall_x: f32,
     poster_wall_shift: i32,
@@ -467,6 +471,7 @@ impl Ui {
             wp_style: crate::player::wallpaper::WpStyle::load(),
             immersive: false,
             wp_fs: false,
+            theme_pop_open: false,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
             float_open: false,
@@ -544,6 +549,7 @@ impl Ui {
             subs_pick_open: false,
             intensive_blind: false,
             poster_dock_open: false,
+            poster_top_open: false,
             poster_wall_x: 0.,
             poster_wall_shift: 0,
             poster_wall_drag: None,
@@ -669,6 +675,12 @@ impl Ui {
     }
     pub fn wp_fs_mut(&mut self) -> &mut bool {
         &mut self.wp_fs
+    }
+    pub fn theme_pop_open(&self) -> bool {
+        self.theme_pop_open
+    }
+    pub fn theme_pop_open_mut(&mut self) -> &mut bool {
+        &mut self.theme_pop_open
     }
     pub fn theme_pair(&self) -> &crate::theme::ThemePair {
         &self.theme_pair
@@ -1101,6 +1113,12 @@ impl Ui {
     }
     pub fn poster_dock_open_mut(&mut self) -> &mut bool {
         &mut self.poster_dock_open
+    }
+    pub fn poster_top_open(&self) -> bool {
+        self.poster_top_open
+    }
+    pub fn poster_top_open_mut(&mut self) -> &mut bool {
+        &mut self.poster_top_open
     }
 
     pub fn poster_wall_x(&self) -> f32 {

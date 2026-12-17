@@ -7,7 +7,7 @@ use crate::data::clock;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
+use gpui::{Animation, AnimationExt, AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
 
 fn glass_bg() -> gpui::Rgba {
     // 真壳 --folia-glass: rgba(18, 18, 20, .62)
@@ -34,13 +34,24 @@ impl AppState {
             }
             // 真壳节目页属于播客库子页，但左侧玻璃栏不点亮任何项（参考 ref-folia-show）
             let active = self.nav_active(page) && self.ui.page() != Page::Show;
-            let fg = if active {
+            let key = format!("poster-nav-{id}");
+            let motion = self.rt.motion().clone();
+            // 0→1 的 hover 渐变进度：同时驱动底色洗底、图标变色与右侧提示气泡
+            let hv = motion.fade(&key);
+            let base_fg = if active {
                 rgb(0x111113)
             } else {
                 rgba(0xf7f4ee99)
             };
-            let row = div()
+            let target_fg = if active { rgb(0xfffaf1) } else { rgb(0xf4efe6) };
+            let fg: gpui::Rgba = if active {
+                base_fg
+            } else {
+                motion.hover_color(&key, base_fg, target_fg).into()
+            };
+            let mut row = div()
                 .id(format!("poster-nav-{id}"))
+                .relative()
                 .size(px(32.))
                 .rounded_full()
                 .flex()
@@ -48,13 +59,12 @@ impl AppState {
                 .justify_center()
                 .cursor_pointer()
                 .when(active, |d| d.bg(rgb(0xf4efe6)))
-                .when(!active, |d| d.text_color(fg))
-                .hover(move |s| {
-                    if active {
-                        s.bg(rgb(0xfffaf1))
-                    } else {
-                        s.bg(rgba(0xffffff14))
-                    }
+                .when(!active, |d| {
+                    d.child(motion.hover_wash(
+                        key.clone(),
+                        gpui::Hsla::from(rgba(0xffffff14)),
+                        px(999.),
+                    ))
                 })
                 .child(icons::icon(icon, 15., fg))
                 .on_click({
@@ -63,7 +73,27 @@ impl AppState {
                         this.go(page, cx);
                     })
                 });
-            let _ = label;
+            if hv > 0.01 && !active {
+                // 真壳 `button::after` 提示条：右侧 12px，translate -4px→0，140ms
+                row = row.child(
+                    div()
+                        .absolute()
+                        .top(px(3.5))
+                        .left(px(48. + 4. * (1. - hv)))
+                        .px(px(11.))
+                        .py(px(7.))
+                        .rounded(px(10.))
+                        .border_1()
+                        .border_color(rgba(0xffffff24))
+                        .bg(rgba(0x0a0a0ceb))
+                        .opacity(hv)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(0xf7f4ee))
+                        .whitespace_nowrap()
+                        .child(ui::tracked(label)),
+                );
+            }
             if Self::sidebar_is_top(id) {
                 top = top.child(row);
             } else {
@@ -140,6 +170,79 @@ impl AppState {
                     ),
             )
             .into_any_element()
+    }
+
+    /// 海报墙顶栏：真壳 `themes/folia-poster.css` 的 `.topbar` —— 顶部 18px 感应条，
+    /// 鼠标移入展开到 62px，右上角 40px 玻璃圆钮（主题选择 / 设置）从 -6px 淡入。
+    /// 平时按钮不渲染（opacity 0 且不吃点击），和真壳一致。
+    pub(crate) fn poster_topbar(&self, _p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let opened = self.ui.poster_top_open() || self.ui.theme_pop_open();
+        let motion = self.rt.motion().clone();
+        let btn = |id: &'static str, icon: &'static str| {
+            let motion = motion.clone();
+            div()
+                .id(id)
+                .relative()
+                .size(px(40.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(0xffffff14))
+                .bg(rgba(0xffffff12))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(motion.hover_wash(id, gpui::Hsla::from(rgba(0xffffff10)), px(999.)))
+                .child(icons::icon(icon, 16., rgb(0xf7f4ee)))
+        };
+        let mut strip = div()
+            .id("poster-topbar")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .right(px(0.))
+            .h(px(if opened { 62. } else { 18. }))
+            .flex()
+            .justify_end()
+            // 透明感应条也要挡住下面瓦片的点击，否则点右上角会误开节目页
+            .occlude()
+            .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                let v = *on;
+                if *this.ui.poster_top_open_mut() != v {
+                    *this.ui.poster_top_open_mut() = v;
+                    cx.notify();
+                }
+            }));
+        if opened {
+            let actions = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    btn("poster-top-theme", "theme").on_click(cx.listener(|this, _, _, cx| {
+                        let next = !this.ui.theme_pop_open();
+                        *this.ui.theme_pop_open_mut() = next;
+                        if next {
+                            *this.ui.poster_top_open_mut() = true;
+                        }
+                        cx.notify();
+                    })),
+                )
+                .child(btn("poster-top-settings", "settings").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        *this.ui.theme_pop_open_mut() = false;
+                        this.go(Page::Settings, cx);
+                    },
+                )))
+                .with_animation(
+                    "poster-top-actions",
+                    Animation::new(std::time::Duration::from_millis(200))
+                        .with_easing(gpui::ease_out_quint()),
+                    |el, t| el.opacity(t).pt(px(12. - 6. * (1. - t))).pr(px(14.)),
+                );
+            strip = strip.child(actions);
+        }
+        strip.into_any_element()
     }
 
     /// 底部播放器：收起态 300px 药丸，鼠标移入展开 700px 玻璃 dock。
@@ -443,6 +546,13 @@ impl AppState {
                                         }),
                                     )),
                             ),
+                    )
+                    // 真壳 dock 展开：width 300→700 约 320ms ease-out（GPUI 直接插宽度）
+                    .with_animation(
+                        ("poster-dock-open", on_reader as u32),
+                        Animation::new(std::time::Duration::from_millis(320))
+                            .with_easing(gpui::ease_out_quint()),
+                        move |el, t| el.w(px(300. + (w - 300.) * t)),
                     ),
             )
             .into_any_element()

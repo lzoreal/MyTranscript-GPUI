@@ -19,6 +19,7 @@
   [string]$Click = "",
   [string]$Click2 = "",
   [string]$Click3 = "",
+  [string]$HoverAt = "",
   [string]$Keys = "",
 [string]$ScrollAt = "",
 [switch]$ScrollFirst,
@@ -128,6 +129,14 @@ function Send-ClickAt([IntPtr]$handle, [string]$xy, [int]$wait) {
   Start-Sleep -Milliseconds 60
   [void][Snap]::PostMessage($handle, 0x202, [IntPtr]0, $lp2)  # WM_LBUTTONUP
   Start-Sleep -Milliseconds $wait
+}
+if ($HoverAt -ne "") {
+  $parts = $HoverAt.Split(",")
+  $hx = [int]([double]$parts[0] * 1.5)
+  $hy = [int]([double]$parts[1] * 1.5)
+  $hlp = [IntPtr](($hy -shl 16) -bor ($hx -band 0xFFFF))
+  [void][Snap]::PostMessage($h, 0x200, [IntPtr]0, $hlp)  # WM_MOUSEMOVE（只悬停不点击）
+  Start-Sleep -Milliseconds 900
 }
 # 先暂停（空格）：作答类验收要求当前句不变
 if ($Pause) {

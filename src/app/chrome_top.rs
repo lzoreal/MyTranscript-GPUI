@@ -6,7 +6,9 @@
 use crate::app::*;
 use crate::icons;
 use crate::theme::{Palette, Shell};
-use gpui::{Context, Div, FontWeight, Window, div, px};
+use gpui::{
+    Animation, AnimationExt, BoxShadow, Context, Div, FontWeight, Window, div, point, px, relative,
+};
 
 impl AppState {
     pub(crate) fn topbar(&self, p: &Palette, _window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -42,24 +44,40 @@ impl AppState {
             Page::Reader => "阅读".into(),
         };
 
-        let icon_button = |id: &'static str, icon: &'static str| {
+        // 真壳 `.icon-btn`：常规 36×36 / 圆角 8 / panel 底 / line 描边；
+        // 播控台覆写为 26×26 / 直角 / 透明底 / line2 描边。悬停描边与图标颜色都走
+        // Motion 渐变（不再瞬间跳色），且按钮完整落在顶栏边框内。
+        let icon_button = |id: &'static str, icon: &'static str, console_style: bool| {
+            let motion = self.rt.motion();
+            let size = if console_style { 26. } else { 36. };
+            let radius = if console_style || p.sharp { 0. } else { 8. };
+            let line = if console_style { p.line2 } else { p.line };
+            let bg = if console_style { p.bg } else { p.panel };
+            let to_border = if console_style {
+                gpui::Hsla::from(p.accent_ink)
+            } else {
+                gpui::Hsla::from(p.accent).opacity(0.45)
+            };
+            let to_icon = if console_style { p.accent_ink } else { p.ink };
+            let border = motion.hover_color(id, line, to_border);
+            let fg = motion.hover_color(id, p.muted, to_icon);
             div()
-                .id(id)
                 .relative()
-                .size(px(28.))
-                .rounded_full()
+                .size(px(size))
+                .rounded(px(radius))
                 .border_1()
-                .border_color(self.rt.motion().hover_color(id, p.line, p.ink))
+                .border_color(border)
+                .bg(bg)
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(
-                    self.rt
-                        .motion()
-                        .hover_wash(id, gpui::Hsla::from(p.wash()), px(999.)),
-                )
-                .child(icons::icon(icon, 14., p.muted))
+                .child(icons::icon(
+                    icon,
+                    if console_style { 14. } else { 16. },
+                    fg.into(),
+                ))
+                .child(motion.hover_probe(id, id))
         };
 
         let console = p.shell == Shell::Top;
@@ -67,12 +85,6 @@ impl AppState {
         // background:var(--bg);padding:0 22px}`：左边只一个面包屑词，右边是「搜索我的播客、单集…」
         // 的输入条 + ⓘ / 滑杆两颗方按钮（没有头像）。
         if console {
-            let th_label: &'static str = if p.pack == crate::theme::Pack::None {
-                p.kind.label()
-            } else {
-                p.pack.label()
-            };
-            let th_initial: String = th_label.chars().next().unwrap_or('·').to_string();
             return div()
                 .flex()
                 .items_center()
@@ -102,8 +114,8 @@ impl AppState {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
-                        // 真壳除首页外，顶栏右侧都有一条 392×32 的搜索条（首页没有）
+                        // 真壳 console `.top-actions{gap:4px}`；搜索条自己再留 6px
+                        .gap(px(4.))
                         .when(self.ui.page() != Page::Home, |d| {
                             d.child(
                                 div()
@@ -142,128 +154,119 @@ impl AppState {
                                     })),
                             )
                         })
+                        // 真壳播控台顶栏右侧：主题选择（i-theme）与设置（i-settings）两颗 26px 方按钮。
+                        // 主题按钮打开可选的主题面板，不再循环轮换、也没有账号头像。
                         .child(
                             div()
-                                .id("tb-console-info")
-                                .relative()
-                                .size(px(26.))
-                                .rounded_full()
-                                .border_1()
+                                .id("tb-theme")
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let next = !this.ui.theme_pop_open();
+                                    *this.ui.theme_pop_open_mut() = next;
+                                    cx.notify();
+                                }))
+                                .child(icon_button("tb-theme-i", "theme", true)),
+                        )
+                        .child(
+                            div()
+                                .id("tb-settings")
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Settings, cx);
+                                }))
+                                .child(icon_button("tb-settings-i", "settings", true)),
+                        )
+                        // 真壳 `.win-ctl.win-ctl-app{margin-left:4px;padding-left:10px;border-left:1px solid var(--line)}`，
+                        // 按钮 26 宽、gap2；关闭键 hover 红底。全部收在顶栏 44px 边框内。
+                        .child(
+                            div()
+                                .ml(px(4.))
+                                .pl(px(10.))
+                                .h_full()
+                                .border_l_1()
                                 .border_color(p.line)
                                 .flex()
                                 .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .child(self.rt.motion().hover_wash(
-                                    "tb-console-info",
-                                    gpui::Hsla::from(p.wash()),
-                                    px(999.),
-                                ))
-                                .child(icons::icon("info", 13., p.muted))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toast("本地目录 · 无账号 · 数据留在本机", cx)
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("tb-console-pill")
-                                .relative()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .h(px(26.))
-                                .px(px(8.))
-                                .border_1()
-                                .border_color(self.rt.motion().hover_color(
-                                    "tb-console-pill",
-                                    p.line,
-                                    p.accent_ink,
-                                ))
-                                .cursor_pointer()
+                                .gap(px(2.))
                                 .child(
                                     div()
-                                        .text_size(px(11.))
-                                        .text_color(p.accent_ink)
-                                        .child(th_initial.clone()),
+                                        .id("tb-win-mini")
+                                        .relative()
+                                        .size(px(26.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .child(self.rt.motion().hover_wash(
+                                            "tb-win-mini",
+                                            gpui::Hsla::from(p.wash()),
+                                            px(0.),
+                                        ))
+                                        .child(icons::icon("win_mini", 13., p.dim))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_float(cx);
+                                        })),
                                 )
                                 .child(
                                     div()
-                                        .font_family("Consolas")
-                                        .text_size(px(10.5))
-                                        .text_color(p.dim)
-                                        .child(short(th_label, 6)),
+                                        .id("tb-win-min")
+                                        .relative()
+                                        .size(px(26.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .child(self.rt.motion().hover_wash(
+                                            "tb-win-min",
+                                            gpui::Hsla::from(p.wash()),
+                                            px(0.),
+                                        ))
+                                        .child(icons::icon("win_min", 12., p.dim))
+                                        .on_click(
+                                            cx.listener(|_, _, window, _| window.minimize_window()),
+                                        ),
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.cycle_theme();
-                                    cx.notify();
-                                }))
                                 .child(
-                                    self.rt
-                                        .motion()
-                                        .hover_probe("tb-console-pill", "tb-console-pill"),
+                                    div()
+                                        .id("tb-win-max")
+                                        .relative()
+                                        .size(px(26.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .child(self.rt.motion().hover_wash(
+                                            "tb-win-max",
+                                            gpui::Hsla::from(p.wash()),
+                                            px(0.),
+                                        ))
+                                        .child(icons::icon("win_max", 11., p.dim))
+                                        .on_click(cx.listener(|_, _, window, _| {
+                                            window.toggle_fullscreen();
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .id("tb-win-close")
+                                        .relative()
+                                        .size(px(26.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .child(self.rt.motion().hover_wash(
+                                            "tb-win-close",
+                                            gpui::Hsla::from(crate::theme::tokens::alert_red()),
+                                            px(0.),
+                                        ))
+                                        .child(icons::icon("x", 12., p.dim))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            // 关窗前把写档队列排空（最多 1.5s）；没写完也照退，
+                                            // 内存态已经是最新的，最坏是这一轮丢一份非关键存档。
+                                            this.flush_store();
+                                            cx.quit()
+                                        })),
                                 ),
-                        )
-                        .child(div().w(px(1.)).h(px(18.)).bg(p.line2))
-                        .child(
-                            div()
-                                .id("tb-win-min")
-                                .relative()
-                                .w(px(34.))
-                                .h_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .child(self.rt.motion().hover_wash(
-                                    "tb-win-min",
-                                    gpui::Hsla::from(p.wash()),
-                                    px(0.),
-                                ))
-                                .child(icons::icon("win_min", 12., p.dim))
-                                .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
-                        )
-                        .child(
-                            div()
-                                .id("tb-win-max")
-                                .relative()
-                                .w(px(34.))
-                                .h_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .child(self.rt.motion().hover_wash(
-                                    "tb-win-max",
-                                    gpui::Hsla::from(p.wash()),
-                                    px(0.),
-                                ))
-                                .child(icons::icon("win_max", 11., p.dim))
-                                .on_click(cx.listener(|_, _, window, _| {
-                                    window.toggle_fullscreen();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("tb-win-close")
-                                .relative()
-                                .w(px(40.))
-                                .h_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .child(self.rt.motion().hover_wash(
-                                    "tb-win-close",
-                                    gpui::Hsla::from(crate::theme::tokens::alert_red()),
-                                    px(0.),
-                                ))
-                                .child(icons::icon("x", 12., p.dim))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    // 关窗前把写档队列排空（最多 1.5s）；没写完也照退，
-                                    // 内存态已经是最新的，最坏是这一轮丢一份非关键存档。
-                                    this.flush_store();
-                                    cx.quit()
-                                })),
                         ),
                 );
         }
@@ -343,42 +346,224 @@ impl AppState {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .id("tb-search")
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.go(Page::Search, cx);
-                            }))
-                            .child(icon_button("tb-search-i", "search")),
-                    )
+                    .gap(px(8.))
+                    // 真壳 `.topbar .search-global{display:none}`：顶栏不放搜索图标；
+                    // 只保留主题选择与设置两颗 36px 方按钮（没有账号头像）。
                     .child(
                         div()
                             .id("tb-theme")
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.cycle_theme();
+                                let next = !this.ui.theme_pop_open();
+                                *this.ui.theme_pop_open_mut() = next;
                                 cx.notify();
                             }))
-                            .child(icon_button(
-                                "tb-theme-i",
-                                if p.dark { "sun" } else { "moon" },
-                            )),
+                            .child(icon_button("tb-theme-i", "theme", false)),
                     )
                     .child(
                         div()
-                            .size(px(28.))
-                            .rounded_full()
-                            .bg(p.ink)
-                            .text_color(p.bg)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("M"),
+                            .id("tb-settings")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.go(Page::Settings, cx);
+                            }))
+                            .child(icon_button("tb-settings-i", "settings", false)),
                     ),
             )
+    }
+
+    /// 顶栏主题选择弹层（真壳 `#themePop`）：3 列 96px 色卡，基础主题 + 主题包一起列，
+    /// 点哪张直接切哪套；不循环轮换。挂在窗口根层，带 160ms 淡入 + 上移 4px 入场。
+    pub(crate) fn theme_picker_layer(
+        &self,
+        p: &Palette,
+        _vw: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let now_kind = self.prefs.kind();
+        let now_pack = self.prefs.pack();
+        type Item = (
+            &'static str,
+            Palette,
+            bool,
+            Option<crate::theme::Kind>,
+            Option<crate::theme::Pack>,
+        );
+        let mut items: Vec<Item> = Vec::new();
+        for k in crate::theme::Kind::ALL {
+            items.push((
+                k.label(),
+                k.palette(),
+                now_pack == crate::theme::Pack::None && now_kind == k,
+                Some(k),
+                None,
+            ));
+        }
+        for pk in crate::theme::Pack::PACKS {
+            items.push((
+                pk.label(),
+                now_kind.palette().with_pack(pk),
+                now_pack == pk,
+                None,
+                Some(pk),
+            ));
+        }
+
+        let motion = self.rt.motion().clone();
+        let mut rows: Vec<Div> = Vec::new();
+        for (ri, chunk) in items.chunks(3).enumerate() {
+            let mut row = div().flex().items_start().gap(px(8.));
+            for (ci, (label, kp, on, kk, pp)) in chunk.iter().enumerate() {
+                let idx = ri * 3 + ci;
+                let label = *label;
+                let kp = *kp;
+                let on = *on;
+                let kk = *kk;
+                let pp = *pp;
+                let (sw_bg, sw_accent, sw_a2) = match (kk, pp) {
+                    (Some(k), _) => {
+                        let (b, a) = k.swatch();
+                        (b, a, a)
+                    }
+                    (_, Some(pk)) => pk.swatch(),
+                    _ => crate::theme::Pack::None.swatch(),
+                };
+                let key = format!("theme-swatch-{idx}");
+                let swborder = if kp.dark {
+                    gpui::Hsla::from(crate::theme::tokens::white_19())
+                } else {
+                    gpui::Hsla::from(kp.ink).opacity(0.18)
+                };
+                let base_border = if on {
+                    gpui::Hsla::from(p.accent_ink)
+                } else {
+                    gpui::Hsla::from(p.ink).opacity(0.14)
+                };
+                let base_name = if on {
+                    gpui::Hsla::from(p.ink)
+                } else {
+                    gpui::Hsla::from(p.muted)
+                };
+                let hover_border = gpui::Hsla::from(p.accent);
+                let border = if on {
+                    base_border
+                } else {
+                    motion.hover_color(&key, base_border, hover_border)
+                };
+                let name_color = if on {
+                    base_name
+                } else {
+                    motion.hover_color(&key, base_name, gpui::Hsla::from(p.ink))
+                };
+                let mut card = div()
+                    .id(("theme-swatch", idx))
+                    .relative()
+                    .w(px(96.))
+                    .p(px(7.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .rounded(px(if p.sharp { 0. } else { 8. }))
+                    .border_1()
+                    .border_color(border)
+                    .bg(p.bg)
+                    .cursor_pointer()
+                    .when(on, |d| {
+                        d.shadow(vec![BoxShadow {
+                            color: p.accent.opacity(0.9).into(),
+                            blur_radius: px(0.),
+                            spread_radius: px(1.),
+                            inset: true,
+                            offset: point(px(0.), px(0.)),
+                        }])
+                    })
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(32.))
+                            .relative()
+                            .rounded(px(if p.sharp { 0. } else { 8. }))
+                            .bg(gpui::rgb(sw_bg))
+                            .border_1()
+                            .border_color(swborder)
+                            .when(pp.is_some(), |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.))
+                                        .right(px(0.))
+                                        .bottom(px(0.))
+                                        .w(relative(0.26))
+                                        .bg(gpui::rgb(sw_a2).opacity(0.85)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(0.))
+                                    .right(px(0.))
+                                    .bottom(px(0.))
+                                    .h(px(7.))
+                                    .bg(gpui::rgb(sw_accent)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .text_size(px(10.5))
+                            .text_color(name_color)
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(if on {
+                                format!("✓ {label}")
+                            } else {
+                                label.to_string()
+                            }),
+                    )
+                    .child(motion.hover_probe(key.clone(), key))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.apply_theme_choice(kk, pp, cx);
+                    }));
+                if on {
+                    card = card.border_color(p.accent_ink);
+                }
+                row = row.child(card);
+            }
+            rows.push(row);
+        }
+
+        let mut panel = div()
+            .id("theme-pop")
+            .absolute()
+            .top(px(62.))
+            .right(px(if p.pack.poster() { 14. } else { 28. }))
+            .w(px(310.))
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .rounded(px(if p.sharp { 0. } else { 8. }))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel)
+            .occlude()
+            .shadow(vec![BoxShadow {
+                color: gpui::rgba(0x00000073).into(),
+                blur_radius: px(36.),
+                spread_radius: px(0.),
+                inset: false,
+                offset: point(px(0.), px(18.)),
+            }]);
+        for r in rows {
+            panel = panel.child(r);
+        }
+        panel
+            .with_animation(
+                "theme-pop-in",
+                Animation::new(std::time::Duration::from_millis(160))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t).top(px(62. - 4. * (1. - t))),
+            )
+            .into_any_element()
     }
 }

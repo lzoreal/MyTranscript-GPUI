@@ -90,7 +90,7 @@ impl Render for AppState {
             // 点页面空白处让文本框失焦（字段自己会 stop_propagation，所以只清别人的）
             .on_mouse_down(
                 gpui::MouseButton::Left,
-                cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                     // 点空白收起设置页的下拉（select 自绘菜单）。注意必须判别落点：
                     // 按下时先收到 mousedown、再收到菜单项的 click；无脑清空会让选项永远点不中。
                     let (mx, my) = (f32::from(ev.position.x), f32::from(ev.position.y));
@@ -101,6 +101,16 @@ impl Render for AppState {
                     };
                     let inside = hit(this.ui.sel_rect());
                     let mut menu = false;
+                    if this.ui.theme_pop_open() {
+                        let right = if this.prefs.pack().poster() { 14. } else { 28. };
+                        let x0 = vw - right - 310.;
+                        let in_pop = mx >= x0 && mx <= x0 + 310. && (62. ..=402.).contains(&my);
+                        let in_btn = my <= 70. && mx >= vw - 190.;
+                        if !in_pop && !in_btn {
+                            *this.ui.theme_pop_open_mut() = false;
+                            menu = true;
+                        }
+                    }
                     if this.ui.sel_menu().is_some() && !inside {
                         *this.ui.sel_menu_mut() = None;
                         *this.ui.sel_rect_mut() = None;
@@ -230,7 +240,14 @@ impl Render for AppState {
                             this.word_close(cx);
                         } else {
                             // 下拉/更多菜单与浮层谁在就关谁；都要 take 掉，不能写成 `||` 短路
-                            let mut menu = this.ui.sel_menu_mut().take().is_some();
+                            let mut menu = false;
+                            if this.ui.theme_pop_open() {
+                                *this.ui.theme_pop_open_mut() = false;
+                                menu = true;
+                            }
+                            if this.ui.sel_menu_mut().take().is_some() {
+                                menu = true;
+                            }
                             if this.ui.sel_rect_mut().take().is_some() {
                                 menu = true;
                             }
@@ -393,6 +410,7 @@ impl Render for AppState {
             root = root.child(main);
             let chrome_on = page_now != Page::Reader && !self.ui.player_open();
             if chrome_on && self.prefs.sidebar() {
+                let side = self.poster_sidebar(&p, cx);
                 root = root.child(
                     div()
                         .absolute()
@@ -402,17 +420,31 @@ impl Render for AppState {
                         .w(px(44.))
                         .flex()
                         .items_center()
-                        .child(self.poster_sidebar(&p, cx)),
+                        // 真壳侧栏入场：从 -120% 滑回 + 淡入（220ms ease-out）
+                        .child(
+                            div().child(side).with_animation(
+                                "poster-sidebar-in",
+                                Animation::new(std::time::Duration::from_millis(220))
+                                    .with_easing(gpui::ease_out_quint()),
+                                |el, t| el.opacity(t).relative().left(px(-52. * (1. - t))),
+                            ),
+                        ),
                 );
             }
             if chrome_on && page_now == Page::Home {
                 root = root.child(self.poster_search_pill(&p, vw, cx));
+            }
+            if chrome_on {
+                root = root.child(self.poster_topbar(&p, cx));
             }
             if page_now == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_reader_top(&p, vw, cx));
             }
             if !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_dock(&p, vw, cx));
+            }
+            if self.ui.theme_pop_open() {
+                root = root.child(self.theme_picker_layer(&p, vw, cx));
             }
             if let Some(live) = self.live_bar_layer(&p, cx) {
                 root = root.child(live);
@@ -533,6 +565,9 @@ impl Render for AppState {
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
         root = root.child(main);
+        if self.ui.theme_pop_open() {
+            root = root.child(self.theme_picker_layer(&p, vw, cx));
+        }
         if let Some(live) = self.live_bar_layer(&p, cx) {
             root = root.child(live);
         }

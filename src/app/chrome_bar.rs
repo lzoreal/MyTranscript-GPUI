@@ -47,7 +47,7 @@ impl AppState {
             if t.1 == "收藏" || t.1 == "字幕中心" {
                 continue;
             }
-            if self.module_on(t.0) && !self.prefs.nav_hidden.iter().any(|h| h == t.0) {
+            if self.module_on(t.0) && !self.prefs.nav_hidden().iter().any(|h| h == t.0) {
                 shown.push(t);
             }
         }
@@ -57,9 +57,9 @@ impl AppState {
         shown.push(("text", "字幕中心", Page::Subs));
         for (i, (icon, label, page)) in shown.into_iter().enumerate() {
             // 真壳 body.player-open 时通道条在、但没有高亮格（播放页不是导航项）
-            let active = self.nav_active(&page) && self.ui.page != Page::Reader;
-            let is_current = self.ui.page == page;
-            let hover_v = crate::motion::hover_target(label);
+            let active = self.nav_active(&page) && self.ui.page() != Page::Reader;
+            let is_current = self.ui.page() == page;
+            let hover_v = self.rt.motion().hover_target(label);
             let act_v = if active { 1.0 } else { 0.0 };
             // 动效闭包必须 'static：颜色先拷成副本（Hsla 是 Copy）
             let wash = p.wash();
@@ -113,8 +113,8 @@ impl AppState {
                             move |d, v| d.bg(accent.opacity(v)),
                         ),
                 )
-                .on_hover(cx.listener(move |_this, on: &bool, _, cx| {
-                    crate::motion::set_hovered(label, *on);
+                .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                    this.rt.motion().set_hovered(label, *on);
                     cx.notify();
                 }))
                 .when(!compact, |el| {
@@ -132,7 +132,7 @@ impl AppState {
                 })
                 .child(div().text_size(px(11.)).child(label))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let target = page.clone();
+                    let target = page;
                     this.go(target, cx);
                 }));
             nav = nav.child(cell);
@@ -152,84 +152,35 @@ impl AppState {
             .child(nav)
             .child(div().flex_1())
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .id("cnav-rss")
-                            .relative()
-                            .h(px(24.))
-                            .px(px(10.))
-                            .border_1()
-                            .border_color(p.line)
-                            .flex()
-                            .items_center()
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .text_color(crate::motion::hover_color(
-                                "cnav-rss",
-                                p.muted,
-                                p.on_accent,
-                            ))
-                            .cursor_pointer()
-                            .child(crate::motion::hover_wash(
-                                "cnav-rss",
-                                gpui::Hsla::from(p.accent),
-                                px(0.),
-                            ))
-                            .child("＋ 添加 RSS")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.ui.sheet = Some(Sheet::AddRss);
-                                cx.notify();
-                            })),
-                    )
-                    .when(!compact, |el| {
-                        el.child(crate::motion::hover_fade(
-                            "cnav-theme",
-                            p.line2,
-                            p.accent_ink,
-                            p.muted,
-                            p.accent_ink,
-                        )(
-                            div()
-                                .id("cnav-theme")
-                                .size(px(26.))
-                                .border_1()
-                                .border_color(p.line2)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .child(icons::icon(
-                                    if p.dark { "sun" } else { "moon" },
-                                    13.,
-                                    gpui::Rgba::from(crate::motion::hover_color(
-                                        "cnav-theme",
-                                        p.muted,
-                                        p.accent_ink,
-                                    )),
-                                ))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.cycle_theme();
-                                    cx.notify();
-                                })),
-                        ))
-                    })
-                    .when(!compact, |el| {
-                        el.child(
-                            div()
-                                .font_family("Consolas")
-                                .text_size(px(11.))
-                                .text_color(p.dim)
-                                .child(ui::tracked(if p.pack == crate::theme::Pack::None {
-                                    p.kind.label()
-                                } else {
-                                    p.pack.label()
-                                })),
+                div().flex().items_center().gap(px(10.)).child(
+                    div()
+                        .id("cnav-rss")
+                        .relative()
+                        .h(px(24.))
+                        .px(px(10.))
+                        .border_1()
+                        .border_color(p.line)
+                        .flex()
+                        .items_center()
+                        .font_family("Consolas")
+                        .text_size(px(11.))
+                        .text_color(
+                            self.rt
+                                .motion()
+                                .hover_color("cnav-rss", p.muted, p.on_accent),
                         )
-                    }),
+                        .cursor_pointer()
+                        .child(self.rt.motion().hover_wash(
+                            "cnav-rss",
+                            gpui::Hsla::from(p.accent),
+                            px(0.),
+                        ))
+                        .child("＋ 添加 RSS")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.ui.sheet_mut() = Some(Sheet::AddRss);
+                            cx.notify();
+                        })),
+                ),
             )
     }
 }

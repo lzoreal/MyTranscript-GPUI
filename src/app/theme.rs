@@ -3,7 +3,28 @@ use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, div, px};
 impl AppState {
+    /// 顶栏主题弹层里直接选一套主题（真壳 `setTheme`：基础主题写 kind，主题包写 pack）。
+    pub(crate) fn apply_theme_choice(
+        &mut self,
+        kind: Option<crate::theme::Kind>,
+        pack: Option<crate::theme::Pack>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(k) = kind {
+            *self.prefs.kind_mut() = k;
+            *self.prefs.pack_mut() = crate::theme::Pack::None;
+        }
+        if let Some(pk) = pack {
+            *self.prefs.pack_mut() = pk;
+        }
+        *self.ui.theme_pop_open_mut() = false;
+        *self.ui.poster_top_open_mut() = false;
+        self.save();
+        cx.notify();
+    }
+
     /// 主题轮换：先走完 6 套基础主题，再走 6 个主题包。
+    #[allow(dead_code)]
     pub(crate) fn cycle_theme(&mut self) {
         if self.prefs.pack() != crate::theme::Pack::None {
             let i = crate::theme::Pack::PACKS

@@ -37,6 +37,8 @@ pub const CHEVRON_DOWN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBo
 pub const CHEVRON_LEFT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.6 6 8.6 12l6 6"/></svg>"#;
 pub const CHEVRON_RIGHT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 6l6 6-6 6"/></svg>"#;
 pub const SHARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6v10.2"/><path d="M8 7.6 12 3.6l4 4"/><path d="M5 14v5.4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V14"/></svg>"#;
+/// 真壳 `i-theme`：半明半暗的圆（顶栏「切换主题」按钮）
+pub const THEME: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.1" fill="currentColor" fill-opacity=".08" stroke="currentColor"/><path d="M12 3.9v16.2"/><path d="M12 4.2a7.8 7.8 0 0 0 0 15.6z" fill="currentColor" stroke="none" opacity=".32"/><circle cx="16.1" cy="8.2" r="1.1" fill="currentColor" stroke="none"/></svg>"#;
 pub const SUN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2M12 19.4v2M2.6 12h2M19.4 12h2M5.4 5.4l1.4 1.4M17.2 17.2l1.4 1.4M5.4 18.6l1.4-1.4M17.2 6.8l1.4-1.4"/></svg>"#;
 pub const MOON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6a7.8 7.8 0 1 0 9.6 9.6z"/><path d="M14.6 4.4h4.2l-4.2 4.4h4.2"/></svg>"#;
 /// 原型 `i-queue`：三行 + 右侧播放箭头（播放器「队列」芯片）
@@ -98,6 +100,7 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         "chevron_left" => CHEVRON_LEFT,
         "chevron_right" => CHEVRON_RIGHT,
         "share" => SHARE,
+        "theme" => THEME,
         "sun" => SUN,
         "moon" => MOON,
         "text" => TEXT,
