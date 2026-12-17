@@ -566,6 +566,25 @@ impl AppState {
             return None;
         }
         let cur_slug = ep.slug.as_str();
+        // 同一节目的另一份副本被点开 peek / 正在收起时，由这张被居中的副本接管在播态：
+        // 真壳只标一张在播卡；如果继续标旧的（可能半露在屏边）那张，居中封面就会缺歌词、
+        // 缺 accent 边，还会和旧在播大卡同时 6×6 展开。
+        for mk in [
+            self.ui.poster_peek(),
+            self.ui.poster_peek_close().map(|(k, _)| k),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let v = mk / 10000;
+            let n = mk % 10000;
+            if !pool.is_empty() {
+                let idx = (n + v * 13) % pool.len();
+                if pool[idx].slug == cur_slug {
+                    return Some(mk);
+                }
+            }
+        }
         let (cw, rh, bh, wh) = poster_metrics(avail);
         let wall_x = self.ui.poster_wall_x();
         let wall_y = self.ui.poster_wall_y();
@@ -856,6 +875,57 @@ impl AppState {
             *self.ui.poster_peek_start_mut() = None;
             *self.ui.poster_cam_mut() = None;
             *self.ui.poster_peek_close_mut() = Some((key, now));
+            *self.ui.poster_wall_pending_y_mut() = 0.;
+            *self.ui.poster_wall_mom_x_mut() = 0.;
+            *self.ui.poster_wall_mom_y_mut() = 0.;
+            // 真壳 `collapseTiles` 收起后 `resetWallCameraShift`：相机回到在播瓦片。
+            // 同节目副本接管时目标就是正在收起的这张（镜头不动）；点了别的节目时平滑滑回在播卡。
+            let avail = self.ui.page_w().max(100.);
+            let vh = window.viewport_size().height.as_f32().max(200.);
+            let pool = self.poster_pool();
+            if let Some(pk) = self.poster_pick_playing_key(avail, vh, &pool) {
+                *self.ui.poster_playing_key_mut() = Some(pk);
+                let cards = self.poster_wall_cards(avail);
+                let mut best: Option<(f32, f32, f32, f32, f32, bool)> = None;
+                for (k, r) in cards {
+                    if k != pk {
+                        continue;
+                    }
+                    let ix = ((r.0 + r.2).min(avail) - r.0.max(0.)).max(0.);
+                    let iy = ((r.1 + r.3).min(vh) - r.1.max(0.)).max(0.);
+                    let visible = ix > 0. && iy > 0.;
+                    let d =
+                        (r.0 + r.2 / 2. - avail / 2.).powi(2) + (r.1 + r.3 / 2. - vh / 2.).powi(2);
+                    let better = match best {
+                        None => true,
+                        Some((_, _, _, _, bd, bvis)) => {
+                            if visible != bvis {
+                                visible
+                            } else {
+                                d < bd
+                            }
+                        }
+                    };
+                    if better {
+                        best = Some((r.0, r.1, r.2, r.3, d, visible));
+                    }
+                }
+                if let Some((rx, ry, rw, rh, _, _)) = best {
+                    let dx = avail / 2. - (rx + rw / 2.);
+                    let dy = (ry + rh / 2.) - vh / 2. + 20.;
+                    if dx.abs() > 0.5 || dy.abs() > 0.5 {
+                        let sh0 = self.ui.poster_wall_shift();
+                        *self.ui.poster_cam_mut() = Some((
+                            now,
+                            self.ui.poster_wall_x(),
+                            self.ui.poster_wall_y(),
+                            dx,
+                            dy,
+                            sh0,
+                        ));
+                    }
+                }
+            }
             *self.ui.poster_wall_anim_mut() = true;
             *self.ui.poster_wall_last_mut() = Some(now);
             cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
@@ -1164,7 +1234,7 @@ impl AppState {
         let close_ms = self
             .ui
             .poster_peek_close()
-            .map(|(k, _)| poster_flight_ms(k, true, col_w, col_w, 0.))
+            .map(|(k, _)| poster_flight_ms(k, true, col_w, col_w, open_pan))
             .unwrap_or(420.);
         let mut peek_animating = false;
         if let Some(t0) = self.ui.poster_peek_start() {
@@ -1185,7 +1255,13 @@ impl AppState {
         let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
 
         if let Some((start, fx, fy, dx, dy, sh0)) = self.ui.poster_cam() {
-            let ms = open_ms;
+            // 收起时相机可能同时做「回到在播卡」的滑行：以较长的收起飞行时长为准，
+            // 否则相机会在卡片还在缩回时提前收尾并把动画标志清掉，后续帧就冻住/跳变。
+            let ms = if self.ui.poster_peek_close().is_some() {
+                close_ms
+            } else {
+                open_ms
+            };
             let t = (now.duration_since(start).as_secs_f32() * 1000. / ms).clamp(0., 1.);
             let e = spring_reflow_ms(t, ms);
             let mut nx = fx + dx * e;
@@ -1207,11 +1283,13 @@ impl AppState {
             *self.ui.poster_wall_mom_y_mut() = 0.;
             if t >= 1. {
                 *self.ui.poster_cam_mut() = None;
-                *self.ui.poster_wall_anim_mut() = false;
-                *self.ui.poster_wall_last_mut() = None;
-            } else {
+            }
+            if t < 1. || peek_animating {
                 *self.ui.poster_wall_anim_mut() = true;
                 cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+            } else {
+                *self.ui.poster_wall_anim_mut() = false;
+                *self.ui.poster_wall_last_mut() = None;
             }
             cx.notify();
             return;
@@ -1331,7 +1409,7 @@ impl AppState {
             .map(|k| poster_flight_ms(k, false, col_w, row_h, open_pan))
             .unwrap_or(420.);
         let close_ms = peek_close
-            .map(|(k, _)| poster_flight_ms(k, true, col_w, row_h, 0.))
+            .map(|(k, _)| poster_flight_ms(k, true, col_w, row_h, open_pan))
             .unwrap_or(420.);
         let peek_t = if peek_start.is_some() {
             spring_reflow_ms(
@@ -1680,12 +1758,18 @@ impl AppState {
                 if visible_n == 0 {
                     continue;
                 }
-                // 在播瓦片所在块：该卡放大到 6×6，其余 11 张按真壳 reflowBlockRects 重排
-                let play_slot = playing_key.and_then(|pk| {
-                    let pv = pk / 10000;
-                    let pn = pk % 10000;
-                    (pv == variant && pn / 12 == b).then_some(pn % 12)
-                });
+                // 在播瓦片所在块：该卡放大到 6×6，其余 11 张按真壳 reflowBlockRects 重排。
+                // peek 打开时全局只保留 peek 这一张大卡：别的列里的在播副本退成普通小格，
+                // 避免跨列「两处 6×6 同时展开」造成的叠压观感和重绘掉帧。
+                let play_slot = if peek.is_some() {
+                    None
+                } else {
+                    playing_key.and_then(|pk| {
+                        let pv = pk / 10000;
+                        let pn = pk % 10000;
+                        (pv == variant && pn / 12 == b).then_some(pn % 12)
+                    })
+                };
                 let layout = play_slot.and_then(|p| expanded_block(tpl, p));
                 // 点选的封面也走同一套 6×6 展开 + 其余 11 张重排（真壳 `.is-peek`）
                 let peek_slot = peek.and_then(|k| {
@@ -1726,7 +1810,8 @@ impl AppState {
                         let is_live_tile = is_playing_tile && self.library.playing();
                         // 同一块里 peek 优先于在播展开（真壳 applyBlockLayout）：在播卡退成小格时
                         // 保留边框/徽标，但不再按 6×6 字号、歌词和全屏钮渲染，避免溢出。
-                        let play_big = is_playing_tile && peek_slot.is_none();
+                        let play_big =
+                            is_playing_tile && peek_slot.is_none() && play_slot == Some(slot);
                         let expanded = is_peek_tile || play_big;
                         // 真壳三段 clamp；点选展开/在播态 6×6 单独用 clamp(30px, 3vw, 52px)
                         let title_size = if expanded {
