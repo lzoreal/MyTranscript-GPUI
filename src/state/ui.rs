@@ -491,6 +491,8 @@ pub struct Ui {
     page_w: f32,
     /// 当前视口逻辑高度（海报墙相机居中/缩放重算用）
     page_h: f32,
+    /// 桌面壁纸 IPC：主进程发布播放态 / 壁纸进程按本地时钟外推进度
+    desktop_sync: crate::desktop_wallpaper::LiveSyncState,
 }
 
 impl Ui {
@@ -641,6 +643,7 @@ impl Ui {
             content_w: crate::layout::CONTENT_W,
             page_w: crate::layout::CONTENT_W,
             page_h: crate::layout::WIN_H,
+            desktop_sync: Default::default(),
         }
     }
 }
@@ -1023,6 +1026,12 @@ impl Ui {
     }
     pub fn study(&self) -> &StudySheet {
         &self.study
+    }
+    pub fn desktop_sync(&self) -> &crate::desktop_wallpaper::LiveSyncState {
+        &self.desktop_sync
+    }
+    pub fn desktop_sync_mut(&mut self) -> &mut crate::desktop_wallpaper::LiveSyncState {
+        &mut self.desktop_sync
     }
     pub fn study_mut(&mut self) -> &mut StudySheet {
         &mut self.study

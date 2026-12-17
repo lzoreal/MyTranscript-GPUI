@@ -510,3 +510,331 @@ pub use imp_stub::{
     AttachMode, DesktopAttachment, attach, detach, ensure_dpi_awareness, refresh_desktop_wallpaper,
     spawn_keepalive,
 };
+
+// ---------------------------------------------------------------------------
+// 主播放器 → 桌面壁纸进程的轻量 IPC（共同目录下一个小 JSON，400ms 一次）
+// ---------------------------------------------------------------------------
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::time::Instant;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct LiveSync {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub show: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub seconds: u32,
+    pub elapsed_ms: u64,
+    pub playing: bool,
+    pub updated_ms: u64,
+}
+
+pub fn sync_path() -> PathBuf {
+    crate::store::dir().join("desktop-wp-sync.json")
+}
+
+fn write_live_sync_at(path: &std::path::Path, p: &LiveSync) {
+    let tmp = path.with_extension("json.tmp");
+    if let Ok(raw) = serde_json::to_vec(p) {
+        let _ = std::fs::write(&tmp, raw);
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+fn read_live_sync_at(path: &std::path::Path) -> Option<LiveSync> {
+    let raw = std::fs::read(path).ok()?;
+    serde_json::from_slice(&raw).ok()
+}
+
+/// 桌面壁纸进程的同步读取结果（已按本地时钟外推，字幕 30fps 顺滑推进）。
+#[derive(Clone, Debug)]
+pub struct SyncView {
+    pub id: String,
+    pub title: String,
+    pub show: String,
+    pub slug: String,
+    pub seconds: u32,
+    pub elapsed_ms: f64,
+    pub playing: bool,
+    pub id_changed: bool,
+}
+
+#[derive(Default)]
+pub struct LiveSyncState {
+    last_read: Option<Instant>,
+    last_write: Option<Instant>,
+    last_key: Option<(String, u64, bool)>,
+    id: String,
+    title: String,
+    show: String,
+    slug: String,
+    seconds: u32,
+    playing: bool,
+    base_ms: f64,
+    base_at: Option<Instant>,
+    read_changed: bool,
+}
+
+impl LiveSyncState {
+    /// 主播放器侧：400ms 一次或状态变化立即落盘；返回是否真的写了。
+    #[allow(clippy::too_many_arguments)]
+    pub fn publish(
+        &mut self,
+        id: &str,
+        title: &str,
+        show: &str,
+        slug: &str,
+        seconds: u32,
+        elapsed_ms: u64,
+        playing: bool,
+        now: Instant,
+    ) -> bool {
+        self.publish_at(
+            &sync_path(),
+            id,
+            title,
+            show,
+            slug,
+            seconds,
+            elapsed_ms,
+            playing,
+            now,
+        )
+    }
+
+    /// 同 `publish`，路径可注入（单测用临时文件，不碰用户存档目录）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn publish_at(
+        &mut self,
+        path: &std::path::Path,
+        id: &str,
+        title: &str,
+        show: &str,
+        slug: &str,
+        seconds: u32,
+        elapsed_ms: u64,
+        playing: bool,
+        now: Instant,
+    ) -> bool {
+        // 暂停时用 1s 粒度去重，播放时 400ms
+        let q = if playing {
+            elapsed_ms / 400
+        } else {
+            elapsed_ms / 1000
+        };
+        let key = (id.to_string(), q, playing);
+        let changed = self.last_key.as_ref() != Some(&key);
+        let due = self
+            .last_write
+            .map(|t| now.duration_since(t).as_millis() >= 400)
+            .unwrap_or(true);
+        if !changed && !due {
+            return false;
+        }
+        let updated_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        write_live_sync_at(
+            path,
+            &LiveSync {
+                id: id.to_string(),
+                title: title.to_string(),
+                show: show.to_string(),
+                slug: slug.to_string(),
+                seconds,
+                elapsed_ms,
+                playing,
+                updated_ms,
+            },
+        );
+        self.last_key = Some(key);
+        self.last_write = Some(now);
+        true
+    }
+
+    fn read_throttled(&mut self, path: &std::path::Path, now: Instant) {
+        let due = self
+            .last_read
+            .map(|t| now.duration_since(t).as_millis() >= 120)
+            .unwrap_or(true);
+        if !due {
+            return;
+        }
+        self.last_read = Some(now);
+        let Some(p) = read_live_sync_at(path) else {
+            return;
+        };
+        let id_changed = p.id != self.id;
+        let predicted = self.extrapolate(now);
+        if id_changed {
+            self.show = p.show;
+            self.slug = p.slug;
+            self.seconds = p.seconds;
+        }
+        // 主进程文件每 400ms 才写一次：用 updated_ms 补上「文件写完后到此刻」的播放量，
+        // 再和本地外推比，否则每次读到旧文件都会误判漂移把进度拽回去。
+        let now_wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(p.updated_ms);
+        let age = now_wall.saturating_sub(p.updated_ms).min(10_000) as f64;
+        let main_now = p.elapsed_ms as f64 + if p.playing { age } else { 0. };
+        // 新集/播放态变化，或主进程与本地外推差了 150ms 以上才重置基准，避免每次读到都抖动
+        let drift = (predicted - main_now).abs();
+        if id_changed || p.playing != self.playing || drift > 150. {
+            if id_changed {
+                self.read_changed = true;
+            }
+            self.id = p.id;
+            self.title = p.title;
+            self.playing = p.playing;
+            self.base_ms = main_now;
+            self.base_at = Some(now);
+        } else {
+            self.title = p.title;
+        }
+    }
+
+    fn extrapolate(&self, now: Instant) -> f64 {
+        if !self.id.is_empty() && self.playing {
+            let dt = self
+                .base_at
+                .map(|t| now.duration_since(t).as_secs_f64() * 1000.)
+                .unwrap_or(0.);
+            self.base_ms + dt.max(0.)
+        } else {
+            self.base_ms
+        }
+    }
+
+    /// 桌面壁纸侧：每 tick 调一次，得到当前应显示的集/进度。
+    pub fn tick(&mut self, now: Instant) -> Option<SyncView> {
+        self.tick_at(&sync_path(), now)
+    }
+
+    /// 同 `tick`，路径可注入（单测用）。
+    pub fn tick_at(&mut self, path: &std::path::Path, now: Instant) -> Option<SyncView> {
+        self.read_throttled(path, now);
+        let id_changed = std::mem::take(&mut self.read_changed);
+        if self.id.is_empty() {
+            return None;
+        }
+        Some(SyncView {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            show: self.show.clone(),
+            slug: self.slug.clone(),
+            seconds: self.seconds,
+            elapsed_ms: self.extrapolate(now),
+            playing: self.playing,
+            id_changed,
+        })
+    }
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::LiveSyncState;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn main_to_wallpaper_sync_extrapolates_and_pauses() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("myt-dwp-sync-test-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut main = LiveSyncState::default();
+        let mut wall = LiveSyncState::default();
+        // 真实时钟（跨进程序列化的是 SystemTime，Instant 只能跟着真实 sleep 走）
+        let t0 = Instant::now();
+        assert!(main.publish_at(
+            &path,
+            "ep1",
+            "第一集",
+            "节目",
+            "show-slug",
+            3600,
+            1000,
+            true,
+            t0
+        ));
+        // 400ms 去重窗口内不重复写
+        assert!(!main.publish_at(
+            &path,
+            "ep1",
+            "第一集",
+            "节目",
+            "show-slug",
+            3600,
+            1050,
+            true,
+            t0 + Duration::from_millis(50)
+        ));
+        std::thread::sleep(Duration::from_millis(10));
+        let v = wall.tick_at(&path, Instant::now()).unwrap();
+        assert_eq!(v.id, "ep1");
+        assert_eq!(v.title, "第一集");
+        assert!(v.id_changed);
+        assert!(v.playing);
+        assert!(
+            (1000. ..=1060.).contains(&v.elapsed_ms),
+            "首读按发布时间外推，实际 {}",
+            v.elapsed_ms
+        );
+        // 时钟外推：没有新文件时，再睡 200ms 进度自己往前走约 200ms
+        std::thread::sleep(Duration::from_millis(200));
+        let v = wall.tick_at(&path, Instant::now()).unwrap();
+        assert!(!v.id_changed);
+        assert!(
+            (1150. ..=1300.).contains(&v.elapsed_ms),
+            "200ms 后应外推到约 1200，实际 {}",
+            v.elapsed_ms
+        );
+        // 主进程暂停在 5000ms：壁纸按暂停位置冻住
+        std::thread::sleep(Duration::from_millis(220));
+        assert!(main.publish_at(
+            &path,
+            "ep1",
+            "第一集",
+            "节目",
+            "show-slug",
+            3600,
+            5000,
+            false,
+            Instant::now()
+        ));
+        std::thread::sleep(Duration::from_millis(150));
+        let v = wall.tick_at(&path, Instant::now()).unwrap();
+        assert!(!v.playing);
+        assert!((v.elapsed_ms - 5000.).abs() < 1.);
+        std::thread::sleep(Duration::from_millis(150));
+        let v2 = wall.tick_at(&path, Instant::now()).unwrap();
+        assert!((v2.elapsed_ms - 5000.).abs() < 1.);
+        // 切集：id_changed 只报一次
+        assert!(main.publish_at(
+            &path,
+            "ep2",
+            "第二集",
+            "节目",
+            "show-slug",
+            3600,
+            0,
+            true,
+            Instant::now()
+        ));
+        std::thread::sleep(Duration::from_millis(150));
+        let v = wall.tick_at(&path, Instant::now()).unwrap();
+        assert_eq!(v.id, "ep2");
+        assert!(v.id_changed);
+        assert!(v.playing);
+        std::thread::sleep(Duration::from_millis(150));
+        let v = wall.tick_at(&path, Instant::now()).unwrap();
+        assert!(!v.id_changed);
+        let _ = std::fs::remove_file(&path);
+    }
+}

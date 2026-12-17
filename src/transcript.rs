@@ -283,11 +283,15 @@ fn normalize_words(cues: &mut [Cue], ends: &[f64]) {
     }
 }
 
+/// 只按 id 读缓存（桌面壁纸进程同步字幕时用，不需要完整 Episode）。
+pub fn cached_by_id(id: &str) -> Option<Doc> {
+    let raw = fs::read_to_string(cache_path(id)).ok()?;
+    parse(&raw)
+}
+
 /// 同步读缓存；没有就返回 None（调用方再走 `fetch`）。
 pub fn cached(ep: &Episode) -> Option<Doc> {
-    let p = cache_path(&ep.id);
-    let raw = fs::read_to_string(&p).ok()?;
-    parse(&raw)
+    cached_by_id(&ep.id)
 }
 
 pub fn has_cache(ep: &Episode) -> bool {

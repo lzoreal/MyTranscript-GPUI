@@ -30,13 +30,15 @@ pub use source::*;
 
 use engine::sys;
 
-/// 缓冲块数与单块字节数。20×32KB ≈ 3.7s 的可播储备。
+/// 交给声卡的队列深度与单块大小：4×16KB ≈ 372ms 的可播储备。
 ///
-/// 为什么从 6 块（1.1s）加到 20：1.1s 只够盖住「一次很短的抖动」，播客 CDN 一次请求
-/// 慢下来（DNS、边缘回源）就当场欠载听得出破音。加深到 3.7s 之后本地/远程实测
-/// `gaps` 都是 0；暂停和拖动不受影响（`waveOutPause` 立即生效，`waveOutReset` 立即清队）。
-const NBUF: usize = 20;
-const BUFSZ: usize = 32_768;
+/// 抗网络抖动主要靠 `PCM_AHEAD_SECS` 预先解码在内存里的 PCM（3.6s），而不是把声卡队列
+/// 塞满 3.7s：设备队列浅，暂停时才能在已排队音频后面接一段 200ms 淡出再停（Folia
+/// `playbackFade` 的同思路），否则暂停要等几秒或只能硬切爆音。
+const NBUF: usize = 4;
+const BUFSZ: usize = 16_384;
+/// 内存里预解码的 PCM 时长（内容时间轴，按 1× 计）。
+const PCM_AHEAD_SECS: f32 = 3.6;
 
 struct Session {
     reader: Box<dyn symphonia::core::formats::FormatReader>,
@@ -51,7 +53,9 @@ struct Session {
     bufs: Vec<Vec<u8>>,
     hdrs: Vec<sys::WaveHdr>,
     cursor: usize,
+    /// 预解码的原速 PCM（内容时间轴，交错 i16）与下一个输出帧在里面的分数帧位置。
     pending: Vec<i16>,
+    phase: f64,
     finished: bool,
     seekable: bool,
     packets: u64,
@@ -59,11 +63,15 @@ struct Session {
     gaps: u64,
     /// 上一轮是否处于「设备无货」状态，用来把一次连续静音算成一次欠载
     starved: bool,
-    /// 重采样的分数相位（输入帧坐标），跨包连续，避免变速时爆音。
-    phase: f64,
-    /// 起播/seek 后的线性淡入（Folia `playbackFade` 思路）：剩余/总帧数。
+    /// 起播/seek/恢复后的线性淡入（Folia `playbackFade` 思路）：剩余/总输出帧数。
     fade_left: usize,
     fade_total: usize,
+    /// 暂停淡出：已收到暂停请求，正在把队列播完并提交最后 200ms 渐弱后停设备。
+    pausing: bool,
+    /// 淡出期间还允许提交给设备的输出帧数。
+    pause_limit_frames: usize,
+    pause_ramp_left: usize,
+    pause_ramp_total: usize,
 }
 
 /// 淡入时长 200ms（Folia `PLAYBACK_FADE_SECONDS`）。
@@ -177,14 +185,18 @@ impl Session {
             hdrs,
             cursor: 0,
             pending: Vec::new(),
+            phase: 0.,
             finished: false,
             seekable,
             packets: 0,
             gaps: 0,
             starved: false,
-            phase: 0.,
             fade_left: 0,
             fade_total: 0,
+            pausing: false,
+            pause_limit_frames: 0,
+            pause_ramp_left: 0,
+            pause_ramp_total: 0,
         };
         sess.begin_fade();
         // 设备计数基线必须在「还没开始播」时钉住，否则位置会整块漂移
@@ -280,6 +292,56 @@ impl Session {
         }
     }
 
+    fn is_pausing(&self) -> bool {
+        self.pausing
+    }
+
+    /// 设备队列是否已全部播完（所有头回到 WHDR_DONE）。
+    fn queue_empty(&self) -> bool {
+        self.hdrs.iter().all(|h| h.dw_flags & sys::WHDR_DONE != 0)
+    }
+
+    /// 预解码还差多少输出帧能凑够 200ms 淡出（不够就淡出到现有结尾）。
+    fn begin_pause_fade(&mut self, step: f64) {
+        if self.pausing {
+            return;
+        }
+        self.pausing = true;
+        let ch = self.channels.max(1);
+        let backlog = (self.pending.len() / ch).saturating_sub(self.phase as usize);
+        let avail = (backlog as f64 / step.clamp(0.1, 8.)) as usize;
+        let want = ((self.rate as f32) * FADE_SECS).round().max(1.) as usize;
+        let frames = want.min(avail);
+        self.pause_limit_frames = frames;
+        self.pause_ramp_left = frames;
+        self.pause_ramp_total = frames.max(1);
+        // 淡入还没走完就该往下走：取消淡入 ramp，避免「先升后降」抵销
+        self.fade_left = 0;
+    }
+
+    /// 淡出块已全部提交并播完：此刻才真正把设备停在 0 电平上。
+    fn finish_pause(&mut self) {
+        self.pause();
+        self.pausing = false;
+        self.pause_limit_frames = 0;
+        self.pause_ramp_left = 0;
+        self.pause_ramp_total = 0;
+    }
+
+    /// 淡出还没播完就收到恢复：继续播（已排队的渐弱块会很快放完，下一块按淡入接回）。
+    fn cancel_pause(&mut self) {
+        self.pausing = false;
+        self.pause_limit_frames = 0;
+        self.pause_ramp_left = 0;
+        self.pause_ramp_total = 0;
+        self.begin_fade();
+    }
+
+    fn resume_with_fade(&mut self) {
+        self.resume();
+        self.begin_fade();
+    }
+
     /// 拖动进度。`keep_paused` 是「暂停状态下拖动」：`waveOutReset` 会把设备从暂停态
     /// 放回可播状态，所以 reset 之后必须补一次 pause，否则松手那一刻声音自己响起来。
     fn seek(&mut self, ms: u64, keep_paused: bool) {
@@ -337,6 +399,10 @@ impl Session {
         self.phase = 0.;
         self.finished = false;
         self.starved = false;
+        self.pausing = false;
+        self.pause_limit_frames = 0;
+        self.pause_ramp_left = 0;
+        self.pause_ramp_total = 0;
         self.begin_fade();
         self.clock.reset(base);
         // reset 之后立刻重钉设备基线（有的驱动不清零计数器）
@@ -357,89 +423,144 @@ impl Session {
             .find(|&i| self.hdrs[i].dw_flags & sys::WHDR_DONE != 0)
     }
 
-    /// 线性插值重采样：step = 倍速。返回的仍是交错 i16。
-    fn resample(&mut self, v: &[i16], step: f64) -> Vec<i16> {
+    /// 预解码缓存里还没被重采样消费掉的内容帧数。
+    fn backlog_frames(&self) -> usize {
         let ch = self.channels.max(1);
-        let n = v.len() / ch;
-        if n < 2 {
-            return Vec::new();
+        (self.pending.len() / ch).saturating_sub(self.phase as usize)
+    }
+
+    /// 解码一包并追加到 PCM 预解码缓存；顺带把原始采样送给实时字幕的 tap。
+    /// 返回 false 表示流已经到结尾。
+    fn append_decoded(&mut self, shared: &Shared) -> bool {
+        match self.next_samples() {
+            Some(raw) => {
+                if shared.tap_on.load(Ordering::Relaxed) {
+                    shared.tap_push(&raw, self.channels, self.rate);
+                }
+                self.pending.extend_from_slice(&raw);
+                true
+            }
+            None => {
+                self.finished = true;
+                false
+            }
         }
-        let mut out: Vec<i16> = Vec::with_capacity(((n as f64 / step) as usize + 2) * ch);
-        let mut p = self.phase;
-        while (p as usize) + 1 < n {
-            let i = p as usize;
-            let frac = (p - i as f64) as f32;
+    }
+
+    /// 把内存里的预解码 PCM 保持在 `PCM_AHEAD_SECS` 的储备（抗网络抖动靠它，不靠塞满声卡队列）。
+    fn decode_ahead(&mut self, shared: &Shared) {
+        let target = (self.rate as f64 * PCM_AHEAD_SECS as f64) as usize;
+        while self.backlog_frames() < target && !self.finished {
+            if !self.append_decoded(shared) {
+                break;
+            }
+        }
+    }
+
+    /// 用线性插值把 PCM 缓存重采样出最多 `want_frames` 个输出帧（step = 倍速，1× 也走同一路径）。
+    fn produce_frames(&mut self, shared: &Shared, want_frames: usize, step: f64) -> Vec<i16> {
+        let ch = self.channels.max(1);
+        let mut out: Vec<i16> = Vec::with_capacity(want_frames * ch);
+        while out.len() / ch < want_frames {
+            loop {
+                let n_frames = self.pending.len() / ch;
+                if (self.phase as usize) + 1 < n_frames {
+                    break;
+                }
+                if self.finished {
+                    break;
+                }
+                if !self.append_decoded(shared) {
+                    break;
+                }
+            }
+            let n_frames = self.pending.len() / ch;
+            if (self.phase as usize) + 1 >= n_frames {
+                break;
+            }
+            let i = self.phase as usize;
+            let frac = (self.phase - i as f64) as f32;
             for c in 0..ch {
-                let a = v[i * ch + c] as f32;
-                let b = v[(i + 1) * ch + c] as f32;
+                let a = self.pending[i * ch + c] as f32;
+                let b = self.pending[(i + 1) * ch + c] as f32;
                 out.push((a + (b - a) * frac) as i16);
             }
-            p += step;
+            self.phase += step;
         }
-        self.phase = p - n as f64;
+        // 消费过的前缀攒到一定量再整体搬走，避免逐帧 drain 的 O(n²) 拷贝
+        let consumed = self.phase as usize;
+        if consumed > 64 {
+            let n_frames = self.pending.len() / ch;
+            let cut = (consumed - 1).min(n_frames);
+            if cut > 0 {
+                self.pending.drain(..cut * ch);
+                self.phase -= cut as f64;
+            }
+        }
         out
     }
 
     fn fill(&mut self, shared: &Shared) {
         let gain = shared.volume.load(Ordering::Relaxed) as f32 / 1000.;
         let step = shared.speed.load(Ordering::Relaxed) as f64 / 1000.;
-        let resample = (step - 1.).abs() > 0.001;
+        if !self.pausing {
+            self.decode_ahead(shared);
+        }
+        let ch = self.channels.max(1);
         loop {
-            let Some(slot) = self.free_slot() else { return };
-            // 先把 pending 填满一块
-            while self.pending.len() < BUFSZ / 2 && !self.finished {
-                match self.next_samples() {
-                    Some(raw) => {
-                        if shared.tap_on.load(Ordering::Relaxed) {
-                            shared.tap_push(&raw, self.channels, self.rate);
-                        }
-                        let mut v = if resample {
-                            self.resample(&raw, step)
-                        } else {
-                            self.phase = 0.;
-                            raw
-                        };
-                        let ch = self.channels.max(1);
-                        let frames = v.len() / ch;
-                        if self.fade_left > 0 || (gain - 1.).abs() > 0.001 {
-                            for f in 0..frames {
-                                let ramp = if self.fade_left > 0 {
-                                    let t =
-                                        1. - self.fade_left as f32 / self.fade_total.max(1) as f32;
-                                    self.fade_left -= 1;
-                                    t.clamp(0., 1.)
-                                } else {
-                                    1.
-                                };
-                                let g = gain * ramp;
-                                if (g - 1.).abs() > 0.001 {
-                                    for c in 0..ch {
-                                        let i = f * ch + c;
-                                        if let Some(s) = v.get_mut(i) {
-                                            *s = (*s as f32 * g) as i16;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        self.pending.extend_from_slice(&v);
-                    }
-                    None => self.finished = true,
-                }
-            }
-            if self.pending.is_empty() {
+            if self.pausing && self.pause_limit_frames == 0 {
                 return;
             }
-            // 按整帧切块（多声道时 BUFSZ/2 未必是声道数的整数倍）
-            let n = (self.pending.len().min(BUFSZ / 2)) / self.channels * self.channels;
-            // 直接从 pending 拷进设备缓冲，别再 drain 出一个临时 Vec（每块一次分配）
-            // SAFETY: pending 是 i16 的连续数组，按字节重解释成 n*2 字节的 &[u8]；
-            // 这段切片只在本次拷入设备缓冲时使用，pending 期间不会被改动。
-            let src =
-                unsafe { std::slice::from_raw_parts(self.pending.as_ptr() as *const u8, n * 2) };
-            self.bufs[slot][..n * 2].copy_from_slice(src);
-            self.pending.drain(..n);
-            self.hdrs[slot].dw_buffer_length = (n * 2) as u32;
+            let Some(slot) = self.free_slot() else { return };
+            let max_frames = BUFSZ / 2 / ch;
+            let want = if self.pausing {
+                max_frames.min(self.pause_limit_frames)
+            } else {
+                max_frames
+            };
+            if want == 0 {
+                return;
+            }
+            let mut v = self.produce_frames(shared, want, step);
+            if v.is_empty() {
+                return;
+            }
+            let frames = v.len() / ch;
+            // 音量与淡入/淡出都做在「真正投递声卡」这一刻：改音量立即生效，
+            // 4s 预解码缓存不会被旧的增益烘死。
+            for f in 0..frames {
+                let fade = if self.fade_left > 0 {
+                    let t = 1. - self.fade_left as f32 / self.fade_total.max(1) as f32;
+                    self.fade_left -= 1;
+                    t.clamp(0., 1.)
+                } else {
+                    1.
+                };
+                let pause = if self.pausing && self.pause_ramp_total > 0 {
+                    let m = self.pause_ramp_left as f32 / self.pause_ramp_total.max(1) as f32;
+                    self.pause_ramp_left = self.pause_ramp_left.saturating_sub(1);
+                    m.clamp(0., 1.)
+                } else {
+                    1.
+                };
+                let g = gain * fade * pause;
+                if (g - 1.).abs() > 0.0005 {
+                    for c in 0..ch {
+                        let i = f * ch + c;
+                        if let Some(s) = v.get_mut(i) {
+                            *s = (*s as f32 * g) as i16;
+                        }
+                    }
+                }
+            }
+            if self.pausing {
+                self.pause_limit_frames = self.pause_limit_frames.saturating_sub(frames);
+            }
+            // SAFETY: v 是 i16 的连续数组，按字节重解释成 v.len()*2 字节的 &[u8]；
+            // 这段切片只在本次拷入设备缓冲时使用，期间 v 不会被改动。
+            let src = unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * 2) };
+            self.bufs[slot][..v.len() * 2].copy_from_slice(src);
+            self.hdrs[slot].dw_buffer_length = (v.len() * 2) as u32;
             self.hdrs[slot].dw_flags &= !sys::WHDR_DONE;
             // SAFETY: header 与它指向的 bufs[slot] 都归 Session 所有（活到 Drop），
             // 长度刚按实际写入字节数更新，且该 header 一定是 prepare 过的空闲槽（free_slot）。
@@ -451,14 +572,7 @@ impl Session {
                 );
             }
             self.cursor = (slot + 1) % NBUF;
-            self.clock.written(
-                slot,
-                (n / self.channels) as u64,
-                if resample { step } else { 1. },
-            );
-            if self.finished && self.pending.is_empty() {
-                return;
-            }
+            self.clock.written(slot, frames as u64, step);
         }
     }
 
@@ -515,7 +629,104 @@ impl Drop for Session {
 
 #[cfg(test)]
 mod tests {
-    use super::clamp_seek;
+    use super::{Audio, clamp_seek};
+    use std::sync::atomic::Ordering;
+
+    /// 生成一段 2 秒 440Hz 立体声 WAV，供真实输出线程的启停/淡出验证。
+    fn write_test_wav(path: &std::path::Path) {
+        let rate = 44_100u32;
+        // 8 秒素材：足够覆盖「起播 → 暂停淡出 → 恢复 → seek → 倍速暂停」整条链路
+        let frames = rate * 8;
+        let data_len = frames * 4;
+        let mut buf = Vec::with_capacity(44 + data_len as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&(36 + data_len).to_le_bytes());
+        buf.extend_from_slice(b"WAVEfmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&2u16.to_le_bytes());
+        buf.extend_from_slice(&rate.to_le_bytes());
+        buf.extend_from_slice(&(rate * 4).to_le_bytes());
+        buf.extend_from_slice(&4u16.to_le_bytes());
+        buf.extend_from_slice(&16u16.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_len.to_le_bytes());
+        for i in 0..frames {
+            let t = i as f32 / rate as f32;
+            let s = (t * 440. * std::f32::consts::TAU).sin() * 0.25;
+            let v = (s * i16::MAX as f32) as i16;
+            buf.extend_from_slice(&v.to_le_bytes());
+            buf.extend_from_slice(&v.to_le_bytes());
+        }
+        std::fs::write(path, buf).unwrap();
+    }
+
+    #[test]
+    fn pause_fades_out_then_resumes_and_seeks() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("myt-audio-fade-{}.wav", std::process::id()));
+        write_test_wav(&path);
+        let url = path.to_string_lossy().to_string();
+        let a = Audio::new();
+        a.play(&url, "fade-test", 8000);
+        // 等待起播（无声卡环境会报错 → 跳过真实设备断言）
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while a.shared.loading.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if a.shared.err.lock().map(|e| e.is_some()).unwrap_or(true) {
+            let _ = std::fs::remove_file(&path);
+            eprintln!("跳过：本机无可用音频输出设备");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let p1 = a.shared.pos_ms.load(Ordering::Relaxed);
+        assert!(p1 > 50, "起播后进度应前进，实际 {p1}ms");
+
+        // 暂停：Folia 式 200ms 淡出 + 队列播完再停，应在 1s 内进入 paused
+        a.pause();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while !a.shared.paused.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            a.shared.paused.load(Ordering::Relaxed),
+            "暂停淡出后应进入 paused"
+        );
+        let p2 = a.shared.pos_ms.load(Ordering::Relaxed);
+        assert!(p2 >= p1, "暂停期间进度不应倒退");
+
+        // 恢复：淡入并继续前进
+        a.resume();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(
+            !a.shared.paused.load(Ordering::Relaxed),
+            "恢复后应回到播放态"
+        );
+        let p3 = a.shared.pos_ms.load(Ordering::Relaxed);
+        assert!(p3 > p2, "恢复后进度应继续前进：{p2} → {p3}");
+
+        // seek 后继续播（清 pending、重置相位）
+        a.seek(1200);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let p4 = a.shared.pos_ms.load(Ordering::Relaxed);
+        assert!(p4 >= 1150, "seek 到 1200ms 后位置应贴近目标，实际 {p4}");
+
+        // 倍速 + 暂停淡出也走同一管线
+        a.set_speed(1.5);
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        a.pause();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while !a.shared.paused.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            a.shared.paused.load(Ordering::Relaxed),
+            "倍速下暂停也应能淡出停住"
+        );
+        a.stop();
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn seek_stays_inside_media() {

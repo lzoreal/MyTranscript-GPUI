@@ -100,7 +100,8 @@ impl AppState {
         // 不能因为它们把写档一起关掉（否则 MYT_LOG=debug 下根本看不到写档耗时）。
         // `MYT_WRITE=1` 是验收专用：要验「点了按钮真的落盘」时，允许在注入模式下也写档，
         // 配合 `MYT_STATE_DIR` 指到临时目录，不会碰用户自己的存档。
-        if !write_allowed() {
+        // 桌面壁纸进程只读同步文件，绝不能覆盖主进程写的 state.json。
+        if !write_allowed() || crate::probe::on("MYT_DESKTOP_WP") {
             return;
         }
         // 收听流水：这一段（同一集、同一播放位置）只记一次，增量 >= 15 秒才落

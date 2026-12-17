@@ -183,14 +183,24 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
                     }
                 }
                 Cmd::Pause => {
-                    if let Some(s) = cur.as_mut() {
-                        s.pause();
-                        shared.paused.store(true, Ordering::Relaxed);
+                    if let Some(s) = cur.as_mut()
+                        && !shared.paused.load(Ordering::Relaxed)
+                        && !s.is_pausing()
+                    {
+                        // 不立刻硬停：先把已排队的 4 个小块播完，再接 200ms 渐弱块，
+                        // 全部播完那刻才 waveOutPause（见 `finish_pause`）。
+                        let step = shared.speed.load(Ordering::Relaxed) as f64 / 1000.;
+                        s.begin_pause_fade(step);
                     }
                 }
                 Cmd::Resume => {
                     if let Some(s) = cur.as_mut() {
-                        s.resume();
+                        if s.is_pausing() {
+                            // 淡出还没走完就恢复：别停了，取消暂停并淡入接回
+                            s.cancel_pause();
+                        } else {
+                            s.resume_with_fade();
+                        }
                         shared.paused.store(false, Ordering::Relaxed);
                         wall_from = Some(std::time::Instant::now());
                     }
@@ -218,13 +228,26 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
         }
 
         if let Some(s) = cur.as_mut() {
-            if !s.finished {
+            // 注意：解码到 EOF（finished）≠ 播完。预解码缓存里还有最多 3.6s 的 PCM
+            // 要靠 fill 继续投递，位置也要继续按设备样本推进，直到队列真正播空。
+            let user_paused = shared.paused.load(Ordering::Relaxed);
+            if !user_paused || s.is_pausing() {
                 s.fill(&shared);
-                let paused = shared.paused.load(Ordering::Relaxed);
+            }
+            // 淡出块也播完了：此刻队列为空、波形已在 0 处收尾，再暂停设备
+            if s.is_pausing() && s.queue_empty() {
+                s.finish_pause();
+                shared.paused.store(true, Ordering::Relaxed);
+                wall_from = None;
+                crate::log_debug!("audio", "暂停完成（淡出 {}ms）", 200);
+            }
+            let paused = shared.paused.load(Ordering::Relaxed) || s.is_pausing();
+            if !s.finished {
                 s.note_underrun(paused);
-                // 真实听感位置（设备已播样本），不是「已写出」的字节数
-                shared.pos_ms.store(s.position_ms(), Ordering::Relaxed);
-            } else if s.ended() {
+            }
+            // 真实听感位置（设备已播样本），不是「已写出」的字节数
+            shared.pos_ms.store(s.position_ms(), Ordering::Relaxed);
+            if s.ended() {
                 shared.playing.store(false, Ordering::Relaxed);
                 shared
                     .pos_ms

@@ -56,6 +56,14 @@ impl AppState {
         if self.poll_art_motion() {
             dirty = true;
         }
+        // 桌面壁纸实时同步：主进程发布播放态；壁纸进程拉取并按本地时钟外推。
+        if crate::probe::on("MYT_DESKTOP_WP") {
+            if self.desktop_sync_apply(cx) {
+                dirty = true;
+            }
+        } else {
+            self.desktop_sync_publish();
+        }
         // 播放时 5s 一存（进度最多丢 5s），静置 20s 一存。写盘本身已在后台线程，
         // 这里省的是主线程上构造 Saved 快照的那几 ms。
         let save_every = if self.library.playing() { 5 } else { 20 };
