@@ -414,6 +414,10 @@ pub struct Ui {
     intensive_blind: bool,
     /// 海报墙主题底栏是否处于悬停展开态（收起时是 300px 药丸）
     poster_dock_open: bool,
+    /// 底栏展开层是否仍挂载（收起淡出 180ms 期间保持 true，结束后由定时器卸载）
+    poster_dock_shown: bool,
+    /// 底栏每次开合递增：作为交叉淡入淡出动画的 id，避免复用已完成状态造成瞬切
+    poster_dock_gen: u64,
     /// 海报墙顶栏悬停展开态（真壳 `.topbar:hover{height:62px}`，右上角按钮随之淡入）
     poster_top_open: bool,
     /// 海报墙阅读器左右侧栏（真壳 `body.reader-series-open` / `reader-notes-open`）
@@ -618,6 +622,8 @@ impl Ui {
             subs_pick_open: false,
             intensive_blind: false,
             poster_dock_open: false,
+            poster_dock_shown: false,
+            poster_dock_gen: 0,
             poster_top_open: false,
             reader_series_open: false,
             reader_notes_open: false,
@@ -1226,6 +1232,18 @@ impl Ui {
     }
     pub fn poster_dock_open_mut(&mut self) -> &mut bool {
         &mut self.poster_dock_open
+    }
+    pub fn poster_dock_shown(&self) -> bool {
+        self.poster_dock_shown
+    }
+    pub fn poster_dock_shown_mut(&mut self) -> &mut bool {
+        &mut self.poster_dock_shown
+    }
+    pub fn poster_dock_gen(&self) -> u64 {
+        self.poster_dock_gen
+    }
+    pub fn poster_dock_gen_mut(&mut self) -> &mut u64 {
+        &mut self.poster_dock_gen
     }
     pub fn poster_top_open(&self) -> bool {
         self.poster_top_open

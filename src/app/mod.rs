@@ -310,6 +310,10 @@ impl AppState {
         *self.ui.poster_cam_mut() = None;
         *self.ui.poster_cover_stage_mut() = None;
         *self.ui.poster_cursor_mut() = None;
+        // 切页复位底栏开合态：回首页时药丸静态出现，不残留展开层或淡出中的透明态。
+        *self.ui.poster_dock_open_mut() = false;
+        *self.ui.poster_dock_shown_mut() = false;
+        *self.ui.poster_dock_gen_mut() = 0;
         *self.ui.poster_locate_flash_mut() = None;
         cx.notify();
     }

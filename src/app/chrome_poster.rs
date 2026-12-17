@@ -27,6 +27,11 @@ fn glass_line() -> gpui::Rgba {
     rgba(0xffffff1a)
 }
 
+/// 真壳底栏 `--ease`：`cubic-bezier(.22,.61,.36,1)`，用 easeOutCubic 近似（误差 < 0.03）。
+fn dock_ease(t: f32) -> f32 {
+    1. - (1. - t).powi(3)
+}
+
 /// 真壳 `@keyframes spin { to { transform: rotate(360deg) } }`（.8s linear infinite）：
 /// GPUI 的 SVG timed transformation 在窗口侧连续旋转，不触发整页重绘。
 fn spin_icon(size: f32, color: gpui::Rgba) -> gpui::Svg {
@@ -392,7 +397,8 @@ impl AppState {
         // - 无封面/无单集时 `.dock:has(.cover[hidden])` 收成 340px（悬停态）。
         let compact = !on_reader && ep.is_none() && !live;
         let open = self.ui.poster_dock_open();
-        let pill = !on_reader && !open;
+        let shown = self.ui.poster_dock_shown();
+        let dock_gen = self.ui.poster_dock_gen();
         let w = if on_reader {
             580.0_f32.min(vw - 32.)
         } else if compact {
@@ -588,6 +594,8 @@ impl AppState {
                         .on_hover(cx.listener(|this, on: &bool, _, cx| {
                             if *on && !*this.ui.poster_dock_open_mut() {
                                 *this.ui.poster_dock_open_mut() = true;
+                                *this.ui.poster_dock_shown_mut() = true;
+                                *this.ui.poster_dock_gen_mut() += 1;
                                 cx.notify();
                             }
                         }))
@@ -642,25 +650,60 @@ impl AppState {
                                 .child(pfill),
                         ),
                 );
-            let pill_el = pill_el.with_animation(
-                ("poster-pill-fade", open as u64),
-                Animation::new(std::time::Duration::from_millis(180))
-                    .with_easing(gpui::ease_out_quint()),
-                move |el, t| {
-                    let o = if open { 1. - t } else { t };
-                    el.opacity(o)
-                },
-            );
-            pill_layer = Some(pill_el.into_any_element());
+            // 药丸始终挂载（收起/展开重叠在同一层里交叉淡变）；每次开合用新的 gen 作为
+            // 动画 id，避免同 id 已完成状态导致「收起瞬间出现 / 再次展开瞬间消失」。
+            let pill_el = if dock_gen == 0 {
+                pill_el.into_any_element()
+            } else {
+                pill_el
+                    .with_animation(
+                        ("poster-pill-fade", dock_gen),
+                        Animation::new(std::time::Duration::from_millis(180)),
+                        move |el, t| {
+                            let e = dock_ease(t);
+                            el.opacity(if open { 1. - e } else { e })
+                        },
+                    )
+                    .into_any_element()
+            };
+            pill_layer = Some(pill_el);
         }
-        if pill {
-            return pill_layer.unwrap_or_else(|| div().into_any_element());
+        // 收起稳定态只画药丸；展开/收起淡出期间同时挂载药丸与 dock 做交叉淡变。
+        // 两种状态都用同一个 layer 包一层，保证药丸的 tree path 不变（动画状态不被重置）。
+        if !on_reader && !shown {
+            let mut layer = div().absolute().top(px(0.)).left(px(0.)).size_full();
+            if let Some(pill_el) = pill_layer {
+                layer = layer.child(pill_el);
+            }
+            return layer.into_any_element();
         }
         let cur = self.library.elapsed();
         let total = ep.as_ref().map(|e| e.seconds).unwrap_or(0);
         // 真壳 `body.player-open .dock`：按钮行在上，进度条在底部；未开字幕模块时
         // `#dockModeBtn/#dockLangBtn` 被 `body.subs-off` 隐藏，只留速度与更多。
         let motion = self.rt.motion();
+        // 真壳非阅读态底栏控件入场：opacity/translate 120ms cubic-bezier(.22,.61,.36,1)，
+        // pmeta 延迟 0、切集/快进 18ms、quick 36ms、tools 54ms；收起时随整块 180ms 淡出。
+        let step_in = |id: &'static str, delay_ms: f32, child: AnyElement| -> AnyElement {
+            if on_reader || !open {
+                return child;
+            }
+            let total = 120. + delay_ms;
+            div()
+                .flex()
+                .relative()
+                .child(child)
+                .with_animation(
+                    (id, dock_gen),
+                    Animation::new(std::time::Duration::from_millis(total as u64)),
+                    move |el, t| {
+                        let u = ((t * total - delay_ms) / 120.).clamp(0., 1.);
+                        let e = dock_ease(u);
+                        el.opacity(e).top(px(5. * (1. - e)))
+                    },
+                )
+                .into_any_element()
+        };
         let epstep = |id: &'static str, icon: &'static str| {
             let col = gpui::Rgba::from(motion.hover_color(id, rgba(0xf7f4ee6b), p.ink));
             div()
@@ -909,45 +952,50 @@ impl AppState {
                 .child(ep_title),
         );
         if !compact && live {
-            info = info.child(
-                div()
-                    .mt(px(3.))
-                    .text_size(px(11.))
-                    .text_color(rgba(0xf7f4ee80))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child("RADIO · LIVE"),
-            );
+            let meta = div()
+                .mt(px(3.))
+                .text_size(px(11.))
+                .text_color(rgba(0xf7f4ee80))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child("RADIO · LIVE")
+                .into_any_element();
+            info = info.child(step_in("poster-dock-meta", 0., meta));
         } else if !compact && ep.is_some() {
-            info = info.child(
-                div()
-                    .mt(px(3.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(11.))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(div().text_color(rgba(0xf7f4ee80)).child(show_name))
-                    .child(div().text_color(rgba(0xf7f4ee33)).child("·"))
-                    .child(div().text_color(rgba(0xf7f4ee80)).child(show_date)),
-            );
+            let meta = div()
+                .mt(px(3.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(11.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(div().text_color(rgba(0xf7f4ee80)).child(show_name))
+                .child(div().text_color(rgba(0xf7f4ee33)).child("·"))
+                .child(div().text_color(rgba(0xf7f4ee80)).child(show_date))
+                .into_any_element();
+            info = info.child(step_in("poster-dock-meta", 0., meta));
         }
         let mut controls = div().flex().items_center().gap(px(6.));
         if !live && !compact {
-            controls = controls
+            let left = div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
                 .child(epstep("poster-prev", "skip_prev").on_click(cx.listener(
                     |this, _, _, cx| {
                         this.prev_episode();
                         cx.notify();
                     },
                 )))
-                .child(skip_btn("poster-back15", "−15″").on_click(cx.listener(
-                    |this, _, _, cx| {
+                .child(
+                    skip_btn("poster-back15", "−15″").on_click(cx.listener(|this, _, _, cx| {
                         this.skip_by(-15.);
                         cx.notify();
-                    },
-                )));
+                    })),
+                )
+                .into_any_element();
+            controls = controls.child(step_in("poster-dock-left", 18., left));
         }
         let play_inner: AnyElement = if buffering && playing {
             // 真壳 `.playbtn.buffering .spin`：17px 圆环 + 顶部高亮弧，.8s 线性无限旋转
@@ -996,7 +1044,10 @@ impl AppState {
                 })),
         );
         if !live && !compact {
-            controls = controls
+            let right = div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
                 .child(
                     skip_btn("poster-fwd30", "+30″").on_click(cx.listener(|this, _, _, cx| {
                         this.skip_by(30.);
@@ -1008,7 +1059,9 @@ impl AppState {
                         this.next_episode();
                         cx.notify();
                     },
-                )));
+                )))
+                .into_any_element();
+            controls = controls.child(step_in("poster-dock-right", 18., right));
         }
         let mut dock = div()
             .flex()
@@ -1018,24 +1071,25 @@ impl AppState {
             .child(info)
             .child(controls);
         if !compact {
-            dock = dock.child(quick).child(
-                div()
-                    .id("poster-tools")
-                    .size(px(34.))
-                    .rounded_full()
-                    .bg(rgba(0xffffff0b))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .text_color(rgba(0xf7f4ee85))
-                    .hover(|s| s.bg(rgba(0xffffff17)).text_color(rgba(0xf7f4eeff)))
-                    .child(icons::icon("more", 14., rgba(0xf7f4ee85)))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.sheet_mut() = Some(Sheet::Tools);
-                        cx.notify();
-                    })),
-            );
+            dock = dock.child(step_in("poster-dock-quick", 36., quick.into_any_element()));
+            let tools = div()
+                .id("poster-tools")
+                .size(px(34.))
+                .rounded_full()
+                .bg(rgba(0xffffff0b))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_color(rgba(0xf7f4ee85))
+                .hover(|s| s.bg(rgba(0xffffff17)).text_color(rgba(0xf7f4eeff)))
+                .child(icons::icon("more", 14., rgba(0xf7f4ee85)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.sheet_mut() = Some(Sheet::Tools);
+                    cx.notify();
+                }))
+                .into_any_element();
+            dock = dock.child(step_in("poster-dock-tools", 54., tools));
         }
         let dock_el = div()
             .absolute()
@@ -1091,22 +1145,53 @@ impl AppState {
                     card = card.on_hover(cx.listener(|this, on: &bool, _, cx| {
                         if !*on && *this.ui.poster_dock_open_mut() {
                             *this.ui.poster_dock_open_mut() = false;
+                            *this.ui.poster_dock_gen_mut() += 1;
+                            let dock_gen = this.ui.poster_dock_gen();
                             cx.notify();
+                            // 收起动画 180ms：结束后再卸载 dock，期间药丸已同步淡入。
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor()
+                                    .timer(std::time::Duration::from_millis(200))
+                                    .await;
+                                let _ = this.update(cx, |this, cx| {
+                                    if !this.ui.poster_dock_open()
+                                        && this.ui.poster_dock_gen() == dock_gen
+                                    {
+                                        *this.ui.poster_dock_shown_mut() = false;
+                                        cx.notify();
+                                    }
+                                });
+                            })
+                            .detach();
                         }
                     }));
                 }
                 card
             });
-        let dock_el = dock_el.with_animation(
-            ("poster-dock-fade", on_reader as u64),
-            Animation::new(std::time::Duration::from_millis(180))
-                .with_easing(gpui::ease_out_quint()),
-            move |el, t| el.opacity(t).bottom(px(18. + 2. * t)),
-        );
         if on_reader {
+            // 阅读页固定 580px 常开：保留入场淡入即可。
+            let dock_el = dock_el.with_animation(
+                ("poster-dock-fade", 0u64),
+                Animation::new(std::time::Duration::from_millis(180)),
+                move |el, t| el.opacity(dock_ease(t)).bottom(px(20.)),
+            );
             return dock_el.into_any_element();
         }
-        // 普通页：药丸与展开 dock 叠放，药丸淡出（180ms）同时 dock 淡入。
+        // 非阅读态：180ms 交叉淡变 + 2px 上浮（真壳 .dock.is-open translateY(-2px)）。
+        // 展开/收起都以 gen 作为动画 id，保证每次切换都从 0 重新开始且两个方向都平滑。
+        let dock_el = dock_el.with_animation(
+            ("poster-dock-fade", dock_gen),
+            Animation::new(std::time::Duration::from_millis(180)),
+            move |el, t| {
+                let e = dock_ease(t);
+                let (o, bottom) = if open {
+                    (e, 20. + 2. * e)
+                } else {
+                    (1. - e, 22. - 2. * e)
+                };
+                el.opacity(o).bottom(px(bottom))
+            },
+        );
         let mut layer = div().absolute().top(px(0.)).left(px(0.)).size_full();
         if let Some(pill_el) = pill_layer {
             layer = layer.child(pill_el);
