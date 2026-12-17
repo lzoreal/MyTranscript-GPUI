@@ -276,7 +276,8 @@ fn expanded_block(tpl: &[(u8, u8, u8, u8); 12], play_slot: usize) -> Option<Vec<
 }
 
 impl AppState {
-    /// 海报墙动画帧：消费滚轮积压（指数步进）+ 拖拽抬手惯性，横向无限换列、纵向无限换行。
+    /// 海报墙动画帧：消费滚轮积压（指数步进）+ 拖拽抬手惯性，横向无限换列、纵向无限换行；
+    /// 点选封面放大时优先跑 420ms 相机滑行，把放大卡居中。
     fn poster_wall_step(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         use std::time::Instant;
         let now = Instant::now();
@@ -286,6 +287,45 @@ impl AppState {
             .map(|t| now.duration_since(t).as_secs_f32().clamp(0.001, 0.05))
             .unwrap_or(0.016);
         *self.ui.poster_wall_last_mut() = Some(now);
+
+        let vw_ui = self.ui.page_w();
+        let avail = if vw_ui > 100. { vw_ui } else { 1120. };
+        let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+        let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
+
+        if let Some((start, fx, fy, dx, dy, sh0)) = self.ui.poster_cam() {
+            let ms = 420_f32;
+            let t = (now.duration_since(start).as_secs_f32() * 1000. / ms).clamp(0., 1.);
+            let e = 1. - (1. - t).powi(5);
+            let mut nx = fx + dx * e;
+            let mut sh = sh0;
+            while nx >= avail {
+                nx -= avail;
+                sh -= 1;
+            }
+            while nx < 0. {
+                nx += avail;
+                sh += 1;
+            }
+            let ny = (fy + dy * e).rem_euclid(wrap_h);
+            *self.ui.poster_wall_x_mut() = nx;
+            *self.ui.poster_wall_shift_mut() = sh.rem_euclid(4);
+            *self.ui.poster_wall_y_mut() = ny;
+            *self.ui.poster_wall_pending_y_mut() = 0.;
+            *self.ui.poster_wall_mom_x_mut() = 0.;
+            *self.ui.poster_wall_mom_y_mut() = 0.;
+            if t >= 1. {
+                *self.ui.poster_cam_mut() = None;
+                *self.ui.poster_wall_anim_mut() = false;
+                *self.ui.poster_wall_last_mut() = None;
+            } else {
+                *self.ui.poster_wall_anim_mut() = true;
+                cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+            }
+            cx.notify();
+            return;
+        }
+
         let pending = self.ui.poster_wall_pending_y();
         let step =
             (pending * (1. - (-dt / WHEEL_TAU).exp())).clamp(-WHEEL_MAX_STEP, WHEEL_MAX_STEP);
@@ -295,11 +335,6 @@ impl AppState {
             pending - step
         };
         *self.ui.poster_wall_pending_y_mut() = remain;
-
-        let vw_ui = self.ui.page_w();
-        let avail = if vw_ui > 100. { vw_ui } else { 1120. };
-        let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
-        let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
 
         let mut nx = self.ui.poster_wall_x() + self.ui.poster_wall_mom_x();
         let mut sh = self.ui.poster_wall_shift();
@@ -385,6 +420,8 @@ impl AppState {
         let wall_y = self.ui.poster_wall_y();
         let shift = self.ui.poster_wall_shift();
         let hover = self.ui.poster_hover_tile();
+        let peek = self.ui.poster_peek();
+        let peek_from = self.ui.poster_peek_from();
         let now_playing = self.library.playing();
         let cur_slug = self
             .current_episode()
@@ -410,6 +447,7 @@ impl AppState {
                     return;
                 }
                 cx.stop_propagation();
+                *this.ui.poster_cam_mut() = None;
                 // GPUI Windows 的 wheel delta：滚轮向上为正、向下为负；这里要的是
                 // 「向下滚 = wall_y 增大（内容上移）」，所以取反。
                 let mut pending = this.ui.poster_wall_pending_y() + wheel_pending_delta(dy);
@@ -432,6 +470,7 @@ impl AppState {
                     *this.ui.poster_wall_moved_mut() = false;
                     *this.ui.poster_wall_mom_x_mut() = 0.;
                     *this.ui.poster_wall_mom_y_mut() = 0.;
+                    *this.ui.poster_cam_mut() = None;
                     cx.notify();
                 }),
             )
@@ -533,6 +572,13 @@ impl AppState {
                     None
                 };
                 let layout = play_slot.and_then(|p| expanded_block(tpl, p));
+                // 点选的封面也走同一套 6×6 展开 + 其余 11 张重排（真壳 `.is-peek`）
+                let peek_slot = peek.and_then(|k| {
+                    let v = k / 10000;
+                    let n = k % 10000;
+                    (v == variant && n / 12 == b).then_some(n % 12)
+                });
+                let layout = peek_slot.and_then(|p| expanded_block(tpl, p)).or(layout);
                 // 纵向无限：整面墙高度取模，落到视口附近的两份都画（最多一屏两块）
                 let sy0 = (b as f32 * block_h - wall_y).rem_euclid(wrap_h);
                 for sy in [sy0, sy0 - wrap_h] {
@@ -540,11 +586,13 @@ impl AppState {
                         continue;
                     }
                     for slot in 0..12usize {
+                        let n = b * 12 + slot;
+                        let key = variant * 10000 + n;
+                        let is_peek_tile = peek == Some(key);
                         let (gx, gy, gw, gh) = match &layout {
                             Some(arr) => arr[slot],
                             None => tpl[slot],
                         };
-                        let n = b * 12 + slot;
                         let idx = (n + variant * 13) % pool.len();
                         let show = &pool[idx];
                         let slug = show.slug.clone();
@@ -557,27 +605,46 @@ impl AppState {
                         let h = gh as f32 * row_h + (gh as f32 - 1.) * GAP;
                         let big = gw >= 4;
                         let small = gw <= 2;
-                        // 真壳三段 clamp：
-                        // 默认 clamp(22px, 2.35vw, 36px) / big clamp(24px, 2.7vw, 40px) /
-                        // small clamp(18px, 1.75vw, 23px)。
-                        let title_size = if big {
+                        // 真壳三段 clamp；点选展开态 `.is-peek` 单独用 clamp(30px, 3vw, 52px)
+                        let title_size = if is_peek_tile {
+                            (vw * 0.03).clamp(30., 52.)
+                        } else if big {
                             (vw * 0.027).clamp(24., 40.)
                         } else if small {
                             (vw * 0.0175).clamp(18., 23.)
                         } else {
                             (vw * 0.0235).clamp(22., 36.)
                         };
-                        let px_pad = if small { 10. } else { 14. };
-                        let num_pad = if small {
+                        let px_pad = if is_peek_tile {
+                            26.
+                        } else if small {
+                            10.
+                        } else {
+                            14.
+                        };
+                        let num_pad = if is_peek_tile {
+                            (26., 26., 6.)
+                        } else if small {
                             (16., 10., 4.)
                         } else {
                             (20., 14., 5.)
                         };
-                        let title_pad = if small { 9. } else { 12. };
-                        let meta_pad = if small { 8. } else { 10. };
+                        let title_pad = if is_peek_tile {
+                            8.
+                        } else if small {
+                            9.
+                        } else {
+                            12.
+                        };
+                        let meta_pad = if is_peek_tile {
+                            64.
+                        } else if small {
+                            8.
+                        } else {
+                            10.
+                        };
                         let cover =
                             ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
-                        let key = variant * 10000 + n;
                         let hovered = hover == Some(key);
                         // 真壳 `.pod-card:hover .pod-art img { transform: scale(1.035) }
                         // transition: transform .7s`：GPUI 0.3 没有通用 transform，
@@ -682,17 +749,35 @@ impl AppState {
                                     .line_height(px(title_size * 1.04))
                                     .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(p.ink)
-                                    .line_clamp(if big { 3 } else { 2 })
+                                    .line_clamp(if is_peek_tile || big { 3 } else { 2 })
                                     .child(name),
                             )
                             .child(
                                 div()
                                     .pt(px(2.))
                                     .pl(px(px_pad))
-                                    .pr(px(if is_playing_tile { 104. } else { px_pad }))
+                                    .pr(px(if is_peek_tile {
+                                        px_pad
+                                    } else if is_playing_tile {
+                                        104.
+                                    } else {
+                                        px_pad
+                                    }))
                                     .pb(px(meta_pad))
-                                    .text_size(px(if small { 10.5 } else { 11.5 }))
-                                    .line_height(px(if small { 15.75 } else { 17.25 }))
+                                    .text_size(px(if is_peek_tile {
+                                        14.
+                                    } else if small {
+                                        10.5
+                                    } else {
+                                        11.5
+                                    }))
+                                    .line_height(px(if is_peek_tile {
+                                        20.
+                                    } else if small {
+                                        15.75
+                                    } else {
+                                        17.25
+                                    }))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgba(0xf7f4eeb8))
                                     .overflow_hidden()
@@ -700,17 +785,35 @@ impl AppState {
                                     .child(meta),
                             );
 
+                        let from_rect = (
+                            tpl[slot].0 as f32,
+                            tpl[slot].1 as f32,
+                            tpl[slot].2 as f32,
+                            tpl[slot].3 as f32,
+                        );
+                        // 相机居中要按「放大后的 6×6 目标格」算；点击那一帧还没进入 peek，
+                        // 此时渲染出的 gx..gh 仍是原格位，不能直接拿来算。
+                        let exp_rect = expanded_block(tpl, slot)
+                            .map(|arr| arr[slot])
+                            .unwrap_or((gx, gy, gw, gh));
+                        let target_rect = (
+                            exp_rect.0 as f32,
+                            exp_rect.1 as f32,
+                            exp_rect.2 as f32,
+                            exp_rect.3 as f32,
+                        );
+                        let block_idx = b;
+                        let variant_i = variant;
                         let mut card = div()
                             .id(format!("poster-tile-{variant}-{n}"))
                             .absolute()
-                            .left(px(x))
-                            .top(px(y))
-                            .w(px(w))
-                            .h(px(h))
                             .overflow_hidden()
                             .cursor_pointer()
                             .when(hovered, |d| d.bg(rgba(0xffffff0a)))
                             .when(is_playing_tile, |d| d.border_2().border_color(p.accent))
+                            .when(is_peek_tile && !is_playing_tile, |d| {
+                                d.border_2().border_color(rgba(0xf7f4ee38))
+                            })
                             // 真壳 `.pod-card:active { scale: .985 }`：GPUI 0.3 无 transform，
                             // 按下时轻微压暗模拟缩放反馈（见 chrome_nav 同样近似）。
                             .active(|d| d.opacity(0.93))
@@ -728,11 +831,58 @@ impl AppState {
                                 }
                                 let _ = hit;
                             }))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 if this.ui.poster_wall_moved() {
                                     return;
                                 }
-                                this.open_show(&slug, cx);
+                                // 真壳 bindTilePeek：点卡片先选中并放大到 6×6 居中，
+                                // 再点一次收起；进入节目页/全屏/收起走放大卡底部按钮。
+                                if this.ui.poster_peek() == Some(key) {
+                                    *this.ui.poster_peek_mut() = None;
+                                    *this.ui.poster_peek_from_mut() = None;
+                                    *this.ui.poster_cam_mut() = None;
+                                    cx.notify();
+                                    return;
+                                }
+                                let avail_now = this.ui.page_w().max(100.);
+                                let cw = (avail_now - (COLS as f32 - 1.) * GAP) / COLS as f32;
+                                let rh = cw;
+                                let bh = ROWS as f32 * (rh + GAP);
+                                let wh = 4. * bh;
+                                let (ax_t, ay_t, gw_t, gh_t) = target_rect;
+                                let tx = ax_t * (cw + GAP);
+                                let ty = ay_t * (rh + GAP);
+                                let tw = gw_t * cw + (gw_t - 1.) * GAP;
+                                let th = gh_t * rh + (gh_t - 1.) * GAP;
+                                let vh = window.viewport_size().height.as_f32().max(200.);
+                                let sh0 = this.ui.poster_wall_shift();
+                                let k = (variant_i as i32 + 1 - sh0).rem_euclid(4);
+                                let col_left = this.ui.poster_wall_x() + (k - 1) as f32 * avail_now;
+                                let dx = avail_now / 2. - (col_left + tx + tw / 2.);
+                                let wall_y_now = this.ui.poster_wall_y();
+                                let bf = block_idx as f32 * bh;
+                                let target_sy = vh / 2. - (ty + th / 2. + 20.);
+                                let target_wy = (bf - target_sy).rem_euclid(wh);
+                                let mut dy = target_wy - wall_y_now;
+                                if dy > wh / 2. {
+                                    dy -= wh;
+                                } else if dy < -wh / 2. {
+                                    dy += wh;
+                                }
+                                *this.ui.poster_peek_mut() = Some(key);
+                                *this.ui.poster_peek_from_mut() = Some(from_rect);
+                                let now_i = std::time::Instant::now();
+                                *this.ui.poster_cam_mut() =
+                                    Some((now_i, this.ui.poster_wall_x(), wall_y_now, dx, dy, sh0));
+                                *this.ui.poster_wall_pending_y_mut() = 0.;
+                                *this.ui.poster_wall_mom_x_mut() = 0.;
+                                *this.ui.poster_wall_mom_y_mut() = 0.;
+                                *this.ui.poster_wall_anim_mut() = true;
+                                *this.ui.poster_wall_last_mut() = Some(now_i);
+                                cx.on_next_frame(window, |this, w, cx| {
+                                    this.poster_wall_step(w, cx)
+                                });
+                                cx.notify();
                             }))
                             .child(div().absolute().left(px(0.)).top(px(0.)).child(cover))
                             .when_some(zoom_cover, |d, z| d.child(z))
@@ -880,7 +1030,132 @@ impl AppState {
                                     .child("● 正在播放"),
                             );
                         }
-                        col = col.child(card);
+                        if is_peek_tile {
+                            // 真壳 `.tile-peek`：左下角集数 kicker + 右侧三枚胶囊按钮
+                            // （进入节目页 / 全屏 / 收起），放大飞行结束后 180ms 淡入。
+                            let kicker = if show.episodes > 0 {
+                                format!("{} 集", show.episodes)
+                            } else {
+                                "节目".to_string()
+                            };
+                            let slug_enter = show.slug.clone();
+                            let slug_full = show.slug.clone();
+                            let pk = key as u64;
+                            let mk_btn = |id: String, label: &'static str, primary: bool| {
+                                let m = self.rt.motion().clone();
+                                let bg = if primary { p.accent } else { rgba(0x08080ac7) };
+                                let bd = if primary { p.accent } else { rgba(0xffffff29) };
+                                let fg = if primary { rgb(0x0a0a0a) } else { p.ink };
+                                let wash = if primary {
+                                    rgb(0xff7a64)
+                                } else {
+                                    rgba(0xffffff24)
+                                };
+                                div()
+                                    .id(id.clone())
+                                    .relative()
+                                    .overflow_hidden()
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(bd)
+                                    .bg(bg)
+                                    .px(px(14.))
+                                    .py(px(9.))
+                                    .text_size(px(12.))
+                                    .line_height(px(12.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(fg)
+                                    .cursor_pointer()
+                                    .active(|d| d.opacity(0.86))
+                                    .child(m.hover_wash(id, gpui::Hsla::from(wash), px(999.)))
+                                    .child(label)
+                            };
+                            let enter =
+                                mk_btn(format!("poster-peek-enter-{pk}"), "进入节目页", true)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        *this.ui.poster_peek_mut() = None;
+                                        *this.ui.poster_peek_from_mut() = None;
+                                        *this.ui.poster_cam_mut() = None;
+                                        this.open_show(&slug_enter, cx);
+                                    }));
+                            let full = mk_btn(format!("poster-peek-full-{pk}"), "全屏", false)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    *this.ui.poster_cover_stage_mut() = Some(slug_full.clone());
+                                    cx.notify();
+                                }));
+                            let collapse =
+                                mk_btn(format!("poster-peek-collapse-{pk}"), "收起", false)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        *this.ui.poster_peek_mut() = None;
+                                        *this.ui.poster_peek_from_mut() = None;
+                                        *this.ui.poster_cam_mut() = None;
+                                        cx.notify();
+                                    }));
+                            let bar = div()
+                                .absolute()
+                                .left(px(0.))
+                                .right(px(0.))
+                                .bottom(px(0.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .px(px(22.))
+                                .pb(px(20.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_size(px(11.))
+                                        .line_height(px(11.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgba(0xf7f4ee99))
+                                        .child(ui::tracked(&kicker)),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .child(enter)
+                                        .child(full)
+                                        .child(collapse),
+                                )
+                                .with_animation(
+                                    ("poster-peek-bar", pk),
+                                    Animation::new(std::time::Duration::from_millis(260))
+                                        .with_easing(gpui::ease_out_quint()),
+                                    |el, t| el.opacity(t),
+                                );
+                            card = card.child(bar);
+                        }
+                        // 点选放大：从原格位 420ms 弹簧式长到 6×6 槽位；相机同时把目标滑到视口中心。
+                        if is_peek_tile && peek_from.is_some() {
+                            let (fx, fy, fw, fh) = peek_from.unwrap_or(from_rect);
+                            let (tx, ty, tw, th) = target_rect;
+                            col = col.child(
+                                card.with_animation(
+                                    ("poster-peek-grow", key as u64),
+                                    Animation::new(std::time::Duration::from_millis(420))
+                                        .with_easing(gpui::ease_out_quint()),
+                                    move |el, t| {
+                                        let gx_i = fx + (tx - fx) * t;
+                                        let gy_i = fy + (ty - fy) * t;
+                                        let gw_i = fw + (tw - fw) * t;
+                                        let gh_i = fh + (th - fh) * t;
+                                        let wpx = gw_i * col_w + (gw_i - 1.) * GAP;
+                                        let hpx = gh_i * row_h + (gh_i - 1.) * GAP;
+                                        el.left(px(gx_i * (col_w + GAP)))
+                                            .top(px(sy + gy_i * (row_h + GAP)))
+                                            .w(px(wpx.max(1.)))
+                                            .h(px(hpx.max(1.)))
+                                    },
+                                ),
+                            );
+                        } else {
+                            col = col.child(card.left(px(x)).top(px(y)).w(px(w)).h(px(h)));
+                        }
                     }
                 }
             }

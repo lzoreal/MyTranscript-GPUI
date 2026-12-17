@@ -9,7 +9,7 @@ use crate::theme::Palette;
 use crate::ui;
 use gpui::{
     Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, div,
-    point, px, relative, rgb, rgba,
+    linear_color_stop, linear_gradient, point, px, relative, rgb, rgba,
 };
 
 const MONO: &str = crate::pages::MONO;
@@ -216,6 +216,36 @@ impl AppState {
                 .child(motion.hover_wash(id, gpui::Hsla::from(rgba(0xffffff10)), px(999.)))
                 .child(icons::icon(icon, 16., rgb(0xf7f4ee)))
         };
+        // 桌面窗口要求无边框自绘：右上角固定三颗窗口按钮（最小化 / 最大化 / 关闭）。
+        // 真壳桌面壳 `.win-ctl-app` 同样挂在 `.top-actions` 末尾（主题/设置右侧）。
+        let win_btn = |id: &'static str, icon: &'static str, close: bool| {
+            let motion = motion.clone();
+            let wash = if close {
+                gpui::Hsla::from(crate::theme::tokens::alert_red())
+            } else {
+                gpui::Hsla::from(rgba(0xffffff1c))
+            };
+            div()
+                .id(id)
+                .relative()
+                .flex_none()
+                .size(px(26.))
+                .rounded(px(6.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(motion.hover_wash(id, wash, px(6.)))
+                .child(icons::icon(
+                    icon,
+                    12.,
+                    if close {
+                        rgba(0xf7f4eeaa)
+                    } else {
+                        rgba(0xf7f4ee99)
+                    },
+                ))
+        };
         let mut strip = div()
             .id("poster-topbar")
             .absolute()
@@ -259,10 +289,35 @@ impl AppState {
                     "poster-top-actions",
                     Animation::new(std::time::Duration::from_millis(200))
                         .with_easing(gpui::ease_out_quint()),
-                    |el, t| el.opacity(t).pt(px(12. - 6. * (1. - t))).pr(px(14.)),
+                    |el, t| el.opacity(t).pt(px(12. - 6. * (1. - t))).pr(px(104.)),
                 );
             strip = strip.child(actions);
         }
+        // 窗口按钮常驻右上角：即使顶栏未悬停展开也能最小化/最大化/关闭。
+        let wins = div()
+            .id("poster-win-ctl")
+            .absolute()
+            .top(px(8.))
+            .right(px(10.))
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .occlude()
+            .child(
+                win_btn("poster-win-min", "win_min", false)
+                    .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
+            )
+            .child(
+                win_btn("poster-win-max", "win_max", false)
+                    .on_click(cx.listener(|_, _, window, _| window.toggle_fullscreen())),
+            )
+            .child(win_btn("poster-win-close", "x", true).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.flush_store();
+                    cx.quit();
+                },
+            )));
+        strip = strip.child(wins);
         strip.into_any_element()
     }
 
@@ -1217,5 +1272,153 @@ impl AppState {
             .flex()
             .child(inner)
             .into_any_element()
+    }
+
+    /// 封面全屏舞台（真壳 `#coverStage`）：整窗铺满封面 + 左下标题区 + 右上关闭。
+    /// 由首页点选放大卡的「全屏」按钮打开；点背景、关闭按钮或 Esc 关闭。
+    pub(crate) fn poster_cover_stage_layer(
+        &self,
+        p: &Palette,
+        vw: f32,
+        vh: f32,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let slug = self.ui.poster_cover_stage()?.to_string();
+        let show = self
+            .library
+            .catalog()
+            .shows
+            .iter()
+            .cloned()
+            .chain(self.library.custom().iter().map(|c| c.as_show()))
+            .find(|s| s.slug == slug)?;
+        let playing_this = self.library.playing()
+            && self
+                .current_episode()
+                .map(|e| e.slug == slug)
+                .unwrap_or(false);
+        let kicker = if playing_this {
+            "正在播放"
+        } else {
+            "节目封面"
+        };
+        let sub = {
+            let cats: Vec<String> = show.categories.iter().take(2).cloned().collect();
+            if cats.is_empty() {
+                format!("{} 集", show.episodes)
+            } else {
+                format!("{} · {} 集", cats.join(" · "), show.episodes)
+            }
+        };
+        let motion = self.rt.motion().clone();
+        let layer = div()
+            .id("poster-cover-stage")
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .w(px(vw))
+            .h(px(vh))
+            .overflow_hidden()
+            .occlude()
+            .bg(rgb(0x040406))
+            .on_click(cx.listener(|this, _, _, cx| {
+                *this.ui.poster_cover_stage_mut() = None;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(0.))
+                    .child(ui::cover_box(
+                        self.rt.art(),
+                        ui::initial_of(&show.name),
+                        vw,
+                        vh,
+                        &show.slug,
+                        0.,
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .h(px(vh * 0.62))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x00000000), 0.),
+                        linear_color_stop(rgba(0x000000d9), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(42.))
+                    .bottom(px(40.))
+                    .right(px(120.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(ui::tracked(kicker)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(44.))
+                            .line_height(px(48.))
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .text_color(rgb(0xf7f4ee))
+                            .child(show.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba(0xf7f4eea6))
+                            .child(sub),
+                    ),
+            )
+            .child(
+                div()
+                    .id("poster-cover-stage-close")
+                    .absolute()
+                    .top(px(22.))
+                    .right(px(22.))
+                    .size(px(40.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(0xffffff24))
+                    .bg(rgba(0x0a0a0ccc))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .child(motion.hover_wash(
+                        "poster-cover-stage-close-wash",
+                        gpui::Hsla::from(rgba(0xffffff1f)),
+                        px(999.),
+                    ))
+                    .child(icons::icon("x", 16., rgb(0xf7f4ee)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        *this.ui.poster_cover_stage_mut() = None;
+                        cx.notify();
+                    })),
+            )
+            .with_animation(
+                "poster-cover-stage-in",
+                Animation::new(std::time::Duration::from_millis(240))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t),
+            );
+        Some(layer.into_any_element())
     }
 }

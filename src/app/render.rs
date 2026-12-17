@@ -229,6 +229,14 @@ impl Render for AppState {
                             } else {
                                 this.wallpaper_exit(window, cx);
                             }
+                        } else if this.ui.poster_cover_stage().is_some() {
+                            *this.ui.poster_cover_stage_mut() = None;
+                            cx.notify();
+                        } else if this.ui.poster_peek().is_some() {
+                            *this.ui.poster_peek_mut() = None;
+                            *this.ui.poster_peek_from_mut() = None;
+                            *this.ui.poster_cam_mut() = None;
+                            cx.notify();
                         } else if this.ui.quote_card().is_some() {
                             this.quote_card_close(cx);
                         } else if this.ui.excerpt_clear_ask() {
@@ -577,6 +585,11 @@ impl Render for AppState {
             }
             if self.ui.wallpaper_open() {
                 root = root.child(self.wallpaper_layer(&p, window, cx));
+            }
+            if let Some(stage) =
+                self.poster_cover_stage_layer(&p, vw, window.viewport_size().height.as_f32(), cx)
+            {
+                root = root.child(stage);
             }
             if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
                 root = root.child(bar);

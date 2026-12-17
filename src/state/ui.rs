@@ -418,6 +418,14 @@ pub struct Ui {
     poster_wall_last: Option<std::time::Instant>,
     /// 当前 hover 的海报瓦片（variant*10000+n）；用于显示右上角快捷操作
     poster_hover_tile: Option<usize>,
+    /// 海报墙首页点选放大的瓦片（同 key 口径）；真壳 `.pod-card.is-peek`
+    poster_peek: Option<usize>,
+    /// 点选放大前的原始格位 `(gx, gy, gw, gh)`，用于 420ms 放大飞行插值
+    poster_peek_from: Option<(f32, f32, f32, f32)>,
+    /// 海报墙相机滑行：`(起始时刻, from_x, from_y, dx, dy, 起始列相位)`
+    poster_cam: Option<(std::time::Instant, f32, f32, f32, f32, i32)>,
+    /// 封面全屏舞台（真壳 `#coverStage`）当前展示的节目 slug
+    poster_cover_stage: Option<String>,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -572,6 +580,10 @@ impl Ui {
             poster_wall_anim: false,
             poster_wall_last: None,
             poster_hover_tile: None,
+            poster_peek: None,
+            poster_peek_from: None,
+            poster_cam: None,
+            poster_cover_stage: None,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1226,6 +1238,30 @@ impl Ui {
     }
     pub fn poster_hover_tile_mut(&mut self) -> &mut Option<usize> {
         &mut self.poster_hover_tile
+    }
+    pub fn poster_peek(&self) -> Option<usize> {
+        self.poster_peek
+    }
+    pub fn poster_peek_mut(&mut self) -> &mut Option<usize> {
+        &mut self.poster_peek
+    }
+    pub fn poster_peek_from(&self) -> Option<(f32, f32, f32, f32)> {
+        self.poster_peek_from
+    }
+    pub fn poster_peek_from_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
+        &mut self.poster_peek_from
+    }
+    pub fn poster_cam(&self) -> Option<(std::time::Instant, f32, f32, f32, f32, i32)> {
+        self.poster_cam
+    }
+    pub fn poster_cam_mut(&mut self) -> &mut Option<(std::time::Instant, f32, f32, f32, f32, i32)> {
+        &mut self.poster_cam
+    }
+    pub fn poster_cover_stage(&self) -> Option<&str> {
+        self.poster_cover_stage.as_deref()
+    }
+    pub fn poster_cover_stage_mut(&mut self) -> &mut Option<String> {
+        &mut self.poster_cover_stage
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {
