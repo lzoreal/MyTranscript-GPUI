@@ -11,7 +11,7 @@ use gpui::{
 };
 
 impl AppState {
-    pub(crate) fn topbar(&self, p: &Palette, _window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn topbar(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let title: String = match self.ui.page() {
             Page::Home => "首页".into(),
             Page::Library => "播客库".into(),
@@ -240,7 +240,15 @@ impl AppState {
                                             gpui::Hsla::from(p.wash()),
                                             px(0.),
                                         ))
-                                        .child(icons::icon("win_max", 11., p.dim))
+                                        .child(icons::icon(
+                                            if window.is_maximized() {
+                                                "win_restore"
+                                            } else {
+                                                "win_max"
+                                            },
+                                            11.,
+                                            p.dim,
+                                        ))
                                         .on_click(cx.listener(|_, _, window, _| {
                                             window.zoom_window();
                                         })),
@@ -536,6 +544,7 @@ impl AppState {
             rows.push(row);
         }
 
+        let weak_rect = cx.entity().downgrade();
         let mut panel = div()
             .id("theme-pop")
             .absolute()
@@ -561,6 +570,25 @@ impl AppState {
         for r in rows {
             panel = panel.child(r);
         }
+        // 记录弹层真实布局矩形，供「点外部关闭」判定使用（不写死尺寸/位置）。
+        panel = panel.child(div().absolute().top(px(0.)).left(px(0.)).size_full().child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |bounds: gpui::Bounds<gpui::Pixels>, _, _, cx| {
+                    let rect = (
+                        bounds.left().as_f32(),
+                        bounds.top().as_f32(),
+                        bounds.size.width.as_f32(),
+                        bounds.size.height.as_f32(),
+                    );
+                    let _ = weak_rect.update(cx, |this, _| {
+                        if this.ui.theme_pop_rect() != Some(rect) {
+                            *this.ui.theme_pop_rect_mut() = Some(rect);
+                        }
+                    });
+                },
+            ),
+        ));
         panel
             .with_animation(
                 ("theme-pop-in", self.ui.theme_pop_gen()),

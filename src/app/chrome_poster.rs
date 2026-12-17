@@ -276,7 +276,12 @@ impl AppState {
     /// 海报墙顶栏：真壳 `themes/folia-poster.css` 的 `.topbar` —— 顶部 18px 感应条，
     /// 鼠标移入展开到 62px，右上角 40px 玻璃圆钮（主题选择 / 设置）从 -6px 淡入。
     /// 平时按钮不渲染（opacity 0 且不吃点击），和真壳一致。
-    pub(crate) fn poster_topbar(&self, _p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn poster_topbar(
+        &self,
+        _p: &Palette,
+        maximized: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let opened = self.ui.poster_top_open() || self.ui.theme_pop_open();
         let shown = opened || self.ui.poster_top_shown();
         let top_gen = self.ui.poster_top_gen();
@@ -399,8 +404,12 @@ impl AppState {
                                 .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
                         )
                         .child(
-                            win_btn("poster-win-max", "win_max", false)
-                                .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
+                            win_btn(
+                                "poster-win-max",
+                                if maximized { "win_restore" } else { "win_max" },
+                                false,
+                            )
+                            .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
                         )
                         .child(win_btn("poster-win-close", "x", true).on_click(cx.listener(
                             |this, _, _, cx| {

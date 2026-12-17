@@ -819,6 +819,12 @@ impl AppState {
         if cur_slug.is_empty() || self.library.live() {
             return;
         }
+        // 真壳先走 collapseTiles 的缩回动画再定位：直接清空 peek 会让展开瓦片瞬间消失，
+        // 且几何还是按 peek 展开布局算的。这里先触发收起，布局立即恢复、缩回动画保留，
+        // 下面再按收起后的真实格位滑镜头并闪圈。
+        if self.ui.poster_peek().is_some() {
+            self.poster_peek_collapse(window, cx);
+        }
         let avail = self.ui.page_w().max(100.);
         let vh = window.viewport_size().height.as_f32().max(200.);
         let cx0 = avail / 2.;

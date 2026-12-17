@@ -306,6 +306,8 @@ pub struct Ui {
     theme_pop_open: bool,
     /// 主题弹层每次打开自增，用于让 GPUI 动画 id 不缓存上一次完成态。
     theme_pop_gen: u64,
+    /// 主题弹层上一帧实际绘制矩形 (x, y, w, h)：外点判定按真实面板边界，不写死 310×402。
+    theme_pop_rect: Option<(f32, f32, f32, f32)>,
     /// 「外观与主题」快切记住的最近浅色/深色主题
     theme_pair: crate::theme::ThemePair,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
@@ -573,6 +575,7 @@ impl Ui {
             wp_fs: false,
             theme_pop_open: false,
             theme_pop_gen: 0,
+            theme_pop_rect: None,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
             float_open: false,
@@ -831,6 +834,12 @@ impl Ui {
     }
     pub fn theme_pop_gen_mut(&mut self) -> &mut u64 {
         &mut self.theme_pop_gen
+    }
+    pub fn theme_pop_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        self.theme_pop_rect
+    }
+    pub fn theme_pop_rect_mut(&mut self) -> &mut Option<(f32, f32, f32, f32)> {
+        &mut self.theme_pop_rect
     }
     pub fn theme_pair(&self) -> &crate::theme::ThemePair {
         &self.theme_pair

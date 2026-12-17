@@ -106,9 +106,18 @@ impl Render for AppState {
                     let inside = hit(this.ui.sel_rect());
                     let mut menu = false;
                     if this.ui.theme_pop_open() {
+                        // 按主题弹层上一帧真实绘制矩形判定；极少数首帧尚未采到 rect 时退回几何估算。
                         let right = if this.prefs.pack().poster() { 14. } else { 28. };
-                        let x0 = vw - right - 310.;
-                        let in_pop = mx >= x0 && mx <= x0 + 310. && (62. ..=402.).contains(&my);
+                        let rect = this.ui.theme_pop_rect().unwrap_or((
+                            vw - right - 310.,
+                            62.,
+                            310.,
+                            402.,
+                        ));
+                        let in_pop = mx >= rect.0
+                            && mx <= rect.0 + rect.2
+                            && my >= rect.1
+                            && my <= rect.1 + rect.3;
                         let in_btn = my <= 70. && mx >= vw - 190.;
                         if !in_pop && !in_btn {
                             *this.ui.theme_pop_open_mut() = false;
@@ -621,7 +630,7 @@ impl Render for AppState {
                 root = root.child(self.poster_notes_rail(cx));
             }
             if chrome_on {
-                root = root.child(self.poster_topbar(&p, cx));
+                root = root.child(self.poster_topbar(&p, window.is_maximized(), cx));
             }
             if page_now == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_reader_top(&p, vw, cx));
