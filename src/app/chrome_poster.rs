@@ -583,7 +583,11 @@ impl AppState {
     ) -> AnyElement {
         let side = (vw * 0.03).clamp(18., 48.);
         let edge = rgba(0xffffff24);
-        let pill = |id: &'static str, label: &'static str| {
+        let open_series = self.ui.reader_series_open();
+        let open_notes = self.ui.reader_notes_open();
+        let left_x = side + if open_series { 220. } else { 0. };
+        let right_x = side + if open_notes { 250. } else { 0. };
+        let pill = |id: &'static str, label: &'static str, on: bool| {
             div()
                 .id(id)
                 .relative()
@@ -602,6 +606,11 @@ impl AppState {
                 .text_color(p.ink)
                 .cursor_pointer()
                 .hover(|s| s.border_color(rgba(0xffffff42)).bg(rgba(0xffffff0f)))
+                .when(on, |s| {
+                    s.text_color(rgb(0xfd5c47))
+                        .border_color(rgba(0xfd5c478c))
+                        .bg(rgba(0xfd5c4714))
+                })
                 .child(label)
         };
         let mut left = div()
@@ -609,25 +618,31 @@ impl AppState {
             .items_center()
             .gap(px(8.))
             .child(
-                pill("poster-rd-back", "← 主页").on_click(cx.listener(|this, _, _, cx| {
+                pill("poster-rd-back", "← 主页", false).on_click(cx.listener(|this, _, _, cx| {
                     *this.ui.page_mut() = Page::Home;
                     cx.notify();
                 })),
             )
             .child(
-                pill("poster-rd-series", "剧集").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.sheet_mut() = Some(Sheet::Queue);
-                    cx.notify();
-                })),
+                pill("poster-rd-series", "剧集", open_series).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let v = !this.ui.reader_series_open();
+                        *this.ui.reader_series_open_mut() = v;
+                        cx.notify();
+                    },
+                )),
             )
             .child(
-                pill("poster-rd-notes", "笔记").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.page_mut() = Page::Notes;
-                    cx.notify();
-                })),
+                pill("poster-rd-notes", "笔记", open_notes).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let v = !this.ui.reader_notes_open();
+                        *this.ui.reader_notes_open_mut() = v;
+                        cx.notify();
+                    },
+                )),
             );
         if self.library.intensive_collapsed() {
-            left = left.child(pill("poster-rd-sharp", "精听").on_click(cx.listener(
+            left = left.child(pill("poster-rd-sharp", "精听", false).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.toggle_intensive(cx);
                 },
@@ -637,16 +652,16 @@ impl AppState {
             .current_episode()
             .map(|e| e.show.clone())
             .unwrap_or_default();
-        let right = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                pill("poster-rd-clipnow", "◉ 精听刚才").on_click(cx.listener(|this, _, _, cx| {
+        let mut right = div().flex().items_center().gap(px(8.)).child(
+            pill("poster-rd-clipnow", "◉ 精听刚才", false).on_click(cx.listener(
+                |this, _, _, cx| {
                     this.clip_now_click(15, cx);
-                })),
-            )
-            .child(
+                },
+            )),
+        );
+        // 真壳 @media(max-width:1320px)：阅读页隐藏右上节目名药丸，给侧栏让位。
+        if vw > 1320. {
+            right = right.child(
                 div()
                     .max_w(px(vw * 0.42))
                     .overflow_hidden()
@@ -657,11 +672,12 @@ impl AppState {
                     .text_color(rgba(0xf7f4ee8c))
                     .child(ui::tracked(&show_name)),
             );
+        }
         div()
             .absolute()
             .top(px(15.))
-            .left(px(side))
-            .right(px(side))
+            .left(px(left_x))
+            .right(px(right_x))
             .h(px(56.))
             .px(px(14.))
             .flex()

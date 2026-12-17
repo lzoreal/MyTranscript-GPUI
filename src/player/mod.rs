@@ -15,6 +15,7 @@ mod overlay;
 mod p20panel;
 mod reader_full;
 mod reader_page;
+mod reader_rails;
 mod reader_top;
 mod sheet;
 mod sheet_arms_a;

@@ -406,6 +406,14 @@ impl Render for AppState {
                 .min_w_0()
                 .min_h_0()
                 .overflow_hidden()
+                .when(
+                    page_now == Page::Reader && self.ui.reader_series_open(),
+                    |d| d.pl(px(220.)),
+                )
+                .when(
+                    page_now == Page::Reader && self.ui.reader_notes_open(),
+                    |d| d.pr(px(250.)),
+                )
                 .child(scroller);
             root = root.child(main);
             let chrome_on = page_now != Page::Reader && !self.ui.player_open();
@@ -433,6 +441,10 @@ impl Render for AppState {
             }
             if chrome_on && page_now == Page::Home {
                 root = root.child(self.poster_search_pill(&p, vw, cx));
+            }
+            if page_now == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
+                root = root.child(self.poster_series_rail(cx));
+                root = root.child(self.poster_notes_rail(cx));
             }
             if chrome_on {
                 root = root.child(self.poster_topbar(&p, cx));

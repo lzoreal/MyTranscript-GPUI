@@ -397,6 +397,9 @@ pub struct Ui {
     poster_dock_open: bool,
     /// 海报墙顶栏悬停展开态（真壳 `.topbar:hover{height:62px}`，右上角按钮随之淡入）
     poster_top_open: bool,
+    /// 海报墙阅读器左右侧栏（真壳 `body.reader-series-open` / `reader-notes-open`）
+    reader_series_open: bool,
+    reader_notes_open: bool,
     /// 海报墙横向无限平面：当前拖拽偏移（0..视口宽）、列相位、按下时的指针 x
     poster_wall_x: f32,
     poster_wall_shift: i32,
@@ -550,6 +553,8 @@ impl Ui {
             intensive_blind: false,
             poster_dock_open: false,
             poster_top_open: false,
+            reader_series_open: false,
+            reader_notes_open: false,
             poster_wall_x: 0.,
             poster_wall_shift: 0,
             poster_wall_drag: None,
@@ -1119,6 +1124,18 @@ impl Ui {
     }
     pub fn poster_top_open_mut(&mut self) -> &mut bool {
         &mut self.poster_top_open
+    }
+    pub fn reader_series_open(&self) -> bool {
+        self.reader_series_open
+    }
+    pub fn reader_series_open_mut(&mut self) -> &mut bool {
+        &mut self.reader_series_open
+    }
+    pub fn reader_notes_open(&self) -> bool {
+        self.reader_notes_open
+    }
+    pub fn reader_notes_open_mut(&mut self) -> &mut bool {
+        &mut self.reader_notes_open
     }
 
     pub fn poster_wall_x(&self) -> f32 {
