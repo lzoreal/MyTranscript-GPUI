@@ -283,7 +283,8 @@ impl AppState {
         // - 阅读页 `body.player-open .dock` 没有药丸，固定 580px 展开。
         // - 无封面/无单集时 `.dock:has(.cover[hidden])` 收成 340px（悬停态）。
         let compact = !on_reader && ep.is_none() && !live;
-        let pill = !on_reader && !self.ui.poster_dock_open();
+        let open = self.ui.poster_dock_open();
+        let pill = !on_reader && !open;
         let w = if on_reader {
             580.0_f32.min(vw - 32.)
         } else if compact {
@@ -336,7 +337,8 @@ impl AppState {
                     .into_any_element(),
             }
         };
-        if pill {
+        let mut pill_layer: Option<AnyElement> = None;
+        if !on_reader {
             let idle = ep.is_none() && !live;
             let pill_title = if idle {
                 "还没有在播的单集".to_string()
@@ -431,7 +433,7 @@ impl AppState {
             } else {
                 pfill = pfill.w(px(0.));
             }
-            return div()
+            let pill_el = div()
                 .absolute()
                 .bottom(px(16.))
                 .left(px(0.))
@@ -527,8 +529,20 @@ impl AppState {
                                 .overflow_hidden()
                                 .child(pfill),
                         ),
-                )
-                .into_any_element();
+                );
+            let pill_el = pill_el.with_animation(
+                ("poster-pill-fade", open as u64),
+                Animation::new(std::time::Duration::from_millis(180))
+                    .with_easing(gpui::ease_out_quint()),
+                move |el, t| {
+                    let o = if open { 1. - t } else { t };
+                    el.opacity(o)
+                },
+            );
+            pill_layer = Some(pill_el.into_any_element());
+        }
+        if pill {
+            return pill_layer.unwrap_or_else(|| div().into_any_element());
         }
         let buffering = self
             .rt
@@ -927,7 +941,7 @@ impl AppState {
                     })),
             );
         }
-        div()
+        let dock_el = div()
             .absolute()
             .bottom(px(20.))
             .left(px(0.))
@@ -986,8 +1000,22 @@ impl AppState {
                     }));
                 }
                 card
-            })
-            .into_any_element()
+            });
+        let dock_el = dock_el.with_animation(
+            ("poster-dock-fade", on_reader as u64),
+            Animation::new(std::time::Duration::from_millis(180))
+                .with_easing(gpui::ease_out_quint()),
+            move |el, t| el.opacity(t).bottom(px(18. + 2. * t)),
+        );
+        if on_reader {
+            return dock_el.into_any_element();
+        }
+        // 普通页：药丸与展开 dock 叠放，药丸淡出（180ms）同时 dock 淡入。
+        let mut layer = div().absolute().top(px(0.)).left(px(0.)).size_full();
+        if let Some(pill_el) = pill_layer {
+            layer = layer.child(pill_el);
+        }
+        layer.child(dock_el).into_any_element()
     }
 
     /// 海报墙阅读页顶栏（真壳 `#readerTop.reader-top-actions`）：

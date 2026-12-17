@@ -579,6 +579,30 @@ impl AppState {
                             ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
                         let key = variant * 10000 + n;
                         let hovered = hover == Some(key);
+                        // 真壳 `.pod-card:hover .pod-art img { transform: scale(1.035) }
+                        // transition: transform .7s`：GPUI 0.3 没有通用 transform，
+                        // 用同一张图放大 3.5% 的中心裁切层 700ms 淡入，形成近似放大镜效果。
+                        let zoom_cover = hovered.then(|| {
+                            div()
+                                .absolute()
+                                .left(px(-w * 0.0175))
+                                .top(px(-h * 0.0175))
+                                .child(ui::cover_box(
+                                    self.rt.art(),
+                                    ui::initial_of(&name),
+                                    w * 1.035,
+                                    h * 1.035,
+                                    &slug,
+                                    0.,
+                                ))
+                                .with_animation(
+                                    ("poster-zoom", key as u64),
+                                    Animation::new(std::time::Duration::from_millis(700))
+                                        .with_easing(gpui::ease_out_quint()),
+                                    |el, t| el.opacity(t),
+                                )
+                                .into_any_element()
+                        });
                         let is_playing_tile = now_playing && cur_slug == show.slug;
 
                         // 真壳 `.pod-card::after`：0 @34% → .18 @55% → .52 @78% → .74 @100%。
@@ -707,7 +731,8 @@ impl AppState {
                                 }
                                 this.open_show(&slug, cx);
                             }))
-                            .child(cover)
+                            .child(div().absolute().left(px(0.)).top(px(0.)).child(cover))
+                            .when_some(zoom_cover, |d, z| d.child(z))
                             .child(overlay)
                             // 真壳 `.pod-card:hover img { filter: brightness(1.05) saturate(1.08) }`：
                             // 半透明白蒙层压在封面与压暗层之上、文字之下，近似提亮 5%。
