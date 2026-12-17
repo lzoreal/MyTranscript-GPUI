@@ -8,8 +8,9 @@ use crate::icons;
 use crate::theme::Palette;
 use crate::ui;
 use gpui::{
-    Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, div,
-    linear_color_stop, linear_gradient, point, px, relative, rgb, rgba,
+    Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton,
+    TimedTransformation, Transformation, div, linear_color_stop, linear_gradient, point, px,
+    relative, rgb, rgba,
 };
 
 const MONO: &str = crate::pages::MONO;
@@ -24,6 +25,15 @@ fn glass_bg() -> gpui::Rgba {
 
 fn glass_line() -> gpui::Rgba {
     rgba(0xffffff1a)
+}
+
+/// 真壳 `@keyframes spin { to { transform: rotate(360deg) } }`（.8s linear infinite）：
+/// GPUI 的 SVG timed transformation 在窗口侧连续旋转，不触发整页重绘。
+fn spin_icon(size: f32, color: gpui::Rgba) -> gpui::Svg {
+    icons::icon("spin", size, color).with_timed_transformation(TimedTransformation::rotation(
+        std::time::Duration::from_millis(800),
+        Transformation::default(),
+    ))
 }
 
 impl AppState {
@@ -328,6 +338,13 @@ impl AppState {
         let ep = self.current_episode().cloned();
         let playing = self.library.playing();
         let live = self.library.live();
+        // 真壳 `body.buffering` 时播放按钮换成 `.playbtn .spin` 旋转圈
+        let buffering = self
+            .rt
+            .audio()
+            .shared
+            .loading
+            .load(std::sync::atomic::Ordering::Relaxed);
         let ratio = match ep.as_ref() {
             Some(ep) if !live => (self.library.elapsed() / ep.seconds.max(1) as f32).clamp(0., 1.),
             _ => 0.,
@@ -603,12 +620,6 @@ impl AppState {
         if pill {
             return pill_layer.unwrap_or_else(|| div().into_any_element());
         }
-        let buffering = self
-            .rt
-            .audio()
-            .shared
-            .loading
-            .load(std::sync::atomic::Ordering::Relaxed);
         let cur = self.library.elapsed();
         let total = ep.as_ref().map(|e| e.seconds).unwrap_or(0);
         // 真壳 `body.player-open .dock`：按钮行在上，进度条在底部；未开字幕模块时
@@ -903,23 +914,13 @@ impl AppState {
                 )));
         }
         let play_inner: AnyElement = if buffering && playing {
-            // 真壳 `.playbtn.buffering .spin`：17px 圆环 + 顶部高亮弧（静态近似，避免额外动画帧）。
+            // 真壳 `.playbtn.buffering .spin`：17px 圆环 + 顶部高亮弧，.8s 线性无限旋转
             div()
-                .relative()
                 .size(px(17.))
-                .rounded_full()
-                .border_2()
-                .border_color(rgba(0x1010132e))
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(-1.))
-                        .left(px(6.5))
-                        .w(px(2.))
-                        .h(px(7.))
-                        .rounded_full()
-                        .bg(rgb(0x101013)),
-                )
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(spin_icon(17., rgb(0x101013)))
                 .into_any_element()
         } else {
             icons::icon(if playing { "pause" } else { "play" }, 16., rgb(0x101013))

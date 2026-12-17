@@ -70,6 +70,9 @@ pub const UPLOAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 /// 首页在播卡右上角全屏按钮（真壳 `.tile-full`，四角取景框）。
 pub const EXPAND: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>"#;
 
+/// 缓冲指示旋转弧：整圈 22% 轨道 + 顶部 90° 高亮弧（真壳 `.playbtn .spin` / `.spinbadge i`）
+pub const SPIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><circle cx="12" cy="12" r="8" opacity=".22"/><path d="M12 4a8 8 0 0 1 8 8"/></svg>"#;
+
 pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
     let body = match name {
         "home" => HOME,
@@ -123,6 +126,7 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         "win_max" => WIN_MAX,
         "win_mini" => WIN_MINI,
         "expand" => EXPAND,
+        "spin" => SPIN,
         _ => wrap(""),
     };
     svg().data(body.as_bytes()).size(px(size)).text_color(color)

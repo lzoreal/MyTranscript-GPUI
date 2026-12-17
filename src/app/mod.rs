@@ -295,6 +295,9 @@ impl AppState {
         *self.ui.poster_peek_from_mut() = None;
         *self.ui.poster_peek_start_mut() = None;
         *self.ui.poster_peek_close_mut() = None;
+        *self.ui.poster_center_key_mut() = None;
+        *self.ui.poster_layout_w_mut() = 0.;
+        *self.ui.poster_layout_h_mut() = 0.;
         *self.ui.poster_click_guard_mut() = false;
         *self.ui.poster_wall_drag_mut() = None;
         *self.ui.poster_wall_drag_y_mut() = None;

@@ -15,6 +15,16 @@ use gpui::{
 const COLS: u8 = 12;
 type PosterRect = (f32, f32, f32, f32);
 type PosterCardHit = (usize, PosterRect);
+
+/// 锚点瓦片在当前布局中的块内格位（f32 为列/行单位）
+struct PosterAnchor {
+    variant: usize,
+    block: usize,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
 const ROWS: u8 = 8;
 const GAP: f32 = 2.;
 /// 视口纵向预渲染高度（设计稿逻辑像素，多留一截防底部露空）
@@ -49,8 +59,54 @@ const MOM_TAU: f32 = 0.28;
 const MOM_STALE_SECS: f32 = 0.08;
 /// 惯性停下阈值：对应 Folia `restDelta` 0.5px（剩余位移 < 0.5px 就停）
 const MOM_REST_PX: f32 = 0.5;
-/// 点选放大态对其余瓦片的压暗（Folia `.is-lights-out` 的 82% 黑幕，略留亮部）
-const POSTER_DIM: f32 = 0.80;
+/// 纯几何：按新视口宽高重算墙面相机，使锚点瓦片中心落在 `(avail/2, vh/2-20)`。
+/// 返回 `(wall_x, shift, wall_y)`；横向相位归一化到 `[0, avail)`，纵向按 4 块循环取模。
+fn poster_recentered_wall(
+    avail: f32,
+    vh: f32,
+    anchor: &PosterAnchor,
+    mut wx: f32,
+    mut sh: i32,
+) -> (f32, i32, f32) {
+    let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+    let row_h = col_w;
+    let block_h = ROWS as f32 * (row_h + GAP);
+    let wrap_h = 4. * block_h;
+    let tw = anchor.w * col_w + (anchor.w - 1.) * GAP;
+    let th = anchor.h * row_h + (anchor.h - 1.) * GAP;
+    let tx = anchor.x * (col_w + GAP) + tw / 2.;
+    let ty = anchor.y * (row_h + GAP) + th / 2.;
+
+    while wx >= avail {
+        wx -= avail;
+        sh -= 1;
+    }
+    while wx < 0. {
+        wx += avail;
+        sh += 1;
+    }
+    let k = (anchor.variant as i32 + 1 - sh).rem_euclid(4);
+    let col_left = wx + (k - 1) as f32 * avail;
+    let dx = avail / 2. - (col_left + tx);
+    let mut nx = wx + dx;
+    while nx >= avail {
+        nx -= avail;
+        sh -= 1;
+    }
+    while nx < 0. {
+        nx += avail;
+        sh += 1;
+    }
+    let target_y = (vh / 2. - 20.).max(0.);
+    // 让渲染的循环副本（sy0 或 sy0 - wrap_h 中贴住视口的那一份）正好落在 target_y
+    let desired_sy = target_y - ty;
+    let ny = (anchor.block as f32 * block_h - desired_sy).rem_euclid(wrap_h);
+    (nx, sh.rem_euclid(4), ny)
+}
+
+/// 点选放大态对其余瓦片的压暗（参考 Folia `.is-lights-out`，但收敛到 42%，
+/// 用户反馈 80% 太重：仍能分出焦点，又看清周围封面）
+const POSTER_DIM: f32 = 0.42;
 const POSTER_DIM_MS: f32 = 260.;
 
 /// 拖拽速度采样：按真实时间间隔换算 px/s（不是每事件像素，避免帧率影响手感）。
@@ -426,14 +482,93 @@ impl AppState {
         out
     }
 
+    /// 求锚点瓦片在当前布局下的格位 `(variant, block, (gx, gy, gw, gh))`。
+    /// 与渲染同口径：peek 优先，其次在播块展开，否则原始模板。
+    fn poster_anchor_cell(&self, key: usize, pool: &[crate::data::Show]) -> Option<PosterAnchor> {
+        if pool.is_empty() {
+            return None;
+        }
+        let variant = key / 10000;
+        let n = key % 10000;
+        let b = n / 12;
+        let slot = n % 12;
+        let tpl = &TEMPLATES[b % TEMPLATES.len()];
+        let peek = self.ui.poster_peek();
+        let peek_slot = peek.and_then(|k| {
+            let v = k / 10000;
+            let n2 = k % 10000;
+            (v == variant && n2 / 12 == b).then_some(n2 % 12)
+        });
+        let cur_slug = self
+            .current_episode()
+            .map(|e| e.slug.clone())
+            .unwrap_or_default();
+        let now_playing = !self.library.live() && !cur_slug.is_empty();
+        let play_slot = if now_playing {
+            tpl.iter().enumerate().find_map(|(s, _)| {
+                let idx = (b * 12 + s + variant * 13) % pool.len();
+                (pool[idx].slug == cur_slug).then_some(s)
+            })
+        } else {
+            None
+        };
+        let layout = peek_slot
+            .and_then(|p| expanded_block(tpl, p))
+            .or_else(|| play_slot.and_then(|p| expanded_block(tpl, p)));
+        let cell = match &layout {
+            Some(arr) => arr[slot],
+            None => tpl[slot],
+        };
+        Some(PosterAnchor {
+            variant,
+            block: b,
+            x: cell.0 as f32,
+            y: cell.1 as f32,
+            w: cell.2 as f32,
+            h: cell.3 as f32,
+        })
+    }
+
+    /// 窗口放大/缩小时保持当前居中的封面（peek / 光标 / 定位在播）仍在视口中央：
+    /// 卡片列宽和块高都跟视口走，旧的 wall_x/wall_y 不重算就会漂走。
+    fn poster_recenter_anchor(&mut self, avail: f32, vh: f32, pool: &[crate::data::Show]) {
+        let Some(key) = self.ui.poster_center_key() else {
+            return;
+        };
+        let Some(anchor) = self.poster_anchor_cell(key, pool) else {
+            return;
+        };
+        let nx = poster_recentered_wall(
+            avail,
+            vh,
+            &anchor,
+            self.ui.poster_wall_x(),
+            self.ui.poster_wall_shift(),
+        );
+
+        *self.ui.poster_wall_x_mut() = nx.0;
+        *self.ui.poster_wall_shift_mut() = nx.1;
+        *self.ui.poster_wall_y_mut() = nx.2;
+        *self.ui.poster_wall_pending_y_mut() = 0.;
+        *self.ui.poster_wall_mom_x_mut() = 0.;
+        *self.ui.poster_wall_mom_y_mut() = 0.;
+        *self.ui.poster_cam_mut() = None;
+        if self.ui.poster_peek_start().is_none() && self.ui.poster_peek_close().is_none() {
+            *self.ui.poster_wall_anim_mut() = false;
+            *self.ui.poster_wall_last_mut() = None;
+        }
+    }
+
     /// 相机滑行把 `rect` 摆到视口中心（纵向沿用真壳中心略上 20px 的落点）。
     fn poster_center_rect(
         &mut self,
+        key: usize,
         rect: PosterRect,
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         let avail_now = self.ui.page_w().max(100.);
+        *self.ui.poster_center_key_mut() = Some(key);
         let vh = window.viewport_size().height.as_f32().max(200.);
         let dx = avail_now / 2. - (rect.0 + rect.2 / 2.);
         let dy = (rect.1 + rect.3 / 2.) - vh / 2. + 20.;
@@ -506,7 +641,7 @@ impl AppState {
             let seq = self.ui.poster_locate_seq() + 1;
             *self.ui.poster_locate_seq_mut() = seq;
             *self.ui.poster_locate_flash_mut() = Some((key, seq));
-            self.poster_center_rect(rect, window, cx);
+            self.poster_center_rect(key, rect, window, cx);
         }
     }
 
@@ -653,7 +788,7 @@ impl AppState {
             }
         };
         *self.ui.poster_cursor_mut() = Some(next_key);
-        self.poster_center_rect(next_rect, window, cx);
+        self.poster_center_rect(next_key, next_rect, window, cx);
         true
     }
 
@@ -933,6 +1068,15 @@ impl AppState {
         if pool.is_empty() {
             return div().child("还没有订阅任何节目");
         }
+        // 窗口缩放（最大化/还原/拖拽边框）后，按新视口宽高把原本居中的封面重新摆回中心
+        let vh_now = self.ui.page_h().max(200.);
+        let prev_w = self.ui.poster_layout_w();
+        let prev_h = self.ui.poster_layout_h();
+        if prev_w > 0. && ((avail - prev_w).abs() > 0.5 || (vh_now - prev_h).abs() > 0.5) {
+            self.poster_recenter_anchor(avail, vh_now, &pool);
+        }
+        *self.ui.poster_layout_w_mut() = avail;
+        *self.ui.poster_layout_h_mut() = vh_now;
 
         let blocks = 4usize;
         let block_h = ROWS as f32 * (row_h + GAP);
@@ -1001,6 +1145,7 @@ impl AppState {
             .cursor_grab()
             .on_scroll(cx.listener(|this, ev: &ScrollEvent, window, cx| {
                 // 墙面自己消费滚轮（不滚外层页面），走 80ms 指数平滑
+                *this.ui.poster_center_key_mut() = None;
                 let dy = match ev.delta {
                     ScrollDelta::Pixels(p) => f32::from(p.y),
                     ScrollDelta::Lines(p) => p.y * 32.,
@@ -1031,6 +1176,7 @@ impl AppState {
                     *this.ui.poster_wall_drag_y_mut() = Some(f32::from(ev.position.y));
                     *this.ui.poster_wall_drag_t_mut() = Some(std::time::Instant::now());
                     *this.ui.poster_wall_moved_mut() = false;
+                    *this.ui.poster_center_key_mut() = None;
                     *this.ui.poster_click_guard_mut() = false;
                     *this.ui.poster_wall_mom_x_mut() = 0.;
                     *this.ui.poster_wall_mom_y_mut() = 0.;
@@ -1561,6 +1707,7 @@ impl AppState {
                                     dy += wh;
                                 }
                                 *this.ui.poster_peek_mut() = Some(key);
+                                *this.ui.poster_center_key_mut() = Some(key);
                                 *this.ui.poster_peek_from_mut() = Some(from_rect);
                                 *this.ui.poster_peek_start_mut() = Some(now_open);
                                 let now_i = now_open;
@@ -1618,7 +1765,9 @@ impl AppState {
                                 )
                             })
                             .when_some(
-                                play_big
+                                // 真壳在播卡始终带 `.tile-live-lyric`（即使被点选成 peek 也是 6×6 展开），
+                                // 之前只按 play_big 判断，点选/居中的在播封面会把字幕整块丢掉。
+                                (is_playing_tile && expanded)
                                     .then(|| self.poster_lyric_box(p, 26., false))
                                     .flatten(),
                                 |d, lyric| {
@@ -1968,6 +2117,46 @@ fn env_h() -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recenter_keeps_anchor_centered_across_viewport_sizes() {
+        let anchor = PosterAnchor {
+            variant: 2,
+            block: 3,
+            x: 2.,
+            y: 1.,
+            w: 6.,
+            h: 6.,
+        };
+        for (avail, vh) in [(480., 320.), (1000., 700.), (1344., 860.)] {
+            let (nx, sh, ny) = poster_recentered_wall(avail, vh, &anchor, 120., 1);
+            assert!((0. ..avail).contains(&nx));
+            let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+            let row_h = col_w;
+            let block_h = ROWS as f32 * (row_h + GAP);
+            let wrap_h = 4. * block_h;
+            let tw = anchor.w * col_w + (anchor.w - 1.) * GAP;
+            let th = anchor.h * row_h + (anchor.h - 1.) * GAP;
+            let k = (anchor.variant as i32 + 1 - sh).rem_euclid(4);
+            let col_left = nx + (k - 1) as f32 * avail;
+            let cx = col_left + anchor.x * (col_w + GAP) + tw / 2.;
+            let sy0 = (anchor.block as f32 * block_h - ny).rem_euclid(wrap_h);
+            let target_y = (vh / 2. - 20.).max(0.);
+            // 渲染只画 sy0 与 sy0 - wrap_h 两份循环副本，取离目标中心最近的那份
+            let cy = [sy0, sy0 - wrap_h]
+                .into_iter()
+                .map(|sy| sy + anchor.y * (row_h + GAP) + th / 2.)
+                .min_by(|a, b| {
+                    (a - target_y)
+                        .abs()
+                        .partial_cmp(&(b - target_y).abs())
+                        .unwrap()
+                })
+                .unwrap();
+            assert!((cx - avail / 2.).abs() < 0.1, "avail={avail}: cx={cx}");
+            assert!((cy - target_y).abs() < 0.1, "vh={vh}: cy={cy}");
+        }
+    }
 
     #[test]
     fn reflow_covers_grid_without_overlap() {

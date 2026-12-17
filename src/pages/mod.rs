@@ -152,6 +152,7 @@ impl AppState {
         let avail = crate::layout::avail_w(window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
         *self.ui.page_w_mut() = width;
+        *self.ui.page_h_mut() = window.viewport_size().height.as_f32().max(200.);
         if crate::probe::on("MYT_GEO") {
             crate::log_debug!(
                 "geo",

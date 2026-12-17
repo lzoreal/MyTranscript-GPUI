@@ -428,6 +428,12 @@ pub struct Ui {
     poster_peek_start: Option<std::time::Instant>,
     /// 正在收起的瓦片 key 与起始时刻：布局已恢复小格，420ms 反向插值缩回原位
     poster_peek_close: Option<(usize, std::time::Instant)>,
+    /// 当前被相机摆到视口中央的瓦片 key（peek / 键盘光标 / 定位在播）：
+    /// 窗口缩放后按新尺寸重新居中，避免原本居中的封面跑偏。
+    poster_center_key: Option<usize>,
+    /// 上一次海报墙布局时的页面宽高，用来检测窗口缩放
+    poster_layout_w: f32,
+    poster_layout_h: f32,
     /// 本次点击已被瓦片/按钮处理：同事件后续的墙背景与父级瓦片监听据此跳过
     poster_click_guard: bool,
     /// 海报墙相机滑行：`(起始时刻, from_x, from_y, dx, dy, 起始列相位)`
@@ -479,6 +485,8 @@ pub struct Ui {
     narrow: bool,
     content_w: f32,
     page_w: f32,
+    /// 当前视口逻辑高度（海报墙相机居中/缩放重算用）
+    page_h: f32,
 }
 
 impl Ui {
@@ -598,6 +606,9 @@ impl Ui {
             poster_peek_from: None,
             poster_peek_start: None,
             poster_peek_close: None,
+            poster_center_key: None,
+            poster_layout_w: 0.,
+            poster_layout_h: 0.,
             poster_click_guard: false,
             poster_cam: None,
             poster_cover_stage: None,
@@ -623,6 +634,7 @@ impl Ui {
             narrow: false,
             content_w: crate::layout::CONTENT_W,
             page_w: crate::layout::CONTENT_W,
+            page_h: crate::layout::WIN_H,
         }
     }
 }
@@ -1289,6 +1301,24 @@ impl Ui {
     pub fn poster_peek_close_mut(&mut self) -> &mut Option<(usize, std::time::Instant)> {
         &mut self.poster_peek_close
     }
+    pub fn poster_center_key(&self) -> Option<usize> {
+        self.poster_center_key
+    }
+    pub fn poster_center_key_mut(&mut self) -> &mut Option<usize> {
+        &mut self.poster_center_key
+    }
+    pub fn poster_layout_w(&self) -> f32 {
+        self.poster_layout_w
+    }
+    pub fn poster_layout_w_mut(&mut self) -> &mut f32 {
+        &mut self.poster_layout_w
+    }
+    pub fn poster_layout_h(&self) -> f32 {
+        self.poster_layout_h
+    }
+    pub fn poster_layout_h_mut(&mut self) -> &mut f32 {
+        &mut self.poster_layout_h
+    }
     pub fn poster_click_guard(&self) -> bool {
         self.poster_click_guard
     }
@@ -1440,5 +1470,11 @@ impl Ui {
     }
     pub fn page_w_mut(&mut self) -> &mut f32 {
         &mut self.page_w
+    }
+    pub fn page_h(&self) -> f32 {
+        self.page_h
+    }
+    pub fn page_h_mut(&mut self) -> &mut f32 {
+        &mut self.page_h
     }
 }
