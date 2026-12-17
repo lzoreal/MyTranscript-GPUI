@@ -485,6 +485,13 @@ pub struct Ui {
     poster_playing_key: Option<usize>,
     /// 刚移出 hover 的瓦片 `(key, 时刻)`：驱动 560ms 封面缩回/斜光淡出，而不是瞬间消失
     poster_hover_out: Option<(usize, std::time::Instant)>,
+    /// hover 状态切换代次：GPUI 动画 id 会缓存完成态，每次移入/移出都要换新 id 才会重播
+    poster_hover_gen: u64,
+    /// 点选放大代次：同一张卡反复展开时，底部操作条的入场动画也要重播
+    poster_peek_seq: u64,
+    /// 封面全屏舞台打开代次与最近一次关闭（保留 180ms 淡出，而不是瞬间消失）
+    poster_cover_stage_gen: u64,
+    poster_cover_stage_close: Option<(String, std::time::Instant, u64)>,
     /// 海报墙入场动画的触发签名 `(page_gen, pack)` 与起始时刻：只在建墙时播一次，滚动新挂载的瓦片不再重播
     poster_enter_sig: Option<(u64, crate::theme::Pack)>,
     poster_enter_at: Option<std::time::Instant>,
@@ -675,11 +682,15 @@ impl Ui {
             poster_click_guard: false,
             poster_cam: None,
             poster_cover_stage: None,
+            poster_cover_stage_gen: 0,
+            poster_cover_stage_close: None,
             poster_cursor: None,
             poster_locate_flash: None,
             poster_locate_seq: 0,
             poster_playing_key: None,
             poster_hover_out: None,
+            poster_hover_gen: 0,
+            poster_peek_seq: 0,
             poster_enter_sig: None,
             poster_enter_at: None,
             drawer_pending_scroll: true,
@@ -1484,6 +1495,32 @@ impl Ui {
     }
     pub fn poster_cover_stage_mut(&mut self) -> &mut Option<String> {
         &mut self.poster_cover_stage
+    }
+    pub fn poster_cover_stage_gen(&self) -> u64 {
+        self.poster_cover_stage_gen
+    }
+    pub fn poster_cover_stage_gen_mut(&mut self) -> &mut u64 {
+        &mut self.poster_cover_stage_gen
+    }
+    pub fn poster_cover_stage_close(&self) -> Option<&(String, std::time::Instant, u64)> {
+        self.poster_cover_stage_close.as_ref()
+    }
+    pub fn poster_cover_stage_close_mut(
+        &mut self,
+    ) -> &mut Option<(String, std::time::Instant, u64)> {
+        &mut self.poster_cover_stage_close
+    }
+    pub fn poster_hover_gen(&self) -> u64 {
+        self.poster_hover_gen
+    }
+    pub fn poster_hover_gen_mut(&mut self) -> &mut u64 {
+        &mut self.poster_hover_gen
+    }
+    pub fn poster_peek_seq(&self) -> u64 {
+        self.poster_peek_seq
+    }
+    pub fn poster_peek_seq_mut(&mut self) -> &mut u64 {
+        &mut self.poster_peek_seq
     }
     pub fn poster_cursor(&self) -> Option<usize> {
         self.poster_cursor

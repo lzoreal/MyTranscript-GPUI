@@ -1280,7 +1280,7 @@ impl AppState {
         if on_reader {
             // 阅读页固定 580px 常开：保留入场淡入即可。
             let dock_el = dock_el.with_animation(
-                ("poster-dock-fade", 0u64),
+                ("poster-dock-fade-reader", self.ui.page_gen()),
                 Animation::new(std::time::Duration::from_millis(180)),
                 move |el, t| el.opacity(dock_ease(t)).bottom(px(20.)),
             );
@@ -1574,7 +1574,7 @@ impl AppState {
                 this.poster_locate_playing(window, cx);
             }))
             .with_animation(
-                "poster-locate-in",
+                ("poster-locate-in", self.ui.page_gen()),
                 Animation::new(std::time::Duration::from_millis(260))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).top(px(8. * (1. - t))),
@@ -1591,6 +1591,38 @@ impl AppState {
             .into_any_element()
     }
 
+    /// 打开封面全屏舞台：换一个代次，让入场动画每次都完整重播。
+    pub(crate) fn poster_stage_open(&mut self, slug: String, cx: &mut Context<Self>) {
+        *self.ui.poster_cover_stage_gen_mut() += 1;
+        *self.ui.poster_cover_stage_close_mut() = None;
+        *self.ui.poster_cover_stage_mut() = Some(slug);
+        cx.notify();
+    }
+
+    /// 关闭封面全屏舞台：保留 180ms 淡出层，结束定时器再真正卸载。
+    pub(crate) fn poster_stage_close(&mut self, cx: &mut Context<Self>) {
+        let Some(slug) = self.ui.poster_cover_stage_mut().take() else {
+            return;
+        };
+        let stage_gen = self.ui.poster_cover_stage_gen();
+        *self.ui.poster_cover_stage_close_mut() =
+            Some((slug, std::time::Instant::now(), stage_gen));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(220))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if matches!(this.ui.poster_cover_stage_close(), Some((_, _, g)) if *g == stage_gen)
+                {
+                    *this.ui.poster_cover_stage_close_mut() = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// 封面全屏舞台（真壳 `#coverStage`）：整窗铺满封面 + 左下标题区 + 右上关闭。
     /// 由首页点选放大卡的「全屏」按钮打开；点背景、关闭按钮或 Esc 关闭。
     pub(crate) fn poster_cover_stage_layer(
@@ -1600,7 +1632,17 @@ impl AppState {
         vh: f32,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let slug = self.ui.poster_cover_stage()?.to_string();
+        let (slug, closing, stage_gen, close_t0) = if let Some(s) = self.ui.poster_cover_stage() {
+            (s.to_string(), false, self.ui.poster_cover_stage_gen(), None)
+        } else if let Some((s, t0, g)) = self.ui.poster_cover_stage_close().cloned() {
+            // 淡出期间继续画最后一帧；超过 220ms 由定时器卸载，兜底这里也不再返回。
+            if t0.elapsed().as_secs_f32() > 0.24 {
+                return None;
+            }
+            (s, true, g, Some(t0))
+        } else {
+            return None;
+        };
         let show = self
             .library
             .catalog()
@@ -1669,8 +1711,8 @@ impl AppState {
             .occlude()
             .bg(rgb(0x040406))
             .on_click(cx.listener(|this, _, _, cx| {
-                *this.ui.poster_cover_stage_mut() = None;
-                cx.notify();
+                cx.stop_propagation();
+                this.poster_stage_close(cx);
             }))
             .child(
                 div()
@@ -1781,40 +1823,63 @@ impl AppState {
                     .child(lyric),
             );
         }
-        let layer = layer
-            .child(
-                div()
-                    .id("poster-cover-stage-close")
-                    .absolute()
-                    .top(px(22.))
-                    .right(px(22.))
-                    .size(px(40.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(rgba(0xffffff24))
-                    .bg(rgba(0x0a0a0ccc))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .child(motion.hover_wash(
-                        "poster-cover-stage-close-wash",
-                        gpui::Hsla::from(rgba(0xffffff1f)),
-                        px(999.),
+        let layer = layer.child(
+            div()
+                .id("poster-cover-stage-close")
+                .absolute()
+                .top(px(22.))
+                .right(px(22.))
+                .size(px(40.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(0xffffff24))
+                .bg(rgba(0x0a0a0ccc))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(motion.hover_wash(
+                    "poster-cover-stage-close-wash",
+                    gpui::Hsla::from(rgba(0xffffff1f)),
+                    px(999.),
+                ))
+                .child(icons::icon("x", 16., rgb(0xf7f4ee)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.poster_stage_close(cx);
+                })),
+        );
+        let layer = if let (true, Some(t0)) = (closing, close_t0) {
+            let elapsed = t0.elapsed().as_secs_f32() * 1000.;
+            let start = (elapsed / 180.).clamp(0., 1.);
+            let base = 1. - start;
+            layer
+                .child(
+                    div()
+                        .id("poster-stage-closing-hit")
+                        .absolute()
+                        .top(px(0.))
+                        .left(px(0.))
+                        .size_full()
+                        .occlude(),
+                )
+                .with_animation(
+                    gpui::ElementId::Name(format!("poster-cover-stage-out-{stage_gen}").into()),
+                    // 从当前进度继续淡出（base→0），即使定时器补帧也能接上。
+                    Animation::new(std::time::Duration::from_millis(
+                        (180. * base).max(1.) as u64
                     ))
-                    .child(icons::icon("x", 16., rgb(0xf7f4ee)))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
-                        *this.ui.poster_cover_stage_mut() = None;
-                        cx.notify();
-                    })),
-            )
-            .with_animation(
-                "poster-cover-stage-in",
-                Animation::new(std::time::Duration::from_millis(240))
+                    .with_easing(gpui::ease_out_quint()),
+                    move |el, t| el.opacity(base * (1. - t)),
+                )
+        } else {
+            layer.with_animation(
+                gpui::ElementId::Name(format!("poster-cover-stage-in-{stage_gen}").into()),
+                Animation::new(std::time::Duration::from_millis(260))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t),
-            );
+            )
+        };
         Some(layer.into_any_element())
     }
 }

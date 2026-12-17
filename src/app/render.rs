@@ -282,8 +282,7 @@ impl Render for AppState {
                                 this.wallpaper_exit(window, cx);
                             }
                         } else if this.ui.poster_cover_stage().is_some() {
-                            *this.ui.poster_cover_stage_mut() = None;
-                            cx.notify();
+                            this.poster_stage_close(cx);
                         } else if this.ui.poster_peek().is_some() {
                             // 真壳 Esc：collapseTiles() + clearWallCursor()，收起走 420ms 反向飞行
                             this.poster_peek_collapse(window, cx);

@@ -27,8 +27,6 @@ struct PosterAnchor {
 }
 const ROWS: u8 = 8;
 const GAP: f32 = 2.;
-/// 视口纵向预渲染高度（设计稿逻辑像素，多留一截防底部露空）
-const WALL_VIEW_H: f32 = 780.;
 /// 滚轮平滑：80ms 时间常数、单帧上限 260px、积压上限 720px（对应真壳 rAF 惯量）
 const WHEEL_TAU: f32 = 0.08;
 const WHEEL_MAX_STEP: f32 = 260.;
@@ -601,7 +599,7 @@ impl AppState {
                 let tpl = &TEMPLATES[b % TEMPLATES.len()];
                 let sy0 = (b as f32 * bh - wall_y).rem_euclid(wh);
                 for sy in [sy0, sy0 - wh] {
-                    if sy + bh <= -24. || sy >= WALL_VIEW_H + 24. {
+                    if sy + bh <= -24. || sy >= vh + 24. {
                         continue;
                     }
                     for (slot, &(gx, gy, gw, gh)) in tpl.iter().enumerate() {
@@ -674,7 +672,7 @@ impl AppState {
                 let layout = play_slot.and_then(|p| expanded_block(tpl, p));
                 let sy0 = (b as f32 * bh - wall_y).rem_euclid(wh);
                 for sy in [sy0, sy0 - wh] {
-                    if sy + bh <= -360. || sy >= 1100. {
+                    if sy + bh <= -360. || sy >= vh + 360. {
                         continue;
                     }
                     for slot in 0..12usize {
@@ -1123,23 +1121,19 @@ impl AppState {
                 any = true;
                 let is_last = start + k + 1 == lines.len();
                 let row = if is_last {
-                    let mut line = div()
+                    // 实时识别没有词级时间戳，整句直接作为一个文本块自然换行：
+                    // 中文没有空格，如果按空白拆成子节点会把整句变成不可断行的 flex item。
+                    div()
                         .w_full()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .when(cover, |d| d.justify_center())
+                        .when(cover, |d| d.text_center())
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .line_height(px(fs * 1.34))
                         .text_color(if cover {
                             rgba(0xfffffff2)
                         } else {
                             rgba(0xffffffeb)
-                        });
-                    for w in text.split_whitespace() {
-                        line = line.child(div().mr(px(fs * 0.26)).child(w.to_string()));
-                    }
-                    line
+                        })
+                        .child(text.to_string())
                 } else {
                     div()
                         .w_full()
@@ -1351,8 +1345,13 @@ impl AppState {
                 *self.ui.poster_wall_anim_mut() = true;
                 cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
             } else {
+                let was_anim = self.ui.poster_wall_anim();
                 *self.ui.poster_wall_anim_mut() = false;
                 *self.ui.poster_wall_last_mut() = None;
+                if was_anim {
+                    // 相机滑行结束，停稳后指针下若仍压着瓦片，hover 动画需要重新入场。
+                    *self.ui.poster_hover_gen_mut() += 1;
+                }
             }
             cx.notify();
             return;
@@ -1402,8 +1401,13 @@ impl AppState {
             *self.ui.poster_wall_anim_mut() = true;
             cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
         } else {
+            let was_anim = self.ui.poster_wall_anim();
             *self.ui.poster_wall_anim_mut() = false;
             *self.ui.poster_wall_last_mut() = None;
+            if was_anim {
+                // 墙面停稳后 hover 动画重新入场：换新代次，避免复用滚动前已经完成态的动画 id。
+                *self.ui.poster_hover_gen_mut() += 1;
+            }
         }
         cx.notify();
     }
@@ -1420,11 +1424,86 @@ impl AppState {
 
         // 节目池：默认与真壳一致按目录顺序；订阅集合优先但保持目录顺序。
         let pool = self.poster_pool();
+        let vh_now = self.ui.page_h().max(200.);
         if pool.is_empty() {
-            return div().child("还没有订阅任何节目");
+            // 目录和自定义节目都为空：给一个可恢复的空态（说明 + 去发现页/播客库入口），
+            // 不再把一行裸文字丢在页面左上角。
+            let btn = |id: &'static str, label: &'static str, primary: bool| {
+                let bg = if primary { p.accent } else { rgba(0xffffff12) };
+                let fg = if primary { rgb(0x140b0a) } else { p.ink };
+                div()
+                    .id(id)
+                    .px(px(18.))
+                    .py(px(9.))
+                    .rounded_full()
+                    .bg(bg)
+                    .border_1()
+                    .border_color(if primary {
+                        rgba(0x00000000)
+                    } else {
+                        rgba(0xffffff26)
+                    })
+                    .cursor_pointer()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(fg)
+                    .hover(|d| d.opacity(0.86))
+                    .child(label)
+            };
+            return div()
+                .size_full()
+                .min_h(px(vh_now))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(14.))
+                .bg(p.bg)
+                .child(
+                    div()
+                        .size(px(58.))
+                        .rounded_full()
+                        .bg(rgba(0xffffff0d))
+                        .border_1()
+                        .border_color(rgba(0xffffff1c))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(24.))
+                        .text_color(p.accent)
+                        .child("◎"),
+                )
+                .child(
+                    div()
+                        .text_size(px(18.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.ink)
+                        .child("海报墙上还没有节目"),
+                )
+                .child(
+                    div()
+                        .max_w(px(360.))
+                        .text_center()
+                        .text_size(px(12.))
+                        .line_height(px(19.))
+                        .text_color(rgba(0xf7f4ee8c))
+                        .child("节目目录为空或订阅已失效。去发现页挑一档，或在播客库里添加 RSS 后再回来。"),
+                )
+                .child(
+                    div()
+                        .mt(px(4.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(btn("poster-empty-discover", "去发现页", true).on_click(
+                            cx.listener(|this, _, _, cx| this.go(Page::Discover, cx)),
+                        ))
+                        .child(btn("poster-empty-library", "去播客库", false).on_click(
+                            cx.listener(|this, _, _, cx| this.go(Page::Library, cx)),
+                        )),
+                );
         }
         // 窗口缩放（最大化/还原/拖拽边框）后，按新视口宽高把原本居中的封面重新摆回中心
-        let vh_now = self.ui.page_h().max(200.);
         let prev_w = self.ui.poster_layout_w();
         let prev_h = self.ui.poster_layout_h();
         if prev_w > 0. && ((avail - prev_w).abs() > 0.5 || (vh_now - prev_h).abs() > 0.5) {
@@ -1436,11 +1515,13 @@ impl AppState {
         let blocks = 4usize;
         let block_h = ROWS as f32 * (row_h + GAP);
         let wrap_h = blocks as f32 * block_h;
-        let total_h = blocks as f32 * ROWS as f32 * (row_h + GAP) + 128.;
+        let total_h = blocks as f32 * ROWS as f32 * (row_h + GAP) + vh_now + 128.;
         let wall_x = self.ui.poster_wall_x();
         let wall_y = self.ui.poster_wall_y();
         let shift = self.ui.poster_wall_shift();
         let hover = self.ui.poster_hover_tile();
+        let hover_gen = self.ui.poster_hover_gen();
+        let peek_seq = self.ui.poster_peek_seq();
         let peek = self.ui.poster_peek();
         let peek_from = self.ui.poster_peek_from();
         let peek_start = self.ui.poster_peek_start();
@@ -1547,7 +1628,7 @@ impl AppState {
                     let tpl = &TEMPLATES[b % TEMPLATES.len()];
                     let sy0 = (b as f32 * block_h - wall_y).rem_euclid(wrap_h);
                     for sy in [sy0, sy0 - wrap_h] {
-                        if sy + block_h <= -24. || sy >= WALL_VIEW_H + 24. {
+                        if sy + block_h <= -24. || sy >= vh_now + 24. {
                             continue;
                         }
                         for &(gx, gy, gw, gh) in tpl.iter() {
@@ -1818,7 +1899,7 @@ impl AppState {
                 let mut visible_sy = [0f32; 2];
                 let mut visible_n = 0usize;
                 for sy in [sy0, sy0 - wrap_h] {
-                    if sy + block_h > -24. && sy < WALL_VIEW_H + 24. {
+                    if sy + block_h > -24. && sy < vh_now + 24. {
                         visible_sy[visible_n] = sy;
                         visible_n += 1;
                     }
@@ -1958,12 +2039,14 @@ impl AppState {
                             && !wall_busy
                             && !peek_in_flight
                             && !expanded
-                            && !is_playing_tile;
+                            && !is_playing_tile
+                            && !is_dimmed;
                         let hover_out_active = ((hover_out_key == Some(key) && !hovered)
                             || (hovered && wall_busy))
                             && !peek_in_flight
                             && !expanded
-                            && !is_playing_tile;
+                            && !is_playing_tile
+                            && !is_dimmed;
                         let item_visible = col_left + x < avail
                             && col_left + x + w > 0.
                             && y < vh_now
@@ -2026,11 +2109,13 @@ impl AppState {
                             let art_e = art_c.clone();
                             let init_e = initial_c.clone();
                             let slug_e = slug_c.clone();
-                            let anim_id = if dir_in {
-                                gpui::ElementId::Name(format!("poster-art-in-{key}").into())
-                            } else {
-                                gpui::ElementId::Name(format!("poster-art-out-{key}").into())
-                            };
+                            let anim_id = gpui::ElementId::Name(
+                                format!(
+                                    "poster-art-{}-{key}-{hover_gen}",
+                                    if dir_in { "in" } else { "out" }
+                                )
+                                .into(),
+                            );
                             div()
                                 .with_animation(
                                     anim_id,
@@ -2206,7 +2291,9 @@ impl AppState {
                         let content: gpui::AnyElement = if hover_fx {
                             content
                                 .with_animation(
-                                    ("poster-lift-in", key as u64),
+                                    gpui::ElementId::Name(
+                                        format!("poster-lift-in-{key}-{hover_gen}").into(),
+                                    ),
                                     Animation::new(std::time::Duration::from_millis(320))
                                         .with_easing(poster_ease),
                                     move |el, t| el.bottom(px(4. * t)),
@@ -2215,7 +2302,9 @@ impl AppState {
                         } else if hover_out_active {
                             content
                                 .with_animation(
-                                    ("poster-lift-out", key as u64),
+                                    gpui::ElementId::Name(
+                                        format!("poster-lift-out-{key}-{hover_gen}").into(),
+                                    ),
                                     Animation::new(std::time::Duration::from_millis(320))
                                         .with_easing(poster_ease),
                                     move |el, t| el.bottom(px(4. * (1. - t))),
@@ -2267,7 +2356,7 @@ impl AppState {
                                     offset: gpui::point(px(0.), px(26.)),
                                 }])
                             })
-                            .when(hovered && !expanded, |d| {
+                            .when(hovered && !expanded && !is_dimmed, |d| {
                                 d.shadow(vec![gpui::BoxShadow {
                                     color: rgba(0x00000073).into(),
                                     blur_radius: px(28.),
@@ -2294,6 +2383,7 @@ impl AppState {
                                     if cur != Some(key) {
                                         *this.ui.poster_hover_tile_mut() = Some(key);
                                         *this.ui.poster_hover_out_mut() = None;
+                                        *this.ui.poster_hover_gen_mut() += 1;
                                         cx.notify();
                                     }
                                 } else if cur == Some(key) {
@@ -2301,6 +2391,7 @@ impl AppState {
                                     // 记录移出时刻：封面 560ms 真实缩回 / 斜光 180ms 淡出 / 文字 320ms 落回
                                     *this.ui.poster_hover_out_mut() =
                                         Some((key, std::time::Instant::now()));
+                                    *this.ui.poster_hover_gen_mut() += 1;
                                     cx.notify();
                                 }
                             }))
@@ -2351,6 +2442,7 @@ impl AppState {
                                     dy += wh;
                                 }
                                 *this.ui.poster_peek_mut() = Some(key);
+                                *this.ui.poster_peek_seq_mut() += 1;
                                 *this.ui.poster_center_key_mut() = Some(key);
                                 // 进入 peek 时收起底栏 dock：避免悬停展开的 dock 盖住
                                 // 放大卡底部操作条（收起/全屏/进入节目页）。
@@ -2390,7 +2482,9 @@ impl AppState {
                                             linear_color_stop(rgba(0xfff8e200), 0.42),
                                         ))
                                         .with_animation(
-                                            ("poster-sweep-in", key as u64),
+                                            gpui::ElementId::Name(
+                                                format!("poster-sweep-in-{key}-{hover_gen}").into(),
+                                            ),
                                             Animation::new(std::time::Duration::from_millis(460))
                                                 .with_easing(poster_ease),
                                             move |el, t| {
@@ -2415,7 +2509,10 @@ impl AppState {
                                             linear_color_stop(rgba(0xfff8e200), 0.42),
                                         ))
                                         .with_animation(
-                                            ("poster-sweep-out", key as u64),
+                                            gpui::ElementId::Name(
+                                                format!("poster-sweep-out-{key}-{hover_gen}")
+                                                    .into(),
+                                            ),
                                             Animation::new(std::time::Duration::from_millis(180))
                                                 .with_easing(gpui::ease_out_quint()),
                                             move |el, t| el.opacity(1. - t),
@@ -2517,7 +2614,7 @@ impl AppState {
                             );
                         }
 
-                        if hovered && !peek_in_flight {
+                        if hovered && !peek_in_flight && !is_dimmed && !wall_busy {
                             // 真壳 `.pod-actions` 只有一枚 36px 圆钮（右上 14,14）：
                             // 内置未订阅＝＋（点击订阅）、已订阅＝✓（点击进节目管理）、
                             // 站外节目＝↗（打开节目）。之前在悬停时铺了三枚按钮，和真壳不一致。
@@ -2582,7 +2679,9 @@ impl AppState {
                             // 真壳 `.pod-actions`：opacity 0→1 + translateY(-4px→0)，180ms
                             card = card.child(
                                 act.with_animation(
-                                    ("poster-act-in", variant * 10000 + n),
+                                    gpui::ElementId::Name(
+                                        format!("poster-act-in-{variant}-{n}-{hover_gen}").into(),
+                                    ),
                                     Animation::new(std::time::Duration::from_millis(180))
                                         .with_easing(gpui::ease_out_quint()),
                                     |el, t| el.opacity(t).top(px(14. - 4. * (1. - t))),
@@ -2619,9 +2718,7 @@ impl AppState {
                                         .child(crate::icons::icon("expand", 15., rgb(0xffffff)))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             *this.ui.poster_click_guard_mut() = true;
-                                            *this.ui.poster_cover_stage_mut() =
-                                                Some(slug_stage.clone());
-                                            cx.notify();
+                                            this.poster_stage_open(slug_stage.clone(), cx);
                                         })),
                                 );
                             }
@@ -2714,8 +2811,7 @@ impl AppState {
                             let full = mk_btn(format!("poster-peek-full-{pk}"), "全屏", false)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     *this.ui.poster_click_guard_mut() = true;
-                                    *this.ui.poster_cover_stage_mut() = Some(slug_full.clone());
-                                    cx.notify();
+                                    this.poster_stage_open(slug_full.clone(), cx);
                                 }));
                             let collapse =
                                 mk_btn(format!("poster-peek-collapse-{pk}"), "收起", false)
@@ -2752,7 +2848,9 @@ impl AppState {
                                         .child(collapse),
                                 )
                                 .with_animation(
-                                    ("poster-peek-bar", pk),
+                                    gpui::ElementId::Name(
+                                        format!("poster-peek-bar-{pk}-{peek_seq}").into(),
+                                    ),
                                     // 真壳 `.tile-peek`：is-tile-ready 后 delay 65ms，opacity 180ms / 位移 260ms
                                     Animation::new(std::time::Duration::from_millis(305))
                                         .with_easing(gpui::ease_out_quint()),
