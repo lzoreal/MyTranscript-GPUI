@@ -199,12 +199,38 @@ impl AppState {
             );
         }
 
+        let panel = div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .bottom_0()
+            .w(px(368.))
+            .px(px(20.))
+            .pt(px(20.))
+            .pb(px(16.))
+            .border_l_1()
+            .border_color(p.line)
+            .shadow(vec![
+                BoxShadow::new(px(-18.), px(0.), crate::theme::tokens::black_70().into())
+                    .blur_radius(px(48.)),
+            ])
+            .flex()
+            .flex_col();
+        // 海报墙主题的 --panel2 是 7% 白玻璃，直接铺满会透出顶栏文字；
+        // 真壳 CSS 是叠在变暗的遮罩上，这里用同色系不透明渐变还原合成后的观感。
+        let panel = if p.pack.poster() {
+            panel.bg(gpui::rgb(0x151413))
+        } else {
+            panel.bg(p.panel2)
+        };
         div()
             .id("drawer-backdrop")
             .absolute()
             .top_0()
             .left_0()
             .size_full()
+            .occlude()
+            .when(p.pack.poster(), |d| d.bg(gpui::rgba(0x00000085)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -217,24 +243,7 @@ impl AppState {
                 }),
             )
             .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .bottom_0()
-                    .w(px(368.))
-                    .px(px(20.))
-                    .pt(px(20.))
-                    .pb(px(16.))
-                    .bg(p.panel2)
-                    .border_l_1()
-                    .border_color(p.line)
-                    .shadow(vec![
-                        BoxShadow::new(px(-18.), px(0.), crate::theme::tokens::black_70().into())
-                            .blur_radius(px(48.)),
-                    ])
-                    .flex()
-                    .flex_col()
+                panel
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_this, _, _, cx| cx.stop_propagation()),
