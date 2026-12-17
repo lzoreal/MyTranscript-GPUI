@@ -455,8 +455,10 @@ impl AppState {
         // - 阅读页 `body.player-open .dock` 没有药丸，固定 580px 展开。
         // - 无封面/无单集时 `.dock:has(.cover[hidden])` 收成 340px（悬停态）。
         let compact = !on_reader && ep.is_none() && !live;
-        let open = self.ui.poster_dock_open();
-        let shown = self.ui.poster_dock_shown();
+        // 放大卡 peek 打开时收起 dock（只保留药丸），避免展开的 dock 遮挡 peek 操作条。
+        let peek_block = !on_reader && self.ui.poster_peek().is_some();
+        let open = self.ui.poster_dock_open() && !peek_block;
+        let shown = self.ui.poster_dock_shown() && !peek_block;
         let dock_gen = self.ui.poster_dock_gen();
         let w = if on_reader {
             580.0_f32.min(vw - 32.)
@@ -651,7 +653,10 @@ impl AppState {
                             },
                         ])
                         .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                            if *on && !*this.ui.poster_dock_open_mut() {
+                            if *on
+                                && this.ui.poster_peek().is_none()
+                                && !*this.ui.poster_dock_open_mut()
+                            {
                                 *this.ui.poster_dock_open_mut() = true;
                                 *this.ui.poster_dock_shown_mut() = true;
                                 *this.ui.poster_dock_gen_mut() += 1;

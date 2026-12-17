@@ -1915,6 +1915,7 @@ impl AppState {
                         let initial_c = ui::initial_of(&name).to_string();
                         let slug_c = slug.clone();
                         let cover_zoom_ease = |t: f32| cubic_bezier(t, 0.2, 0.76, 0.22, 1.);
+                        let base_scale = if is_playing_tile { 1.07 } else { 1. };
                         let cover_node: AnyElement = if enter_this {
                             let total = 560. + enter_delay_ms;
                             let delay = enter_delay_ms;
@@ -1939,7 +1940,8 @@ impl AppState {
                                         cover_zoom_ease(poster_enter_ease(u))
                                     }),
                                     move |el, e| {
-                                        let s = 1.12 - 0.12 * e;
+                                        // 入场从 1.12 收到静态基线（在播瓦片收在 1.07）。
+                                        let s = 1.12 + (base_scale - 1.12) * e;
                                         el.absolute()
                                             .left(px(-w * (s - 1.) * 0.5))
                                             .top(px(-h * (s - 1.) * 0.5))
@@ -1989,6 +1991,24 @@ impl AppState {
                                             ))
                                     },
                                 )
+                                .into_any_element()
+                        } else if base_scale != 1. {
+                            // 真壳 `.pod-card.is-playing-tile .pod-art img { transform: scale(1.07) }`。
+                            let s = base_scale;
+                            div()
+                                .absolute()
+                                .left(px(-w * (s - 1.) * 0.5))
+                                .top(px(-h * (s - 1.) * 0.5))
+                                .w(px(w * s))
+                                .h(px(h * s))
+                                .child(ui::cover_box(
+                                    self.rt.art(),
+                                    &initial_c,
+                                    w * s,
+                                    h * s,
+                                    &slug_c,
+                                    0.,
+                                ))
                                 .into_any_element()
                         } else {
                             div()
@@ -2269,6 +2289,11 @@ impl AppState {
                                 }
                                 *this.ui.poster_peek_mut() = Some(key);
                                 *this.ui.poster_center_key_mut() = Some(key);
+                                // 进入 peek 时收起底栏 dock：避免悬停展开的 dock 盖住
+                                // 放大卡底部操作条（收起/全屏/进入节目页）。
+                                *this.ui.poster_dock_open_mut() = false;
+                                *this.ui.poster_dock_shown_mut() = false;
+                                *this.ui.poster_dock_gen_mut() += 1;
                                 *this.ui.poster_peek_from_mut() = Some(from_rect);
                                 *this.ui.poster_peek_start_mut() = Some(now_open);
                                 let now_i = now_open;
@@ -2368,21 +2393,38 @@ impl AppState {
                                 )
                             });
                         if is_flash_tile {
-                            // 真壳 locateFlash：6px accent 外圈 900ms 淡出
+                            // 真壳 `.pod-card.locate-flash::before`：常驻 2px 描边 +
+                            // `foliaLocateFlash` 900ms（0→40% 内描边 0→6px，40→100% 收回到 0）。
+                            // 原版 outline 向盒内压成实心带，不是向外扩散的透明圈。
+                            let flash_col = p.accent;
+                            let flash_ease = |t: f32| cubic_bezier(t, 0.22, 0.61, 0.36, 1.);
                             card = card.child(
                                 div()
                                     .absolute()
-                                    .left(px(-3.))
-                                    .top(px(-3.))
-                                    .right(px(-3.))
-                                    .bottom(px(-3.))
-                                    .border_2()
-                                    .border_color(p.accent)
+                                    .left(px(0.))
+                                    .top(px(0.))
+                                    .right(px(0.))
+                                    .bottom(px(0.))
+                                    .border(px(2.))
+                                    .border_color(flash_col)
                                     .with_animation(
                                         ("poster-locate-flash", flash_seq),
-                                        Animation::new(std::time::Duration::from_millis(900))
-                                            .with_easing(gpui::ease_out_quint()),
-                                        |el, t| el.opacity((1. - t) * 0.9),
+                                        Animation::new(std::time::Duration::from_millis(900)),
+                                        move |el, t| {
+                                            let w = if t <= 0.4 {
+                                                let e = flash_ease((t / 0.4).clamp(0., 1.));
+                                                2. + 4. * e
+                                            } else {
+                                                let e = flash_ease(((t - 0.4) / 0.6).clamp(0., 1.));
+                                                6. - 4. * e
+                                            };
+                                            let op = if t > 0.97 {
+                                                (1. - (t - 0.97) / 0.03).clamp(0., 1.)
+                                            } else {
+                                                1.
+                                            };
+                                            el.border(px(w)).opacity(op)
+                                        },
                                     ),
                             );
                         }
@@ -2582,7 +2624,16 @@ impl AppState {
                                     .text_color(fg)
                                     .cursor_pointer()
                                     .hover(|d| d.top(px(-1.)))
-                                    .active(|d| d.opacity(0.86))
+                                    // 真壳 `.tile-peek-btn:active { scale: .96 }`：用内缩 padding + 等量
+                                    // 外边距抵消槽位，保持行布局不动，只让按钮本体的视觉尺寸收缩。
+                                    .active(|d| {
+                                        d.opacity(0.92)
+                                            .top(px(0.))
+                                            .px(px(12.8))
+                                            .py(px(8.35))
+                                            .mx(px(1.2))
+                                            .my(px(0.65))
+                                    })
                                     .child(m.hover_wash(id, gpui::Hsla::from(wash), px(999.)))
                                     .child(label)
                             };
