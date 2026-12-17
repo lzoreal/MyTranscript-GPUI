@@ -22,6 +22,10 @@ pub struct Art {
     decoded: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
     /// 壁纸模式底图用的模糊小图（48px + 高斯模糊，铺满整屏当 blur(36px) 封面底）。
     blurred: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
+    /// 节目详情 hero 用图（720×720；真壳 CSS blur(2.5px) saturate(1.08) brightness(.88)）。
+    hero: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
+    /// 已经为 hero 尝试过后台原图下载的 key（成功失败都只试一次）。
+    hero_attempted: Arc<Mutex<HashSet<String>>>,
     /// 正在后台压缩的 key，避免同一个文件反复排队。
     shrinking: Arc<Mutex<HashSet<String>>>,
     /// 已尝试过远端抓取的 key（电台台标等），避免每帧重复排队。
@@ -41,6 +45,8 @@ impl Art {
             map: Arc::new(Mutex::new(HashMap::new())),
             decoded: Arc::new(Mutex::new(HashMap::new())),
             blurred: Arc::new(Mutex::new(HashMap::new())),
+            hero: Arc::new(Mutex::new(HashMap::new())),
+            hero_attempted: Arc::new(Mutex::new(HashSet::new())),
             shrinking: Arc::new(Mutex::new(HashSet::new())),
             attempted: Arc::new(Mutex::new(HashSet::new())),
             version: Arc::new(AtomicUsize::new(0)),
@@ -65,6 +71,19 @@ impl Art {
             if let Ok(bytes) = std::fs::read(&path)
                 && let Ok(img) = image::load_from_memory(&bytes)
             {
+                // 在把原图覆盖成 320px 之前，先留一份 720px 的节目 hero 纹理
+                // （真壳 blur(2.5px)+saturate(1.08)+brightness(.88)，只有 3.7MB 级原图
+                // 还没被缩掉时才能生成清晰版本）。
+                let hp = hero_path(&key);
+                if !hp.exists() {
+                    let hero_buf = hero_bytes(&img);
+                    if std::fs::write(&hp, &hero_buf).is_ok()
+                        && let Some(render) = hero_render(hero_buf)
+                        && let Ok(mut h) = this.hero.lock()
+                    {
+                        h.insert(key.clone(), render);
+                    }
+                }
                 let img = if img.width() > 320 || img.height() > 320 {
                     img.resize(320, 320, image::imageops::FilterType::Triangle)
                 } else {
@@ -149,6 +168,83 @@ impl Art {
             m.insert(ck, render.clone());
         }
         Some(render)
+    }
+
+    /// 节目详情页全幅 hero 纹理：与真壳 `#page-podcast .show-hero .pod-art img`
+    /// 的 `filter: blur(2.5px) saturate(1.08) brightness(0.88)` 等价（720×720 预烘）。
+    /// 有本地 720 纹理直接读；没有就先从 320 封面兜底生成（不落盘），同时由
+    /// [`ensure_hero`] 在后台拉原图生成清晰版并 bump 重绘。
+    pub fn hero(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
+        if let Ok(m) = self.hero.lock()
+            && let Some(img) = m.get(key)
+        {
+            return Some(img.clone());
+        }
+        let hp = hero_path(key);
+        if let Ok(bytes) = std::fs::read(&hp)
+            && let Some(render) = hero_render(bytes)
+        {
+            if let Ok(mut m) = self.hero.lock() {
+                m.insert(key.to_string(), render.clone());
+            }
+            return Some(render);
+        }
+        let path = self.path_of(key)?;
+        if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 200_000 {
+            self.shrink_in_background(key, path);
+            return None;
+        }
+        let bytes = std::fs::read(path).ok()?;
+        let img = image::load_from_memory(&bytes).ok()?;
+        let render = hero_render(hero_bytes(&img))?;
+        if let Ok(mut m) = self.hero.lock() {
+            m.insert(key.to_string(), render.clone());
+        }
+        Some(render)
+    }
+
+    /// 后台把真实原图拉回来生成 720 hero（现有缓存可能只剩 320 小图）。
+    pub fn ensure_hero(&self, key: &str, url: &str) {
+        if url.is_empty() || hero_path(key).exists() {
+            return;
+        }
+        let mut set = match self.hero_attempted.lock() {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        if !set.insert(key.to_string()) {
+            return;
+        }
+        drop(set);
+        let this = self.clone();
+        let key = key.to_string();
+        let url = url.to_string();
+        crate::task::spawn("art-hero", move || {
+            if hero_path(&key).exists() {
+                return;
+            }
+            let agent = ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(5))
+                .timeout_read(std::time::Duration::from_secs(18))
+                .user_agent("MyTranscript-GPUI/0.1")
+                .build();
+            let Some(buf) = download(&agent, &url) else {
+                return;
+            };
+            let Ok(img) = image::load_from_memory(&buf) else {
+                return;
+            };
+            let bytes = hero_bytes(&img);
+            let hp = hero_path(&key);
+            if std::fs::write(&hp, &bytes).is_ok()
+                && let Some(render) = hero_render(bytes)
+            {
+                if let Ok(mut m) = this.hero.lock() {
+                    m.insert(key, render);
+                }
+                this.version.fetch_add(1, Ordering::Relaxed);
+            }
+        });
     }
 
     pub fn version(&self) -> usize {
@@ -299,6 +395,47 @@ fn dir() -> PathBuf {
     let d = crate::store::dir().join("art");
     let _ = std::fs::create_dir_all(&d);
     d
+}
+
+const HERO_W: u32 = 720;
+const HERO_H: u32 = 720;
+const HERO_BYTES: usize = (HERO_W * HERO_H * 4) as usize;
+
+fn hero_path(key: &str) -> PathBuf {
+    dir().join(format!("hero-{}.raw", key_of(key)))
+}
+
+/// 预烘真壳 hero 滤镜：blur(2.5px) / saturate(1.08) / brightness(.88)。
+/// 720 纹理铺到 ~960 逻辑宽，所以预烘 sigma = 2.5 * 720 / 960 ≈ 1.875px。
+fn hero_bytes(img: &image::DynamicImage) -> Vec<u8> {
+    let rgba = img
+        .resize_exact(HERO_W, HERO_H, image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    let blurred = image::imageops::blur(&rgba, 1.875);
+    let mut buf = blurred.into_raw();
+    for px in buf.as_chunks_mut::<4>().0 {
+        let r = px[0] as f32;
+        let g = px[1] as f32;
+        let b = px[2] as f32;
+        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let adj = |c: f32| (((l + (c - l) * 1.08) * 0.88).clamp(0., 255.)) as u8;
+        let (nr, ng, nb) = (adj(r), adj(g), adj(b));
+        // RenderImage 要 BGRA
+        px[0] = nb;
+        px[1] = ng;
+        px[2] = nr;
+    }
+    buf
+}
+
+fn hero_render(buf: Vec<u8>) -> Option<Arc<gpui::RenderImage>> {
+    if buf.len() != HERO_BYTES {
+        return None;
+    }
+    let buffer = image::RgbaImage::from_raw(HERO_W, HERO_H, buf)?;
+    Some(Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
+        buffer,
+    )])))
 }
 
 /// 远端地址 / 名字 → 稳定的文件名（避免中文与 `?` 之类进路径）。

@@ -55,22 +55,30 @@ pub struct Chapter {
 }
 
 /// 一集里的嘉宾（真壳 `podcast:person` → `{name, role, group}`）。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Person {
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub role: String,
+    #[serde(default)]
     pub group: String,
 }
 
 /// 一集的替代音源（真壳 `podcast:alternateEnclosure`）。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Alternate {
     /// 是否视频源（真壳按 `type` 里是否带 video 判定）
+    #[serde(default)]
     pub video: bool,
     /// 标题（缺省时真壳退回 `type`，UI 再兜「未命名音源」）
+    #[serde(default)]
     pub title: String,
+    #[serde(default)]
     pub kind: String,
+    #[serde(default)]
     pub bytes: u64,
+    #[serde(default)]
     pub uri: String,
 }
 
@@ -78,10 +86,17 @@ pub struct Alternate {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct CustomItem {
+    /// feed 里的 `<guid>`：内置节目加载完整 feed 时与 catalog latest 的 id 对齐；
+    /// 自建订阅的 episode id 仍按索引生成，避免改变既有进度/收藏键。
+    #[serde(default)]
+    pub guid: String,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub date: String,
+    /// 解析出的年月日（旧存档缺省 (0,0,0)，UI 回退到 `date` 文案）
+    #[serde(default)]
+    pub stamp: (i32, u32, u32),
     #[serde(default)]
     pub audio: String,
     /// feed 里的视频直链（真壳 parseFeed 的 `videoUrl`）
@@ -91,6 +106,12 @@ pub struct CustomItem {
     pub seconds: u32,
     #[serde(default)]
     pub desc: String,
+    #[serde(default)]
+    pub transcript_url: String,
+    #[serde(default)]
+    pub persons: Vec<Person>,
+    #[serde(default)]
+    pub alternates: Vec<Alternate>,
     #[serde(default)]
     pub chapters: Vec<Chapter>,
     #[serde(default)]
@@ -145,14 +166,14 @@ impl CustomShow {
                 } else {
                     it.date.clone()
                 },
-                stamp: (0, 0, 0),
+                stamp: it.stamp,
                 seconds: it.seconds,
                 desc: it.desc.chars().take(240).collect(),
                 audio_url: it.audio.clone(),
-                transcript_url: String::new(),
-                persons: Vec::new(),
+                transcript_url: it.transcript_url.clone(),
+                persons: it.persons.clone(),
                 video_url: it.video_url.clone(),
-                alternates: Vec::new(),
+                alternates: it.alternates.clone(),
                 chapters: it.chapters.clone(),
                 chapters_url: it.chapters_url.clone(),
             })

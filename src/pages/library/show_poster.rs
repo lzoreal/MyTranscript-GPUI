@@ -29,9 +29,16 @@ impl AppState {
             .cloned()
             .collect();
         let n = eps.len();
-        let total = show.episodes.max(n as u32);
+        let full_loaded = self.rt.show_feeds().contains_key(&slug);
+        let feed_loading = self.rt.show_feed_loading().contains(&slug);
+        let feed_err = self.rt.show_feed_errors().get(&slug).cloned();
+        let total = if full_loaded {
+            n as u32
+        } else {
+            show.episodes.max(n as u32)
+        };
         let tab = self.library.show_tab().min(4) as usize;
-        let show_all = self.library.show_all();
+        let _show_all = self.library.show_all();
         let back = self.ui.show_back();
         let vw = self.ui.page_w().max(320.);
         let win_h = self.ui.win_box().3;
@@ -39,14 +46,16 @@ impl AppState {
         let pad = vw * 0.032;
 
         // ---- 全幅 Hero ----
-        // 真壳：封面 blur(2.5px) saturate(1.08) brightness(.88) scale(1.03)，默认拿模糊缓冲叠在 103% 画幅上
+        // 真壳：封面 blur(2.5px) saturate(1.08) brightness(.88) scale(1.03)。
+        // hero 纹理按 720px 预烘（不再拿壁纸模式那张 48px 高斯糊图拉满全屏）。
+        self.rt.art().ensure_hero(&show.slug, &show.art);
         let mut hero = div()
             .relative()
             .w_full()
             .h(px(hero_h))
             .overflow_hidden()
             .bg(rgb(0x0a0a0b));
-        if let Some(pic) = self.rt.art().blurred(&show.slug) {
+        if let Some(pic) = self.rt.art().hero(&show.slug) {
             let ox = vw * 0.015;
             let oy = hero_h * 0.015;
             hero = hero.child(
@@ -68,18 +77,11 @@ impl AppState {
                 0.,
             ));
         }
-        // brightness(.88) 的压暗 + 真壳双层遮罩：
+        // 真壳双层遮罩：
         // 1) `.show-hero > div` 整幅纵向黑幕（顶 .05 → 底 .92）
         // 2) `.show-hero::after` 顶段 .34→0 + 从 28% 高度开始渐隐到页面底色的下段
+        // （brightness(.88) 已烘进 hero 纹理，不再叠一层 14% 黑幕造成双重压暗）
         hero = hero
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .bg(rgba(0x00000024)),
-            )
             .child(
                 div()
                     .absolute()
@@ -203,7 +205,9 @@ impl AppState {
             .on_click(cx.listener(move |this, _, _, cx| this.go(back, cx)));
 
         // ---- 单集列表（透明、行间细线） ----
-        let base_len = if show_all {
+        // 真壳：未加载完整 feed 时列表只展示最近 20 集（catalog latest），
+        // feed 加载完成后展示全部 filtered 集；`show_all` 不再独自决定是否截断。
+        let base_len = if full_loaded {
             eps.len()
         } else {
             eps.len().min(20)
@@ -247,7 +251,7 @@ impl AppState {
                     }),
             );
         }
-        let count_label = if show_all {
+        let count_label = if full_loaded {
             format!("{n} 集")
         } else if total as usize > n {
             format!("最近 {} / {} 集", n.min(20), total)
@@ -286,7 +290,15 @@ impl AppState {
                     })),
             );
         }
-        let load_btn = if !show_all && total as usize > n {
+        let load_btn = if !full_loaded && !show.feed.trim().is_empty() {
+            let slug_click = slug.clone();
+            let label = if feed_loading {
+                "正在读取 feed…"
+            } else if builtin {
+                "加载全部单集"
+            } else {
+                "重新读取 feed"
+            };
             Some(
                 div()
                     .id("show-load-all")
@@ -299,12 +311,14 @@ impl AppState {
                     .rounded(px(8.))
                     .text_size(px(10.5))
                     .text_color(p.muted)
-                    .cursor_pointer()
-                    .child("加载全部单集")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.library.show_all_mut() = true;
-                        *this.library.show_tab_mut() = 0;
-                        cx.notify();
+                    .when(feed_loading, |d| d.opacity(0.62))
+                    .when(!feed_loading, |d| d.cursor_pointer())
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.rt.show_feed_loading().contains(&slug_click) {
+                            return;
+                        }
+                        this.load_show_feed(&slug_click, cx);
                     })),
             )
         } else {
@@ -329,6 +343,15 @@ impl AppState {
             .w_full()
             .child(list_title)
             .child(div().mt(px(12.)).child(chips))
+            .when_some(feed_err, |d, err| {
+                d.child(
+                    div()
+                        .mt(px(10.))
+                        .text_size(px(11.5))
+                        .text_color(p.accent)
+                        .child(format!("读取 feed 失败：{err}")),
+                )
+            })
             .child(rows);
 
         let info = self.show_info_card(p, &show, builtin, cx);

@@ -196,9 +196,14 @@ pub fn parse_catalog(v: &Value, path: &str) -> Option<Catalog> {
                     .and_then(|i| i.as_str())
                     .map(|s| s.to_string())
                     .unwrap_or_else(|| format!("{}-{}", slug, episodes.len()));
+                // catalog 的 `directUrl` 只在能去掉跳转链时非空（14 档内置节目里 11 档是空串），
+                // 真壳播放链路是 `directAudioUrl(ep.url) || ep.url`；这里直接落回 `url`，
+                // 否则这些节目加载出来的单集 `audio_url` 为空，点播放只会变模拟进度不出声。
                 let audio_url = e
                     .get("directUrl")
                     .and_then(|u| u.as_str())
+                    .filter(|u| !u.trim().is_empty())
+                    .or_else(|| e.get("url").and_then(|u| u.as_str()))
                     .unwrap_or("")
                     .to_string();
                 let video_url = e

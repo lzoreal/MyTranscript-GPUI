@@ -108,6 +108,11 @@ pub enum AppEvent {
     },
     StudyQEnd,
     Feed(AppResult<CustomShow>),
+    /// 节目页「加载全部单集 / 重新读取 feed」结果：`slug` 是发起时的节目，用于归属与丢弃迟到结果
+    ShowFeed {
+        slug: String,
+        res: AppResult<CustomShow>,
+    },
     Search(AppResult<Vec<Hit>>),
     Ask(AppResult<String>),
     Download {
@@ -163,6 +168,7 @@ impl AppEvent {
             Self::StudyQ { .. } => "study-q",
             Self::StudyQEnd => "study-q-end",
             Self::Feed(_) => "feed",
+            Self::ShowFeed { .. } => "show-feed",
             Self::Search(_) => "search",
             Self::Ask(_) => "ask",
             Self::Download { .. } => "download",

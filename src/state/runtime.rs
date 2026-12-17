@@ -150,6 +150,13 @@ pub struct Runtime {
     models: crate::models::ModelState,
     /// 远程章节缓存：episode id → (chapters_url, 已拉到的章节)
     remote_chapters: HashMap<String, (String, Vec<mt_core::models::Chapter>)>,
+    /// 节目页「加载全部单集」按需拉到的完整 feed 单集（按 show slug 缓存；只活本次会话，
+    /// 对齐真壳 `memoryFeed` 的 6h 会话缓存语义，避免把几千集塞进 state.json）。
+    show_feeds: HashMap<String, Vec<crate::data::Episode>>,
+    /// 正在读取完整 feed 的节目 slug（按钮显示「正在读取 feed…」并防重复点击）
+    show_feed_loading: HashSet<String>,
+    /// 读取完整 feed 失败信息（按 slug；再次点击时清掉重试）
+    show_feed_errors: HashMap<String, String>,
     /// 本地文件批量预转写进度（已完成, 总数）；None 表示没有在跑
     local_asr: Option<(u64, u64)>,
     /// 从单集页「▶ 视频」进来的 feed 视频单集；None 时视频页用本机导入的视频列表
@@ -249,6 +256,9 @@ impl Runtime {
             dl_err: None,
             models: crate::models::ModelState::default(),
             remote_chapters: HashMap::new(),
+            show_feeds: HashMap::new(),
+            show_feed_loading: HashSet::new(),
+            show_feed_errors: HashMap::new(),
             local_asr: None,
             video_ep: None,
             dl_want: None,
@@ -579,6 +589,24 @@ impl Runtime {
     }
     pub fn feed_waiting_mut(&mut self) -> &mut Option<String> {
         &mut self.feed_waiting
+    }
+    pub fn show_feeds(&self) -> &HashMap<String, Vec<crate::data::Episode>> {
+        &self.show_feeds
+    }
+    pub fn show_feeds_mut(&mut self) -> &mut HashMap<String, Vec<crate::data::Episode>> {
+        &mut self.show_feeds
+    }
+    pub fn show_feed_loading(&self) -> &HashSet<String> {
+        &self.show_feed_loading
+    }
+    pub fn show_feed_loading_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.show_feed_loading
+    }
+    pub fn show_feed_errors(&self) -> &HashMap<String, String> {
+        &self.show_feed_errors
+    }
+    pub fn show_feed_errors_mut(&mut self) -> &mut HashMap<String, String> {
+        &mut self.show_feed_errors
     }
     pub fn pending_feeds(&self) -> &Vec<String> {
         &self.pending_feeds

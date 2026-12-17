@@ -26,9 +26,16 @@ impl AppState {
             .cloned()
             .collect();
         let n = eps.len();
-        let total = show.episodes.max(n as u32);
+        let full_loaded = self.rt.show_feeds().contains_key(&slug);
+        let feed_loading = self.rt.show_feed_loading().contains(&slug);
+        let feed_err = self.rt.show_feed_errors().get(&slug).cloned();
+        let total = if full_loaded {
+            n as u32
+        } else {
+            show.episodes.max(n as u32)
+        };
         let tab = self.library.show_tab().min(4) as usize;
-        let show_all = self.library.show_all();
+        let _show_all = self.library.show_all();
         let desc_open = self.library.show_desc();
         let back = self.ui.show_back();
         let back_label = match back {
@@ -273,8 +280,8 @@ impl AppState {
                     ),
             );
 
-        // 左卡：单集列表（先截前 20 再筛选，与真壳一致）
-        let base_len = if show_all {
+        // 左卡：单集列表（未加载完整 feed 时先取最近 20 集再筛选；加载后展示全部）
+        let base_len = if full_loaded {
             eps.len()
         } else {
             eps.len().min(20)
@@ -320,7 +327,7 @@ impl AppState {
             );
         }
 
-        let count_label = if show_all {
+        let count_label = if full_loaded {
             format!("{n} 集")
         } else if total as usize > n {
             format!("最近 {} / {} 集", n.min(20), total)
@@ -332,7 +339,15 @@ impl AppState {
             .text_size(px(11.))
             .text_color(p.muted)
             .child(count_label);
-        let load_btn = if !show_all && total as usize > n {
+        let load_btn = if !full_loaded && !show.feed.trim().is_empty() {
+            let slug_click = slug.clone();
+            let label = if feed_loading {
+                "正在读取 feed…"
+            } else if builtin {
+                "加载全部单集"
+            } else {
+                "重新读取 feed"
+            };
             Some(
                 div()
                     .id("show-load-all")
@@ -346,12 +361,14 @@ impl AppState {
                     .font_family(MONO)
                     .text_size(px(10.5))
                     .text_color(p.muted)
-                    .cursor_pointer()
-                    .child("加载全部单集")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.library.show_all_mut() = true;
-                        *this.library.show_tab_mut() = 0;
-                        cx.notify();
+                    .when(feed_loading, |d| d.opacity(0.62))
+                    .when(!feed_loading, |d| d.cursor_pointer())
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.rt.show_feed_loading().contains(&slug_click) {
+                            return;
+                        }
+                        this.load_show_feed(&slug_click, cx);
                     })),
             )
         } else {
@@ -421,6 +438,15 @@ impl AppState {
             .rounded(if p.sharp { px(0.) } else { px(12.) })
             .child(card_title)
             .child(chips)
+            .when_some(feed_err, |d, err| {
+                d.child(
+                    div()
+                        .mb(px(8.))
+                        .text_size(px(11.5))
+                        .text_color(p.accent)
+                        .child(format!("读取 feed 失败：{err}")),
+                )
+            })
             .child(rows);
 
         // 右卡：节目资料

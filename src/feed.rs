@@ -138,8 +138,18 @@ pub struct ParsedFeed {
     pub items: Vec<CustomItem>,
 }
 
-/// 解析 RSS / Atom。够用即可：标题、封面、作者、最近 30 集（title/pubDate/enclosure/duration）。
+/// 解析 RSS / Atom。`limit` 为 `Some(n)` 时只取最近 n 集（自建订阅落盘要控制体积），
+/// `None` 解析全部 `<item>`（节目页「加载全部单集」用）。
 pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
+    parse_feed_impl(xml, feed_url, Some(30))
+}
+
+/// 全量解析（真壳 `parseFeed` 不截断：99% Invisible 842 集 / The Daily 数千集都要能加载）。
+pub fn parse_feed_all(xml: &str, feed_url: &str) -> ParsedFeed {
+    parse_feed_impl(xml, feed_url, None)
+}
+
+fn parse_feed_impl(xml: &str, feed_url: &str, limit: Option<usize>) -> ParsedFeed {
     let head_end = xml
         .find("<item")
         .or_else(|| xml.find("<entry"))
@@ -171,17 +181,18 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
         .skip(1)
         .chain(xml.split("<entry").skip(1))
     {
-        if items.len() >= 30 {
+        if limit.is_some_and(|lim| items.len() >= lim) {
             break;
         }
         let seg = &chunk[..chunk.len().min(20000)];
         let it_title = tag_text(seg, "title").unwrap_or_else(|| "未命名单集".into());
-        let date = short_date(
-            &tag_text(seg, "pubDate")
-                .or_else(|| tag_text(seg, "updated"))
-                .or_else(|| tag_text(seg, "published"))
-                .unwrap_or_default(),
-        );
+        let raw_date = tag_text(seg, "pubDate")
+            .or_else(|| tag_text(seg, "updated"))
+            .or_else(|| tag_text(seg, "published"))
+            .unwrap_or_default();
+        let date = short_date(&raw_date);
+        let stamp = mt_core::catalog::stamp_of(&raw_date);
+        let guid = tag_text(seg, "guid").unwrap_or_default();
         let enc_url = attr_in(seg, "enclosure", "url").filter(|u| u.starts_with("http"));
         let link_audio = || -> Option<String> {
             let i = seg.find("<link")?;
@@ -231,13 +242,21 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
             .or_else(|| attr_in(seg, "podcast:chapters", "href"))
             .unwrap_or_default();
         let chapters = parse_podlove_chapters(seg);
+        let transcript_url = transcript_url_in(seg);
+        let persons = parse_persons_xml(seg);
+        let alternates = parse_alternates_xml(seg);
         items.push(CustomItem {
+            guid,
             title: strip_tags(&it_title),
             date,
+            stamp,
             audio,
             video_url,
             seconds,
             desc,
+            transcript_url,
+            persons,
+            alternates,
             chapters,
             chapters_url,
         });
@@ -250,6 +269,127 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> ParsedFeed {
         desc,
         items,
     }
+}
+
+fn attr_in_head(head: &str, attr: &str) -> Option<String> {
+    for q in ['"', '\''] {
+        let key = format!("{}={}", attr, q);
+        if let Some(j) = head.find(&key) {
+            let v = &head[j + key.len()..];
+            return v.split(q).next().map(unescape);
+        }
+    }
+    None
+}
+
+/// 一集里可能挂多条 `<podcast:transcript>`（json / vtt / srt…）；优先 JSON，与真壳
+/// `pickTranscript` 一致，其次第一条带 url 的。
+fn transcript_url_in(seg: &str) -> String {
+    let mut rest = seg;
+    let mut first = String::new();
+    while let Some(i) = rest.find("<podcast:transcript") {
+        let tag = &rest[i..];
+        let Some(end) = tag.find('>') else {
+            break;
+        };
+        let head = &tag[..end];
+        let url = attr_in_head(head, "url").unwrap_or_default();
+        let typ = attr_in_head(head, "type").unwrap_or_default();
+        if !url.is_empty() {
+            if typ.to_ascii_lowercase().contains("json") {
+                return url;
+            }
+            if first.is_empty() {
+                first = url;
+            }
+        }
+        rest = &tag[end + 1..];
+    }
+    first
+}
+
+/// `<podcast:person role="host" group="cast">Name</podcast:person>`（也兼容空心标签）。
+fn parse_persons_xml(seg: &str) -> Vec<mt_core::models::Person> {
+    let mut out = Vec::new();
+    let mut rest = seg;
+    while let Some(i) = rest.find("<podcast:person") {
+        let tag = &rest[i..];
+        let Some(end) = tag.find('>') else {
+            break;
+        };
+        let head = &tag[..end];
+        let self_closing = head.trim_end().ends_with('/');
+        let role = attr_in_head(head, "role").unwrap_or_default();
+        let group = attr_in_head(head, "group").unwrap_or_default();
+        let mut name = attr_in_head(head, "name").unwrap_or_default();
+        let mut consumed = end + 1;
+        if !self_closing {
+            let after = &tag[end + 1..];
+            if let Some(close) = after.find("</podcast:person>") {
+                if name.is_empty() {
+                    name = unescape(&strip_tags(&after[..close]));
+                }
+                consumed = end + 1 + close + "</podcast:person>".len();
+            }
+        }
+        if !name.trim().is_empty() {
+            out.push(mt_core::models::Person {
+                name: name.trim().to_string(),
+                role,
+                group,
+            });
+        }
+        rest = &tag[consumed.min(tag.len())..];
+        if rest.is_empty() {
+            break;
+        }
+    }
+    out
+}
+
+/// `<podcast:alternateEnclosure type=... title=... length=...><podcast:source uri="..."/></...>`。
+fn parse_alternates_xml(seg: &str) -> Vec<mt_core::models::Alternate> {
+    let mut out = Vec::new();
+    let mut rest = seg;
+    while let Some(i) = rest.find("<podcast:alternateEnclosure") {
+        let tag = &rest[i..];
+        let Some(end) = tag.find('>') else {
+            break;
+        };
+        let head = &tag[..end];
+        let typ = attr_in_head(head, "type").unwrap_or_default();
+        let title = attr_in_head(head, "title")
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| typ.clone());
+        let bytes = attr_in_head(head, "length")
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        let self_closing = head.trim_end().ends_with('/');
+        let mut consumed = end + 1;
+        if !self_closing {
+            let after = &tag[end + 1..];
+            if let Some(close) = after.find("</podcast:alternateEnclosure>") {
+                let body = &after[..close];
+                if let Some(uri) =
+                    attr_in(body, "podcast:source", "uri").filter(|u| !u.trim().is_empty())
+                {
+                    out.push(mt_core::models::Alternate {
+                        video: typ.to_ascii_lowercase().contains("video"),
+                        title,
+                        kind: typ,
+                        bytes,
+                        uri,
+                    });
+                }
+                consumed = end + 1 + close + "</podcast:alternateEnclosure>".len();
+            }
+        }
+        rest = &tag[consumed.min(tag.len())..];
+        if rest.is_empty() {
+            break;
+        }
+    }
+    out
 }
 
 /// 解析 feed 内嵌的 `<podlove:chapters>` JSON（Podcasting 2.0 真实章节）。
@@ -330,6 +470,52 @@ pub fn fetch_feed(feed_url: &str) -> crate::error::AppResult<CustomShow> {
         return Err("这个地址不是 RSS：返回里没有 <rss>/<feed>".into());
     }
     let parsed = parse_feed(&xml, feed_url);
+    Ok(to_custom(feed_url, parsed))
+}
+
+/// 节目页「加载全部单集」：按真壳 `ensureShowFeed(force)` 读完整 feed（不截断 item）。
+/// 99% Invisible 约 3.7MB / 842 集；The Daily 约 21MB，上限提到 24MB 且读超时放宽到 40s。
+pub fn fetch_feed_all(feed_url: &str) -> crate::error::AppResult<CustomShow> {
+    if !feed_url.starts_with("http") {
+        return Err("地址要以 http(s) 开头".into());
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(40))
+        .user_agent("MyTranscript-GPUI/0.1")
+        .build();
+    let resp = agent
+        .get(feed_url)
+        .call()
+        .map_err(|e| format!("拉 feed 失败：{e}"))?;
+    const CAP: usize = 24 * 1024 * 1024;
+    let mut bytes: Vec<u8> = Vec::with_capacity(512 * 1024);
+    {
+        use std::io::Read as _;
+        let mut reader = resp.into_reader();
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            if bytes.len() >= CAP {
+                break;
+            }
+            let want = buf.len().min(CAP - bytes.len());
+            match reader.read(&mut buf[..want]) {
+                Ok(0) => break,
+                Ok(n) => bytes.extend_from_slice(&buf[..n]),
+                Err(e) => {
+                    if bytes.len() > 64 * 1024 {
+                        break;
+                    }
+                    return Err(format!("读 feed 失败：{e}").into());
+                }
+            }
+        }
+    }
+    let xml = String::from_utf8_lossy(&bytes).to_string();
+    if !xml.contains("<rss") && !xml.contains("<feed") {
+        return Err("这个地址不是 RSS：返回里没有 <rss>/<feed>".into());
+    }
+    let parsed = parse_feed_all(&xml, feed_url);
     Ok(to_custom(feed_url, parsed))
 }
 
@@ -688,6 +874,38 @@ mod tests {
         assert!(show.slug().starts_with("u:"));
         assert_eq!(show.as_show().episodes, 2);
         assert_eq!(show.episodes().len(), 2);
+    }
+
+    #[test]
+    fn parse_feed_all_keeps_every_item_and_podcast20_fields() {
+        let mut xml = String::from(r#"<rss version="2.0"><channel><title>Long Show</title>"#);
+        for i in 0..42 {
+            xml.push_str(&format!(
+                r#"<item><title>Ep {i}</title>
+                <guid isPermaLink="false">guid-{i}</guid>
+                <pubDate>Mon, 09 Nov 2026 08:00:00 +0000</pubDate>
+                <enclosure url="https://cdn.example/{i}.mp3" type="audio/mpeg"/>
+                <itunes:duration>60</itunes:duration>
+                <podcast:transcript url="https://cdn.example/{i}.json" type="application/json"/>
+                <podcast:person role="host" group="cast">Host {i}</podcast:person>
+                <podcast:alternateEnclosure type="audio/mpeg" title="Alt">
+                  <podcast:source uri="https://alt.example/{i}.mp3"/>
+                </podcast:alternateEnclosure></item>"#
+            ));
+        }
+        xml.push_str("</channel></rss>");
+        assert_eq!(parse_feed(&xml, "https://x/f.xml").items.len(), 30);
+        let all = parse_feed_all(&xml, "https://x/f.xml");
+        assert_eq!(all.items.len(), 42);
+        assert_eq!(all.items[0].guid, "guid-0");
+        assert_eq!(all.items[0].transcript_url, "https://cdn.example/0.json");
+        assert_eq!(all.items[0].persons.len(), 1);
+        assert_eq!(all.items[0].persons[0].name, "Host 0");
+        assert_eq!(all.items[0].alternates.len(), 1);
+        assert_eq!(all.items[0].alternates[0].title, "Alt");
+        assert_eq!(all.items[0].stamp, (2026, 11, 9));
+        let eps = to_custom("https://x/f.xml", all).episodes();
+        assert_eq!(eps.len(), 42);
     }
 
     #[test]

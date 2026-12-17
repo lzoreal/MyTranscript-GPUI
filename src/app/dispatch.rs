@@ -340,6 +340,27 @@ impl AppState {
                 self.maybe_finish_refresh(cx);
                 true
             }
+            AppEvent::ShowFeed { slug, res } => {
+                self.rt.show_feed_loading_mut().remove(&slug);
+                match res {
+                    Ok(feed) => {
+                        let eps = self.show_full_episodes(&slug, &feed);
+                        let n = eps.len();
+                        self.rt.show_feed_errors_mut().remove(&slug);
+                        self.rt.show_feeds_mut().insert(slug, eps);
+                        *self.library.show_all_mut() = true;
+                        self.sync_custom_episodes();
+                        self.toast_for(format!("已加载 {n} 集"), 2600);
+                    }
+                    Err(e) => {
+                        let msg = e.to_string();
+                        self.rt.show_feed_errors_mut().insert(slug, msg.clone());
+                        self.toast_for(format!("读取 feed 失败：{msg}"), 3600);
+                    }
+                }
+                cx.notify();
+                true
+            }
             AppEvent::Search(res) => {
                 *self.ui.searching_mut() = false;
                 match res {
