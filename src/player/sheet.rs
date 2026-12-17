@@ -5,13 +5,13 @@ use crate::player::*;
 use crate::theme::Palette;
 use gpui::{AnimationExt, AnyElement, BoxShadow, Context, Div, MouseButton, div, px};
 impl AppState {
-    pub fn sheet_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub fn sheet_overlay(&mut self, p: &Palette, vw: f32, cx: &mut Context<Self>) -> AnyElement {
         let Some(kind) = self.ui.sheet() else {
             return div().into_any_element();
         };
         // 真壳的「更多」不是居中弹层，而是右上角抽屉（四段 11 项）
         if kind == Sheet::Tools {
-            return self.tools_drawer(p, cx);
+            return self.tools_drawer(p, vw, cx);
         }
         if kind == Sheet::Chapters {
             return self.chapters_popover(p, cx);

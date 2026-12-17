@@ -367,7 +367,7 @@ impl Render for AppState {
                 root = root.child(clip);
             }
             if self.ui.sheet().is_some() {
-                root = root.child(self.sheet_overlay(&p, cx));
+                root = root.child(self.sheet_overlay(&p, vw, cx));
             }
             // 查词面板是 position:fixed，挂窗口根（不能挂阅读页内部）
             root = root.child(self.word_panel_layer(&p, cx));
@@ -656,7 +656,7 @@ impl Render for AppState {
                 root = root.child(overlay);
             }
             if self.ui.sheet().is_some() {
-                root = root.child(self.sheet_overlay(&p, cx));
+                root = root.child(self.sheet_overlay(&p, vw, cx));
             }
             if self.ui.page() == Page::Reader || self.ui.word().is_some() {
                 root = root.child(self.word_panel_layer(&p, cx));
@@ -787,7 +787,7 @@ impl Render for AppState {
             root = root.child(overlay);
         }
         if self.ui.sheet().is_some() {
-            root = root.child(self.sheet_overlay(&p, cx));
+            root = root.child(self.sheet_overlay(&p, vw, cx));
         }
         // 阅读页的查词面板（position:fixed 语义，挂在窗口根）
         if self.ui.page() == Page::Reader || self.ui.word().is_some() {

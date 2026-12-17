@@ -6,9 +6,17 @@ use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{AnyElement, BoxShadow, MouseButton, div, px};
 impl AppState {
-    /// 真壳「更多」抽屉（`#dockSheet`）：右上角 386 宽，播放 / 视图 / 学习与 AI / 声音与识别
-    /// 四段（前三段双列 tile，最后一段是音量滑杆、实时识别药丸和可展开的快捷键提示）。
-    pub(crate) fn tools_drawer(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> AnyElement {
+    /// 真壳「更多」浮层（`#dockSheet`）：`.docksheet` 固定贴右下角，
+    /// 阅读页（`body.player-open`）`bottom: calc(104px + 10px); right: clamp(14px, 3vw, 44px)`，
+    /// 其余页面 `bottom: calc(var(--bottom) + 8px); right: max(20px, calc((100vw - 1040px)/2 + 26px))`；
+    /// 宽 `min(380px, 100vw - 28px)`、内距 `12px 15px 8px`、圆角 8。四段（前三段双列 tile，
+    /// 最后一段是音量滑杆、实时识别药丸和可展开的快捷键提示）。
+    pub(crate) fn tools_drawer(
+        &mut self,
+        p: &Palette,
+        vw: f32,
+        cx: &mut gpui::Context<Self>,
+    ) -> AnyElement {
         type Tile = (&'static str, &'static str, String);
         let sleep = self.sleep_tile_label();
         let mut play_tiles: Vec<Tile> = vec![
@@ -394,6 +402,17 @@ impl AppState {
         }
         panel = panel.child(hint_wrap);
 
+        // 真壳 `.docksheet`：阅读页（字幕页）贴右下角，`bottom:104px+10px; right:clamp(14px,3vw,44px)`；
+        // 其余页面 `bottom:var(--bottom)+8px; right:max(20px, calc((100vw - 1040px)/2 + 26px))`。
+        let on_reader = self.ui.page() == crate::app::Page::Reader;
+        let right = if on_reader {
+            (vw * 0.03).clamp(14., 44.)
+        } else {
+            20.0_f32.max((vw - 1040.) / 2. + 26.)
+        };
+        let bottom = if on_reader { 114. } else { 144. };
+        let w = 380.0_f32.min((vw - 28.).max(240.));
+        let max_h = (self.ui.page_h() - bottom - 24.).max(220.);
         div()
             .id("tools-backdrop")
             .absolute()
@@ -409,13 +428,24 @@ impl AppState {
             )
             .child(
                 div()
+                    .id("tools-sheet")
                     .absolute()
-                    .top(px(56.))
-                    .right(px(24.))
-                    .w(px(386.))
-                    .p(px(16.))
-                    .rounded(p.r(14.))
-                    .bg(p.panel)
+                    .bottom(px(bottom))
+                    .right(px(right))
+                    .w(px(w))
+                    .max_h(px(max_h))
+                    .overflow_y_scroll()
+                    .px(px(15.))
+                    .pt(px(12.))
+                    .pb(px(8.))
+                    .rounded(p.r(8.))
+                    // Folia 的 `--panel` 只有 4% 白，浮层不能直接用它；真壳 `.docksheet` 是
+                    // `linear-gradient(var(--menu1), var(--menu2))` 的实底菜单，这里给近黑色实底。
+                    .bg(if p.pack == crate::theme::Pack::FoliaPoster {
+                        gpui::rgb(0x171411)
+                    } else {
+                        p.panel
+                    })
                     .border_1()
                     .border_color(p.hair())
                     .shadow(vec![

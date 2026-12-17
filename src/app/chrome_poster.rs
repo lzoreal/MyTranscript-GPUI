@@ -1154,12 +1154,30 @@ impl AppState {
                 .into_any_element();
             controls = controls.child(step_in("poster-dock-right", 18., right));
         }
+        // 底栏（药丸/展开 dock）的封面与标题区：点击进入字幕页（阅读页）。
+        let opens_reader = !on_reader && (ep.is_some() || live);
+        let mut head = div()
+            .id("poster-dock-open")
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .flex_1()
+            .min_w(px(0.))
+            .child(cover)
+            .child(info);
+        if opens_reader {
+            head = head
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_player(cx);
+                }));
+        }
         let mut dock = div()
             .flex()
             .items_center()
             .gap(px(12.))
-            .child(cover)
-            .child(info)
+            .child(head)
             .child(controls);
         if !compact {
             dock = dock.child(step_in("poster-dock-quick", 36., quick.into_any_element()));
