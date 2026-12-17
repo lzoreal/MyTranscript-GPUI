@@ -71,6 +71,7 @@ impl Render for AppState {
         // 真站窄屏会把通道条压成「单行标签、无 CH 号」（实测 970 宽：按钮 40×62、padding 0 8、::before none；
         // 1440 宽：按钮 74×62、padding 0 12、::before "CH " counter）。断点取 1100。
         let vw: f32 = f32::from(window.viewport_size().width);
+        let vh: f32 = f32::from(window.viewport_size().height);
         let mut root = div()
             .relative()
             .flex()
@@ -90,10 +91,13 @@ impl Render for AppState {
             // 点页面空白处让文本框失焦（字段自己会 stop_propagation，所以只清别人的）
             .on_mouse_down(
                 gpui::MouseButton::Left,
-                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
                     // 点空白收起设置页的下拉（select 自绘菜单）。注意必须判别落点：
                     // 按下时先收到 mousedown、再收到菜单项的 click；无脑清空会让选项永远点不中。
                     let (mx, my) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                    let wp = window.viewport_size();
+                    let (w, h) = (wp.width.as_f32(), wp.height.as_f32());
+                    this.chrome_pointer_down(mx, my, w, h, cx);
                     let hit = |r: Option<(f32, f32, f32, f32)>| {
                         r.is_some_and(|r| {
                             mx >= r.0 && mx <= r.0 + r.2 && my >= r.1 && my <= r.1 + r.3
@@ -138,9 +142,22 @@ impl Render for AppState {
                     }
                 }),
             )
+            // 指针移动：Folia 侧栏 / 搜索药丸的边缘唤出与 10s 静置计时。
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| {
+                let wp = window.viewport_size();
+                let (w, h) = (wp.width.as_f32(), wp.height.as_f32());
+                this.chrome_pointer_move(
+                    f32::from(ev.position.x),
+                    f32::from(ev.position.y),
+                    w,
+                    h,
+                    cx,
+                );
+            }))
             // 全局快捷键：空格 播放/暂停，←/→ 后退/前进，Esc 关浮层或收起播放器。
             // 搜索框拿到焦点时让位（那边要接收空格与字符）。
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                this.chrome_key_activity(cx);
                 // 输入框里的 Enter：真壳有两处提交，都在 onkeydown 上。
                 //  - `bindStudyAskForm`（ui.js:1476）：Enter 且非 Shift、非输入法组合 → 提问
                 //  - 逐句练习（ui.js:994）：Enter → 检查
@@ -540,27 +557,50 @@ impl Render for AppState {
             }
             root = root.child(main_el);
             let chrome_on = page_now != Page::Reader && !self.ui.player_open();
+            let ci = self.ui.chrome_idle();
             if chrome_on && self.prefs.sidebar() {
                 let side = self.poster_sidebar(&p, cx);
+                // 真壳 `.sidebar.is-idle`：translate(-140%,-50%) 220ms cubic-bezier(.22,.61,.36,1)
+                // + opacity 180ms；收起完成前 pointer-events:none（这里用 occlude）。
+                let hide = ci.nav_hide;
+                let opacity = (1. - (hide * 220. / 180.).min(1.)).clamp(0., 1.);
                 root = root.child(
                     div()
                         .absolute()
-                        .left(px(14.))
+                        .left(px(14. - 61.6 * hide))
                         .top(px(0.))
                         .bottom(px(0.))
                         .w(px(44.))
                         .flex()
                         .items_center()
-                        // 真壳侧栏入场：从 -120% 滑回 + 淡入（220ms ease-out）
-                        .child(
-                            div().child(side).with_animation(
-                                "poster-sidebar-in",
-                                Animation::new(std::time::Duration::from_millis(220))
-                                    .with_easing(gpui::ease_out_quint()),
-                                |el, t| el.opacity(t).relative().left(px(-52. * (1. - t))),
-                            ),
-                        ),
+                        .opacity(opacity)
+                        .when(ci.nav_idle, |d| d.occlude())
+                        .child(side),
                 );
+                // 左缘轨道提示条 rail-hint：仅首页侧栏收起时显示（opacity .78/180ms）。
+                if page_now == Page::Home && ci.rail_alpha > 0.001 {
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(vh / 2. - 40.))
+                            .w(px(8.))
+                            .h(px(80.))
+                            .border_1()
+                            .border_l_0()
+                            .border_color(gpui::rgba(0xffffff1a))
+                            .bg(gpui::rgba(0x121214d1))
+                            .rounded_r(px(14.))
+                            .shadow(vec![gpui::BoxShadow {
+                                color: gpui::rgba(0x000000cc).into(),
+                                offset: gpui::point(px(8.), px(0.)),
+                                blur_radius: px(26.),
+                                spread_radius: px(-10.),
+                                inset: false,
+                            }])
+                            .opacity(0.78 * ci.rail_alpha),
+                    );
+                }
             }
             if chrome_on && page_now == Page::Home {
                 root = root.child(self.poster_search_pill(&p, vw, cx));

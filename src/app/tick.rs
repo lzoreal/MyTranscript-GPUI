@@ -56,6 +56,9 @@ impl AppState {
         if self.poll_art_motion() {
             dirty = true;
         }
+        if self.chrome_tick() {
+            dirty = true;
+        }
         // 桌面壁纸实时同步：主进程发布播放态；壁纸进程拉取并按本地时钟外推。
         if crate::probe::on("MYT_DESKTOP_WP") {
             if self.desktop_sync_apply(cx) {
@@ -76,7 +79,9 @@ impl AppState {
     /// 下一次 tick 的间隔：播放/迷你窗要跟帧，空闲时放慢到 400ms。
     /// hover 渐变由 `drive_hover` 自己的 16ms 循环驱动，不再把主 tick 拉紧。
     pub(crate) fn tick_delay(&self) -> std::time::Duration {
-        if self.library.playing() || self.rt.vid_playing() || self.ui.float_open() {
+        if self.ui.chrome_animating() {
+            std::time::Duration::from_millis(16)
+        } else if self.library.playing() || self.rt.vid_playing() || self.ui.float_open() {
             // 30fps。以前是 50ms（20fps），因为那时阅读页一帧要重排 900 多句、单帧
             // 十几毫秒，30fps 会吃掉三分之一颗核；虚拟化之后单帧构树只要 1.7ms、
             // 实测 30fps 常驻约 0.15 核，逐词下划线才跟得上说话的节奏。

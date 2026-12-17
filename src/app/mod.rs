@@ -84,6 +84,7 @@ mod auto_subs;
 mod boot;
 mod chapters;
 mod chrome_bar;
+mod chrome_idle;
 mod chrome_mini;
 mod chrome_nav;
 mod chrome_poster;

@@ -24,6 +24,25 @@ pub enum WordState {
     Failed(String),
 }
 
+/// Folia 海报墙「安静的外壳」：侧栏 / 搜索药丸静置 10s 自动收起，鼠标靠近左缘或顶部再展开
+/// （真壳 `bindFoliaQuietChrome`）。动画进度 0..1 由主 tick 按真实时间推进。
+#[derive(Default)]
+pub struct ChromeIdle {
+    pub(crate) seen: bool,
+    pub(crate) last_activity: Option<std::time::Instant>,
+    pub(crate) nav_idle: bool,
+    pub(crate) search_idle: bool,
+    pub(crate) nav_hover: bool,
+    pub(crate) search_hover: bool,
+    pub(crate) rail_hint: bool,
+    pub(crate) nav_hide: f32,
+    pub(crate) nav_anim: Option<(std::time::Instant, f32, f32, u32)>,
+    pub(crate) search_hide: f32,
+    pub(crate) search_anim: Option<(std::time::Instant, f32, f32, u32)>,
+    pub(crate) rail_alpha: f32,
+    pub(crate) rail_anim: Option<(std::time::Instant, f32, f32, u32)>,
+}
+
 /// `#studySheet` 的六个视图，顺序与真壳 tab 一致。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudyView {
@@ -493,6 +512,8 @@ pub struct Ui {
     page_h: f32,
     /// 桌面壁纸 IPC：主进程发布播放态 / 壁纸进程按本地时钟外推进度
     desktop_sync: crate::desktop_wallpaper::LiveSyncState,
+    /// Folia 侧栏 / 搜索药丸静置收起状态
+    chrome_idle: ChromeIdle,
 }
 
 impl Ui {
@@ -644,6 +665,7 @@ impl Ui {
             page_w: crate::layout::CONTENT_W,
             page_h: crate::layout::WIN_H,
             desktop_sync: Default::default(),
+            chrome_idle: Default::default(),
         }
     }
 }
@@ -1032,6 +1054,17 @@ impl Ui {
     }
     pub fn desktop_sync_mut(&mut self) -> &mut crate::desktop_wallpaper::LiveSyncState {
         &mut self.desktop_sync
+    }
+    pub fn chrome_idle(&self) -> &ChromeIdle {
+        &self.chrome_idle
+    }
+    pub fn chrome_idle_mut(&mut self) -> &mut ChromeIdle {
+        &mut self.chrome_idle
+    }
+    pub fn chrome_animating(&self) -> bool {
+        self.chrome_idle.nav_anim.is_some()
+            || self.chrome_idle.search_anim.is_some()
+            || self.chrome_idle.rail_anim.is_some()
     }
     pub fn study_mut(&mut self) -> &mut StudySheet {
         &mut self.study

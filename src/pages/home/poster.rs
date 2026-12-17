@@ -42,6 +42,100 @@ const DRAG_THRESHOLD: f32 = 7.;
 /// Folia `WALL_REFLOW_SPRING`：点开/收起卡片重排的弹簧参数（质量 1）。
 const REFLOW_STIFFNESS: f32 = 300.;
 const REFLOW_DAMPING: f32 = 34.;
+/// Folia `WALL_FLIGHT_MS`：重排飞行时长 260..560ms（按真实弹簧积分到静止，4ms 步进）。
+const FLIGHT_MIN_MS: f32 = 260.;
+const FLIGHT_MAX_MS: f32 = 560.;
+
+/// CSS `cubic-bezier(x1,y1,x2,y2)` 求值（x 方向二分/牛顿迭代，y 输出）。
+fn cubic_bezier(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    if t <= 0. || t >= 1. {
+        return t;
+    }
+    let bez = |a: f32, b: f32, u: f32| {
+        let inv = 1. - u;
+        3. * inv * inv * u * a + 3. * inv * u * u * b + u * u * u
+    };
+    let (mut lo, mut hi) = (0f32, 1f32);
+    let mut u = t;
+    for _ in 0..10 {
+        let x = bez(x1, x2, u);
+        if x < t {
+            lo = u;
+        } else {
+            hi = u;
+        }
+        u = (lo + hi) / 2.;
+    }
+    bez(y1, y2, u)
+}
+
+/// Folia 海报墙动效曲线。
+fn poster_ease(t: f32) -> f32 {
+    cubic_bezier(t, 0.2, 0.76, 0.22, 1.0)
+}
+fn poster_enter_ease(t: f32) -> f32 {
+    cubic_bezier(t, 0.18, 0.78, 0.2, 1.0)
+}
+
+/// Folia `wallSpringTrack`：按弹簧积分求从 0 到 `reach` 的静止时长（260..560ms, 4ms 步进）。
+fn wall_flight_ms(reach: f32) -> f32 {
+    let reach = reach.abs().max(1.);
+    let (mut x, mut v) = (0f32, 0f32);
+    let dt = 0.004;
+    let mut ms = FLIGHT_MAX_MS;
+    for i in 1..=(FLIGHT_MAX_MS as usize / 4) {
+        let acc = REFLOW_STIFFNESS * (reach - x) - REFLOW_DAMPING * v;
+        v += acc * dt;
+        x += v * dt;
+        if (reach - x).abs() <= 0.5 && v.abs() <= 2. {
+            ms = (i as f32 * 4.).clamp(FLIGHT_MIN_MS, FLIGHT_MAX_MS);
+            break;
+        }
+    }
+    ms
+}
+
+/// 点选/收起飞行时长：按格位变化最大的像素位移估算 reach。
+fn poster_flight_ms(key: usize, closing: bool, col_w: f32, row_h: f32) -> f32 {
+    let (variant, n) = (key / 10000, key % 10000);
+    let _ = variant;
+    let b = n / 12;
+    let slot = n % 12;
+    if slot >= 12 || b >= 4 {
+        return 420.;
+    }
+    let tpl = &TEMPLATES[b % TEMPLATES.len()];
+    let Some(arr) = expanded_block(tpl, slot) else {
+        return 420.;
+    };
+    let (sx, sy, sw, sh) = tpl[slot];
+    let (ex, ey, ew, eh) = arr[slot];
+    let s = (sx as f32, sy as f32, sw as f32, sh as f32);
+    let e = (ex as f32, ey as f32, ew as f32, eh as f32);
+    let (a, z) = if closing { (e, s) } else { (s, e) };
+    let dx = (z.0 - a.0).abs() * (col_w + GAP);
+    let dy = (z.1 - a.1).abs() * (row_h + GAP);
+    let dw = (z.2 - a.2).abs() * col_w;
+    let dh = (z.3 - a.3).abs() * row_h;
+    wall_flight_ms(dx.max(dy).max(dw).max(dh))
+}
+
+/// 弹簧阶跃响应（0→1，质量 1，刚度 300，阻尼 34）：t 为 0..1 的归一化进度（对应 ms）。
+fn spring_reflow_ms(t: f32, ms: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    if t >= 1. {
+        return 1.;
+    }
+    let secs = t * ms / 1000.;
+    let w0 = REFLOW_STIFFNESS.sqrt();
+    let zeta = REFLOW_DAMPING / (2. * w0);
+    let wd = w0 * (1. - zeta * zeta).max(0.).sqrt();
+    let env = (-zeta * w0 * secs).exp();
+    let decay = zeta / (1. - zeta * zeta).max(1e-4).sqrt();
+    let v = 1. - env * ((wd * secs).cos() + decay * (wd * secs).sin());
+    v.clamp(0., 1.)
+}
 
 /// 滚轮来源判别（Folia `createWallWheelClassifier`）：同一手势里出现过触控板式事件，
 /// 整次手势都按触控板直接跟手；否则单轴、步长 ≥ 50px 的像素增量按鼠标滚轮走平滑。
@@ -63,23 +157,6 @@ fn wheel_source_is_trackpad(
     let y = dy.abs();
     let single_axis = (x == 0.) != (y == 0.);
     !single_axis || x.max(y) < WHEEL_MIN_NOTCH || (same_gesture && prev_trackpad)
-}
-
-/// 弹簧阶跃响应（0→1，质量 1，刚度 300，阻尼 34）：t 为 0..1 的归一化进度（对应 420ms）。
-/// ζ≈0.98 接近临界阻尼，起步比 expo 缓、收尾无回弹，和 Folia 卡片重排同一曲线。
-fn spring_reflow(t: f32) -> f32 {
-    let t = t.clamp(0., 1.);
-    if t >= 1. {
-        return 1.;
-    }
-    let secs = t * 0.42;
-    let w0 = REFLOW_STIFFNESS.sqrt();
-    let zeta = REFLOW_DAMPING / (2. * w0);
-    let wd = w0 * (1. - zeta * zeta).max(0.).sqrt();
-    let env = (-zeta * w0 * secs).exp();
-    let decay = zeta / (1. - zeta * zeta).max(1e-4).sqrt();
-    let v = 1. - env * ((wd * secs).cos() + decay * (wd * secs).sin());
-    v.clamp(0., 1.)
 }
 
 /// Windows 的 wheel delta 向上为正；墙面偏移取「wall_y 越大内容越往上」，
@@ -154,8 +231,9 @@ fn poster_recentered_wall(
 
 /// 点选放大态对其余瓦片的压暗（参考 Folia `.is-lights-out`，但收敛到 42%，
 /// 用户反馈 80% 太重：仍能分出焦点，又看清周围封面）
-const POSTER_DIM: f32 = 0.42;
-const POSTER_DIM_MS: f32 = 260.;
+/// 点选其余瓦片压暗淡幕（真壳 `.folia-wall-plane::after`，色 #07070c，opacity .48，280ms）。
+const POSTER_DIM: f32 = 0.48;
+const POSTER_DIM_MS: f32 = 280.;
 
 /// 拖拽速度采样：按真实时间间隔换算 px/s（不是每事件像素，避免帧率影响手感）。
 fn drag_velocity_sample(dx: f32, dy: f32, dt_secs: f32) -> Option<(f32, f32)> {
@@ -996,32 +1074,44 @@ impl AppState {
             .unwrap_or(0.016);
         *self.ui.poster_wall_last_mut() = Some(now);
 
-        // 点选放大/收起的 420ms 飞行：按真实布局逐帧改几何，命中区会跟着卡片走
+        let vw_ui = self.ui.page_w();
+        let avail = if vw_ui > 100. { vw_ui } else { 1120. };
+        let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+
+        // 点选放大/收起的弹簧飞行：按真实布局逐帧改几何，命中区跟着卡片走；
+        // 时长按位移积分（260..560ms）与真壳 WALL_FLIGHT_MS 一致。
+        let open_ms = self
+            .ui
+            .poster_peek()
+            .map(|k| poster_flight_ms(k, false, col_w, col_w))
+            .unwrap_or(420.);
+        let close_ms = self
+            .ui
+            .poster_peek_close()
+            .map(|(k, _)| poster_flight_ms(k, true, col_w, col_w))
+            .unwrap_or(420.);
         let mut peek_animating = false;
         if let Some(t0) = self.ui.poster_peek_start() {
-            if now.duration_since(t0).as_secs_f32() >= 0.42 {
+            if now.duration_since(t0).as_secs_f32() * 1000. >= open_ms {
                 *self.ui.poster_peek_start_mut() = None;
             } else {
                 peek_animating = true;
             }
         }
         if let Some((_, t0)) = self.ui.poster_peek_close() {
-            if now.duration_since(t0).as_secs_f32() >= 0.42 {
+            if now.duration_since(t0).as_secs_f32() * 1000. >= close_ms {
                 *self.ui.poster_peek_close_mut() = None;
             } else {
                 peek_animating = true;
             }
         }
 
-        let vw_ui = self.ui.page_w();
-        let avail = if vw_ui > 100. { vw_ui } else { 1120. };
-        let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
         let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
 
         if let Some((start, fx, fy, dx, dy, sh0)) = self.ui.poster_cam() {
-            let ms = 420_f32;
+            let ms = open_ms;
             let t = (now.duration_since(start).as_secs_f32() * 1000. / ms).clamp(0., 1.);
-            let e = spring_reflow(t);
+            let e = spring_reflow_ms(t, ms);
             let mut nx = fx + dx * e;
             let mut sh = sh0;
             while nx >= avail {
@@ -1139,18 +1229,36 @@ impl AppState {
         let peek_start = self.ui.poster_peek_start();
         let peek_close = self.ui.poster_peek_close();
         let now_render = std::time::Instant::now();
-        let peek_t = spring_reflow(
-            peek_start
-                .map(|t0| now_render.duration_since(t0).as_secs_f32() * 1000. / 420.)
-                .unwrap_or(1.)
-                .clamp(0., 1.),
-        );
-        let peek_close_t = spring_reflow(
-            peek_close
-                .map(|(_, t0)| now_render.duration_since(t0).as_secs_f32() * 1000. / 420.)
-                .unwrap_or(1.)
-                .clamp(0., 1.),
-        );
+        let peek_ms = peek
+            .map(|k| poster_flight_ms(k, false, col_w, row_h))
+            .unwrap_or(420.);
+        let close_ms = peek_close
+            .map(|(k, _)| poster_flight_ms(k, true, col_w, row_h))
+            .unwrap_or(420.);
+        let peek_t = if peek_start.is_some() {
+            spring_reflow_ms(
+                now_render
+                    .duration_since(peek_start.unwrap_or(now_render))
+                    .as_secs_f32()
+                    * 1000.
+                    / peek_ms,
+                peek_ms,
+            )
+        } else {
+            1.
+        };
+        let peek_close_t = if peek_close.is_some() {
+            spring_reflow_ms(
+                now_render
+                    .duration_since(peek_close.map(|(_, t0)| t0).unwrap_or(now_render))
+                    .as_secs_f32()
+                    * 1000.
+                    / close_ms,
+                close_ms,
+            )
+        } else {
+            1.
+        };
         // Folia `.is-lights-out`：点选放大时其余瓦片压暗，让焦点落在展开卡上；
         // 开合各 260ms 平滑过渡，放大飞行结束后保持全量压暗。
         let dim_ease = |t: f32| 1. - (1. - t).powi(3);
@@ -1446,6 +1554,13 @@ impl AppState {
                     let n = k % 10000;
                     (v == variant && n / 12 == b).then_some(n % 12)
                 });
+                // 收起中的卡所在块：邻卡从展开态格位滑回普通格位
+                let close_slot = closing_key.and_then(|k| {
+                    let v = k / 10000;
+                    let n = k % 10000;
+                    (v == variant && n / 12 == b).then_some(n % 12)
+                });
+                let close_layout = close_slot.and_then(|p| expanded_block(tpl, p));
                 let layout = peek_slot.and_then(|p| expanded_block(tpl, p)).or(layout);
                 for &sy in visible_sy.iter().take(visible_n) {
                     for slot in 0..12usize {
@@ -1518,34 +1633,47 @@ impl AppState {
                             ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
                         let hovered = hover == Some(key);
                         // 放大/收起飞行期（真壳 `.is-tile-flight`）：飞行中隐藏 hover 缩放、右上快捷钮与底部操作条，
-                        // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按 260ms 淡入。
+                        // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按弹簧 p>=0.86 进入。
                         let peek_in_flight =
                             (is_peek_tile && peek_start.is_some()) || closing_key == Some(key);
-                        let is_dimmed = dim_active
-                            && !is_peek_tile
-                            && closing_key != Some(key)
-                            && !is_playing_tile;
-                        // 真壳 `.pod-card:hover .pod-art img { transform: scale(1.035) }
-                        // transition: transform .7s`；参考 Folia 的 hover spring（360/24 ≈ 240ms）
-                        // 收紧到 260ms，避免悬停反馈拖沓。GPUI 0.3 无 transform，用同一张图放大的
-                        // 中心裁切层淡入近似放大。
-                        let zoom_cover = (hovered && !peek_in_flight).then(|| {
+                        let is_dimmed = dim_active && !is_peek_tile && closing_key != Some(key);
+                        // 换位邻卡（真壳 `.is-tile-swap`）：展开/收起期间把邻卡从旧格位滑到新格位，
+                        // 并等弹簧进度 p>=0.86 再显示文字/操作条（避免尺寸变化时文字先跳位）。
+                        let open_swap =
+                            peek_slot.is_some() && peek_start.is_some() && !is_peek_tile;
+                        let close_swap = close_slot.is_some() && peek_close.is_some();
+                        let swap_pair = if open_swap {
+                            layout.as_ref().map(|a| (tpl[slot], a[slot]))
+                        } else if close_swap {
+                            close_layout.as_ref().map(|a| (a[slot], (gx, gy, gw, gh)))
+                        } else {
+                            None
+                        };
+                        let swap_moving = swap_pair.is_some_and(|(a, b)| a != b);
+                        let flight_hold = (is_peek_tile && peek_start.is_some() && peek_t < 0.86)
+                            || (swap_moving
+                                && ((open_swap && peek_t < 0.86)
+                                    || (close_swap && peek_close_t < 0.86)));
+                        // 真壳最新：hover 时封面推近 1.055（560ms cubic-bezier(.2,.76,.22,1)），
+                        // 标题/元信息上抬 4px（320ms），斜光层从 -18% 扫到 0（460ms）。
+                        let hover_fx = hovered && !peek_in_flight && !expanded && !is_playing_tile;
+                        let zoom_cover = hover_fx.then(|| {
                             div()
                                 .absolute()
-                                .left(px(-w * 0.0175))
-                                .top(px(-h * 0.0175))
+                                .left(px(-w * 0.0275))
+                                .top(px(-h * 0.0275))
                                 .child(ui::cover_box(
                                     self.rt.art(),
                                     ui::initial_of(&name),
-                                    w * 1.035,
-                                    h * 1.035,
+                                    w * 1.055,
+                                    h * 1.055,
                                     &slug,
                                     0.,
                                 ))
                                 .with_animation(
                                     ("poster-zoom", key as u64),
-                                    Animation::new(std::time::Duration::from_millis(260))
-                                        .with_easing(gpui::ease_out_quint()),
+                                    Animation::new(std::time::Duration::from_millis(560))
+                                        .with_easing(poster_ease),
                                     |el, t| el.opacity(t),
                                 )
                                 .into_any_element()
@@ -1668,6 +1796,19 @@ impl AppState {
                                         .child(meta),
                                 )
                             });
+                        // 真壳最新：`.pod-card-main::before` / 标题 / 元信息统一由 --poster-lift 上抬 4px（320ms）。
+                        // 常驻动画节点按 hovered 切换 key 重挂，移出时同样平滑落回。
+                        let lift_key = gpui::ElementId::Name(
+                            format!("poster-lift-{variant}-{n}-{}", hover_fx as u8).into(),
+                        );
+                        let content = content.with_animation(
+                            lift_key,
+                            Animation::new(std::time::Duration::from_millis(320))
+                                .with_easing(poster_ease),
+                            move |el, t| {
+                                el.bottom(px(if hover_fx { 4. * t } else { 4. * (1. - t) }))
+                            },
+                        );
 
                         let from_rect = (
                             tpl[slot].0 as f32,
@@ -1813,6 +1954,28 @@ impl AppState {
                             .child(div().absolute().left(px(0.)).top(px(0.)).child(cover))
                             .when_some(zoom_cover, |d, z| d.child(z))
                             .child(overlay)
+                            // 真壳最新 `.pod-art::after` 斜光：hover 从 -18% 扫到 0（460ms）
+                            .when(hover_fx, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.))
+                                        .left(px(0.))
+                                        .w(px(w * 1.16))
+                                        .h(px(h))
+                                        .bg(linear_gradient(
+                                            116.,
+                                            linear_color_stop(rgba(0xfff8e22e), 0.),
+                                            linear_color_stop(rgba(0xfff8e200), 0.42),
+                                        ))
+                                        .with_animation(
+                                            ("poster-sweep", key as u64),
+                                            Animation::new(std::time::Duration::from_millis(460))
+                                                .with_easing(poster_ease),
+                                            move |el, t| el.left(px(-w * 0.18 * (1. - t))),
+                                        ),
+                                )
+                            })
                             // 真壳 `.pod-card:hover img { filter: brightness(1.05) saturate(1.08) }`：
                             // 半透明白蒙层压在封面与压暗层之上、文字之下，近似提亮 5%。
                             // 常驻节点 + 按 hovered 切 id 重挂 180ms 淡入，避免瞬切。
@@ -1837,24 +2000,13 @@ impl AppState {
                                         move |el, t| el.opacity(if hovered { t } else { 0. }),
                                     ),
                             )
-                            // Folia lights-out：压暗层盖在封面/暗场之上、标题与操作之下，
-                            // 放大卡的白色标题仍保持可读。
-                            .when(is_dimmed, |d| {
-                                d.child(
-                                    div()
-                                        .absolute()
-                                        .top(px(0.))
-                                        .left(px(0.))
-                                        .right(px(0.))
-                                        .bottom(px(0.))
-                                        .bg(rgb(0x000000))
-                                        .opacity(dim_amount),
-                                )
-                            })
+                            // 真壳最新：暗幕是整面墙统一层 `.folia-wall-plane::after`（#07070c .48 / 280ms），
+                            // 盖住非焦点卡的全部内容（含标题/元信息），这里放在 content / 歌词之后。
+                            .when(!flight_hold, |d| d.child(content))
                             .when_some(
                                 // 真壳在播卡始终带 `.tile-live-lyric`（即使被点选成 peek 也是 6×6 展开），
                                 // 之前只按 play_big 判断，点选/居中的在播封面会把字幕整块丢掉。
-                                (is_playing_tile && expanded)
+                                (is_playing_tile && expanded && !flight_hold)
                                     .then(|| self.poster_lyric_box(p, 26., false))
                                     .flatten(),
                                 |d, lyric| {
@@ -1868,7 +2020,18 @@ impl AppState {
                                     )
                                 },
                             )
-                            .child(content);
+                            .when(is_dimmed && dim_amount > 0.004, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.))
+                                        .left(px(0.))
+                                        .right(px(0.))
+                                        .bottom(px(0.))
+                                        .bg(rgb(0x07070c))
+                                        .opacity(dim_amount),
+                                )
+                            });
                         if is_flash_tile {
                             // 真壳 locateFlash：6px accent 外圈 900ms 淡出
                             card = card.child(
@@ -2045,9 +2208,7 @@ impl AppState {
                                     .child("● 正在播放"),
                             );
                         }
-                        let controls_ready = peek_start
-                            .map(|t0| now_render.duration_since(t0).as_secs_f32() >= 0.14)
-                            .unwrap_or(true);
+                        let controls_ready = peek_start.is_none() || peek_t >= 0.86;
                         if is_peek_tile && controls_ready {
                             // 真壳 `.tile-peek`：左下角集数 kicker + 右侧三枚胶囊按钮
                             // （进入节目页 / 全屏 / 收起）。Folia `wallReflowMotion`：
@@ -2148,8 +2309,8 @@ impl AppState {
                                 );
                             card = card.child(bar);
                         }
-                        // 点选放大：从原格位 420ms 弹簧式长到 6×6 槽位；相机同时把目标滑到视口中心。
-                        // 直接算当前帧真实几何，不用 with_animation 包样式，命中区才跟着卡走。
+                        // 展开/收起飞行几何（真壳 flipTile：主卡弹簧插值、邻卡同步滑到新格位）。
+                        let (px_l, px_t, px_w, px_h);
                         if is_peek_tile && peek_from.is_some() {
                             let (fx, fy, fw, fh) = peek_from.unwrap_or(from_rect);
                             let (tx, ty, tw, th) = target_rect;
@@ -2158,17 +2319,14 @@ impl AppState {
                             let gy_i = fy + (ty - fy) * t;
                             let gw_i = fw + (tw - fw) * t;
                             let gh_i = fh + (th - fh) * t;
-                            let wpx = gw_i * col_w + (gw_i - 1.) * GAP;
-                            let hpx = gh_i * row_h + (gh_i - 1.) * GAP;
-                            col = col.child(
-                                card.left(px(gx_i * (col_w + GAP)))
-                                    .top(px(sy + gy_i * (row_h + GAP)))
-                                    .w(px(wpx.max(1.)))
-                                    .h(px(hpx.max(1.))),
-                            );
-                        } else if peek_close.map(|(k, _)| k) == Some(key) {
+                            px_l = gx_i * (col_w + GAP);
+                            px_t = sy + gy_i * (row_h + GAP);
+                            px_w = (gw_i * col_w + (gw_i - 1.) * GAP).max(1.);
+                            px_h = (gh_i * row_h + (gh_i - 1.) * GAP).max(1.);
+                        } else if closing_key == Some(key) {
                             // 收起反向飞行：从原 6×6 展开格缩回当前小格
-                            let (fx, fy, fw, fh) = expanded_block(tpl, slot)
+                            let (fx, fy, fw, fh) = close_layout
+                                .as_ref()
                                 .map(|arr| {
                                     let (a, b2, c2, d2) = arr[slot];
                                     (a as f32, b2 as f32, c2 as f32, d2 as f32)
@@ -2180,17 +2338,69 @@ impl AppState {
                             let gy_i = fy + (ty - fy) * t;
                             let gw_i = fw + (tw - fw) * t;
                             let gh_i = fh + (th - fh) * t;
-                            let wpx = gw_i * col_w + (gw_i - 1.) * GAP;
-                            let hpx = gh_i * row_h + (gh_i - 1.) * GAP;
-                            col = col.child(
-                                card.left(px(gx_i * (col_w + GAP)))
-                                    .top(px(sy + gy_i * (row_h + GAP)))
-                                    .w(px(wpx.max(1.)))
-                                    .h(px(hpx.max(1.))),
-                            );
+                            px_l = gx_i * (col_w + GAP);
+                            px_t = sy + gy_i * (row_h + GAP);
+                            px_w = (gw_i * col_w + (gw_i - 1.) * GAP).max(1.);
+                            px_h = (gh_i * row_h + (gh_i - 1.) * GAP).max(1.);
+                        } else if swap_moving {
+                            let (start, end, t) = if open_swap {
+                                (
+                                    tpl[slot],
+                                    layout.as_ref().map(|a| a[slot]).unwrap_or(tpl[slot]),
+                                    peek_t,
+                                )
+                            } else {
+                                (
+                                    close_layout.as_ref().map(|a| a[slot]).unwrap_or(tpl[slot]),
+                                    (gx, gy, gw, gh),
+                                    peek_close_t,
+                                )
+                            };
+                            let gx_i = start.0 as f32 + (end.0 as f32 - start.0 as f32) * t;
+                            let gy_i = start.1 as f32 + (end.1 as f32 - start.1 as f32) * t;
+                            let gw_i = start.2 as f32 + (end.2 as f32 - start.2 as f32) * t;
+                            let gh_i = start.3 as f32 + (end.3 as f32 - start.3 as f32) * t;
+                            px_l = gx_i * (col_w + GAP);
+                            px_t = sy + gy_i * (row_h + GAP);
+                            px_w = (gw_i * col_w + (gw_i - 1.) * GAP).max(1.);
+                            px_h = (gh_i * row_h + (gh_i - 1.) * GAP).max(1.);
                         } else {
-                            col = col.child(card.left(px(x)).top(px(y)).w(px(w)).h(px(h)));
+                            px_l = x;
+                            px_t = y;
+                            px_w = w.max(1.);
+                            px_h = h.max(1.);
                         }
+                        // 真壳最新 `revealFoliaWall`：桌面端从中心分批入场（距视口中心越远延迟越大，
+                        // 上限 175ms；卡片 410ms opacity .18→1 + translateY 9→0 + scale .93→1）。
+                        let cxn = (px_l + px_w * 0.5 - avail * 0.5) / (avail * 0.5).max(1.);
+                        let cyn = (px_t + px_h * 0.5 - WALL_VIEW_H * 0.5) / (WALL_VIEW_H * 0.5);
+                        let dist = (cxn * cxn + cyn * cyn).sqrt();
+                        let delay_ms = (dist * 360.).min(175.);
+                        let enter_ms = 410. + delay_ms;
+                        let delay_frac = (delay_ms / enter_ms).clamp(0., 0.9);
+                        let card = card
+                            .left(px(px_l))
+                            .top(px(px_t))
+                            .w(px(px_w))
+                            .h(px(px_h))
+                            .with_animation(
+                                gpui::ElementId::Name(
+                                    format!("poster-enter-{}-{variant}-{n}", self.ui.page_gen())
+                                        .into(),
+                                ),
+                                Animation::new(std::time::Duration::from_millis(
+                                    enter_ms.round() as u64
+                                )),
+                                move |el, t| {
+                                    let e = if t <= delay_frac {
+                                        0.
+                                    } else {
+                                        poster_enter_ease((t - delay_frac) / (1. - delay_frac))
+                                    };
+                                    el.opacity(0.18 + 0.82 * e).top(px(px_t + 9. * (1. - e)))
+                                },
+                            );
+                        col = col.child(card);
                     }
                 }
             }
@@ -2360,19 +2570,36 @@ mod tests {
     }
 
     #[test]
+    fn poster_easing_and_flight_duration_match_folia() {
+        assert_eq!(cubic_bezier(0., 0.2, 0.76, 0.22, 1.), 0.);
+        assert_eq!(cubic_bezier(1., 0.2, 0.76, 0.22, 1.), 1.);
+        let mut prev = 0.;
+        for i in 1..=10 {
+            let v = poster_ease(i as f32 / 10.);
+            assert!(v >= prev, "poster_ease must be monotonic");
+            prev = v;
+        }
+        assert!(poster_enter_ease(0.5) > 0.8);
+        assert_eq!(wall_flight_ms(1.), FLIGHT_MIN_MS);
+        assert_eq!(wall_flight_ms(2000.), FLIGHT_MAX_MS);
+        let mid = wall_flight_ms(300.);
+        assert!((FLIGHT_MIN_MS..=FLIGHT_MAX_MS).contains(&mid));
+    }
+
+    #[test]
     fn spring_reflow_is_normalized_and_monotonic() {
-        assert_eq!(spring_reflow(0.), 0.);
-        assert_eq!(spring_reflow(1.), 1.);
+        assert_eq!(spring_reflow_ms(0., 420.), 0.);
+        assert_eq!(spring_reflow_ms(1., 420.), 1.);
         let mut prev = 0.;
         for i in 0..=20 {
-            let v = spring_reflow(i as f32 / 20.);
+            let v = spring_reflow_ms(i as f32 / 20., 420.);
             assert!(v >= prev - 1e-6, "t={i} 不倒退");
             assert!((0. ..=1.).contains(&v));
             prev = v;
         }
         // 起步比 expo 慢、收尾接近 1（ζ≈0.98 近临界阻尼）
-        assert!(spring_reflow(0.25) < 0.8);
-        assert!(spring_reflow(0.9) > 0.98);
+        assert!(spring_reflow_ms(0.25, 420.) < 0.8);
+        assert!(spring_reflow_ms(0.9, 420.) > 0.98);
     }
 
     #[test]

@@ -154,52 +154,88 @@ impl AppState {
         vw: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let w = 520.0_f32.min(vw * 0.52);
+        let ci = self.ui.chrome_idle();
+        let t = ci.search_hide;
+        let w_rest = 520.0_f32.min(vw * 0.52);
+        let w = w_rest + (80. - w_rest) * t;
+        let h = 42. + (12. - 42.) * t;
+        let top = 14. * (1. - t);
+        let pad_l = 16. * (1. - t);
+        let pad_r = 6. * (1. - t);
+        let radius = if t > 0.5 { 16. } else { 999. };
+        let content_a = (1. - t).clamp(0., 1.);
+        let mut pill = div()
+            .id("poster-search")
+            .w(px(w))
+            .h(px(h))
+            .flex()
+            .items_center()
+            .gap(px(8. * (1. - t)))
+            .pl(px(pad_l))
+            .pr(px(pad_r))
+            .rounded(px(radius))
+            .border_1()
+            .border_color(glass_line())
+            .when(t >= 0.02, |d| d.border_t_0())
+            .bg(glass_bg())
+            .overflow_hidden()
+            .opacity(1. - 0.2 * t)
+            .when(ci.search_idle, |d| d.occlude());
+        if !ci.search_idle {
+            pill = pill
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.go(Page::Search, cx);
+                }));
+        }
+        let body = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .w_full()
+            .opacity(content_a)
+            .child(icons::icon("search", 15., rgba(0xf7f4ee80)))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(13.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.muted)
+                    .child("在播客和单集里搜索…"),
+            )
+            .child(
+                div()
+                    .size(px(32.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff1a))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icons::icon("chevron_right", 14., p.ink)),
+            );
+        pill = pill.child(body);
+        if t > 0.01 {
+            // 收起态 `::after`：居中 26×2 横线
+            pill = pill.child(
+                div()
+                    .absolute()
+                    .left(px((w - 26.) / 2.))
+                    .top(px((h - 2.) / 2.))
+                    .w(px(26.))
+                    .h(px(2.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff66))
+                    .opacity(t),
+            );
+        }
         div()
             .absolute()
-            .top(px(14.))
+            .top(px(top))
             .left(px(0.))
             .right(px(0.))
             .flex()
             .justify_center()
-            .child(
-                div()
-                    .id("poster-search")
-                    .w(px(w))
-                    .h(px(42.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .pl(px(16.))
-                    .pr(px(6.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(glass_line())
-                    .bg(glass_bg())
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.go(Page::Search, cx);
-                    }))
-                    .child(icons::icon("search", 15., rgba(0xf7f4ee80)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(13.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(p.muted)
-                            .child("在播客和单集里搜索…"),
-                    )
-                    .child(
-                        div()
-                            .size(px(32.))
-                            .rounded_full()
-                            .bg(rgba(0xffffff1a))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icons::icon("chevron_right", 14., p.ink)),
-                    ),
-            )
+            .child(pill)
             .into_any_element()
     }
 
