@@ -28,6 +28,13 @@ pub struct ClipNow {
     pub error: String,
 }
 
+/// 实时识别产出的一句字幕（真壳 `.cue.live` 行）。`at` 是播放时间（秒）。
+#[derive(Clone, Default)]
+pub struct LiveLine {
+    pub at: f32,
+    pub text: String,
+}
+
 /// 桌面字幕会话状态（字幕中心状态行 + 字幕浮窗）。
 #[derive(Clone, Default)]
 pub struct CaptionState {
@@ -93,6 +100,8 @@ pub struct Runtime {
     live_on: bool,
     live_err: bool,
     live_text: String,
+    /// 本次实时识别会话累计产出的行（不写回原文字稿，停下即清空，与真壳一致）。
+    live_lines: Vec<LiveLine>,
     live_progress: f32,
     live_seq: u64,
     live_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
@@ -217,6 +226,7 @@ impl Runtime {
             live_on: false,
             live_err: false,
             live_text: String::new(),
+            live_lines: Vec::new(),
             live_progress: 0.,
             live_seq: 0,
             live_cancel: None,
@@ -466,6 +476,12 @@ impl Runtime {
     }
     pub fn live_text_mut(&mut self) -> &mut String {
         &mut self.live_text
+    }
+    pub fn live_lines(&self) -> &[LiveLine] {
+        &self.live_lines
+    }
+    pub fn live_lines_mut(&mut self) -> &mut Vec<LiveLine> {
+        &mut self.live_lines
     }
     pub fn live_progress(&self) -> f32 {
         self.live_progress

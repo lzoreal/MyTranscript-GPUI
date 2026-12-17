@@ -232,6 +232,27 @@ impl AppState {
         if crate::probe::on("MYT_ASR_TEST") {
             *self.rt.asr_autotest_mut() = true;
         }
+        // 截图/页面验收：注入一组实时识别字幕行（MYT_LIVE="第一句|第二句"）
+        if let Some(v) = crate::probe::var("MYT_LIVE")
+            && !v.is_empty()
+        {
+            let lines: Vec<crate::state::runtime::LiveLine> = v
+                .split('|')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .enumerate()
+                .map(|(i, s)| crate::state::runtime::LiveLine {
+                    at: i as f32 * 5.,
+                    text: s.to_string(),
+                })
+                .collect();
+            if let Some(last) = lines.last() {
+                *self.rt.live_on_mut() = true;
+                *self.rt.live_text_mut() = last.text.clone();
+                *self.rt.live_progress_mut() = 0.8;
+                *self.rt.live_lines_mut() = lines;
+            }
+        }
         if let Some(q) = crate::probe::var("MYT_RADIOQ") {
             *self.library.radio_q_mut() = q.clone();
             *self.ui.radio_tab_mut() = 5;

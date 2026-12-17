@@ -385,167 +385,272 @@ impl AppState {
             .track_scroll(self.ui.reader_col());
         // 顶部占位是第 0 个子节点（回填实测行高按下标对齐），行从 1 开始
         column = column.child(div().h(px(head_h)).flex_none());
-        // 没有文字稿：摆空态占位（正在加载字幕… / 这一集没有文字稿），别留一片空白
-        if total == 0 {
-            column = column.child(self.doc_placeholder(&ep, p));
-        }
-        let find_hits = self.find_hits();
-        let find_cur = find_hits.get(self.ui.find_at()).copied();
-        let cues = self.cues_ref();
-        for (i, c) in cues
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(last.saturating_sub(first))
-        {
-            let is_active = Some(i) == active;
-            let start = c.t as f32;
-            let stamp = clock(start);
-            let frac = if is_active {
-                let next = cues.get(i + 1).map(|c| c.t as f32).unwrap_or(duration);
-                ((self.library.elapsed() - start) / (next - start).max(1.)).clamp(0., 1.)
+        // 实时识别（真壳 `body.live-on`）：字幕页隐藏原文字稿，逐行显示本次识别的结果；
+        // 新行到达时滚到底，停下后恢复静态文字稿（与真壳 `liveDisable` 一致）。
+        let live_on = self.rt.live_on();
+        if live_on {
+            let lines: Vec<_> = self.rt.live_lines().to_vec();
+            if lines.len() != self.ui.live_rows_seen() {
+                *self.ui.live_rows_seen_mut() = lines.len();
+                cx.on_next_frame(window, |this, _w, cx| {
+                    let max = f32::from(this.ui.scroll().max_offset().y);
+                    this.ui
+                        .scroll()
+                        .set_offset(gpui::point(gpui::px(0.), gpui::px(max)));
+                    cx.notify();
+                });
+            }
+            if lines.is_empty() {
+                let msg = if self.rt.live_err() {
+                    self.rt.live_text().to_string()
+                } else {
+                    "实时识别中…".to_string()
+                };
+                column = column.child(
+                    div()
+                        .w_full()
+                        .py(px(40.))
+                        .text_size(px(if poster { 15. } else { 16. }))
+                        .text_color(p.muted)
+                        .child(msg),
+                );
             } else {
-                0.
-            };
-            let synth: Vec<crate::transcript::Word> = if c.words.is_empty() {
-                c.en.split(' ')
-                    .map(|w| crate::transcript::Word {
-                        text: w.to_string(),
-                        s: 0.,
-                        e: 0.,
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let words: &[crate::transcript::Word] =
-                if c.words.is_empty() { &synth } else { &c.words };
-            let marks = if terms.is_empty() {
-                Vec::new()
-            } else {
-                let plain: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
-                mt_core::study_ai::match_terms(&plain, &terms)
-            };
-            // 逐词口径同 `reader_full`：当前词 = 最后一个起点已过的词，换词 160ms 渐亮
-            let wstate = words::Words::new(words, self.library.elapsed(), frac);
-            let idx = if is_active && self.prefs.word_mode() {
-                wstate.index()
-            } else {
-                None
-            };
-            let seek_to = words::seek_target_for_line(
-                start as f64,
-                self.rt.audio().shared.pos(),
-                self.library.elapsed() as f64,
-                duration as f64,
-            )
-            .map(|v| v as f32)
-            .unwrap_or(start);
-            column = column.child(
-                div()
-                    .id(format!("cue-{}", i))
-                    .relative()
-                    .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
-                    .mx(px(-14.))
-                    .px(px(14.))
-                    .py(px(gap_y))
-                    .rounded(if poster { px(0.) } else { p.r(8.) })
-                    .when(poster, |el| {
-                        el.when(is_active, |d| {
-                            d.bg(gpui::linear_gradient(
-                                90.,
-                                gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
-                            ))
-                        })
-                    })
-                    .when(!poster && is_active, |el| el.bg(p.wash()))
-                    .when(find_cur == Some(i), |el| {
-                        el.bg(crate::app::find::find_cur_bg(p))
-                    })
-                    .when(find_cur != Some(i) && find_hits.contains(&i), |el| {
-                        el.bg(crate::app::find::find_hit_bg(p))
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_elapsed(seek_to);
-                        this.set_playing(true);
-                        cx.notify();
-                    }))
-                    .child(
+                let n = lines.len();
+                for (i, line) in lines.iter().enumerate() {
+                    let is_active = i + 1 == n;
+                    let stamp = clock(line.at);
+                    let text = line.text.clone();
+                    column = column.child(
                         div()
-                            .absolute()
-                            .left(px(0.))
-                            .top(px(16.))
-                            .bottom(px(16.))
-                            .w(px(2.))
-                            .rounded(p.r(2.))
-                            .bg(if is_active {
-                                if poster { p.accent } else { p.accent2 }
-                            } else {
-                                crate::theme::tokens::clear()
-                            }),
-                    )
-                    // 真壳 `.cue.find-cur{box-shadow:inset 2px 0 0 accent2}`：查找当前命中的整行左缘标线
-                    .when(find_cur == Some(i), |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left(px(0.))
-                                .top_0()
-                                .bottom_0()
-                                .w(px(2.))
-                                .bg(p.accent2),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(12.))
+                            .id(("live-cue", i))
+                            .relative()
+                            .w_full()
+                            .mx(px(-14.))
+                            .px(px(14.))
+                            .py(px(gap_y))
+                            .rounded(if poster { px(0.) } else { p.r(8.) })
+                            .when(poster && is_active, |d| {
+                                d.bg(gpui::linear_gradient(
+                                    90.,
+                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
+                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
+                                ))
+                            })
+                            .when(!poster && is_active, |d| d.bg(p.wash()))
                             .child(
                                 div()
-                                    .w(px(54.))
-                                    .flex_shrink_0()
-                                    .pt(px(7.))
-                                    .text_size(px(9.5))
-                                    .text_color(if is_active {
+                                    .absolute()
+                                    .left(px(0.))
+                                    .top(px(16.))
+                                    .bottom(px(16.))
+                                    .w(px(2.))
+                                    .rounded(p.r(2.))
+                                    .bg(if is_active {
                                         if poster { p.accent } else { p.accent2 }
                                     } else {
-                                        p.muted
-                                    })
-                                    .child(stamp.to_string()),
+                                        crate::theme::tokens::clear()
+                                    }),
                             )
                             .child(
                                 div()
                                     .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
+                                    .items_start()
+                                    .gap(px(12.))
                                     .child(
                                         div()
-                                            .flex()
-                                            .flex_wrap()
-                                            .font_family(p.font())
+                                            .w(px(48.))
+                                            .flex_none()
+                                            .pt(px(if poster { 2. } else { 4. }))
+                                            .text_size(px(if poster { 10. } else { 11. }))
+                                            .font_family("Consolas")
+                                            .text_color(if is_active { p.accent } else { p.dim })
+                                            .child(stamp),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
                                             .text_size(px(en_size))
                                             .line_height(px(lh_en))
-                                            .children(words.iter().enumerate().map(|(wi, w)| {
-                                                // 真壳 `.word` 三态：已读满亮 / 当前词高亮带 / 未读按 `--pending-op` 压暗
-                                                let cur = Some(wi) == idx;
-                                                let level =
-                                                    if is_active { wstate.level(wi) } else { 1. };
-                                                // 逐词查词：真壳单词 span 上 stopPropagation 后 lookupWord(raw, at)，
-                                                // 所以点词只开词面板、不 seek 整句（句子的 on_click 收不到这次 up）
-                                                let raw = w.text.clone();
-                                                let at = start as f64;
-                                                // 生词本三态（真壳 .word.study-learning/-known/-ignored）：
-                                                // 琥珀/绿下划线画在词上，忽略态整体再暗一档
-                                                let st = self.library.study().status_of(&raw);
-                                                let base_op = if is_active {
-                                                    pending + (1. - pending) * level
-                                                } else {
-                                                    1.
-                                                };
-                                                super::wordpanel::word_term_mark(
+                                            .font_weight(if is_active {
+                                                gpui::FontWeight::SEMIBOLD
+                                            } else {
+                                                gpui::FontWeight::NORMAL
+                                            })
+                                            .text_color(if is_active { p.ink } else { p.muted })
+                                            .child(text),
+                                    ),
+                            ),
+                    );
+                }
+            }
+        } else {
+            // 没有文字稿：摆空态占位（正在加载字幕… / 这一集没有文字稿），别留一片空白
+            if total == 0 {
+                column = column.child(self.doc_placeholder(&ep, p));
+            }
+            let find_hits = self.find_hits();
+            let find_cur = find_hits.get(self.ui.find_at()).copied();
+            let cues = self.cues_ref();
+            for (i, c) in cues
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(last.saturating_sub(first))
+            {
+                let is_active = Some(i) == active;
+                let start = c.t as f32;
+                let stamp = clock(start);
+                let frac = if is_active {
+                    let next = cues.get(i + 1).map(|c| c.t as f32).unwrap_or(duration);
+                    ((self.library.elapsed() - start) / (next - start).max(1.)).clamp(0., 1.)
+                } else {
+                    0.
+                };
+                let synth: Vec<crate::transcript::Word> = if c.words.is_empty() {
+                    c.en.split(' ')
+                        .map(|w| crate::transcript::Word {
+                            text: w.to_string(),
+                            s: 0.,
+                            e: 0.,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let words: &[crate::transcript::Word] =
+                    if c.words.is_empty() { &synth } else { &c.words };
+                let marks = if terms.is_empty() {
+                    Vec::new()
+                } else {
+                    let plain: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
+                    mt_core::study_ai::match_terms(&plain, &terms)
+                };
+                // 逐词口径同 `reader_full`：当前词 = 最后一个起点已过的词，换词 160ms 渐亮
+                let wstate = words::Words::new(words, self.library.elapsed(), frac);
+                let idx = if is_active && self.prefs.word_mode() {
+                    wstate.index()
+                } else {
+                    None
+                };
+                let seek_to = words::seek_target_for_line(
+                    start as f64,
+                    self.rt.audio().shared.pos(),
+                    self.library.elapsed() as f64,
+                    duration as f64,
+                )
+                .map(|v| v as f32)
+                .unwrap_or(start);
+                column = column.child(
+                    div()
+                        .id(format!("cue-{}", i))
+                        .relative()
+                        .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
+                        .mx(px(-14.))
+                        .px(px(14.))
+                        .py(px(gap_y))
+                        .rounded(if poster { px(0.) } else { p.r(8.) })
+                        .when(poster, |el| {
+                            el.when(is_active, |d| {
+                                d.bg(gpui::linear_gradient(
+                                    90.,
+                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
+                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
+                                ))
+                            })
+                        })
+                        .when(!poster && is_active, |el| el.bg(p.wash()))
+                        .when(find_cur == Some(i), |el| {
+                            el.bg(crate::app::find::find_cur_bg(p))
+                        })
+                        .when(find_cur != Some(i) && find_hits.contains(&i), |el| {
+                            el.bg(crate::app::find::find_hit_bg(p))
+                        })
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.set_elapsed(seek_to);
+                            this.set_playing(true);
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .top(px(16.))
+                                .bottom(px(16.))
+                                .w(px(2.))
+                                .rounded(p.r(2.))
+                                .bg(if is_active {
+                                    if poster { p.accent } else { p.accent2 }
+                                } else {
+                                    crate::theme::tokens::clear()
+                                }),
+                        )
+                        // 真壳 `.cue.find-cur{box-shadow:inset 2px 0 0 accent2}`：查找当前命中的整行左缘标线
+                        .when(find_cur == Some(i), |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .left(px(0.))
+                                    .top_0()
+                                    .bottom_0()
+                                    .w(px(2.))
+                                    .bg(p.accent2),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(12.))
+                                .child(
+                                    div()
+                                        .w(px(54.))
+                                        .flex_shrink_0()
+                                        .pt(px(7.))
+                                        .text_size(px(9.5))
+                                        .text_color(if is_active {
+                                            if poster { p.accent } else { p.accent2 }
+                                        } else {
+                                            p.muted
+                                        })
+                                        .child(stamp.to_string()),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_wrap()
+                                                .font_family(p.font())
+                                                .text_size(px(en_size))
+                                                .line_height(px(lh_en))
+                                                .children(words.iter().enumerate().map(
+                                                    |(wi, w)| {
+                                                        // 真壳 `.word` 三态：已读满亮 / 当前词高亮带 / 未读按 `--pending-op` 压暗
+                                                        let cur = Some(wi) == idx;
+                                                        let level = if is_active {
+                                                            wstate.level(wi)
+                                                        } else {
+                                                            1.
+                                                        };
+                                                        // 逐词查词：真壳单词 span 上 stopPropagation 后 lookupWord(raw, at)，
+                                                        // 所以点词只开词面板、不 seek 整句（句子的 on_click 收不到这次 up）
+                                                        let raw = w.text.clone();
+                                                        let at = start as f64;
+                                                        // 生词本三态（真壳 .word.study-learning/-known/-ignored）：
+                                                        // 琥珀/绿下划线画在词上，忽略态整体再暗一档
+                                                        let st =
+                                                            self.library.study().status_of(&raw);
+                                                        let base_op = if is_active {
+                                                            pending + (1. - pending) * level
+                                                        } else {
+                                                            1.
+                                                        };
+                                                        super::wordpanel::word_term_mark(
                                                     div()
                                                         .id(("rd-w", (i << 16) | wi))
                                                         .pr(px(4.))
@@ -618,28 +723,30 @@ impl AppState {
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     this.word_open(&raw, Some(at), cx);
                                                 }))
-                                            })),
-                                    )
-                                    .child(
-                                        div()
-                                            .mt(px(2.))
-                                            .text_size(px(zh_size))
-                                            .line_height(px(lh_zh))
-                                            .text_color(if self.prefs.bilingual() {
-                                                p.muted
-                                            } else {
-                                                crate::theme::tokens::clear()
-                                            })
-                                            .child(c.zh.clone().unwrap_or_default()),
-                                    ),
-                            ),
-                    ),
-            );
-        }
+                                                    },
+                                                )),
+                                        )
+                                        .child(
+                                            div()
+                                                .mt(px(2.))
+                                                .text_size(px(zh_size))
+                                                .line_height(px(lh_zh))
+                                                .text_color(if self.prefs.bilingual() {
+                                                    p.muted
+                                                } else {
+                                                    crate::theme::tokens::clear()
+                                                })
+                                                .child(c.zh.clone().unwrap_or_default()),
+                                        ),
+                                ),
+                        ),
+                );
+            }
 
-        // 尾部占位：没摆出来的下半截用实测行高撑住，滚动行程才对得上
-        if tail_h > 0. {
-            column = column.child(div().h(px(tail_h)).flex_none());
+            // 尾部占位：没摆出来的下半截用实测行高撑住，滚动行程才对得上
+            if tail_h > 0. {
+                column = column.child(div().h(px(tail_h)).flex_none());
+            }
         }
 
         // 沉浸阅读（真壳 `body.immersive`）：藏掉阅读顶栏动作，底部留白收窄（dock 也藏了）

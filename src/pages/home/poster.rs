@@ -1094,6 +1094,69 @@ impl AppState {
         fs: f32,
         cover: bool,
     ) -> Option<gpui::AnyElement> {
+        // 实时识别开启时（真壳 `body.live-on`）：封面墙在播卡改用本次识别的字幕，
+        // 最新一行高亮，上一行做上下文；不再显示原文字稿的静态歌词。
+        if self.rt.live_on() {
+            let lines = self.rt.live_lines();
+            if lines.is_empty() {
+                return None;
+            }
+            let mut box_el = div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .gap(px(fs * 0.55))
+                .font_family(p.font())
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(fs))
+                .line_height(px(fs * 1.3));
+            if cover {
+                box_el = box_el.items_center().text_center();
+            }
+            let start = lines.len().saturating_sub(2);
+            let mut any = false;
+            for (k, line) in lines[start..].iter().enumerate() {
+                let text = line.text.trim();
+                if text.is_empty() {
+                    continue;
+                }
+                any = true;
+                let is_last = start + k + 1 == lines.len();
+                let row = if is_last {
+                    let mut line = div()
+                        .w_full()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .when(cover, |d| d.justify_center())
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .line_height(px(fs * 1.34))
+                        .text_color(if cover {
+                            rgba(0xfffffff2)
+                        } else {
+                            rgba(0xffffffeb)
+                        });
+                    for w in text.split_whitespace() {
+                        line = line.child(div().mr(px(fs * 0.26)).child(w.to_string()));
+                    }
+                    line
+                } else {
+                    div()
+                        .w_full()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .when(!cover, |d| d.line_clamp(2))
+                        .when(cover, |d| d.text_center())
+                        .text_color(if cover {
+                            rgba(0xffffff9e)
+                        } else {
+                            rgba(0xffffff8c)
+                        })
+                        .child(text.to_string())
+                };
+                box_el = box_el.child(row);
+            }
+            return any.then(|| box_el.into_any_element());
+        }
         let (i, t) = self.poster_lyric_ctx()?;
         let cues = self.cues_ref();
         let mut box_el = div()

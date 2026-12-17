@@ -53,6 +53,7 @@ impl AppState {
         *self.rt.live_on_mut() = true;
         *self.rt.live_err_mut() = false;
         *self.rt.live_text_mut() = "实时识别中…".into();
+        self.rt.live_lines_mut().clear();
         *self.rt.live_progress_mut() = 0.35;
         let audio = self.rt.audio().clone();
         audio.live_tap(true);
@@ -76,7 +77,15 @@ impl AppState {
         *self.rt.live_on_mut() = false;
         *self.rt.live_err_mut() = false;
         self.rt.live_text_mut().clear();
+        self.rt.live_lines_mut().clear();
         *self.rt.live_progress_mut() = 0.;
+    }
+
+    /// 收到实时识别结果：追加到本次会话的字幕行（不写回原文字稿）。
+    /// whisper 是按 ~5 秒批次识别的，行的起点用「当前播放位置 - 5s」近似。
+    pub fn live_append_line(&mut self, text: &str) {
+        let at = (self.library.elapsed() - 5.0).max(0.);
+        live_push_line(self.rt.live_lines_mut(), at, text);
     }
 
     pub fn live_stop(&mut self, cx: &mut Context<Self>) {
@@ -173,6 +182,37 @@ impl AppState {
     }
 }
 
+/// 追加一句实时识别文本。连续重复（同一批被重跑）跳过；新结果若包含上一行
+/// （滑窗把同一句识别得更完整）则就地覆盖；最多保留 240 行与真壳一致。
+pub(crate) fn live_push_line(
+    lines: &mut Vec<crate::state::runtime::LiveLine>,
+    at: f32,
+    text: &str,
+) -> bool {
+    let text = text.trim();
+    if text.is_empty() {
+        return false;
+    }
+    if let Some(last) = lines.last_mut() {
+        if last.text == text {
+            return false;
+        }
+        if text.starts_with(last.text.as_str()) {
+            last.text = text.to_string();
+            return true;
+        }
+    }
+    lines.push(crate::state::runtime::LiveLine {
+        at: at.max(0.),
+        text: text.to_string(),
+    });
+    if lines.len() > 240 {
+        let cut = lines.len() - 240;
+        lines.drain(..cut);
+    }
+    true
+}
+
 fn live_worker(
     seq: u64,
     ep: String,
@@ -249,5 +289,29 @@ fn live_worker(
                 break;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::live_push_line;
+    use crate::state::runtime::LiveLine;
+
+    #[test]
+    fn live_lines_dedupe_grow_and_cap() {
+        let mut v: Vec<LiveLine> = Vec::new();
+        assert!(!live_push_line(&mut v, 0., "   "));
+        assert!(live_push_line(&mut v, 1., " hello"));
+        assert!(!live_push_line(&mut v, 2., "hello"));
+        assert!(live_push_line(&mut v, 3., "hello world"));
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].text, "hello world");
+        assert!(live_push_line(&mut v, 4., "next"));
+        assert_eq!(v.len(), 2);
+        for i in 0..300 {
+            live_push_line(&mut v, i as f32, &format!("line {i}"));
+        }
+        assert_eq!(v.len(), 240);
+        assert_eq!(v.last().unwrap().text, "line 299");
     }
 }

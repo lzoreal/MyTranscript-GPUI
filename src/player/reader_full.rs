@@ -13,12 +13,7 @@ impl AppState {
     /// 44 顶部条（← 主页 / 剧集 笔记 精听 / ⓘ 窗钮）→ 760 宽逐句稿 → 95 贴底 dock。
     /// 实测量测（1067×700）：顶部条 y62..106，正文列 x153.5..913.5、pt60，
     /// cue 为 `padding 16 0 16 26`、时间码 11px 在左 65 列、英文 16/30，dock 95（时间轴 40 + 主体 55）。
-    pub fn reader_full(
-        &mut self,
-        p: &Palette,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub fn reader_full(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(ep) = self.current_episode().cloned() else {
             return div().child("没有正在播放的单集");
         };
@@ -250,243 +245,336 @@ impl AppState {
             .flex_col()
             .items_center();
         column = column.child(div().h(px(head_h)).flex_none());
-        if total == 0 {
-            column = column.child(self.doc_placeholder(&ep, p));
-        }
-        let find_hits = self.find_hits();
-        let find_cur = find_hits.get(self.ui.find_at()).copied();
-        let cues = self.cues_ref();
-        let word_mode = self.prefs.word_mode();
-        let pending = self.prefs.reader_pending() / 100.;
-        for (i, c) in cues
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(last.saturating_sub(first))
-        {
-            let is_active = Some(i) == active;
-            let start = c.t as f32;
-            let stamp = clock(start);
-            // 没有词级时间戳时按空格切（真壳同样兜底），借一个局部向量，不 clone 整集
-            let synth: Vec<crate::transcript::Word> = if c.words.is_empty() {
-                c.en.split(' ')
-                    .map(|w| crate::transcript::Word {
-                        text: w.to_string(),
-                        s: 0.,
-                        e: 0.,
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let words: &[crate::transcript::Word] =
-                if c.words.is_empty() { &synth } else { &c.words };
-            // 术语匹配只在真有术语表时做：术语表空着时逐句过一万词纯属白烧
-            let marks = if terms.is_empty() {
-                Vec::new()
-            } else {
-                let plain: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
-                mt_core::study_ai::match_terms(&plain, &terms)
-            };
-            // 句内进度：当前句从自己起点推进到下一句起点；非当前句给 0（不参与逐词）
-            let frac = if is_active {
-                let next = cues.get(i + 1).map(|c| c.t as f32).unwrap_or(duration);
-                ((t - start) / (next - start).max(1.)).clamp(0., 1.)
-            } else {
-                0.
-            };
-            let wstate = words::Words::new(words, t, frac);
-            // 逐句模式（设置里关掉逐词）：整句点亮、不画词级下划线
-            let idx = if is_active && word_mode {
-                wstate.index()
-            } else {
-                None
-            };
-            // MYT_PROF：逐词同步探针 —— 当前句 / 当前词 / 该词的起点，用来核对「高亮跟不跟得上音频」
-            if is_active && crate::probe::on("MYT_PROF") {
-                let lag = idx
-                    .and_then(|k| words.get(k).map(|w| t - w.s as f32))
-                    .unwrap_or(-1.);
-                crate::log_debug!(
-                    "word",
-                    "t={:.2} cue={} n_words={} idx={} lag={:.0}ms timed={}",
-                    t,
-                    i,
-                    words.len(),
-                    idx.map(|k| k as i64).unwrap_or(-1),
-                    lag * 1000.,
-                    wstate.timed()
-                );
+        // 实时识别开启时隐藏原文字稿，逐行显示本次识别结果并自动跟随到底（真壳 `.live-on`）。
+        let live_on = self.rt.live_on();
+        if live_on {
+            let lines: Vec<_> = self.rt.live_lines().to_vec();
+            if lines.len() != self.ui.live_rows_seen() {
+                *self.ui.live_rows_seen_mut() = lines.len();
+                cx.on_next_frame(window, |this, _w, cx| {
+                    let max = f32::from(this.ui.reader_scroll().max_offset().y);
+                    this.ui
+                        .reader_scroll()
+                        .set_offset(gpui::point(gpui::px(0.), gpui::px(max)));
+                    cx.notify();
+                });
             }
-            let seek_to = words::seek_target_for_line(
-                start as f64,
-                self.rt.audio().shared.pos(),
-                t as f64,
-                duration as f64,
-            )
-            .map(|v| v as f32)
-            .unwrap_or(start);
-            column = column.child(
-                div()
-                    .id(("rdx-cue", i))
-                    .relative()
-                    .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
-                    .w(px(760.))
-                    .flex_none()
-                    .when(find_cur == Some(i), |d| {
-                        d.bg(crate::app::find::find_cur_bg(p))
-                    })
-                    .when(find_cur != Some(i) && find_hits.contains(&i), |d| {
-                        d.bg(crate::app::find::find_hit_bg(p))
-                    })
-                    // 真壳 `.cue.find-cur{box-shadow:inset 2px 0 0 accent2}`：左侧 2px 标线
-                    .when(find_cur == Some(i), |d| {
-                        d.child(
+            if lines.is_empty() {
+                let msg = if self.rt.live_err() {
+                    self.rt.live_text().to_string()
+                } else {
+                    "实时识别中…".to_string()
+                };
+                column = column.child(
+                    div()
+                        .w(px(760.))
+                        .py(px(32.))
+                        .pl(px(26.))
+                        .text_size(px(cue_size))
+                        .text_color(p.muted)
+                        .child(msg),
+                );
+            } else {
+                let n = lines.len();
+                for (i, line) in lines.iter().enumerate() {
+                    let is_active = i + 1 == n;
+                    let stamp = clock(line.at);
+                    let text = line.text.clone();
+                    column = column.child(
+                        div()
+                            .id(("rdx-live", i))
+                            .relative()
+                            .w(px(760.))
+                            .flex_none()
+                            .flex()
+                            .py(px(16.))
+                            .pl(px(26.))
+                            .font_family(if console_skin { "Segoe UI" } else { p.font() })
+                            .text_size(px(cue_size))
+                            .line_height(px(cue_lh))
+                            .border_b_1()
+                            .border_color(p.accent.opacity(0.08))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(-14.))
+                                    .top(px(19.))
+                                    .bottom(px(19.))
+                                    .w(px(2.))
+                                    .when(is_active, |d| {
+                                        d.bg(linear_gradient(
+                                            180.,
+                                            linear_color_stop(p.accent2.opacity(0.85), 0.),
+                                            linear_color_stop(p.accent.opacity(0.19), 1.),
+                                        ))
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .w(px(65.))
+                                    .flex_none()
+                                    .pt(px(5.))
+                                    .font_family("Consolas")
+                                    .text_size(px(11.))
+                                    .line_height(px(15.4))
+                                    .text_color(if is_active { p.accent2 } else { p.dim })
+                                    .child(stamp),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .font_weight(if is_active {
+                                        gpui::FontWeight::SEMIBOLD
+                                    } else {
+                                        gpui::FontWeight::NORMAL
+                                    })
+                                    .text_color(if is_active { p.ink } else { p.soft })
+                                    .child(text),
+                            ),
+                    );
+                }
+            }
+        } else {
+            if total == 0 {
+                column = column.child(self.doc_placeholder(&ep, p));
+            }
+            let find_hits = self.find_hits();
+            let find_cur = find_hits.get(self.ui.find_at()).copied();
+            let cues = self.cues_ref();
+            let word_mode = self.prefs.word_mode();
+            let pending = self.prefs.reader_pending() / 100.;
+            for (i, c) in cues
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(last.saturating_sub(first))
+            {
+                let is_active = Some(i) == active;
+                let start = c.t as f32;
+                let stamp = clock(start);
+                // 没有词级时间戳时按空格切（真壳同样兜底），借一个局部向量，不 clone 整集
+                let synth: Vec<crate::transcript::Word> = if c.words.is_empty() {
+                    c.en.split(' ')
+                        .map(|w| crate::transcript::Word {
+                            text: w.to_string(),
+                            s: 0.,
+                            e: 0.,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let words: &[crate::transcript::Word] =
+                    if c.words.is_empty() { &synth } else { &c.words };
+                // 术语匹配只在真有术语表时做：术语表空着时逐句过一万词纯属白烧
+                let marks = if terms.is_empty() {
+                    Vec::new()
+                } else {
+                    let plain: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
+                    mt_core::study_ai::match_terms(&plain, &terms)
+                };
+                // 句内进度：当前句从自己起点推进到下一句起点；非当前句给 0（不参与逐词）
+                let frac = if is_active {
+                    let next = cues.get(i + 1).map(|c| c.t as f32).unwrap_or(duration);
+                    ((t - start) / (next - start).max(1.)).clamp(0., 1.)
+                } else {
+                    0.
+                };
+                let wstate = words::Words::new(words, t, frac);
+                // 逐句模式（设置里关掉逐词）：整句点亮、不画词级下划线
+                let idx = if is_active && word_mode {
+                    wstate.index()
+                } else {
+                    None
+                };
+                // MYT_PROF：逐词同步探针 —— 当前句 / 当前词 / 该词的起点，用来核对「高亮跟不跟得上音频」
+                if is_active && crate::probe::on("MYT_PROF") {
+                    let lag = idx
+                        .and_then(|k| words.get(k).map(|w| t - w.s as f32))
+                        .unwrap_or(-1.);
+                    crate::log_debug!(
+                        "word",
+                        "t={:.2} cue={} n_words={} idx={} lag={:.0}ms timed={}",
+                        t,
+                        i,
+                        words.len(),
+                        idx.map(|k| k as i64).unwrap_or(-1),
+                        lag * 1000.,
+                        wstate.timed()
+                    );
+                }
+                let seek_to = words::seek_target_for_line(
+                    start as f64,
+                    self.rt.audio().shared.pos(),
+                    t as f64,
+                    duration as f64,
+                )
+                .map(|v| v as f32)
+                .unwrap_or(start);
+                column = column.child(
+                    div()
+                        .id(("rdx-cue", i))
+                        .relative()
+                        .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
+                        .w(px(760.))
+                        .flex_none()
+                        .when(find_cur == Some(i), |d| {
+                            d.bg(crate::app::find::find_cur_bg(p))
+                        })
+                        .when(find_cur != Some(i) && find_hits.contains(&i), |d| {
+                            d.bg(crate::app::find::find_hit_bg(p))
+                        })
+                        // 真壳 `.cue.find-cur{box-shadow:inset 2px 0 0 accent2}`：左侧 2px 标线
+                        .when(find_cur == Some(i), |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .left(px(0.))
+                                    .top_0()
+                                    .bottom_0()
+                                    .w(px(2.))
+                                    .bg(p.accent2),
+                            )
+                        })
+                        .flex()
+                        .py(px(16.))
+                        .pl(px(26.))
+                        .font_family(if console_skin { "Segoe UI" } else { p.font() })
+                        .text_size(px(cue_size))
+                        .line_height(px(cue_lh))
+                        .border_b_1()
+                        .border_color(p.accent.opacity(0.08))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.set_elapsed(seek_to);
+                            this.set_playing(true);
+                            cx.notify();
+                        }))
+                        .child(
+                            // 真壳 `.cue::before`：左侧 2px 渐变竖条；`body.player-open` 下
+                            // left -14 / top 19 / bottom 19，从 accent2 渐变到 accent 22%。
                             div()
                                 .absolute()
-                                .left(px(0.))
-                                .top_0()
-                                .bottom_0()
+                                .left(px(-14.))
+                                .top(px(19.))
+                                .bottom(px(19.))
                                 .w(px(2.))
-                                .bg(p.accent2),
-                        )
-                    })
-                    .flex()
-                    .py(px(16.))
-                    .pl(px(26.))
-                    .font_family(if console_skin { "Segoe UI" } else { p.font() })
-                    .text_size(px(cue_size))
-                    .line_height(px(cue_lh))
-                    .border_b_1()
-                    .border_color(p.accent.opacity(0.08))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_elapsed(seek_to);
-                        this.set_playing(true);
-                        cx.notify();
-                    }))
-                    .child(
-                        // 真壳 `.cue::before`：左侧 2px 渐变竖条；`body.player-open` 下
-                        // left -14 / top 19 / bottom 19，从 accent2 渐变到 accent 22%。
-                        div()
-                            .absolute()
-                            .left(px(-14.))
-                            .top(px(19.))
-                            .bottom(px(19.))
-                            .w(px(2.))
-                            .when(is_active, |d| {
-                                d.bg(linear_gradient(
-                                    180.,
-                                    linear_color_stop(p.accent2.opacity(0.85), 0.),
-                                    linear_color_stop(p.accent.opacity(0.19), 1.),
-                                ))
-                            }),
-                    )
-                    .child(
-                        div()
-                            .w(px(65.))
-                            .flex_none()
-                            .pt(px(5.))
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .line_height(px(15.4))
-                            // 真壳 `.cue.active .stamp{color:var(--accent2)}`
-                            .text_color(if is_active { p.accent2 } else { p.dim })
-                            .child(stamp),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().flex().flex_wrap().flex_1().min_w_0().children(
-                                words.iter().enumerate().map(|(wi, w)| {
-                                    // 真壳 `.word` 三态：已读满亮 / 当前词带高亮带 / 未读降不透明度，
-                                    // 换词时 160ms 线性过渡（`words::Words` 出帧系数，这里插值）
-                                    let on = Some(wi) == idx;
-                                    let level = if is_active { wstate.level(wi) } else { 1. };
-                                    let alpha = if is_active {
-                                        pending + (1. - pending) * level
-                                    } else {
-                                        1.
-                                    };
-                                    // 点词查词（真壳长按/选中 → lookupWord(raw, at)）：
-                                    // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
-                                    let text = w.text.clone();
-                                    let at = w.s;
-                                    // 生词本三态 + 术语表记号（真壳 `.word.study-*` / `.word.vocab-mark`）
-                                    let st = self.library.study().status_of(&w.text);
-                                    // 一个词只出一个 div：词间距/上下留白/相对定位全挂在它身上。
-                                    // 早年是「外层 pr(4) + 内层 relative py(3)」两个 div，一万词就是
-                                    // 两万个节点，一帧光排版就几十毫秒。
-                                    // 真壳 `.word.active` 高亮带是罩住行盒下半截的实心色块（56%~95%），
-                                    // 必须画在文字**前面**（先入子节点=在下层），否则会盖住字形。
-                                    let mut wd = div()
-                                        .id(("rdx-w", (i << 16) | wi))
-                                        .relative()
-                                        .pr(px(4.))
-                                        .py(px(3.))
-                                        .cursor_pointer()
-                                        .text_color(if on {
-                                            p.bright
-                                        } else if is_active {
-                                            p.ink
-                                        } else {
-                                            p.soft
-                                        });
-                                    if on {
-                                        wd = wd.child(
-                                            div()
-                                                .absolute()
-                                                .left(px(0.))
-                                                .right(px(4.))
-                                                .top(px(band_top))
-                                                .h(px(band_h))
-                                                .bg(p.word_band()),
-                                        );
-                                    }
-                                    wd = wd.child(w.text.clone());
-                                    super::wordpanel::word_term_mark(
-                                        wd,
-                                        p,
-                                        st,
-                                        marks.get(wi).and_then(|m| m.as_ref()),
-                                        alpha,
-                                    )
-                                    .on_mouse_down(
-                                        gpui::MouseButton::Left,
-                                        cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {
-                                            cx.stop_propagation()
-                                        }),
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            this.word_open(&text, Some(at), cx);
-                                        },
+                                .when(is_active, |d| {
+                                    d.bg(linear_gradient(
+                                        180.,
+                                        linear_color_stop(p.accent2.opacity(0.85), 0.),
+                                        linear_color_stop(p.accent.opacity(0.19), 1.),
                                     ))
                                 }),
-                            ))
-                            .when(
-                                self.prefs.bilingual() && !c.zh.as_deref().unwrap_or("").is_empty(),
-                                |d| {
-                                    d.child(
-                                        div()
-                                            .mt(px(2.))
-                                            .font_family("Microsoft YaHei")
-                                            .text_size(px(14.))
-                                            .line_height(px(24.))
-                                            .text_color(if is_active { p.soft } else { p.dim })
-                                            .child(c.zh.clone().unwrap_or_default()),
-                                    )
-                                },
-                            ),
-                    ),
-            );
-        }
-        // 尾部占位：没摆出来的下半截用实测行高撑住，滚动行程才对得上
-        if tail_h > 0. {
-            column = column.child(div().h(px(tail_h)).flex_none());
+                        )
+                        .child(
+                            div()
+                                .w(px(65.))
+                                .flex_none()
+                                .pt(px(5.))
+                                .font_family("Consolas")
+                                .text_size(px(11.))
+                                .line_height(px(15.4))
+                                // 真壳 `.cue.active .stamp{color:var(--accent2)}`
+                                .text_color(if is_active { p.accent2 } else { p.dim })
+                                .child(stamp),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().flex().flex_wrap().flex_1().min_w_0().children(
+                                    words.iter().enumerate().map(|(wi, w)| {
+                                        // 真壳 `.word` 三态：已读满亮 / 当前词带高亮带 / 未读降不透明度，
+                                        // 换词时 160ms 线性过渡（`words::Words` 出帧系数，这里插值）
+                                        let on = Some(wi) == idx;
+                                        let level = if is_active { wstate.level(wi) } else { 1. };
+                                        let alpha = if is_active {
+                                            pending + (1. - pending) * level
+                                        } else {
+                                            1.
+                                        };
+                                        // 点词查词（真壳长按/选中 → lookupWord(raw, at)）：
+                                        // 词的起点时间戳一起传，面板里给「本词 12:45」胶囊
+                                        let text = w.text.clone();
+                                        let at = w.s;
+                                        // 生词本三态 + 术语表记号（真壳 `.word.study-*` / `.word.vocab-mark`）
+                                        let st = self.library.study().status_of(&w.text);
+                                        // 一个词只出一个 div：词间距/上下留白/相对定位全挂在它身上。
+                                        // 早年是「外层 pr(4) + 内层 relative py(3)」两个 div，一万词就是
+                                        // 两万个节点，一帧光排版就几十毫秒。
+                                        // 真壳 `.word.active` 高亮带是罩住行盒下半截的实心色块（56%~95%），
+                                        // 必须画在文字**前面**（先入子节点=在下层），否则会盖住字形。
+                                        let mut wd = div()
+                                            .id(("rdx-w", (i << 16) | wi))
+                                            .relative()
+                                            .pr(px(4.))
+                                            .py(px(3.))
+                                            .cursor_pointer()
+                                            .text_color(if on {
+                                                p.bright
+                                            } else if is_active {
+                                                p.ink
+                                            } else {
+                                                p.soft
+                                            });
+                                        if on {
+                                            wd = wd.child(
+                                                div()
+                                                    .absolute()
+                                                    .left(px(0.))
+                                                    .right(px(4.))
+                                                    .top(px(band_top))
+                                                    .h(px(band_h))
+                                                    .bg(p.word_band()),
+                                            );
+                                        }
+                                        wd = wd.child(w.text.clone());
+                                        super::wordpanel::word_term_mark(
+                                            wd,
+                                            p,
+                                            st,
+                                            marks.get(wi).and_then(|m| m.as_ref()),
+                                            alpha,
+                                        )
+                                        .on_mouse_down(
+                                            gpui::MouseButton::Left,
+                                            cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {
+                                                cx.stop_propagation()
+                                            }),
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.word_open(&text, Some(at), cx);
+                                            }),
+                                        )
+                                    }),
+                                ))
+                                .when(
+                                    self.prefs.bilingual()
+                                        && !c.zh.as_deref().unwrap_or("").is_empty(),
+                                    |d| {
+                                        d.child(
+                                            div()
+                                                .mt(px(2.))
+                                                .font_family("Microsoft YaHei")
+                                                .text_size(px(14.))
+                                                .line_height(px(24.))
+                                                .text_color(if is_active { p.soft } else { p.dim })
+                                                .child(c.zh.clone().unwrap_or_default()),
+                                        )
+                                    },
+                                ),
+                        ),
+                );
+            }
+            // 尾部占位：没摆出来的下半截用实测行高撑住，滚动行程才对得上
+            if tail_h > 0. {
+                column = column.child(div().h(px(tail_h)).flex_none());
+            }
         }
 
         // ---- 贴底 95 dock：时间轴 40 + 主体 55 ----

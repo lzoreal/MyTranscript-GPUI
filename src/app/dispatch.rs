@@ -229,7 +229,8 @@ impl AppState {
                         *self.rt.live_err_mut() = false;
                         *self.rt.live_progress_mut() = 0.8;
                         if !text.trim().is_empty() {
-                            *self.rt.live_text_mut() = text;
+                            *self.rt.live_text_mut() = text.clone();
+                            self.live_append_line(&text);
                         }
                     }
                     Err(e) => {

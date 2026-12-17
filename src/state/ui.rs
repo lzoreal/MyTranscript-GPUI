@@ -522,6 +522,8 @@ pub struct Ui {
     /// 待落地的跟随滚动目标（负值）；启动换页那一帧的滚动复位可能把首次 set_offset 覆盖掉，
     /// 下一帧发现 offset 还没到位就重试一次，到位后清零
     reader_follow_goal: f32,
+    /// 实时识别字幕已自动跟随到的行数（新行追加时滚到底）
+    live_rows_seen: usize,
     /// 正在拖底部进度条：这期间 `elapsed` 是「手的位置」而不是「听到的位置」，
     /// 每 tick 从音频回写会把手按住的那根线拽回去，所以要冻结回写。
     /// 存的是**最后一次拖动事件的时间**：鼠标甩出控件后收不到 `mouse_up`，
@@ -696,6 +698,7 @@ impl Ui {
             show_row_h: 0.,
             reader_follow: None,
             reader_follow_goal: 0.,
+            live_rows_seen: 0,
             scrub: None,
             seek_track: ScrollHandle::new(),
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
@@ -1630,6 +1633,12 @@ impl Ui {
     }
     pub fn reader_follow_goal_mut(&mut self) -> &mut f32 {
         &mut self.reader_follow_goal
+    }
+    pub fn live_rows_seen(&self) -> usize {
+        self.live_rows_seen
+    }
+    pub fn live_rows_seen_mut(&mut self) -> &mut usize {
+        &mut self.live_rows_seen
     }
     pub fn win_box(&self) -> (f32, f32, f32, f32) {
         self.win_box
