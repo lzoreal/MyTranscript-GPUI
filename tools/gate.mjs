@@ -108,6 +108,13 @@ const pages = [
   {
     page: 'reader', ref: 'self-wallpaper-log', self: true, limit: 3, theme: 'surveillance', env: 'MYT_PAUSE=1;MYT_AT=51;MYT_WP=1', settle: 2000,
   },
+  // 海报墙阅读页（body.player-open）：底栏控件/进度条、顶栏渐变、去分隔线、暖色光斑。
+  // 真壳 clean 配置字幕关闭，底栏只显示倍速与更多，无法覆盖字幕开启的三快捷项；
+  // 这一帧作为自基线，守住整块骨架、字重、间距与光斑不回归。
+  {
+    page: 'reader', ref: 'self-poster-reader', self: true, limit: 3, theme: 'ct-pack-folia-poster',
+    env: 'MYT_PAUSE=1;MYT_AT=36', settle: 2000,
+  },
   // 沉浸阅读（真壳 setImmersive）：藏底部 dock 与阅读顶栏动作，左下角浮封面缩略图（点它 / Esc 退出）。
   {
     page: 'reader', ref: 'self-immersive', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_IMMERSIVE=1', settle: 2000,

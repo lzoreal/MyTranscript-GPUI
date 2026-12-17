@@ -353,47 +353,64 @@ impl Render for AppState {
                         .size_full()
                         .bg(gpui::rgb(0x0d0b09)),
                 );
-                // 真壳 `body.player-open`：radial-gradient(110% 68% at 50% 0%) 暖光。
-                // GPUI 只有线性渐变，用「纵向暖光 + 左右向中心淡出的底暗层」近似同一光斑。
-                root = root.child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .left(px(0.))
-                        .w(px(vw))
-                        .h(px(vw * 0.40))
-                        .bg(gpui::linear_gradient(
-                            180.,
-                            gpui::linear_color_stop(gpui::rgba(0x2a1a128f), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
-                        )),
-                );
-                root = root.child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .left(px(0.))
-                        .w(px(vw * 0.5))
-                        .h(px(vw * 0.40))
-                        .bg(gpui::linear_gradient(
-                            90.,
-                            gpui::linear_color_stop(gpui::rgba(0x0d0b09ff), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
-                        )),
-                );
-                root = root.child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .right(px(0.))
-                        .w(px(vw * 0.5))
-                        .h(px(vw * 0.40))
-                        .bg(gpui::linear_gradient(
-                            90.,
-                            gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0x0d0b09ff), 1.),
-                        )),
-                );
+                if p.pack.poster() {
+                    // 真壳 `body.player-open`：radial-gradient(110% 68% at 50% 0%) 暖光。
+                    // GPUI 只有线性渐变，用「纵向暖光 + 左右向中心淡出的底暗层」近似同一光斑；
+                    // 颜色只属于海报墙主题包，其他主题保留自己的底光。
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .top(px(0.))
+                            .left(px(0.))
+                            .w(px(vw))
+                            .h(px(vw * 0.40))
+                            .bg(gpui::linear_gradient(
+                                180.,
+                                gpui::linear_color_stop(gpui::rgba(0x2a1a128f), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
+                            )),
+                    );
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .top(px(0.))
+                            .left(px(0.))
+                            .w(px(vw * 0.5))
+                            .h(px(vw * 0.40))
+                            .bg(gpui::linear_gradient(
+                                90.,
+                                gpui::linear_color_stop(gpui::rgba(0x0d0b09ff), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
+                            )),
+                    );
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .top(px(0.))
+                            .right(px(0.))
+                            .w(px(vw * 0.5))
+                            .h(px(vw * 0.40))
+                            .bg(gpui::linear_gradient(
+                                90.,
+                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0x0d0b09ff), 1.),
+                            )),
+                    );
+                } else {
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .top(px(0.))
+                            .left(px(0.))
+                            .w(px(vw))
+                            .h(px(vw * 0.5))
+                            .bg(gpui::linear_gradient(
+                                180.,
+                                gpui::linear_color_stop(gpui::rgba(0x9a5a2e40), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
+                            )),
+                    );
+                }
             } else {
                 root = root.child(
                     div()

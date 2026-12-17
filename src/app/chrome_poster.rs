@@ -7,7 +7,15 @@ use crate::data::clock;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{Animation, AnimationExt, AnyElement, Context, Div, FontWeight, div, px, rgb, rgba};
+use gpui::{
+    Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, div,
+    point, px, relative, rgb, rgba,
+};
+
+const MONO: &str = crate::pages::MONO;
+/// 阅读页顶栏高度与其渐变中段（真壳 `color-mix(82%) 56%`）。
+const READER_TOP_H: f32 = 56.;
+const READER_TOP_MID: f32 = 0.56;
 
 fn glass_bg() -> gpui::Rgba {
     // 真壳 --folia-glass: rgba(18, 18, 20, .62)
@@ -258,19 +266,21 @@ impl AppState {
         strip.into_any_element()
     }
 
-    /// 底部播放器：收起态 300px 药丸，鼠标移入展开 700px 玻璃 dock。
+    /// 底部播放器（folia-poster）：阅读态 580px；普通页有封面固定 700px 常开；
+    /// 无封面缩成 300px，悬停/聚焦展开到 340px，且只保留封面占位、标题与播放键。
     pub(crate) fn poster_dock(&self, p: &Palette, vw: f32, cx: &mut Context<Self>) -> AnyElement {
         let on_reader = self.ui.page() == Page::Reader;
-        let open = self.ui.poster_dock_open() || on_reader;
         let ep = self.current_episode().cloned();
         let playing = self.library.playing();
+        let live = self.library.live();
         let ratio = match ep.as_ref() {
-            Some(ep) if !self.library.live() => {
-                (self.library.elapsed() / ep.seconds.max(1) as f32).clamp(0., 1.)
-            }
+            Some(ep) if !live => (self.library.elapsed() / ep.seconds.max(1) as f32).clamp(0., 1.),
             _ => 0.,
         };
-        let timeout =
+        // 真壳：`.dock, body.player-open .dock` 固定 700px；无封面才收 300/340px；
+        // `body.player-open .dock` 覆盖为 580px，并隐藏切集/快进/快捷/工具。
+        let compact = !on_reader && ep.is_none() && !live;
+        let timeout = if compact {
             div()
                 .id("poster-dock-hit")
                 .on_hover(cx.listener(|this, on: &bool, _, cx| {
@@ -279,137 +289,44 @@ impl AppState {
                         *this.ui.poster_dock_open_mut() = v;
                         cx.notify();
                     }
-                }));
-
-        if !open {
-            let title = ep
-                .as_ref()
-                .map(|e| short(&e.title, 26))
-                .unwrap_or_else(|| "还没有在播的单集".to_string());
-            let meta = match ep.as_ref() {
-                Some(e) => format!("{} · {}", short(&e.show, 14), clock(self.library.elapsed())),
-                None => "去播客库挑一集".to_string(),
-            };
-            let cover: AnyElement = match ep.as_ref() {
-                Some(e) => ui::cover(self.rt.art(), ui::initial_of(&e.show), 36., &e.slug, 999.)
-                    .into_any_element(),
-                None => div()
-                    .size(px(36.))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(rgb(0x19191d))
-                    .border_1()
-                    .border_color(rgba(0xffffff14))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icons::icon("waves", 15., rgba(0xf7f4ee55)))
-                    .into_any_element(),
-            };
-            let bar = div()
-                .h(px(2.))
-                .w_full()
-                .rounded_full()
-                .bg(rgba(0xffffff1a))
-                .overflow_hidden()
-                .child(div().h_full().w(px(272. * ratio)).bg(p.accent));
-            return div()
-                .absolute()
-                .bottom(px(16.))
-                .left(px(0.))
-                .right(px(0.))
-                .flex()
-                .justify_center()
-                .child(
-                    timeout
-                        .w(px(300.))
-                        .px(px(14.))
-                        .py(px(6.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .rounded(px(25.))
-                        .border_1()
-                        .border_color(glass_line())
-                        .bg(rgb(0x141417))
-                        .child(
-                            div()
-                                .h(px(36.))
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(cover)
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(0.))
-                                        .flex()
-                                        .flex_col()
-                                        .child(
-                                            div()
-                                                .text_size(px(12.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(p.ink)
-                                                .overflow_hidden()
-                                                .whitespace_nowrap()
-                                                .child(title),
-                                        )
-                                        .child(
-                                            div()
-                                                .mt(px(1.))
-                                                .font_family("Consolas")
-                                                .text_size(px(10.))
-                                                .text_color(p.dim)
-                                                .overflow_hidden()
-                                                .whitespace_nowrap()
-                                                .child(meta),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .id("poster-pill-play")
-                                        .size(px(36.))
-                                        .flex_none()
-                                        .rounded_full()
-                                        .bg(rgb(0xf4efe6))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .cursor_pointer()
-                                        .child(icons::icon(
-                                            if playing { "pause" } else { "play" },
-                                            15.,
-                                            rgb(0x101013),
-                                        ))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_play();
-                                            cx.notify();
-                                        })),
-                                ),
-                        )
-                        .child(bar),
-                )
-                .into_any_element();
-        }
-
-        // 展开态：700px 玻璃 dock（阅读页 580），进度条 + 封面/标题/控制
+                }))
+        } else {
+            div().id("poster-dock-full")
+        };
+        let compact_hover = compact && self.ui.poster_dock_open();
+        let buffering = self
+            .rt
+            .audio()
+            .shared
+            .loading
+            .load(std::sync::atomic::Ordering::Relaxed);
         let w = if on_reader {
             580.0_f32.min(vw - 32.)
+        } else if compact {
+            if compact_hover {
+                340.0_f32.min(vw - 32.)
+            } else {
+                300.0_f32.min(vw - 32.)
+            }
         } else {
             700.0_f32.min(vw - 140.)
         };
-        let ep_title = ep
-            .as_ref()
-            .map(|e| short(&e.title, 46))
-            .unwrap_or_else(|| "还没有在播的单集".to_string());
-        let ep_meta = ep
-            .as_ref()
-            .map(|e| format!("{} · {}", e.show, e.date))
-            .unwrap_or_else(|| "去播客库挑一集".to_string());
-        let cover: AnyElement = match ep.as_ref() {
-            Some(e) => ui::cover(self.rt.art(), ui::initial_of(&e.show), 46., &e.slug, 13.)
-                .into_any_element(),
-            None => div()
+        let ep_title = if live {
+            let n = short(self.library.live_name(), 46);
+            if n.is_empty() {
+                "直播电台".to_string()
+            } else {
+                n
+            }
+        } else {
+            ep.as_ref()
+                .map(|e| short(&e.title, 46))
+                .unwrap_or_else(|| "从剧集列表选一集".to_string())
+        };
+        let show_name = ep.as_ref().map(|e| e.show.clone()).unwrap_or_default();
+        let show_date = ep.as_ref().map(|e| e.date.clone()).unwrap_or_default();
+        let cover: AnyElement = if live {
+            div()
                 .size(px(46.))
                 .flex_none()
                 .rounded(px(13.))
@@ -419,25 +336,45 @@ impl AppState {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icons::icon("waves", 18., rgba(0xf7f4ee55)))
-                .into_any_element(),
+                .child(icons::icon("radio", 18., p.accent))
+                .into_any_element()
+        } else {
+            match ep.as_ref() {
+                Some(e) => ui::cover(self.rt.art(), ui::initial_of(&e.show), 46., &e.slug, 13.)
+                    .into_any_element(),
+                None => div()
+                    .size(px(46.))
+                    .flex_none()
+                    .rounded(px(13.))
+                    .bg(rgb(0x19191d))
+                    .border_1()
+                    .border_color(rgba(0xffffff14))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icons::icon("waves", 18., rgba(0xf7f4ee55)))
+                    .into_any_element(),
+            }
         };
         let cur = self.library.elapsed();
         let total = ep.as_ref().map(|e| e.seconds).unwrap_or(0);
         // 真壳 `body.player-open .dock`：按钮行在上，进度条在底部；未开字幕模块时
         // `#dockModeBtn/#dockLangBtn` 被 `body.subs-off` 隐藏，只留速度与更多。
+        let motion = self.rt.motion();
         let epstep = |id: &'static str, icon: &'static str| {
+            let col = gpui::Rgba::from(motion.hover_color(id, rgba(0xf7f4ee6b), p.ink));
             div()
                 .id(id)
+                .relative()
                 .size(px(28.))
                 .rounded_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(rgba(0xffffff0d)).text_color(rgba(0xf7f4eeff)))
-                .text_color(rgba(0xf7f4ee6b))
-                .child(icons::icon(icon, 14., rgba(0xf7f4ee6b)))
+                .hover(|s| s.bg(rgba(0xffffff0d)))
+                .child(motion.hover_probe(id, id))
+                .child(icons::icon(icon, 14., col))
         };
         let skip_btn = |id: &'static str, label: &'static str| {
             div()
@@ -448,7 +385,7 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .font_family("Consolas")
+                .font_family(MONO)
                 .text_size(px(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgba(0xf7f4ee80))
@@ -456,20 +393,25 @@ impl AppState {
                 .child(label)
         };
         let quick_btn = |id: &'static str, label: &str, on: bool| {
-            let text_color = if on { p.accent } else { rgba(0xf7f4ee8f) };
+            let (fg, bg) = if on {
+                (p.accent, rgba(0xfd5c4724))
+            } else {
+                (p.ink, rgba(0xffffff12))
+            };
             div()
                 .id(id)
                 .h(px(28.))
                 .px(px(9.))
                 .rounded_full()
+                .bg(bg)
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(text_color)
-                .hover(|s| s.bg(rgba(0xffffff13)).text_color(rgba(0xf7f4eeff)))
+                .text_color(fg)
+                .hover(|s| s.bg(rgba(0xffffff1a)).text_color(rgba(0xf7f4eeff)))
                 .child(label.to_string())
         };
         let mut quick = div()
@@ -531,150 +473,262 @@ impl AppState {
                 )),
             );
         }
-        let track_w = (w - 132.).max(1.);
-        let fill_w = (track_w * ratio).max(2.);
-        let pbar = div()
-            .mx(px(2.))
-            .mt(px(12.))
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(
-                div()
-                    .w(px(38.))
-                    .font_family("Consolas")
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgba(0xf7f4ee75))
-                    .child(clock(cur)),
-            )
-            .child(
-                div().flex_1().h(px(18.)).flex().items_center().child(
+        let time_col = |text: String, end: bool| {
+            div()
+                .w(px(38.))
+                .font_family(MONO)
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgba(0xf7f4ee75))
+                .when(end, |d| d.flex().justify_end())
+                .child(text)
+        };
+        let pbar: AnyElement = if live {
+            // body.live-stream：隐藏 seek/已播填充/总时长与切集/快进，只留当前时间与 LIVE。
+            div()
+                .mx(px(2.))
+                .mt(px(12.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(time_col(clock(cur), false))
+                .child(div().flex_1())
+                .child(
                     div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .text_size(px(11.))
+                        .text_color(p.accent)
+                        .child(div().size(px(6.)).rounded_full().bg(p.accent))
+                        .child("LIVE"),
+                )
+                .into_any_element()
+        } else {
+            let knob_shadow = vec![
+                BoxShadow {
+                    color: rgba(0x00000059).into(),
+                    blur_radius: px(0.),
+                    spread_radius: px(1.),
+                    inset: false,
+                    offset: point(px(0.), px(0.)),
+                },
+                BoxShadow {
+                    color: rgba(0xfd5c478c).into(),
+                    blur_radius: px(12.),
+                    spread_radius: px(0.),
+                    inset: false,
+                    offset: point(px(0.), px(0.)),
+                },
+            ];
+            div()
+                .mx(px(2.))
+                .mt(px(12.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(time_col(clock(cur), false))
+                .child(
+                    // 真壳 `.track` 里叠透明 range；这里用同一套 scrub 流程：按下/拖动只动
+                    // UI 位置，松手才真 seek 音频。
+                    div()
+                        .id("poster-seek")
                         .relative()
-                        .w_full()
-                        .h(px(4.))
-                        .rounded_full()
-                        .bg(rgba(0xffffff1a))
+                        .flex_1()
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .track_scroll(self.ui.seek_track())
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                if !this.library.live() {
+                                    this.scrub_from_x(f32::from(ev.position.x));
+                                    cx.notify();
+                                }
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
+                            if ev.pressed_button == Some(MouseButton::Left) && !this.library.live()
+                            {
+                                this.scrub_from_x(f32::from(ev.position.x));
+                                cx.notify();
+                            }
+                        }))
+                        .on_mouse_up(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.scrub_end();
+                                cx.notify();
+                            }),
+                        )
                         .child(
                             div()
                                 .relative()
-                                .h_full()
-                                .w(px(fill_w))
+                                .w_full()
+                                .h(px(4.))
                                 .rounded_full()
-                                .bg(gpui::linear_gradient(
-                                    90.,
-                                    gpui::linear_color_stop(rgba(0xfea094ff), 0.),
-                                    gpui::linear_color_stop(rgba(0xfd5c47ff), 1.),
-                                ))
+                                .bg(rgba(0xffffff1a))
                                 .child(
                                     div()
-                                        .absolute()
-                                        .top(px(-1.5))
-                                        .right(px(-3.5))
-                                        .size(px(7.))
+                                        .relative()
+                                        .h_full()
+                                        .w(relative(ratio.max(0.0001)))
+                                        .min_w(px(0.))
                                         .rounded_full()
-                                        .bg(rgb(0xffffffff)),
+                                        .bg(gpui::linear_gradient(
+                                            90.,
+                                            gpui::linear_color_stop(rgba(0xfea094ff), 0.),
+                                            gpui::linear_color_stop(rgba(0xfd5c47ff), 1.),
+                                        ))
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .top(px(-1.5))
+                                                .right(px(-3.5))
+                                                .size(px(7.))
+                                                .rounded_full()
+                                                .bg(rgb(0xffffffff))
+                                                .shadow(knob_shadow),
+                                        ),
                                 ),
                         ),
-                ),
-            )
-            .child(
+                )
+                .child(time_col(clock(total as f32), true))
+                .into_any_element()
+        };
+        let mut info = div().flex_1().min_w(px(0.)).flex().flex_col().child(
+            div()
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.ink)
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(ep_title),
+        );
+        if !compact && live {
+            info = info.child(
                 div()
-                    .w(px(38.))
-                    .font_family("Consolas")
+                    .mt(px(3.))
                     .text_size(px(11.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgba(0xf7f4ee75))
-                    .flex()
-                    .justify_end()
-                    .child(clock(total as f32)),
+                    .text_color(rgba(0xf7f4ee80))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child("RADIO · LIVE"),
             );
-        let dock = div()
+        } else if !compact && ep.is_some() {
+            info = info.child(
+                div()
+                    .mt(px(3.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_size(px(11.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(div().text_color(rgba(0xf7f4ee80)).child(show_name))
+                    .child(div().text_color(rgba(0xf7f4ee33)).child("·"))
+                    .child(div().text_color(rgba(0xf7f4ee80)).child(show_date)),
+            );
+        }
+        let mut controls = div().flex().items_center().gap(px(6.));
+        if !live && !compact {
+            controls = controls
+                .child(epstep("poster-prev", "skip_prev").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.prev_episode();
+                        cx.notify();
+                    },
+                )))
+                .child(skip_btn("poster-back15", "−15″").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.skip_by(-15.);
+                        cx.notify();
+                    },
+                )));
+        }
+        let play_inner: AnyElement = if buffering && playing {
+            // 真壳 `.playbtn.buffering .spin`：17px 圆环 + 顶部高亮弧（静态近似，避免额外动画帧）。
+            div()
+                .relative()
+                .size(px(17.))
+                .rounded_full()
+                .border_2()
+                .border_color(rgba(0x1010132e))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(-1.))
+                        .left(px(6.5))
+                        .w(px(2.))
+                        .h(px(7.))
+                        .rounded_full()
+                        .bg(rgb(0x101013)),
+                )
+                .into_any_element()
+        } else {
+            icons::icon(if playing { "pause" } else { "play" }, 16., rgb(0x101013))
+                .into_any_element()
+        };
+        controls = controls.child(
+            div()
+                .id("poster-play")
+                .size(px(44.))
+                .rounded_full()
+                .bg(rgb(0xf4efe6))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(0xf0ebe2)))
+                .shadow(vec![
+                    BoxShadow {
+                        color: rgba(0x000000e6).into(),
+                        blur_radius: px(24.),
+                        spread_radius: px(-10.),
+                        inset: false,
+                        offset: point(px(0.), px(10.)),
+                    },
+                    BoxShadow {
+                        color: rgba(0xffffffff).into(),
+                        blur_radius: px(0.),
+                        spread_radius: px(0.),
+                        inset: true,
+                        offset: point(px(0.), px(1.)),
+                    },
+                ])
+                .child(play_inner)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.toggle_play();
+                    cx.notify();
+                })),
+        );
+        if !live && !compact {
+            controls = controls
+                .child(
+                    skip_btn("poster-fwd30", "+30″").on_click(cx.listener(|this, _, _, cx| {
+                        this.skip_by(30.);
+                        cx.notify();
+                    })),
+                )
+                .child(epstep("poster-next", "skip_next").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.next_episode();
+                        cx.notify();
+                    },
+                )));
+        }
+        let mut dock = div()
             .flex()
             .items_center()
             .gap(px(12.))
             .child(cover)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.ink)
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(ep_title),
-                    )
-                    .child(
-                        div()
-                            .mt(px(3.))
-                            .text_size(px(11.))
-                            .text_color(rgba(0xf7f4ee80))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(ep_meta),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(epstep("poster-prev", "skip_prev").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.prev_episode();
-                            cx.notify();
-                        },
-                    )))
-                    .child(skip_btn("poster-back15", "−15″").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.skip_by(-15.);
-                            cx.notify();
-                        },
-                    )))
-                    .child(
-                        div()
-                            .id("poster-play")
-                            .size(px(44.))
-                            .rounded_full()
-                            .bg(rgb(0xf4efe6))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgb(0xfffffff2)))
-                            .child(icons::icon(
-                                if playing { "pause" } else { "play" },
-                                16.,
-                                rgb(0x101013),
-                            ))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_play();
-                                cx.notify();
-                            })),
-                    )
-                    .child(skip_btn("poster-fwd30", "+30″").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.skip_by(30.);
-                            cx.notify();
-                        },
-                    )))
-                    .child(epstep("poster-next", "skip_next").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.next_episode();
-                            cx.notify();
-                        },
-                    ))),
-            )
-            .child(quick)
-            .child(
+            .child(info)
+            .child(controls);
+        if !compact {
+            dock = dock.child(quick).child(
                 div()
                     .id("poster-tools")
                     .size(px(34.))
@@ -692,6 +746,7 @@ impl AppState {
                         cx.notify();
                     })),
             );
+        }
         div()
             .absolute()
             .bottom(px(20.))
@@ -711,17 +766,37 @@ impl AppState {
                     .border_1()
                     .border_color(glass_line())
                     .bg(glass_bg())
+                    .overflow_hidden()
+                    // 真壳 dock 是覆盖页面的实体层：整块拦截点击，不能漏给下面的逐句。
+                    .occlude()
+                    .shadow(vec![
+                        BoxShadow {
+                            color: rgba(0x000000eb).into(),
+                            blur_radius: px(70.),
+                            spread_radius: px(-28.),
+                            inset: false,
+                            offset: point(px(0.), px(26.)),
+                        },
+                        BoxShadow {
+                            color: rgba(0x00000042).into(),
+                            blur_radius: px(10.),
+                            spread_radius: px(0.),
+                            inset: false,
+                            offset: point(px(0.), px(2.)),
+                        },
+                        BoxShadow {
+                            color: rgba(0xffffff17).into(),
+                            blur_radius: px(0.),
+                            spread_radius: px(0.),
+                            inset: true,
+                            offset: point(px(0.), px(1.)),
+                        },
+                    ])
                     .child(dock);
-                if ep.is_some() {
+                if ep.is_some() || live {
                     card = card.child(pbar);
                 }
-                // 真壳 dock 展开：width 300→700 约 320ms ease-out（GPUI 直接插宽度）
-                card.with_animation(
-                    ("poster-dock-open", on_reader as u32),
-                    Animation::new(std::time::Duration::from_millis(320))
-                        .with_easing(gpui::ease_out_quint()),
-                    move |el, t| el.w(px(300. + (w - 300.) * t)),
-                )
+                card
             })
             .into_any_element()
     }
@@ -737,6 +812,7 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let side = (vw * 0.03).clamp(18., 48.);
+        let split_y = READER_TOP_H * READER_TOP_MID;
         let edge = rgba(0xffffff24);
         let open_series = self.ui.reader_series_open();
         let open_notes = self.ui.reader_notes_open();
@@ -839,17 +915,17 @@ impl AppState {
             .flex()
             .items_center()
             .justify_between()
-            .occlude()
             // 真壳 `body.player-open .reader-top-actions`：
             // linear-gradient(player-bg 0%, color-mix(82%) 56%, transparent 100%)、无下边框。
-            // 两段线性层精确还原 0/56/100 三档 alpha。
+            // 两段线性层精确还原 0/56/100 三档 alpha；容器不 occlude，按钮以外的区域
+            // 保持真壳 `pointer-events:none`，正文逐句仍可点击。
             .child(
                 div()
                     .absolute()
                     .top(px(0.))
                     .left(px(0.))
                     .right(px(0.))
-                    .h(px(31.36))
+                    .h(px(split_y))
                     .bg(gpui::linear_gradient(
                         180.,
                         gpui::linear_color_stop(rgba(0x0d0b09ff), 0.),
@@ -859,7 +935,7 @@ impl AppState {
             .child(
                 div()
                     .absolute()
-                    .top(px(31.36))
+                    .top(px(split_y))
                     .left(px(0.))
                     .right(px(0.))
                     .bottom(px(0.))
@@ -920,7 +996,7 @@ impl AppState {
             .top(px(15.))
             .left(px(side))
             .right(px(side))
-            .h(px(56.))
+            .h(px(READER_TOP_H))
             .flex()
             .child(inner)
             .into_any_element()

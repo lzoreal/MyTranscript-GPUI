@@ -254,6 +254,8 @@ impl AppState {
             *self.prefs.station_mut() = Some(i);
             *self.library.live_mut() = true;
             *self.library.playing_mut() = true;
+            *self.library.live_name_mut() = NAMES[i].to_string();
+            *self.library.live_url_mut() = URLS[i].to_string();
             self.rt.audio().play(URLS[i], NAMES[i], 0);
             self.toast(format!("正在收听 {}", NAMES[i]), cx);
         }
