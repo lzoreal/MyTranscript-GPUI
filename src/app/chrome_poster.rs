@@ -1315,7 +1315,7 @@ impl AppState {
             .into_any_element()
     }
 
-    /// 真壳 `.folia-locate`：首页右下角「定位到正在播放」悬浮胶囊（三根跳动柱 + 文字）。
+    /// 真壳 `.folia-locate`：首页右下角「正在播放」悬浮胶囊（三根跳动柱 + 文字；aria 才是定位到正在播放）。
     /// 点击把在播瓦片滑回视口中央并闪一圈；位置固定 right 24 / bottom 104，不占 dock。
     pub(crate) fn poster_locate_btn(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let motion = self.rt.motion().clone();
@@ -1374,7 +1374,7 @@ impl AppState {
             .text_color(rgb(0xf7f4ee))
             .child(motion.hover_wash("poster-locate-wash", gpui::Hsla::from(p.accent), px(999.)))
             .child(bars)
-            .child("定位到正在播放")
+            .child("正在播放")
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();
                 this.poster_locate_playing(window, cx);
@@ -1389,7 +1389,8 @@ impl AppState {
             .absolute()
             .right(px(24.))
             .bottom(px(104.))
-            .w(px(142.))
+            // 真壳高度 42、宽度随内容（padding 0 12/16 + 三柱 10 + gap 9 + 12px 四字 ≈ 98）
+            .w(px(101.))
             .h(px(42.))
             .occlude()
             .child(btn)

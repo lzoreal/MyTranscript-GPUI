@@ -1458,7 +1458,12 @@ impl AppState {
         let closing_key = peek_close.map(|(k, _)| k);
         let dim_active = dim_amount > 0.004;
         let cursor = self.ui.poster_cursor();
-        let locate_flash = self.ui.poster_locate_flash();
+        // 真壳定位闪圈等相机落定（scrollend / 620ms 兜底）才触发，不在滑行途中就开始衰减。
+        let locate_flash = if self.ui.poster_cam().is_none() {
+            self.ui.poster_locate_flash()
+        } else {
+            None
+        };
         let now_playing = !self.library.live() && self.current_episode().is_some();
         // 真壳 syncPlayingTiles：只标一张在播瓦片（同节目的其他副本保持普通卡，不再重复显示歌词/放大）。
         let playing_key = if now_playing {
@@ -1854,6 +1859,13 @@ impl AppState {
                             10.
                         };
                         let hovered = hover == Some(key);
+                        // 真壳 `:not(.wall-scrolling)`：滚轮/惯性/拖拽/相机滑行时暂停 hover 推近（560ms 缩回），
+                        // 墙停稳后若指针仍压在卡上再推近，避免整墙移动时像在「拖着放大卡」。
+                        let wall_busy = self.ui.poster_wall_anim()
+                            || self.ui.poster_wall_drag().is_some()
+                            || self.ui.poster_wall_pending_y().abs() > 0.5
+                            || self.ui.poster_wall_mom_x().abs() > 0.01
+                            || self.ui.poster_wall_mom_y().abs() > 0.01;
                         // 放大/收起飞行期（真壳 `.is-tile-flight`）：飞行中隐藏 hover 缩放、右上快捷钮与底部操作条，
                         // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按弹簧 p>=0.86 进入。
                         let peek_in_flight =
@@ -1879,9 +1891,13 @@ impl AppState {
                         // 真壳最新样式：`#homeRecommended .pod-card { filter:none }`，hover 已无整卡提亮；
                         // 只有封面真实推近 1.055（560ms cubic-bezier(.2,.76,.22,1)）、标题/元信息上抬 4px（320ms）、
                         // 斜光从 -18% 扫到 0（460ms）。移出时同样平滑缩回（hover_out 记录 560ms 窗口）。
-                        let hover_fx = hovered && !peek_in_flight && !expanded && !is_playing_tile;
-                        let hover_out_active = hover_out_key == Some(key)
-                            && !hovered
+                        let hover_fx = hovered
+                            && !wall_busy
+                            && !peek_in_flight
+                            && !expanded
+                            && !is_playing_tile;
+                        let hover_out_active = ((hover_out_key == Some(key) && !hovered)
+                            || (hovered && wall_busy))
                             && !peek_in_flight
                             && !expanded
                             && !is_playing_tile;
@@ -2565,6 +2581,7 @@ impl AppState {
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(fg)
                                     .cursor_pointer()
+                                    .hover(|d| d.top(px(-1.)))
                                     .active(|d| d.opacity(0.86))
                                     .child(m.hover_wash(id, gpui::Hsla::from(wash), px(999.)))
                                     .child(label)
@@ -2622,9 +2639,13 @@ impl AppState {
                                 )
                                 .with_animation(
                                     ("poster-peek-bar", pk),
-                                    Animation::new(std::time::Duration::from_millis(240))
+                                    // 真壳 `.tile-peek`：is-tile-ready 后 delay 65ms，opacity 180ms / 位移 260ms
+                                    Animation::new(std::time::Duration::from_millis(305))
                                         .with_easing(gpui::ease_out_quint()),
-                                    |el, t| el.opacity(t).bottom(px(-12. * (1. - t))),
+                                    |el, t| {
+                                        let u = ((t * 305. - 65.) / 240.).clamp(0., 1.);
+                                        el.opacity(u).bottom(px(-12. * (1. - u)))
+                                    },
                                 );
                             card = card.child(bar);
                         }
