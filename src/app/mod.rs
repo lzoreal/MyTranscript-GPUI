@@ -295,6 +295,8 @@ impl AppState {
         *self.ui.poster_peek_from_mut() = None;
         *self.ui.poster_cam_mut() = None;
         *self.ui.poster_cover_stage_mut() = None;
+        *self.ui.poster_cursor_mut() = None;
+        *self.ui.poster_locate_flash_mut() = None;
         cx.notify();
     }
     /// 侧边栏条目（真壳 `base.html` 的两组 `.nav`）：`(路由 id, 图标名, 标签, 页面)`。

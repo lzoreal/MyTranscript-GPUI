@@ -538,6 +538,10 @@ impl AppState {
                                 cx.notify();
                             }
                         }))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.open_player(cx);
+                        }))
                         .child(
                             div()
                                 .h(px(36.))
@@ -1274,6 +1278,87 @@ impl AppState {
             .into_any_element()
     }
 
+    /// 真壳 `.folia-locate`：首页右下角「定位到正在播放」悬浮胶囊（三根跳动柱 + 文字）。
+    /// 点击把在播瓦片滑回视口中央并闪一圈；位置固定 right 24 / bottom 104，不占 dock。
+    pub(crate) fn poster_locate_btn(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let motion = self.rt.motion().clone();
+        let mut bars = div().flex().items_end().gap(px(2.)).h(px(14.));
+        for (i, (h, delay)) in [(7., 0.0f32), (13., 0.16), (9., 0.42)]
+            .into_iter()
+            .enumerate()
+        {
+            let phase = delay / 0.9 * std::f32::consts::TAU;
+            bars = bars.child(
+                div()
+                    .w(px(2.))
+                    .h(px(h))
+                    .rounded(px(1.))
+                    .bg(rgb(0xf7f4ee))
+                    .with_animation(
+                        ("poster-locate-bar", i),
+                        Animation::new(std::time::Duration::from_millis(900)).repeat_synced(),
+                        move |el, t| {
+                            let w = 0.5
+                                + 0.5
+                                    * (t * std::f32::consts::TAU + phase
+                                        - std::f32::consts::FRAC_PI_2)
+                                        .sin();
+                            let k = 0.55 + 0.45 * w;
+                            el.h(px(h * k)).opacity(0.55 + 0.45 * w)
+                        },
+                    ),
+            );
+        }
+        let btn = div()
+            .id("poster-locate")
+            .relative()
+            .w_full()
+            .h_full()
+            .pl(px(12.))
+            .pr(px(16.))
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(0xffffff24))
+            .bg(rgba(0x0a0a0ce0))
+            .flex()
+            .items_center()
+            .gap(px(9.))
+            .cursor_pointer()
+            .shadow(vec![BoxShadow {
+                color: rgba(0x00000085).into(),
+                blur_radius: px(38.),
+                spread_radius: px(0.),
+                inset: false,
+                offset: point(px(0.), px(16.)),
+            }])
+            .text_size(px(12.))
+            .line_height(px(12.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(0xf7f4ee))
+            .child(motion.hover_wash("poster-locate-wash", gpui::Hsla::from(p.accent), px(999.)))
+            .child(bars)
+            .child("定位到正在播放")
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.poster_locate_playing(window, cx);
+            }))
+            .with_animation(
+                "poster-locate-in",
+                Animation::new(std::time::Duration::from_millis(260))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t).top(px(8. * (1. - t))),
+            );
+        div()
+            .absolute()
+            .right(px(24.))
+            .bottom(px(104.))
+            .w(px(142.))
+            .h(px(42.))
+            .occlude()
+            .child(btn)
+            .into_any_element()
+    }
+
     /// 封面全屏舞台（真壳 `#coverStage`）：整窗铺满封面 + 左下标题区 + 右上关闭。
     /// 由首页点选放大卡的「全屏」按钮打开；点背景、关闭按钮或 Esc 关闭。
     pub(crate) fn poster_cover_stage_layer(
@@ -1292,7 +1377,7 @@ impl AppState {
             .cloned()
             .chain(self.library.custom().iter().map(|c| c.as_show()))
             .find(|s| s.slug == slug)?;
-        let playing_this = self.library.playing()
+        let playing_this = !self.library.live()
             && self
                 .current_episode()
                 .map(|e| e.slug == slug)
@@ -1302,7 +1387,18 @@ impl AppState {
         } else {
             "节目封面"
         };
-        let sub = {
+        let ep_title = self
+            .current_episode()
+            .map(|e| e.title.clone())
+            .unwrap_or_default();
+        let h2 = if playing_this && !ep_title.is_empty() {
+            ep_title
+        } else {
+            show.name.clone()
+        };
+        let sub = if playing_this {
+            show.name.clone()
+        } else {
             let cats: Vec<String> = show.categories.iter().take(2).cloned().collect();
             if cats.is_empty() {
                 format!("{} 集", show.episodes)
@@ -1310,8 +1406,27 @@ impl AppState {
                 format!("{} · {} 集", cats.join(" · "), show.episodes)
             }
         };
+        // 真壳 cover-stage.lyric-on：在播且有文字稿时底部换歌词，左上标题区缩成小字
+        let lyric = if playing_this {
+            self.poster_lyric_box(p, (vw * 0.0235).clamp(20., 34.), true)
+        } else {
+            None
+        };
+        let has_lyric = lyric.is_some();
+        let copy_left = (vw * 0.04).clamp(24., 56.);
+        let copy_right = (vw * 0.04).clamp(24., 56.);
+        let h2_size = if has_lyric {
+            (vw * 0.019).clamp(17., 28.)
+        } else {
+            (vw * 0.04).clamp(30., 64.)
+        };
+        let h2_lh = if has_lyric {
+            h2_size * 1.04
+        } else {
+            h2_size * 0.98
+        };
         let motion = self.rt.motion().clone();
-        let layer = div()
+        let mut layer = div()
             .id("poster-cover-stage")
             .absolute()
             .left(px(0.))
@@ -1351,41 +1466,90 @@ impl AppState {
                         linear_color_stop(rgba(0x00000000), 0.),
                         linear_color_stop(rgba(0x000000d9), 1.),
                     )),
-            )
-            .child(
+            );
+        let copy = if has_lyric {
+            div()
+                .absolute()
+                .left(px(copy_left))
+                .top(px((vh * 0.03).clamp(20., 34.)))
+                .max_w(px(540.0_f32.min(vw * 0.56)))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .line_height(px(11.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.accent)
+                        .child(ui::tracked(kicker)),
+                )
+                .child(
+                    div()
+                        .mt(px(6.))
+                        .text_size(px(h2_size))
+                        .line_height(px(h2_lh))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(rgb(0xf7f4ee))
+                        .child(h2),
+                )
+                .child(
+                    div()
+                        .mt(px(6.))
+                        .text_size(px(11.))
+                        .line_height(px(15.4))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(0xf7f4ee8f))
+                        .child(sub),
+                )
+        } else {
+            div()
+                .absolute()
+                .left(px(copy_left))
+                .right(px(copy_right))
+                .bottom(px((vh * 0.06).clamp(26., 64.)))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .line_height(px(11.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.accent)
+                        .child(ui::tracked(kicker)),
+                )
+                .child(
+                    div()
+                        .mt(px(10.))
+                        .max_w(px(vw * 0.76))
+                        .text_size(px(h2_size))
+                        .line_height(px(h2_lh))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(rgb(0xf7f4ee))
+                        .child(h2),
+                )
+                .child(
+                    div()
+                        .mt(px(10.))
+                        .text_size(px(12.))
+                        .line_height(px(16.8))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(0xf7f4ee8f))
+                        .child(sub),
+                )
+        };
+        layer = layer.child(copy);
+        if let Some(lyric) = lyric {
+            let lw = 980.0_f32.min(vw * 0.84);
+            layer = layer.child(
                 div()
                     .absolute()
-                    .left(px(42.))
-                    .bottom(px(40.))
-                    .right(px(120.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(p.accent)
-                            .child(ui::tracked(kicker)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(44.))
-                            .line_height(px(48.))
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(rgb(0xf7f4ee))
-                            .child(show.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(14.))
-                            .line_height(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgba(0xf7f4eea6))
-                            .child(sub),
-                    ),
-            )
+                    .left(px((vw - lw) / 2.))
+                    .bottom(px((vh * 0.08).clamp(44., 96.)))
+                    .w(px(lw))
+                    .child(lyric),
+            );
+        }
+        let layer = layer
             .child(
                 div()
                     .id("poster-cover-stage-close")

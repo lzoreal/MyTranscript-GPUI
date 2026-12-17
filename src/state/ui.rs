@@ -426,6 +426,11 @@ pub struct Ui {
     poster_cam: Option<(std::time::Instant, f32, f32, f32, f32, i32)>,
     /// 封面全屏舞台（真壳 `#coverStage`）当前展示的节目 slug
     poster_cover_stage: Option<String>,
+    /// 海报墙键盘光标（真壳 `.pod-card.is-cursor`，key 口径同 poster_peek）
+    poster_cursor: Option<usize>,
+    /// 定位正在播放成功后闪一下的瓦片 `(key, 序号)`：序号保证重复点也会重放 900ms 闪光
+    poster_locate_flash: Option<(usize, u64)>,
+    poster_locate_seq: u64,
     drawer_pending_scroll: bool,
     /// 阅读页文字稿的滚动句柄（跟随当前句，按锚点摆位）
     reader_scroll: ScrollHandle,
@@ -584,6 +589,9 @@ impl Ui {
             poster_peek_from: None,
             poster_cam: None,
             poster_cover_stage: None,
+            poster_cursor: None,
+            poster_locate_flash: None,
+            poster_locate_seq: 0,
             drawer_pending_scroll: true,
             reader_scroll: ScrollHandle::new(),
             reader_cue: None,
@@ -1262,6 +1270,24 @@ impl Ui {
     }
     pub fn poster_cover_stage_mut(&mut self) -> &mut Option<String> {
         &mut self.poster_cover_stage
+    }
+    pub fn poster_cursor(&self) -> Option<usize> {
+        self.poster_cursor
+    }
+    pub fn poster_cursor_mut(&mut self) -> &mut Option<usize> {
+        &mut self.poster_cursor
+    }
+    pub fn poster_locate_flash(&self) -> Option<(usize, u64)> {
+        self.poster_locate_flash
+    }
+    pub fn poster_locate_flash_mut(&mut self) -> &mut Option<(usize, u64)> {
+        &mut self.poster_locate_flash
+    }
+    pub fn poster_locate_seq(&self) -> u64 {
+        self.poster_locate_seq
+    }
+    pub fn poster_locate_seq_mut(&mut self) -> &mut u64 {
+        &mut self.poster_locate_seq
     }
 
     pub fn drawer_pending_scroll(&self) -> bool {

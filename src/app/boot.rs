@@ -140,6 +140,11 @@ impl AppState {
             *self.ui.player_open_mut() = true;
             *self.library.playing_mut() = true;
         }
+        // 截图/自动化用：只把「正在播放」状态置真（不打开播放器覆盖层/阅读页），
+        // 用来实拍首页在播卡歌词、定位按钮等外壳元素。
+        if crate::probe::on("MYT_PLAYING") {
+            *self.library.playing_mut() = true;
+        }
         if crate::probe::on("MYT_BILINGUAL") {
             *self.prefs.bilingual_mut() = true;
         }

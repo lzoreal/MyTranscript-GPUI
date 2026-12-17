@@ -13,6 +13,8 @@ use gpui::{
 };
 
 const COLS: u8 = 12;
+type PosterRect = (f32, f32, f32, f32);
+type PosterCardHit = (usize, PosterRect);
 const ROWS: u8 = 8;
 const GAP: f32 = 2.;
 /// 视口纵向预渲染高度（设计稿逻辑像素，多留一截防底部露空）
@@ -239,6 +241,14 @@ fn reflow_block_rects(ax: u8, ay: u8) -> Option<Vec<(u8, u8, u8, u8)>> {
     Some(rects)
 }
 
+/// 海报墙几何：`(列宽, 行高, 块高, 整面循环高)`。
+fn poster_metrics(avail: f32) -> (f32, f32, f32, f32) {
+    let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
+    let row_h = col_w;
+    let block_h = ROWS as f32 * (row_h + GAP);
+    (col_w, row_h, block_h, 4. * block_h)
+}
+
 /// 单块 12 格在播展开：命中在播卡则返回重排后的 12 个格位，否则 None。
 fn expanded_block(tpl: &[(u8, u8, u8, u8); 12], play_slot: usize) -> Option<Vec<(u8, u8, u8, u8)>> {
     let (sx, sy, _, _) = tpl[play_slot];
@@ -276,6 +286,450 @@ fn expanded_block(tpl: &[(u8, u8, u8, u8); 12], play_slot: usize) -> Option<Vec<
 }
 
 impl AppState {
+    /// 首页海报墙的节目池：与渲染路径共用一份口径（订阅集合优先但保持目录顺序）。
+    fn poster_pool(&self) -> Vec<crate::data::Show> {
+        let all: Vec<crate::data::Show> = self
+            .library
+            .catalog()
+            .shows
+            .iter()
+            .cloned()
+            .chain(self.library.custom().iter().map(|c| c.as_show()))
+            .collect();
+        let subscribed = self.library.subscribed().clone();
+        let mut pool: Vec<crate::data::Show> = all
+            .iter()
+            .filter(|s| subscribed.is_empty() || subscribed.contains(&s.slug))
+            .cloned()
+            .collect();
+        if pool.is_empty() {
+            pool = all;
+        }
+        pool
+    }
+
+    fn poster_slug_of_key(&self, key: usize) -> Option<String> {
+        let pool = self.poster_pool();
+        if pool.is_empty() {
+            return None;
+        }
+        let variant = key / 10000;
+        let n = key % 10000;
+        let idx = (n + variant * 13) % pool.len();
+        pool.get(idx).map(|s| s.slug.clone())
+    }
+
+    /// 当前墙面上所有可见瓦片的屏幕矩形（含纵向两份循环副本）：
+    /// `(key, (x, y, w, h))`。与 `home_poster` 的布局算法逐项一致，
+    /// 供「定位到正在播放」和键盘光标选邻格共用。
+    fn poster_wall_cards(&self, avail: f32) -> Vec<PosterCardHit> {
+        let pool = self.poster_pool();
+        if pool.is_empty() {
+            return Vec::new();
+        }
+        let (cw, rh, bh, wh) = poster_metrics(avail);
+        let wall_x = self.ui.poster_wall_x();
+        let wall_y = self.ui.poster_wall_y();
+        let shift = self.ui.poster_wall_shift();
+        let now_playing = !self.library.live() && self.current_episode().is_some();
+        let cur_slug = self
+            .current_episode()
+            .map(|e| e.slug.clone())
+            .unwrap_or_default();
+        let mut out = Vec::new();
+        for k in 0..4i32 {
+            let variant = (k - 1 + shift).rem_euclid(4) as usize;
+            let col_left = wall_x + (k - 1) as f32 * avail;
+            for b in 0..4usize {
+                let tpl = &TEMPLATES[b % TEMPLATES.len()];
+                let play_slot = if now_playing && !cur_slug.is_empty() {
+                    tpl.iter().enumerate().find_map(|(slot, _)| {
+                        let idx = (b * 12 + slot + variant * 13) % pool.len();
+                        (pool[idx].slug == cur_slug).then_some(slot)
+                    })
+                } else {
+                    None
+                };
+                let layout = play_slot.and_then(|p| expanded_block(tpl, p));
+                let sy0 = (b as f32 * bh - wall_y).rem_euclid(wh);
+                for sy in [sy0, sy0 - wh] {
+                    if sy + bh <= -360. || sy >= 1100. {
+                        continue;
+                    }
+                    for slot in 0..12usize {
+                        let (gx, gy, gw, gh) = match &layout {
+                            Some(arr) => arr[slot],
+                            None => tpl[slot],
+                        };
+                        let x = col_left + gx as f32 * (cw + GAP);
+                        let y = sy + gy as f32 * (rh + GAP);
+                        let w = gw as f32 * cw + (gw as f32 - 1.) * GAP;
+                        let h = gh as f32 * rh + (gh as f32 - 1.) * GAP;
+                        if x + w <= -avail * 1.2 || x >= avail * 2.2 {
+                            continue;
+                        }
+                        let key = variant * 10000 + b * 12 + slot;
+                        out.push((key, (x, y, w, h)));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// 相机滑行把 `rect` 摆到视口中心（纵向沿用真壳中心略上 20px 的落点）。
+    fn poster_center_rect(
+        &mut self,
+        rect: PosterRect,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let avail_now = self.ui.page_w().max(100.);
+        let vh = window.viewport_size().height.as_f32().max(200.);
+        let dx = avail_now / 2. - (rect.0 + rect.2 / 2.);
+        let dy = (rect.1 + rect.3 / 2.) - vh / 2. + 20.;
+        let now = std::time::Instant::now();
+        *self.ui.poster_cam_mut() = Some((
+            now,
+            self.ui.poster_wall_x(),
+            self.ui.poster_wall_y(),
+            dx,
+            dy,
+            self.ui.poster_wall_shift(),
+        ));
+        *self.ui.poster_wall_pending_y_mut() = 0.;
+        *self.ui.poster_wall_mom_x_mut() = 0.;
+        *self.ui.poster_wall_mom_y_mut() = 0.;
+        *self.ui.poster_wall_anim_mut() = true;
+        *self.ui.poster_wall_last_mut() = Some(now);
+        cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
+        cx.notify();
+    }
+
+    /// 真壳 `.folia-locate`：把当前在播瓦片的最近副本滑到视口中央并闪一下。
+    pub(crate) fn poster_locate_playing(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let cur_slug = self
+            .current_episode()
+            .map(|e| e.slug.clone())
+            .unwrap_or_default();
+        if cur_slug.is_empty() || self.library.live() {
+            return;
+        }
+        let avail = self.ui.page_w().max(100.);
+        let vh = window.viewport_size().height.as_f32().max(200.);
+        let cx0 = avail / 2.;
+        let cy0 = vh / 2.;
+        let mut best: Option<(usize, PosterRect, f32, bool)> = None;
+        for (key, rect) in self.poster_wall_cards(avail) {
+            if self.poster_slug_of_key(key).as_deref() != Some(cur_slug.as_str()) {
+                continue;
+            }
+            let ix = (rect.0 + rect.2).min(avail) - rect.0.max(0.);
+            let iy = (rect.1 + rect.3).min(vh) - rect.1.max(0.);
+            let area = (ix.max(0.) * iy.max(0.)) / (rect.2 * rect.3).max(1.);
+            let dx = rect.0 + rect.2 / 2. - cx0;
+            let dy = rect.1 + rect.3 / 2. - cy0;
+            let d = dx * dx + dy * dy;
+            let visible = area > 0.;
+            let better = match best {
+                None => true,
+                Some((_, _, bd, bvis)) => {
+                    if visible != bvis {
+                        visible
+                    } else {
+                        d < bd
+                    }
+                }
+            };
+            if better {
+                best = Some((key, rect, d, visible));
+            }
+        }
+        if let Some((key, rect, _, _)) = best {
+            *self.ui.poster_peek_mut() = None;
+            *self.ui.poster_peek_from_mut() = None;
+            let seq = self.ui.poster_locate_seq() + 1;
+            *self.ui.poster_locate_seq_mut() = seq;
+            *self.ui.poster_locate_flash_mut() = Some((key, seq));
+            self.poster_center_rect(rect, window, cx);
+        }
+    }
+
+    /// 真壳 `moveWallCursor`：方向键按当前几何选最近邻格，并居中 + 高亮 `.is-cursor`。
+    pub(crate) fn poster_cursor_move(
+        &mut self,
+        dir: &str,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> bool {
+        // 真壳：方向键先把展开的 peek 收起，再移动光标
+        if self.ui.poster_peek().is_some() {
+            *self.ui.poster_peek_mut() = None;
+            *self.ui.poster_peek_from_mut() = None;
+        }
+        let avail = self.ui.page_w().max(100.);
+        let vh = window.viewport_size().height.as_f32().max(200.);
+        let cards = self.poster_wall_cards(avail);
+        if cards.is_empty() {
+            return false;
+        }
+        let cur = self.ui.poster_cursor();
+        let cur_rect = cur.and_then(|k| {
+            cards
+                .iter()
+                .filter(|(key, _)| *key == k)
+                .map(|(_, r)| *r)
+                .min_by(|a, b| {
+                    let da =
+                        (a.0 + a.2 / 2. - avail / 2.).powi(2) + (a.1 + a.3 / 2. - vh / 2.).powi(2);
+                    let db =
+                        (b.0 + b.2 / 2. - avail / 2.).powi(2) + (b.1 + b.3 / 2. - vh / 2.).powi(2);
+                    da.total_cmp(&db)
+                })
+        });
+        let (next_key, next_rect) = match (cur, cur_rect) {
+            (Some(k), Some(r)) => {
+                let sign = if dir == "right" || dir == "down" {
+                    1.
+                } else {
+                    -1.
+                };
+                let horizontal = dir == "left" || dir == "right";
+                let sizes: Vec<f32> = cards
+                    .iter()
+                    .map(|(_, r)| r.2.min(r.3))
+                    .filter(|s| *s > 1.)
+                    .collect();
+                let cell = sizes.iter().cloned().fold(f32::INFINITY, f32::min) / 2.;
+                let cell = if cell.is_finite() { cell } else { 48. };
+                let mut best: Option<(usize, PosterRect, f32, f32)> = None;
+                for (key, box_rect) in cards.iter().copied() {
+                    if key == k || box_rect.2 < 1. || box_rect.3 < 1. {
+                        continue;
+                    }
+                    let (along_a, along_sz, cross_a, cross_sz) = if horizontal {
+                        (0, 2, 1, 3)
+                    } else {
+                        (1, 3, 0, 2)
+                    };
+                    let (a_pos, a_size) = match along_a {
+                        0 => (box_rect.0, box_rect.2),
+                        _ => (box_rect.1, box_rect.3),
+                    };
+                    let (c_pos, c_size) = match cross_a {
+                        0 => (box_rect.0, box_rect.2),
+                        _ => (box_rect.1, box_rect.3),
+                    };
+                    let cur_a = if horizontal { r.0 } else { r.1 };
+                    let cur_a_sz = if horizontal { r.2 } else { r.3 };
+                    let cur_c = if horizontal { r.1 } else { r.0 };
+                    let cur_c_sz = if horizontal { r.3 } else { r.2 };
+                    let _ = (along_sz, cross_sz);
+                    let gap = if sign > 0. {
+                        a_pos - (cur_a + cur_a_sz)
+                    } else {
+                        cur_a - (a_pos + a_size)
+                    };
+                    if gap < -0.5 {
+                        continue;
+                    }
+                    let overlap = (cur_c + cur_c_sz).min(c_pos + c_size) - cur_c.max(c_pos);
+                    let cross_gap = ((c_pos + c_size / 2.) - (cur_c + cur_c_sz / 2.)).abs();
+                    let cost =
+                        gap + if overlap > 0. {
+                            0.
+                        } else {
+                            -overlap * 2. + cell
+                        } + cross_gap * 1.6;
+                    let better = match best {
+                        None => true,
+                        Some((_, _, bc, bcr)) => {
+                            cost < bc - 0.01 || ((cost - bc).abs() <= 0.01 && cross_gap < bcr)
+                        }
+                    };
+                    if better {
+                        best = Some((key, box_rect, cost, cross_gap));
+                    }
+                }
+                match best {
+                    Some((k2, r2, _, _)) => (k2, r2),
+                    None => return false,
+                }
+            }
+            _ => {
+                // 首次按键：选离视口中心最近的一张（真壳 nearestWallCard）
+                let mut best: Option<(usize, PosterRect, f32)> = None;
+                for (key, r) in cards.iter().copied() {
+                    let dx = r.0 + r.2 / 2. - avail / 2.;
+                    let dy = r.1 + r.3 / 2. - vh / 2.;
+                    let d = dx * dx + dy * dy;
+                    let better = match best {
+                        None => true,
+                        Some((_, _, bd)) => d < bd,
+                    };
+                    if better {
+                        best = Some((key, r, d));
+                    }
+                }
+                match best {
+                    Some((k2, r2, _)) => (k2, r2),
+                    None => return false,
+                }
+            }
+        };
+        *self.ui.poster_cursor_mut() = Some(next_key);
+        self.poster_center_rect(next_rect, window, cx);
+        true
+    }
+
+    pub(crate) fn poster_cursor_enter(&mut self, cx: &mut gpui::Context<Self>) -> bool {
+        let Some(key) = self.ui.poster_cursor() else {
+            return false;
+        };
+        let Some(slug) = self.poster_slug_of_key(key) else {
+            return false;
+        };
+        *self.ui.poster_cursor_mut() = None;
+        self.open_show(&slug, cx);
+        true
+    }
+
+    /// 当前句 + 前后句的歌词条；无稿/尚未到首句返回空。
+    fn poster_lyric_ctx(&self) -> Option<(usize, f64)> {
+        if self.library.live() {
+            return None;
+        }
+        let cues = self.cues_ref();
+        if cues.is_empty() {
+            return None;
+        }
+        let t = self.library.elapsed() as f64;
+        let i = cues.iter().rposition(|c| c.t <= t + 0.001)?;
+        Some((i, t))
+    }
+
+    /// 真壳 `.tile-live-lyric` / `.cs-lyric`：上一句 / 当前句（逐词高亮） / 下一句。
+    /// `cover=true` 用于封面全屏舞台（居中大字、当前词实心 accent 底），
+    /// 否则用于首页在播卡（贴标题上方、当前词 accent 30% 底）。
+    pub(crate) fn poster_lyric_box(
+        &self,
+        p: &Palette,
+        fs: f32,
+        cover: bool,
+    ) -> Option<gpui::AnyElement> {
+        let (i, t) = self.poster_lyric_ctx()?;
+        let cues = self.cues_ref();
+        let mut box_el = div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap(px(fs * 0.55))
+            .font_family(p.font())
+            .font_weight(FontWeight::BOLD)
+            .text_size(px(fs))
+            .line_height(px(fs * 1.3));
+        if cover {
+            box_el = box_el.items_center().text_center();
+        }
+        let mut any = false;
+        for rel in [-1i32, 0, 1] {
+            let idx = i as i32 + rel;
+            if idx < 0 {
+                continue;
+            }
+            let Some(cue) = cues.get(idx as usize) else {
+                continue;
+            };
+            let text = cue.en.trim();
+            if text.is_empty() {
+                continue;
+            }
+            any = true;
+            let line = if rel == 0 {
+                let synth: Vec<crate::transcript::Word> = if cue.words.is_empty() {
+                    text.split(' ')
+                        .map(|w| crate::transcript::Word {
+                            text: w.to_string(),
+                            s: 0.,
+                            e: 0.,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let words: &[crate::transcript::Word] = if cue.words.is_empty() {
+                    &synth
+                } else {
+                    &cue.words
+                };
+                let timed = cue.words.iter().any(|w| w.e > 0.);
+                let cur_word = if timed {
+                    words.iter().rposition(|w| w.s <= t)
+                } else {
+                    None
+                };
+                let mut line = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .when(cover, |d| d.justify_center())
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .line_height(px(fs * 1.34))
+                    .text_color(if cover {
+                        rgba(0xfffffff2)
+                    } else {
+                        rgba(0xffffffeb)
+                    });
+                for (wi, w) in words.iter().enumerate() {
+                    let on = Some(wi) == cur_word;
+                    let past = cur_word.is_some_and(|k| wi < k);
+                    let mut wd = div()
+                        .mr(px(fs * 0.26))
+                        .rounded(px(if cover { 4. } else { 3. }))
+                        .text_color(if on {
+                            if cover { rgb(0x0a0a0a) } else { rgb(0xffffff) }
+                        } else if past || !timed {
+                            if cover {
+                                rgb(0xffffff)
+                            } else {
+                                rgba(0xfffffff5)
+                            }
+                        } else {
+                            rgba(0xffffff80)
+                        });
+                    if on {
+                        wd = wd.px(px(if cover { 3. } else { 2. })).bg(if cover {
+                            p.accent
+                        } else {
+                            p.accent.opacity(0.30)
+                        });
+                    }
+                    line = line.child(wd.child(w.text.clone()));
+                }
+                // 词级高亮带可能带 px 内边距，行内用负边距抵消首尾偏差，不追求像素级。
+                line
+            } else {
+                div()
+                    .w_full()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(!cover, |d| d.line_clamp(2))
+                    .when(cover, |d| d.text_center())
+                    .text_color(if cover {
+                        rgba(0xffffff9e)
+                    } else {
+                        rgba(0xffffff8c)
+                    })
+                    .child(text.to_string())
+            };
+            box_el = box_el.child(line);
+        }
+        any.then(|| box_el.into_any_element())
+    }
+
     /// 海报墙动画帧：消费滚轮积压（指数步进）+ 拖拽抬手惯性，横向无限换列、纵向无限换行；
     /// 点选封面放大时优先跑 420ms 相机滑行，把放大卡居中。
     fn poster_wall_step(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
@@ -391,23 +845,7 @@ impl AppState {
         let row_h = col_w;
 
         // 节目池：默认与真壳一致按目录顺序；订阅集合优先但保持目录顺序。
-        let all: Vec<crate::data::Show> = self
-            .library
-            .catalog()
-            .shows
-            .iter()
-            .cloned()
-            .chain(self.library.custom().iter().map(|c| c.as_show()))
-            .collect();
-        let subscribed = self.library.subscribed().clone();
-        let mut pool: Vec<crate::data::Show> = all
-            .iter()
-            .filter(|s| subscribed.is_empty() || subscribed.contains(&s.slug))
-            .cloned()
-            .collect();
-        if pool.is_empty() {
-            pool = all;
-        }
+        let pool = self.poster_pool();
         if pool.is_empty() {
             return div().child("还没有订阅任何节目");
         }
@@ -422,7 +860,9 @@ impl AppState {
         let hover = self.ui.poster_hover_tile();
         let peek = self.ui.poster_peek();
         let peek_from = self.ui.poster_peek_from();
-        let now_playing = self.library.playing();
+        let cursor = self.ui.poster_cursor();
+        let locate_flash = self.ui.poster_locate_flash();
+        let now_playing = !self.library.live() && self.current_episode().is_some();
         let cur_slug = self
             .current_episode()
             .map(|e| e.slug.clone())
@@ -551,6 +991,33 @@ impl AppState {
                 )),
         );
 
+        // 点空白处收起点选放大 / 清除键盘光标（真壳 bindTilePeek 的 outside click）
+        plane = plane.child(
+            div()
+                .id("poster-wall-bg")
+                .absolute()
+                .top(px(0.))
+                .left(px(0.))
+                .size_full()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if this.ui.poster_wall_moved() {
+                        return;
+                    }
+                    let had_peek = this.ui.poster_peek().is_some();
+                    let had_cursor = this.ui.poster_cursor().is_some();
+                    if had_peek {
+                        *this.ui.poster_peek_mut() = None;
+                        *this.ui.poster_peek_from_mut() = None;
+                        *this.ui.poster_cam_mut() = None;
+                    }
+                    *this.ui.poster_cursor_mut() = None;
+                    this.ui.poster_hover_tile_mut().take();
+                    if had_peek || had_cursor {
+                        cx.notify();
+                    }
+                })),
+        );
+
         for k in 0..4i32 {
             let variant = (k - 1 + shift).rem_euclid(4) as usize;
             let col_left = wall_x + (k - 1) as f32 * avail;
@@ -605,8 +1072,14 @@ impl AppState {
                         let h = gh as f32 * row_h + (gh as f32 - 1.) * GAP;
                         let big = gw >= 4;
                         let small = gw <= 2;
-                        // 真壳三段 clamp；点选展开态 `.is-peek` 单独用 clamp(30px, 3vw, 52px)
-                        let title_size = if is_peek_tile {
+                        let is_playing_tile = now_playing && cur_slug == show.slug;
+                        let is_live_tile = is_playing_tile && self.library.playing();
+                        // 同一块里 peek 优先于在播展开（真壳 applyBlockLayout）：在播卡退成小格时
+                        // 保留边框/徽标，但不再按 6×6 字号、歌词和全屏钮渲染，避免溢出。
+                        let play_big = is_playing_tile && peek_slot.is_none();
+                        let expanded = is_peek_tile || play_big;
+                        // 真壳三段 clamp；点选展开/在播态 6×6 单独用 clamp(30px, 3vw, 52px)
+                        let title_size = if expanded {
                             (vw * 0.03).clamp(30., 52.)
                         } else if big {
                             (vw * 0.027).clamp(24., 40.)
@@ -615,28 +1088,30 @@ impl AppState {
                         } else {
                             (vw * 0.0235).clamp(22., 36.)
                         };
-                        let px_pad = if is_peek_tile {
+                        let px_pad = if expanded {
                             26.
                         } else if small {
                             10.
                         } else {
                             14.
                         };
-                        let num_pad = if is_peek_tile {
+                        let num_pad = if expanded {
                             (26., 26., 6.)
                         } else if small {
                             (16., 10., 4.)
                         } else {
                             (20., 14., 5.)
                         };
-                        let title_pad = if is_peek_tile {
+                        let title_pad = if expanded {
                             8.
                         } else if small {
                             9.
                         } else {
                             12.
                         };
-                        let meta_pad = if is_peek_tile {
+                        let meta_pad = if play_big {
+                            44.
+                        } else if is_peek_tile {
                             64.
                         } else if small {
                             8.
@@ -670,7 +1145,9 @@ impl AppState {
                                 )
                                 .into_any_element()
                         });
-                        let is_playing_tile = now_playing && cur_slug == show.slug;
+                        let is_cursor_tile = cursor == Some(key);
+                        let is_flash_tile = locate_flash.map(|(k, _)| k) == Some(key);
+                        let flash_seq = locate_flash.map(|(_, s)| s).unwrap_or(0);
 
                         // 真壳 `.pod-card::after`：0 @34% → .18 @55% → .52 @78% → .74 @100%。
                         // GPUI 0.3 的 linear_gradient 只支持两段，这里按 34/55/78/100
@@ -744,46 +1221,48 @@ impl AppState {
                                 div()
                                     .px(px(px_pad))
                                     .pt(px(title_pad))
-                                    .pb(px(if small { 2. } else { 3. }))
+                                    .pb(px(if play_big {
+                                        meta_pad
+                                    } else if small {
+                                        2.
+                                    } else {
+                                        3.
+                                    }))
                                     .text_size(px(title_size))
                                     .line_height(px(title_size * 1.04))
                                     .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(p.ink)
-                                    .line_clamp(if is_peek_tile || big { 3 } else { 2 })
+                                    .line_clamp(if expanded || big { 3 } else { 2 })
                                     .child(name),
                             )
-                            .child(
-                                div()
-                                    .pt(px(2.))
-                                    .pl(px(px_pad))
-                                    .pr(px(if is_peek_tile {
-                                        px_pad
-                                    } else if is_playing_tile {
-                                        104.
-                                    } else {
-                                        px_pad
-                                    }))
-                                    .pb(px(meta_pad))
-                                    .text_size(px(if is_peek_tile {
-                                        14.
-                                    } else if small {
-                                        10.5
-                                    } else {
-                                        11.5
-                                    }))
-                                    .line_height(px(if is_peek_tile {
-                                        20.
-                                    } else if small {
-                                        15.75
-                                    } else {
-                                        17.25
-                                    }))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgba(0xf7f4eeb8))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .child(meta),
-                            );
+                            .when(!is_playing_tile, |d| {
+                                d.child(
+                                    div()
+                                        .pt(px(2.))
+                                        .pl(px(px_pad))
+                                        .pr(px(px_pad))
+                                        .pb(px(meta_pad))
+                                        .text_size(px(if is_peek_tile {
+                                            14.
+                                        } else if small {
+                                            10.5
+                                        } else {
+                                            11.5
+                                        }))
+                                        .line_height(px(if is_peek_tile {
+                                            20.
+                                        } else if small {
+                                            15.75
+                                        } else {
+                                            17.25
+                                        }))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgba(0xf7f4eeb8))
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .child(meta),
+                                )
+                            });
 
                         let from_rect = (
                             tpl[slot].0 as f32,
@@ -814,6 +1293,9 @@ impl AppState {
                             .when(is_peek_tile && !is_playing_tile, |d| {
                                 d.border_2().border_color(rgba(0xf7f4ee38))
                             })
+                            .when(is_cursor_tile, |d| {
+                                d.border_2().border_color(p.accent.opacity(0.95))
+                            })
                             // 真壳 `.pod-card:active { scale: .985 }`：GPUI 0.3 无 transform，
                             // 按下时轻微压暗模拟缩放反馈（见 chrome_nav 同样近似）。
                             .active(|d| d.opacity(0.93))
@@ -832,11 +1314,14 @@ impl AppState {
                                 let _ = hit;
                             }))
                             .on_click(cx.listener(move |this, _, window, cx| {
+                                // 卡片点击已处理，别让墙面背景的「点空白收起」同帧清掉 peek
+                                cx.stop_propagation();
                                 if this.ui.poster_wall_moved() {
                                     return;
                                 }
                                 // 真壳 bindTilePeek：点卡片先选中并放大到 6×6 居中，
                                 // 再点一次收起；进入节目页/全屏/收起走放大卡底部按钮。
+                                *this.ui.poster_cursor_mut() = Some(key);
                                 if this.ui.poster_peek() == Some(key) {
                                     *this.ui.poster_peek_mut() = None;
                                     *this.ui.poster_peek_from_mut() = None;
@@ -911,8 +1396,42 @@ impl AppState {
                                         move |el, t| el.opacity(if hovered { t } else { 0. }),
                                     ),
                             )
+                            .when_some(
+                                play_big
+                                    .then(|| self.poster_lyric_box(p, 26., false))
+                                    .flatten(),
+                                |d, lyric| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(24.))
+                                            .right(px(24.))
+                                            .bottom(px(164.))
+                                            .child(lyric),
+                                    )
+                                },
+                            )
                             .child(content);
-                        if is_playing_tile {
+                        if is_flash_tile {
+                            // 真壳 locateFlash：6px accent 外圈 900ms 淡出
+                            card = card.child(
+                                div()
+                                    .absolute()
+                                    .left(px(-3.))
+                                    .top(px(-3.))
+                                    .right(px(-3.))
+                                    .bottom(px(-3.))
+                                    .border_2()
+                                    .border_color(p.accent)
+                                    .with_animation(
+                                        ("poster-locate-flash", flash_seq),
+                                        Animation::new(std::time::Duration::from_millis(900))
+                                            .with_easing(gpui::ease_out_quint()),
+                                        |el, t| el.opacity((1. - t) * 0.9),
+                                    ),
+                            );
+                        }
+                        if is_live_tile {
                             // 真壳 `.pod-card.is-playing-tile-live::before`：
                             // 2px accent 内描边 + `foliaBadgePulse 1.6s ease infinite`
                             // （0/100% opacity 1，50% opacity .62），公共时钟驱动持续呼吸。
@@ -963,7 +1482,7 @@ impl AppState {
                                 .id(format!("poster-act-{variant}-{n}"))
                                 .absolute()
                                 .top(px(14.))
-                                .right(px(14.))
+                                .right(px(if play_big { 56. } else { 14. }))
                                 .size(px(36.))
                                 .rounded_full()
                                 .flex()
@@ -1011,6 +1530,41 @@ impl AppState {
                             );
                         }
                         if is_playing_tile {
+                            if play_big {
+                                // 真壳 `.tile-full`：在播卡右上角常驻 34px 全屏按钮（打开封面舞台）
+                                let slug_stage = show.slug.clone();
+                                let full_id = format!("poster-tile-full-{variant}-{n}");
+                                let full_motion = self.rt.motion().clone();
+                                card = card.child(
+                                    div()
+                                        .id(full_id.clone())
+                                        .absolute()
+                                        .top(px(14.))
+                                        .right(px(14.))
+                                        .size(px(34.))
+                                        .rounded_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .bg(rgba(0x08080acc))
+                                        .border_1()
+                                        .border_color(rgba(0xffffff24))
+                                        .cursor_pointer()
+                                        .active(|d| d.opacity(0.88))
+                                        .child(full_motion.hover_wash(
+                                            full_id,
+                                            gpui::Hsla::from(p.accent),
+                                            px(999.),
+                                        ))
+                                        .child(crate::icons::icon("expand", 15., rgb(0xffffff)))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            *this.ui.poster_cover_stage_mut() =
+                                                Some(slug_stage.clone());
+                                            cx.notify();
+                                        })),
+                                );
+                            }
                             // 真壳 `.pod-card.is-playing-tile .pod-card-main::after`
                             card = card.child(
                                 div()
@@ -1026,7 +1580,11 @@ impl AppState {
                                     .line_height(px(11.))
                                     .text_size(px(11.))
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(p.accent)
+                                    .text_color(if is_live_tile {
+                                        rgb(0xffffff)
+                                    } else {
+                                        p.accent
+                                    })
                                     .child("● 正在播放"),
                             );
                         }

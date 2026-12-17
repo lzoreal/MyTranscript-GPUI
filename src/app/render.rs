@@ -186,6 +186,26 @@ impl Render for AppState {
                     return;
                 }
                 let key_l = ev.keystroke.key.to_lowercase();
+                // 海报墙首页：方向键走真壳 `moveWallCursor`（选邻格 + 居中），Enter 进节目页；
+                // 不再抢去当播放器的 ±15/30s 或逐句跳转。有浮层/壁纸/封面舞台时让位。
+                if this.prefs.pack().poster()
+                    && this.ui.page() == Page::Home
+                    && !this.ui.player_open()
+                    && !this.ui.immersive()
+                    && !this.ui.wallpaper_open()
+                    && this.ui.poster_cover_stage().is_none()
+                    && !this.ui.study().open
+                    && this.ui.word().is_none()
+                {
+                    if matches!(key_l.as_str(), "left" | "right" | "up" | "down") {
+                        if this.poster_cursor_move(&key_l, window, cx) {
+                            return;
+                        }
+                    } else if key_l == "enter" {
+                        this.poster_cursor_enter(cx);
+                        return;
+                    }
+                }
                 match ev.keystroke.key.as_str() {
                     "space" => {
                         this.toggle_play();
@@ -236,6 +256,9 @@ impl Render for AppState {
                             *this.ui.poster_peek_mut() = None;
                             *this.ui.poster_peek_from_mut() = None;
                             *this.ui.poster_cam_mut() = None;
+                            cx.notify();
+                        } else if this.ui.poster_cursor().is_some() {
+                            *this.ui.poster_cursor_mut() = None;
                             cx.notify();
                         } else if this.ui.quote_card().is_some() {
                             this.quote_card_close(cx);
@@ -550,6 +573,13 @@ impl Render for AppState {
             }
             if !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_dock(&p, vw, cx));
+            }
+            if chrome_on
+                && page_now == Page::Home
+                && !self.library.live()
+                && self.current_episode().is_some()
+            {
+                root = root.child(self.poster_locate_btn(&p, cx));
             }
             if self.ui.theme_pop_open() {
                 root = root.child(self.theme_picker_layer(&p, vw, cx));
