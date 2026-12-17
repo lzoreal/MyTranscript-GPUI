@@ -1706,6 +1706,22 @@ impl AppState {
                     *this.ui.poster_wall_y_mut() =
                         wall_y_next(this.ui.poster_wall_y(), wall_step, 0., wrap_h);
                     *this.ui.poster_wall_pending_y_mut() = 0.;
+                    // 触控板直接跟手不走 poster_wall_step：同样要暂停 hover 推近，
+                    // 并在最后一次滚动 140ms 后用新代次重播 hover 入场。
+                    *this.ui.poster_wheel_settle_gen_mut() += 1;
+                    let settle_gen = this.ui.poster_wheel_settle_gen();
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(140))
+                            .await;
+                        let _ = this.update(cx, |this, cx| {
+                            if this.ui.poster_wheel_settle_gen() == settle_gen {
+                                *this.ui.poster_hover_gen_mut() += 1;
+                                cx.notify();
+                            }
+                        });
+                    })
+                    .detach();
                     cx.notify();
                     return;
                 }
@@ -2009,7 +2025,11 @@ impl AppState {
                             || self.ui.poster_wall_drag().is_some()
                             || self.ui.poster_wall_pending_y().abs() > 0.5
                             || self.ui.poster_wall_mom_x().abs() > 0.01
-                            || self.ui.poster_wall_mom_y().abs() > 0.01;
+                            || self.ui.poster_wall_mom_y().abs() > 0.01
+                            || (self.ui.poster_wheel_trackpad()
+                                && self.ui.poster_wheel_last().is_some_and(|t| {
+                                    now_render.duration_since(t).as_secs_f32() < 0.14
+                                }));
                         // 放大/收起飞行期（真壳 `.is-tile-flight`）：飞行中隐藏 hover 缩放、右上快捷钮与底部操作条，
                         // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按弹簧 p>=0.86 进入。
                         let peek_in_flight =
@@ -2314,12 +2334,10 @@ impl AppState {
                             content.into_any_element()
                         };
 
-                        let from_rect = (
-                            tpl[slot].0 as f32,
-                            tpl[slot].1 as f32,
-                            tpl[slot].2 as f32,
-                            tpl[slot].3 as f32,
-                        );
+                        // 点选飞行的起点必须是这张卡「此刻屏幕上的真实格位」：
+                        // 普通块里它就是模板格，但在播块/已有重排里它可能已经被重排成别的小格，
+                        // 用模板格当起点会让放大动画先闪回原格再飞。
+                        let from_rect = (gx as f32, gy as f32, gw as f32, gh as f32);
                         // 相机居中要按「放大后的 6×6 目标格」算；点击那一帧还没进入 peek，
                         // 此时渲染出的 gx..gh 仍是原格位，不能直接拿来算。
                         let exp_rect = expanded_block(tpl, slot)
@@ -2412,10 +2430,29 @@ impl AppState {
                                     this.poster_peek_collapse(window, cx);
                                     return;
                                 }
-                                // 已有别的放大卡：先让它缩回（真壳 collapseTiles(card)）
+                                // 已有别的放大卡：先让它缩回（真壳 collapseTiles(card)）。
+                                // 若当前没有 peek、但从「在播 6×6 大卡」点了同节目的另一份副本，
+                                // 也要把旧在播大卡记成收起对象，让旧块邻卡走完整的反向重排，
+                                // 而不是在 focus 接管的一帧里整个块瞬移回小格。
                                 let now_open = std::time::Instant::now();
+                                let cur_slug_now = this
+                                    .current_episode()
+                                    .map(|e| e.slug.clone())
+                                    .unwrap_or_default();
+                                let closing_prev = if let Some(k) = this.ui.poster_peek() {
+                                    Some(k)
+                                } else if let Some(pk) = this.ui.poster_playing_key()
+                                    && pk != key
+                                    && !cur_slug_now.is_empty()
+                                    && this.poster_slug_of_key(pk).as_deref()
+                                        == Some(cur_slug_now.as_str())
+                                {
+                                    Some(pk)
+                                } else {
+                                    None
+                                };
                                 *this.ui.poster_peek_close_mut() =
-                                    this.ui.poster_peek().map(|k| (k, now_open));
+                                    closing_prev.map(|k| (k, now_open));
                                 let avail_now = this.ui.page_w().max(100.);
                                 let cw = (avail_now - (COLS as f32 - 1.) * GAP) / COLS as f32;
                                 let rh = cw;

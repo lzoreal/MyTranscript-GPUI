@@ -15,7 +15,7 @@ impl AppState {
     /// cue 为 `padding 16 0 16 26`、时间码 11px 在左 65 列、英文 16/30，dock 95（时间轴 40 + 主体 55）。
     pub fn reader_full(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(ep) = self.current_episode().cloned() else {
-            return div().child("没有正在播放的单集");
+            return self.reader_empty_state(p, cx);
         };
         let duration = ep.seconds.max(1) as f32;
         // 正文标记（真壳 `studyApplyWordMarks`）：术语表只取一次，逐句做 1–6 词窗口匹配。

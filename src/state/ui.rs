@@ -454,6 +454,8 @@ pub struct Ui {
     /// 同一次手势里出现过触控板式小增量，整次手势都按触控板直接跟手，不再走平滑。
     poster_wheel_last: Option<std::time::Instant>,
     poster_wheel_trackpad: bool,
+    /// 触控板滚动手势的收尾代次：最后一次滚动 140ms 后才恢复 hover 推近并重播动画
+    poster_wheel_settle_gen: u64,
     /// 当前 hover 的海报瓦片（variant*10000+n）；用于显示右上角快捷操作
     poster_hover_tile: Option<usize>,
     /// 海报墙首页点选放大的瓦片（同 key 口径）；真壳 `.pod-card.is-peek`
@@ -671,6 +673,7 @@ impl Ui {
             poster_wall_last: None,
             poster_wheel_last: None,
             poster_wheel_trackpad: false,
+            poster_wheel_settle_gen: 0,
             poster_hover_tile: None,
             poster_peek: None,
             poster_peek_from: None,
@@ -1429,6 +1432,12 @@ impl Ui {
 
     pub fn poster_wheel_trackpad_mut(&mut self) -> &mut bool {
         &mut self.poster_wheel_trackpad
+    }
+    pub fn poster_wheel_settle_gen(&self) -> u64 {
+        self.poster_wheel_settle_gen
+    }
+    pub fn poster_wheel_settle_gen_mut(&mut self) -> &mut u64 {
+        &mut self.poster_wheel_settle_gen
     }
     pub fn poster_hover_tile(&self) -> Option<usize> {
         self.poster_hover_tile

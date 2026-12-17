@@ -72,4 +72,89 @@ impl AppState {
                     .child(note),
             )
     }
+
+    /// 阅读页/播放器没有当前单集时的空态：说明原因并给可点的目的地，
+    /// 不再在页面左上角留一行裸文字。
+    pub(crate) fn reader_empty_state(
+        &self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> gpui::Div {
+        use crate::app::Page;
+        use gpui::{FontWeight, div, px, rgb, rgba};
+        let btn = |id: &'static str, label: &'static str, primary: bool| {
+            let bg = if primary { p.accent } else { rgba(0xffffff12) };
+            let fg = if primary { rgb(0x140b0a) } else { p.ink };
+            div()
+                .id(id)
+                .px(px(18.))
+                .py(px(9.))
+                .rounded_full()
+                .bg(bg)
+                .border_1()
+                .border_color(if primary {
+                    rgba(0x00000000)
+                } else {
+                    rgba(0xffffff26)
+                })
+                .cursor_pointer()
+                .text_size(px(12.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(fg)
+                .hover(|d| d.opacity(0.86))
+                .child(label)
+        };
+        div()
+            .size_full()
+            .min_h(px(420.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(12.))
+            .bg(p.bg)
+            .child(
+                div()
+                    .size(px(54.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff0d))
+                    .border_1()
+                    .border_color(rgba(0xffffff1c))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(crate::icons::icon("waves", 22., p.accent)),
+            )
+            .child(
+                div()
+                    .text_size(px(17.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.ink)
+                    .child("还没有在播的单集"),
+            )
+            .child(
+                div()
+                    .max_w(px(340.))
+                    .text_center()
+                    .text_size(px(12.))
+                    .line_height(px(19.))
+                    .text_color(p.muted)
+                    .child("从播客库或发现页挑一集开始播放，阅读页会自动打开这一集的文字稿。"),
+            )
+            .child(
+                div()
+                    .mt(px(4.))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        btn("reader-empty-lib", "去播客库", true)
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
+                    )
+                    .child(
+                        btn("reader-empty-home", "回首页", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Home, cx))),
+                    ),
+            )
+    }
 }

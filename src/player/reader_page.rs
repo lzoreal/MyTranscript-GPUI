@@ -11,7 +11,7 @@ impl AppState {
     /// 阅读页：44px 阅读顶栏 + 720 版心逐句双语文字稿 + 底部控制条。
     pub fn page_reader(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(ep) = self.current_episode().cloned() else {
-            return div().child("没有正在播放的单集");
+            return self.reader_empty_state(p, cx);
         };
         let duration = ep.seconds.max(1) as f32;
         let poster = p.pack.poster();
