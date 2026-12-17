@@ -73,14 +73,24 @@ impl AppState {
                 .id(("thc", i))
                 .flex_1()
                 .min_w(px(0.))
-                .h(px(79.))
-                .p(px(9.))
+                .h(px(if p.pack.poster() {
+                    if pp.is_some() { 85. } else { 83. }
+                } else {
+                    79.
+                }))
+                .p(px(if p.pack.poster() { 10. } else { 9. }))
                 .flex()
                 .flex_col()
                 .items_center()
                 .justify_center()
                 .gap(px(8.))
-                .rounded(p.r(if p.sharp { 0. } else { 11. }))
+                .rounded(p.r(if p.pack.poster() {
+                    12.
+                } else if p.sharp {
+                    0.
+                } else {
+                    11.
+                }))
                 .bg(card_bg)
                 .border_1()
                 .border_color(if on { p.accent_ink } else { card_line })

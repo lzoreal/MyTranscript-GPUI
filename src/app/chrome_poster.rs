@@ -25,6 +25,7 @@ impl AppState {
         let order = self.sidebar_order_clean();
         let mut top = div().flex().flex_col().gap(px(2.));
         let mut bottom = div().flex().flex_col().gap(px(2.));
+        let mut bottom_any = false;
         for id in order.iter() {
             let Some((_, icon, label, page)) = base.iter().find(|(i, _, _, _)| i == id) else {
                 continue;
@@ -97,6 +98,18 @@ impl AppState {
             if Self::sidebar_is_top(id) {
                 top = top.child(row);
             } else {
+                // 真壳下半组里「收藏」前有一条 20×1 的分隔线（统计与回顾 / 收藏之间）
+                if *id == "favorites" && bottom_any {
+                    bottom = bottom.child(
+                        div()
+                            .w(px(20.))
+                            .h(px(1.))
+                            .mx(px(6.))
+                            .my(px(2.))
+                            .bg(rgba(0xffffff1a)),
+                    );
+                }
+                bottom_any = true;
                 bottom = bottom.child(row);
             }
         }

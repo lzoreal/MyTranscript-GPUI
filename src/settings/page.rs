@@ -166,7 +166,7 @@ impl AppState {
                     .flex()
                     .w_full()
                     .min_w(px(0.))
-                    .gap(px(if poster { 12. } else { 16. }))
+                    .gap(px(16.))
                     .child(rail)
                     .child(main_card),
             )
