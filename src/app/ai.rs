@@ -227,11 +227,21 @@ impl AppState {
             .unwrap_or(0.);
         let cues: Vec<transcript::Cue> = segs
             .iter()
-            .map(|s| transcript::Cue {
-                t: s.t,
-                en: s.text.clone(),
-                zh: None,
-                words: Vec::new(),
+            .enumerate()
+            .map(|(i, s)| {
+                let end = segs
+                    .get(i + 1)
+                    .map(|n| n.t)
+                    .filter(|n| *n > s.t)
+                    .map(|n| transcript::estimate_line_end(&s.text, s.t, Some(n)))
+                    .unwrap_or_else(|| transcript::estimate_line_end(&s.text, s.t, None));
+                transcript::Cue {
+                    t: s.t,
+                    end,
+                    en: s.text.clone(),
+                    zh: None,
+                    words: transcript::build_timed_words(&s.text, s.t, end),
+                }
             })
             .collect();
         crate::asr::store_cached(id, &segs);

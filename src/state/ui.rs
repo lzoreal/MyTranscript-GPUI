@@ -418,6 +418,10 @@ pub struct Ui {
     poster_wall_mom_y: f32,
     poster_wall_anim: bool,
     poster_wall_last: Option<std::time::Instant>,
+    /// 最近一次滚轮事件时间与来源（Folia `createWallWheelClassifier` 的手势记忆）：
+    /// 同一次手势里出现过触控板式小增量，整次手势都按触控板直接跟手，不再走平滑。
+    poster_wheel_last: Option<std::time::Instant>,
+    poster_wheel_trackpad: bool,
     /// 当前 hover 的海报瓦片（variant*10000+n）；用于显示右上角快捷操作
     poster_hover_tile: Option<usize>,
     /// 海报墙首页点选放大的瓦片（同 key 口径）；真壳 `.pod-card.is-peek`
@@ -601,6 +605,8 @@ impl Ui {
             poster_wall_mom_y: 0.,
             poster_wall_anim: false,
             poster_wall_last: None,
+            poster_wheel_last: None,
+            poster_wheel_trackpad: false,
             poster_hover_tile: None,
             poster_peek: None,
             poster_peek_from: None,
@@ -1270,6 +1276,22 @@ impl Ui {
     }
     pub fn poster_wall_last_mut(&mut self) -> &mut Option<std::time::Instant> {
         &mut self.poster_wall_last
+    }
+
+    pub fn poster_wheel_last(&self) -> Option<std::time::Instant> {
+        self.poster_wheel_last
+    }
+
+    pub fn poster_wheel_last_mut(&mut self) -> &mut Option<std::time::Instant> {
+        &mut self.poster_wheel_last
+    }
+
+    pub fn poster_wheel_trackpad(&self) -> bool {
+        self.poster_wheel_trackpad
+    }
+
+    pub fn poster_wheel_trackpad_mut(&mut self) -> &mut bool {
+        &mut self.poster_wheel_trackpad
     }
     pub fn poster_hover_tile(&self) -> Option<usize> {
         self.poster_hover_tile

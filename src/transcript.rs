@@ -18,6 +18,8 @@ pub struct Word {
 #[derive(Clone, Debug, Default)]
 pub struct Cue {
     pub t: f64,
+    /// 这一句的语音结束时刻（解析段尾；缺失时用下一句起点或阅读时长估算）。
+    pub end: f64,
     pub en: String,
     pub zh: Option<String>,
     pub words: Vec<Word>,
@@ -121,6 +123,7 @@ fn parse(raw: &str) -> Option<Doc> {
         }
         cues.push(Cue {
             t: start,
+            end,
             en,
             zh,
             words,
@@ -131,7 +134,112 @@ fn parse(raw: &str) -> Option<Doc> {
         None
     } else {
         normalize_words(&mut cues, &ends);
+        fill_missing_word_timings(&mut cues, &ends);
         Some(Doc { cues, audio_secs })
+    }
+}
+
+/// 阅读时长估算的句尾收束（Folia `estimateLrcLineEndTime`）：长间奏里不让逐词高亮一路拖尾。
+pub fn estimate_line_end(text: &str, start: f64, next_start: Option<f64>) -> f64 {
+    let mut duration = next_start.map(|n| n - start).unwrap_or(5.).max(0.1);
+    let reading = text.chars().count() as f64 * 0.5;
+    if duration > reading + 2. && duration > 5. {
+        duration = duration.min(reading + 2.);
+    }
+    start + duration
+}
+
+/// 给只有句级时间（没有词时间戳）的老稿补逐词时间（Folia `buildTimedWords`）：
+/// 中文/日文/韩文按字（标点权重 0），拉丁文按空格词（权重 `1 + 长度×0.15`），
+/// 总时长取活跃区 90%，每词至少 50ms，超出句尾时整体缩回。
+pub fn build_timed_words(text: &str, start: f64, end: f64) -> Vec<Word> {
+    let duration = (end - start).max(0.1);
+    let mut tokens: Vec<(String, f64)> = Vec::new();
+    let mut total_weight = 0.;
+    for raw in text.split_whitespace().filter(|t| !t.is_empty()) {
+        if raw.chars().any(is_cjk) {
+            for ch in raw.chars() {
+                let punct = matches!(
+                    ch,
+                    '，' | '。'
+                        | '！'
+                        | '？'
+                        | '、'
+                        | '：'
+                        | '；'
+                        | '"'
+                        | '\''
+                        | '）'
+                        | '（'
+                        | ','
+                        | '.'
+                        | '!'
+                        | '?'
+                        | ':'
+                        | ';'
+                );
+                let w = if punct { 0. } else { 1. };
+                tokens.push((ch.to_string(), w));
+                total_weight += w;
+            }
+        } else {
+            let w = 1. + raw.chars().count() as f64 * 0.15;
+            tokens.push((raw.to_string(), w));
+            total_weight += w;
+        }
+    }
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+    if total_weight <= 0. {
+        total_weight = 1.;
+    }
+    let per_weight = duration * 0.9 / total_weight;
+    let mut words = Vec::with_capacity(tokens.len());
+    let mut cursor = start;
+    for (t, w) in &tokens {
+        let d = (w * per_weight).max(0.05);
+        words.push(Word {
+            text: t.clone(),
+            s: cursor,
+            e: cursor + d,
+        });
+        cursor += if *w > 0. { w * per_weight } else { 0.05 };
+    }
+    if let Some(last) = words.last()
+        && last.e > end
+        && end > start
+    {
+        let scale = (end - start) / (last.e - start);
+        for w in &mut words {
+            w.s = start + (w.s - start) * scale;
+            w.e = start + (w.e - start) * scale;
+        }
+    }
+    words
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x4E00..=0x9FFF | 0x3040..=0x30FF | 0xAC00..=0xD7AF | 0x3400..=0x4DBF)
+}
+
+/// 补齐缺失词时间的句子；已经有词时间戳的句子不动。
+fn fill_missing_word_timings(cues: &mut [Cue], ends: &[f64]) {
+    let len = cues.len();
+    for i in 0..len {
+        let has_timed = cues[i].words.iter().any(|w| w.e > w.s);
+        if has_timed {
+            continue;
+        }
+        let start = cues[i].t;
+        let next = cues.get(i + 1).map(|c| c.t);
+        let raw_end = ends.get(i).copied().filter(|e| *e > start);
+        let end = match raw_end {
+            Some(e) => e,
+            None => estimate_line_end(&cues[i].en, start, next),
+        };
+        let text = cues[i].en.clone();
+        cues[i].words = build_timed_words(&text, start, end);
     }
 }
 
@@ -290,14 +398,43 @@ mod tests {
         assert!(last.e > last.s);
     }
 
-    /// 缺 `words` 的老稿不能因为缺字段整句丢掉。
+    /// 缺 `words` 的老稿不能因为缺字段整句丢掉；按句级时间补逐词时间（Folia 加权口径）。
     #[test]
     fn segments_without_words_still_parse() {
-        let raw = r#"{"segments": [{"start": 1234, "text": "Hello there.\n你好。"}]}"#;
+        let raw = r#"{"segments": [{"start": 1234, "end": 4000, "text": "Hello there.\n你好。"}]}"#;
         let doc = parse(raw).expect("老稿要能解析");
         assert_eq!(doc.cues.len(), 1);
         assert!((doc.cues[0].t - 1.234).abs() < 1e-6);
-        assert!(doc.cues[0].words.is_empty());
+        let w = &doc.cues[0].words;
+        assert_eq!(
+            w.iter().map(|x| x.text.as_str()).collect::<Vec<_>>(),
+            vec!["Hello", "there."]
+        );
+        assert!((w[0].s - 1.234).abs() < 1e-6, "首词从句子起点开始");
+        assert!(
+            w.windows(2)
+                .all(|p| p[0].e <= p[1].s + 1e-9 && p[0].s < p[0].e)
+        );
+        assert!(w.last().unwrap().e <= 4.0 + 1e-9, "估算不越过段尾");
         assert_eq!(doc.cues[0].zh.as_deref(), Some("你好。"));
+    }
+
+    /// 逐词估时：CJK 按字、标点零权重，拉丁按空格词加权，句尾长间奏按阅读时长收束。
+    #[test]
+    fn estimated_word_timings_follow_folia_weights() {
+        let w = build_timed_words("你好，世界", 0., 2.);
+        assert_eq!(w.len(), 5, "每个汉字/标点各一个 token");
+        assert_eq!(w[2].text, "，");
+        assert!((w[0].e - w[0].s - 0.45).abs() < 1e-6, "活跃区 90% / 4 个字");
+        let en = build_timed_words("hello wonderful", 10., 12.);
+        assert_eq!(en.len(), 2);
+        let d0 = en[0].e - en[0].s;
+        let d1 = en[1].e - en[1].s;
+        assert!(d1 > d0, "长词权重更高（1 + 长度×0.15）");
+        assert!(en.last().unwrap().e <= 12. + 1e-9);
+        let end = estimate_line_end("abc", 0., Some(30.));
+        assert!((end - 3.5).abs() < 1e-9, "阅读时长 = 3×0.5 + 2");
+        let short = estimate_line_end("abc", 0., Some(2.));
+        assert!((short - 2.).abs() < 1e-9, "正常间隔不压缩");
     }
 }

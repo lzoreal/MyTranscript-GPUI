@@ -33,6 +33,54 @@ const WALL_VIEW_H: f32 = 780.;
 const WHEEL_TAU: f32 = 0.08;
 const WHEEL_MAX_STEP: f32 = 260.;
 const WHEEL_MAX_PENDING: f32 = 720.;
+/// Folia `WALL_WHEEL_SMOOTHING`：像素模式单轴增量不小于它才可能是鼠标滚轮一格；
+/// 两次事件间隔超过它算新手势，重新判别滚轮/触控板。
+const WHEEL_MIN_NOTCH: f32 = 50.;
+const WHEEL_GESTURE_GAP_MS: f32 = 120.;
+/// Folia `useWallPointerPan`：指针移动超过 7px 才算拖拽，避免点选时手抖把墙面带跑。
+const DRAG_THRESHOLD: f32 = 7.;
+/// Folia `WALL_REFLOW_SPRING`：点开/收起卡片重排的弹簧参数（质量 1）。
+const REFLOW_STIFFNESS: f32 = 300.;
+const REFLOW_DAMPING: f32 = 34.;
+
+/// 滚轮来源判别（Folia `createWallWheelClassifier`）：同一手势里出现过触控板式事件，
+/// 整次手势都按触控板直接跟手；否则单轴、步长 ≥ 50px 的像素增量按鼠标滚轮走平滑。
+fn wheel_source_is_trackpad(
+    dx: f32,
+    dy: f32,
+    lines: bool,
+    touch: bool,
+    same_gesture: bool,
+    prev_trackpad: bool,
+) -> bool {
+    if touch {
+        return true;
+    }
+    if lines {
+        return false;
+    }
+    let x = dx.abs();
+    let y = dy.abs();
+    let single_axis = (x == 0.) != (y == 0.);
+    !single_axis || x.max(y) < WHEEL_MIN_NOTCH || (same_gesture && prev_trackpad)
+}
+
+/// 弹簧阶跃响应（0→1，质量 1，刚度 300，阻尼 34）：t 为 0..1 的归一化进度（对应 420ms）。
+/// ζ≈0.98 接近临界阻尼，起步比 expo 缓、收尾无回弹，和 Folia 卡片重排同一曲线。
+fn spring_reflow(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    if t >= 1. {
+        return 1.;
+    }
+    let secs = t * 0.42;
+    let w0 = REFLOW_STIFFNESS.sqrt();
+    let zeta = REFLOW_DAMPING / (2. * w0);
+    let wd = w0 * (1. - zeta * zeta).max(0.).sqrt();
+    let env = (-zeta * w0 * secs).exp();
+    let decay = zeta / (1. - zeta * zeta).max(1e-4).sqrt();
+    let v = 1. - env * ((wd * secs).cos() + decay * (wd * secs).sin());
+    v.clamp(0., 1.)
+}
 
 /// Windows 的 wheel delta 向上为正；墙面偏移取「wall_y 越大内容越往上」，
 /// 所以滚轮向下（dy<0）要让 pending 增加，整体取反。
@@ -973,7 +1021,7 @@ impl AppState {
         if let Some((start, fx, fy, dx, dy, sh0)) = self.ui.poster_cam() {
             let ms = 420_f32;
             let t = (now.duration_since(start).as_secs_f32() * 1000. / ms).clamp(0., 1.);
-            let e = 1. - (1. - t).powi(5);
+            let e = spring_reflow(t);
             let mut nx = fx + dx * e;
             let mut sh = sh0;
             while nx >= avail {
@@ -1091,14 +1139,13 @@ impl AppState {
         let peek_start = self.ui.poster_peek_start();
         let peek_close = self.ui.poster_peek_close();
         let now_render = std::time::Instant::now();
-        let ease_out = |t: f32| 1. - (1. - t).powi(5);
-        let peek_t = ease_out(
+        let peek_t = spring_reflow(
             peek_start
                 .map(|t0| now_render.duration_since(t0).as_secs_f32() * 1000. / 420.)
                 .unwrap_or(1.)
                 .clamp(0., 1.),
         );
-        let peek_close_t = ease_out(
+        let peek_close_t = spring_reflow(
             peek_close
                 .map(|(_, t0)| now_render.duration_since(t0).as_secs_f32() * 1000. / 420.)
                 .unwrap_or(1.)
@@ -1144,20 +1191,53 @@ impl AppState {
             .bg(p.bg)
             .cursor_grab()
             .on_scroll(cx.listener(|this, ev: &ScrollEvent, window, cx| {
-                // 墙面自己消费滚轮（不滚外层页面），走 80ms 指数平滑
+                // 墙面自己消费滚轮（不滚外层页面）：
+                // 鼠标滚轮走 80ms 指数平滑；触控板自带连续增量与系统惯性，直接跟手不再二次平滑。
                 *this.ui.poster_center_key_mut() = None;
-                let dy = match ev.delta {
-                    ScrollDelta::Pixels(p) => f32::from(p.y),
-                    ScrollDelta::Lines(p) => p.y * 32.,
+                let now = std::time::Instant::now();
+                let same_gesture = this
+                    .ui
+                    .poster_wheel_last()
+                    .map(|t| now.duration_since(t).as_secs_f32() * 1000. <= WHEEL_GESTURE_GAP_MS)
+                    .unwrap_or(false);
+                let prev_trackpad = if same_gesture {
+                    this.ui.poster_wheel_trackpad()
+                } else {
+                    false
                 };
-                if dy.abs() < 0.01 {
+                let (dx, dy, lines) = match ev.delta {
+                    ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y), false),
+                    ScrollDelta::Lines(p) => (p.x, p.y * 16., true),
+                };
+                let trackpad = wheel_source_is_trackpad(
+                    dx,
+                    dy,
+                    lines,
+                    ev.source == gpui::ScrollSource::Touch,
+                    same_gesture,
+                    prev_trackpad,
+                );
+                *this.ui.poster_wheel_last_mut() = Some(now);
+                *this.ui.poster_wheel_trackpad_mut() = trackpad;
+                if dy.abs() < 0.01 && dx.abs() < 0.01 {
                     return;
                 }
                 cx.stop_propagation();
                 *this.ui.poster_cam_mut() = None;
                 // GPUI Windows 的 wheel delta：滚轮向上为正、向下为负；这里要的是
                 // 「向下滚 = wall_y 增大（内容上移）」，所以取反。
-                let mut pending = this.ui.poster_wall_pending_y() + wheel_pending_delta(dy);
+                let wall_step = wheel_pending_delta(if dy.abs() >= 0.01 { dy } else { dx });
+                if trackpad {
+                    let vw = this.ui.page_w().max(100.);
+                    let col_w = (vw - (COLS as f32 - 1.) * GAP) / COLS as f32;
+                    let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
+                    *this.ui.poster_wall_y_mut() =
+                        wall_y_next(this.ui.poster_wall_y(), wall_step, 0., wrap_h);
+                    *this.ui.poster_wall_pending_y_mut() = 0.;
+                    cx.notify();
+                    return;
+                }
+                let mut pending = this.ui.poster_wall_pending_y() + wall_step;
                 pending = pending.clamp(-WHEEL_MAX_PENDING, WHEEL_MAX_PENDING);
                 *this.ui.poster_wall_pending_y_mut() = pending;
                 *this.ui.poster_wall_mom_x_mut() = 0.;
@@ -1197,18 +1277,25 @@ impl AppState {
                 if dx.abs() < 0.01 && dy.abs() < 0.01 {
                     return;
                 }
-                if dx.hypot(dy) > 7. {
-                    *this.ui.poster_wall_moved_mut() = true;
-                }
-                let now = std::time::Instant::now();
-                if let Some(last_t) = this.ui.poster_wall_drag_t() {
-                    let dt = now.duration_since(last_t).as_secs_f32();
-                    if let Some((vx, vy)) = drag_velocity_sample(dx, dy, dt) {
-                        *this.ui.poster_wall_mom_x_mut() = vx;
-                        *this.ui.poster_wall_mom_y_mut() = vy;
+                // Folia `useWallPointerPan`：从按下点算起超过 7px 才接管相机，
+                // 之前只是点选时的手抖，不能把墙面拖动、也不清点击保护。
+                if !this.ui.poster_wall_moved() {
+                    if dx.hypot(dy) <= DRAG_THRESHOLD {
+                        return;
                     }
+                    *this.ui.poster_wall_moved_mut() = true;
+                    *this.ui.poster_wall_drag_t_mut() = Some(std::time::Instant::now());
+                } else {
+                    let now = std::time::Instant::now();
+                    if let Some(last_t) = this.ui.poster_wall_drag_t() {
+                        let dt = now.duration_since(last_t).as_secs_f32();
+                        if let Some((vx, vy)) = drag_velocity_sample(dx, dy, dt) {
+                            *this.ui.poster_wall_mom_x_mut() = vx;
+                            *this.ui.poster_wall_mom_y_mut() = vy;
+                        }
+                    }
+                    *this.ui.poster_wall_drag_t_mut() = Some(now);
                 }
-                *this.ui.poster_wall_drag_t_mut() = Some(now);
                 let vw = this.ui.page_w().max(100.);
                 let col_w = (vw - (COLS as f32 - 1.) * GAP) / COLS as f32;
                 let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
@@ -1958,9 +2045,13 @@ impl AppState {
                                     .child("● 正在播放"),
                             );
                         }
-                        if is_peek_tile && peek_start.is_none() {
+                        let controls_ready = peek_start
+                            .map(|t0| now_render.duration_since(t0).as_secs_f32() >= 0.14)
+                            .unwrap_or(true);
+                        if is_peek_tile && controls_ready {
                             // 真壳 `.tile-peek`：左下角集数 kicker + 右侧三枚胶囊按钮
-                            // （进入节目页 / 全屏 / 收起），放大飞行结束后 180ms 淡入。
+                            // （进入节目页 / 全屏 / 收起）。Folia `wallReflowMotion`：
+                            // 展开后延迟 140ms，从下方 12px 处 240ms 淡入上浮。
                             let kicker = if show.episodes > 0 {
                                 format!("{} 集", show.episodes)
                             } else {
@@ -2051,9 +2142,9 @@ impl AppState {
                                 )
                                 .with_animation(
                                     ("poster-peek-bar", pk),
-                                    Animation::new(std::time::Duration::from_millis(260))
+                                    Animation::new(std::time::Duration::from_millis(240))
                                         .with_easing(gpui::ease_out_quint()),
-                                    |el, t| el.opacity(t),
+                                    |el, t| el.opacity(t).bottom(px(-12. * (1. - t))),
                                 );
                             card = card.child(bar);
                         }
@@ -2237,6 +2328,51 @@ mod tests {
         // 限幅 4000px/s 后再乘 power
         let (fast, _) = release_momentum(10000.0, 0.0, 0.0);
         assert!((fast - MOM_MAX_SPEED * MOM_POWER).abs() < 0.01);
+    }
+
+    #[test]
+    fn wheel_classifier_matches_folia_rules() {
+        // 鼠标滚轮一格：单轴 ≥ 50px → 平滑
+        assert!(!wheel_source_is_trackpad(
+            0., -120., false, false, false, false
+        ));
+        // 触控板：双轴或有小增量 → 直接跟手
+        assert!(wheel_source_is_trackpad(
+            4., -6., false, false, false, false
+        ));
+        assert!(wheel_source_is_trackpad(
+            0., -30., false, false, false, false
+        ));
+        // 按行报告的滚轮 → 平滑
+        assert!(!wheel_source_is_trackpad(0., 3., true, false, false, false));
+        // 同一次手势里出现过触控板，后续单轴大增量也继续按触控板
+        assert!(wheel_source_is_trackpad(
+            0., -120., false, false, true, true
+        ));
+        // 新手势重新判别
+        assert!(!wheel_source_is_trackpad(
+            0., -120., false, false, false, true
+        ));
+        // 触摸来源永远跟手
+        assert!(wheel_source_is_trackpad(
+            0., -120., false, true, false, false
+        ));
+    }
+
+    #[test]
+    fn spring_reflow_is_normalized_and_monotonic() {
+        assert_eq!(spring_reflow(0.), 0.);
+        assert_eq!(spring_reflow(1.), 1.);
+        let mut prev = 0.;
+        for i in 0..=20 {
+            let v = spring_reflow(i as f32 / 20.);
+            assert!(v >= prev - 1e-6, "t={i} 不倒退");
+            assert!((0. ..=1.).contains(&v));
+            prev = v;
+        }
+        // 起步比 expo 慢、收尾接近 1（ζ≈0.98 近临界阻尼）
+        assert!(spring_reflow(0.25) < 0.8);
+        assert!(spring_reflow(0.9) > 0.98);
     }
 
     #[test]

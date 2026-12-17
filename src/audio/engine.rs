@@ -21,6 +21,7 @@ enum Cmd {
 pub struct Audio {
     pub shared: Arc<Shared>,
     tx: mpsc::Sender<Cmd>,
+    cache: Arc<UrlCache>,
 }
 
 impl Audio {
@@ -40,8 +41,23 @@ impl Audio {
         });
         let (tx, rx) = mpsc::channel::<Cmd>();
         let s = shared.clone();
-        crate::task::spawn("audio-run", move || run(s, rx));
-        Self { shared, tx }
+        let cache = Arc::new(UrlCache::load());
+        let run_cache = cache.clone();
+        crate::task::spawn("audio-run", move || run(s, rx, run_cache));
+        Self { shared, tx, cache }
+    }
+
+    /// 免费预热几集音频：后台解析重定向并把首块拉进缓存，切过去时直接出声。
+    pub fn prefetch_urls(&self, urls: &[String]) {
+        let list: Vec<String> = urls.iter().filter(|u| u.contains("://")).cloned().collect();
+        if list.is_empty() {
+            return;
+        }
+        for u in &list {
+            if !self.cache.has_first(u) {
+                self.cache.warm(u);
+            }
+        }
     }
 
     pub fn play(&self, url: &str, title: &str, fallback_ms: u64) {
@@ -93,13 +109,11 @@ impl Default for Audio {
     }
 }
 
-fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
+fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
     let mut cur: Option<Session> = None;
     // 起播墙钟：跟 `pos` 对齐就能看出「报的位置比听到的快多少」
     let mut wall_from: Option<std::time::Instant> = None;
     let mut last_stat = std::time::Instant::now();
-    // 重定向终点缓存：进程内一份，落盘在存档目录 `cache/urls.json`
-    let cache = UrlCache::load();
     loop {
         // 先消化命令。整批取出来再处理：连续拖动会灌进一串 Seek，每个都 reset 设备+
         // 换代重拉是纯浪费（还会在几秒里打出十几条 HTTP），只执行最后一个。

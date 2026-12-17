@@ -74,6 +74,25 @@ impl<'a> Words<'a> {
     }
 }
 
+/// 点击某一句时该跳到媒体哪个位置（Folia `resolveLyricSeekMediaTime`）：
+/// 歌词时钟现在比媒体时钟早/晚多少，就用同样的差值把歌词时间换回媒体时间。
+/// 目标超过媒体时长返回 `None`（不跳，避免立刻播完切集）；小于 0 夹到 0。
+pub fn seek_target_for_line(
+    line_t: f64,
+    media_now: f64,
+    lyric_now: f64,
+    duration: f64,
+) -> Option<f64> {
+    let target = line_t - (lyric_now - media_now);
+    if !target.is_finite() {
+        return None;
+    }
+    if duration.is_finite() && duration > 0. && target >= duration {
+        return None;
+    }
+    Some(target.max(0.))
+}
+
 /// 一句的语音结束时刻：有词级时间用最后一个词的终点，否则退回下一句起点（末句用整集时长）。
 ///
 /// 真壳 `locateCue` 用它判「当前句是否已经读完」：`t > speechEnd + 0.35` 就不再算当前句。
@@ -149,6 +168,20 @@ mod tests {
         let ws = Words::new(&words, 0., 0.35);
         assert!(ws.level(0) > 0.9, "扫过的词要满亮");
         assert!(ws.level(1) < 0.6, "没扫到的词还没亮透");
+    }
+
+    #[test]
+    fn seek_target_accounts_for_clock_lead() {
+        // 歌词时钟领先媒体 0.5s（预览/手动偏移）→ 点 10s 那句要跳到媒体 9.5s
+        let got = seek_target_for_line(10., 20., 20.5, 100.).unwrap();
+        assert!((got - 9.5).abs() < 1e-9);
+        // 没有偏移时就是行起点
+        assert_eq!(seek_target_for_line(10., 20., 20., 100.), Some(10.));
+        // 行首早于 0 夹到 0
+        assert_eq!(seek_target_for_line(0.2, 20., 20.5, 100.), Some(0.));
+        // 目标越过时长不跳
+        assert_eq!(seek_target_for_line(100., 20., 20., 100.), None);
+        assert_eq!(seek_target_for_line(90., 20., 20., 0.), Some(90.));
     }
 
     /// 一句读完就该熄灯（真壳 `locateCue` 的 +0.35 余量），别让最后一句永远亮着。

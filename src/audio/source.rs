@@ -64,10 +64,18 @@ fn total_of(resp: &ureq::Response) -> Option<u64> {
 /// 终点地址（cloudfront 签名 URL）本身能用很久，缓存起来直接从终点拉。
 ///
 /// 签名 URL 会过期，所以每项带时间戳按 `TTL` 失效；命中过期/被拒（403）就清掉重走原链。
+type WarmFirst = (String, Vec<u8>, Option<u64>, std::time::Instant);
+
 pub struct UrlCache {
     m: Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>,
+    /// 预热好的「原地址 → 重定向终点 + 首块字节 + 总长」：下一集起播不用再等重定向和首包。
+    first: Mutex<std::collections::HashMap<String, WarmFirst>>,
     path: std::path::PathBuf,
 }
+
+/// 预热过的首块能用 20 分钟（签名 URL 通常至少 2 小时有效）。
+const FIRST_TTL: Duration = Duration::from_secs(20 * 60);
+const FIRST_CAP: usize = 16;
 
 /// 签名直链的有效期给 2 小时：太长会在签名过期后白等一次超时，太短又失去意义。
 const TTL: Duration = Duration::from_secs(2 * 60 * 60);
@@ -99,8 +107,81 @@ impl UrlCache {
         }
         Self {
             m: Mutex::new(m),
+            first: Mutex::new(std::collections::HashMap::new()),
             path,
         }
+    }
+
+    /// 预热时先看有没有现成的；有就跳过网络。
+    pub fn has_first(&self, url: &str) -> bool {
+        let Ok(g) = self.first.lock() else {
+            return false;
+        };
+        matches!(g.get(url), Some((_, _, _, at)) if at.elapsed() < FIRST_TTL)
+    }
+
+    pub fn get_first(&self, url: &str) -> Option<(String, Vec<u8>, Option<u64>)> {
+        let mut g = self.first.lock().ok()?;
+        match g.get(url) {
+            Some((to, bytes, total, at)) if at.elapsed() < FIRST_TTL => {
+                Some((to.clone(), bytes.clone(), *total))
+            }
+            Some(_) => {
+                g.remove(url);
+                None
+            }
+            None => None,
+        }
+    }
+
+    pub fn put_first(&self, url: &str, to: &str, bytes: Vec<u8>, total: Option<u64>) {
+        let Ok(mut g) = self.first.lock() else {
+            return;
+        };
+        g.insert(
+            url.to_string(),
+            (to.to_string(), bytes, total, std::time::Instant::now()),
+        );
+        while g.len() > FIRST_CAP {
+            let oldest = g
+                .iter()
+                .min_by_key(|(_, (_, _, _, at))| *at)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => {
+                    g.remove(&k);
+                }
+                None => break,
+            }
+        }
+    }
+
+    /// 后台预热：只拉首块（带 Range），拿到终点地址与总长写进缓存。
+    pub fn warm(self: &Arc<Self>, url: &str) {
+        if url.is_empty() || !url.contains("://") || self.has_first(url) {
+            return;
+        }
+        let cache = self.clone();
+        let url = url.to_string();
+        crate::task::spawn("audio-warm", move || {
+            let agent = agent();
+            let range = format!("bytes=0-{}", FIRST - 1);
+            let Ok(resp) = agent.get(&url).set("Range", &range).call() else {
+                return;
+            };
+            if resp.status() != 206 {
+                return;
+            }
+            let total = total_of(&resp);
+            let effective = resp.get_url().to_string();
+            let mut first = Vec::with_capacity(FIRST as usize);
+            let mut rd = resp.into_reader().take(FIRST);
+            if rd.read_to_end(&mut first).is_ok() && !first.is_empty() {
+                cache.put_first(&url, &effective, first, total);
+                cache.put(&url, &effective);
+                crate::log_debug!("audio", "预热完成：{}", short_url(&url));
+            }
+        });
     }
 
     fn get(&self, url: &str) -> Option<String> {
@@ -309,7 +390,45 @@ pub struct HttpSource {
 }
 
 impl HttpSource {
+    /// 用预热缓存里的首块直接建源：下一集起播省掉重定向链和首次 Range 请求。
+    fn from_warm(effective: String, first: Vec<u8>, total: Option<u64>) -> Self {
+        let total = total.filter(|t| *t > 0);
+        let seekable = total.is_some();
+        let got = first.len() as u64;
+        let pre = Arc::new(Prefetch {
+            m: Mutex::new(PreBuf {
+                start: 0,
+                data: VecDeque::from(first),
+                eof: total.is_some_and(|t| got >= t),
+                err: None,
+                epoch: 0,
+            }),
+            cv: Condvar::new(),
+            url: effective,
+            stop: AtomicBool::new(false),
+        });
+        let pump = pre.clone();
+        crate::task::spawn("audio-prefetch", move || pump.pump());
+        HttpSource {
+            url: String::new(),
+            pos: 0,
+            total,
+            live: None,
+            pre: Some(pre),
+            seekable,
+        }
+    }
+
     pub fn open(url: &str, try_seek: bool, cache: Option<&UrlCache>) -> io::Result<Self> {
+        if try_seek
+            && let Some((effective, first, total)) = cache.and_then(|c| c.get_first(url))
+            && !first.is_empty()
+        {
+            crate::log_debug!("audio", "命中预热首块：{}", short_url(url));
+            let mut src = Self::from_warm(effective, first, total);
+            src.url = url.to_string();
+            return Ok(src);
+        }
         // 一次请求同时干三件事：试 Range、拿总长、拿首块。
         // 以前先发 `bytes=0-0` 再发首块，等于把这串广告重定向域走两遍（实测单趟 6–14s）。
         let agent = agent();

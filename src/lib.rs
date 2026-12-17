@@ -6,6 +6,7 @@ pub mod audio;
 pub mod audiograph;
 pub mod captions;
 pub mod data;
+pub mod desktop_wallpaper;
 pub mod error;
 pub mod events;
 pub mod feed;

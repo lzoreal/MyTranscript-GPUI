@@ -1699,6 +1699,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "mt-core",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",

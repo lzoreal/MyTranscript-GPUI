@@ -322,6 +322,7 @@ mod tests {
     fn cue(t: f64, en: &str, zh: Option<&str>) -> crate::transcript::Cue {
         crate::transcript::Cue {
             t,
+            end: t + 1.,
             en: en.into(),
             zh: zh.map(|s| s.to_string()),
             words: Vec::new(),

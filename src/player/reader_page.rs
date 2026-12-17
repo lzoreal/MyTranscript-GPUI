@@ -433,7 +433,14 @@ impl AppState {
             } else {
                 None
             };
-            let seek_to = start;
+            let seek_to = words::seek_target_for_line(
+                start as f64,
+                self.rt.audio().shared.pos(),
+                self.library.elapsed() as f64,
+                duration as f64,
+            )
+            .map(|v| v as f32)
+            .unwrap_or(start);
             column = column.child(
                 div()
                     .id(format!("cue-{}", i))

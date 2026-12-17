@@ -101,6 +101,23 @@ impl AppState {
             self.rt
                 .audio()
                 .play_alt(&src, alt.as_deref(), &ep.title, ep.seconds as u64 * 1000);
+            // 预热队列里的下一集（2 集）与上一集（1 集）：后台解析重定向并把首块拉进缓存，
+            // 顺序播放切到下一集时省掉几秒的广告跳转链和首包等待（Folia prefetchService）。
+            if crate::probe::var("MYT_SKIP_AUDIO").is_none() {
+                let cur = self.library.current();
+                let queue = self.library.queue();
+                let neighbors: Vec<String> = [1isize, 2, -1]
+                    .iter()
+                    .filter_map(|off| {
+                        let idx = cur as isize + off;
+                        (idx >= 0).then(|| queue.get(idx as usize)).flatten()
+                    })
+                    .filter(|e| crate::app::download::local_media(&e.id).is_none())
+                    .map(|e| e.audio_url.clone())
+                    .filter(|u| !u.is_empty())
+                    .collect();
+                self.rt.audio().prefetch_urls(&neighbors);
+            }
             // 续听：`elapsed` 是上次听到的位置（启动时从存档恢复），起播后补一次拖动，
             // 否则声音从头开始、进度条却被 tick 拉回 0，稿子也跟着跳回第一句。
             let at = self.library.elapsed();

@@ -525,6 +525,8 @@ impl AppState {
                 None => (crate::layout::WIN_W, crate::layout::WIN_H),
             };
             let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
+            let desktop_wp = crate::probe::on("MYT_DESKTOP_WP")
+                || std::env::args().any(|a| a == "--desktop-wallpaper");
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -537,10 +539,27 @@ impl AppState {
                     is_resizable: false,
                     ..Default::default()
                 },
-                |_window, cx| cx.new(AppState::new),
+                move |window, cx| {
+                    if desktop_wp {
+                        // Windows 桌面壁纸层：把本进程窗口挂到 WorkerW 下面（Folia helper 同思路）。
+                        crate::desktop_wallpaper::ensure_dpi_awareness();
+                        #[cfg(windows)]
+                        {
+                            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                            if let Ok(h) = window.window_handle()
+                                && let RawWindowHandle::Win32(w) = h.as_raw()
+                            {
+                                crate::desktop_wallpaper::spawn_keepalive(w.hwnd.get());
+                            }
+                        }
+                    }
+                    cx.new(AppState::new)
+                },
             )
             .detach_and_log_err(cx);
-            cx.activate(true);
+            if !desktop_wp {
+                cx.activate(true);
+            }
         });
     }
 }

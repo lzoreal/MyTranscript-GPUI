@@ -61,7 +61,13 @@ struct Session {
     starved: bool,
     /// 重采样的分数相位（输入帧坐标），跨包连续，避免变速时爆音。
     phase: f64,
+    /// 起播/seek 后的线性淡入（Folia `playbackFade` 思路）：剩余/总帧数。
+    fade_left: usize,
+    fade_total: usize,
 }
+
+/// 淡入时长 200ms（Folia `PLAYBACK_FADE_SECONDS`）。
+const FADE_SECS: f32 = 0.2;
 
 /// 目标位置夹到媒体真实长度之内。
 ///
@@ -177,10 +183,19 @@ impl Session {
             gaps: 0,
             starved: false,
             phase: 0.,
+            fade_left: 0,
+            fade_total: 0,
         };
+        sess.begin_fade();
         // 设备计数基线必须在「还没开始播」时钉住，否则位置会整块漂移
         sess.clock.bind_dev(sess.dev_samples());
         Ok(sess)
+    }
+
+    /// 从 0 线性淡入到当前增益，避免起播/跳转的第一个采样爆音。
+    fn begin_fade(&mut self) {
+        self.fade_total = ((self.rate as f32) * FADE_SECS).max(1.) as usize;
+        self.fade_left = self.fade_total;
     }
 
     fn bytes_per_frame(&self) -> u64 {
@@ -322,6 +337,7 @@ impl Session {
         self.phase = 0.;
         self.finished = false;
         self.starved = false;
+        self.begin_fade();
         self.clock.reset(base);
         // reset 之后立刻重钉设备基线（有的驱动不清零计数器）
         self.clock.bind_dev(self.dev_samples());
@@ -383,9 +399,27 @@ impl Session {
                             self.phase = 0.;
                             raw
                         };
-                        if (gain - 1.).abs() > 0.001 {
-                            for s in v.iter_mut() {
-                                *s = (*s as f32 * gain) as i16;
+                        let ch = self.channels.max(1);
+                        let frames = v.len() / ch;
+                        if self.fade_left > 0 || (gain - 1.).abs() > 0.001 {
+                            for f in 0..frames {
+                                let ramp = if self.fade_left > 0 {
+                                    let t =
+                                        1. - self.fade_left as f32 / self.fade_total.max(1) as f32;
+                                    self.fade_left -= 1;
+                                    t.clamp(0., 1.)
+                                } else {
+                                    1.
+                                };
+                                let g = gain * ramp;
+                                if (g - 1.).abs() > 0.001 {
+                                    for c in 0..ch {
+                                        let i = f * ch + c;
+                                        if let Some(s) = v.get_mut(i) {
+                                            *s = (*s as f32 * g) as i16;
+                                        }
+                                    }
+                                }
                             }
                         }
                         self.pending.extend_from_slice(&v);
