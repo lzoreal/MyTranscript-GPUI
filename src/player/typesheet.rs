@@ -12,6 +12,9 @@ impl AppState {
     pub(crate) fn typesheet(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> AnyElement {
         // 面板贴右下：top 125 / right 23 / 320×462（相对窗口，不按 1120 基准算 -- 窗口一变就错位）
         let track_w = 320. - 32.;
+        let can_restore = self.rt.doc_base().is_some();
+        let import_note = self.ui.type_note().clone();
+        let import_kind = self.ui.type_note_kind();
         let mut panel = div()
             .absolute()
             .top(px(125.))
@@ -57,16 +60,16 @@ impl AppState {
                         .px(px(7.))
                         .py(px(4.))
                         .text_size(px(11.))
-                        .text_color(crate::motion::hover_color("ts-reset", p.muted, p.ink))
+                        .text_color(self.rt.motion().hover_color("ts-reset", p.muted, p.ink))
                         .cursor_pointer()
-                        .child(crate::motion::hover_probe("ts-reset", "ts-reset"))
+                        .child(self.rt.motion().hover_probe("ts-reset", "ts-reset"))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.prefs.reader_scale = 100.;
-                            this.prefs.reader_lh = 1.78;
-                            this.prefs.reader_w = 780.;
-                            this.prefs.reader_gap = 4.;
-                            this.prefs.reader_ls = 0.06;
-                            this.prefs.reader_pending = 42.;
+                            *this.prefs.reader_scale_mut() = 100.;
+                            *this.prefs.reader_lh_mut() = 1.78;
+                            *this.prefs.reader_w_mut() = 780.;
+                            *this.prefs.reader_gap_mut() = 4.;
+                            *this.prefs.reader_ls_mut() = 0.06;
+                            *this.prefs.reader_pending_mut() = 42.;
                             this.save();
                             cx.notify();
                         }))
@@ -82,20 +85,20 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .child(crate::motion::hover_wash(
+                        .child(self.rt.motion().hover_wash(
                             "ts-close",
                             gpui::Hsla::from(p.wash()),
                             px(999.),
                         ))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.sheet = None;
+                            *this.ui.sheet_mut() = None;
                             cx.notify();
                         }))
                         .child(icons::icon("x", 11., p.muted)),
                 ),
         );
         // 字幕语言：EN / 中文 / 双语（等宽分段，贴右）
-        let lang = self.prefs.lang.clone();
+        let lang = self.prefs.lang();
         let mut seg = div()
             .flex()
             .h(px(31.))
@@ -103,12 +106,9 @@ impl AppState {
             .border_1()
             .border_color(p.line)
             .overflow_hidden();
-        for (i, (v, label)) in [("en", "EN"), ("zh", "中文"), ("both", "双语")]
-            .iter()
-            .enumerate()
-        {
-            let v = v.to_string();
-            let on = lang == v;
+        for (i, mode) in crate::store::LangMode::ALL.iter().enumerate() {
+            let on = lang == *mode;
+            let label = mode.label();
             seg = seg.child(
                 div()
                     .id(format!("ts-lang-{i}"))
@@ -122,8 +122,9 @@ impl AppState {
                     .when(i > 0, |d| d.border_l_1().border_color(p.line))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.prefs.lang = v.clone();
-                        this.prefs.bilingual = this.prefs.lang != "en";
+                        *this.prefs.lang_mut() = *mode;
+                        *this.prefs.bilingual_mut() =
+                            this.prefs.lang() != crate::store::LangMode::En;
                         this.save();
                         cx.notify();
                     }))
@@ -146,7 +147,7 @@ impl AppState {
                 .child(seg),
         );
         // 按句拆分 · AntennaPod
-        let rd_seg = self.prefs.rd_segment;
+        let rd_seg = self.prefs.rd_segment();
         panel = panel.child(
             div()
                 .flex()
@@ -166,7 +167,7 @@ impl AppState {
                         .id("ts-seg")
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.prefs.rd_segment = !this.prefs.rd_segment;
+                            *this.prefs.rd_segment_mut() = !this.prefs.rd_segment();
                             this.save();
                             cx.notify();
                         })),
@@ -177,43 +178,43 @@ impl AppState {
         let rows: Vec<(&'static str, String, f32, f32, f32)> = vec![
             (
                 "阅读宽度",
-                format!("{} px", self.prefs.reader_w.round() as i32),
-                (self.prefs.reader_w - 560.) / 540.,
+                format!("{} px", self.prefs.reader_w().round() as i32),
+                (self.prefs.reader_w() - 560.) / 540.,
                 560.,
                 1100.,
             ),
             (
                 "字号",
-                format!("{}%", self.prefs.reader_scale.round() as i32),
-                (self.prefs.reader_scale - 85.) / 55.,
+                format!("{}%", self.prefs.reader_scale().round() as i32),
+                (self.prefs.reader_scale() - 85.) / 55.,
                 85.,
                 140.,
             ),
             (
                 "行距",
-                format!("{:.2}", self.prefs.reader_lh),
-                (self.prefs.reader_lh - 1.4) / 0.8,
+                format!("{:.2}", self.prefs.reader_lh()),
+                (self.prefs.reader_lh() - 1.4) / 0.8,
                 1.4,
                 2.2,
             ),
             (
                 "段间距",
-                format!("{} px", self.prefs.reader_gap.round() as i32),
-                self.prefs.reader_gap / 32.,
+                format!("{} px", self.prefs.reader_gap().round() as i32),
+                self.prefs.reader_gap() / 32.,
                 0.,
                 32.,
             ),
             (
                 "字间距",
-                format!("{:.2} px", self.prefs.reader_ls),
-                self.prefs.reader_ls / 2.,
+                format!("{:.2} px", self.prefs.reader_ls()),
+                self.prefs.reader_ls() / 2.,
                 0.,
                 2.,
             ),
             (
                 "未读文字",
-                format!("{}%", self.prefs.reader_pending.round() as i32),
-                (self.prefs.reader_pending - 15.) / 65.,
+                format!("{}%", self.prefs.reader_pending().round() as i32),
+                (self.prefs.reader_pending() - 15.) / 65.,
                 15.,
                 80.,
             ),
@@ -236,12 +237,12 @@ impl AppState {
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             match idx {
-                                0 => this.prefs.reader_w = v.round(),
-                                1 => this.prefs.reader_scale = v.round(),
-                                2 => this.prefs.reader_lh = (v * 50.).round() / 50.,
-                                3 => this.prefs.reader_gap = v.round(),
-                                4 => this.prefs.reader_ls = (v * 50.).round() / 50.,
-                                _ => this.prefs.reader_pending = v.round(),
+                                0 => *this.prefs.reader_w_mut() = v.round(),
+                                1 => *this.prefs.reader_scale_mut() = v.round(),
+                                2 => *this.prefs.reader_lh_mut() = (v * 50.).round() / 50.,
+                                3 => *this.prefs.reader_gap_mut() = v.round(),
+                                4 => *this.prefs.reader_ls_mut() = (v * 50.).round() / 50.,
+                                _ => *this.prefs.reader_pending_mut() = v.round(),
                             }
                             this.save();
                             cx.notify();
@@ -334,19 +335,29 @@ impl AppState {
                             .relative()
                             .px(px(6.))
                             .text_size(px(11.5))
-                            .text_color(crate::motion::hover_color("ts-import", p.muted, p.ink))
+                            .text_color(self.rt.motion().hover_color("ts-import", p.muted, p.ink))
                             .cursor_pointer()
-                            .child(crate::motion::hover_probe("ts-import", "ts-import"))
+                            .child(self.rt.motion().hover_probe("ts-import", "ts-import"))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.toast("可从本地文件页导入 VTT / JSON 文字稿", cx);
+                                if let Some(path) =
+                                    crate::settings::pick_file(&["json", "vtt"], "导入实验数据")
+                                {
+                                    this.import_experiment_path(&path, cx);
+                                }
                             }))
                             .child("导入 JSON / VTT…"),
                     )
                     .child(
                         div()
+                            .id("ts-restore")
                             .px(px(6.))
                             .text_size(px(11.5))
-                            .text_color(p.dim)
+                            .text_color(if can_restore { p.muted } else { p.dim })
+                            .when(can_restore, |d| {
+                                d.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                    this.restore_experiment(cx);
+                                }))
+                            })
                             .child("还原"),
                     ),
             )
@@ -355,8 +366,12 @@ impl AppState {
                     .mt(px(2.))
                     .text_size(px(11.5))
                     .line_height(px(17.8))
-                    .text_color(p.muted)
-                    .child("timings sidecar、实验包 JSON，或本地 .vtt；也可直接拖进正文。"),
+                    .text_color(match import_kind {
+                        1 => p.ink,
+                        2 => p.accent,
+                        _ => p.muted,
+                    })
+                    .child(import_note),
             );
         div()
             .absolute()
@@ -364,7 +379,7 @@ impl AppState {
             .child(div().absolute().inset_0().on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.ui.sheet = None;
+                    *this.ui.sheet_mut() = None;
                     cx.notify();
                 }),
             ))

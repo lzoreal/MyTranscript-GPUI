@@ -73,6 +73,8 @@ pub struct Runtime {
     doc_for: String,
     /// 正在后台拉稿的单集 id（去重：boot 与 play_current 会连着触发两次 load_doc_for）
     doc_fetch: Option<String>,
+    /// 实验数据（导入 JSON / VTT）覆盖前的原稿：供「还原」恢复，换集即清空
+    doc_base: Option<Doc>,
 
     // —— AI / 翻译 / ASR ——
     /// 拉到/点选过的模型清单（只活在本次会话）
@@ -201,6 +203,7 @@ impl Runtime {
             doc: None,
             doc_for: String::new(),
             doc_fetch: None,
+            doc_base: None,
 
             ai_models: Vec::new(),
             ai_models_status: None,
@@ -391,6 +394,12 @@ impl Runtime {
     }
     pub fn doc_fetch_mut(&mut self) -> &mut Option<String> {
         &mut self.doc_fetch
+    }
+    pub fn doc_base(&self) -> &Option<Doc> {
+        &self.doc_base
+    }
+    pub fn doc_base_mut(&mut self) -> &mut Option<Doc> {
+        &mut self.doc_base
     }
     pub fn ai_models(&self) -> &Vec<(String, String)> {
         &self.ai_models

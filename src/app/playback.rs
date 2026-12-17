@@ -22,6 +22,7 @@ impl AppState {
             *self.rt.doc_for_mut() = ep.id.clone();
             *self.rt.doc_mut() = None;
             *self.rt.doc_fetch_mut() = None;
+            *self.rt.doc_base_mut() = None;
             return;
         }
         // 设置里关掉「文字稿」模块：不下载、不显示逐词字幕，只留音频
@@ -29,12 +30,14 @@ impl AppState {
             *self.rt.doc_for_mut() = ep.id.clone();
             *self.rt.doc_mut() = None;
             *self.rt.doc_fetch_mut() = None;
+            *self.rt.doc_base_mut() = None;
             return;
         }
         if self.rt.doc_for() == &ep.id && self.rt.doc().is_some() {
             return;
         }
         *self.rt.doc_for_mut() = ep.id.clone();
+        *self.rt.doc_base_mut() = None;
         *self.rt.doc_mut() = transcript::cached(ep);
         if self
             .rt
@@ -305,6 +308,7 @@ impl AppState {
     /// 睡眠定时：0 表示关；到点自动暂停。
     pub fn set_sleep(&mut self, minutes: u32, cx: &mut Context<Self>) {
         *self.prefs.sleep_min_mut() = minutes;
+        self.save();
         *self.rt.sleep_until_mut() = if minutes == 0 {
             None
         } else {

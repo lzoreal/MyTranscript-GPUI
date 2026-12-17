@@ -120,6 +120,80 @@ fn now_stamp() -> u64 {
         .unwrap_or(0)
 }
 
+/// 节目页按需加载的完整 feed 本地缓存有效期（对齐真壳 IndexedDB XML 缓存的 6h）。
+pub const SHOW_FEED_TTL: u64 = 6 * 3600;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ShowFeedFile {
+    slug: String,
+    fetched_at: u64,
+    episodes: Vec<mt_core::models::Episode>,
+}
+
+fn show_feed_key(slug: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    slug.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// 完整 feed 缓存文件：完整单集 JSON 单独存放，不把几百集塞进 `state.json`。
+pub fn show_feed_save(slug: &str, eps: &[mt_core::models::Episode]) -> crate::error::AppResult<()> {
+    show_feed_save_at(&dir(), slug, eps, now_stamp())
+}
+
+pub fn show_feed_save_at(
+    dir: &Path,
+    slug: &str,
+    eps: &[mt_core::models::Episode],
+    now: u64,
+) -> crate::error::AppResult<()> {
+    let sub = dir.join("show-feeds");
+    let _ = fs::create_dir_all(&sub);
+    let p = sub.join(format!("{}.json", show_feed_key(slug)));
+    let tmp = p.with_extension("json.tmp");
+    let doc = ShowFeedFile {
+        slug: slug.to_string(),
+        fetched_at: now,
+        episodes: eps.to_vec(),
+    };
+    fs::write(&tmp, serde_json::to_string(&doc)?)?;
+    fs::rename(&tmp, p)?;
+    Ok(())
+}
+
+/// 启动时加载仍在有效期内的完整 feed 缓存；过期条目忽略（下次点按钮再拉）。
+pub fn show_feeds_load_fresh() -> std::collections::HashMap<String, Vec<mt_core::models::Episode>> {
+    show_feeds_load_at(&dir(), now_stamp())
+}
+
+pub fn show_feeds_load_at(
+    dir: &Path,
+    now: u64,
+) -> std::collections::HashMap<String, Vec<mt_core::models::Episode>> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(rd) = fs::read_dir(dir.join("show-feeds")) else {
+        return out;
+    };
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(doc) = serde_json::from_str::<ShowFeedFile>(&raw) else {
+            crate::log_debug!("store", "show-feeds 缓存解析失败，忽略：{}", p.display());
+            continue;
+        };
+        if now >= doc.fetched_at && now - doc.fetched_at <= SHOW_FEED_TTL && !doc.slug.is_empty() {
+            out.insert(doc.slug, doc.episodes);
+        }
+    }
+    out
+}
+
 pub fn save(v: &Saved) -> crate::error::AppResult<()> {
     save_at(&dir(), v)
 }
@@ -161,6 +235,38 @@ mod tests {
             })
             .collect();
         assert_eq!(kept.len(), 1, "坏档必须留一份原文");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn show_feed_cache_roundtrip_and_expires() {
+        let dir = std::env::temp_dir().join(format!("myt-feedcache-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let ep = mt_core::models::Episode {
+            id: "g1".into(),
+            show: "Show".into(),
+            slug: "99%-invisible".into(),
+            title: "Ep".into(),
+            date: "11月9日".into(),
+            stamp: (2026, 11, 9),
+            seconds: 120,
+            desc: String::new(),
+            audio_url: "https://cdn.example/a.mp3".into(),
+            transcript_url: String::new(),
+            persons: Vec::new(),
+            video_url: String::new(),
+            alternates: Vec::new(),
+            chapters: Vec::new(),
+            chapters_url: String::new(),
+        };
+        let t0 = 1_700_000_000u64;
+        show_feed_save_at(&dir, "99%-invisible", std::slice::from_ref(&ep), t0).unwrap();
+        let fresh = show_feeds_load_at(&dir, t0 + 60);
+        assert_eq!(fresh.get("99%-invisible").map(|v| v.len()), Some(1));
+        assert_eq!(fresh["99%-invisible"][0].audio_url, ep.audio_url);
+        // 超过 6h 有效期：不再命中，下次进节目页会重新提供「加载全部单集」
+        let stale = show_feeds_load_at(&dir, t0 + SHOW_FEED_TTL + 1);
+        assert!(stale.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 }

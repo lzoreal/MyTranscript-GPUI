@@ -40,6 +40,8 @@ impl AppState {
         *self.library.custom_mut() = saved.custom.clone();
         *self.library.local_files_mut() = saved.local_files.clone();
         *self.library.listen_log_mut() = saved.listen_log.clone();
+        // 6h 内加载过的完整 feed 直接回灌会话单集表：重启后节目页不再重复拉一遍。
+        *self.rt.show_feeds_mut() = store::show_feeds_load_fresh();
         self.sync_custom_episodes();
         crate::audio::set_proxy(self.prefs.proxy());
         if !saved.queue.is_empty() {
@@ -84,6 +86,20 @@ impl AppState {
         if let Some(ep) = self.current_episode().cloned() {
             self.load_doc_for(&ep);
         }
+    }
+
+    /// 后台落盘完整 feed 缓存（独立文件，不碰 state.json；注入验收模式沿用写档许可）。
+    pub(crate) fn cache_show_feed(&self, slug: &str, eps: &[Episode]) {
+        if !write_allowed() || crate::probe::on("MYT_DESKTOP_WP") {
+            return;
+        }
+        let slug = slug.to_string();
+        let eps = eps.to_vec();
+        crate::task::spawn("show-feed-cache", move || {
+            if let Err(e) = crate::store::show_feed_save(&slug, &eps) {
+                crate::log_debug!("store", "show-feeds 缓存写入失败：{e}");
+            }
+        });
     }
 
     /// 老生词本（`vocab.json`）并进存档里的 `study`。只在升级时跑一次，导入后文件改名保留。

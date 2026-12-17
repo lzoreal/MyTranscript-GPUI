@@ -216,6 +216,7 @@ impl AppState {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     *this.prefs.speed_mut() = s;
                     *this.ui.sheet_mut() = None;
+                    this.save();
                     this.toast(format!("倍速 {:.2}×", s), cx);
                 })),
             );

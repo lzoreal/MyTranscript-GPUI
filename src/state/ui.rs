@@ -313,6 +313,9 @@ pub struct Ui {
     set_sec: usize,
     toast: Option<String>,
     toast_hide_at: Option<std::time::Instant>,
+    /// 阅读排版面板「实验数据」导入结果行（文案 + 0 默认 / 1 成功 / 2 失败）
+    type_note: String,
+    type_note_kind: u8,
     /// 摘录本「清空」的确认态（真壳 `confirm()`，我们画一个浮层）
     excerpt_clear_ask: bool,
 
@@ -507,6 +510,11 @@ pub struct Ui {
     reader_page_rows: Vec<f32>,
     reader_page_for: String,
     reader_page_span: (usize, usize),
+    /// 节目页单集列表的几何句柄（只量不滚）与单行实测高度：外层 `#scroller` 滚动时
+    /// 只渲染视口上下各留余量的那几十行，842 集也保持恒定构树成本。
+    show_rows: ScrollHandle,
+    show_rows_for: String,
+    show_row_h: f32,
     /// 海报墙阅读页上次自动跟随到的当前句下标；只在当前句换行时再滚，避免和用户手动滚动打架
     reader_follow: Option<usize>,
     /// 待落地的跟随滚动目标（负值）；启动换页那一帧的滚动复位可能把首次 set_offset 覆盖掉，
@@ -556,6 +564,8 @@ impl Ui {
             set_sec: 0,
             toast: None,
             toast_hide_at: None,
+            type_note: "timings sidecar、实验包 JSON，或本地 .vtt；也可直接拖进正文。".to_string(),
+            type_note_kind: 0,
             excerpt_clear_ask: false,
 
             disc_sort: 0,
@@ -678,6 +688,9 @@ impl Ui {
             reader_page_rows: Vec::new(),
             reader_page_for: String::new(),
             reader_page_span: (0, 0),
+            show_rows: ScrollHandle::new(),
+            show_rows_for: String::new(),
+            show_row_h: 0.,
             reader_follow: None,
             reader_follow_goal: 0.,
             scrub: None,
@@ -828,6 +841,18 @@ impl Ui {
     }
     pub fn toast_hide_at_mut(&mut self) -> &mut Option<std::time::Instant> {
         &mut self.toast_hide_at
+    }
+    pub fn type_note(&self) -> &String {
+        &self.type_note
+    }
+    pub fn type_note_mut(&mut self) -> &mut String {
+        &mut self.type_note
+    }
+    pub fn type_note_kind(&self) -> u8 {
+        self.type_note_kind
+    }
+    pub fn type_note_kind_mut(&mut self) -> &mut u8 {
+        &mut self.type_note_kind
     }
     pub fn excerpt_clear_ask(&self) -> bool {
         self.excerpt_clear_ask
@@ -1569,6 +1594,21 @@ impl Ui {
     }
     pub fn reader_page_span_mut(&mut self) -> &mut (usize, usize) {
         &mut self.reader_page_span
+    }
+    pub fn show_rows(&self) -> &ScrollHandle {
+        &self.show_rows
+    }
+    pub fn show_rows_for(&self) -> &String {
+        &self.show_rows_for
+    }
+    pub fn show_rows_for_mut(&mut self) -> &mut String {
+        &mut self.show_rows_for
+    }
+    pub fn show_row_h(&self) -> f32 {
+        self.show_row_h
+    }
+    pub fn show_row_h_mut(&mut self) -> &mut f32 {
+        &mut self.show_row_h
     }
     pub fn reader_follow(&self) -> Option<usize> {
         self.reader_follow

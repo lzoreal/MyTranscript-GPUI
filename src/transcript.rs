@@ -294,6 +294,236 @@ pub fn cached(ep: &Episode) -> Option<Doc> {
     cached_by_id(&ep.id)
 }
 
+/// 解析 VTT 时间戳：`HH:MM:SS.mmm` / `MM:SS.mmm`（允许逗号小数与行尾 cue 设置）。
+fn vtt_time(s: &str) -> Option<f64> {
+    let tok = s.split_whitespace().next()?;
+    let parts: Vec<&str> = tok.split(':').collect();
+    let (h, m, sec) = match parts.as_slice() {
+        [h, m, s] => (h.parse::<f64>().ok()?, m.parse::<f64>().ok()?, *s),
+        [m, s] => (0., m.parse::<f64>().ok()?, *s),
+        _ => return None,
+    };
+    let sec: f64 = sec.replace(',', ".").parse().ok()?;
+    Some(h * 3600. + m * 60. + sec)
+}
+
+fn strip_vtt_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in s.chars() {
+        match c {
+            '<' | '{' => in_tag = true,
+            '>' | '}' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
+fn looks_vtt(text: &str) -> bool {
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    t.starts_with("WEBVTT") || t.contains("-->")
+}
+
+/// 解析标准 VTT（含双语两行：拉丁行归英文、CJK 行归中文）。
+pub fn parse_vtt(raw: &str) -> Vec<Cue> {
+    let text = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = text.lines().collect();
+    let mut cues: Vec<Cue> = Vec::new();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let trimmed = lines[i].trim();
+        if trimmed.starts_with("NOTE")
+            || trimmed.starts_with("STYLE")
+            || trimmed.starts_with("REGION")
+        {
+            while i < lines.len() && !lines[i].trim().is_empty() {
+                i += 1;
+            }
+            continue;
+        }
+        if !trimmed.contains("-->") {
+            i += 1;
+            continue;
+        }
+        let mut parts = trimmed.split("-->");
+        let start = vtt_time(parts.next().unwrap_or(""));
+        let end = vtt_time(parts.next().unwrap_or(""));
+        i += 1;
+        let mut body: Vec<String> = Vec::new();
+        while i < lines.len() && !lines[i].trim().is_empty() && !lines[i].contains("-->") {
+            let l = strip_vtt_tags(lines[i]);
+            if !l.is_empty() {
+                body.push(l);
+            }
+            i += 1;
+        }
+        let (Some(start), Some(end)) = (start, end) else {
+            continue;
+        };
+        let cjk: Vec<String> = body
+            .iter()
+            .filter(|l| l.chars().any(is_cjk))
+            .cloned()
+            .collect();
+        let latin: Vec<String> = body
+            .iter()
+            .filter(|l| !l.chars().any(is_cjk))
+            .cloned()
+            .collect();
+        let (en, zh) = if !latin.is_empty() {
+            (
+                latin.join(" "),
+                if cjk.is_empty() {
+                    None
+                } else {
+                    Some(cjk.join(" "))
+                },
+            )
+        } else {
+            (String::new(), Some(cjk.join(" ")))
+        };
+        cues.push(Cue {
+            t: start,
+            end,
+            en,
+            zh,
+            words: Vec::new(),
+        });
+    }
+    let ends: Vec<f64> = cues.iter().map(|c| c.end).collect();
+    normalize_words(&mut cues, &ends);
+    fill_missing_word_timings(&mut cues, &ends);
+    cues
+}
+
+fn merge_zh_into(base: &[Cue], zh_cues: &[Cue]) -> Vec<Cue> {
+    let mut out = base.to_vec();
+    let zh_text = |c: &Cue| -> Option<String> {
+        let z = c.zh.clone().unwrap_or_default();
+        if !z.trim().is_empty() {
+            Some(z)
+        } else if !c.en.trim().is_empty() && c.en.chars().any(is_cjk) {
+            Some(c.en.clone())
+        } else {
+            None
+        }
+    };
+    if out.len() == zh_cues.len() {
+        for (o, z) in out.iter_mut().zip(zh_cues.iter()) {
+            if let Some(t) = zh_text(z) {
+                o.zh = Some(t);
+            }
+        }
+        return out;
+    }
+    for o in out.iter_mut() {
+        let best = zh_cues
+            .iter()
+            .filter(|z| zh_text(z).is_some())
+            .min_by(|a, b| {
+                (a.t - o.t)
+                    .abs()
+                    .partial_cmp(&(b.t - o.t).abs())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        if let Some(z) = best
+            && (z.t - o.t).abs() <= 2.5
+            && let Some(t) = zh_text(z)
+        {
+            o.zh = Some(t);
+        }
+    }
+    out
+}
+
+fn import_vtt_text(raw: &str, base: Option<&Doc>) -> Result<Doc, String> {
+    let cues = parse_vtt(raw);
+    if cues.is_empty() {
+        return Err("VTT 解析为空".into());
+    }
+    let has_latin = cues.iter().any(|c| !c.en.trim().is_empty());
+    if !has_latin {
+        let Some(base) = base else {
+            return Err("这是中文字幕，请先加载一集再导入".into());
+        };
+        if base.cues.is_empty() {
+            return Err("当前没有可套用的英文字幕".into());
+        }
+        let mut out = base.clone();
+        out.cues = merge_zh_into(&base.cues, &cues);
+        return Ok(out);
+    }
+    let audio_secs = base.map(|b| b.audio_secs).unwrap_or(0.);
+    Ok(Doc { cues, audio_secs })
+}
+
+/// 实验数据导入（真壳 `importExperimentFile` / `applyExperiment` / `applyVttExperiment`）：
+/// 支持 `.vtt`、带 `segments` / `sidecar.segments` / `timings.segments` 或 `vtt`/`vttText`
+/// 字段的实验包 JSON；中文 VTT 会按时间合并到当前英文字幕上。
+pub fn import_experiment(raw: &str, file_name: &str, base: Option<&Doc>) -> Result<Doc, String> {
+    let text = raw.trim_start_matches('\u{feff}');
+    let is_vtt = file_name.to_ascii_lowercase().ends_with(".vtt") || looks_vtt(text);
+    if is_vtt && !text.trim_start().starts_with('{') {
+        return import_vtt_text(text, base);
+    }
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("JSON 解析失败：{e}"))?;
+    let segs = v
+        .get("segments")
+        .or_else(|| v.get("sidecar").and_then(|s| s.get("segments")))
+        .or_else(|| v.get("timings").and_then(|s| s.get("segments")));
+    if let Some(arr) = segs.and_then(|x| x.as_array()) {
+        let audio = v
+            .get("audio_seconds")
+            .and_then(|x| x.as_f64())
+            .or_else(|| base.map(|b| b.audio_secs))
+            .unwrap_or(0.);
+        let mut obj = serde_json::Map::new();
+        obj.insert("segments".into(), Value::Array(arr.clone()));
+        if audio > 0. {
+            obj.insert("audio_seconds".into(), Value::from(audio));
+        }
+        if let Some(doc) = parse(&Value::Object(obj).to_string()) {
+            let mut out = doc;
+            if let Some(zh_s) = v
+                .get("zh")
+                .or_else(|| v.get("zhText"))
+                .and_then(|x| x.as_str())
+                && looks_vtt(zh_s)
+            {
+                let zh_cues = parse_vtt(zh_s);
+                if !zh_cues.is_empty() {
+                    out.cues = merge_zh_into(&out.cues, &zh_cues);
+                }
+            }
+            return Ok(out);
+        }
+        return Err("segments 解析为空".into());
+    }
+    let vtt_s = v
+        .get("vtt")
+        .or_else(|| v.get("vttText"))
+        .and_then(|x| x.as_str())
+        .filter(|s| looks_vtt(s));
+    if let Some(vs) = vtt_s {
+        let mut doc = import_vtt_text(vs, base)?;
+        if let Some(zh_s) = v
+            .get("zh")
+            .or_else(|| v.get("zhText"))
+            .and_then(|x| x.as_str())
+            && looks_vtt(zh_s)
+        {
+            let zh_cues = parse_vtt(zh_s);
+            if !zh_cues.is_empty() {
+                doc.cues = merge_zh_into(&doc.cues, &zh_cues);
+            }
+        }
+        return Ok(doc);
+    }
+    Err("找不到 segments 或 vtt 字段".into())
+}
+
 pub fn has_cache(ep: &Episode) -> bool {
     cache_path(&ep.id).exists()
 }
@@ -440,5 +670,42 @@ mod tests {
         assert!((end - 3.5).abs() < 1e-9, "阅读时长 = 3×0.5 + 2");
         let short = estimate_line_end("abc", 0., Some(2.));
         assert!((short - 2.).abs() < 1e-9, "正常间隔不压缩");
+    }
+
+    #[test]
+    fn import_experiment_json_and_vtt() {
+        // 实验包 JSON：sidecar.segments + zh VTT
+        let json = r#"{"sidecar":{"segments":[{"start":1000,"end":3000,"text":"Hello world."}]},
+            "zh":"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n你好世界。"}"#;
+        let doc = import_experiment(json, "pack.json", None).unwrap();
+        assert_eq!(doc.cues.len(), 1);
+        assert_eq!(doc.cues[0].en, "Hello world.");
+        assert_eq!(doc.cues[0].zh.as_deref(), Some("你好世界。"));
+        assert!(doc.cues[0].words.len() == 2, "英文行补全逐词时间");
+
+        // 纯中文 VTT 需要基线，合并到已有英文 cue
+        let base = Doc {
+            cues: vec![Cue {
+                t: 1.0,
+                end: 3.0,
+                en: "Hello world.".into(),
+                zh: None,
+                words: Vec::new(),
+            }],
+            audio_secs: 10.,
+        };
+        let zh_only = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n你好世界。";
+        assert!(import_experiment(zh_only, "zh.vtt", None).is_err());
+        let merged = import_experiment(zh_only, "zh.vtt", Some(&base)).unwrap();
+        assert_eq!(merged.cues[0].zh.as_deref(), Some("你好世界。"));
+
+        // vtt/vttText 字段
+        let v = r#"{"vttText":"WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nHi there."}"#;
+        let d2 = import_experiment(v, "v.json", None).unwrap();
+        assert_eq!(d2.cues[0].t, 2.0);
+        assert_eq!(d2.cues[0].en, "Hi there.");
+        // 缺失字段错误
+        assert!(import_experiment("{}", "x.json", None).is_err());
+        assert!(import_experiment("{bad", "x.json", None).is_err());
     }
 }

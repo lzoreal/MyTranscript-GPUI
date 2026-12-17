@@ -55,7 +55,12 @@ impl AppState {
                     return false;
                 }
                 if doc.is_some() {
-                    *self.rt.doc_mut() = doc;
+                    if self.rt.doc_base().is_some() {
+                        // 已套用实验数据：后台原稿回来只更新还原基线，不覆盖当前实验稿
+                        *self.rt.doc_base_mut() = doc;
+                    } else {
+                        *self.rt.doc_mut() = doc;
+                    }
                 }
                 // 真壳语义：打开过的单集自动进「文字稿库」索引
                 if self
@@ -347,6 +352,7 @@ impl AppState {
                         let eps = self.show_full_episodes(&slug, &feed);
                         let n = eps.len();
                         self.rt.show_feed_errors_mut().remove(&slug);
+                        self.cache_show_feed(&slug, &eps);
                         self.rt.show_feeds_mut().insert(slug, eps);
                         *self.library.show_all_mut() = true;
                         self.sync_custom_episodes();

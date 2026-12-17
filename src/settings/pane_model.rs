@@ -222,6 +222,7 @@ impl AppState {
                 .child(icons::icon("chev-d", 10., p.muted))
                 .on_click(cx.listener(|this, _, _, cx| {
                     *this.prefs.study_lang_mut() = this.prefs.study_lang().next();
+                    this.save();
                     cx.notify();
                 })),
         ));

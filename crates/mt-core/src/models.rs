@@ -22,7 +22,8 @@ pub struct Show {
     pub art: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Episode {
     pub id: String,
     pub show: String,

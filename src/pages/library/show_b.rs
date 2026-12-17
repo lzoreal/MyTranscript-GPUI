@@ -67,6 +67,69 @@ impl AppState {
         }
     }
 
+    /// 节目页单集列表窗口：跟着外层 `#scroller` 的视口带，只返回需要渲染的
+    /// `[first, last)` 以及上/下等高占位高度；842 集也只构树视口上下各 500px 内的行。
+    pub(in crate::pages) fn show_list_window(
+        &mut self,
+        key: &str,
+        total: usize,
+        fallback_h: f32,
+    ) -> (usize, usize, f32, f32) {
+        let handle = self.ui.show_rows().clone();
+        let same_key = self.ui.show_rows_for() == key;
+        // 上一帧摆出来的第一行（子节点 0 是顶部占位，所以下标 1）回填实测行高。
+        if same_key && let Some(b) = handle.bounds_for_item(1) {
+            let h: f32 = b.size.height.into();
+            if (4. ..300.).contains(&h) {
+                *self.ui.show_row_h_mut() = h;
+            }
+        }
+        if !same_key {
+            *self.ui.show_rows_for_mut() = key.to_string();
+            *self.ui.show_row_h_mut() = 0.;
+        }
+        let h = self.ui.show_row_h();
+        if total == 0 {
+            return (0, 0, 0., 0.);
+        }
+        if total <= 30 {
+            return (0, total, 0., 0.);
+        }
+        let row_h = if h > 4. { h } else { fallback_h };
+        let vb = self.ui.scroll().bounds();
+        let rb = handle.bounds();
+        let vp_h: f32 = vb.size.height.into();
+        let rb_h: f32 = rb.size.height.into();
+        if h <= 0. || vp_h < 40. || rb_h < 1. {
+            // 首帧还没量到真实几何：先摆前 60 行，下一帧再切到视口窗口。
+            let last = total.min(60);
+            return (0, last, 0., (total - last) as f32 * row_h);
+        }
+        const PAD: f32 = 500.;
+        let rows_top = f32::from(rb.top());
+        let lo = f32::from(vb.top()) - rows_top - PAD;
+        let hi = f32::from(vb.bottom()) - rows_top + PAD;
+        let mut first = if lo <= 0. {
+            0
+        } else {
+            (lo / row_h).floor() as usize
+        };
+        let mut last = if hi <= 0. {
+            0
+        } else {
+            ((hi / row_h).ceil() as usize).min(total)
+        };
+        if first >= total {
+            first = total.saturating_sub(1);
+        }
+        if last <= first {
+            last = (first + 1).min(total);
+        }
+        let head = first as f32 * row_h;
+        let tail = (total - last) as f32 * row_h;
+        (first, last, head, tail)
+    }
+
     /// 单集行：44 封面 + 标题/副行 + ▶ / ＋ 两枚 32 透明小钮。
     pub(in crate::pages) fn show_episode_row(
         &mut self,

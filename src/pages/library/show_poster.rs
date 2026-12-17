@@ -21,14 +21,12 @@ impl AppState {
             return self.page_library(p, cx);
         };
         let builtin = self.library.catalog().shows.iter().any(|s| s.slug == slug);
-        let eps: Vec<crate::data::Episode> = self
+        let n = self
             .library
             .episodes()
             .iter()
             .filter(|e| e.slug == slug)
-            .cloned()
-            .collect();
-        let n = eps.len();
+            .count();
         let full_loaded = self.rt.show_feeds().contains_key(&slug);
         let feed_loading = self.rt.show_feed_loading().contains(&slug);
         let feed_err = self.rt.show_feed_errors().get(&slug).cloned();
@@ -207,13 +205,17 @@ impl AppState {
         // ---- 单集列表（透明、行间细线） ----
         // 真壳：未加载完整 feed 时列表只展示最近 20 集（catalog latest），
         // feed 加载完成后展示全部 filtered 集；`show_all` 不再独自决定是否截断。
-        let base_len = if full_loaded {
-            eps.len()
-        } else {
-            eps.len().min(20)
-        };
-        let mut filtered: Vec<(usize, crate::data::Episode)> = Vec::new();
-        for (i, ep) in eps.iter().take(base_len).enumerate() {
+        let base_len = if full_loaded { n } else { n.min(20) };
+        // 只收全局下标，不克隆整集；视口窗口里再按需取回那一行的 Episode。
+        let mut filtered: Vec<usize> = Vec::new();
+        for (i, ep) in self
+            .library
+            .episodes()
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.slug == slug)
+            .take(base_len)
+        {
             let listened = self.is_played(ep);
             let keep = match tab {
                 1 => !listened,
@@ -223,20 +225,38 @@ impl AppState {
                 _ => true,
             };
             if keep {
-                filtered.push((i, ep.clone()));
+                filtered.push(i);
             }
         }
-        let mut rows = div().flex().flex_col();
+        let row_metric_key = format!("poster-{}-{}", slug, p.font());
+        let (first, last, head_h, tail_h) =
+            self.show_list_window(&row_metric_key, filtered.len(), 68.7);
+        let rows_handle = self.ui.show_rows().clone();
+        let mut rows = div()
+            .id("show-rows")
+            .flex()
+            .flex_col()
+            .w_full()
+            .track_scroll(&rows_handle);
+        if !filtered.is_empty() {
+            rows = rows.child(div().h(px(head_h)).flex_none());
+        }
         let last_idx = filtered.len().saturating_sub(1);
-        for (pos, (orig_i, ep)) in filtered.iter().enumerate() {
+        for (pos, &orig_i) in filtered.iter().enumerate().take(last).skip(first) {
+            let Some(ep) = self.library.episodes().get(orig_i).cloned() else {
+                continue;
+            };
             rows = rows.child(self.show_episode_row(
                 p,
                 &show.name,
-                ep,
+                &ep,
                 pos * 1000 + orig_i + 1,
                 pos == last_idx,
                 cx,
             ));
+        }
+        if !filtered.is_empty() {
+            rows = rows.child(div().h(px(tail_h)).flex_none());
         }
         if filtered.is_empty() {
             rows = rows.child(
@@ -244,7 +264,7 @@ impl AppState {
                     .py(px(22.))
                     .text_size(px(12.5))
                     .text_color(p.muted)
-                    .child(if eps.is_empty() {
+                    .child(if n == 0 {
                         "还没有读取单集。"
                     } else {
                         "这个筛选下没有单集。"

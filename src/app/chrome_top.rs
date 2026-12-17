@@ -318,6 +318,7 @@ impl AppState {
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         *this.prefs.sidebar_mut() = !this.prefs.sidebar();
+                        this.save();
                         cx.notify();
                     }))
                     .child(icons::icon("panel", 17., p.muted))

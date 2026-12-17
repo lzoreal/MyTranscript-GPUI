@@ -226,6 +226,7 @@ impl AppState {
                         *this.prefs.sleep_episode_mut() = true;
                         *this.prefs.sleep_min_mut() = 0;
                         *this.rt.sleep_until_mut() = None;
+                        this.save();
                         this.toast("本集播完就停", cx);
                     })),
             )

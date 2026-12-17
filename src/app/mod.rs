@@ -93,6 +93,7 @@ mod desktop_sync;
 mod dispatch;
 pub(crate) mod download;
 mod excerpts;
+mod experiment;
 mod feed_ops;
 pub(crate) mod find;
 mod float;
