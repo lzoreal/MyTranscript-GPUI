@@ -40,6 +40,55 @@ fn wall_y_drag(wall_y: f32, dy: f32, wrap_h: f32) -> f32 {
     (wall_y - dy).rem_euclid(wrap_h)
 }
 
+/// 抬手惯性常量，对齐 Folia 墙面（wall-k2gPN3mH.js 的 N 表）：
+/// 最低触发 40px/s、最高 4000px/s、power 0.30、时间常数 280ms、松手 80ms 后不算速度。
+const MOM_MIN_SPEED: f32 = 40.;
+const MOM_MAX_SPEED: f32 = 4000.;
+const MOM_POWER: f32 = 0.30;
+const MOM_TAU: f32 = 0.28;
+const MOM_STALE_SECS: f32 = 0.08;
+/// 惯性停下阈值：对应 Folia `restDelta` 0.5px（剩余位移 < 0.5px 就停）
+const MOM_REST_PX: f32 = 0.5;
+/// 点选放大态对其余瓦片的压暗（Folia `.is-lights-out` 的 82% 黑幕，略留亮部）
+const POSTER_DIM: f32 = 0.80;
+const POSTER_DIM_MS: f32 = 260.;
+
+/// 拖拽速度采样：按真实时间间隔换算 px/s（不是每事件像素，避免帧率影响手感）。
+fn drag_velocity_sample(dx: f32, dy: f32, dt_secs: f32) -> Option<(f32, f32)> {
+    if !dt_secs.is_finite() || dt_secs < 0.0005 {
+        return None;
+    }
+    // 两帧间隔很长时（卡顿/离开窗口）不把偶尔的微动误判成高速
+    let dt = dt_secs.min(0.1);
+    Some((dx / dt, dy / dt))
+}
+
+/// 松手速度 → 初始惯性速度（px/s）：过期/低于阈值归零，限幅后乘 power。
+fn release_momentum(vx: f32, vy: f32, age_secs: f32) -> (f32, f32) {
+    if !age_secs.is_finite() || age_secs > MOM_STALE_SECS {
+        return (0., 0.);
+    }
+    let speed = vx.hypot(vy);
+    if !speed.is_finite() || speed < MOM_MIN_SPEED {
+        return (0., 0.);
+    }
+    let k = speed.min(MOM_MAX_SPEED) * MOM_POWER / speed;
+    (vx * k, vy * k)
+}
+
+/// 一帧指数衰减惯性：返回 (本帧位移 px, 下一帧速度 px/s)。按 dt 积分，60/144Hz 总位移一致。
+fn inertia_step(v: f32, dt: f32) -> (f32, f32) {
+    if v == 0. || !dt.is_finite() || dt <= 0. {
+        return (0., 0.);
+    }
+    let decay = (-dt / MOM_TAU).exp();
+    let nv = v * decay;
+    if nv.abs() * MOM_TAU < MOM_REST_PX {
+        return (v * MOM_TAU * (1. - decay), 0.);
+    }
+    (v * MOM_TAU * (1. - decay), nv)
+}
+
 // 4 套 12 格拼块模板（每块 12 张卡，满 12×8 网格）
 const TEMPLATES: [[(u8, u8, u8, u8); 12]; 4] = [
     [
@@ -829,7 +878,10 @@ impl AppState {
         };
         *self.ui.poster_wall_pending_y_mut() = remain;
 
-        let mut nx = self.ui.poster_wall_x() + self.ui.poster_wall_mom_x();
+        // 抬手惯性按 Folia 的指数衰减积分（dt 无关），不再每帧固定乘 0.94
+        let (dx_m, mut mx) = inertia_step(self.ui.poster_wall_mom_x(), dt);
+        let (dy_m, mut my) = inertia_step(self.ui.poster_wall_mom_y(), dt);
+        let mut nx = self.ui.poster_wall_x() + dx_m;
         let mut sh = self.ui.poster_wall_shift();
         while nx >= avail {
             nx -= avail;
@@ -842,18 +894,11 @@ impl AppState {
         // 渲染口径：瓦片 y = 基准 - wall_y（wall_y 越大内容越往上）。
         // - 滚轮向下（Windows wheel delta 为负）→ `pending` 取反为正 → wall_y 增大 → 内容上移（正常向下浏览）；
         // - 指针向下拖（dy 为正）→ wall_y 减小 → 内容跟手下移；抬手惯性 mom_y 同向继续减 wall_y。
-        let ny = wall_y_next(
-            self.ui.poster_wall_y(),
-            step,
-            self.ui.poster_wall_mom_y(),
-            wrap_h,
-        );
-        let mut mx = self.ui.poster_wall_mom_x() * 0.94;
-        let mut my = self.ui.poster_wall_mom_y() * 0.94;
-        if mx.abs() < 0.3 {
+        let ny = wall_y_next(self.ui.poster_wall_y(), step, dy_m, wrap_h);
+        if mx.abs() < 0.01 {
             mx = 0.;
         }
-        if my.abs() < 0.3 {
+        if my.abs() < 0.01 {
             my = 0.;
         }
         *self.ui.poster_wall_x_mut() = nx;
@@ -862,7 +907,7 @@ impl AppState {
         *self.ui.poster_wall_mom_x_mut() = mx;
         *self.ui.poster_wall_mom_y_mut() = my;
 
-        let more = remain.abs() > 0.5 || mx.abs() > 0.3 || my.abs() > 0.3 || peek_animating;
+        let more = remain.abs() > 0.5 || mx.abs() > 0.01 || my.abs() > 0.01 || peek_animating;
         if more {
             *self.ui.poster_wall_anim_mut() = true;
             cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
@@ -915,6 +960,28 @@ impl AppState {
                 .unwrap_or(1.)
                 .clamp(0., 1.),
         );
+        // Folia `.is-lights-out`：点选放大时其余瓦片压暗，让焦点落在展开卡上；
+        // 开合各 260ms 平滑过渡，放大飞行结束后保持全量压暗。
+        let dim_ease = |t: f32| 1. - (1. - t).powi(3);
+        let dim_amount = if peek.is_some() {
+            if peek_close.is_some() {
+                POSTER_DIM
+            } else {
+                let t = peek_start
+                    .map(|t0| now_render.duration_since(t0).as_secs_f32() * 1000. / POSTER_DIM_MS)
+                    .unwrap_or(1.)
+                    .clamp(0., 1.);
+                POSTER_DIM * dim_ease(t)
+            }
+        } else if let Some((_, t0)) = peek_close {
+            let t =
+                (now_render.duration_since(t0).as_secs_f32() * 1000. / POSTER_DIM_MS).clamp(0., 1.);
+            POSTER_DIM * (1. - dim_ease(t))
+        } else {
+            0.
+        };
+        let closing_key = peek_close.map(|(k, _)| k);
+        let dim_active = dim_amount > 0.004;
         let cursor = self.ui.poster_cursor();
         let locate_flash = self.ui.poster_locate_flash();
         let now_playing = !self.library.live() && self.current_episode().is_some();
@@ -962,6 +1029,7 @@ impl AppState {
                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                     *this.ui.poster_wall_drag_mut() = Some(f32::from(ev.position.x));
                     *this.ui.poster_wall_drag_y_mut() = Some(f32::from(ev.position.y));
+                    *this.ui.poster_wall_drag_t_mut() = Some(std::time::Instant::now());
                     *this.ui.poster_wall_moved_mut() = false;
                     *this.ui.poster_click_guard_mut() = false;
                     *this.ui.poster_wall_mom_x_mut() = 0.;
@@ -986,6 +1054,15 @@ impl AppState {
                 if dx.hypot(dy) > 7. {
                     *this.ui.poster_wall_moved_mut() = true;
                 }
+                let now = std::time::Instant::now();
+                if let Some(last_t) = this.ui.poster_wall_drag_t() {
+                    let dt = now.duration_since(last_t).as_secs_f32();
+                    if let Some((vx, vy)) = drag_velocity_sample(dx, dy, dt) {
+                        *this.ui.poster_wall_mom_x_mut() = vx;
+                        *this.ui.poster_wall_mom_y_mut() = vy;
+                    }
+                }
+                *this.ui.poster_wall_drag_t_mut() = Some(now);
                 let vw = this.ui.page_w().max(100.);
                 let col_w = (vw - (COLS as f32 - 1.) * GAP) / COLS as f32;
                 let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
@@ -1002,8 +1079,6 @@ impl AppState {
                 *this.ui.poster_wall_x_mut() = nx;
                 *this.ui.poster_wall_shift_mut() = sh.rem_euclid(4);
                 *this.ui.poster_wall_y_mut() = wall_y_drag(this.ui.poster_wall_y(), dy, wrap_h);
-                *this.ui.poster_wall_mom_x_mut() = (dx * 0.55).clamp(-90., 90.);
-                *this.ui.poster_wall_mom_y_mut() = (dy * 0.55).clamp(-90., 90.);
                 *this.ui.poster_wall_drag_mut() = Some(x);
                 *this.ui.poster_wall_drag_y_mut() = Some(y);
                 cx.notify();
@@ -1011,22 +1086,38 @@ impl AppState {
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
+                    let now = std::time::Instant::now();
                     let dragged = this.ui.poster_wall_drag().is_some();
+                    let moved = this.ui.poster_wall_moved();
+                    let age = this
+                        .ui
+                        .poster_wall_drag_t()
+                        .map(|t| now.duration_since(t).as_secs_f32())
+                        .unwrap_or(1.);
                     *this.ui.poster_wall_drag_mut() = None;
                     *this.ui.poster_wall_drag_y_mut() = None;
+                    *this.ui.poster_wall_drag_t_mut() = None;
                     if !dragged {
                         return;
                     }
-                    if !this.ui.poster_wall_moved() {
+                    if !moved {
                         *this.ui.poster_wall_mom_x_mut() = 0.;
                         *this.ui.poster_wall_mom_y_mut() = 0.;
+                    } else {
+                        let (mx, my) = release_momentum(
+                            this.ui.poster_wall_mom_x(),
+                            this.ui.poster_wall_mom_y(),
+                            age,
+                        );
+                        *this.ui.poster_wall_mom_x_mut() = mx;
+                        *this.ui.poster_wall_mom_y_mut() = my;
                     }
-                    if (this.ui.poster_wall_mom_x().abs() > 0.3
-                        || this.ui.poster_wall_mom_y().abs() > 0.3)
+                    if (this.ui.poster_wall_mom_x().abs() > 0.01
+                        || this.ui.poster_wall_mom_y().abs() > 0.01)
                         && !this.ui.poster_wall_anim()
                     {
                         *this.ui.poster_wall_anim_mut() = true;
-                        *this.ui.poster_wall_last_mut() = Some(std::time::Instant::now());
+                        *this.ui.poster_wall_last_mut() = Some(now);
                         cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
                     }
                     cx.notify();
@@ -1076,9 +1167,14 @@ impl AppState {
                 })),
         );
 
-        for k in 0..4i32 {
+        // 横向无限平面：任一时刻最多两列在视口内（wall_x∈[0,avail) 时 k=0 为左侧接缝、k=1 为右列；
+        // 原来固定画 4 列，k=2/3 永远完全在视口外，拖拽每帧白建一半卡片树，这里只画可见列。
+        for k in 0..2i32 {
             let variant = (k - 1 + shift).rem_euclid(4) as usize;
             let col_left = wall_x + (k - 1) as f32 * avail;
+            if col_left >= avail || col_left + avail <= 0. {
+                continue;
+            }
             let mut col = div()
                 .absolute()
                 .top(px(0.))
@@ -1087,6 +1183,20 @@ impl AppState {
                 .h(px(total_h));
             for b in 0..blocks {
                 let tpl = &TEMPLATES[b % TEMPLATES.len()];
+                // 纵向无限：整面墙高度取模，先筛出落在视口附近的块（最多一屏两块），
+                // 完全在屏外的块连布局/在播扫描都不做。
+                let sy0 = (b as f32 * block_h - wall_y).rem_euclid(wrap_h);
+                let mut visible_sy = [0f32; 2];
+                let mut visible_n = 0usize;
+                for sy in [sy0, sy0 - wrap_h] {
+                    if sy + block_h > -24. && sy < WALL_VIEW_H + 24. {
+                        visible_sy[visible_n] = sy;
+                        visible_n += 1;
+                    }
+                }
+                if visible_n == 0 {
+                    continue;
+                }
                 // 在播瓦片所在块：该卡放大到 6×6，其余 11 张按真壳 reflowBlockRects 重排
                 let play_slot = if now_playing && !cur_slug.is_empty() {
                     tpl.iter().enumerate().find_map(|(slot, _)| {
@@ -1104,12 +1214,7 @@ impl AppState {
                     (v == variant && n / 12 == b).then_some(n % 12)
                 });
                 let layout = peek_slot.and_then(|p| expanded_block(tpl, p)).or(layout);
-                // 纵向无限：整面墙高度取模，落到视口附近的两份都画（最多一屏两块）
-                let sy0 = (b as f32 * block_h - wall_y).rem_euclid(wrap_h);
-                for sy in [sy0, sy0 - wrap_h] {
-                    if sy + block_h <= -24. || sy >= WALL_VIEW_H + 24. {
-                        continue;
-                    }
+                for &sy in visible_sy.iter().take(visible_n) {
                     for slot in 0..12usize {
                         let n = b * 12 + slot;
                         let key = variant * 10000 + n;
@@ -1179,10 +1284,19 @@ impl AppState {
                         let cover =
                             ui::cover_box(self.rt.art(), ui::initial_of(&name), w, h, &slug, 0.);
                         let hovered = hover == Some(key);
+                        // 放大/收起飞行期（真壳 `.is-tile-flight`）：飞行中隐藏 hover 缩放、右上快捷钮与底部操作条，
+                        // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按 260ms 淡入。
+                        let peek_in_flight =
+                            (is_peek_tile && peek_start.is_some()) || closing_key == Some(key);
+                        let is_dimmed = dim_active
+                            && !is_peek_tile
+                            && closing_key != Some(key)
+                            && !is_playing_tile;
                         // 真壳 `.pod-card:hover .pod-art img { transform: scale(1.035) }
-                        // transition: transform .7s`：GPUI 0.3 没有通用 transform，
-                        // 用同一张图放大 3.5% 的中心裁切层 700ms 淡入，形成近似放大镜效果。
-                        let zoom_cover = hovered.then(|| {
+                        // transition: transform .7s`；参考 Folia 的 hover spring（360/24 ≈ 240ms）
+                        // 收紧到 260ms，避免悬停反馈拖沓。GPUI 0.3 无 transform，用同一张图放大的
+                        // 中心裁切层淡入近似放大。
+                        let zoom_cover = (hovered && !peek_in_flight).then(|| {
                             div()
                                 .absolute()
                                 .left(px(-w * 0.0175))
@@ -1197,7 +1311,7 @@ impl AppState {
                                 ))
                                 .with_animation(
                                     ("poster-zoom", key as u64),
-                                    Animation::new(std::time::Duration::from_millis(700))
+                                    Animation::new(std::time::Duration::from_millis(260))
                                         .with_easing(gpui::ease_out_quint()),
                                     |el, t| el.opacity(t),
                                 )
@@ -1354,9 +1468,38 @@ impl AppState {
                             .when(is_cursor_tile, |d| {
                                 d.border_2().border_color(p.accent.opacity(0.95))
                             })
+                            // Folia 的悬浮/聚焦投影（`--lattice-focus-lift` 与展开态 `--lattice-expanded-shadow`）：
+                            // GPUI 0.3 不能直接给已有卡片做 transform，用外投影补出层级与“浮起”手感。
+                            .when(expanded, |d| {
+                                d.shadow(vec![gpui::BoxShadow {
+                                    color: rgba(0x000000a6).into(),
+                                    blur_radius: px(72.),
+                                    spread_radius: px(0.),
+                                    inset: false,
+                                    offset: gpui::point(px(0.), px(26.)),
+                                }])
+                            })
+                            .when(hovered && !expanded, |d| {
+                                d.shadow(vec![gpui::BoxShadow {
+                                    color: rgba(0x00000073).into(),
+                                    blur_radius: px(28.),
+                                    spread_radius: px(0.),
+                                    inset: false,
+                                    offset: gpui::point(px(0.), px(10.)),
+                                }])
+                            })
+                            .when(is_cursor_tile && !expanded && !hovered, |d| {
+                                d.shadow(vec![gpui::BoxShadow {
+                                    color: rgba(0x00000066).into(),
+                                    blur_radius: px(24.),
+                                    spread_radius: px(0.),
+                                    inset: false,
+                                    offset: gpui::point(px(0.), px(8.)),
+                                }])
+                            })
                             // 真壳 `.pod-card:active { scale: .985 }`：GPUI 0.3 无 transform，
                             // 按下时轻微压暗模拟缩放反馈（见 chrome_nav 同样近似）。
-                            .active(|d| d.opacity(0.93))
+                            .active(|d| d.opacity(0.95))
                             .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                                 let hit = if *on { Some(key) } else { None };
                                 let cur = this.ui.poster_hover_tile();
@@ -1460,6 +1603,20 @@ impl AppState {
                                         move |el, t| el.opacity(if hovered { t } else { 0. }),
                                     ),
                             )
+                            // Folia lights-out：压暗层盖在封面/暗场之上、标题与操作之下，
+                            // 放大卡的白色标题仍保持可读。
+                            .when(is_dimmed, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.))
+                                        .left(px(0.))
+                                        .right(px(0.))
+                                        .bottom(px(0.))
+                                        .bg(rgb(0x000000))
+                                        .opacity(dim_amount),
+                                )
+                            })
                             .when_some(
                                 play_big
                                     .then(|| self.poster_lyric_box(p, 26., false))
@@ -1521,7 +1678,7 @@ impl AppState {
                             );
                         }
 
-                        if hovered {
+                        if hovered && !peek_in_flight {
                             // 真壳 `.pod-actions` 只有一枚 36px 圆钮（右上 14,14）：
                             // 内置未订阅＝＋（点击订阅）、已订阅＝✓（点击进节目管理）、
                             // 站外节目＝↗（打开节目）。之前在悬停时铺了三枚按钮，和真壳不一致。
@@ -1652,7 +1809,7 @@ impl AppState {
                                     .child("● 正在播放"),
                             );
                         }
-                        if is_peek_tile {
+                        if is_peek_tile && peek_start.is_none() {
                             // 真壳 `.tile-peek`：左下角集数 kicker + 右侧三枚胶囊按钮
                             // （进入节目页 / 全屏 / 收起），放大飞行结束后 180ms 淡入。
                             let kicker = if show.episodes > 0 {
@@ -1864,5 +2021,67 @@ mod tests {
         // 抬手惯性 dy > 0（mom_y > 0）继续向下：wall_y 继续减小。
         let after_mom = wall_y_next(after_drag, 0.0, 20.0, wrap);
         assert!(after_mom < after_drag);
+    }
+
+    #[test]
+    fn drag_velocity_uses_real_elapsed_time() {
+        // 同样 12px 位移：16ms 一帧 = 750px/s，8ms 一帧 = 1500px/s（高刷屏不会变慢一倍）
+        let (vx, vy) = drag_velocity_sample(12.0, -6.0, 0.016).unwrap();
+        assert!((vx - 750.0).abs() < 0.01 && (vy + 375.0).abs() < 0.01);
+        let (vx2, _) = drag_velocity_sample(12.0, 0.0, 0.008).unwrap();
+        assert!((vx2 - 1500.0).abs() < 0.01);
+        // 零/异常 dt 不产生假速度；超长卡顿时长按 0.1s 封顶
+        assert!(drag_velocity_sample(5.0, 0.0, 0.0).is_none());
+        let (v_slow, _) = drag_velocity_sample(5.0, 0.0, 5.0).unwrap();
+        assert!((v_slow - 50.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn release_momentum_matches_folia_thresholds() {
+        // 低于 40px/s 不甩；松手超过 80ms 不算速度
+        assert_eq!(release_momentum(39.9, 0.0, 0.0), (0.0, 0.0));
+        assert_eq!(release_momentum(999.0, 0.0, 0.081), (0.0, 0.0));
+        // power 0.30，方向保持
+        let (mx, my) = release_momentum(300.0, -400.0, 0.0);
+        assert!((mx - 300.0 * MOM_POWER).abs() < 0.01);
+        assert!((my + 400.0 * MOM_POWER).abs() < 0.01);
+        // 限幅 4000px/s 后再乘 power
+        let (fast, _) = release_momentum(10000.0, 0.0, 0.0);
+        assert!((fast - MOM_MAX_SPEED * MOM_POWER).abs() < 0.01);
+    }
+
+    #[test]
+    fn inertia_handles_60hz_and_144hz_equally() {
+        let run = |hz: f32| {
+            let mut v = release_momentum(2000.0, 0.0, 0.0).0;
+            let mut total = 0.0;
+            let dt = 1.0 / hz;
+            for _ in 0..((4.5 * hz) as usize) {
+                let (dx, nv) = inertia_step(v, dt);
+                total += dx;
+                v = nv;
+                if v == 0.0 {
+                    break;
+                }
+            }
+            total
+        };
+        let d60 = run(60.0);
+        let d144 = run(144.0);
+        let expected = 2000.0 * MOM_POWER * MOM_TAU;
+        assert!(
+            (d60 - expected).abs() < 1.0,
+            "60Hz total {d60} vs {expected}"
+        );
+        assert!(
+            (d144 - expected).abs() < 1.0,
+            "144Hz total {d144} vs {expected}"
+        );
+        assert!(
+            (d60 - d144).abs() < 0.5,
+            "refresh-rate drift {d60} vs {d144}"
+        );
+        let (_, nv) = inertia_step(0.0, 0.016);
+        assert_eq!(nv, 0.0);
     }
 }

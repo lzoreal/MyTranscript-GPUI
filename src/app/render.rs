@@ -186,9 +186,14 @@ impl Render for AppState {
                     return;
                 }
                 let key_l = ev.keystroke.key.to_lowercase();
+                let nav_mods = &ev.keystroke.modifiers;
+                let plain_nav =
+                    !nav_mods.control && !nav_mods.alt && !nav_mods.platform && !nav_mods.function;
                 // 海报墙首页：方向键走真壳 `moveWallCursor`（选邻格 + 居中），Enter 进节目页；
                 // 不再抢去当播放器的 ±15/30s 或逐句跳转。有浮层/壁纸/封面舞台时让位。
-                if this.prefs.pack().poster()
+                // 带 Ctrl/Alt/Win 的组合键不抢（对齐 Folia Lattice 的 alt/ctrl/meta 守卫）。
+                if plain_nav
+                    && this.prefs.pack().poster()
                     && this.ui.page() == Page::Home
                     && !this.ui.player_open()
                     && !this.ui.immersive()
@@ -201,8 +206,7 @@ impl Render for AppState {
                         if this.poster_cursor_move(&key_l, window, cx) {
                             return;
                         }
-                    } else if key_l == "enter" {
-                        this.poster_cursor_enter(cx);
+                    } else if key_l == "enter" && this.poster_cursor_enter(cx) {
                         return;
                     }
                 }

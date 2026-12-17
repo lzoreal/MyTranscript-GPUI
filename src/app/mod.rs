@@ -296,6 +296,12 @@ impl AppState {
         *self.ui.poster_peek_start_mut() = None;
         *self.ui.poster_peek_close_mut() = None;
         *self.ui.poster_click_guard_mut() = false;
+        *self.ui.poster_wall_drag_mut() = None;
+        *self.ui.poster_wall_drag_y_mut() = None;
+        *self.ui.poster_wall_drag_t_mut() = None;
+        *self.ui.poster_wall_mom_x_mut() = 0.;
+        *self.ui.poster_wall_mom_y_mut() = 0.;
+        *self.ui.poster_wall_pending_y_mut() = 0.;
         *self.ui.poster_cam_mut() = None;
         *self.ui.poster_cover_stage_mut() = None;
         *self.ui.poster_cursor_mut() = None;

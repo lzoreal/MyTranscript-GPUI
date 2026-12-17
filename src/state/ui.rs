@@ -411,6 +411,8 @@ pub struct Ui {
     /// 纵向无限平面：归一化偏移（按整面墙高度取模）、按下指针 y、滚轮待走量、惯性速度
     poster_wall_y: f32,
     poster_wall_drag_y: Option<f32>,
+    /// 上一次拖拽采样的时刻：按 Folia 墙面的 px/s 速度口径计算抬手惯性
+    poster_wall_drag_t: Option<std::time::Instant>,
     poster_wall_pending_y: f32,
     poster_wall_mom_x: f32,
     poster_wall_mom_y: f32,
@@ -585,6 +587,7 @@ impl Ui {
             poster_wall_moved: false,
             poster_wall_y: 0.,
             poster_wall_drag_y: None,
+            poster_wall_drag_t: None,
             poster_wall_pending_y: 0.,
             poster_wall_mom_x: 0.,
             poster_wall_mom_y: 0.,
@@ -1219,6 +1222,12 @@ impl Ui {
     }
     pub fn poster_wall_drag_y_mut(&mut self) -> &mut Option<f32> {
         &mut self.poster_wall_drag_y
+    }
+    pub fn poster_wall_drag_t(&self) -> Option<std::time::Instant> {
+        self.poster_wall_drag_t
+    }
+    pub fn poster_wall_drag_t_mut(&mut self) -> &mut Option<std::time::Instant> {
+        &mut self.poster_wall_drag_t
     }
     pub fn poster_wall_pending_y(&self) -> f32 {
         self.poster_wall_pending_y
