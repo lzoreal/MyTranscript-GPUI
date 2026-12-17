@@ -324,6 +324,8 @@ pub struct Ui {
     disc_sub: u8,
     disc_tab: u8,
     disc_cat: u8,
+    /// 排行榜地区码（Apple storefront：cn/us/gb/jp…），与真壳 `chartPrefs.storefront` 同步
+    disc_region: String,
     disc_q: String,
     /// 下载管理页的过滤词（真壳 `#downloadsFilter`）
     dl_q: String,
@@ -572,6 +574,7 @@ impl Ui {
             disc_sub: 0,
             disc_tab: 0,
             disc_cat: 0,
+            disc_region: "cn".into(),
             disc_q: String::new(),
             dl_q: String::new(),
             library_q: String::new(),
@@ -883,6 +886,12 @@ impl Ui {
     }
     pub fn disc_cat_mut(&mut self) -> &mut u8 {
         &mut self.disc_cat
+    }
+    pub fn disc_region(&self) -> &str {
+        &self.disc_region
+    }
+    pub fn disc_region_mut(&mut self) -> &mut String {
+        &mut self.disc_region
     }
     pub fn disc_q(&self) -> &String {
         &self.disc_q

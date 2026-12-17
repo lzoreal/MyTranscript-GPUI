@@ -5,7 +5,6 @@
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, IntoElement, Render, Window, div, px};
 
-use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui;
 
@@ -185,23 +184,6 @@ pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
                 .text_size(px(12.5))
                 .text_color(p.muted)
                 .child(caption.to_string()),
-        )
-}
-
-pub(super) fn empty_note(p: &Palette, text: &str) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .p(px(10.))
-        .rounded(p.r(6.))
-        .bg(p.wash())
-        .child(icons::icon("text", 12., p.muted))
-        .child(
-            div()
-                .text_size(px(10.))
-                .text_color(p.muted)
-                .child(text.to_string()),
         )
 }
 

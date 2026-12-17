@@ -9,8 +9,11 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let tab = self.ui.disc_tab as usize;
-        self.rt.feed.ensure_top(Self::disc_genre(self.ui.disc_cat));
+        let tab = self.ui.disc_tab() as usize;
+        let region = self.ui.disc_region().to_string();
+        self.rt
+            .feed()
+            .ensure_top_in(&region, Self::disc_genre(self.ui.disc_cat()));
 
         let head = self.disc_head(p, cx);
         let tabs = self.disc_tabs(p, tab, cx);

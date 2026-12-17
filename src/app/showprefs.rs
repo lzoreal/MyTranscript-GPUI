@@ -43,6 +43,40 @@ impl AppState {
             .any(|p| p.id == ep.id && p.pos >= near)
     }
 
+    /// 收件箱（真壳 `myt-inbox`）：订阅刷新发现的新单集先落这里。
+    pub(crate) fn inbox_items(&self) -> Vec<crate::store::InboxItem> {
+        self.rt.saved().inbox.clone()
+    }
+
+    pub(crate) fn inbox_add(&mut self, slug: &str, ep: &Episode) {
+        let key = format!("{slug}:{}", ep.id);
+        if self.rt.saved().inbox.iter().any(|x| x.key == key) {
+            return;
+        }
+        let show_name = self
+            .show_by_slug(slug)
+            .map(|s| s.name)
+            .unwrap_or_else(|| slug.to_string());
+        let item = crate::store::InboxItem {
+            key,
+            show_key: slug.to_string(),
+            ep: ep.id.clone(),
+            show: show_name,
+            title: ep.title.clone(),
+            date: ep.date.clone(),
+            at: Self::now_ms(),
+        };
+        self.rt.saved_mut().inbox.insert(0, item);
+    }
+
+    pub(crate) fn inbox_remove(&mut self, key: &str) {
+        self.rt.saved_mut().inbox.retain(|x| x.key != key);
+    }
+
+    pub(crate) fn inbox_clear(&mut self) {
+        self.rt.saved_mut().inbox.clear();
+    }
+
     pub(crate) fn toggle_played_id(&mut self, id: &str) {
         let Some(ep) = self.episode_by_id(id) else {
             return;

@@ -200,6 +200,16 @@ impl Render for AppState {
                             "escape" => this.find_close(cx),
                             _ => {}
                         }
+                    } else if this.ui.field_focus() == Some(crate::form::Field::RadioQ)
+                        && ev.keystroke.key.as_str() == "enter"
+                    {
+                        let q = this.library.radio_q().trim().to_string();
+                        if !q.is_empty() {
+                            let url = crate::feed::radio_search_url(&q);
+                            this.radio_load(format!("q:{q}"), url, cx);
+                            *this.ui.radio_tab_mut() = 5;
+                            cx.notify();
+                        }
                     }
                     return;
                 }

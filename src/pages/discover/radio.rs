@@ -8,21 +8,10 @@ use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub fn radio_load(&mut self, key: String, url: String, cx: &mut gpui::Context<Self>) {
-        let rows = crate::feed::fetch_radio_url(&url);
-        let n = rows.len();
-        // 台标：交给 art 的幂等远端抓取（失败保留首字色块）。
-        let art = self.rt.art().clone();
-        for st in &rows {
-            if !st.favicon.is_empty() {
-                art.ensure_remote(&st.favicon, &st.favicon);
-            }
-        }
-        *self.library.radio_key_mut() = key;
-        *self.library.radio_rows_mut() = rows;
+        // 拉目录放后台线程，页面先显示加载态，不再卡住整个窗口。
+        *self.library.radio_key_mut() = key.clone();
+        self.rt.feed().force_radio_key(&key, &url);
         cx.notify();
-        if n == 0 {
-            self.toast("目录没有响应，稍后再试（radio-browser 需要网络）", cx);
-        }
     }
 
     pub(in crate::pages) fn radio_console(
@@ -30,9 +19,52 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        self.rt.feed().ensure_radio();
         let tab = self.ui.radio_tab() as usize;
         let names = ["精选", "本地", "分类", "收藏", "我的电台"];
+        // 当前 tab 对应的目录 key / URL（收藏、我的电台是本地快照，不用拉网）
+        let desired: Option<(String, String)> = match tab {
+            0 => Some(("top".to_string(), crate::feed::radio_top_url())),
+            1 => Some(("cn".to_string(), crate::feed::radio_country_url("CN"))),
+            2 => Some((
+                format!("tag:{}", self.library.radio_tag()),
+                crate::feed::radio_tag_url(self.library.radio_tag()),
+            )),
+            5 => {
+                let q = self.library.radio_q().trim().to_string();
+                if q.is_empty() {
+                    None
+                } else {
+                    Some((format!("q:{q}"), crate::feed::radio_search_url(&q)))
+                }
+            }
+            _ => None,
+        };
+        if let Some((key, url)) = &desired {
+            // 搜索 tab 只认已经提交过的关键词（回车 / 弹层点搜索），避免边打字边发请求
+            if tab != 5 || self.library.radio_key() == key {
+                if self.library.radio_key() != key {
+                    *self.library.radio_key_mut() = key.clone();
+                }
+                self.rt.feed().ensure_radio_key(key, url);
+            }
+        }
+        // 与 FeedService 缓存保持同源；加载中缓存已被清空，不会把上一 tab 的行串进来。
+        self.library.radio_rows_mut().clear();
+        if let Some(rows) = self.rt.feed().radio_cached()
+            && !rows.is_empty()
+        {
+            *self.library.radio_rows_mut() = rows;
+        }
+        let radio_busy = self.rt.feed().radio_loading();
+        let radio_err = self.rt.feed().radio_err();
+        let loaded_key = self.rt.feed().radio_key();
+        // 搜索 tab 尚未提交关键词时不要显示旧的精选行
+        let search_unsubmitted = tab == 5
+            && desired
+                .as_ref()
+                .map(|(k, _)| self.library.radio_key() != k)
+                .unwrap_or(true);
+        let retry_target = desired.clone();
         {
             let urls: Vec<String> = self
                 .library
@@ -47,13 +79,6 @@ impl AppState {
             for u in urls {
                 art.ensure_remote(&u, &u);
             }
-        }
-        if self.library.radio_rows().is_empty()
-            && let Some(rows) = self.rt.feed().radio_cached()
-            && !rows.is_empty()
-        {
-            *self.library.radio_rows_mut() = rows;
-            *self.library.radio_key_mut() = "top".into();
         }
 
         let search = div()
@@ -230,6 +255,8 @@ impl AppState {
         let rows: Vec<crate::feed::Station> = match tab {
             3 => self.library.radio_favs().clone(),
             4 => self.library.my_stations().clone(),
+            5 if search_unsubmitted => Vec::new(),
+            _ if loaded_key.is_empty() || loaded_key != *self.library.radio_key() => Vec::new(),
             _ => self.library.radio_rows().clone(),
         };
         // 海报墙真壳电台网格随视口等分 3 列铺满；其余主题沿用 4 列定宽
@@ -253,40 +280,85 @@ impl AppState {
             .mt(px(14.))
             .when(poster, |d| d.w(px(avail)));
         if rows.is_empty() {
-            let hint = match tab {
-                3 => "还没有收藏电台：在卡片右侧点 ☆，收藏会跟着账号存在本机。",
-                4 => "还没有自建电台：在上面填台名和 mp3/aac 直播地址，点「加进我的电台」。",
-                5 => "这个关键词没有搜到电台，换个台名或城市再试。",
-                _ => "",
-            };
-            if !hint.is_empty() {
-                grid = grid.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap(px(12.))
-                        .p(px(24.))
-                        .w_full()
-                        .border_1()
-                        .border_color(p.line2)
-                        .text_size(px(12.))
-                        .text_color(p.muted)
-                        .child(hint),
-                );
+            let directory_tab = tab != 3 && tab != 4;
+            let net_state = directory_tab && (tab != 5 || !search_unsubmitted);
+            let mut show_skeleton = false;
+            if net_state && radio_busy {
+                show_skeleton = true;
+            } else if net_state && !radio_err.is_empty() {
+                let mut err_box = div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(10.))
+                    .p(px(16.))
+                    .w_full()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xfd5c472e))
+                    .bg(gpui::rgba(0xfd5c470f))
+                    .text_size(px(12.5))
+                    .text_color(p.ink)
+                    .child(radio_err.clone());
+                if let Some((key, url)) = retry_target.clone() {
+                    err_box = err_box.child(
+                        ui::pill_button(self.rt.motion(), p, "重试", false)
+                            .id("rd-retry")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.radio_load(key.clone(), url.clone(), cx);
+                            })),
+                    );
+                }
+                grid = grid.child(err_box);
+            } else {
+                let hint = match tab {
+                    3 => "还没有收藏电台：在卡片右侧点 ☆，收藏会跟着账号存在本机。",
+                    4 => "还没有自建电台：在上面填台名和 mp3/aac 直播地址，点「加进我的电台」。",
+                    5 if self.library.radio_q().trim().is_empty() => {
+                        "在右上角输入台名、城市或风格，按回车搜索电台。"
+                    }
+                    5 => "这个关键词没有搜到电台，换个台名或城市再试。",
+                    _ => "目录暂时没有返回可播的电台，点重试再拉一次。",
+                };
+                let mut box_row = div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(12.))
+                    .p(px(24.))
+                    .w_full()
+                    .border_1()
+                    .border_color(p.line2)
+                    .text_size(px(12.))
+                    .text_color(p.muted)
+                    .child(hint);
+                if directory_tab
+                    && tab != 5
+                    && let Some((key, url)) = retry_target.clone()
+                {
+                    box_row = box_row.child(
+                        ui::pill_button(self.rt.motion(), p, "重试", false)
+                            .id("rd-retry")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.radio_load(key.clone(), url.clone(), cx);
+                            })),
+                    );
+                }
+                grid = grid.child(box_row);
             }
-            // 骨架：只有目录 tab（精选/本地/分类/搜索）的加载态才画 8 个空卡
-            for i in 0..(if tab == 3 || tab == 4 { 0 } else { 8 }) {
-                grid = grid.child(
-                    div()
-                        .id(("rd-skel", i as usize))
-                        .w(px(card_w))
-                        .h(px(66.))
-                        .rounded(p.r(14.))
-                        .border_1()
-                        .border_color(p.line)
-                        .bg(p.panel),
-                );
+            if show_skeleton {
+                for i in 0..8 {
+                    grid = grid.child(
+                        div()
+                            .id(("rd-skel", i as usize))
+                            .w(px(card_w))
+                            .h(px(66.))
+                            .rounded(p.r(14.))
+                            .border_1()
+                            .border_color(p.line)
+                            .bg(p.panel),
+                    );
+                }
             }
         } else {
             for (i, s) in rows.iter().enumerate() {

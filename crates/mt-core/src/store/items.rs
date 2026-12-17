@@ -39,6 +39,26 @@ pub struct Bookmark {
     pub at: u64,
 }
 
+/// 收件箱条目（真壳 `myt-inbox` 一条）：新刷出来的单集先落这里，
+/// `key = showKey:ep`，`at` 是发现时的毫秒时间戳（新的在前）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct InboxItem {
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub show_key: String,
+    #[serde(default)]
+    pub ep: String,
+    #[serde(default)]
+    pub show: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub at: u64,
+}
+
 /// 摘录本一条（真壳 distill 插件 `cards`）：`{id, showKey, showName, episodeId,
 /// title, t, end, text, createdAt, clipPath}`，最多 500 条，新的在前。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -15,11 +15,17 @@ use crate::feed::{self, Rank, Station};
 pub struct FeedService {
     top: Arc<Mutex<Option<Vec<Rank>>>>,
     top_loading: Arc<AtomicBool>,
+    top_region: Arc<Mutex<String>>,
     top_genre: Arc<AtomicU32>,
+    top_gen: Arc<AtomicU32>,
     top_unresolved: Arc<AtomicU32>,
     top_updated: Arc<Mutex<String>>,
     radio: Arc<Mutex<Option<Vec<Station>>>>,
     radio_loading: Arc<AtomicBool>,
+    radio_req: Arc<Mutex<String>>,
+    radio_key: Arc<Mutex<String>>,
+    radio_err: Arc<Mutex<String>>,
+    radio_gen: Arc<AtomicU32>,
     search: Arc<Mutex<Option<Vec<Rank>>>>,
     search_term: Arc<Mutex<String>>,
     search_busy: Arc<AtomicBool>,
@@ -32,11 +38,17 @@ impl FeedService {
         Self {
             top: Arc::new(Mutex::new(None)),
             top_loading: Arc::new(AtomicBool::new(false)),
+            top_region: Arc::new(Mutex::new("cn".into())),
             top_genre: Arc::new(AtomicU32::new(u32::MAX)),
+            top_gen: Arc::new(AtomicU32::new(0)),
             top_unresolved: Arc::new(AtomicU32::new(0)),
             top_updated: Arc::new(Mutex::new(String::new())),
             radio: Arc::new(Mutex::new(None)),
             radio_loading: Arc::new(AtomicBool::new(false)),
+            radio_req: Arc::new(Mutex::new(String::new())),
+            radio_key: Arc::new(Mutex::new(String::new())),
+            radio_err: Arc::new(Mutex::new(String::new())),
+            radio_gen: Arc::new(AtomicU32::new(0)),
             search: Arc::new(Mutex::new(None)),
             search_term: Arc::new(Mutex::new(String::new())),
             search_busy: Arc::new(AtomicBool::new(false)),
@@ -65,28 +77,45 @@ impl FeedService {
             .unwrap_or_default()
     }
 
-    /// 首次进发现页 / 换分类时后台拉一次（失败也记成空，不要每次重试）。
+    /// 首次进发现页 / 换分类 / 换地区时后台拉一次（失败也记成空，不要每次重试）。
     pub fn ensure_top(&self, genre: u32) {
-        let done = self.top_cached().is_some() && self.top_genre.load(Ordering::Relaxed) == genre;
-        if done || self.top_loading() {
+        self.ensure_top_in("cn", genre);
+    }
+
+    pub fn ensure_top_in(&self, region: &str, genre: u32) {
+        let same_key = self.top_genre.load(Ordering::Relaxed) == genre
+            && self
+                .top_region
+                .lock()
+                .map(|r| r.as_str() == region)
+                .unwrap_or(false);
+        let loaded = self.top_cached().is_some();
+        if same_key && (loaded || self.top_loading()) {
             return;
         }
-        if self
-            .top_loading
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
-            return;
+        let serial = self.top_gen.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Ok(mut r) = self.top_region.lock() {
+            *r = region.to_string();
         }
         self.top_genre.store(genre, Ordering::Relaxed);
         if let Ok(mut g) = self.top.lock() {
-            *g = None; // 换分类时先清空，UI 回到「正在读取」
+            *g = None; // 换分类/地区时先清空，UI 回到「正在读取」
         }
+        self.top_unresolved.store(0, Ordering::Relaxed);
+        if let Ok(mut u) = self.top_updated.lock() {
+            u.clear();
+        }
+        self.top_loading.store(true, Ordering::SeqCst);
+        self.art.bump();
         let me = self.clone();
+        let region = region.to_string();
         crate::task::spawn("feed-rank", move || {
-            let got = feed::fetch_top("cn", genre);
+            let got = feed::fetch_top(&region, genre);
+            if me.top_gen.load(Ordering::SeqCst) != serial {
+                return;
+            }
             let rows = got.rows;
-            crate::log_debug!("feed", "榜单 cn/{genre} -> {} 条", rows.len());
+            crate::log_debug!("feed", "榜单 {region}/{genre} -> {} 条", rows.len());
             let art_jobs: Vec<(String, String)> = rows
                 .iter()
                 .take(12)
@@ -107,7 +136,7 @@ impl FeedService {
             if let Ok(mut u) = me.top_updated.lock() {
                 *u = hhmm;
             }
-            me.top_loading.store(false, Ordering::Relaxed);
+            me.top_loading.store(false, Ordering::SeqCst);
             me.art.bump();
             // 封面下载不阻塞榜单出现：先发布条目，再在另一条后台任务里补封面。
             let art_me = me;
@@ -122,11 +151,15 @@ impl FeedService {
 
     /// 「刷新」：清掉缓存强制重拉（分类 0 = 总榜）。
     pub fn force_top(&self, genre: u32) {
+        self.force_top_in("cn", genre);
+    }
+
+    pub fn force_top_in(&self, region: &str, genre: u32) {
         if let Ok(mut g) = self.top.lock() {
             *g = None;
         }
         self.top_genre.store(u32::MAX, Ordering::Relaxed);
-        self.ensure_top(genre);
+        self.ensure_top_in(region, genre);
     }
 
     // —— 电台（radio-browser 公开目录） ——
@@ -139,25 +172,108 @@ impl FeedService {
         self.radio_loading.load(Ordering::Relaxed)
     }
 
+    pub fn radio_key(&self) -> String {
+        self.radio_key.lock().map(|k| k.clone()).unwrap_or_default()
+    }
+
+    pub fn radio_err(&self) -> String {
+        self.radio_err.lock().map(|e| e.clone()).unwrap_or_default()
+    }
+
     pub fn ensure_radio(&self) {
-        if self.radio_cached().is_some() || self.radio_loading() {
+        self.ensure_radio_key("top", &feed::radio_top_url());
+    }
+
+    /// 按 key 缓存电台目录；同一 key 正在拉 / 已成功 / 已失败都不重复发起。
+    pub fn ensure_radio_key(&self, key: &str, url: &str) {
+        if key.is_empty() || url.is_empty() {
             return;
         }
-        if self
-            .radio_loading
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
+        let req = self.radio_req.lock().map(|k| k.clone()).unwrap_or_default();
+        if req == key {
+            let loaded = self.radio_cached().is_some()
+                && self.radio_key() == key
+                && self.radio_err().is_empty();
+            if self.radio_loading() || loaded || !self.radio_err().is_empty() {
+                return;
+            }
+        }
+        self.start_radio(key, url);
+    }
+
+    /// 截图 / 自动化预拉：把同步拉到的目录直接灌进缓存，页面无需再拉一遍。
+    pub fn seed_radio(&self, key: &str, rows: Vec<Station>) {
+        if key.is_empty() {
             return;
         }
-        let me = self.clone();
-        crate::task::spawn("feed-radio", move || {
-            let rows = feed::fetch_radio();
-            crate::log_debug!("feed", "电台 -> {} 条", rows.len());
-            if let Ok(mut g) = me.radio.lock() {
+        self.radio_gen.fetch_add(1, Ordering::SeqCst);
+        self.radio_loading.store(false, Ordering::SeqCst);
+        if let Ok(mut err) = self.radio_err.lock() {
+            err.clear();
+        }
+        if let Ok(mut req) = self.radio_req.lock() {
+            *req = key.to_string();
+        }
+        if rows.is_empty() {
+            if let Ok(mut g) = self.radio.lock() {
+                *g = None;
+            }
+            if let Ok(mut e) = self.radio_err.lock() {
+                *e = "电台目录暂时取不回来，可能是网络或服务限制，请稍后重试。".into();
+            }
+        } else {
+            if let Ok(mut k) = self.radio_key.lock() {
+                *k = key.to_string();
+            }
+            if let Ok(mut g) = self.radio.lock() {
                 *g = Some(rows);
             }
-            me.radio_loading.store(false, Ordering::Relaxed);
+        }
+        self.art.bump();
+    }
+
+    /// 点「刷新 / 重试」：无视错误与缓存强制重拉。
+    pub fn force_radio_key(&self, key: &str, url: &str) {
+        if !key.is_empty() && !url.is_empty() {
+            self.start_radio(key, url);
+        }
+    }
+
+    fn start_radio(&self, key: &str, url: &str) {
+        let serial = self.radio_gen.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Ok(mut req) = self.radio_req.lock() {
+            *req = key.to_string();
+        }
+        if let Ok(mut err) = self.radio_err.lock() {
+            err.clear();
+        }
+        if let Ok(mut g) = self.radio.lock() {
+            *g = None;
+        }
+        self.radio_loading.store(true, Ordering::SeqCst);
+        self.art.bump();
+        let me = self.clone();
+        let key = key.to_string();
+        let url = url.to_string();
+        crate::task::spawn("feed-radio", move || {
+            let rows = feed::fetch_radio_url(&url);
+            if me.radio_gen.load(Ordering::SeqCst) != serial {
+                return;
+            }
+            crate::log_debug!("feed", "电台 {key} -> {} 条", rows.len());
+            if rows.is_empty() {
+                if let Ok(mut e) = me.radio_err.lock() {
+                    *e = "电台目录暂时取不回来，可能是网络或服务限制，请稍后重试。".into();
+                }
+            } else {
+                if let Ok(mut g) = me.radio.lock() {
+                    *g = Some(rows);
+                }
+                if let Ok(mut k) = me.radio_key.lock() {
+                    *k = key;
+                }
+            }
+            me.radio_loading.store(false, Ordering::SeqCst);
             me.art.bump();
         });
     }

@@ -235,9 +235,10 @@ impl AppState {
         if let Some(q) = crate::probe::var("MYT_RADIOQ") {
             *self.library.radio_q_mut() = q.clone();
             *self.ui.radio_tab_mut() = 5;
-            *self.library.radio_key_mut() = format!("q:{q}");
-            *self.library.radio_rows_mut() =
-                crate::feed::fetch_radio_url(&crate::feed::radio_search_url(&q));
+            let key = format!("q:{q}");
+            *self.library.radio_key_mut() = key.clone();
+            let rows = crate::feed::fetch_radio_url(&crate::feed::radio_search_url(&q));
+            self.rt.feed().seed_radio(&key, rows);
         }
         if let Some(t) = crate::probe::var("MYT_RADIOTAB")
             && let Ok(n) = t.parse::<u8>()
@@ -247,14 +248,16 @@ impl AppState {
             match self.ui.radio_tab() {
                 1 => {
                     *self.library.radio_key_mut() = "cn".into();
-                    *self.library.radio_rows_mut() =
-                        crate::feed::fetch_radio_url(&crate::feed::radio_country_url("CN"));
+                    let rows = crate::feed::fetch_radio_url(&crate::feed::radio_country_url("CN"));
+                    self.rt.feed().seed_radio("cn", rows);
                 }
                 2 => {
-                    *self.library.radio_key_mut() = format!("tag:{}", self.library.radio_tag());
-                    *self.library.radio_rows_mut() = crate::feed::fetch_radio_url(
-                        &crate::feed::radio_tag_url(self.library.radio_tag()),
-                    );
+                    let key = format!("tag:{}", self.library.radio_tag());
+                    *self.library.radio_key_mut() = key.clone();
+                    let rows = crate::feed::fetch_radio_url(&crate::feed::radio_tag_url(
+                        self.library.radio_tag(),
+                    ));
+                    self.rt.feed().seed_radio(&key, rows);
                 }
                 _ => {}
             }

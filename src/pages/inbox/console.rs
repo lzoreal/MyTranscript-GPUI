@@ -14,27 +14,209 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let head = ui::page_head(
-            p,
-            "INBOX",
-            "收件箱",
-            "新单集先放这里，决定入队、收藏或标记已听。",
-            div(),
-        );
-        let empty = Self::con_empty(
-            p,
-            "收件箱是空的。开启「订阅自动化」并定时刷新后，新单集会自动进来。",
-            Some(
-                ui::pill_button(self.rt.motion(), p, "去设置", false)
-                    .id("inbox-go-set")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.go(Page::Settings, cx);
-                    }))
-                    .into_any_element(),
-            ),
-            240.,
-            20.,
-        );
+        let items = self.inbox_items();
+        let hint = if items.is_empty() {
+            "新单集先放这里，决定入队、收藏或标记已听。".to_string()
+        } else {
+            format!("{} 集待处理 · 新单集先放这里", items.len())
+        };
+        let clear_btn: gpui::AnyElement = if items.is_empty() {
+            div().into_any_element()
+        } else {
+            ui::pill_button(self.rt.motion(), p, "清空", false)
+                .id("inbox-clear")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.inbox_clear();
+                    this.save();
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        let head = ui::page_head(p, "INBOX", "收件箱", &hint, clear_btn);
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .border_1()
+            .border_color(p.line)
+            .rounded(p.r(13.))
+            .bg(p.panel);
+        if items.is_empty() {
+            card = card.child(Self::con_empty(
+                p,
+                "收件箱是空的。开启「订阅自动化」并定时刷新后，新单集会自动进来。",
+                Some(
+                    ui::pill_button(self.rt.motion(), p, "去设置", false)
+                        .id("inbox-go-set")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.go(Page::Settings, cx);
+                        }))
+                        .into_any_element(),
+                ),
+                240.,
+                20.,
+            ));
+        } else {
+            let eps = self.library.episodes().to_vec();
+            for (i, item) in items.iter().enumerate() {
+                let key = item.key.clone();
+                let ep = eps
+                    .iter()
+                    .find(|e| e.id == item.ep && e.slug == item.show_key)
+                    .cloned();
+                let show_name = ep
+                    .as_ref()
+                    .map(|e| e.show.clone())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| item.show.clone());
+                let date_txt = ep
+                    .as_ref()
+                    .map(|e| e.date.clone())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| item.date.clone());
+                let ep_line = if date_txt.is_empty() {
+                    show_name
+                } else {
+                    format!("{} · {}", show_name, date_txt)
+                };
+                let title = if item.title.is_empty() {
+                    ep.as_ref().map(|e| e.title.clone()).unwrap_or_default()
+                } else {
+                    item.title.clone()
+                };
+                let art_show = item.show.clone();
+                let art_slug = item.show_key.clone();
+                // 行点击：播放这一集（真壳 playEpisode）
+                let play_ep = ep.clone();
+                let mut row = div()
+                    .id(format!("inbox-row-{}", i))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                    .when(play_ep.is_some(), |d| d.cursor_pointer())
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&art_show),
+                        40.,
+                        &art_slug,
+                        4.,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_family(p.font())
+                                    .text_size(px(13.))
+                                    .text_color(p.ink)
+                                    .overflow_hidden()
+                                    .child(short(&title, 56)),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(2.))
+                                    .text_size(px(9.5))
+                                    .text_color(p.muted)
+                                    .child(ep_line),
+                            ),
+                    );
+                if let Some(pe) = play_ep.clone() {
+                    row = row.on_click(cx.listener(move |this, _, _, cx| {
+                        this.play_episode(pe.clone(), cx);
+                    }));
+                }
+                // ＋ 加入队列
+                let q_ep = ep.clone();
+                let in_queue = ep
+                    .as_ref()
+                    .map(|e| self.library.queue().iter().any(|x| x.id == e.id))
+                    .unwrap_or(false);
+                let mini = |id: String, ch: &'static str, ink: gpui::Rgba| {
+                    div()
+                        .id(id)
+                        .size(px(28.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(p.line)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .child(icons::icon(ch, 11., ink))
+                };
+                row = row.child(
+                    mini(
+                        format!("inbox-q-{}", i),
+                        if in_queue { "check" } else { "plus" },
+                        if in_queue { p.accent_ink } else { p.soft },
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(e) = &q_ep {
+                            if !this.library.queue().iter().any(|x| x.id == e.id) {
+                                this.library.queue_mut().push(e.clone());
+                                this.save();
+                                this.toast("已加入播放队列。", cx);
+                            }
+                        } else {
+                            this.toast("这一集已不在本地 feed 里。", cx);
+                        }
+                        cx.notify();
+                    })),
+                );
+                // ☆/★ 收藏
+                let fav_id = ep.as_ref().map(|e| e.id.clone());
+                let fav_on = fav_id
+                    .as_ref()
+                    .map(|id| self.library.favorites().contains(id))
+                    .unwrap_or(false);
+                row = row.child(
+                    mini(
+                        format!("inbox-star-{}", i),
+                        "star",
+                        if fav_on { p.accent_ink } else { p.soft },
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(id) = &fav_id {
+                            this.toggle_fav(id);
+                            this.save();
+                            cx.notify();
+                        } else {
+                            this.toast("这一集已不在本地 feed 里。", cx);
+                        }
+                    })),
+                );
+                // ✓ 标记已听并移出收件箱
+                let done_ep = ep.clone();
+                let done_key = key.clone();
+                row = row.child(mini(format!("inbox-done-{}", i), "check", p.soft).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        if let Some(e) = &done_ep
+                            && !this.is_played(e)
+                        {
+                            this.toggle_played_id(&e.id);
+                        }
+                        this.inbox_remove(&done_key);
+                        this.save();
+                        cx.notify();
+                    }),
+                ));
+                // ✕ 忽略
+                let del_key = key.clone();
+                row = row.child(mini(format!("inbox-del-{}", i), "x", p.soft).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.inbox_remove(&del_key);
+                        this.save();
+                        cx.notify();
+                    }),
+                ));
+                card = card.child(row);
+            }
+        }
         div()
             .flex()
             .flex_col()
@@ -42,7 +224,7 @@ impl AppState {
             .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
-            .child(empty)
+            .child(card)
     }
 
     pub(in crate::pages) fn favorites_console(

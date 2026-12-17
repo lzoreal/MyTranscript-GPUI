@@ -16,6 +16,7 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.discover_console(p, cx);
         }
+        let dtab = self.ui.disc_tab().min(2);
         let shows = self.library.catalog().shows.clone();
         let tab = self.ui.tab();
         let sort = self.ui.disc_sort();
@@ -84,6 +85,36 @@ impl AppState {
                 ),
         );
 
+        // 真壳桌面端 `#discoverTabs`：排行榜（默认）/ 在线搜索 / 本站目录
+        let mut tabs_row = div()
+            .flex()
+            .items_center()
+            .gap(px(26.))
+            .mt(px(14.))
+            .mb(px(18.))
+            .border_b_1()
+            .border_color(p.line);
+        for (i, label) in ["排行榜", "在线搜索", "本站目录"].into_iter().enumerate() {
+            let on = i as u8 == dtab;
+            tabs_row = tabs_row.child(
+                div()
+                    .id(("disc-tab", i))
+                    .pb(px(12.))
+                    .pt(px(2.))
+                    .border_b_2()
+                    .border_color(if on { p.accent } else { gpui::rgba(0x00000000) })
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if on { p.accent } else { p.muted })
+                    .cursor_pointer()
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.disc_tab_mut() = i as u8;
+                        cx.notify();
+                    })),
+            );
+        }
+
         let poster = p.pack.poster();
         let card = |inner: Div, mb: f32| {
             div()
@@ -149,6 +180,25 @@ impl AppState {
                             ui::tracked(&tail)
                         }),
                 )
+        };
+        let chart_card = if dtab == 0 {
+            Some(card(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(card_head(
+                        "排行榜",
+                        if poster {
+                            "Apple Podcasts · 总榜 / 分类榜".to_string()
+                        } else {
+                            "APPLE PODCASTS · 总榜 / 分类榜".to_string()
+                        },
+                    ))
+                    .child(self.discover_chart_body(p, cx)),
+                18.,
+            ))
+        } else {
+            None
         };
         // 一个只读搜索框：点它进搜索页（真站是原生 input，这里用同一套 `.input` 外观）
         let fake_field = |placeholder: &str, _target: Option<&str>| {
@@ -671,59 +721,62 @@ impl AppState {
             14.,
         );
 
-        let root = div()
-            .flex()
-            .flex_col()
-            .child(head)
-            .child(online)
-            .child(directory);
-        if poster {
-            let ext_n = self.library.custom().len();
-            root.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    // 真壳：目录卡 mb14 + 站外订阅区块 margin-top 折叠后总距离 48。
-                    .mt(px(34.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .mb(px(13.))
-                            .child(
-                                div()
-                                    .line_height(px(19.5))
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(p.ink)
-                                    .child("站外订阅"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(p.muted)
-                                    .child(format!("{} 个 · 仅音频", ext_n)),
-                            ),
-                    )
-                    .child(Self::con_empty(
-                        p,
-                        "还没有站外订阅。",
-                        Some(
-                            ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)
-                                .id("disc-ext-add")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    *this.ui.sheet_mut() = Some(Sheet::AddRss);
-                                    this.toast("粘贴 RSS 地址即可订阅新节目", cx);
-                                }))
-                                .into_any_element(),
-                        ),
-                        213.5,
-                        14.,
-                    )),
-            )
-        } else {
-            root
+        let mut root = div().flex().flex_col().child(head).child(tabs_row);
+        if let Some(chart) = chart_card {
+            root = root.child(chart);
         }
+        if dtab == 1 {
+            root = root.child(online);
+        }
+        if dtab == 2 {
+            root = root.child(directory);
+            if poster {
+                let ext_n = self.library.custom().len();
+                root = root.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        // 真壳：目录卡 mb14 + 站外订阅区块 margin-top 折叠后总距离 48。
+                        .mt(px(34.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .mb(px(13.))
+                                .child(
+                                    div()
+                                        .line_height(px(19.5))
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::EXTRA_BOLD)
+                                        .text_color(p.ink)
+                                        .child("站外订阅"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(p.muted)
+                                        .child(format!("{} 个 · 仅音频", ext_n)),
+                                ),
+                        )
+                        .child(Self::con_empty(
+                            p,
+                            "还没有站外订阅。",
+                            Some(
+                                ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)
+                                    .id("disc-ext-add")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        *this.ui.sheet_mut() = Some(Sheet::AddRss);
+                                        this.toast("粘贴 RSS 地址即可订阅新节目", cx);
+                                    }))
+                                    .into_any_element(),
+                            ),
+                            213.5,
+                            14.,
+                        )),
+                );
+            }
+        }
+        root
     }
 }

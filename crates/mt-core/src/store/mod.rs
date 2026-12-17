@@ -41,6 +41,9 @@ pub struct Saved {
     pub v: u32,
     #[serde(default)]
     pub favorites: Vec<String>,
+    /// 收件箱（真壳 `myt-inbox`）：订阅刷新发现的新单集，用户决定入队/收藏/已听/忽略
+    #[serde(default)]
+    pub inbox: Vec<InboxItem>,
     /// 句级书签（「书签」页与阅读页 ☆ 同源）
     #[serde(default)]
     pub bookmarks: Vec<Bookmark>,
@@ -332,6 +335,7 @@ impl Default for Saved {
         Self {
             v: SCHEMA,
             favorites: vec![],
+            inbox: vec![],
             bookmarks: vec![],
             excerpts: vec![],
             bites: vec![],

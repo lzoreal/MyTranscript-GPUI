@@ -43,7 +43,11 @@ fn spin_icon(size: f32, color: gpui::Rgba) -> gpui::Svg {
 
 impl AppState {
     /// 左侧 44px 玻璃图标栏：两组 `.nav`，无 brand、无文字、无添加 RSS。
-    pub(crate) fn poster_sidebar(&self, _p: &Palette, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn poster_sidebar(
+        &self,
+        _p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let base = Self::sidebar_items();
         let order = self.sidebar_order_clean();
         let mut top = div().flex().flex_col().gap(px(2.));
@@ -91,9 +95,24 @@ impl AppState {
                     ))
                 })
                 .child(icons::icon(icon, 15., fg))
+                .on_hover({
+                    let motion = motion.clone();
+                    let keep = key.clone();
+                    move |on: &bool, _, app: &mut gpui::App| {
+                        if *on && motion.clear_hover_prefix("poster-nav-", Some(&keep)) {
+                            motion.advance(0.016);
+                            motion.wake(app);
+                        }
+                    }
+                })
                 .on_click({
                     let page = *page;
+                    let motion = motion.clone();
                     cx.listener(move |this, _, _, cx| {
+                        if motion.clear_hover_prefix("poster-nav-", None) {
+                            motion.advance(0.016);
+                            this.drive_hover(cx);
+                        }
                         this.go(page, cx);
                     })
                 });
@@ -143,11 +162,19 @@ impl AppState {
                 .border_color(glass_line())
                 .bg(glass_bg())
         };
+        let leave_motion = self.rt.motion().clone();
         div()
+            .id("poster-sidebar")
             .flex()
             .flex_col()
             .items_center()
             .gap(px(8.))
+            .on_hover(move |on: &bool, _, app: &mut gpui::App| {
+                if !*on && leave_motion.clear_hover_prefix("poster-nav-", None) {
+                    leave_motion.advance(0.016);
+                    leave_motion.wake(app);
+                }
+            })
             .child(nav_style(top))
             .child(nav_style(bottom))
     }

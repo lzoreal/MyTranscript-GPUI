@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub use mt_core::store::{
-    BITE_MAX, BITE_SPAN, Bite, Bookmark, ContMode, CueFav, EXCERPT_MAX, Excerpt, LangMode,
-    ListenEntry, NoteSaved, PlItemSaved, PlaylistSaved, PosItem, QueueOrder, SCHEMA, Saved,
-    ShowPref, SkipLevel, StudyLang, ThemeKind, ThemePack, VideoItem, migrate, parse,
+    BITE_MAX, BITE_SPAN, Bite, Bookmark, ContMode, CueFav, EXCERPT_MAX, Excerpt, InboxItem,
+    LangMode, ListenEntry, NoteSaved, PlItemSaved, PlaylistSaved, PosItem, QueueOrder, SCHEMA,
+    Saved, ShowPref, SkipLevel, StudyLang, ThemeKind, ThemePack, VideoItem, migrate, parse,
 };
 pub use mt_core::study::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING, Stats, Study, VocabItem};
 

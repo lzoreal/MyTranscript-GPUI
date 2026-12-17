@@ -135,6 +135,31 @@ impl Motion {
         }
     }
 
+    /// 清除某个前缀下仍被标记为悬停的 key（`keep` 指定的除外）。
+    /// 侧栏快速扫过或页面重绘时 GPUI 偶发漏发 mouse-out，旧 key 会一直卡在 hover=true，
+    /// 提示气泡便残留；这里在进入新项 / 指针离开整栏 / 点击导航时兜底收回。
+    pub fn clear_hover_prefix(&self, prefix: &str, keep: Option<&str>) -> bool {
+        let mut t = self.table();
+        let stale: Vec<String> = t
+            .hover
+            .iter()
+            .filter(|(k, v)| **v && k.starts_with(prefix) && Some(k.as_str()) != keep)
+            .map(|(k, _)| k.clone())
+            .collect();
+        if stale.is_empty() {
+            return false;
+        }
+        for k in stale {
+            t.hover.insert(k.clone(), false);
+            if let Some(v) = t.fade.get(&k)
+                && (*v).abs() > 0.004
+            {
+                t.active.insert(k);
+            }
+        }
+        true
+    }
+
     /// hover 渐变用的目标值：当前是否悬停在该 key 上。
     pub fn hover_target(&self, key: &str) -> f32 {
         if *self.table().hover.get(key).unwrap_or(&false) {

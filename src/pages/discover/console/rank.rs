@@ -31,6 +31,8 @@ impl AppState {
 
     /// 工具条：地区下拉 + 刷新。
     fn disc_rank_bar(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+        use super::super::chart::{STORES, store_name};
+        let region_now = self.ui.disc_region().to_string();
         div()
             .flex()
             .items_center()
@@ -40,6 +42,7 @@ impl AppState {
             .child(div().text_size(px(11.5)).text_color(p.muted).child("地区"))
             .child(
                 div()
+                    .id("dc-region")
                     .flex()
                     .items_center()
                     .justify_between()
@@ -48,13 +51,26 @@ impl AppState {
                     .px(px(10.))
                     .border_1()
                     .border_color(p.line)
+                    .cursor_pointer()
                     .child(
                         div()
                             .text_size(px(11.5))
                             .text_color(p.soft)
-                            .child("中国大陆"),
+                            .child(store_name(&region_now).to_string()),
                     )
-                    .child(icons::icon("chevron_down", 10., p.muted)),
+                    .child(icons::icon("chevron_down", 10., p.muted))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let now = this.ui.disc_region().to_string();
+                        let idx = STORES
+                            .iter()
+                            .position(|(code, _)| *code == now)
+                            .unwrap_or(0);
+                        let (code, _) = STORES[(idx + 1) % STORES.len()];
+                        *this.ui.disc_region_mut() = code.to_string();
+                        *this.ui.disc_cat_mut() = 0;
+                        this.rt.feed().force_top_in(code, 0);
+                        cx.notify();
+                    })),
             )
             .child(div().flex_1())
             .child(
@@ -74,8 +90,9 @@ impl AppState {
                     .child("刷新")
                     .child(self.rt.motion().hover_probe("dc-refresh", "dc-refresh"))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.disc_cat_mut() = 0;
-                        this.rt.feed().force_top(0);
+                        let region = this.ui.disc_region().to_string();
+                        let genre = Self::disc_genre(this.ui.disc_cat());
+                        this.rt.feed().force_top_in(&region, genre);
                         cx.notify();
                     })),
             )
@@ -124,7 +141,12 @@ impl AppState {
                     .child(label.to_string())
                     .child(self.rt.motion().hover_probe(&key, &key))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        *this.ui.disc_cat_mut() = idx;
+                        let next = if this.ui.disc_cat() == idx { 0 } else { idx };
+                        *this.ui.disc_cat_mut() = next;
+                        let region = this.ui.disc_region().to_string();
+                        this.rt
+                            .feed()
+                            .ensure_top_in(&region, Self::disc_genre(next));
                         cx.notify();
                     })),
             );
@@ -140,10 +162,11 @@ impl AppState {
             .find(|(_, i)| *i == cat_now)
             .map(|(n, _)| *n)
             .unwrap_or("");
+        let store = super::super::chart::store_name(self.ui.disc_region()).to_string();
         let mut status = if cat_now == 0 {
-            "Apple Podcasts 总榜 · 中国大陆 · 前 50".to_string()
+            format!("Apple Podcasts 总榜 · {store} · 前 50")
         } else {
-            format!("Apple Podcasts 分类榜 · 中国大陆 · {} · 前 50", cat_name)
+            format!("Apple Podcasts 分类榜 · {store} · {cat_name} · 前 50")
         };
         let updated = self.rt.feed().top_updated();
         if !updated.is_empty() {

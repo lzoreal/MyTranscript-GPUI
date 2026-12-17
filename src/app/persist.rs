@@ -156,6 +156,7 @@ impl AppState {
         let mut saved = store::Saved {
             v: store::SCHEMA,
             favorites: self.library.favorites().iter().cloned().collect(),
+            inbox: self.rt.saved().inbox.clone(),
             bookmarks: self.library.bookmarks().clone(),
             excerpts: self.library.excerpts().clone(),
             bites: self.library.bites().clone(),

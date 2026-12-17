@@ -71,6 +71,16 @@ impl AppState {
             return;
         }
         *self.rt.refresh_new_mut() += fresh.len();
+        // 新单集先进收件箱（真壳 `addInboxItem`），由用户决定入队 / 收藏 / 标记已听 / 忽略。
+        {
+            let slug = show.slug();
+            let eps = show.episodes();
+            for id in fresh.iter() {
+                if let Some(ep) = eps.iter().find(|e| &e.id == id) {
+                    self.inbox_add(&slug, ep);
+                }
+            }
+        }
         let pref = self.show_pref(&show.slug());
         if pref.notify {
             *self.rt.refresh_notify_new_mut() += fresh.len();
