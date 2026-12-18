@@ -166,6 +166,11 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_jump_range(i, cx);
                     }));
+                let del = ui::btn_ghost(self.rt.motion(), p, format!("ads-del-{i}"), "✕")
+                    .id(("ads-del", i))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ad_remove_range(i, cx);
+                    }));
                 list = list.child(
                     div()
                         .flex()
@@ -197,10 +202,69 @@ impl AppState {
                                 }),
                         )
                         .child(skip)
-                        .child(jump),
+                        .child(jump)
+                        .child(del),
                 );
             }
             list
+        };
+
+        // 手动修正：⏺ 记起点 → ⏹ 到此为止；手动段/被忽略的自动段都按单集落盘
+        let cur_id = self.current_episode().map(|e| e.id.clone());
+        let marking = self
+            .ui
+            .ad_mark()
+            .clone()
+            .filter(|(id, _)| Some(id) == cur_id.as_ref());
+        let mark_bar = if let Some((_, start)) = marking {
+            let now = self.library.elapsed();
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .mt(px(10.))
+                .pt(px(9.))
+                .border_t_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(12.))
+                        .text_color(p.accent)
+                        .child(format!(
+                            "正在标记广告：起点 {} · 当前 {}",
+                            crate::data::clock(start),
+                            crate::data::clock(now)
+                        )),
+                )
+                .child(
+                    ui::btn_ghost(self.rt.motion(), p, "ads-mark-end", "⏹ 到此为止")
+                        .id("ads-mark-end")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ad_mark_finish(cx);
+                        })),
+                )
+                .child(
+                    ui::btn_ghost(self.rt.motion(), p, "ads-mark-cancel", "取消")
+                        .id("ads-mark-cancel")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ad_mark_cancel(cx);
+                        })),
+                )
+        } else {
+            div().flex().items_center().mt(px(10.)).child(
+                ui::btn_ghost(
+                    self.rt.motion(),
+                    p,
+                    "ads-mark-begin",
+                    "⏺ 从当前时间标记广告",
+                )
+                .id("ads-mark-begin")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.ad_mark_begin(cx);
+                })),
+            )
         };
 
         let note = div()
@@ -208,7 +272,7 @@ impl AppState {
             .text_size(px(11.))
             .line_height(px(17.))
             .text_color(p.dim)
-            .child("文本启发式只认字幕里明说的赞助句式；「✦ AI 识别」可补出主持人软广、品牌口播，结果仍需人工复核。自动跳过只在播放这一集时生效。");
+            .child("文本启发式只认字幕里明说的赞助句式；「✦ AI 识别」可补出主持人软广、品牌口播。手动标记 / ✕ 忽略的区间按单集保存，自动跳过与进度条红段都会跟着变。");
 
         let mut panel = div().flex().flex_col().my(px(14.));
         // AES-01：海报墙「去容器」——广告面板不留底/描边/圆角/内距，直接落在暗房底上。
@@ -222,7 +286,7 @@ impl AppState {
                 .border_color(p.line)
                 .bg(p.overlay_bg());
         }
-        let mut panel = panel.child(head).child(body);
+        let mut panel = panel.child(head).child(body).child(mark_bar);
         if let Some(err) = ai_err {
             panel = panel.child(
                 div()

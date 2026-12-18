@@ -184,6 +184,25 @@ pub fn merge_ad_ranges(mut base: Vec<AdRange>, ai: Vec<AdRange>) -> Vec<AdRange>
     out
 }
 
+/// 应用手动修正：先滤掉 `hidden`（起止各留 1s / 1.5s 容差，自动结果每次重算起点可能差零点几秒），
+/// 再并入 `added`，最后按起点排序合并重叠。纯函数，方便单测。
+pub fn apply_ad_edits(
+    auto: Vec<AdRange>,
+    hidden: &[(f32, f32)],
+    added: &[AdRange],
+) -> Vec<AdRange> {
+    let mut base: Vec<AdRange> = auto
+        .into_iter()
+        .filter(|r| {
+            !hidden
+                .iter()
+                .any(|(s, e)| (r.start - *s).abs() <= 1.0 && (r.end - *e).abs() <= 1.5)
+        })
+        .collect();
+    base.extend(added.iter().cloned());
+    merge_ad_ranges(base, Vec::new())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +296,65 @@ mod tests {
         );
         assert_eq!(sep.len(), 2);
         assert!(sep[1].ai);
+    }
+
+    #[test]
+    fn manual_edits_hide_and_add() {
+        let auto = vec![
+            AdRange {
+                start: 10.,
+                end: 25.,
+                why: "a".into(),
+                strong: true,
+                ai: false,
+            },
+            AdRange {
+                start: 300.,
+                end: 330.,
+                why: "b".into(),
+                strong: false,
+                ai: true,
+            },
+        ];
+        let added = vec![AdRange {
+            start: 120.,
+            end: 150.,
+            why: "手动标记".into(),
+            strong: true,
+            ai: false,
+        }];
+        // 忽略第一段（自动重算后起点差 0.6s 也要认出来）
+        let out = apply_ad_edits(auto.clone(), &[(10.6, 25.4)], &added);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert_eq!(out[0].start, 120.);
+        assert_eq!(out[0].why, "手动标记");
+        assert_eq!(out[1].start, 300.);
+        // 不隐藏时三段都在，且按起点排好序
+        let all = apply_ad_edits(auto, &[], &added);
+        assert_eq!(
+            all.iter().map(|r| r.start).collect::<Vec<_>>(),
+            vec![10., 120., 300.]
+        );
+        // 手动段与自动段相邻 ≤1s 时合并
+        let near = vec![AdRange {
+            start: 26.,
+            end: 40.,
+            why: "手动标记".into(),
+            strong: true,
+            ai: false,
+        }];
+        let merged = apply_ad_edits(
+            vec![AdRange {
+                start: 10.,
+                end: 25.,
+                why: "a".into(),
+                strong: true,
+                ai: false,
+            }],
+            &[],
+            &near,
+        );
+        assert_eq!(merged.len(), 1);
+        assert_eq!((merged[0].start, merged[0].end), (10., 40.));
     }
 }

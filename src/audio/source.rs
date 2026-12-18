@@ -666,6 +666,10 @@ pub struct Shared {
     pub preserve: AtomicBool,
     /// 音效预设编号（`audio::EQ_NAMES` 下标；0 = 原声）
     pub eq: AtomicU32,
+    /// 随解码增长的波形峰值（每 50ms 一格，0..1）：UI 直接拿这个 Arc 画波形进度条
+    pub wave: Mutex<std::sync::Arc<Vec<f32>>>,
+    /// 波形版本号：换新 Arc 时 +1，UI 只在变化时重取（也用于换集后让旧波形失效）
+    pub wave_gen: AtomicU64,
     pub err: Mutex<Option<String>>,
     pub title: Mutex<Option<String>>,
     /// 实时识别采样开关与 16k 单声道缓冲。
@@ -685,6 +689,26 @@ pub struct TapBuf {
 }
 
 impl Shared {
+    /// 发布一份新的波形快照（解码线程每秒左右调一次）：换 Arc + 版本号 +1。
+    pub fn publish_wave(&self, peaks: Vec<f32>) {
+        if let Ok(mut g) = self.wave.lock() {
+            *g = std::sync::Arc::new(peaks);
+            self.wave_gen.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    /// 换集/停播：波形清空并让版本号前进（UI 立即掉回平进度条）。
+    pub fn wave_clear(&self) {
+        if let Ok(mut g) = self.wave.lock() {
+            if !g.is_empty() {
+                *g = std::sync::Arc::new(Vec::new());
+            }
+            self.wave_gen.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    /// 当前波形快照（每 50ms 一格 RMS，0..1）。
+    pub fn wave_now(&self) -> std::sync::Arc<Vec<f32>> {
+        self.wave.lock().map(|g| g.clone()).unwrap_or_default()
+    }
     pub fn pos(&self) -> f64 {
         self.pos_ms.load(Ordering::Relaxed) as f64 / 1000.
     }

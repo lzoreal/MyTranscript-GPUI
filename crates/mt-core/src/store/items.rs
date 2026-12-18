@@ -2,6 +2,24 @@
 
 use serde::{Deserialize, Serialize};
 
+/// 广告区间的手动修正（按单集 id 落盘）：面板里「✕ 删除」自动区间、「⏺ 标记起点/到此为止」
+/// 手动加段都记在这里；`ad_ranges()` 合并自动结果时先滤掉 `hidden` 再并入 `added`。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AdEdit {
+    /// 用户手动标记的广告区间（why 固定「手动标记」）
+    #[serde(default)]
+    pub added: Vec<crate::adscan::AdRange>,
+    /// 用户删掉的自动区间 `(start, end)`，匹配时按 1 秒容差
+    #[serde(default)]
+    pub hidden: Vec<(f32, f32)>,
+}
+
+impl AdEdit {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.hidden.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NoteSaved {
     #[serde(default)]

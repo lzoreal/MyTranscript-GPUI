@@ -132,6 +132,9 @@ pub struct Saved {
     /// 保音高变速：倍速 ≠ 1 时用 WSOLA 保持音高（默认开）。老档缺省为开，不升 SCHEMA。
     #[serde(default = "default_true")]
     pub preserve_pitch: bool,
+    /// 手动修正的广告区间（按单集 id）：`AdEdit{ added, hidden }`，缺省空表
+    #[serde(default)]
+    pub ad_edits: HashMap<String, AdEdit>,
     #[serde(default)]
     pub mode: usize,
     #[serde(default)]
@@ -382,6 +385,7 @@ impl Default for Saved {
             reduced_motion: false,
             global_hotkeys: true,
             preserve_pitch: true,
+            ad_edits: HashMap::new(),
             mode: 0,
             station: None,
             auto_next: true,

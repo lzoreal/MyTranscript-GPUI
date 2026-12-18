@@ -144,19 +144,155 @@ impl AppState {
         mt_core::adscan::analyze(&flat)
     }
 
-    /// 当前集的疑似广告区间（启发式 + AI 缓存合并）；没文字稿就是空。
+    /// 当前集的疑似广告区间（启发式 + AI 缓存合并，再套上用户手动修正）；没文字稿就是空。
     pub fn ad_ranges(&self) -> Vec<AdRange> {
         let h = self.ad_heuristic_ranges();
-        let Some(key) = self.ai_ads_key() else {
-            return h;
+        let auto = {
+            let Some(key) = self.ai_ads_key() else {
+                return h;
+            };
+            let a = &self.ui.study_ai().ads;
+            if a.key == key
+                && let Some(ai) = a.data.as_ref()
+            {
+                mt_core::adscan::merge_ad_ranges(h, ai.clone())
+            } else {
+                h
+            }
         };
-        let a = &self.ui.study_ai().ads;
-        if a.key == key
-            && let Some(ai) = a.data.as_ref()
-        {
-            return mt_core::adscan::merge_ad_ranges(h, ai.clone());
+        let Some(ep) = self.current_episode() else {
+            return auto;
+        };
+        match self.library.ad_edits().get(&ep.id) {
+            Some(ed) if !ed.is_empty() => {
+                mt_core::adscan::apply_ad_edits(auto, &ed.hidden, &ed.added)
+            }
+            _ => auto,
         }
-        h
+    }
+
+    /// 「⏺ 标记广告起点」：记下此刻（当前集 + 秒数），等播到广告结束处点「⏹ 到此为止」。
+    pub fn ad_mark_begin(&mut self, cx: &mut Context<Self>) {
+        let Some(ep) = self.current_episode() else {
+            self.toast("先播放这一集。", cx);
+            return;
+        };
+        let id = ep.id.clone();
+        let at = self.library.elapsed();
+        *self.ui.ad_mark_mut() = Some((id, at));
+        self.toast(
+            format!(
+                "已记广告起点 {}；播到结束处点「到此为止」",
+                crate::data::clock(at)
+            ),
+            cx,
+        );
+        cx.notify();
+    }
+
+    /// 取消进行中的手动标记。
+    pub fn ad_mark_cancel(&mut self, cx: &mut Context<Self>) {
+        *self.ui.ad_mark_mut() = None;
+        cx.notify();
+    }
+
+    /// 「⏹ 到此为止」：把 `[起点, 当前时间]` 记成手动广告区间（落盘，自动跳过立即认）。
+    pub fn ad_mark_finish(&mut self, cx: &mut Context<Self>) {
+        let Some((id, start)) = self.ui.ad_mark().clone() else {
+            return;
+        };
+        let Some(ep) = self.current_episode().cloned() else {
+            *self.ui.ad_mark_mut() = None;
+            cx.notify();
+            return;
+        };
+        if ep.id != id {
+            *self.ui.ad_mark_mut() = None;
+            self.toast("已换集，手动标记作废。", cx);
+            cx.notify();
+            return;
+        }
+        let mut end = self.library.elapsed();
+        if ep.seconds > 0 {
+            end = end.min(ep.seconds as f32);
+        }
+        if end - start < 1.0 {
+            self.toast("区间太短（至少 1 秒），等播到广告结束处再点。", cx);
+            return;
+        }
+        let r = AdRange {
+            start,
+            end,
+            why: "手动标记".into(),
+            strong: true,
+            ai: false,
+        };
+        let ed = self.library.ad_edits_mut().entry(id).or_default();
+        // 这段如果以前被「忽略」过同位置，顺手撤掉那条忽略
+        ed.hidden
+            .retain(|(s, e)| !((r.start - *s).abs() <= 1.0 && (r.end - *e).abs() <= 1.5));
+        ed.added.push(r);
+        *self.ui.ad_mark_mut() = None;
+        self.save();
+        crate::log_info!("adscan", "手动添加区间 {start:.1}..{end:.1}");
+        self.toast(
+            format!(
+                "已添加广告区间 {}–{}，自动跳过会认它",
+                crate::data::clock(start),
+                crate::data::clock(end)
+            ),
+            cx,
+        );
+        cx.notify();
+    }
+
+    /// 面板行上的「✕ 删除」：自己标的从 `added` 里删；自动识别的记进 `hidden` 让结果不再出现。
+    pub fn ad_remove_range(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(ep) = self.current_episode().cloned() else {
+            return;
+        };
+        let ranges = self.ad_ranges();
+        let Some(r) = ranges.get(i).cloned() else {
+            return;
+        };
+        let mut manual = false;
+        let mut gone = false;
+        if let Some(ed) = self.library.ad_edits_mut().get_mut(&ep.id) {
+            if let Some(pos) = ed
+                .added
+                .iter()
+                .position(|x| (x.start - r.start).abs() < 0.05 && (x.end - r.end).abs() < 0.05)
+            {
+                ed.added.remove(pos);
+                manual = true;
+            } else {
+                ed.hidden.push((r.start, r.end));
+            }
+            gone = ed.is_empty();
+        }
+        if gone {
+            self.library.ad_edits_mut().remove(&ep.id);
+        }
+        self.save();
+        crate::log_info!(
+            "adscan",
+            "删除区间 {:.1}..{:.1}（手动={manual}）",
+            r.start,
+            r.end
+        );
+        self.toast(
+            if manual {
+                "已删除手动标记的广告区间".to_string()
+            } else {
+                format!(
+                    "已忽略 {}–{} 这段",
+                    crate::data::clock(r.start),
+                    crate::data::clock(r.end)
+                )
+            },
+            cx,
+        );
+        cx.notify();
     }
 
     /// 面板与自动跳过都要用同一份结果，这里只判断「当前集是否已载入字幕」。

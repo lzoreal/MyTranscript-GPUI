@@ -25,11 +25,13 @@ mod engine;
 mod eq;
 mod source;
 mod stretch;
+mod wave;
 
 pub use clock::PlayClock;
 pub use engine::*;
 pub use eq::EQ_NAMES;
 pub use source::*;
+pub use wave::bucket_secs as wave_bucket_secs;
 
 use engine::sys;
 
@@ -63,6 +65,10 @@ struct Session {
     wsola: stretch::Wsola,
     /// 输出端 3 段 EQ（按声道独立滤波链）。
     eq: eq::Eq,
+    /// 波形峰值采集（每 50ms 一格），随解码进度增长。
+    wave: wave::WaveBuf,
+    /// 上次发布波形后又新落了几格（攒够 ≈1 秒再换 Arc）。
+    wave_new: u32,
     finished: bool,
     seekable: bool,
     packets: u64,
@@ -195,6 +201,8 @@ impl Session {
             phase: 0.,
             wsola: stretch::Wsola::new(),
             eq: eq::Eq::new(),
+            wave: wave::WaveBuf::new(rate, channels),
+            wave_new: 0,
             finished: false,
             seekable,
             packets: 0,
@@ -408,6 +416,9 @@ impl Session {
         self.phase = 0.;
         self.wsola.reset();
         self.eq.reset();
+        // 波形按内容帧位置写回对应格（向后 seek 覆盖，向前 seek 留空）
+        self.wave.seek(base.saturating_mul(self.rate as u64) / 1000);
+        self.wave_new = 0;
         self.finished = false;
         self.starved = false;
         self.pausing = false;
@@ -448,11 +459,24 @@ impl Session {
                 if shared.tap_on.load(Ordering::Relaxed) {
                     shared.tap_push(&raw, self.channels, self.rate);
                 }
+                // 波形：按 50ms 一格攒峰值，攒够 20 格（≈1s）发一次新快照
+                let n = self.wave.push(&raw);
+                if n > 0 {
+                    self.wave_new += n;
+                    if self.wave_new >= 20 {
+                        self.wave.flush_current();
+                        self.wave_new = 0;
+                        shared.publish_wave(self.wave.peaks.clone());
+                    }
+                }
                 self.pending.extend_from_slice(&raw);
                 true
             }
             None => {
                 self.finished = true;
+                // 流尾：把最后半格也吐出来
+                self.wave.flush_current();
+                shared.publish_wave(self.wave.peaks.clone());
                 false
             }
         }

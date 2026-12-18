@@ -10,11 +10,13 @@ mod chips;
 mod covers;
 mod parts;
 mod tooltip;
+mod wave;
 
 pub use chips::*;
 pub use covers::*;
 pub use parts::*;
 pub use tooltip::*;
+pub use wave::*;
 
 pub const SERIF: &str = "Georgia";
 

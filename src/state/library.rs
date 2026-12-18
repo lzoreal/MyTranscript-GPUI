@@ -58,6 +58,8 @@ pub struct Library {
     show_desc: bool,
     /// 节目级偏好（真壳 `myt-showprefs`），key = 节目 slug
     show_prefs: HashMap<String, crate::store::ShowPref>,
+    /// 手动修正的广告区间（按单集 id）：`AdEdit{ added, hidden }`
+    ad_edits: HashMap<String, crate::store::AdEdit>,
 
     // —— 电台 ——
     radio_rows: Vec<crate::feed::Station>,
@@ -122,6 +124,7 @@ impl Default for Library {
             show_all: false,
             show_desc: false,
             show_prefs: HashMap::new(),
+            ad_edits: HashMap::new(),
             radio_rows: Vec::new(),
             radio_key: String::new(),
             radio_q: String::new(),
@@ -347,6 +350,12 @@ impl Library {
     }
     pub fn show_prefs(&self) -> &HashMap<String, crate::store::ShowPref> {
         &self.show_prefs
+    }
+    pub fn ad_edits(&self) -> &HashMap<String, crate::store::AdEdit> {
+        &self.ad_edits
+    }
+    pub fn ad_edits_mut(&mut self) -> &mut HashMap<String, crate::store::AdEdit> {
+        &mut self.ad_edits
     }
     pub fn show_prefs_mut(&mut self) -> &mut HashMap<String, crate::store::ShowPref> {
         &mut self.show_prefs

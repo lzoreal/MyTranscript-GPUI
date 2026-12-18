@@ -397,6 +397,8 @@ pub struct Ui {
     /// 上次已按 runFind 归位过的关键词（渲染层检测输入变化）
     find_last_q: String,
     find_at: usize,
+    /// 广告区间「手动标记」进行中：`(单集 id, 起点秒)`；None = 没在标
+    ad_mark: Option<(String, f32)>,
     radio_tab: u8,
     search_tab: u8,
     query: String,
@@ -667,6 +669,7 @@ impl Ui {
             find_q: String::new(),
             find_last_q: String::new(),
             find_at: 0,
+            ad_mark: None,
             radio_tab: 0,
             search_tab: 0,
             query: String::new(),
@@ -1080,6 +1083,12 @@ impl Ui {
     }
     pub fn find_open(&self) -> bool {
         self.find_open
+    }
+    pub fn ad_mark(&self) -> &Option<(String, f32)> {
+        &self.ad_mark
+    }
+    pub fn ad_mark_mut(&mut self) -> &mut Option<(String, f32)> {
+        &mut self.ad_mark
     }
     pub fn find_open_mut(&mut self) -> &mut bool {
         &mut self.find_open

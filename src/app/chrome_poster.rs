@@ -1272,37 +1272,62 @@ impl AppState {
                                 cx.notify();
                             }),
                         )
-                        .child(
-                            div()
-                                .relative()
-                                .w_full()
-                                .h(px(4.))
-                                .rounded_full()
-                                .bg(rgba(0xffffff1a))
-                                .child(
-                                    div()
-                                        .relative()
-                                        .h_full()
-                                        .w(relative(ratio.max(0.0001)))
-                                        .min_w(px(0.))
-                                        .rounded_full()
-                                        .bg(gpui::linear_gradient(
-                                            90.,
-                                            gpui::linear_color_stop(rgba(0xfea094ff), 0.),
-                                            gpui::linear_color_stop(rgba(0xfd5c47ff), 1.),
-                                        ))
-                                        .child(
-                                            div()
-                                                .absolute()
-                                                .top(px(-1.5))
-                                                .right(px(-3.5))
-                                                .size(px(7.))
-                                                .rounded_full()
-                                                .bg(rgb(0xffffffff))
-                                                .shadow(knob_shadow),
-                                        ),
-                                ),
-                        ),
+                        .child({
+                            // 波形进度条：解码过的段落画 50ms 峰值竖条 + 章节刻度 + 广告警示段；
+                            // 还没解出波形（刚起播/电台）时退回原来的细线进度条。
+                            let wave = self.rt.audio().wave();
+                            let total_s = total as f32;
+                            if wave.len() >= 2 && total_s > 0. {
+                                let chs: Vec<f32> =
+                                    self.chapters().iter().map(|(t, _)| *t).collect();
+                                let ads: Vec<(f32, f32)> =
+                                    self.ad_ranges().iter().map(|r| (r.start, r.end)).collect();
+                                ui::wave_bar(ui::WaveBar {
+                                    wave,
+                                    duration: total_s,
+                                    cur,
+                                    chapters: &chs,
+                                    ads: &ads,
+                                    played: rgba(0xfd6a55ff).into(),
+                                    idle: rgba(0xffffff30).into(),
+                                    chapter: rgba(0xffffff40).into(),
+                                    ad: rgba(0xf5c04ed9).into(),
+                                    height: 18.,
+                                })
+                                .into_any_element()
+                            } else {
+                                div()
+                                    .relative()
+                                    .w_full()
+                                    .h(px(4.))
+                                    .rounded_full()
+                                    .bg(rgba(0xffffff1a))
+                                    .child(
+                                        div()
+                                            .relative()
+                                            .h_full()
+                                            .w(relative(ratio.max(0.0001)))
+                                            .min_w(px(0.))
+                                            .rounded_full()
+                                            .bg(gpui::linear_gradient(
+                                                90.,
+                                                gpui::linear_color_stop(rgba(0xfea094ff), 0.),
+                                                gpui::linear_color_stop(rgba(0xfd5c47ff), 1.),
+                                            ))
+                                            .child(
+                                                div()
+                                                    .absolute()
+                                                    .top(px(-1.5))
+                                                    .right(px(-3.5))
+                                                    .size(px(7.))
+                                                    .rounded_full()
+                                                    .bg(rgb(0xffffffff))
+                                                    .shadow(knob_shadow),
+                                            ),
+                                    )
+                                    .into_any_element()
+                            }
+                        }),
                 )
                 .child(time_col(dock_mmss(total as f32), true))
                 .into_any_element()

@@ -36,6 +36,8 @@ impl Audio {
             speed: AtomicU32::new(1000),
             preserve: AtomicBool::new(true),
             eq: AtomicU32::new(0),
+            wave: Mutex::new(Arc::new(Vec::new())),
+            wave_gen: AtomicU64::new(0),
             err: Mutex::new(None),
             title: Mutex::new(None),
             tap_on: AtomicBool::new(false),
@@ -68,6 +70,8 @@ impl Audio {
     /// 带备选音源的起播：`url` 打不开/解不了码时自动改开 `alt`（本地离线文件 → 远程流）。
     pub fn play_alt(&self, url: &str, alt: Option<&str>, title: &str, fallback_ms: u64) {
         self.shared.loading.store(true, Ordering::Relaxed);
+        // 换集/重播：旧波形立即作废，新 Session 解码多少画多少
+        self.shared.wave_clear();
         let _ = self.tx.send(Cmd::Play {
             url: url.to_string(),
             alt: alt.map(str::to_string),
@@ -107,6 +111,14 @@ impl Audio {
     /// 实时识别：开/关解码 PCM 采样。
     pub fn live_tap(&self, on: bool) {
         self.shared.tap_enable(on);
+    }
+    /// 当前波形快照（每 50ms 一格 RMS，0..1；随解码进度增长）。
+    pub fn wave(&self) -> Arc<Vec<f32>> {
+        self.shared.wave_now()
+    }
+    /// 波形版本号（每次换新快照 +1）。
+    pub fn wave_gen(&self) -> u64 {
+        self.shared.wave_gen.load(Ordering::Relaxed)
     }
     /// 取走一段 16k 单声道 PCM 缓冲（持续累加后清空）。
     pub fn live_pcm(&self) -> Vec<i16> {

@@ -31,6 +31,8 @@ pub mod time;
 
 pub use catalog::{Catalog, clock, duration_label, relative_day};
 pub use models::{CustomItem, CustomShow, Episode, Hit, Rank, Show, Station};
-pub use store::{Bookmark, EXCERPT_MAX, Excerpt, PlItemSaved, PlaylistSaved, SCHEMA, Saved};
+pub use store::{
+    AdEdit, Bookmark, EXCERPT_MAX, Excerpt, PlItemSaved, PlaylistSaved, SCHEMA, Saved,
+};
 pub use study::{Stats, Study, VocabItem};
 pub use study_store::{AskStore, Cache, Entry, StudyStore, Turn};

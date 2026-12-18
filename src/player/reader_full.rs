@@ -681,38 +681,63 @@ impl AppState {
                                     cx.notify();
                                 }),
                             )
-                            .child(
-                                div()
-                                    .relative()
-                                    .w_full()
-                                    .h(px(2.))
-                                    .rounded(px(1.))
-                                    .bg(p.line2)
-                                    .child(
-                                        // 已播部分按百分比铺开（铺满轨道宽度的 frac）
-                                        div()
-                                            .absolute()
-                                            .left(px(0.))
-                                            .top(px(0.))
-                                            .bottom(px(0.))
-                                            .w(gpui::relative(frac))
-                                            .rounded(px(1.))
-                                            .bg(p.accent),
-                                    )
-                                    // 拖动中的手柄：真壳那个 range 的圆形把手
-                                    .when(self.ui.scrubbing(), |d| {
-                                        d.child(
+                            .child({
+                                // 波形进度条：解码过的段落画峰值竖条 + 章节刻度 + 广告警示段；
+                                // 没解出波形时退回原来的细线进度条。
+                                let wave = self.rt.audio().wave();
+                                let dur_s = duration.max(0.1);
+                                if wave.len() >= 2 && dur_s > 0. {
+                                    let chs: Vec<f32> =
+                                        self.chapters().iter().map(|(t, _)| *t).collect();
+                                    let ads: Vec<(f32, f32)> =
+                                        self.ad_ranges().iter().map(|r| (r.start, r.end)).collect();
+                                    ui::wave_bar(ui::WaveBar {
+                                        wave,
+                                        duration: dur_s,
+                                        cur: self.library.elapsed(),
+                                        chapters: &chs,
+                                        ads: &ads,
+                                        played: p.accent.into(),
+                                        idle: p.line2.into(),
+                                        chapter: p.muted.opacity(0.55).into(),
+                                        ad: gpui::rgba(0xf5c04ed9).into(),
+                                        height: 20.,
+                                    })
+                                    .into_any_element()
+                                } else {
+                                    div()
+                                        .relative()
+                                        .w_full()
+                                        .h(px(2.))
+                                        .rounded(px(1.))
+                                        .bg(p.line2)
+                                        .child(
+                                            // 已播部分按百分比铺开（铺满轨道宽度的 frac）
                                             div()
                                                 .absolute()
-                                                .top(px(-4.))
-                                                .left(gpui::relative(frac))
-                                                .ml(px(-5.))
-                                                .size(px(10.))
-                                                .rounded(px(5.))
+                                                .left(px(0.))
+                                                .top(px(0.))
+                                                .bottom(px(0.))
+                                                .w(gpui::relative(frac))
+                                                .rounded(px(1.))
                                                 .bg(p.accent),
                                         )
-                                    }),
-                            ),
+                                        // 拖动中的手柄：真壳那个 range 的圆形把手
+                                        .when(self.ui.scrubbing(), |d| {
+                                            d.child(
+                                                div()
+                                                    .absolute()
+                                                    .top(px(-4.))
+                                                    .left(gpui::relative(frac))
+                                                    .ml(px(-5.))
+                                                    .size(px(10.))
+                                                    .rounded(px(5.))
+                                                    .bg(p.accent),
+                                            )
+                                        })
+                                        .into_any_element()
+                                }
+                            }),
                     )
                     .child(
                         div()
