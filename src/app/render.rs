@@ -584,11 +584,14 @@ impl Render for AppState {
             if !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_dock(&p, vw, cx));
             }
+            // AES-10：dock 展开时收起「正在播放」胶囊 —— 同一时刻只留一个播放体，
+            // 否则右下角同时存在展开 dock 与定位胶囊两个悬浮播放体。
             if chrome_on
                 && page_now == Page::Home
                 && !self.library.live()
                 && self.current_episode().is_some()
                 && self.poster_has_playing_tile()
+                && !self.ui.poster_dock_open()
             {
                 root = root.child(self.poster_locate_btn(&p, cx));
             }
