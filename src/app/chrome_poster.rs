@@ -31,16 +31,12 @@ fn dock_mmss(secs: f32) -> String {
 
 /// dock / 顶栏展开收起的缓动。AES-14：不再用真壳的
 /// `cubic-bezier(.22,.61,.36,1)`，改走墙面同一条弹簧（刚度 300 / 阻尼 34），
-/// 整站只有一套运动语言。`t` 是 GPUI 动画的归一化进度，按 240ms 名义时长换算成秒。
+/// 整站只有一套运动语言。`t` 是 GPUI 动画的归一化进度：整条弹簧压缩进各自窗口
+/// （`motion::spring_fill`）——早先按 240ms 名义时长换算秒数，180ms 的淡变只走到 92.6%、
+/// 120ms 的错峰入场只走到 65%，到点被硬跳到 1 形成末帧跃迁；现在任何窗口都在末尾收敛到
+/// 99.4% 再落位，残差 < 0.6%，肉眼不可见。
 pub(crate) fn dock_ease(t: f32) -> f32 {
-    let t = t.clamp(0., 1.);
-    if t <= 0. {
-        return 0.;
-    }
-    if t >= 1. {
-        return 1.;
-    }
-    crate::motion::spring_step(t * 0.24)
+    crate::motion::spring_fill(t)
 }
 
 /// 真壳 `@keyframes spin { to { transform: rotate(360deg) } }`（.8s linear infinite）：
@@ -1985,8 +1981,7 @@ impl AppState {
             }))
             .with_animation(
                 ("poster-locate-in", self.ui.page_gen()),
-                Animation::new(crate::motion::anim_dur(260))
-                    .with_easing(gpui::ease_out_quint()),
+                Animation::new(crate::motion::anim_dur(260)).with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).top(px(8. * (1. - t))),
             );
         div()
@@ -2276,17 +2271,14 @@ impl AppState {
                 .with_animation(
                     gpui::ElementId::Name(format!("poster-cover-stage-out-{stage_gen}").into()),
                     // 从当前进度继续淡出（base→0），即使定时器补帧也能接上。
-                    Animation::new(crate::motion::anim_dur(
-                        (180. * base).max(1.) as u64
-                    ))
-                    .with_easing(gpui::ease_out_quint()),
+                    Animation::new(crate::motion::anim_dur((180. * base).max(1.) as u64))
+                        .with_easing(gpui::ease_out_quint()),
                     move |el, t| el.opacity(base * (1. - t)),
                 )
         } else {
             layer.with_animation(
                 gpui::ElementId::Name(format!("poster-cover-stage-in-{stage_gen}").into()),
-                Animation::new(crate::motion::anim_dur(260))
-                    .with_easing(gpui::ease_out_quint()),
+                Animation::new(crate::motion::anim_dur(260)).with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t),
             )
         };

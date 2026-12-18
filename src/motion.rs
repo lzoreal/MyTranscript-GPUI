@@ -67,7 +67,7 @@ pub const WALL_SPRING_STIFFNESS: f32 = 300.;
 pub const WALL_SPRING_DAMPING: f32 = 34.;
 
 /// 弹簧阶跃响应（0→1）：`secs` 为经过的秒数，返回 0..1。
-/// 刚度 300 / 阻尼 34 → 阻尼比约 0.98，几乎不回弹；约 320ms 内收敛到 99.5%。
+/// 刚度 300 / 阻尼 34 → 阻尼比约 0.98，几乎不回弹；320ms 走到 97.9%，400ms 走到 99.4%。
 pub fn spring_step(secs: f32) -> f32 {
     if secs <= 0. {
         return 0.;
@@ -81,6 +81,24 @@ pub fn spring_step(secs: f32) -> f32 {
     let env = (-zeta * w0 * secs).exp();
     let decay = zeta / (1. - zeta * zeta).max(1e-4).sqrt();
     (1. - env * ((wd * secs).cos() + decay * (wd * secs).sin())).clamp(0., 1.)
+}
+
+/// 一条完整弹簧（收敛窗口）的名义时长：0.4s 时走到 99.4%，窗口末尾只剩 < 0.6% 的残差。
+pub const SPRING_SPAN_SECS: f32 = 0.4;
+
+/// `with_animation` / 归一化补间用的弹簧入口：把同一条 400ms 弹簧**压缩进各自窗口**。
+/// `t` 是动画归一化进度 0..=1；`t >= 1` 精确落 1（终态不留 0.6% 残差、隐藏层不残留可点）。
+/// 与早先按真实秒数取样的写法相比，窗口末尾不会再出现「弹簧只走到 90% 就被硬跳到 1」
+/// 的末帧跃迁——不管窗口是 120 / 180 / 240 / 320ms，形状都是同一条弹簧。
+pub fn spring_fill(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    if t <= 0. {
+        return 0.;
+    }
+    if t >= 1. {
+        return 1.;
+    }
+    spring_step(t * SPRING_SPAN_SECS)
 }
 
 /// hover / fade / ratio 三张表 + hover 过渡逻辑的持有者（`Runtime.motion`）。
@@ -558,5 +576,26 @@ mod tests {
         assert_eq!(anim_ms_with(0, true), 1);
         // 默认环境（未设 MYT_REDUCED_MOTION）走原时长
         assert_eq!(anim_dur(180), std::time::Duration::from_millis(180));
+    }
+
+    /// `spring_fill`：整条弹簧压缩进动画窗口。端点精确（0→0、1→1），窗口 9 成处已到 98%+，
+    /// 末尾残差 < 1%，单调递增——替换掉「按名义时长取样、到点硬跳」的末帧跃迁。
+    #[test]
+    fn spring_fill_covers_the_full_spring_inside_any_window() {
+        assert_eq!(spring_fill(-0.5), 0.);
+        assert_eq!(spring_fill(0.), 0.);
+        assert_eq!(spring_fill(1.), 1.);
+        assert_eq!(spring_fill(2.), 1.);
+        let near = spring_fill(0.9);
+        assert!(near > 0.975 && near < 0.995, "near={near}");
+        // 末帧跃迁幅度：从 t=0.99 到 1 的增量远小于旧实现（180ms 窗口旧写法 ≈ 0.06 / 240ms ≈ 0.04）
+        let tail = 1. - spring_fill(0.99);
+        assert!(tail < 0.02, "tail={tail}");
+        let mut prev = 0.;
+        for i in 1..=100 {
+            let v = spring_fill(i as f32 * 0.01);
+            assert!(v >= prev - 1e-5, "frac {i} 回弹：{prev} -> {v}");
+            prev = v;
+        }
     }
 }

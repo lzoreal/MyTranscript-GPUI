@@ -13,8 +13,9 @@ use std::time::Instant;
 /// 静置阈值（真壳 `const IDLE = 10000`）。
 pub(crate) const CHROME_IDLE_MS: u128 = 10_000;
 /// 收起/展开的落位窗口：AES-14 起不再用 220/240ms 的 easeOutCubic 定时补间，
-/// 而是走墙面同一条弹簧（刚度 300 / 阻尼 34）。窗口取弹簧收敛到 99.5% 左右的时长，
-/// 窗口末尾把最后不到 0.5% 的残差直接落位，肉眼不可见。
+/// 而是走墙面同一条弹簧（刚度 300 / 阻尼 34）。窗口沿用原来的 260/320/340ms，
+/// 整条弹簧压缩进窗口（`motion::spring_fill`）：窗口末尾走到 99.4%，最后 0.6% 直接落位，
+/// 肉眼不可见（早先按真实秒数取样，260ms 的 rail 只走到 94.6% 就被硬跳）。
 const NAV_HIDE_MS: u32 = 320;
 const SEARCH_HIDE_MS: u32 = 340;
 const RAIL_MS: u32 = 260;
@@ -44,19 +45,21 @@ fn start_tween(
     *slot = Some((now, cur, target, dur));
 }
 
-/// 推进一个补间；曲线用墙面同一条弹簧（`motion::spring_step`），`dur` 只是落位窗口。
+/// 推进一个补间；曲线用墙面同一条弹簧（`motion::spring_fill`），`dur` 是落位窗口，
+/// 弹簧整条压缩在窗口内跑完。
 fn step_tween(cur: &mut f32, slot: &mut Option<(Instant, f32, f32, u32)>, now: Instant) -> bool {
     let Some((start, from, to, dur)) = *slot else {
         return false;
     };
     let secs = now.saturating_duration_since(start).as_secs_f32();
     let t = (secs * 1000. / dur as f32).clamp(0., 1.);
-    let e = crate::motion::spring_step(secs);
-    *cur = from + (to - from) * e;
     if t >= 1. {
         *cur = to;
         *slot = None;
+        return true;
     }
+    let e = crate::motion::spring_fill(t);
+    *cur = from + (to - from) * e;
     true
 }
 
