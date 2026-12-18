@@ -81,14 +81,24 @@ fn cubic_bezier(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
 
 /// Folia 海报墙动效曲线。
 fn poster_ease(t: f32) -> f32 {
+    if crate::motion::reduced_motion() {
+        return 1.;
+    }
     cubic_bezier(t, 0.2, 0.76, 0.22, 1.0)
 }
 fn poster_enter_ease(t: f32) -> f32 {
+    if crate::motion::reduced_motion() {
+        return 1.;
+    }
     cubic_bezier(t, 0.18, 0.78, 0.2, 1.0)
 }
 
 /// Folia `wallSpringTrack`：按弹簧积分求从 0 到 `reach` 的静止时长（260..560ms, 4ms 步进）。
 fn wall_flight_ms(reach: f32) -> f32 {
+    // AES-14：reduced-motion 下不飞，直接跳位（1ms 让调用方的 `elapsed / ms` 不除零）。
+    if crate::motion::reduced_motion() {
+        return 1.;
+    }
     let reach = reach.abs().max(1.);
     let (mut x, mut v) = (0f32, 0f32);
     let dt = 0.004;
@@ -134,6 +144,10 @@ fn poster_flight_ms(key: usize, closing: bool, col_w: f32, row_h: f32, pan_reach
 fn spring_reflow_ms(t: f32, ms: f32) -> f32 {
     let t = t.clamp(0., 1.);
     if t >= 1. {
+        return 1.;
+    }
+    // AES-14：reduced-motion 下弹簧直接落到终态。
+    if crate::motion::reduced_motion() {
         return 1.;
     }
     let secs = t * ms / 1000.;

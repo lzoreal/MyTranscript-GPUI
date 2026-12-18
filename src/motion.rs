@@ -39,6 +39,18 @@ struct MotionTable {
     active: HashSet<String>,
 }
 
+/// 等价于 CSS `prefers-reduced-motion` 的开关：环境变量 `MYT_REDUCED_MOTION=1|true` 时，
+/// hover 渐变、chrome 收起/展开与海报墙飞行全部直接跳位，不做补间与弹簧。
+/// （AES-14：全仓原先没有 reduced-motion 退路。）
+pub fn reduced_motion() -> bool {
+    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLAG.get_or_init(|| {
+        std::env::var("MYT_REDUCED_MOTION")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+    })
+}
+
 /// hover / fade / ratio 三张表 + hover 过渡逻辑的持有者（`Runtime.motion`）。
 #[derive(Clone, Default)]
 pub struct Motion {
@@ -177,6 +189,10 @@ impl Motion {
         } else {
             0.0
         };
+        if reduced_motion() {
+            t.fade.insert(key.to_string(), target);
+            return target;
+        }
         if let Some(v) = t.fade.get(key) {
             return *v;
         }
@@ -193,6 +209,20 @@ impl Motion {
     pub fn advance(&self, dt: f32) -> bool {
         let mut t = self.table();
         if t.active.is_empty() {
+            return false;
+        }
+        if reduced_motion() {
+            // 直接跳到终态：把 active 里的 key 全部落位并清空，不再逐帧逼近。
+            let keys: Vec<String> = t.active.iter().cloned().collect();
+            for k in keys {
+                let target = if *t.hover.get(&k).unwrap_or(&false) {
+                    1.0
+                } else {
+                    0.0
+                };
+                t.fade.insert(k, target);
+            }
+            t.active.clear();
             return false;
         }
         let keys: Vec<String> = t.active.iter().cloned().collect();

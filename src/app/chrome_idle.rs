@@ -27,6 +27,12 @@ fn start_tween(
         *slot = None;
         return;
     }
+    if crate::motion::reduced_motion() {
+        // AES-14：reduced-motion 下 chrome（侧栏/搜索药丸/左缘提示条）直接跳位，
+        // 不走 220/240ms 补间；用 1ms 的同值补间把 cur 交给下一次 step_tween 落位。
+        *slot = Some((now, target, target, 1));
+        return;
+    }
     if let Some((_, _, to, _)) = slot
         && (*to - target).abs() < 0.0005
     {
