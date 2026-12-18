@@ -15,7 +15,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> AnyElement {
-        let list = self.chapters();
+        let list = self.chapters_with_img();
         let ai_active = self.chapters_is_ai();
         let ch_key = self
             .current_episode()
@@ -85,13 +85,18 @@ impl AppState {
             body = body.child(empty);
         } else {
             let now = self.library.elapsed();
-            for (i, (at, name)) in list.iter().enumerate() {
+            for (i, (at, name, img)) in list.iter().enumerate() {
                 let at = *at;
                 let name = name.clone();
                 let on = {
-                    let next = list.get(i + 1).map(|(t, _)| *t).unwrap_or(f32::MAX);
+                    let next = list.get(i + 1).map(|(t, _, _)| *t).unwrap_or(f32::MAX);
                     now >= at && now < next
                 };
+                let thumb = img.as_ref().map(|url| {
+                    let key = format!("chapimg-{}", crate::art::key_of(url));
+                    self.rt.art().ensure_remote(&key, url);
+                    (key, ui::initial_of(&name).to_string())
+                });
                 body = body.child(
                     div()
                         .id(("cs-item", i))
@@ -115,6 +120,16 @@ impl AppState {
                             *this.ui.player_open_mut() = true;
                             cx.notify();
                         }))
+                        .when(thumb.is_some(), |row| {
+                            let (key, initial) = thumb.clone().unwrap();
+                            row.items_center().child(ui::cover(
+                                self.rt.art(),
+                                &initial,
+                                34.,
+                                &key,
+                                4.,
+                            ))
+                        })
                         .child(
                             div()
                                 .min_w(px(42.))
@@ -141,8 +156,8 @@ impl AppState {
         } else {
             list.iter()
                 .rev()
-                .find(|(t, _)| self.library.elapsed() >= *t)
-                .map(|(_, n)| n.clone())
+                .find(|(t, _, _)| self.library.elapsed() >= *t)
+                .map(|(_, n, _)| n.clone())
                 .unwrap_or_else(|| "—".to_string())
         };
 
