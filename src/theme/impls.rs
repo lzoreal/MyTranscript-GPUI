@@ -36,6 +36,79 @@ impl Palette {
         }
     }
 
+    // —— Folia 海报墙语义表面令牌 ——
+    // 真壳 `themes/folia-poster.css` 的 `.card{background:rgba(255,255,255,.055);
+    // border-color:rgba(255,255,255,.085)}` 与 `--folia-glass` / 强调色薄洗底。
+    // 全站卡片、浮层、按钮等都从这里取值，避免各页各写一套近似 hex 造成深浅/圆角漂移；
+    // 其它主题维持原有色板，行为不变。
+
+    /// 页面卡片表面（真壳 `.card`：白 5.5%）。
+    pub fn surface(&self) -> Rgba {
+        if self.pack.poster() {
+            rgba(0xffffff0e)
+        } else {
+            self.panel
+        }
+    }
+
+    /// 卡片描边（真壳 `.card`：白 8.5%）。
+    pub fn surface_line(&self) -> Rgba {
+        if self.pack.poster() {
+            rgba(0xffffff16)
+        } else {
+            self.line
+        }
+    }
+
+    /// 卡片内 hover / 次级表面（真壳 `--panel2`：白 7%）。
+    pub fn surface_hover(&self) -> Rgba {
+        if self.pack.poster() {
+            rgba(0xffffff12)
+        } else {
+            self.panel2
+        }
+    }
+
+    /// Folia 玻璃容器（侧栏 / 搜索药丸 / 底栏 / 阅读顶栏）：真壳 `--folia-glass` 的实底近似。
+    pub fn glass(&self) -> Rgba {
+        if self.pack.poster() {
+            rgba(0x121214e6)
+        } else {
+            self.panel2
+        }
+    }
+
+    /// 玻璃容器描边（真壳 `--folia-glass-line`：白 10%）。
+    pub fn glass_line(&self) -> Rgba {
+        if self.pack.poster() {
+            rgba(0xffffff1a)
+        } else {
+            self.line
+        }
+    }
+
+    /// 强调色淡底（真壳 `color-mix(accent 15%, transparent)`）。
+    pub fn accent_soft(&self) -> Rgba {
+        self.accent.opacity(0.15)
+    }
+
+    /// 强调色描边（真壳 `color-mix(accent 38%, transparent)`）。
+    pub fn accent_soft_line(&self) -> Rgba {
+        self.accent
+            .opacity(if self.pack.poster() { 0.38 } else { 0.45 })
+    }
+
+    /// 提示/错误条（真壳 `.online-state.err`：accent 6% 底 + 18% 线）。
+    pub fn alert_bg(&self) -> Rgba {
+        self.accent
+            .opacity(if self.pack.poster() { 0.06 } else { 0.08 })
+    }
+
+    pub fn alert_line(&self) -> Rgba {
+        self.accent
+            .opacity(if self.pack.poster() { 0.18 } else { 0.30 })
+    }
+
     pub fn hair(&self) -> Rgba {
         self.line
     }

@@ -47,19 +47,19 @@ impl AppState {
             .current_episode()
             .map(|e| e.id.clone())
             .unwrap_or_default();
-        self.ui.ask.reset_for(&ep_id);
+        self.ui.ask_mut().reset_for(&ep_id);
         let has_doc = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| !d.cues.is_empty())
             .unwrap_or(false);
-        let q = self.ui.ask_input.trim().to_string();
-        let hits = self.ui.ask.hits.clone();
-        let searched = self.ui.ask.searched;
-        let answer = self.ui.ask.answer.clone();
-        let error = self.ui.ask.error.clone();
-        let busy = self.ui.ask.busy;
+        let q = self.ui.ask_input().trim().to_string();
+        let hits = self.ui.ask().hits.clone();
+        let searched = self.ui.ask().searched;
+        let answer = self.ui.ask().answer.clone();
+        let error = self.ui.ask().error.clone();
+        let busy = self.ui.ask().busy;
 
         let head = div()
             .flex()
@@ -80,20 +80,26 @@ impl AppState {
                     .child("检索 + AI 作答 · 复用「AI 学英语」的 Key"),
             );
 
-        let search_btn = ui::ghost_chip(p, "search", "检索原话")
+        let search_btn = ui::btn_ghost(self.rt.motion(), p, "ask-search", "检索原话")
             .id("ask-search")
             .on_click(cx.listener(|this, _, _, cx| this.ask_search(cx)));
-        let ai_btn = ui::ghost_chip(p, "study", if busy { "作答中…" } else { "AI 回答" })
-            .id("ask-ai")
-            .when(!busy, |d| {
-                d.on_click(cx.listener(|this, _, _, cx| this.ask_ai(cx)))
-            });
+        let ai_btn = ui::btn_ghost(
+            self.rt.motion(),
+            p,
+            "ask-ai",
+            if busy { "作答中…" } else { "AI 回答" },
+        )
+        .id("ask-ai")
+        .when(busy, |d| d.opacity(0.55))
+        .when(!busy, |d| {
+            d.on_click(cx.listener(|this, _, _, cx| this.ask_ai(cx)))
+        });
 
         let box_row = div()
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(self.input_row_grow(p, Field::AskQ, cx))
+            .child(self.input_row_grow_h(p, Field::AskQ, 36., cx))
             .child(search_btn)
             .child(ai_btn);
 
@@ -105,7 +111,7 @@ impl AppState {
             .border_1()
             .border_color(p.line)
             .rounded(p.r(12.))
-            .bg(p.panel)
+            .bg(p.overlay_bg())
             .child(head)
             .child(box_row);
 
@@ -134,14 +140,19 @@ impl AppState {
                 body = body.child(
                     // 真壳是行内 `.btn.ghost`：包一层 flex 免得被纵向拉伸成整行
                     div().mt(px(8.)).flex().child(
-                        ui::ghost_chip(p, "settings", "去「AI 学英语」设置")
-                            .id("ask-goto-settings")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                // 真壳 `openSettings('study')`：落到设置页的 AI 接口分区
-                                this.ui.page = crate::app::Page::Settings;
-                                this.ui.set_sec = 4;
-                                cx.notify();
-                            })),
+                        ui::btn_ghost(
+                            self.rt.motion(),
+                            p,
+                            "ask-goto-settings",
+                            "去「AI 学英语」设置",
+                        )
+                        .id("ask-goto-settings")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            // 真壳 `openSettings('study')`：落到设置页的 AI 接口分区
+                            *this.ui.page_mut() = crate::app::Page::Settings;
+                            *this.ui.set_sec_mut() = 4;
+                            cx.notify();
+                        })),
                     ),
                 );
             } else {
@@ -238,15 +249,16 @@ impl AppState {
                     .py(px(8.))
                     .when(i > 0, |d| d.border_t_1().border_color(p.line2))
                     .cursor_pointer()
-                    .text_color(crate::motion::hover_color(
+                    .text_color(self.rt.motion().hover_color(
                         format!("ask-hit-{i}"),
                         p.ink,
                         p.accent,
                     ))
-                    .child(crate::motion::hover_probe(
-                        format!("ask-hit-{i}"),
-                        format!("ask-hit-{i}"),
-                    ))
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_probe(format!("ask-hit-{i}"), format!("ask-hit-{i}")),
+                    )
                     .child(
                         div()
                             .flex_none()

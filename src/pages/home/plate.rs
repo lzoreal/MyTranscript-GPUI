@@ -14,9 +14,9 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let shows = self.library.catalog.shows.clone();
-        let episodes = self.library.episodes.clone();
-        let _subscribed = self.library.subscribed.clone();
+        let shows = self.library.catalog().shows.clone();
+        let episodes = self.library.episodes().clone();
+        let _subscribed = self.library.subscribed().clone();
 
         let mast = div()
             .flex()
@@ -51,7 +51,7 @@ impl AppState {
             .min_w(px(0.))
             .flex_shrink_1()
             // 真壳窄窗（≤900）海报整幅在上、目录折到下方；这里同口径，别让右侧目录被压成 0 宽
-            .when(self.ui.narrow, |d| {
+            .when(self.ui.narrow(), |d| {
                 d.w_full().flex_basis(px(0.)).flex_none()
             });
         if let Some(ep) = episodes.first().cloned() {
@@ -69,7 +69,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -84,9 +84,15 @@ impl AppState {
                             .min_h_0()
                             .overflow_hidden()
                             .child(
-                                ui::cover(ui::initial_of(&ep.show), 700., &ep.slug, 0.)
-                                    .w_full()
-                                    .h_full(),
+                                ui::cover(
+                                    self.rt.art(),
+                                    ui::initial_of(&ep.show),
+                                    700.,
+                                    &ep.slug,
+                                    0.,
+                                )
+                                .w_full()
+                                .h_full(),
                             )
                             .child(
                                 div()
@@ -94,7 +100,7 @@ impl AppState {
                                     .top_0()
                                     .left_0()
                                     .size_full()
-                                    .bg(gpui::rgba(0x15140f6b)),
+                                    .bg(crate::theme::tokens::plate_dim()),
                             ),
                     )
                     .child(
@@ -188,7 +194,7 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("prec-{}", ep.id),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -196,7 +202,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -204,7 +210,13 @@ impl AppState {
                             this.play_episode(e, cx);
                         }
                     }))
-                    .child(ui::cover(ui::initial_of(&ep.show), 34., &ep.slug, 0.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        34.,
+                        &ep.slug,
+                        0.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -281,7 +293,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let hit = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.slug == pick_slug)
                             .cloned();
@@ -291,7 +303,7 @@ impl AppState {
                             this.go(Page::Library, cx);
                         }
                     }))
-                    .child(ui::cover(ui::initial_of(&name), 96., &slug, 0.).w_full())
+                    .child(ui::cover(self.rt.art(), ui::initial_of(&name), 96., &slug, 0.).w_full())
                     .child(
                         div()
                             .font_family(p.font())
@@ -307,7 +319,7 @@ impl AppState {
         let row = div()
             .flex()
             .items_start()
-            .when(self.ui.narrow, |d| d.flex_col().items_stretch())
+            .when(self.ui.narrow(), |d| d.flex_col().items_stretch())
             .child(poster)
             .child(rail);
         div().flex().flex_col().child(mast).child(row)

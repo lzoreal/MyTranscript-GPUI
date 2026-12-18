@@ -28,8 +28,8 @@ impl AppState {
     /// 分析按钮 + 缓存徽标 + 失败重试（真壳 785-797）。
     pub(super) fn study_analysis_actions(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let key = self.study_card_key().map(|(k, _)| k).unwrap_or_default();
-        let busy = self.ui.study_ai.card.busy;
-        let has = self.ui.study_ai.card.at(&key).is_some();
+        let busy = self.ui.study_ai().card.busy;
+        let has = self.ui.study_ai().card.at(&key).is_some();
         let mut row = div()
             .flex()
             .flex_wrap()
@@ -74,8 +74,8 @@ impl AppState {
     pub(super) fn study_analysis_result(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let key = self.study_card_key().map(|(k, _)| k).unwrap_or_default();
         let mut out = div().flex().flex_col();
-        if self.ui.study_ai.card.key == key
-            && let Some(err) = self.ui.study_ai.card.error.clone()
+        if self.ui.study_ai().card.key == key
+            && let Some(err) = self.ui.study_ai().card.error.clone()
         {
             out =
                 out.child(Self::study_h4(p, "分析失败"))
@@ -91,7 +91,7 @@ impl AppState {
                     ));
             return out;
         }
-        let Some(data) = self.ui.study_ai.card.at(&key).cloned() else {
+        let Some(data) = self.ui.study_ai().card.at(&key).cloned() else {
             return out;
         };
         out = out.child(self.study_card_sections(p, &data, cx));
@@ -192,7 +192,7 @@ impl AppState {
         v: &VocabNote,
         cx: &mut Context<Self>,
     ) -> Div {
-        let in_vocab = self.library.study.in_vocab(&v.word);
+        let in_vocab = self.library.study().in_vocab(&v.word);
         let mut card = div()
             .flex()
             .flex_col()
@@ -367,7 +367,7 @@ impl AppState {
         ph: &Phrase,
         cx: &mut Context<Self>,
     ) -> Div {
-        let in_vocab = self.library.study.in_vocab(&ph.phrase);
+        let in_vocab = self.library.study().in_vocab(&ph.phrase);
         let label = mt_core::study_ai::kind_label(&ph.kind);
         let mut card = div()
             .flex()
@@ -477,10 +477,10 @@ impl AppState {
             })
             .collect();
         item.memory_hook = note.memory_hook.clone();
-        let at = self.library.elapsed;
+        let at = self.library.elapsed();
         if let Some(ci) = self.cue_index_at(at) {
             let span = self.cue_span_at(ci);
-            if let Some(cue) = self.rt.doc.as_ref().and_then(|d| d.cues.get(ci)).cloned() {
+            if let Some(cue) = self.rt.doc().as_ref().and_then(|d| d.cues.get(ci)).cloned() {
                 item.start = cue.t as f32;
                 item.end = cue.t as f32 + span;
             }
@@ -491,7 +491,7 @@ impl AppState {
             item.episode_title = ep.title.clone();
             item.source = format!("{} · {}", ep.show, ep.title);
         }
-        let added = self.library.study.add(item);
+        let added = self.library.study_mut().add(item);
         if added {
             self.save();
             self.toast(format!("已加入生词本：{word}"), cx);

@@ -74,6 +74,12 @@ pub enum Field {
     FindQ,
     /// 剧集抽屉搜索框（真壳 `#drawer` 搜索）
     DrawerQ,
+    /// 收藏页搜索框
+    FavQ,
+    /// 历史页搜索框
+    HistQ,
+    /// 设置-模块开关搜索框
+    ModQ,
 }
 
 impl Field {
@@ -108,6 +114,9 @@ impl Field {
             Field::AskQ => "ask_q",
             Field::FindQ => "find_q",
             Field::DrawerQ => "drawer_q",
+            Field::FavQ => "fav_q",
+            Field::HistQ => "hist_q",
+            Field::ModQ => "mod_q",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -141,6 +150,9 @@ impl Field {
             Field::AskQ => "问这一集：他为什么这么说？/ 这集提过哪些车？",
             Field::FindQ => "在本集文字稿里搜…",
             Field::DrawerQ => "搜索集号或标题…",
+            Field::FavQ => "在收藏中搜索标题或节目…",
+            Field::HistQ => "在历史中搜索标题或节目…",
+            Field::ModQ => "搜索模块名或说明…",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -158,6 +170,9 @@ impl Field {
                 | Field::AskQ
                 | Field::FindQ
                 | Field::DrawerQ
+                | Field::FavQ
+                | Field::HistQ
+                | Field::ModQ
         )
     }
 
@@ -203,6 +218,9 @@ impl Field {
             Field::AskQ,
             Field::FindQ,
             Field::DrawerQ,
+            Field::FavQ,
+            Field::HistQ,
+            Field::ModQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -262,6 +280,9 @@ impl AppState {
             Field::AskQ => self.ui.ask_input(),
             Field::FindQ => self.ui.find_q(),
             Field::DrawerQ => self.ui.drawer_q(),
+            Field::FavQ => self.ui.fav_q(),
+            Field::HistQ => self.ui.hist_q(),
+            Field::ModQ => self.ui.mod_q(),
         }
     }
 
@@ -296,6 +317,9 @@ impl AppState {
             Field::AskQ => self.ui.ask_input_mut(),
             Field::FindQ => self.ui.find_q_mut(),
             Field::DrawerQ => self.ui.drawer_q_mut(),
+            Field::FavQ => self.ui.fav_q_mut(),
+            Field::HistQ => self.ui.hist_q_mut(),
+            Field::ModQ => self.ui.mod_q_mut(),
         }
     }
 

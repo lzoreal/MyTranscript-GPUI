@@ -311,12 +311,20 @@ impl AppState {
             )))
             .into_any_element()
     }
-    pub(crate) fn toast_layer(&self, p: &Palette) -> Option<Div> {
-        self.ui.toast().as_ref().map(|msg| {
-            // 真壳 `.toast`：贴在底栏上方 14px，深底 panel2 + line 描边 + 4px 圆角，
-            // 12px 正文、最大宽 560。`body.player-open .toast{bottom:118px}` 是覆盖层
-            // 专用值（底栏更高），普通页面按底栏高度收口。
-            let gap = if self.ui.player_open() { 109. } else { 71. };
+    pub(crate) fn toast_layer(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Option<Div> {
+        let msg = self.ui.toast().clone()?;
+        let has_undo = self.ui.undo().is_some();
+        // 真壳 `.toast`：贴在底栏上方 14px，深底 panel2 + line 描边 + 4px 圆角，
+        // 12px 正文、最大宽 560。Folia 的浮动 dock 展开约 103 高且距底 20，
+        // toast 必须落在 dock 上方；主题包的半透明 panel2 也不能直接当实底。
+        let gap = if self.ui.player_open() {
+            109.
+        } else if p.pack.poster() {
+            crate::layout::FOLIA_DOCK_SAFE + 8.
+        } else {
+            71.
+        };
+        Some(
             div()
                 .absolute()
                 .top_0()
@@ -335,7 +343,7 @@ impl AppState {
                         .rounded(px(4.))
                         .border_1()
                         .border_color(p.line)
-                        .bg(p.panel2)
+                        .bg(p.overlay_bg())
                         .text_color(p.ink)
                         .text_size(px(12.))
                         .line_height(px(17.4))
@@ -344,14 +352,43 @@ impl AppState {
                             gpui::BoxShadow::new(px(0.), px(16.), p.shadow().into())
                                 .blur_radius(px(36.)),
                         ])
-                        .child(msg.clone())
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(12.))
+                                .child(div().child(msg))
+                                .when(has_undo, |d| {
+                                    d.child(
+                                        div()
+                                            .id("toast-undo")
+                                            .flex_none()
+                                            .px(px(8.))
+                                            .h(px(22.))
+                                            .flex()
+                                            .items_center()
+                                            .rounded(px(4.))
+                                            .border_1()
+                                            .border_color(p.line)
+                                            .text_size(px(11.))
+                                            .text_color(p.accent)
+                                            .cursor_pointer()
+                                            .child("撤销")
+                                            .hover(|s| s.bg(p.wash()))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.apply_undo(cx);
+                                            })),
+                                    )
+                                }),
+                        )
                         .with_animation(
                             ("toast-in", self.ui.toast_gen()),
                             gpui::Animation::new(std::time::Duration::from_millis(220))
                                 .with_easing(gpui::ease_out_quint()),
                             |el, t| el.opacity(t).relative().bottom(px(8.0 * (1.0 - t))),
                         ),
-                )
-        })
+                ),
+        )
     }
 }

@@ -9,6 +9,14 @@
 //! → 调用方转成 `transcript::Cue`，之后自动翻译可以接着把缺的中文补齐。
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// 转写被用户取消时的统一错误文案（UI 用它区分「失败」和「取消」）。
+pub const CANCELED: &str = "已取消转写";
+
+pub fn is_canceled(e: &crate::error::AppError) -> bool {
+    matches!(e, crate::error::AppError::Other(m) if m == CANCELED)
+}
 
 #[derive(Clone, Debug)]
 pub struct Seg {
@@ -74,7 +82,16 @@ pub fn detect() -> Engine {
 fn script() -> &'static str {
     r#"
 import sys, json, os
-audio, model, lang, maxs, out = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5]
+audio, model, lang, maxs, out, prog = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5], sys.argv[6]
+def write_prog(obj):
+    try:
+        tmp = prog + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False)
+        os.replace(tmp, prog)
+    except Exception:
+        pass
+write_prog({"at": 0.0, "dur": 0.0, "phase": "loading"})
 from faster_whisper import WhisperModel
 m = WhisperModel(model, device="cpu", compute_type="int8")
 kw = dict(vad_filter=True, beam_size=1, condition_on_previous_text=False)
@@ -82,6 +99,8 @@ if lang and lang != "auto":
     kw["language"] = lang
 with open(audio, "rb") as af:
     segs, info = m.transcribe(af, **kw)
+dur = float(getattr(info, "duration", 0) or 0)
+write_prog({"at": 0.0, "dur": dur, "phase": "running"})
 res = []
 for s in segs:
     if maxs > 0 and s.start > maxs:
@@ -89,9 +108,37 @@ for s in segs:
     t = (s.text or "").strip()
     if t:
         res.append({"t": round(float(s.start), 3), "text": t})
+    at = float(getattr(s, "end", None) or s.start or 0.0)
+    write_prog({"at": round(at, 3), "dur": dur, "phase": "running"})
 json.dump(res, open(out, "w", encoding="utf-8"), ensure_ascii=False)
 print(len(res))
 "#
+}
+
+/// 从进度 JSON 里算百分比：进度文件损坏或总时长未知时返回 None。
+fn parse_progress_pct(body: &str, dur_hint: f64) -> Option<f32> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let at = v.get("at").and_then(|x| x.as_f64()).unwrap_or(0.);
+    let dur = v
+        .get("dur")
+        .and_then(|x| x.as_f64())
+        .filter(|d| *d > 0.)
+        .unwrap_or(dur_hint);
+    if dur <= 0. {
+        return None;
+    }
+    Some(((at / dur) * 100.).clamp(0., 100.) as f32)
+}
+
+/// [`transcribe_ctl`] 的调用参数集合（避免 8 个位置参数）。
+pub struct Ctl<'a> {
+    pub e: &'a Engine,
+    pub audio: &'a Path,
+    pub model: &'a str,
+    pub lang: &'a str,
+    pub max_secs: f64,
+    pub cancel: Option<&'a AtomicBool>,
+    pub dur_hint: f64,
 }
 
 /// 真跑一次转写。`max_secs<=0` 表示整集。
@@ -102,6 +149,37 @@ pub fn transcribe(
     lang: &str,
     max_secs: f64,
 ) -> crate::error::AppResult<Vec<Seg>> {
+    transcribe_ctl(
+        Ctl {
+            e,
+            audio,
+            model,
+            lang,
+            max_secs,
+            cancel: None,
+            dur_hint: 0.,
+        },
+        |_| {},
+    )
+}
+
+/// 带进度与取消的整集转写。
+///
+/// Python 侧边出段边把「已到音频秒数 / 总时长」写进进度文件；这里轮询进度与子进程状态，
+/// `cancel` 置位时直接 kill 子进程并返回 [`CANCELED`]。`on_progress` 只在百分比变化时调用。
+pub fn transcribe_ctl(
+    c: Ctl<'_>,
+    mut on_progress: impl FnMut(f32),
+) -> crate::error::AppResult<Vec<Seg>> {
+    let Ctl {
+        e,
+        audio,
+        model,
+        lang,
+        max_secs,
+        cancel,
+        dur_hint,
+    } = c;
     let Some(py) = e.python.as_ref() else {
         return Err(e.why.clone().into());
     };
@@ -113,9 +191,10 @@ pub fn transcribe(
     }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
     let out = dir.join(format!("out-{stamp}.json"));
+    let prog = dir.join(format!("prog-{stamp}.json"));
     let errlog = dir.join(format!("err-{stamp}.log"));
     let errfile = std::fs::File::create(&errlog).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(py);
@@ -125,6 +204,7 @@ pub fn transcribe(
         .arg(lang)
         .arg(format!("{max_secs}"))
         .arg(&out)
+        .arg(&prog)
         .env("HF_HUB_OFFLINE", "1")
         .env("PYTHONIOENCODING", "utf-8")
         .env("KMP_DUPLICATE_LIB_OK", "TRUE")
@@ -141,8 +221,21 @@ pub fn transcribe(
     // 子进程已经写完结果并退出、父线程仍卡在等待句柄不返回的情况。这里改成轮询结果文件，
     // 子进程用 try_wait 判断是否已退出，超时直接 kill，不让任何后台线程永久挂住。
     let mut child = cmd.spawn().map_err(|e| format!("起不来 Python：{e}"))?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+    let mut last_pct: Option<f32> = None;
     let parsed = loop {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            break Err(CANCELED.to_string());
+        }
+        if let Ok(pbody) = std::fs::read_to_string(&prog)
+            && let Some(pct) = parse_progress_pct(&pbody, dur_hint)
+            && last_pct != Some(pct)
+        {
+            last_pct = Some(pct);
+            on_progress(pct);
+        }
         if let Ok(body) = std::fs::read_to_string(&out)
             && !body.trim().is_empty()
             && let Ok(v) = serde_json::from_str::<serde_json::Value>(&body)
@@ -151,6 +244,9 @@ pub fn transcribe(
         }
         match child.try_wait() {
             Ok(Some(st)) => {
+                if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                    break Err(CANCELED.to_string());
+                }
                 // 退出瞬间结果文件可能刚落盘，再读最后一次。
                 if let Ok(body) = std::fs::read_to_string(&out)
                     && !body.trim().is_empty()
@@ -171,11 +267,13 @@ pub fn transcribe(
             Err(e) => break Err(format!("等待转写进程失败：{e}")),
         }
         if std::time::Instant::now() >= deadline {
-            break Err("转写超时（600 秒没有产出结果）".into());
+            let _ = child.kill();
+            break Err("转写超时（3600 秒没有产出结果）".into());
         }
         std::thread::sleep(std::time::Duration::from_millis(80));
     };
     let _ = std::fs::remove_file(&out);
+    let _ = std::fs::remove_file(&prog);
     let _ = std::fs::remove_file(&errlog);
     let v = parsed?;
     let segs = v
@@ -491,23 +589,31 @@ pub fn cached_path(id: &str) -> PathBuf {
     crate::store::dir().join("asr").join(format!("{safe}.json"))
 }
 
+pub fn clear_cached(id: &str) {
+    let _ = std::fs::remove_file(cached_path(id));
+}
+
 pub fn load_cached(id: &str) -> Option<Vec<Seg>> {
     let body = std::fs::read_to_string(cached_path(id)).ok()?;
     let v: serde_json::Value = serde_json::from_str(&body).ok()?;
-    Some(
-        v.as_array()?
-            .iter()
-            .filter_map(|s| {
-                Some(Seg {
-                    t: s.get("t")?.as_f64()?,
-                    text: s.get("text")?.as_str()?.to_string(),
-                })
+    let segs: Vec<Seg> = v
+        .as_array()?
+        .iter()
+        .filter_map(|s| {
+            Some(Seg {
+                t: s.get("t")?.as_f64()?,
+                text: s.get("text")?.as_str()?.to_string(),
             })
-            .collect(),
-    )
+        })
+        .collect();
+    // 空结果不是可用转写（旧版本会把 [] 落盘），当没有缓存处理
+    if segs.is_empty() { None } else { Some(segs) }
 }
 
 pub fn store_cached(id: &str, segs: &[Seg]) {
+    if segs.is_empty() {
+        return;
+    }
     let p = cached_path(id);
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
@@ -524,6 +630,32 @@ pub fn store_cached(id: &str, segs: &[Seg]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_pct_prefers_reported_duration() {
+        assert_eq!(parse_progress_pct(r#"{"at":15,"dur":60}"#, 0.), Some(25.0));
+        assert_eq!(
+            parse_progress_pct(r#"{"at":50,"dur":100}"#, 200.),
+            Some(50.0)
+        );
+    }
+
+    #[test]
+    fn progress_pct_falls_back_to_hint_and_clamps() {
+        assert_eq!(parse_progress_pct(r#"{"at":30,"dur":0}"#, 60.), Some(50.0));
+        assert_eq!(parse_progress_pct(r#"{"at":80,"dur":60}"#, 0.), Some(100.0));
+        assert_eq!(parse_progress_pct("not json", 60.), None);
+        assert_eq!(parse_progress_pct(r#"{"at":1,"dur":0}"#, 0.), None);
+    }
+
+    #[test]
+    fn canceled_error_is_distinguishable() {
+        let e: crate::error::AppError = CANCELED.into();
+        assert!(is_canceled(&e));
+        assert!(e.to_string().contains(CANCELED));
+        let other: crate::error::AppError = "转写失败".into();
+        assert!(!is_canceled(&other));
+    }
 
     #[test]
     fn wav_header_is_16k_mono_pcm() {
@@ -556,6 +688,67 @@ mod tests {
         let segs = transcribe(&e, Path::new(&p), "small.en", "en", 0.).expect("转写失败");
         println!("segs = {:#?}", segs);
         assert!(!segs.is_empty());
+    }
+
+    /// 真跑整集转写并收集进度回调：`cargo test --lib asr_progress_live -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    #[allow(clippy::print_stdout)]
+    fn asr_progress_live() {
+        let p = crate::probe::var("MYT_ASR_AUDIO").expect("设 MYT_ASR_AUDIO=<音频路径>");
+        let e = detect();
+        let model = std::env::var("MYT_ASR_MODEL").unwrap_or_else(|_| "base.en".into());
+        let mut pcts: Vec<f32> = Vec::new();
+        let segs = transcribe_ctl(
+            Ctl {
+                e: &e,
+                audio: Path::new(&p),
+                model: &model,
+                lang: "en",
+                max_secs: 0.,
+                cancel: None,
+                dur_hint: 0.,
+            },
+            |p| pcts.push(p),
+        )
+        .expect("转写失败");
+        println!("progress = {pcts:?}, segs = {}", segs.len());
+        assert!(!segs.is_empty());
+        assert!(!pcts.is_empty(), "至少应收到运行阶段进度");
+        assert!(pcts.windows(2).all(|w| w[0] <= w[1]), "进度不应回退");
+    }
+
+    /// 真跑一次并中途取消：`cargo test --lib asr_cancel_live -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    #[allow(clippy::print_stdout)]
+    fn asr_cancel_live() {
+        let p = crate::probe::var("MYT_ASR_AUDIO").expect("设 MYT_ASR_AUDIO=<音频路径>");
+        let e = detect();
+        let model = std::env::var("MYT_ASR_MODEL").unwrap_or_else(|_| "small.en".into());
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let c2 = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            c2.store(true, Ordering::Relaxed);
+        });
+        let t0 = std::time::Instant::now();
+        let r = transcribe_ctl(
+            Ctl {
+                e: &e,
+                audio: Path::new(&p),
+                model: &model,
+                lang: "en",
+                max_secs: 0.,
+                cancel: Some(cancel.as_ref()),
+                dur_hint: 0.,
+            },
+            |_| {},
+        );
+        let err = r.expect_err("应当被取消");
+        println!("canceled in {:?}: {err}", t0.elapsed());
+        assert!(is_canceled(&err));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(20));
     }
 
     /// 真跑两次常驻识别：同一实例第二次应复用已加载模型。

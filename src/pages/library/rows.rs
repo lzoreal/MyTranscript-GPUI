@@ -15,8 +15,29 @@ impl AppState {
         ep: &Episode,
         cx: &mut gpui::Context<Self>,
     ) -> AnyElement {
+        self.episode_row_ex(p, ep, cx, false)
+    }
+
+    /// 收藏页专用行：右侧多一个明确的「取消收藏」按钮，不再只靠点整行播放入口。
+    pub(in crate::pages) fn episode_row_fav(
+        &self,
+        p: &Palette,
+        ep: &Episode,
+        cx: &mut gpui::Context<Self>,
+    ) -> AnyElement {
+        self.episode_row_ex(p, ep, cx, true)
+    }
+
+    fn episode_row_ex(
+        &self,
+        p: &Palette,
+        ep: &Episode,
+        cx: &mut gpui::Context<Self>,
+        removable: bool,
+    ) -> AnyElement {
         let id = ep.id.clone();
         let click_id = id.clone();
+        let fav_id = id.clone();
         let playing = self
             .current_episode()
             .map(|e| e.id == id && self.library.playing())
@@ -82,19 +103,52 @@ impl AppState {
             )
             .child(
                 div()
-                    .size(px(28.))
+                    .id(format!("eprow-play-{}", id))
+                    .size(px(30.))
                     .rounded_full()
                     .border_1()
                     .border_color(p.line)
                     .flex()
                     .items_center()
                     .justify_center()
+                    .tooltip(crate::ui::tip(if playing { "暂停" } else { "播放" }))
                     .child(icons::icon(
                         if playing { "pause" } else { "play" },
                         11.,
                         p.muted,
                     )),
             )
+            .when(removable, |row| {
+                row.child(
+                    div()
+                        .id(format!("eprow-unfav-{}", id))
+                        .h(px(30.))
+                        .px(px(10.))
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(p.line)
+                        .flex()
+                        .items_center()
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .cursor_pointer()
+                        .hover(|s| s.border_color(p.accent).text_color(p.ink))
+                        .tooltip(crate::ui::tip("取消收藏"))
+                        .child("取消收藏")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.library.favorites_mut().remove(&fav_id);
+                            this.save();
+                            let undo_id = fav_id.clone();
+                            this.toast_undo(
+                                "已取消收藏",
+                                crate::state::ui::UndoAction::FavEpisode { id: undo_id },
+                                cx,
+                            );
+                            cx.notify();
+                        })),
+                )
+            })
             .into_any_element()
     }
 

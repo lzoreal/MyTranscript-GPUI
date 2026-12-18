@@ -90,9 +90,37 @@ impl AppState {
             at,
             state: WordState::Loading,
         });
+        // 查过的词直接复用本地缓存（AI 结果与词典结果都缓存），不再重复请求
+        let wkey = crate::word::cache_key(&word);
+        if let Some(entry) = self.library.study_store().cache.get(&wkey)
+            && let Ok(e) = serde_json::from_value::<crate::word::Entry>(entry.data.clone())
+        {
+            *self.ui.word_mut() = Some(WordPanel {
+                word,
+                at,
+                state: WordState::Ready(e),
+            });
+            cx.notify();
+            return;
+        }
+        // 取点击处所在句作为 AI 查词的语境（没有就按词典查）
+        let context = at
+            .and_then(|t| {
+                self.rt
+                    .doc()
+                    .as_ref()
+                    .and_then(|d| d.cues.iter().rev().find(|c| c.t <= t).map(|c| c.en.clone()))
+            })
+            .unwrap_or_default();
+        let cfg = if self.study_ready() {
+            Some(self.llm_config())
+        } else {
+            None
+        };
+        let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
         crate::task::spawn("word-lookup", move || {
-            let res = crate::word::lookup(&word);
+            let res = crate::word::smart_lookup(&word, &context, cfg.as_ref(), &lang);
             let _ = tx.send(crate::events::AppEvent::Word { word, res });
         });
         cx.notify();
@@ -283,6 +311,24 @@ impl AppState {
                     .child(e.phonetic.clone()),
             );
         }
+        if let WordState::Ready(e) = &panel.state
+            && e.ai
+        {
+            head = head.child(
+                div()
+                    .px(px(5.))
+                    .h(px(16.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(p.line2)
+                    .font_family(mono)
+                    .text_size(px(9.5))
+                    .text_color(p.accent2)
+                    .child("AI"),
+            );
+        }
         if let Some(at) = panel.at {
             let label = format!("本词 {}", crate::data::clock(at as f32));
             head = head.child(
@@ -390,6 +436,28 @@ impl AppState {
                                 .children(defs.into_iter().map(|d| div().child(d))),
                         )
                 }))
+                .when(!e.example.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .mt(px(2.))
+                            .pt(px(7.))
+                            .border_t_1()
+                            .border_color(p.line2)
+                            .text_size(px(11.5))
+                            .line_height(px(18.))
+                            .child(
+                                div()
+                                    .text_color(p.muted)
+                                    .child(format!("例：{}", e.example)),
+                            )
+                            .when(!e.example_zh.is_empty(), |d| {
+                                d.child(div().text_color(p.dim).child(e.example_zh.clone()))
+                            }),
+                    )
+                })
                 .into_any_element(),
         };
 

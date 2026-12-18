@@ -274,22 +274,29 @@ impl AppState {
                     )),
             );
         } else if rows.is_empty() && shows.is_empty() {
-            body = body.child(div().mt(px(14.)).child(Self::con_empty(
-                p,
-                "没有匹配结果，换个关键词试试（只查已订阅内容）。",
-                None,
-                200.,
-                16.,
-            )));
+            body = body.child(
+                div().mt(px(14.)).child(Self::con_empty(
+                    p,
+                    "没有匹配结果，换个关键词试试；也可以去发现页找新播客。",
+                    Some(
+                        ui::pill_button(self.rt.motion(), p, "去发现页", false)
+                            .id("sq-noresult-discover")
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Discover, cx)))
+                            .into_any_element(),
+                    ),
+                    200.,
+                    16.,
+                )),
+            );
         } else {
             let mut list = div()
                 .flex()
                 .flex_col()
                 .mt(px(16.))
                 .border_1()
-                .border_color(p.line)
-                .rounded(p.r(10.))
-                .bg(p.panel);
+                .border_color(p.surface_line())
+                .rounded(if poster { p.r(14.) } else { p.r(10.) })
+                .bg(p.surface());
             for name in &shows {
                 let slug = self
                     .library

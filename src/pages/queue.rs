@@ -25,12 +25,7 @@ impl AppState {
             ui::pill_button(self.rt.motion(), p, "清空队列", false)
                 .id("clear-q")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.library.queue_mut().clear();
-                    *this.library.current_mut() = 0;
-                    this.set_elapsed(0.);
-                    this.set_playing(false);
-                    this.save();
-                    this.toast("队列已清空", cx);
+                    this.request_confirm(crate::state::ui::ConfirmAction::ClearQueue, cx);
                 })),
         );
 
@@ -63,9 +58,6 @@ impl AppState {
                         gpui::Hsla::from(p.wash()),
                         px(0.),
                     ))
-                    .on_drag(i, move |_v, _off, _window, cx| {
-                        cx.new(|_| DragGhost::new(drag_label.clone()))
-                    })
                     .on_drop::<usize>(cx.listener(move |this, src: &usize, _, cx| {
                         this.move_queue_item(*src, drop_to, cx);
                     }))
@@ -135,6 +127,25 @@ impl AppState {
                             .child(clock(ep.seconds as f32)),
                     )
                     .child(
+                        // 专用拖拽手柄：避免整行 pointer 让人以为只能点、拖不起来
+                        div()
+                            .id(format!("qgrip-{}", id))
+                            .size(px(30.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(p.r(6.))
+                            .text_size(px(16.))
+                            .text_color(p.dim)
+                            .cursor_grab()
+                            .child("≡")
+                            .tooltip(ui::tip("拖动重排队列"))
+                            .on_drag(i, move |_v, _off, _window, cx| {
+                                cx.new(|_| DragGhost::new(drag_label.clone()))
+                            }),
+                    )
+                    .child(
                         div()
                             .id(format!("qx-{}", remove_id))
                             .size(px(32.))
@@ -151,6 +162,7 @@ impl AppState {
                                 p.r(4.),
                             ))
                             .child(icons::icon("x", 13., p.muted))
+                            .tooltip(ui::tip("从队列移除"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(pos) =
                                     this.library.queue().iter().position(|e| e.id == remove_id)
@@ -178,56 +190,24 @@ impl AppState {
         }
         let list = if queue.is_empty() && (p.kind == crate::theme::Kind::Console || p.pack.poster())
         {
-            // 真壳 `.empty-line`：虚线空框 + 34px 圆底金色点 + 文案 + 「去播客库」按钮，
-            // 外层 `.card:has(.empty-line)` 退为无边框透明。
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(8.))
-                .px(px(20.))
-                .py(px(26.))
-                .h(px(210.))
-                .when(p.pack.poster(), |d| d.my(px(14.)))
-                .rounded(p.r(8.))
-                .border_1()
-                .border_dashed()
-                .border_color(if p.pack.poster() {
-                    gpui::rgba(0xffffff22)
-                } else {
-                    p.line
-                })
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(34.))
-                        .mb(px(2.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(p.line)
-                        .child(
-                            div()
-                                .size(px(10.))
-                                .rounded_full()
-                                .bg(p.accent.opacity(0.26)),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .line_height(px(22.5))
-                        .text_color(p.muted)
-                        .text_align(gpui::TextAlign::Center)
-                        .child("队列是空的。在播客或单集页点“＋ 队列”。"),
-                )
-                .child(
+            // 统一走公共空态（海报墙为无外层卡片的 `.empty-line`，面板底 + 细边）。
+            let empty = Self::con_empty(
+                p,
+                "队列是空的。在播客或单集页点“＋ 队列”。",
+                Some(
                     ui::pill_button(self.rt.motion(), p, "去播客库", false)
                         .id("q-go-lib")
-                        .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
-                )
+                        .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx)))
+                        .into_any_element(),
+                ),
+                210.,
+                0.,
+            );
+            if p.pack.poster() {
+                div().my(px(14.)).child(empty)
+            } else {
+                empty
+            }
         } else {
             card_shell(p, "", "").child(list)
         };
@@ -246,6 +226,7 @@ impl AppState {
             .child(
                 ui::pill_button(self.rt.motion(), p, "播放全部", true)
                     .id("play-all")
+                    .when(self.library.queue().is_empty(), |d| d.opacity(0.45))
                     .on_click(cx.listener(|this, _, _, cx| {
                         if !this.library.queue().is_empty() {
                             this.play_index(0, cx);

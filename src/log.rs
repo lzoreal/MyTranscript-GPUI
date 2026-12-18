@@ -34,7 +34,7 @@ static LEVEL: AtomicU8 = AtomicU8::new(Level::Info as u8);
 
 /// 读 `MYT_LOG=error|warn|info|debug`，启动时调一次；测试里也可直接调。
 pub fn init_from_env() {
-    let level = match std::env::var("MYT_LOG").ok().as_deref() {
+    let level = match crate::probe::var("MYT_LOG").as_deref() {
         Some("error") => Level::Error,
         Some("warn") => Level::Warn,
         Some("debug") => Level::Debug,

@@ -10,9 +10,9 @@ impl AppState {
     pub(crate) fn study_card_done(
         &mut self,
         key: String,
-        r: Result<mt_core::study_ai::Current, String>,
+        r: crate::error::AppResult<mt_core::study_ai::Current>,
     ) {
-        let card = &mut self.ui.study_ai.card;
+        let card = &mut self.ui.study_ai_mut().card;
         if card.key == key {
             card.busy = false;
             match r {
@@ -22,13 +22,13 @@ impl AppState {
                 }
                 Err(e) => {
                     card.data = None;
-                    card.error = Some(e);
+                    card.error = Some(e.to_string());
                 }
             }
         }
         // 成功的结果立刻进缓存：换句再回来直接显示（真壳 `studyCache[key] = {at, data}`）
-        if self.ui.study_ai.card.error.is_none()
-            && let Some(data) = self.ui.study_ai.card.data.clone()
+        if self.ui.study_ai().card.error.is_none()
+            && let Some(data) = self.ui.study_ai().card.data.clone()
         {
             self.study_put_current(&key, &data);
         }
@@ -38,9 +38,9 @@ impl AppState {
     pub(crate) fn study_ask_done(
         &mut self,
         idx: usize,
-        r: Result<mt_core::study_ai::Answer, String>,
+        r: crate::error::AppResult<mt_core::study_ai::Answer>,
     ) {
-        if let Some(turn) = self.ui.study_ai.ask.turns.get_mut(idx) {
+        if let Some(turn) = self.ui.study_ai_mut().ask.turns.get_mut(idx) {
             turn.busy = false;
             match r {
                 Ok(a) => {
@@ -55,7 +55,7 @@ impl AppState {
                 Err(e) => {
                     turn.a = format!("回答失败：{e}");
                     turn.cites.clear();
-                    turn.error = Some(e);
+                    turn.error = Some(e.to_string());
                 }
             }
         }
@@ -68,15 +68,15 @@ impl AppState {
         &mut self,
         key: String,
         done: usize,
-        r: Result<mt_core::study_ai::Episode, String>,
+        r: crate::error::AppResult<mt_core::study_ai::Episode>,
     ) {
-        if self.ui.study_ai.ep.key != key {
+        if self.ui.study_ai().ep.key != key {
             return;
         }
         match r {
             Ok(data) => {
                 // 断点：每块完成就写一次 `ep:<id>:partial`（签名 + 块数 + 已完成数）
-                let total = self.ui.study_ai.ep.total.max(1);
+                let total = self.ui.study_ai().ep.total.max(1);
                 let sig = self.study_sig("ads-v1|phrases-v1");
                 let entry = mt_core::study_store::Entry::partial(
                     serde_json::to_value(&data).unwrap_or_default(),
@@ -86,30 +86,30 @@ impl AppState {
                     done,
                 );
                 self.library
-                    .study_store
+                    .study_store_mut()
                     .cache
                     .put(format!("{key}:partial"), entry);
-                self.ui.study_ai.ep.data = Some(data);
-                self.ui.study_ai.ep.done = done;
-                self.ui.study_ai.ep.error = None;
+                self.ui.study_ai_mut().ep.data = Some(data);
+                self.ui.study_ai_mut().ep.done = done;
+                self.ui.study_ai_mut().ep.error = None;
                 self.study_save();
             }
             Err(e) => {
-                self.ui.study_ai.ep.error = Some(e);
+                self.ui.study_ai_mut().ep.error = Some(e.to_string());
             }
         }
     }
 
     /// 整集：这一轮结束（正常收工、提前 return、panic 都会走到——见 `events::StreamEnd`）。
     pub(crate) fn study_ep_end(&mut self) -> bool {
-        self.ui.study_ai.ep.busy = false;
+        self.ui.study_ai_mut().ep.busy = false;
         // 全部块到齐：写完整缓存 `ep:<id>`（带 `version: 4`）并删断点。
         // 「完整」的判据是 `data.version`，不是「有个 ep: 键」——真壳同口径。
-        let done = self.ui.study_ai.ep.done;
-        let total = self.ui.study_ai.ep.total;
-        let ok = self.ui.study_ai.ep.error.is_none();
-        let data = self.ui.study_ai.ep.data.clone();
-        let key = self.ui.study_ai.ep.key.clone();
+        let done = self.ui.study_ai().ep.done;
+        let total = self.ui.study_ai().ep.total;
+        let ok = self.ui.study_ai().ep.error.is_none();
+        let data = self.ui.study_ai().ep.data.clone();
+        let key = self.ui.study_ai().ep.key.clone();
         if ok
             && total > 0
             && done >= total
@@ -121,9 +121,9 @@ impl AppState {
                 crate::app::study_ai::now_ms(),
                 &sig,
             );
-            self.library.study_store.cache.put(key.clone(), full);
+            self.library.study_store_mut().cache.put(key.clone(), full);
             self.library
-                .study_store
+                .study_store_mut()
                 .cache
                 .remove(&format!("{key}:partial"));
         }
@@ -136,38 +136,38 @@ impl AppState {
         &mut self,
         key: String,
         done: usize,
-        r: Result<Vec<mt_core::study_ai::Chapter>, String>,
+        r: crate::error::AppResult<Vec<mt_core::study_ai::Chapter>>,
     ) {
-        if self.ui.study_ai.chapters.key != key {
+        if self.ui.study_ai().chapters.key != key {
             return;
         }
         match r {
             Ok(list) => {
-                self.ui.study_ai.chapters.data = Some(list);
-                self.ui.study_ai.chapters.done = done;
-                self.ui.study_ai.chapters.error = None;
+                self.ui.study_ai_mut().chapters.data = Some(list);
+                self.ui.study_ai_mut().chapters.done = done;
+                self.ui.study_ai_mut().chapters.error = None;
             }
-            Err(e) => self.ui.study_ai.chapters.error = Some(e),
+            Err(e) => self.ui.study_ai_mut().chapters.error = Some(e.to_string()),
         }
     }
 
     /// 章节：这一轮结束。
     pub(crate) fn study_ch_end(&mut self) -> bool {
-        self.ui.study_ai.chapters.busy = false;
-        let ok = self.ui.study_ai.chapters.error.is_none();
-        let done = self.ui.study_ai.chapters.done;
-        let total = self.ui.study_ai.chapters.total;
-        let data = self.ui.study_ai.chapters.data.clone();
-        let key = self.ui.study_ai.chapters.key.clone();
-        let bad = self.ui.study_ai.chapters.error.clone();
+        self.ui.study_ai_mut().chapters.busy = false;
+        let ok = self.ui.study_ai().chapters.error.is_none();
+        let done = self.ui.study_ai().chapters.done;
+        let total = self.ui.study_ai().chapters.total;
+        let data = self.ui.study_ai().chapters.data.clone();
+        let key = self.ui.study_ai().chapters.key.clone();
+        let bad = self.ui.study_ai().chapters.error.clone();
         if ok && total > 0 && done >= total {
             let list = data.unwrap_or_default();
             if list.is_empty() {
                 // 真壳 `studyAnalyzeChapters` 末尾：空结果当失败抛
                 // 「模型没有返回可用的章节。」（7000ms）
-                self.ui.study_ai.chapters.error = Some("模型没有返回可用的章节。".into());
-                self.ui.toast = Some("章节生成失败：模型没有返回可用的章节。".into());
-                self.ui.toast_hide_at =
+                self.ui.study_ai_mut().chapters.error = Some("模型没有返回可用的章节。".into());
+                *self.ui.toast_mut() = Some("章节生成失败：模型没有返回可用的章节。".into());
+                *self.ui.toast_hide_at_mut() =
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(7000));
             } else {
                 let n = list.len();
@@ -177,15 +177,15 @@ impl AppState {
                     crate::app::study_ai::now_ms(),
                     &sig,
                 );
-                self.library.study_store.cache.put(key, entry);
+                self.library.study_store_mut().cache.put(key, entry);
                 self.study_save();
-                self.ui.toast = Some(format!("已生成 {n} 个章节。"));
-                self.ui.toast_hide_at =
+                *self.ui.toast_mut() = Some(format!("已生成 {n} 个章节。"));
+                *self.ui.toast_hide_at_mut() =
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(3000));
             }
         } else if let Some(e) = bad {
-            self.ui.toast = Some(format!("章节生成失败：{e}"));
-            self.ui.toast_hide_at =
+            *self.ui.toast_mut() = Some(format!("章节生成失败：{e}"));
+            *self.ui.toast_hide_at_mut() =
                 Some(std::time::Instant::now() + std::time::Duration::from_millis(7000));
         }
         true
@@ -196,38 +196,38 @@ impl AppState {
         &mut self,
         key: String,
         done: usize,
-        r: Result<Vec<mt_core::study_ai::Quote>, String>,
+        r: crate::error::AppResult<Vec<mt_core::study_ai::Quote>>,
     ) {
-        if self.ui.study_ai.quotes.key != key {
+        if self.ui.study_ai().quotes.key != key {
             return;
         }
         match r {
             Ok(list) => {
-                self.ui.study_ai.quotes.data = Some(list);
-                self.ui.study_ai.quotes.done = done;
-                self.ui.study_ai.quotes.error = None;
+                self.ui.study_ai_mut().quotes.data = Some(list);
+                self.ui.study_ai_mut().quotes.done = done;
+                self.ui.study_ai_mut().quotes.error = None;
             }
-            Err(e) => self.ui.study_ai.quotes.error = Some(e),
+            Err(e) => self.ui.study_ai_mut().quotes.error = Some(e.to_string()),
         }
     }
 
     /// 金句：这一轮结束。
     pub(crate) fn study_q_end(&mut self) -> bool {
-        self.ui.study_ai.quotes.busy = false;
-        let ok = self.ui.study_ai.quotes.error.is_none();
-        let done = self.ui.study_ai.quotes.done;
-        let total = self.ui.study_ai.quotes.total;
-        let data = self.ui.study_ai.quotes.data.clone();
-        let key = self.ui.study_ai.quotes.key.clone();
-        let bad = self.ui.study_ai.quotes.error.clone();
+        self.ui.study_ai_mut().quotes.busy = false;
+        let ok = self.ui.study_ai().quotes.error.is_none();
+        let done = self.ui.study_ai().quotes.done;
+        let total = self.ui.study_ai().quotes.total;
+        let data = self.ui.study_ai().quotes.data.clone();
+        let key = self.ui.study_ai().quotes.key.clone();
+        let bad = self.ui.study_ai().quotes.error.clone();
         if ok && total > 0 && done >= total {
             let list = data.unwrap_or_default();
             if list.is_empty() {
                 // 真壳 `studyAnalyzeQuotes` 末尾：空结果当失败抛
                 // 「模型没有返回可用的金句。」（7000ms）
-                self.ui.study_ai.quotes.error = Some("模型没有返回可用的金句。".into());
-                self.ui.toast = Some("金句生成失败：模型没有返回可用的金句。".into());
-                self.ui.toast_hide_at =
+                self.ui.study_ai_mut().quotes.error = Some("模型没有返回可用的金句。".into());
+                *self.ui.toast_mut() = Some("金句生成失败：模型没有返回可用的金句。".into());
+                *self.ui.toast_hide_at_mut() =
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(7000));
             } else {
                 let n = list.len();
@@ -237,15 +237,15 @@ impl AppState {
                     crate::app::study_ai::now_ms(),
                     &sig,
                 );
-                self.library.study_store.cache.put(key, entry);
+                self.library.study_store_mut().cache.put(key, entry);
                 self.study_save();
-                self.ui.toast = Some(format!("已挑出 {n} 句金句。"));
-                self.ui.toast_hide_at =
+                *self.ui.toast_mut() = Some(format!("已挑出 {n} 句金句。"));
+                *self.ui.toast_hide_at_mut() =
                     Some(std::time::Instant::now() + std::time::Duration::from_millis(3000));
             }
         } else if let Some(e) = bad {
-            self.ui.toast = Some(format!("金句生成失败：{e}"));
-            self.ui.toast_hide_at =
+            *self.ui.toast_mut() = Some(format!("金句生成失败：{e}"));
+            *self.ui.toast_hide_at_mut() =
                 Some(std::time::Instant::now() + std::time::Duration::from_millis(7000));
         }
         true

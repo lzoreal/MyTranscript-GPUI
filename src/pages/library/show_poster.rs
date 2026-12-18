@@ -129,9 +129,9 @@ impl AppState {
             "EXTERNAL FEED"
         };
         let suffix = if builtin {
-            " · 网页版仅音频（桌面版支持字幕）"
+            " · 支持字幕"
         } else {
-            " · 站外节目仅音频"
+            " · 站外节目"
         };
         let h1_size = (vw * 0.042).clamp(34., 60.);
         let head = div()
@@ -166,7 +166,7 @@ impl AppState {
                     .mt(px(10.))
                     .text_size(px(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgba(0xf7f4ee9e))
+                    .text_color(p.muted)
                     .child(format!("{total} 集{suffix}")),
             );
 
@@ -296,12 +296,12 @@ impl AppState {
                     .rounded(px(999.))
                     .when(active, |d| {
                         d.border_1()
-                            .border_color(p.accent.opacity(0.38))
-                            .bg(p.accent.opacity(0.15))
+                            .border_color(p.accent_soft_line())
+                            .bg(p.accent_soft())
                     })
-                    .when(!active, |d| d.bg(rgba(0xffffff0f)))
+                    .when(!active, |d| d.bg(p.panel))
                     .text_size(px(11.5))
-                    .text_color(if active { p.accent } else { rgba(0xf7f4eea8) })
+                    .text_color(if active { p.accent } else { p.muted })
                     .cursor_pointer()
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -329,6 +329,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line)
                     .rounded(px(8.))
+                    .bg(p.panel)
                     .text_size(px(10.5))
                     .text_color(p.muted)
                     .when(feed_loading, |d| d.opacity(0.62))
@@ -394,7 +395,11 @@ impl AppState {
                     // 真壳模板 `<div class="grid two" style="margin-top:16px">` 的内联上边距
                     // 海报墙覆盖规则 `margin:0` 压不过它，节目列表与 hero 之间保留 16px。
                     .pt(px(16.))
-                    .pb(px(40.))
+                    .pb(px(if p.pack.poster() {
+                        crate::layout::FOLIA_DOCK_SAFE
+                    } else {
+                        40.
+                    }))
                     .child(list)
                     .child(info)
                     .child(settings),

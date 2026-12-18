@@ -44,27 +44,31 @@ impl AppState {
         *self.rt.show_feeds_mut() = store::show_feeds_load_fresh();
         self.sync_custom_episodes();
         crate::audio::set_proxy(self.prefs.proxy());
-        if !saved.queue.is_empty() {
-            let q: Vec<Episode> = saved
-                .queue
-                .iter()
-                .filter_map(|id| {
-                    self.library
-                        .episodes()
-                        .iter()
-                        .find(|e| &e.id == id)
-                        .cloned()
-                })
-                .collect();
-            if !q.is_empty() {
-                *self.library.current_mut() = q
+        // 存档存在就按存档恢复队列；空队列也是用户的明确状态（清空队列后重启
+        // 不该被首启种子重新塞回 6 集），否则底栏的空闲态永远回不去。
+        let q: Vec<Episode> = saved
+            .queue
+            .iter()
+            .filter_map(|id| {
+                self.library
+                    .episodes()
                     .iter()
-                    .position(|e| e.id == saved.last_id)
-                    .unwrap_or(0)
-                    .min(q.len() - 1);
-                *self.library.queue_mut() = q;
-                *self.library.elapsed_mut() = if saved.remember { saved.last_pos } else { 0. };
-            }
+                    .find(|e| &e.id == id)
+                    .cloned()
+            })
+            .collect();
+        if !q.is_empty() {
+            *self.library.current_mut() = q
+                .iter()
+                .position(|e| e.id == saved.last_id)
+                .unwrap_or(0)
+                .min(q.len() - 1);
+            *self.library.queue_mut() = q;
+            *self.library.elapsed_mut() = if saved.remember { saved.last_pos } else { 0. };
+        } else {
+            *self.library.current_mut() = 0;
+            *self.library.queue_mut() = Vec::new();
+            *self.library.elapsed_mut() = 0.;
         }
         for n in saved.notes.iter().rev() {
             if self

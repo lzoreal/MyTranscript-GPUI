@@ -16,7 +16,11 @@ impl AppState {
 
     /// 缓存里的章节（`ch:<epId>`，`data.version == 1`）。
     pub fn study_cached_chapters(&self) -> Option<Vec<study_ai::Chapter>> {
-        let e = self.library.study_store.cache.get(&self.study_ch_key()?)?;
+        let e = self
+            .library
+            .study_store()
+            .cache
+            .get(&self.study_ch_key()?)?;
         if !e.is_ver(1) {
             return None;
         }
@@ -29,7 +33,7 @@ impl AppState {
     pub fn study_cached_quotes(&self) -> Option<Vec<study_ai::Quote>> {
         let e = self
             .library
-            .study_store
+            .study_store()
             .cache
             .get(&self.study_quote_key()?)?;
         if !e.is_ver(1) {
@@ -42,10 +46,10 @@ impl AppState {
 
     /// 打开整集屏时把章节/金句的缓存搬进 UI。
     pub fn study_open_extra(&mut self) {
-        if !self.ui.study_ai.chapters.busy
+        if !self.ui.study_ai().chapters.busy
             && let (Some(key), Some(list)) = (self.study_ch_key(), self.study_cached_chapters())
         {
-            self.ui.study_ai.chapters = crate::state::ui::AiList {
+            self.ui.study_ai_mut().chapters = crate::state::ui::AiList {
                 key,
                 busy: false,
                 done: 1,
@@ -54,10 +58,10 @@ impl AppState {
                 data: Some(list),
             };
         }
-        if !self.ui.study_ai.quotes.busy
+        if !self.ui.study_ai().quotes.busy
             && let (Some(key), Some(list)) = (self.study_quote_key(), self.study_cached_quotes())
         {
-            self.ui.study_ai.quotes = crate::state::ui::AiList {
+            self.ui.study_ai_mut().quotes = crate::state::ui::AiList {
                 key,
                 busy: false,
                 done: 1,
@@ -70,7 +74,7 @@ impl AppState {
 
     /// 生成章节：按字数切 1–3 块串行请求，每块完成就回一份合并结果。
     pub fn study_analyze_chapters(&mut self, cx: &mut Context<Self>) {
-        if self.ui.study_ai.chapters.busy {
+        if self.ui.study_ai().chapters.busy {
             return;
         }
         let Some(ep) = self.current_episode().cloned() else {
@@ -79,7 +83,7 @@ impl AppState {
         let key = format!("ch:{}", ep.id);
         let cues = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| d.cues.clone())
             .unwrap_or_default();
@@ -102,9 +106,9 @@ impl AppState {
         let total = spans.len().max(1);
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyCh);
-        self.ui.study_ai.chapters = crate::state::ui::AiList {
+        self.ui.study_ai_mut().chapters = crate::state::ui::AiList {
             key: key.clone(),
             busy: true,
             done: 0,
@@ -138,7 +142,7 @@ impl AppState {
                         let _ = tx.send(crate::events::AppEvent::StudyCh {
                             key: key.clone(),
                             done: i,
-                            res: Err(format!("第 {} 块失败：{e}", i + 1)),
+                            res: Err(format!("第 {} 块失败：{e}", i + 1).into()),
                         });
                         return;
                     }
@@ -150,7 +154,7 @@ impl AppState {
 
     /// 挑金句：与章节同一套切块，只是提示词与条数不同（最多 8 句）。
     pub fn study_analyze_quotes(&mut self, cx: &mut Context<Self>) {
-        if self.ui.study_ai.quotes.busy {
+        if self.ui.study_ai().quotes.busy {
             return;
         }
         let Some(ep) = self.current_episode().cloned() else {
@@ -159,7 +163,7 @@ impl AppState {
         let key = format!("q:{}", ep.id);
         let cues = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| d.cues.clone())
             .unwrap_or_default();
@@ -182,9 +186,9 @@ impl AppState {
         let total = spans.len().max(1);
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyQ);
-        self.ui.study_ai.quotes = crate::state::ui::AiList {
+        self.ui.study_ai_mut().quotes = crate::state::ui::AiList {
             key: key.clone(),
             busy: true,
             done: 0,
@@ -218,7 +222,7 @@ impl AppState {
                         let _ = tx.send(crate::events::AppEvent::StudyQ {
                             key: key.clone(),
                             done: i,
-                            res: Err(format!("第 {} 块失败：{e}", i + 1)),
+                            res: Err(format!("第 {} 块失败：{e}", i + 1).into()),
                         });
                         return;
                     }

@@ -311,7 +311,7 @@ impl AppState {
                 div()
                     .text_size(px(10.5))
                     .text_color(if waiting.is_some() {
-                        p.accent2
+                        p.status()
                     } else {
                         p.muted
                     })

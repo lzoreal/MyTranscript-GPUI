@@ -30,10 +30,10 @@ pub fn apply_edit(cur: &str, range: Option<(usize, usize)>, insert: &str) -> (St
 impl AppState {
     /// 区域覆盖：`{"home.title": "自己的一句话"}` 这种扁平键值，空值/坏 JSON 直接回默认。
     pub fn region_text(&self, key: &str, default: &str) -> String {
-        if self.prefs.region_json.trim().is_empty() {
+        if self.prefs.region_json().trim().is_empty() {
             return default.to_string();
         }
-        serde_json::from_str::<serde_json::Value>(&self.prefs.region_json)
+        serde_json::from_str::<serde_json::Value>(self.prefs.region_json())
             .ok()
             .and_then(|v| v.get(key).and_then(|x| x.as_str()).map(|s| s.to_string()))
             .filter(|s| !s.trim().is_empty())
@@ -42,7 +42,7 @@ impl AppState {
 
     /// 自定义 HTML 区块：去标签成段落，空内容返回 None（首页就不留空壳）。
     pub fn html_block(&self, p: &Palette) -> Option<Div> {
-        let blocks = html_paragraphs(&self.prefs.html_override);
+        let blocks = html_paragraphs(self.prefs.html_override());
         if blocks.is_empty() {
             return None;
         }

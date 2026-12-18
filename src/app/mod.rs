@@ -62,6 +62,14 @@ pub enum Sheet {
     AddPlaylist,
     /// 导出字幕格式选择：真壳 `#exportSubBtn` 弹的 modal（SRT / VTT / 纯文本）
     ExportSub,
+    /// 睡眠定时时长选择（从播放工具进入；打开时显示当前档位与剩余时间）
+    Sleep,
+}
+
+/// 真壳浮层退场时长：`#drawer` 走 `anim-drawer`（`--motion-slow` 240ms），
+/// 其余 `.anim-sheet` 走 `--motion-normal` 180ms。
+pub(crate) fn sheet_close_ms(kind: Sheet) -> u64 {
+    if kind == Sheet::Queue { 240 } else { 180 }
 }
 
 pub use crate::state::library::{Library, NoteItem};
@@ -89,6 +97,7 @@ mod chrome_mini;
 mod chrome_nav;
 mod chrome_poster;
 mod chrome_top;
+mod confirm;
 mod desktop_sync;
 mod dispatch;
 pub(crate) mod download;
@@ -243,18 +252,64 @@ impl AppState {
     }
 
     pub fn toast(&mut self, msg: impl Into<String>, cx: &mut Context<Self>) {
+        self.ui.set_undo(None);
+        self.show_toast(msg.into(), 2400, cx);
+    }
+
+    /// 带「撤销」按钮的提示：停留更久（6s），旧动作自动过期。
+    pub(crate) fn toast_undo(
+        &mut self,
+        msg: impl Into<String>,
+        action: crate::state::ui::UndoAction,
+        cx: &mut Context<Self>,
+    ) {
+        let _ug = self.ui.set_undo(Some(action));
+        self.show_toast(msg.into(), 6000, cx);
+    }
+
+    /// 写一条自动消失的 toast，不触发重绘（供 tick 轮询里已有 dirty 标记的路径用）。
+    pub(crate) fn arm_toast(&mut self, msg: impl Into<String>, ms: u64) {
         *self.ui.toast_mut() = Some(msg.into());
+        *self.ui.toast_hide_at_mut() = Some(std::time::Instant::now() + Duration::from_millis(ms));
+    }
+
+    /// 立即写 toast 并安排到期隐藏（统一入口，避免直接赋值后永久滞留）。
+    pub(crate) fn toast_ms(&mut self, msg: impl Into<String>, ms: u64, cx: &mut Context<Self>) {
+        self.ui.set_undo(None);
+        self.show_toast(msg.into(), ms, cx);
+    }
+
+    fn show_toast(&mut self, msg: String, ms: u64, cx: &mut Context<Self>) {
+        self.arm_toast(msg, ms);
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(2400))
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                *this.ui.toast_mut() = None;
-                cx.notify();
-            });
-        })
-        .detach();
+    }
+
+    /// 执行提示条上的「撤销」。
+    pub(crate) fn apply_undo(&mut self, cx: &mut Context<Self>) {
+        let Some(action) = self.ui.take_undo() else {
+            return;
+        };
+        match action {
+            crate::state::ui::UndoAction::FavEpisode { id } => {
+                if !self.library.favorites().contains(&id) {
+                    self.library.favorites_mut().insert(id);
+                    self.save();
+                }
+                self.toast("已恢复收藏", cx);
+            }
+            crate::state::ui::UndoAction::HistoryProgress { id, pos } => {
+                let cur = self.library.current_episode().map(|e| e.id.clone());
+                if cur.as_deref() == Some(id.as_str()) {
+                    self.set_elapsed(pos);
+                } else {
+                    let prog = &mut self.rt.saved_mut().progress;
+                    prog.retain(|p| p.id != id);
+                    prog.push(mt_core::store::PosItem { id, pos });
+                    self.save();
+                }
+                self.toast("已恢复这条收听记录", cx);
+            }
+        }
     }
 
     /// 页面归属的模块 id（核心模块返回 None，不可关）。

@@ -152,7 +152,7 @@ impl AppState {
                             )
                         })
                         .child(
-                            ui::ghost_chip(p, "copy", "复制直链")
+                            ui::btn_ghost(self.rt.motion(), p, format!("p20-copy-{i}"), "复制直链")
                                 .id(("p20-copy", i))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.p20_copy(&uri, cx);
@@ -174,7 +174,7 @@ impl AppState {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(p.line)
-                .bg(p.panel)
+                .bg(p.overlay_bg())
                 .child(panel),
         )
     }
@@ -186,8 +186,8 @@ impl AppState {
         }
         self.bite_copy_path(uri, cx);
         // 真壳文案是「已复制直链」，这里覆盖掉通用那句
-        if self.ui.toast.as_deref() == Some("片段路径已复制") {
-            self.ui.toast = Some("已复制直链".to_string());
+        if self.ui.toast().as_deref() == Some("片段路径已复制") {
+            *self.ui.toast_mut() = Some("已复制直链".to_string());
         }
         crate::log_info!("podcast20", "复制直链 {uri}");
     }

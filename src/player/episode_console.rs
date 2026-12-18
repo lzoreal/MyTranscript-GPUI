@@ -32,7 +32,12 @@ impl AppState {
         let played = self.is_played(&ep);
         let safe = crate::app::soundbite::safe_id(&ep.id);
         let got = self.library.downloaded().contains(&ep.id)
-            || self.library.dl_files().iter().any(|f| f.id == safe);
+            || self
+                .library
+                .dl_files()
+                .iter()
+                .any(|f| f.id == ep.id || f.id == safe);
+        let offline_tr = crate::transcript::has_valid_cache(&ep.id);
         let cap_on = self.module_on("transcript");
         let cues_n = self.cues_ref().len();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
@@ -145,7 +150,7 @@ impl AppState {
         // 离线按钮：真实状态标签
         let offline_label = if !got {
             "⤓ 整集下载"
-        } else if has_transcript {
+        } else if offline_tr {
             "✓ 离线+字幕"
         } else {
             "✓ 仅音频"
@@ -153,8 +158,9 @@ impl AppState {
         let ep_dl = ep.clone();
         let dl_btn = self.gate(
             self.module_on("offline"),
-            ui::ghost_chip(self.rt.motion(), p, "download", offline_label)
+            ui::btn_ghost(self.rt.motion(), p, "ep-dl", offline_label)
                 .id("ep-dl")
+                .tooltip(crate::ui::tip("整集下载会同时保存文字稿"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.library.downloaded().contains(&ep_dl.id)
                         || this
@@ -179,7 +185,7 @@ impl AppState {
             .flex_wrap()
             .gap(px(8.))
             .child(play_btn)
-            .when(!poster && self.module_on("offline"), |d| d.child(dl_btn))
+            .when(self.module_on("offline"), |d| d.child(dl_btn))
             .child(more_btn);
 
         let cover_r = if p.sharp { 0. } else { 8. };
@@ -194,7 +200,7 @@ impl AppState {
             .when(poster, |d| {
                 d.size(px(46.))
                     .rounded(px(6.))
-                    .border_color(gpui::rgba(0xffffff1f))
+                    .border_color(p.surface_line())
             })
             .child(ui::cover(
                 self.rt.art(),
@@ -252,13 +258,13 @@ impl AppState {
             .border_color(p.line)
             .rounded(if p.sharp { px(0.) } else { px(8.) })
             .when(poster, |d| {
-                d.p(px(26.))
-                    .rounded(px(16.))
-                    .border_color(gpui::rgba(0xffffff1a))
+                d.p(px(24.))
+                    .rounded(p.r(14.))
+                    .border_color(p.surface_line())
                     .bg(gpui::linear_gradient(
-                        115.,
-                        gpui::linear_color_stop(gpui::rgba(0x51241bff), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x1b1315ff), 1.),
+                        135.,
+                        gpui::linear_color_stop(gpui::rgba(0xffffff14), 0.),
+                        gpui::linear_color_stop(p.surface(), 0.62),
                     ))
             })
             .overflow_hidden()
@@ -308,18 +314,14 @@ impl AppState {
             .flex_col()
             .w_full()
             .mt(px(16.))
-            .p(px(if poster { 26. } else { 18. }))
-            .bg(p.panel)
+            .p(px(if poster { 24. } else { 18. }))
+            .bg(if poster { p.surface() } else { p.panel })
             .border_1()
-            .border_color(if poster {
-                gpui::rgba(0xffffff1a)
-            } else {
-                p.line
-            })
+            .border_color(if poster { p.surface_line() } else { p.line })
             .rounded(if p.sharp {
                 px(0.)
             } else if poster {
-                px(16.)
+                p.r(14.)
             } else {
                 px(10.)
             });
@@ -430,7 +432,7 @@ impl AppState {
                         .child("找不到这一集。"),
                 )
                 .child(
-                    ui::ghost_chip(self.rt.motion(), p, "arrow_left", "返回节目")
+                    ui::btn_ghost(self.rt.motion(), p, "epc-missing-back", "返回节目")
                         .id("epc-missing-back")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if has_show {
@@ -475,10 +477,19 @@ impl AppState {
 
         let open = self.ui.ep_more_menu().is_some();
         let key = "ep-more";
-        let col =
-            self.rt
-                .motion()
-                .hover_color(key, if open { p.accent_ink } else { p.muted }, p.ink);
+        // 真壳 `<details class="more-menu"><summary class="btn ghost">⋯</summary>`：
+        // 36 高 ghost 按钮，内容只有省略号 + CSS ::after 的 ⌄（打开时旋转成 ⌃）。
+        let hover_line = Hsla::from(p.accent).opacity(0.45);
+        let border_col: Hsla = if open {
+            p.accent_ink.into()
+        } else {
+            self.rt.motion().hover_color(key, p.line, hover_line)
+        };
+        let col: Hsla = if open {
+            p.accent_ink.into()
+        } else {
+            self.rt.motion().hover_color(key, p.muted, p.ink)
+        };
         let ep_id = ep.id.clone();
         let slug = ep.slug.clone();
         let mut wrap = div()
@@ -486,18 +497,27 @@ impl AppState {
             .relative()
             .flex()
             .items_center()
+            .justify_center()
             .gap(px(7.))
             .h(px(36.))
             .px(px(14.))
             .rounded(p.r(8.))
             .border_1()
-            .border_color(if open { p.accent_ink } else { p.line })
-            .font_family("Consolas")
-            .text_size(px(12.))
+            .border_color(border_col)
+            .bg(p.panel)
+            .text_size(px(12.5))
+            .font_weight(FontWeight::BOLD)
             .text_color(col)
             .cursor_pointer()
-            .child("⋯")
-            .child(div().text_size(px(10.5)).text_color(p.muted).child("⌄"))
+            .child(div().text_size(px(13.)).line_height(px(1.)).child("⋯"))
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(1.))
+                    .text_color(if open { p.accent_ink } else { p.muted })
+                    .child(if open { "⌃" } else { "⌄" }),
+            )
+            .when(!open, |d| d.tooltip(crate::ui::tip("更多操作")))
             .child(self.rt.motion().hover_probe(key, key))
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                 if this.ui.ep_more_menu().is_some() {
@@ -535,7 +555,7 @@ impl AppState {
                 .gap(px(2.))
                 .p(px(6.))
                 .w(px(w.max(200.)))
-                .bg(p.panel)
+                .bg(p.overlay_bg())
                 .border_1()
                 .border_color(p.line)
                 .rounded(if p.sharp { px(0.) } else { px(8.) });

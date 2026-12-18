@@ -45,7 +45,12 @@ impl AppState {
             let target = (k as f32 + 0.5) / 20.;
             // 分段样式不变（原型就是 20 格刻度），只让「正在播放的那一格」按比例渐变填满：
             // 进度落在第 k 格内时 a=(ratio*20-k)，颜色从轨道色插值到 ink，跨格时没有硬跳。
-            let a = (ratio * 20. - k as f32).clamp(0., 1.);
+            let mut a = (ratio * 20. - k as f32).clamp(0., 1.);
+            // 开头几秒总进度极小，按比例插值会几乎看不见已播段；有进度时给第一格一个
+            // 最低可见底，保留分段刻度的同时让人一眼看出「已经播了一点」。
+            if k == 0 && ratio > 0.0005 {
+                a = a.max(0.55);
+            }
             let fill = crate::motion::tween(p.line2.into(), p.ink.into(), a);
             segments = segments.child(
                 div()
@@ -83,6 +88,7 @@ impl AppState {
                     .justify_center()
                     .cursor_pointer()
                     .child(self.rt.motion().hover_probe("pv-prev", "pv-prev"))
+                    .tooltip(ui::tip("上一集"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.prev_episode();
                         cx.notify();
@@ -261,6 +267,7 @@ impl AppState {
                             .justify_center()
                             .cursor_pointer()
                             .child(self.rt.motion().hover_probe("pv-more", "pv-more"))
+                            .tooltip(ui::tip("打开单集详情"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 *this.ui.page_mut() = Page::Episode;
                                 cx.notify();
@@ -352,7 +359,7 @@ impl AppState {
                                                 div()
                                                     .text_size(px(9.5))
                                                     .text_color(p.accent2)
-                                                    .child("词级"),
+                                                    .child("逐词"),
                                             ),
                                     ),
                             ),
@@ -369,5 +376,31 @@ impl AppState {
             .flex_col()
             .child(div().flex_1())
             .child(dock)
+            .child(
+                div()
+                    .id("pv-close")
+                    .absolute()
+                    .top(px(16.))
+                    .right(px(18.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(34.))
+                    .px(px(12.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.overlay_bg())
+                    .text_size(px(12.))
+                    .text_color(p.ink)
+                    .cursor_pointer()
+                    .child(icons::icon("x", 13., p.ink))
+                    .child("收起播放器")
+                    .tooltip(ui::tip("收起播放器（Esc）"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.player_open_mut() = false;
+                        cx.notify();
+                    })),
+            )
     }
 }

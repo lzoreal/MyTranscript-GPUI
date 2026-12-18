@@ -5,7 +5,7 @@ use crate::app::AppState;
 use crate::theme::Palette;
 use crate::theme::tokens;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px};
+use gpui::{Div, FontWeight, IntoElement, div, px};
 
 impl AppState {
     pub(in crate::pages) fn local_console(
@@ -19,33 +19,31 @@ impl AppState {
         } else {
             "从本机文件夹导入音频；不会上传，也不占离线目录。".to_string()
         };
-        let acts = div()
-            .flex()
-            .items_center()
-            .flex_none()
-            .gap(px(8.))
-            .child(
-                ui::pill_button(self.rt.motion(), p, "＋ 导入文件夹", true)
-                    .id("lf-import")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
-                            return;
-                        };
-                        let mut found = Vec::new();
-                        Self::scan_audio(&dir, 3, &mut found);
-                        let n = found.len();
-                        this.library.local_files_mut().extend(found);
-                        this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);
-                    })),
-            )
-            .child(
+        let acts = div().flex().items_center().flex_none().gap(px(8.)).child(
+            ui::pill_button(self.rt.motion(), p, "＋ 导入文件夹", true)
+                .id("lf-import")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+                        return;
+                    };
+                    let mut found = Vec::new();
+                    Self::scan_audio(&dir, 3, &mut found);
+                    let n = found.len();
+                    this.library.local_files_mut().extend(found);
+                    this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);
+                })),
+        );
+        let acts = if local_n > 0 {
+            acts.child(
                 ui::pill_button(self.rt.motion(), p, "清空列表", false)
                     .id("lf-clear")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.library.local_files_mut().clear();
-                        cx.notify();
+                        this.request_confirm(crate::state::ui::ConfirmAction::ClearLocalFiles, cx);
                     })),
-            );
+            )
+        } else {
+            acts
+        };
 
         let head = ui::page_head(p, "LOCAL AUDIO", "本地文件", &sub, acts);
 
@@ -53,22 +51,28 @@ impl AppState {
             let empty = Self::con_empty(
                 p,
                 "还没有本地音频，导入文件夹会递归扫描 3 层内的音频文件。",
-                None,
+                Some(
+                    ui::pill_button(self.rt.motion(), p, "＋ 导入文件夹", true)
+                        .id("lf-empty-import")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+                                return;
+                            };
+                            let mut found = Vec::new();
+                            Self::scan_audio(&dir, 3, &mut found);
+                            let n = found.len();
+                            this.library.local_files_mut().extend(found);
+                            this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);
+                        }))
+                        .into_any_element(),
+                ),
                 140.,
                 0.,
             );
             if p.pack.poster() {
-                // 真壳 `#page-local .card.card-pad > .empty-line`：外层卡 18 内边距，
-                // 空态上下各 14 外边距（卡高 276）。
-                div()
-                    .flex()
-                    .flex_col()
-                    .p(px(18.))
-                    .rounded(px(14.))
-                    .border_1()
-                    .border_color(gpui::rgba(0xffffff16))
-                    .bg(gpui::rgba(0xffffff0e))
-                    .child(div().my(px(14.)).child(empty))
+                // 真壳 `html[data-theme] .card:has(.empty-line)`：外层卡透明无边框，
+                // 空态本身就是唯一面板，别再套一层卡片形成双框。
+                div().my(px(14.)).child(empty)
             } else {
                 div().child(empty)
             }
@@ -269,9 +273,9 @@ impl AppState {
             .mt(px(20.))
             .p(px(18.))
             .border_1()
-            .border_color(p.line)
-            .rounded(p.r(10.))
-            .bg(p.panel)
+            .border_color(p.surface_line())
+            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(10.) })
+            .bg(p.surface())
             .child(list)
     }
 }

@@ -6,25 +6,100 @@ use crate::theme::Palette;
 use gpui::{AnimationExt, AnyElement, BoxShadow, Context, Div, MouseButton, div, px};
 impl AppState {
     pub fn sheet_overlay(&mut self, p: &Palette, vw: f32, cx: &mut Context<Self>) -> AnyElement {
-        let Some(kind) = self.ui.sheet() else {
+        let cur = self.ui.sheet();
+        let closing = self.ui.sheet_closing();
+        if cur.is_none() && closing.is_none() {
             return div().into_any_element();
+        }
+        let ghost = closing.map(|(kind, cg)| self.sheet_ghost_layer(kind, cg, p, vw, cx));
+        match (cur, ghost) {
+            (Some(kind), Some(g)) => div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .child(g)
+                .child(self.sheet_render(kind, p, vw, cx))
+                .into_any_element(),
+            (Some(kind), None) => self.sheet_render(kind, p, vw, cx),
+            (None, Some(g)) => div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .child(g)
+                // 退场残影只负责看，不接收鼠标/滚轮：盖一层无 handler 的 occlude 拦截命中。
+                .child(
+                    div()
+                        .id("sheet-ghost-block")
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .occlude(),
+                )
+                .into_any_element(),
+            (None, None) => div().into_any_element(),
+        }
+    }
+    pub(crate) fn sheet_render(
+        &mut self,
+        kind: Sheet,
+        p: &Palette,
+        vw: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match kind {
+            Sheet::Tools => self.tools_drawer(p, vw, cx),
+            Sheet::Chapters => self.chapters_popover(p, cx),
+            Sheet::Queue => self.episodes_drawer(p, cx),
+            Sheet::Type => self.typesheet(p, cx),
+            _ => {
+                let (title, tail) = self.sheet_title(kind);
+                let body = self.sheet_body(kind, p, cx);
+                self.sheet_frame(title, &tail, body, p, cx)
+            }
+        }
+    }
+    /// 真壳关闭浮层时的退出过渡：面板淡出 + 沿入场方向退回（`anim-sheet` 180ms / `anim-drawer` 240ms）。
+    /// 内部渲染跳过该浮层自己的入场动画，只让外层包装做反向残影动画。
+    fn sheet_ghost_layer(
+        &mut self,
+        kind: Sheet,
+        cg: u64,
+        p: &Palette,
+        vw: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        *self.ui.sheet_ghost_mut() = true;
+        let inner = self.sheet_render(kind, p, vw, cx);
+        *self.ui.sheet_ghost_mut() = false;
+        let dur = crate::app::sheet_close_ms(kind);
+        let drawer = kind == Sheet::Queue;
+        let dist = match kind {
+            Sheet::Queue => 375.36,
+            Sheet::Chapters => 6.0,
+            _ => 8.0,
         };
-        // 真壳的「更多」不是居中弹层，而是右上角抽屉（四段 11 项）
-        if kind == Sheet::Tools {
-            return self.tools_drawer(p, vw, cx);
-        }
-        if kind == Sheet::Chapters {
-            return self.chapters_popover(p, cx);
-        }
-        if kind == Sheet::Queue {
-            return self.episodes_drawer(p, cx);
-        }
-        if kind == Sheet::Type {
-            return self.typesheet(p, cx);
-        }
-        let (title, tail) = self.sheet_title(kind);
-        let body = self.sheet_body(kind, p, cx);
-        self.sheet_frame(title, &tail, body, p, cx)
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(inner)
+            .with_animation(
+                ("sheet-closing", cg),
+                gpui::Animation::new(std::time::Duration::from_millis(dur)).with_easing(|d| d * d),
+                move |el, t| {
+                    let el = if drawer {
+                        el.left(px(dist * t))
+                    } else {
+                        el.top(px(dist * t))
+                    };
+                    el.opacity(1.0 - t)
+                },
+            )
+            .into_any_element()
     }
     pub(crate) fn sheet_title(&self, kind: Sheet) -> (&'static str, String) {
         match kind {
@@ -65,6 +140,7 @@ impl AppState {
                 ("导入内置源", String::new())
             }
             Sheet::Tools => ("更多", "播放工具".to_string()),
+            Sheet::Sleep => ("睡眠定时", self.sleep_tile_label()),
         }
     }
     pub(crate) fn sheet_body(&mut self, kind: Sheet, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -88,6 +164,7 @@ impl AppState {
             Sheet::AddStation => self.sheet_arm_add_station(body, p, cx),
             Sheet::NoteShow => self.sheet_arm_note_show(body, p, cx),
             Sheet::Tools => self.sheet_arm_tools(body, p, cx),
+            Sheet::Sleep => self.sheet_arm_sleep(body, p, cx),
         }
     }
     /// 真壳 `.modal-card`：width min(600px,100%) / padding 20 / radius 8（播控台覆盖成 0）。
@@ -103,7 +180,7 @@ impl AppState {
             .w(px(600.))
             .p(px(20.))
             .rounded(p.r(8.))
-            .bg(p.panel)
+            .bg(p.overlay_bg())
             .border_1()
             .border_color(p.hair())
             .shadow(vec![
@@ -140,7 +217,7 @@ impl AppState {
                             .hover_fade("sheet-x", p.line, p.ink, p.muted, p.muted)(
                             div()
                                 .id("sheet-x")
-                                .size(px(26.))
+                                .size(px(32.))
                                 .rounded_full()
                                 .border_1()
                                 .border_color(p.line)
@@ -150,6 +227,7 @@ impl AppState {
                                 .cursor_pointer()
                                 .child(icons::icon("x", 12., p.muted)),
                         )
+                        .tooltip(crate::ui::tip("关闭浮层（Esc）"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = None;
                             cx.notify();
@@ -160,13 +238,26 @@ impl AppState {
 
         // 浮层入场：面板淡入 + 上浮 14px，背景同时淡入。
         // id 里带 sheet_gen：同一浮层开着时不会反复播；换浮层才会重来一次。
+        let ghost = self.ui.sheet_ghost();
         let panel = panel.on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {}));
         let panel = panel.with_animation(
             ("sheet-panel", self.ui.sheet_gen()),
-            gpui::Animation::new(std::time::Duration::from_millis(200))
-                .with_easing(gpui::ease_out_quint()),
-            |el, t| el.opacity(t).relative().top(px(14.0 * (1.0 - t))),
+            gpui::Animation::new(std::time::Duration::from_millis(if ghost {
+                1
+            } else {
+                200
+            }))
+            .with_easing(gpui::ease_out_quint()),
+            move |el, t| {
+                if ghost {
+                    el.opacity(1.0)
+                } else {
+                    el.opacity(t).relative().top(px(14.0 * (1.0 - t)))
+                }
+            },
         );
+
+        let ghost_bd = ghost;
 
         div()
             .id("sheet-backdrop")
@@ -189,8 +280,18 @@ impl AppState {
             .child(panel)
             .with_animation(
                 ("sheet-backdrop", self.ui.sheet_gen()),
-                gpui::Animation::new(std::time::Duration::from_millis(160)),
-                |el, t| el.opacity(t),
+                gpui::Animation::new(std::time::Duration::from_millis(if ghost_bd {
+                    1
+                } else {
+                    160
+                })),
+                move |el, t| {
+                    if ghost_bd {
+                        el.opacity(1.0)
+                    } else {
+                        el.opacity(t)
+                    }
+                },
             )
             .into_any_element()
     }

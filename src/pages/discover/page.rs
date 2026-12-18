@@ -68,7 +68,7 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", true)
+                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", false)
                         .id("disc-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
@@ -596,10 +596,10 @@ impl AppState {
                     .border_1()
                     .border_color(self.rt.motion().hover_color(
                         format!("disccard-{slug}"),
-                        p.line,
+                        p.surface_line(),
                         p.accent,
                     ))
-                    .bg(p.panel)
+                    .bg(p.surface())
                     .cursor_pointer()
                     .child(
                         self.rt

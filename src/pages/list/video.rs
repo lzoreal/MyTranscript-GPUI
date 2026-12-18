@@ -31,93 +31,64 @@ impl AppState {
 
         let head = ui::page_head(p, "VIDEO EPISODE", "视频播放", &sub, back);
 
-        // 海报墙真壳空态：`.card.card-pad` 里是一只 150 高的原生 `<video>` 占位
-        // （1006×152 卡片、14 圆角、黑底、1px 亮边；顶部灰→黑渐变 + 原生控件条），
-        // 下方没有整行红色导入按钮；点占位画面直接选文件导入。
+        // 海报墙真壳空态仍是 `.card.card-pad` 里 150 高的深色块，但不要把假 `<video>`
+        // 播放/音量/全屏控件画成可点——那只像坏掉的播放器。改成明确的空态说明 + 导入 CTA。
         if p.pack.poster() && self.video_current().is_none() {
-            let player = div()
-                .id("video-import-frame")
-                .relative()
-                .w_full()
-                .h(px(150.))
-                .rounded(px(14.))
-                .overflow_hidden()
-                .bg(gpui::linear_gradient(
-                    180.,
-                    gpui::linear_color_stop(gpui::rgb(0x3e3e3e), 0.),
-                    gpui::linear_color_stop(gpui::rgb(0x070707), 1.),
-                ))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| this.video_import(cx)))
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(24.))
-                        .right(px(24.))
-                        .bottom(px(36.))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(16.))
-                                .child(icons::icon("play", 12., crate::theme::tokens::white_87()))
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(crate::theme::tokens::white_87())
-                                        .child("0:00"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(30.))
-                                .child(icons::icon(
-                                    "speaker",
-                                    14.,
-                                    crate::theme::tokens::white_87(),
-                                ))
-                                .child(
-                                    div()
-                                        .text_size(px(14.))
-                                        .line_height(px(14.))
-                                        .text_color(crate::theme::tokens::white_87())
-                                        .child("⛶"),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(15.))
-                                        .line_height(px(15.))
-                                        .text_color(crate::theme::tokens::white_80())
-                                        .child("⋮"),
-                                ),
-                        ),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(19.))
-                        .right(px(19.))
-                        .bottom(px(7.))
-                        .h(px(2.5))
-                        .rounded_full()
-                        .bg(gpui::rgba(0xffffff66)),
-                );
             let body = div()
+                .id("video-import-frame")
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(10.))
                 .w_full()
-                .h(px(152.))
+                .h(px(220.))
                 .rounded(px(14.))
                 .border_1()
                 .border_color(gpui::rgba(0xffffff1a))
-                .bg(crate::theme::tokens::black_0())
-                .overflow_hidden()
-                .child(player);
-            return div().flex().flex_col().pb(px(46.)).child(head).child(body);
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(gpui::rgb(0x262320), 0.),
+                    gpui::linear_color_stop(gpui::rgb(0x151311), 1.),
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(44.))
+                        .rounded_full()
+                        .bg(gpui::rgba(0xffffff12))
+                        .child(icons::icon("play", 16., crate::theme::tokens::white_87())),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(crate::theme::tokens::white_87())
+                        .child("还没有可播放的视频"),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(gpui::rgba(0xffffff8c))
+                        .child("从本机选择视频导入，或先在「本地文件」里放入视频文件。"),
+                )
+                .child(
+                    ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
+                        .id("video-import")
+                        .on_click(cx.listener(|this, _, _, cx| this.video_import(cx))),
+                );
+            return div()
+                .flex()
+                .flex_col()
+                .pb(px(if p.pack.poster() {
+                    crate::layout::FOLIA_DOCK_SAFE
+                } else {
+                    46.
+                }))
+                .child(head)
+                .child(body);
         }
 
         let total = self.video_total().max(0.);
@@ -307,7 +278,7 @@ impl AppState {
                 div()
                     .mt(px(10.))
                     .text_size(px(12.5))
-                    .text_color(p.accent2)
+                    .text_color(p.status())
                     .child(err),
             );
         }
@@ -316,7 +287,7 @@ impl AppState {
                 div()
                     .mt(px(10.))
                     .text_size(px(12.5))
-                    .text_color(if warn { p.accent2 } else { p.muted })
+                    .text_color(if warn { p.status() } else { p.muted })
                     .child(text),
             );
         }

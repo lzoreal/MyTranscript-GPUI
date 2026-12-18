@@ -3,6 +3,18 @@
 //! 对应真壳 `09-player-integration.js` 的 `renderIntensive` / `runIntensiveStep` /
 //! `saveIntensiveNote` / `resetIntensive`：进度按集落盘，栏可收起（也落盘），
 //! 第 1 步压暗文字稿，第 2 步滚到当前句，第 3 步连播当前句 3 遍，第 4 步出复述输入框。
+//!
+//! 海报墙（Folia）主题下这栏改为浮在正文上方的固定浮层（`.intensive-float`），
+//! 不再插在滚动流最顶上跟着正文一起滚走。
+
+/// 海报墙阅读页精听浮层距窗口顶的距离：顶栏（top 15 + h 56）下沿留 7px。
+pub(crate) const INTENSIVE_FLOAT_TOP: f32 = 78.;
+/// 四步面板基础高度（pt10 + pb9 + 头 24 + 步骤 32 + 提示 16.5 + 间距与描边）。
+const INTENSIVE_BASE_H: f32 = 112.;
+/// 第 4 步复述输入行出现后多出来的高度。
+const INTENSIVE_NOTE_H: f32 = 52.;
+/// 浮层与版心首行之间留的呼吸距离。
+pub(crate) const INTENSIVE_FLOAT_GAP: f32 = 12.;
 
 use crate::app::AppState;
 use crate::form::Field;
@@ -157,6 +169,49 @@ impl AppState {
         cx.notify();
     }
 
+    /// 精听四步面板此刻是否应当显示（字幕模块开、未收起、有文字稿）。
+    pub(crate) fn intensive_float_visible(&self) -> bool {
+        self.prefs.subtitles_on()
+            && !self.library.intensive_collapsed()
+            && !self.cues_ref().is_empty()
+    }
+
+    /// 浮层占用的高度：用于给正文让出顶部留白，首行不会被面板压住。
+    pub(crate) fn intensive_panel_h(&self) -> f32 {
+        let steps = self.intensive_steps();
+        INTENSIVE_BASE_H + if steps[3] { INTENSIVE_NOTE_H } else { 0. }
+    }
+
+    /// 海报墙阅读页的悬浮精听面板：绝对定位在顶栏下方、正文之上，随页面滚动保持不动。
+    /// 返回空 div 表示当前不该显示（模块关 / 已收起 / 无稿）。
+    pub(crate) fn intensive_float_layer(
+        &mut self,
+        p: &Palette,
+        vw: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let Some(bar) = self.intensive_bar(p, 760., cx) else {
+            return div().into_any_element();
+        };
+        div()
+            .id("intensive-float")
+            .absolute()
+            .top(px(INTENSIVE_FLOAT_TOP))
+            .left(px(0.))
+            .right(px(0.))
+            .flex()
+            .justify_center()
+            .px(px(22.))
+            .child(
+                div()
+                    .w(px(760_f32.min(vw - 44.)))
+                    .max_w_full()
+                    .occlude()
+                    .child(bar),
+            )
+            .into_any_element()
+    }
+
     /// 内联精听栏本体；未展开 / 无文字稿 / 字幕模块关闭时返回 `None`。
     pub(crate) fn intensive_bar(
         &mut self,
@@ -174,6 +229,8 @@ impl AppState {
         let done_n = steps.iter().filter(|b| **b).count();
         let next = steps.iter().position(|b| !*b);
         let console = p.kind == crate::theme::Kind::Console;
+        // 海报墙下这栏是悬浮层：圆角更大、用深色实底 + 厚阴影把它从正文上「托」起来。
+        let floating = p.pack.poster();
         let bar_w = width.max(320.);
         let note_w = (bar_w - 116.).max(160.);
 
@@ -201,14 +258,45 @@ impl AppState {
             .flex_col()
             .w(px(bar_w))
             .max_w_full()
-            .mb(px(12.))
-            .px(px(12.))
-            .pt(px(10.))
-            .pb(px(9.))
-            .rounded(px(if console { 0. } else { 8. }))
-            .border_1()
-            .border_color(if console { p.line2 } else { p.line })
-            .bg(if console { p.panel } else { p.wash() });
+            .when(floating, |d| {
+                d.mb(px(0.))
+                    .rounded(px(14.))
+                    .border_color(gpui::rgba(0xffffff1f))
+                    .bg(gpui::rgba(0x131318f7))
+                    .shadow(vec![
+                        gpui::BoxShadow {
+                            color: gpui::rgba(0x000000b8).into(),
+                            blur_radius: px(46.),
+                            spread_radius: px(-10.),
+                            inset: false,
+                            offset: gpui::point(px(0.), px(18.)),
+                        },
+                        gpui::BoxShadow {
+                            color: gpui::rgba(0x00000073).into(),
+                            blur_radius: px(14.),
+                            spread_radius: px(0.),
+                            inset: false,
+                            offset: gpui::point(px(0.), px(2.)),
+                        },
+                        gpui::BoxShadow {
+                            color: gpui::rgba(0xffffff12).into(),
+                            blur_radius: px(0.),
+                            spread_radius: px(0.),
+                            inset: true,
+                            offset: gpui::point(px(0.), px(1.)),
+                        },
+                    ])
+            })
+            .when(!floating, |d| {
+                d.mb(px(12.))
+                    .rounded(px(if console { 0. } else { 8. }))
+                    .border_color(if console { p.line2 } else { p.line })
+                    .bg(if console { p.panel } else { p.wash() })
+            })
+            .px(px(if floating { 14. } else { 12. }))
+            .pt(px(if floating { 11. } else { 10. }))
+            .pb(px(if floating { 10. } else { 9. }))
+            .border_1();
         if console {
             bar = bar.child(
                 div()

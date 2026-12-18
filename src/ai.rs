@@ -66,7 +66,7 @@ pub fn chat(cfg: &LlmConfig, system: &str, user: &str) -> AppResult<String> {
     cfg.check()?;
     let p = cfg.provider()?;
     let model = cfg.model_or_default(p);
-    let url = llm::chat_url(p, &cfg.endpoint, &model).map_err(AppError::ai)?;
+    let url = llm::chat_url(p, &cfg.endpoint, &model).map_err(|e| AppError::ai(e.to_string()))?;
     let body = llm::chat_body(p, &model, system, user);
     let text = serde_json::to_string(&body)?;
     let mut req = ureq::post(&url)
@@ -77,7 +77,7 @@ pub fn chat(cfg: &LlmConfig, system: &str, user: &str) -> AppResult<String> {
     }
     let resp = req.send_string(&text).map_err(|e| http_err("AI 服务", e))?;
     let raw = read_body(resp, "AI 服务")?;
-    llm::parse_chat(p, &raw).map_err(AppError::ai)
+    llm::parse_chat(p, &raw).map_err(|e| AppError::ai(e.to_string()))
 }
 
 /// `GET /models`：拿来给设置面的模型下拉兜底（真壳「拉模型列表」）。
@@ -86,14 +86,14 @@ pub fn models(cfg: &LlmConfig) -> AppResult<Vec<(String, String)>> {
         return Err(AppError::ai("获取模型列表需要 API Key"));
     }
     let p = cfg.provider()?;
-    let url = llm::models_url(p, &cfg.endpoint).map_err(AppError::ai)?;
+    let url = llm::models_url(p, &cfg.endpoint).map_err(|e| AppError::ai(e.to_string()))?;
     let mut req = ureq::get(&url).timeout(Duration::from_secs(20));
     for (k, v) in llm::auth_headers(p, cfg.key.trim()) {
         req = req.set(k, &v);
     }
     let resp = req.call().map_err(|e| http_err("模型列表", e))?;
     let raw = read_body(resp, "模型列表")?;
-    llm::parse_models(p, &raw).map_err(AppError::ai)
+    llm::parse_models(p, &raw).map_err(|e| AppError::ai(e.to_string()))
 }
 
 /// 真壳 `studyTestConnection`：一句 `OK?`，成功文案带回复前 40 字。

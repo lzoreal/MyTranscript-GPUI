@@ -402,16 +402,19 @@ const HERO_H: u32 = 720;
 const HERO_BYTES: usize = (HERO_W * HERO_H * 4) as usize;
 
 fn hero_path(key: &str) -> PathBuf {
-    dir().join(format!("hero-{}.raw", key_of(key)))
+    // v2：旧缓存是按 2.5px 强模糊预烘的，节目页 hero 放大后会糊成一团色块；
+    // 换路径让旧缓存自动失效，重新从原图生成更清晰的低模糊 hero。
+    dir().join(format!("hero2-{}.raw", key_of(key)))
 }
 
-/// 预烘真壳 hero 滤镜：blur(2.5px) / saturate(1.08) / brightness(.88)。
-/// 720 纹理铺到 ~960 逻辑宽，所以预烘 sigma = 2.5 * 720 / 960 ≈ 1.875px。
+/// 预烘真壳 hero 滤镜：低模糊 / saturate(1.08) / brightness(.88)。
+/// 720 纹理铺到 ~960 逻辑宽，sigma 降到 1.0px，保留封面轮廓与人物五官，
+/// 不再为了「背景感」把人像糊成巨大色块。
 fn hero_bytes(img: &image::DynamicImage) -> Vec<u8> {
     let rgba = img
         .resize_exact(HERO_W, HERO_H, image::imageops::FilterType::Triangle)
         .to_rgba8();
-    let blurred = image::imageops::blur(&rgba, 1.875);
+    let blurred = image::imageops::blur(&rgba, 1.0);
     let mut buf = blurred.into_raw();
     for px in buf.as_chunks_mut::<4>().0 {
         let r = px[0] as f32;

@@ -7,7 +7,7 @@
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::app::{AppState, short};
+use crate::app::{AppState, Page, short};
 use crate::theme::Palette;
 use crate::ui;
 
@@ -46,19 +46,34 @@ impl AppState {
             .w_full()
             .p(px(18.))
             .border_1()
-            .border_color(p.line)
-            .rounded(p.r(13.))
-            .bg(p.panel)
+            .border_color(p.surface_line())
+            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+            .bg(p.surface())
             .flex()
             .flex_col();
 
         if items.is_empty() {
-            card = card.child(
-                div()
-                    .text_size(px(12.5))
-                    .line_height(px(21.))
-                    .text_color(p.muted)
-                    .child("摘录会出现在这里，按节目分组显示。"),
+            let mut cta = div().flex().items_center().gap(px(8.)).child(
+                ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                    .id("dx-go-lib")
+                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
+            );
+            if self.current_episode().is_some() {
+                cta = cta.child(
+                    ui::pill_button(self.rt.motion(), p, "打开播放器", false)
+                        .id("dx-go-player")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.ui.player_open_mut() = true;
+                            cx.notify();
+                        })),
+                );
+            }
+            card = Self::con_empty(
+                p,
+                "还没有摘录。在播放器底部点「✂ 摘录」，摘录会按节目收在这里。",
+                Some(cta.into_any_element()),
+                210.,
+                14.,
             );
         } else {
             for (i, c) in items.iter().enumerate() {

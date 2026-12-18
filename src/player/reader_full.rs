@@ -304,7 +304,7 @@ impl AppState {
                                     .when(is_active, |d| {
                                         d.bg(linear_gradient(
                                             180.,
-                                            linear_color_stop(p.accent2.opacity(0.85), 0.),
+                                            linear_color_stop(p.status().opacity(0.85), 0.),
                                             linear_color_stop(p.accent.opacity(0.19), 1.),
                                         ))
                                     }),
@@ -317,7 +317,7 @@ impl AppState {
                                     .font_family("Consolas")
                                     .text_size(px(11.))
                                     .line_height(px(15.4))
-                                    .text_color(if is_active { p.accent2 } else { p.dim })
+                                    .text_color(if is_active { p.status() } else { p.dim })
                                     .child(stamp),
                             )
                             .child(
@@ -434,7 +434,7 @@ impl AppState {
                                     .top_0()
                                     .bottom_0()
                                     .w(px(2.))
-                                    .bg(p.accent2),
+                                    .bg(p.status()),
                             )
                         })
                         .flex()
@@ -463,7 +463,7 @@ impl AppState {
                                 .when(is_active, |d| {
                                     d.bg(linear_gradient(
                                         180.,
-                                        linear_color_stop(p.accent2.opacity(0.85), 0.),
+                                        linear_color_stop(p.status().opacity(0.85), 0.),
                                         linear_color_stop(p.accent.opacity(0.19), 1.),
                                     ))
                                 }),
@@ -477,7 +477,7 @@ impl AppState {
                                 .text_size(px(11.))
                                 .line_height(px(15.4))
                                 // 真壳 `.cue.active .stamp{color:var(--accent2)}`
-                                .text_color(if is_active { p.accent2 } else { p.dim })
+                                .text_color(if is_active { p.status() } else { p.dim })
                                 .child(stamp),
                         )
                         .child(

@@ -6,7 +6,7 @@ impl AppState {
     pub(in crate::pages) fn open_show_latest(&mut self, slug: &str, cx: &mut gpui::Context<Self>) {
         if let Some(ep) = self
             .library
-            .episodes
+            .episodes()
             .iter()
             .find(|e| e.slug == slug)
             .cloned()
@@ -23,14 +23,14 @@ impl AppState {
     ) {
         if let Some(ep) = self
             .library
-            .episodes
+            .episodes()
             .iter()
             .find(|e| e.slug == slug)
             .cloned()
         {
             self.play_episode(ep, cx);
-            self.ui.player_open = false;
-            self.ui.page = Page::Reader;
+            *self.ui.player_open_mut() = false;
+            *self.ui.page_mut() = Page::Reader;
             cx.notify();
         }
     }
@@ -47,21 +47,28 @@ impl AppState {
     ) {
         let mut added = 0usize;
         let mut ids = Vec::new();
-        for e in self.library.episodes.iter() {
+        // 先只读地筛出「有文字稿缓存」的集 id，再统一写 `indexed`（读写分两段，避免借用打架）
+        let mut markable = Vec::new();
+        for e in self.library.episodes().iter() {
             if let Some(slug) = only_slug.as_ref()
                 && &e.slug != slug
             {
                 continue;
             }
-            if !self.library.subscribed.contains(&e.slug) && only_slug.is_none() {
+            if !self.library.subscribed().contains(&e.slug) && only_slug.is_none() {
                 continue;
             }
-            if crate::transcript::cached(e).is_some() && self.library.indexed.insert(e.id.clone()) {
-                added += 1;
-                ids.push(e.id.clone());
+            if crate::transcript::cached(e).is_some() {
+                markable.push(e.id.clone());
             }
         }
-        let total = self.library.indexed.len();
+        for id in markable {
+            if self.library.indexed_mut().insert(id.clone()) {
+                added += 1;
+                ids.push(id);
+            }
+        }
+        let total = self.library.indexed().len();
         if added == 0 {
             self.toast(
                 format!("索引已是最新：{total} 集（没有文字稿缓存的单集不会被索引）"),

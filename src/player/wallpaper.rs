@@ -17,7 +17,7 @@ use gpui::{
 use crate::app::AppState;
 use crate::player::words;
 use crate::theme::{Kind, Pack, Palette};
-use crate::transcript::{Cue, Word};
+use crate::transcript::{self, Cue, Word};
 
 // ---------------------------------------------------------------------------
 // 样式偏好：`myt-wallpaper-style` → `%LOCALAPPDATA%\myt-gpui\wallpaper.json`
@@ -765,8 +765,9 @@ impl AppState {
             self.wallpaper_exit(window, cx);
             return;
         }
-        if self.cues_ref().is_empty() || !self.prefs.subtitles_on() || !self.module_on("transcript")
-        {
+        // 真壳 setWallpaper 只要求字幕插件开启（subtitlePluginOn）；没有稿也允许进，
+        // 壁纸里显示占位文案。实时识别时更不能因为没有原文字稿被挡在门外。
+        if !self.module_on("transcript") {
             self.toast("没有可显示的字幕。", cx);
             return;
         }
@@ -845,9 +846,50 @@ impl AppState {
             .unwrap_or_else(|| show.clone());
         let slug = ep.as_ref().map(|e| e.slug.clone()).unwrap_or_default();
 
+        // 实时识别进行中：壁纸显示本次实时识别出的行（最新一行高亮），
+        // 而不是原文字稿；还没有任何行时显示「实时识别中…」/错误原因。
+        let live_on = self.rt.live_on();
+        let live_empty_text = if live_on {
+            if self.rt.live_err() {
+                self.rt.live_text().to_string()
+            } else {
+                "实时识别中…".to_string()
+            }
+        } else {
+            "这一集没有可显示的字幕。".to_string()
+        };
+        let live_cues: Vec<Cue> = if live_on {
+            let lines = self.rt.live_lines();
+            lines
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    let start = l.at as f64;
+                    let end = lines
+                        .get(i + 1)
+                        .map(|n| n.at as f64)
+                        .filter(|e| *e > start)
+                        .unwrap_or(start + 5.0);
+                    Cue {
+                        t: start,
+                        end,
+                        en: l.text.clone(),
+                        zh: None,
+                        words: transcript::build_timed_words(&l.text, start, end),
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         // 当前句：与逐句稿同一口径（读完后 0.35s 余量内算当前句）；
         // 壁纸另有 `wpCueIndex` 兜底——读完最后一句后停在最后一句，不留空屏。
-        let (total, ci) = {
+        // 实时识别没有句级时间轴，始终以最后一行作为当前行。
+        let (total, ci) = if live_on {
+            let n = live_cues.len();
+            (n, n.saturating_sub(1))
+        } else {
             let cues = self.cues_ref();
             let n = cues.len();
             let active = cues.iter().rposition(|c| c.t as f32 <= t).filter(|&i| {
@@ -862,7 +904,24 @@ impl AppState {
         };
 
         // 只克隆当前要画的那几句（≤ 48 行日志 / ≤ 7 行歌词），整集 900 句不碰
-        let (win_cues, win_from): (Vec<Cue>, usize) = {
+        let (win_cues, win_from): (Vec<Cue>, usize) = if live_on {
+            if live_cues.is_empty() {
+                (Vec::new(), 0)
+            } else if look.log {
+                let max = 48usize;
+                let from = ci.saturating_sub(max);
+                (live_cues[from..=ci].to_vec(), from)
+            } else {
+                let w = style.lines.max(3) as usize;
+                let start = if total > w {
+                    ci.saturating_sub(w / 2).min(total - w)
+                } else {
+                    0
+                };
+                let end = (start + w).min(total);
+                (live_cues[start..end].to_vec(), start)
+            }
+        } else {
             let cues = self.cues_ref();
             if cues.is_empty() {
                 (Vec::new(), 0)
@@ -1086,7 +1145,11 @@ impl AppState {
             kicker_text.push_str(" · ");
             kicker_text.push_str(&code);
         }
-        kicker_text.push_str(" · 双语逐词");
+        kicker_text.push_str(if live_on {
+            " · 实时识别"
+        } else {
+            " · 双语逐词"
+        });
 
         let show_title = style.title && !look.log;
         let title_size = clamp_v(look.title_size.0, look.title_size.1, look.title_size.2, vw);
@@ -1240,7 +1303,21 @@ impl AppState {
                         .child(stamp(cue.t)),
                 );
                 let mut bodycol = div().flex().flex_col().flex_1().min_w_0();
-                if active {
+                if active && live_on {
+                    // 实时识别行没有词级时间轴：整行高亮 + REC 光标
+                    bodycol = bodycol.child(
+                        div()
+                            .flex()
+                            .w_full()
+                            .gap(px(4.))
+                            .font_family("Consolas")
+                            .text_size(px(lfs))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba(0xf4fff9ff))
+                            .child(div().child(txt.to_string()))
+                            .child(div().text_color(rgba(0xff3b30ff)).child("▌")),
+                    );
+                } else if active {
                     let frac = frac_of(t, cue, duration);
                     let words = synth_words(cue);
                     let ws = words::Words::new(&words, t, frac);
@@ -1318,7 +1395,7 @@ impl AppState {
                         .font_family("Consolas")
                         .text_size(px(lfs))
                         .text_color(rgba(0xf4fff9ff))
-                        .child("这一集没有可显示的字幕。"),
+                        .child(live_empty_text.clone()),
                 );
             }
             let body = div()
@@ -1551,29 +1628,43 @@ impl AppState {
                             BarKind::None => {}
                         }
                     }
-                    // 当前句：逐词三态（已读 / 当前带底带 / 未读降不透明）
-                    let mut wrow = div()
-                        .flex()
-                        .flex_wrap()
-                        .w_full()
-                        .gap(px(act_fs * 0.24))
-                        .text_size(px(act_fs))
-                        .line_height(px(act_fs * 1.12))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(look.fg)
-                        .text_align(text_align)
-                        .when(align == WpAlign::Center, |d| d.justify_center())
-                        .when(align == WpAlign::Right, |d| d.justify_end());
-                    for (wi, w) in words.iter().enumerate() {
-                        let st = word_state(Some(wi), widx);
-                        let level = if st == WState::Active {
-                            ws.level(wi)
-                        } else {
-                            1.
-                        };
-                        wrow = wrow.child(wp_word(w, st, level, act_fs, &look, false));
+                    // 当前句：逐词三态（已读 / 当前带底带 / 未读降不透明）；
+                    // 实时识别只有整行文本，整行粗体高亮，不做逐词推进。
+                    if live_on {
+                        block = block.child(
+                            div()
+                                .w_full()
+                                .text_size(px(act_fs))
+                                .line_height(px(act_fs * 1.12))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(look.fg)
+                                .text_align(text_align)
+                                .child(txt.to_string()),
+                        );
+                    } else {
+                        let mut wrow = div()
+                            .flex()
+                            .flex_wrap()
+                            .w_full()
+                            .gap(px(act_fs * 0.24))
+                            .text_size(px(act_fs))
+                            .line_height(px(act_fs * 1.12))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(look.fg)
+                            .text_align(text_align)
+                            .when(align == WpAlign::Center, |d| d.justify_center())
+                            .when(align == WpAlign::Right, |d| d.justify_end());
+                        for (wi, w) in words.iter().enumerate() {
+                            let st = word_state(Some(wi), widx);
+                            let level = if st == WState::Active {
+                                ws.level(wi)
+                            } else {
+                                1.
+                            };
+                            wrow = wrow.child(wp_word(w, st, level, act_fs, &look, false));
+                        }
+                        block = block.child(wrow);
                     }
-                    block = block.child(wrow);
                     if let Some(zh) = cue.zh.as_deref().map(str::trim).filter(|z| !z.is_empty()) {
                         block = block.child(
                             div()
@@ -1650,7 +1741,7 @@ impl AppState {
                         .text_size(px(act_fs))
                         .font_weight(FontWeight::BOLD)
                         .text_color(look.fg)
-                        .child("这一集没有可显示的字幕。"),
+                        .child(live_empty_text.clone()),
                 );
             }
 

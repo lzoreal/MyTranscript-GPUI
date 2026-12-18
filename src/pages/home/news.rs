@@ -10,9 +10,9 @@ use gpui::{Div, div, px};
 
 impl AppState {
     pub(in crate::pages) fn home_news(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let shows = self.library.catalog.shows.clone();
-        let episodes = self.library.episodes.clone();
-        let subscribed = self.library.subscribed.clone();
+        let shows = self.library.catalog().shows.clone();
+        let episodes = self.library.episodes().clone();
+        let subscribed = self.library.subscribed().clone();
 
         let mast = div()
             .flex()
@@ -151,7 +151,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -166,9 +166,15 @@ impl AppState {
                             .h(px(176.))
                             .overflow_hidden()
                             .child(
-                                ui::cover(ui::initial_of(&ep.show), 176., &ep.slug, 0.)
-                                    .w_full()
-                                    .h_full(),
+                                ui::cover(
+                                    self.rt.art(),
+                                    ui::initial_of(&ep.show),
+                                    176.,
+                                    &ep.slug,
+                                    0.,
+                                )
+                                .w_full()
+                                .h_full(),
                             )
                             .child(
                                 div()
@@ -176,7 +182,7 @@ impl AppState {
                                     .top_0()
                                     .left_0()
                                     .size_full()
-                                    .bg(gpui::rgba(0x14130f2e)),
+                                    .bg(crate::theme::tokens::news_hair()),
                             ),
                     )
                     .child(
@@ -228,7 +234,7 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("nrec-{}", ep.id),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -236,7 +242,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -317,8 +323,8 @@ impl AppState {
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "订阅" })
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if !this.library.subscribed.remove(&slug) {
-                                    this.library.subscribed.insert(slug.clone());
+                                if !this.library.subscribed_mut().remove(&slug) {
+                                    this.library.subscribed_mut().insert(slug.clone());
                                 }
                                 cx.notify();
                             })),
@@ -351,7 +357,7 @@ impl AppState {
             .child(stat(format!("{}", subscribed.len()), "订阅节目"))
             .child(stat(format!("{}", episodes.len()), "最近单集"))
             .child(stat(
-                format!("{}", self.library.progress_seed.len()),
+                format!("{}", self.library.progress_seed().len()),
                 "继续在听",
             ));
 

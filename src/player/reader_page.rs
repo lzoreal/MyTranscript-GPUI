@@ -111,6 +111,15 @@ impl AppState {
                 *self.ui.reader_follow_goal_mut() = 0.;
             }
         }
+        let dock_safe = if poster {
+            crate::layout::FOLIA_DOCK_SAFE
+        } else {
+            0.
+        };
+        let follow_target = || -> f32 {
+            let usable_h = (vp_h - dock_safe).max(140.);
+            f32::from(vb.top()) + usable_h * 0.36
+        };
         if poster && total > 0 && vp_h > 100. && self.ui.reader_follow() != active {
             let mut want = None;
             if let Some(a) = active.filter(|a| *a < total) {
@@ -121,7 +130,7 @@ impl AppState {
                         row_y += heights.get(i);
                     }
                     let cur_y = col_top + row_y;
-                    let target = f32::from(vb.top()) + vp_h * 0.36;
+                    let target = follow_target();
                     let old_off = f32::from(self.ui.scroll().offset().y);
                     let max_off = f32::from(self.ui.scroll().max_offset().y);
                     let new_off = (old_off - (cur_y - target)).clamp(-max_off.max(0.), 0.);
@@ -140,6 +149,42 @@ impl AppState {
                         .scroll()
                         .set_offset(gpui::point(gpui::px(0.), gpui::px(new_off)));
                     cx.on_next_frame(window, |_this, _w, cx| cx.notify());
+                }
+            }
+        }
+        // 首帧虚拟化行高还没量全时，跟随目标可能落到 dock 后面（或窗口变化后旧目标
+        // 不再适配）。只在当前句「刚露出底部安全区且没有完全滚出视口」时轻轻往上推，
+        // 用户手动往上翻（当前句在视口下方之外）不被强行拉回。
+        if poster
+            && total > 0
+            && vp_h > 100.
+            && let Some(a) = active.filter(|a| *a < total)
+        {
+            let heights = vrows::Rows::new(self.ui.reader_page_rows());
+            if heights.usable() && self.ui.reader_follow_goal().abs() <= 1. {
+                let mut row_y = 0.;
+                for i in 0..a {
+                    row_y += heights.get(i);
+                }
+                let old_off = f32::from(self.ui.scroll().offset().y);
+                let screen_y = col_top + row_y + old_off;
+                let row_h = heights.get(a);
+                let safe_bottom = f32::from(vb.bottom()) - dock_safe - 8.;
+                let top = f32::from(vb.top());
+                if screen_y + row_h > safe_bottom
+                    && screen_y < f32::from(vb.bottom())
+                    && screen_y >= top - 2.
+                {
+                    let max_off = f32::from(self.ui.scroll().max_offset().y);
+                    let new_off =
+                        (old_off + (follow_target() - screen_y)).clamp(-max_off.max(0.), 0.);
+                    if (new_off - old_off).abs() > 4. {
+                        *self.ui.reader_follow_goal_mut() = new_off;
+                        self.ui
+                            .scroll()
+                            .set_offset(gpui::point(gpui::px(0.), gpui::px(new_off)));
+                        cx.on_next_frame(window, |_this, _w, cx| cx.notify());
+                    }
                 }
             }
         }
@@ -595,7 +640,7 @@ impl AppState {
                                     .top_0()
                                     .bottom_0()
                                     .w(px(2.))
-                                    .bg(p.accent2),
+                                    .bg(p.status()),
                             )
                         })
                         .child(
@@ -751,20 +796,31 @@ impl AppState {
 
         // 沉浸阅读（真壳 `body.immersive`）：藏掉阅读顶栏动作，底部留白收窄（dock 也藏了）
         let immersive = self.ui.immersive();
+        // 海报墙主题：精听四步是固定悬浮层（见 render.rs 的 intensive_float_layer），
+        // 不在滚动流里占位；这里只给正文顶部留出恰好不被浮层压住的空白。
+        let intensive_float = poster && self.intensive_float_visible();
+        let pad_top = if intensive_float {
+            crate::player::intensive::INTENSIVE_FLOAT_TOP
+                + self.intensive_panel_h()
+                + crate::player::intensive::INTENSIVE_FLOAT_GAP
+        } else {
+            48.
+        };
         let mut page = div()
             .flex()
             .flex_col()
             .w_full()
             // 海报墙阅读页顶栏是 fixed 覆盖层（poster_reader_top），正文按真壳
             // `.transcript` 的 padding-top:48px 留白，不再在流内塞一条 56px 顶栏。
-            .when(poster, |d| d.pt(px(48.)))
+            .when(poster, |d| d.pt(px(pad_top)))
             // 底部控制条 56px + 呼吸空间，别让最后一句压在条子下面
             .pb(px(if immersive { 24. } else { 184. }));
         if !immersive && !poster {
             page = page.child(top);
         }
         let bar_w = self.prefs.reader_w();
-        if let Some(bar) = self.intensive_bar(p, bar_w, cx) {
+        // 海报墙以外的主题维持真壳内联流式布局；海报墙交给根层悬浮。
+        if !poster && let Some(bar) = self.intensive_bar(p, bar_w, cx) {
             page = page.child(
                 div()
                     .w_full()
@@ -846,7 +902,7 @@ impl AppState {
             .gap(px(2.))
             .px(px(6.))
             .rounded(px(20.))
-            .bg(p.panel)
+            .bg(p.overlay_bg())
             .border_1()
             .border_color(p.hair())
             .shadow(if p.sharp {

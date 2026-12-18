@@ -216,8 +216,24 @@ impl AppState {
         cx.notify();
     }
 
+    /// 官方公开文字稿优先：已有缓存且没有本机 ASR 派生标记时，迟到/并行的 ASR 结果不能覆盖。
+    /// 本机 ASR 自己写成缓存时一定同时写 `asr/<id>.json`，官方稿到达时会清掉这个标记。
+    fn asr_would_clobber_official(has_doc: bool, has_asr_cache: bool) -> bool {
+        has_doc && !has_asr_cache
+    }
+
     /// 把转写结果装成 `transcript::Doc`（只有整句，没有词级时间；真壳词级 JSON 才带 words）。
-    pub(crate) fn apply_asr(&mut self, id: &str, segs: Vec<crate::asr::Seg>) {
+    /// 返回 false 表示没有落盘（空结果，或已有公开文字稿、拒绝覆盖）。
+    pub(crate) fn apply_asr(&mut self, id: &str, segs: Vec<crate::asr::Seg>) -> bool {
+        if segs.is_empty() {
+            return false;
+        }
+        let has_doc = crate::transcript::has_valid_cache(id);
+        let has_asr = crate::asr::cached_path(id).exists();
+        if Self::asr_would_clobber_official(has_doc, has_asr) {
+            crate::log_info!("asr", "{id} 已有公开文字稿，忽略本机转写结果");
+            return false;
+        }
         let audio_secs = self
             .library
             .episodes()
@@ -245,11 +261,14 @@ impl AppState {
             })
             .collect();
         crate::asr::store_cached(id, &segs);
+        let doc = transcript::Doc { cues, audio_secs };
+        crate::transcript::store_doc(id, &doc);
         let is_current = self.current_episode().map(|e| e.id == id).unwrap_or(false);
         if is_current {
-            *self.rt.doc_mut() = Some(transcript::Doc { cues, audio_secs });
+            *self.rt.doc_mut() = Some(doc);
             *self.rt.doc_for_mut() = id.to_string();
         }
+        true
     }
 
     /// 播放时把「当前句 + 后三句」里缺中文的排进后台翻译（真壳 `trPrimeCues`）。
@@ -325,5 +344,25 @@ impl AppState {
             let _ = tx.send(crate::events::AppEvent::TrPrime(pairs));
         });
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppState;
+
+    #[test]
+    fn official_transcript_beats_local_asr() {
+        assert!(AppState::asr_would_clobber_official(true, false));
+    }
+
+    #[test]
+    fn asr_cache_can_refresh_its_own_doc() {
+        assert!(!AppState::asr_would_clobber_official(true, true));
+    }
+
+    #[test]
+    fn missing_doc_is_filled_by_asr() {
+        assert!(!AppState::asr_would_clobber_official(false, false));
     }
 }

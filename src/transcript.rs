@@ -32,10 +32,9 @@ pub struct Doc {
 }
 
 pub fn cache_dir() -> PathBuf {
-    let base = std::env::var("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir());
-    let dir = base.join("myt-gpui").join("transcripts");
+    // 跟存档同目录：正常运行时就是 `%LOCALAPPDATA%\myt-gpui\transcripts`；
+    // 注入 `MYT_STATE_DIR` 验收时也落在靶子目录里，不碰用户真实缓存。
+    let dir = crate::store::dir().join("transcripts");
     let _ = fs::create_dir_all(&dir);
     dir
 }
@@ -528,6 +527,55 @@ pub fn has_cache(ep: &Episode) -> bool {
     cache_path(&ep.id).exists()
 }
 
+/// 缓存里有没有一份**可解析且非空**的文字稿。
+/// 只看文件存在会把截断/空稿当成已有稿，导致离线流程跳过补拉或转写。
+pub fn has_valid_cache(id: &str) -> bool {
+    cached_by_id(id)
+        .map(|d| !d.cues.is_empty())
+        .unwrap_or(false)
+}
+
+/// 删掉某集的文字稿缓存（删除本机转写派生稿、或由官方稿替换后的清理入口）。
+pub fn clear_cached(id: &str) {
+    let _ = fs::remove_file(cache_path(id));
+}
+
+/// 把本机 ASR 产出的文字稿按缓存 JSON 形状落盘（下载管理页「文字稿 N」与离线阅读都读它）。
+pub fn store_doc(id: &str, doc: &Doc) {
+    let segments: Vec<Value> = doc
+        .cues
+        .iter()
+        .filter(|c| !c.en.trim().is_empty())
+        .map(|c| {
+            let text = match &c.zh {
+                Some(z) if !z.trim().is_empty() => format!("{}\n{}", c.en, z),
+                _ => c.en.clone(),
+            };
+            let words: Vec<Value> = c
+                .words
+                .iter()
+                .map(|w| serde_json::json!([w.text, w.s * 1000., ((w.e - w.s).max(0.)) * 1000.]))
+                .collect();
+            serde_json::json!({
+                "start": c.t * 1000.,
+                "end": c.end * 1000.,
+                "text": text,
+                "words": words,
+            })
+        })
+        .collect();
+    if segments.is_empty() {
+        return;
+    }
+    let body = serde_json::json!({
+        "audio_seconds": doc.audio_secs,
+        "segments": segments,
+    });
+    if let Ok(s) = serde_json::to_string(&body) {
+        let _ = fs::write(cache_path(id), s);
+    }
+}
+
 /// 后台下载并解析，结果走 [`crate::events::AppEvent::Doc`]。
 ///
 /// 事件带单集 id：换集之后迟到的旧稿在分发处被丢掉（以前靠把接收端置 `None` 作废）。
@@ -554,6 +602,9 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
                 // `cached()` 以后每次都返回 None（文件却一直在），白占缓存位。
                 let d = parse(&body);
                 if d.is_some() {
+                    // 官方稿落地即撤掉本机 ASR 派生标记：并行的 ASR 若稍后回来，
+                    // `apply_asr` 会看到「有官方稿、无 ASR 标记」并拒绝覆盖。
+                    crate::asr::clear_cached(&ep_id);
                     let _ = fs::write(&path, &body);
                 }
                 d

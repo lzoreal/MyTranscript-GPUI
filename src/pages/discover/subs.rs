@@ -63,7 +63,7 @@ impl AppState {
             .rounded(p.r(8.))
             .border_1()
             .border_color(p.line)
-            .bg(p.panel)
+            .bg(p.overlay_bg())
             .shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(12.), p.shadow().into()).blur_radius(px(28.)),
             ])
@@ -132,13 +132,22 @@ impl AppState {
                     })),
             )
             .child(
-                ui::pill_button(self.rt.motion(), p, "切换双语/英文", false)
-                    .id("subs-lang")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.prefs.bilingual_mut() = !this.prefs.bilingual();
-                        this.save();
-                        cx.notify();
-                    })),
+                ui::pill_button(
+                    self.rt.motion(),
+                    p,
+                    if self.prefs.bilingual() {
+                        "切换为纯英文"
+                    } else {
+                        "切换为中英双语"
+                    },
+                    false,
+                )
+                .id("subs-lang")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.prefs.bilingual_mut() = !this.prefs.bilingual();
+                    this.save();
+                    cx.notify();
+                })),
             )
             .child(
                 ui::pill_button(
@@ -268,6 +277,12 @@ impl AppState {
             div()
         };
 
+        let live_line = if live_on {
+            let pct = (self.rt.live_progress().clamp(0., 1.) * 100.) as u32;
+            format!("实时识别：运行中（缓冲 {pct}%）")
+        } else {
+            "实时识别：未开启".to_string()
+        };
         let inner = div()
             .w_full()
             .max_w(px(760.))
@@ -301,12 +316,25 @@ impl AppState {
             .child(
                 div()
                     .mb(px(6.))
-                    .text_size(px(12.5))
-                    .line_height(px(21.))
-                    .text_color(p.muted)
-                    .child(format!(
-                        "{cues} 句 · {words} 个词级时间点 · 高亮模式 {highlight} · 语言 {lang}"
-                    )),
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .line_height(px(20.))
+                            .text_color(p.muted)
+                            .child(format!(
+                                "当前文字稿：{cues} 句 · {highlight}高亮 · {lang}"
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .line_height(px(18.))
+                            .text_color(p.dim)
+                            .child(format!("{words} 个词级时间点 · {live_line}")),
+                    ),
             )
             .child(
                 div()
@@ -368,9 +396,9 @@ impl AppState {
                     .w_full()
                     .p(px(18.))
                     .border_1()
-                    .border_color(p.line)
-                    .rounded(p.r(13.))
-                    .bg(p.panel)
+                    .border_color(p.surface_line())
+                    .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                    .bg(p.surface())
                     .flex()
                     .flex_col()
                     .child(inner),

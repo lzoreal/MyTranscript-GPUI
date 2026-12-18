@@ -10,7 +10,7 @@ impl AppState {
     /// 平台能力声明：GPUI 没有 canvas 2D，光栅化走 `sharecard`（Windows System.Drawing）；
     /// 非 Windows 返回 Err，由这里降级成 toast 说明，不静默失败。
     pub fn study_quote_card(&mut self, ci: usize, cx: &mut Context<Self>) {
-        let Some(cue) = self.rt.doc.as_ref().and_then(|d| d.cues.get(ci).cloned()) else {
+        let Some(cue) = self.rt.doc().as_ref().and_then(|d| d.cues.get(ci).cloned()) else {
             return;
         };
         let show = self
@@ -56,7 +56,7 @@ impl AppState {
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ");
-                self.ui.quote_card = Some(crate::state::ui::QuoteCard {
+                *self.ui.quote_card_mut() = Some(crate::state::ui::QuoteCard {
                     path,
                     text: lines.join("\n"),
                     stamp,
@@ -70,14 +70,14 @@ impl AppState {
 
     /// 关掉金句卡预览（真壳 `studyCloseQuoteCard`：✕、点遮罩、Esc 都走这里）。
     pub fn quote_card_close(&mut self, cx: &mut Context<Self>) {
-        if self.ui.quote_card.take().is_some() {
+        if self.ui.quote_card_mut().take().is_some() {
             cx.notify();
         }
     }
 
     /// 「复制文字」：真壳 `data-quote-copy` → `已复制卡片文字。` / `复制失败，请手动选择文本。`
     pub fn quote_card_copy(&mut self, cx: &mut Context<Self>) {
-        let Some(card) = self.ui.quote_card.as_ref() else {
+        let Some(card) = self.ui.quote_card().as_ref() else {
             return;
         };
         if card.text.trim().is_empty() {
@@ -91,7 +91,7 @@ impl AppState {
     /// 「下载 PNG」：把预览图拷进「下载」目录（真壳 `data-quote-download` 的浏览器下载），
     /// 成功给 `金句卡片已保存。`，失败如实说清是哪一步。
     pub fn quote_card_download(&mut self, cx: &mut Context<Self>) {
-        let Some(card) = self.ui.quote_card.as_ref() else {
+        let Some(card) = self.ui.quote_card().as_ref() else {
             return;
         };
         let out = std::env::var_os("USERPROFILE")

@@ -14,7 +14,7 @@ impl AppState {
             "华盛顿 · 每小时新闻",
             "巴塞尔 · 古典音乐",
         ];
-        let i = self.prefs.station.unwrap_or(0).min(2);
+        let i = self.prefs.station().unwrap_or(0).min(2);
 
         let top = div()
             .flex()
@@ -33,18 +33,18 @@ impl AppState {
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(11.5))
-                    .text_color(crate::motion::hover_color("live-back", p.muted, p.ink))
+                    .text_color(self.rt.motion().hover_color("live-back", p.muted, p.ink))
                     .cursor_pointer()
-                    .child(crate::motion::hover_probe("live-back", "live-back"))
+                    .child(self.rt.motion().hover_probe("live-back", "live-back"))
                     .child(icons::icon(
                         "chevron_left",
                         13.,
-                        gpui::Rgba::from(crate::motion::hover_color("live-back", p.muted, p.ink)),
+                        gpui::Rgba::from(self.rt.motion().hover_color("live-back", p.muted, p.ink)),
                     ))
                     .child("电台")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.ui.player_open = false;
-                        this.ui.page = Page::Radio;
+                        *this.ui.player_open_mut() = false;
+                        *this.ui.page_mut() = Page::Radio;
                         cx.notify();
                     })),
             )
@@ -53,7 +53,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .gap(px(7.))
-                    .child(icons::icon("waves", 12., p.accent2))
+                    .child(icons::icon("waves", 12., p.status()))
                     .child(
                         div()
                             .text_size(px(9.5))
@@ -66,17 +66,17 @@ impl AppState {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().size(px(6.)).rounded_full().bg(p.accent2))
+                    .child(div().size(px(6.)).rounded_full().bg(p.status()))
                     .child(
                         div()
                             .text_size(px(9.5))
-                            .text_color(p.accent2)
+                            .text_color(p.status())
                             .child(ui::tracked("LIVE")),
                     ),
             );
 
         // 电平条跟着播放状态动：每 250ms 重绘一次，相位来自已播秒数
-        let phase = (self.library.elapsed * 4.) as usize;
+        let phase = (self.library.elapsed() * 4.) as usize;
         let mut eq = div().flex().items_end().gap(px(3.)).h(px(34.));
         for b in 0..28 {
             let h = 6. + ((b * 37 + phase * 11) % 26) as f32;
@@ -86,7 +86,7 @@ impl AppState {
                     .h(px(h))
                     .rounded_full()
                     .bg(if b % 4 == 0 { p.accent } else { p.line })
-                    .opacity(if self.library.playing { 1. } else { 0.4 }),
+                    .opacity(if self.library.playing() { 1. } else { 0.4 }),
             );
         }
 
@@ -107,7 +107,13 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .gap(px(22.))
-                    .child(ui::cover(&NAMES[i][..1], 200., NAMES[i], 78.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        &NAMES[i][..1],
+                        200.,
+                        NAMES[i],
+                        78.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -117,7 +123,7 @@ impl AppState {
                             .child(
                                 div()
                                     .text_size(px(9.5))
-                                    .text_color(p.accent2)
+                                    .text_color(p.status())
                                     .child(ui::tracked("ON AIR · 直播")),
                             )
                             .child(
@@ -145,13 +151,13 @@ impl AppState {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .child(crate::motion::hover_wash(
+                                    .child(self.rt.motion().hover_wash(
                                         "live-play",
                                         gpui::Hsla::from(p.accent),
                                         px(999.),
                                     ))
                                     .child(icons::icon(
-                                        if self.library.playing {
+                                        if self.library.playing() {
                                             "pause"
                                         } else {
                                             "play"
@@ -165,10 +171,10 @@ impl AppState {
                                     })),
                             )
                             .child(
-                                ui::pill_button(p, "收起播放器", false)
+                                ui::pill_button(self.rt.motion(), p, "收起播放器", false)
                                     .id("live-close")
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.ui.player_open = false;
+                                        *this.ui.player_open_mut() = false;
                                         cx.notify();
                                     })),
                             ),

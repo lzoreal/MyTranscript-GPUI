@@ -15,19 +15,19 @@ impl AppState {
         let Some((key, _)) = self.study_card_key() else {
             return;
         };
-        if self.ui.study_ai.card.busy {
+        if self.ui.study_ai().card.busy {
             return;
         }
         if let Some(data) = self.study_cached_current(&key) {
-            self.ui.study_ai.card = AiCard {
+            self.ui.study_ai_mut().card = AiCard {
                 key,
                 busy: false,
                 error: None,
                 data: Some(data),
             };
-        } else if self.ui.study_ai.card.key != key {
+        } else if self.ui.study_ai().card.key != key {
             // 换句了：上一句的结果不能顶着显示
-            self.ui.study_ai.card = AiCard {
+            self.ui.study_ai_mut().card = AiCard {
                 key,
                 ..Default::default()
             };
@@ -36,17 +36,18 @@ impl AppState {
 
     /// 缓存里的当前句分析（换句/重启后仍能直接显示）。
     pub fn study_cached_current(&self, key: &str) -> Option<Current> {
-        let e = self.library.study_store.cache.get(key)?;
+        let e = self.library.study_store().cache.get(key)?;
         serde_json::from_value(e.data.clone()).ok()
     }
 
     pub(crate) fn study_put_current(&mut self, key: &str, data: &Current) {
         let at = now_ms();
         let v = serde_json::to_value(data).unwrap_or(serde_json::Value::Null);
-        self.library.study_store.cache.put(
-            key.to_string(),
-            Entry::signed(v, at, &self.study_sig("cur-v1")),
-        );
+        let sig = self.study_sig("cur-v1");
+        self.library
+            .study_store_mut()
+            .cache
+            .put(key.to_string(), Entry::signed(v, at, &sig));
         self.study_save();
     }
 
@@ -56,11 +57,11 @@ impl AppState {
             self.toast("这一集还没有文字稿", cx);
             return;
         };
-        if self.ui.study_ai.card.busy {
+        if self.ui.study_ai().card.busy {
             return;
         }
         if !force && let Some(data) = self.study_cached_current(&key) {
-            self.ui.study_ai.card = AiCard {
+            self.ui.study_ai_mut().card = AiCard {
                 key: key.clone(),
                 busy: false,
                 error: None,
@@ -70,7 +71,7 @@ impl AppState {
             return;
         }
         if !self.study_ready() {
-            self.ui.study_ai.card = AiCard {
+            self.ui.study_ai_mut().card = AiCard {
                 key: key.clone(),
                 busy: false,
                 error: Some("请先在「设置 → AI 学英语」填写 API Key 和模型。".to_string()),
@@ -81,7 +82,7 @@ impl AppState {
         }
         let cues = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| d.cues.clone())
             .unwrap_or_default();
@@ -98,9 +99,9 @@ impl AppState {
             .unwrap_or_default();
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyCard);
-        self.ui.study_ai.card = AiCard {
+        self.ui.study_ai_mut().card = AiCard {
             key: key.clone(),
             busy: true,
             error: None,
@@ -109,9 +110,7 @@ impl AppState {
         crate::task::spawn("study-card", move || {
             let system = study_ai::current_system(&lang);
             let user = study_ai::current_user(&target, &prev, &next, &show, &episode);
-            let r = crate::ai::chat(&cfg, &system, &user)
-                .map(|raw| study_ai::parse_current(&raw))
-                .map_err(|e| e.to_string());
+            let r = crate::ai::chat(&cfg, &system, &user).map(|raw| study_ai::parse_current(&raw));
             let _ = tx.send(crate::events::AppEvent::StudyCard { key, res: r });
         });
         cx.notify();

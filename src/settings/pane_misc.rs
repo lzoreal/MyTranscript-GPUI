@@ -14,11 +14,23 @@ impl AppState {
         out = out.child(self.toggle_row(p, Togg::AutoDownload, auto_dl, cx));
         out = out.child(self.pick_row(p, Pick::AutoCount, cx));
         let del_played = self.prefs.auto_delete_played();
-        out = out.child(self.toggle_row(p, Togg::AutoDeletePlayed, del_played, cx));
+        out = out.child(if auto_dl {
+            self.toggle_row(p, Togg::AutoDeletePlayed, del_played, cx)
+        } else {
+            self.toggle_row_disabled(p, Togg::AutoDeletePlayed, del_played)
+        });
         let del_queue = self.prefs.auto_delete_not_in_queue();
-        out = out.child(self.toggle_row(p, Togg::AutoDeleteNotInQueue, del_queue, cx));
+        out = out.child(if auto_dl {
+            self.toggle_row(p, Togg::AutoDeleteNotInQueue, del_queue, cx)
+        } else {
+            self.toggle_row_disabled(p, Togg::AutoDeleteNotInQueue, del_queue)
+        });
         let keep_fav = self.prefs.auto_keep_favorites();
-        out = out.child(self.toggle_row(p, Togg::AutoKeepFavorites, keep_fav, cx));
+        out = out.child(if auto_dl {
+            self.toggle_row(p, Togg::AutoKeepFavorites, keep_fav, cx)
+        } else {
+            self.toggle_row_disabled(p, Togg::AutoKeepFavorites, keep_fav)
+        });
         out = out.child(self.pick_row(p, Pick::AutoCap, cx));
         let notify = self.prefs.auto_notify();
         out = out.child(self.toggle_row(p, Togg::AutoNotify, notify, cx));
@@ -248,7 +260,10 @@ impl AppState {
                     )),
                 ))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.remove_subscription(&key_rm, cx);
+                    this.request_confirm(
+                        crate::state::ui::ConfirmAction::RemoveSubscription(key_rm.clone()),
+                        cx,
+                    );
                 }));
             out = out.child(
                 div()
@@ -278,9 +293,9 @@ impl AppState {
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_size(px(11.))
-                                    .line_height(px(14.))
-                                    .font_family("Consolas")
-                                    .child(ui::tracked(&url.to_uppercase())),
+                                    .line_height(px(16.))
+                                    .text_color(p.muted)
+                                    .child(url.clone()),
                             ),
                     )
                     .child(
@@ -387,52 +402,55 @@ impl AppState {
                     this.toast(&msg, cx);
                 })),
         ));
-        out = out.child(row(
-            p,
-            "从文件同步",
-            "导入另一台设备导出的 JSON；合并订阅、进度、收藏和已听记录",
-            // 真壳 `.setting-row>div{flex:1 1 0}`：包在 flex:1 的 div 里，按钮从右半栏左缘起排
-            div().flex_1().flex().child(
-                div()
-                    .id("data-import")
-                    .px(px(12.))
-                    .py(px(7.))
-                    .rounded(p.r(6.))
-                    .border_1()
-                    .border_color(self.rt.motion().hover_color("set-导入 JSON", p.line, p.ink))
-                    .text_size(px(11.5))
-                    .cursor_pointer()
-                    .relative()
-                    .child(
-                        self.rt
-                            .motion()
-                            .hover_probe("set-导入 JSON", "set-导入 JSON"),
-                    )
-                    .child("选择文件")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let Some(path) = pick_file(&["json"], "导入本地数据") else {
-                            return;
-                        };
-                        let msg = match std::fs::read_to_string(&path)
-                            .map_err(|e| e.to_string())
-                            .and_then(|t| {
-                                serde_json::from_str::<crate::store::Saved>(&t)
-                                    .map_err(|e| e.to_string())
-                            }) {
-                            Ok(saved) => {
-                                let subs = saved.subscribed.len();
-                                let favs = saved.favorites.len();
-                                *this.rt.saved_mut() = saved;
-                                this.restore();
-                                this.save();
-                                format!("已导入：{subs} 档订阅、{favs} 条摘录")
-                            }
-                            Err(e) => format!("导入失败：{e}"),
-                        };
-                        this.toast(&msg, cx);
-                    })),
-            ),
-        ));
+        out = out.child(
+            row(
+                p,
+                "从文件同步",
+                "导入另一台设备导出的 JSON；合并订阅、进度、收藏和已听记录",
+                // 真壳 `.setting-row>div{flex:1 1 0}`：包在 flex:1 的 div 里，按钮从右半栏左缘起排
+                div().flex_1().flex().child(
+                    div()
+                        .id("data-import")
+                        .px(px(12.))
+                        .py(px(7.))
+                        .rounded(p.r(6.))
+                        .border_1()
+                        .border_color(self.rt.motion().hover_color("set-导入 JSON", p.line, p.ink))
+                        .text_size(px(11.5))
+                        .cursor_pointer()
+                        .relative()
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe("set-导入 JSON", "set-导入 JSON"),
+                        )
+                        .child("选择文件")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let Some(path) = pick_file(&["json"], "导入本地数据") else {
+                                return;
+                            };
+                            let msg = match std::fs::read_to_string(&path)
+                                .map_err(|e| e.to_string())
+                                .and_then(|t| {
+                                    serde_json::from_str::<crate::store::Saved>(&t)
+                                        .map_err(|e| e.to_string())
+                                }) {
+                                Ok(saved) => {
+                                    let subs = saved.subscribed.len();
+                                    let favs = saved.favorites.len();
+                                    *this.rt.saved_mut() = saved;
+                                    this.restore();
+                                    this.save();
+                                    format!("已导入：{subs} 档订阅、{favs} 条摘录")
+                                }
+                                Err(e) => format!("导入失败：{e}"),
+                            };
+                            this.toast(&msg, cx);
+                        })),
+                ),
+            )
+            .items_start(),
+        );
         out = out.child(row(
             p,
             "清除本地数据",
@@ -451,27 +469,40 @@ impl AppState {
                 .child(self.rt.motion().hover_probe("set-清除", "set-清除"))
                 .child("清除")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    let _ = std::fs::remove_file(crate::store::path());
-                    this.library.favorites_mut().clear();
-                    this.library.downloaded_mut().clear();
-                    this.library.subscribed_mut().clear();
-                    this.library.notes_mut().clear();
-                    this.prefs.off_modules_mut().clear();
-                    this.prefs.nav_hidden_mut().clear();
-                    this.prefs.sidebar_order_mut().clear();
-                    *this.prefs.auto_next_mut() = true;
-                    *this.prefs.remember_mut() = true;
-                    *this.prefs.skip_ads_mut() = false;
-                    *this.prefs.skip_chapter_ads_mut() = false;
-                    *this.prefs.lang_mut() = crate::store::LangMode::En;
-                    *this.prefs.queue_order_mut() = crate::store::QueueOrder::Sequential;
-                    *this.prefs.vol_cap_mut() = 1.;
-                    *this.prefs.skip_level_mut() = crate::store::SkipLevel::AdsPromo;
-                    *this.prefs.auto_refresh_h_mut() = 0;
-                    *this.rt.saved_mut() = Default::default();
-                    this.save();
-                    this.toast("本机数据已清除（存档文件已删）", cx);
+                    this.request_confirm(crate::state::ui::ConfirmAction::ClearLocalData, cx);
                 })),
+        ));
+        let archive_size = std::fs::metadata(crate::store::path())
+            .map(|m| m.len())
+            .unwrap_or(0);
+        let size_txt = if archive_size >= 1024 * 1024 {
+            format!("{:.1} MB", archive_size as f64 / (1024. * 1024.))
+        } else if archive_size >= 1024 {
+            format!("{:.1} KB", archive_size as f64 / 1024.)
+        } else {
+            format!("{archive_size} B")
+        };
+        let exported = std::fs::metadata(crate::store::dir().join("export.json"))
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|d| {
+                if d.as_secs() < 60 {
+                    "刚刚".to_string()
+                } else if d.as_secs() < 3600 {
+                    format!("{} 分钟前", d.as_secs() / 60)
+                } else if d.as_secs() < 86_400 {
+                    format!("{} 小时前", d.as_secs() / 3600)
+                } else {
+                    format!("{} 天前", d.as_secs() / 86_400)
+                }
+            })
+            .unwrap_or_else(|| "尚未导出".to_string());
+        out = out.child(note(
+            p,
+            &format!(
+                "当前本机存档 {size_txt}；上次导出：{exported}（写入应用数据目录的 export.json）。"
+            ),
         ));
         out
     }
@@ -498,8 +529,22 @@ impl AppState {
             .flex()
             .flex_col()
             .child(kv("站点", "MyTranscript"))
+            .child(kv("应用版本", concat!("v", env!("CARGO_PKG_VERSION"))))
+            .child(kv(
+                "构建",
+                if cfg!(debug_assertions) {
+                    "调试构建"
+                } else {
+                    "发布构建"
+                },
+            ))
+            .child(kv("界面引擎", "GPUI 0.3"))
             .child(kv("数据来源", "非官方 transcript 增强 RSS"))
             .child(kv("播放与订阅", "全部保存在本机"))
+            .child(note(
+                p,
+                "当前为本地构建，不自动联网检查更新；需要更新时拉取仓库后重新构建即可。",
+            ))
             .child(note(
                 p,
                 "站外播客的 feed 需要允许跨域；不允许时可在 RSS 设置里配置代理，或导入时粘贴 feed 内容。",

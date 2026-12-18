@@ -515,10 +515,10 @@ impl AppState {
             };
             let panel = div()
                 .p(px(18.))
-                .rounded(px(16.))
+                .rounded(p.r(14.))
                 .border_1()
-                .border_color(p.line)
-                .bg(p.panel)
+                .border_color(p.surface_line())
+                .bg(p.surface())
                 .flex()
                 .flex_col()
                 .child(div().child(searchbar))

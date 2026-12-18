@@ -1,10 +1,14 @@
 use crate::app::*;
+use crate::state::ui::ConfirmAction;
 use crate::theme::Kind;
 impl AppState {
     /// 截图/验收用：用环境变量直接落到某个页面、主题或播放器状态。
     pub(crate) fn apply_env_defaults(&mut self) {
         // 截图/自动化验收用的文本框与阅读参数注入
         let nl = |v: String| v.replace("\\n", "\n");
+        if let Some(v) = crate::probe::var("MYT_AI_PROVIDER") {
+            *self.prefs.ai_provider_mut() = nl(v);
+        }
         if let Some(v) = crate::probe::var("MYT_AI_BASE") {
             *self.prefs.ai_base_mut() = nl(v);
         }
@@ -194,6 +198,7 @@ impl AppState {
                 "noteshows" => *self.ui.sheet_mut() = Some(Sheet::NoteShow),
                 "addstation" => *self.ui.sheet_mut() = Some(Sheet::AddStation),
                 "tools" => *self.ui.sheet_mut() = Some(Sheet::Tools),
+                "sleepsheet" => *self.ui.sheet_mut() = Some(Sheet::Sleep),
                 // 截图时阅读页刚打开（0:00），真壳点精听只会提示先播几秒
                 "intensive" => {
                     *self.ui.toast_mut() = Some("先播放几秒，再来精听刚才这一句。".into());
@@ -359,6 +364,22 @@ impl AppState {
             && let Some(ep) = self.current_episode().map(|e| e.id.clone())
         {
             *self.rt.dl_want_mut() = Some(ep);
+        }
+        // 截图/自动化：直接弹出「下载后询问是否整集转写」确认层（验收弹窗版式与文案）。
+        if let Some(v) = crate::probe::var("MYT_DL_ASK") {
+            let id = if v.is_empty() || v == "1" {
+                self.current_episode()
+                    .map(|e| e.id.clone())
+                    .unwrap_or_default()
+            } else {
+                v
+            };
+            if !id.is_empty() {
+                *self.ui.confirm_mut() = Some(ConfirmAction::TranscribeAfterDownload {
+                    id,
+                    fetch_failed: crate::probe::on("MYT_DL_ASK_FAIL"),
+                });
+            }
         }
         if crate::probe::on("MYT_BITE_TEST") {
             *self.rt.bite_want_mut() = true;

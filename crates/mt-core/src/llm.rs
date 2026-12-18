@@ -5,6 +5,39 @@
 //! 请求体、响应与模型列表解析。真正的网络 IO 在 `src/ai.rs`，本模块只有
 //! `std + serde_json`，可脱网单测。
 
+use std::fmt;
+
+/// 领域层 LLM 协议错误：只携带文案（UI 会直接展示/拼 toast），
+/// 不引第三方错误库；壳层在 src/ai.rs 里映射成自己的 AppError::Ai。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LlmError(String);
+
+impl LlmError {
+    pub fn msg(m: impl Into<String>) -> Self {
+        Self(m.into())
+    }
+}
+
+impl fmt::Display for LlmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for LlmError {}
+
+impl From<String> for LlmError {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+impl From<&str> for LlmError {
+    fn from(s: &str) -> Self {
+        Self(s.to_string())
+    }
+}
+
 use serde_json::{Value, json};
 
 /// 三种线上协议。同一协议下换服务商只变端点与默认模型。
@@ -47,7 +80,7 @@ pub const PROVIDERS: [Provider; 7] = [
         id: "gemini",
         label: "Gemini",
         endpoint: "https://generativelanguage.googleapis.com/v1beta",
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
         proto: Protocol::Gemini,
     },
     Provider {
@@ -95,7 +128,7 @@ pub fn provider(id: &str) -> Option<&'static Provider> {
 }
 
 /// 服务商没填端点就用默认；填了就按协议补全路径。
-pub fn chat_url(p: &Provider, endpoint: &str, model: &str) -> Result<String, String> {
+pub fn chat_url(p: &Provider, endpoint: &str, model: &str) -> Result<String, LlmError> {
     let raw = endpoint.trim();
     let base = if raw.is_empty() { p.endpoint } else { raw };
     let base = base.trim_end_matches('/');
@@ -136,7 +169,7 @@ pub fn chat_url(p: &Provider, endpoint: &str, model: &str) -> Result<String, Str
 }
 
 /// 模型列表地址：真壳 `models_url` / `claude_models_url` / `gemini_models_url`。
-pub fn models_url(p: &Provider, endpoint: &str) -> Result<String, String> {
+pub fn models_url(p: &Provider, endpoint: &str) -> Result<String, LlmError> {
     let raw = endpoint.trim();
     let base = if raw.is_empty() { p.endpoint } else { raw };
     let mut base = base.trim_end_matches('/').to_string();
@@ -231,7 +264,7 @@ pub fn snippet(raw: &str) -> String {
 }
 
 /// 从响应里取助手文本。三种协议的形状各写一支。
-pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
+pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, LlmError> {
     let parsed: Value =
         serde_json::from_str(raw).map_err(|_| format!("AI 服务响应不是 JSON：{}", snippet(raw)))?;
     match p.proto {
@@ -252,7 +285,8 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
             Err(format!(
                 "AI 服务响应缺少 choices[0].message.content：{}",
                 snippet(raw)
-            ))
+            )
+            .into())
         }
         Protocol::Claude => {
             let joined: String = parsed["content"]
@@ -265,7 +299,7 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
                 })
                 .unwrap_or_default();
             if joined.is_empty() {
-                return Err(format!("Claude 响应缺少 content 文本：{}", snippet(raw)));
+                return Err(format!("Claude 响应缺少 content 文本：{}", snippet(raw)).into());
             }
             Ok(joined)
         }
@@ -288,7 +322,7 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
                 } else {
                     format!("（{reason}）")
                 };
-                return Err(format!("Gemini 没有返回文本{tag}：{}", snippet(raw)));
+                return Err(format!("Gemini 没有返回文本{tag}：{}", snippet(raw)).into());
             }
             Ok(joined)
         }
@@ -296,7 +330,7 @@ pub fn parse_chat(p: &Provider, raw: &str) -> Result<String, String> {
 }
 
 /// 模型列表：返回 `(id, 显示名)`，按 id 排序，空列表视为错误（真壳同）。
-pub fn parse_models(p: &Provider, raw: &str) -> Result<Vec<(String, String)>, String> {
+pub fn parse_models(p: &Provider, raw: &str) -> Result<Vec<(String, String)>, LlmError> {
     let parsed: Value = serde_json::from_str(raw)
         .map_err(|_| format!("模型列表响应不是 JSON：{}", snippet(raw)))?;
     let mut out: Vec<(String, String)> = Vec::new();
@@ -324,10 +358,10 @@ pub fn parse_models(p: &Provider, raw: &str) -> Result<Vec<(String, String)>, St
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         if out.is_empty() {
-            return Err(format!(
+            return Err(LlmError::msg(format!(
                 "Gemini 没有返回可用的 generateContent 模型：{}",
                 snippet(raw)
-            ));
+            )));
         }
         return Ok(out);
     }
@@ -349,7 +383,7 @@ pub fn parse_models(p: &Provider, raw: &str) -> Result<Vec<(String, String)>, St
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     if out.is_empty() {
-        return Err(format!("服务商没有返回可用模型：{}", snippet(raw)));
+        return Err(format!("服务商没有返回可用模型：{}", snippet(raw)).into());
     }
     Ok(out)
 }
@@ -495,7 +529,7 @@ mod tests {
         assert_eq!(parse_chat(p("gemini"), g).unwrap(), "yo");
         let blocked = r#"{"candidates":[],"promptFeedback":{"blockReason":"SAFETY"}}"#;
         let err = parse_chat(p("gemini"), blocked).unwrap_err();
-        assert!(err.contains("SAFETY"), "{err}");
+        assert!(err.to_string().contains("SAFETY"), "{err}");
         assert!(parse_chat(p("openai"), "<html>502</html>").is_err());
     }
 

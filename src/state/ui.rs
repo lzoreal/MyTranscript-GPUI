@@ -8,6 +8,35 @@ use gpui::{FocusHandle, ScrollHandle};
 use crate::app::{Page, Sheet};
 use crate::form::Field;
 
+/// 需要用户确认的破坏性操作。只存参数，真正执行在 `app/confirm.rs`。
+#[derive(Clone, PartialEq, Debug)]
+pub enum ConfirmAction {
+    ClearHistory,
+    ClearQueue,
+    ClearInbox,
+    ClearLocalFiles,
+    ClearStudyCache,
+    RemoveModel(String),
+    RemoveSubscription(String),
+    RevokePlugin(String, String),
+    ClearLocalData,
+    /// 音频已下载到本机、但没有现成文字稿：询问是否立即跑本机整集转写。
+    /// `fetch_failed` 表示 feed 本来有文字稿地址，只是公开稿拉取失败。
+    TranscribeAfterDownload {
+        id: String,
+        fetch_failed: bool,
+    },
+}
+
+/// 可在提示条上直接撤销的轻量操作（会话级，不落盘）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum UndoAction {
+    /// 取消收藏某集（撤销 = 重新收藏）
+    FavEpisode { id: String },
+    /// 从历史移除一条播放进度（撤销 = 写回进度）
+    HistoryProgress { id: String, pos: f32 },
+}
+
 /// 查词面板的一次会话（真壳 `#wordPanel` + `wordCurrent`）。
 /// `at` 是这个词在时间轴上的起点，有值时标题行给一个「本词 12:45」胶囊，点了跳播。
 #[derive(Clone, Debug, PartialEq)]
@@ -263,6 +292,8 @@ pub struct StudyAi {
     pub ep: AiEpisode,
     pub chapters: AiList<mt_core::study_ai::Chapter>,
     pub quotes: AiList<mt_core::study_ai::Quote>,
+    /// 单集页「AI 识别广告」的会话状态（`key = "ads:<epId>"`；缓存另存 study_store）。
+    pub ads: AiList<mt_core::adscan::AdRange>,
 }
 
 /// 金句卡预览（真壳 `#quoteCardWrap`）：生成后先看，再决定下载 / 复制文字。
@@ -289,6 +320,10 @@ pub struct Ui {
     page_last: Page,
     sheet_gen: u64,
     sheet_last: Option<Sheet>,
+    /// 正在退场的浮层（kind, 对应的 sheet_gen 世代）；渲染成残影一段时间后清掉。
+    sheet_closing: Option<(Sheet, u64)>,
+    /// 当前这次 sheet_overlay 调用是否在渲染退场残影（残影跳过自身入场动画）。
+    sheet_ghost: bool,
     toast_gen: u64,
     toast_last: Option<String>,
     player_open: bool,
@@ -317,11 +352,25 @@ pub struct Ui {
     set_sec: usize,
     toast: Option<String>,
     toast_hide_at: Option<std::time::Instant>,
+    /// 提示条上的「撤销」动作；与 undo_gen 配对，避免旧定时器清掉新动作
+    undo: Option<UndoAction>,
+    undo_gen: u64,
+    /// 收藏页搜索词与排序（0 = 最近收藏/默认，1 = 按节目名，2 = 按时长）
+    fav_q: String,
+    fav_sort: u8,
+    /// 历史页搜索词
+    hist_q: String,
+    /// 统计范围：0 = 全部时间，1 = 近 7 天，2 = 近 30 天
+    stats_range: u8,
+    /// 设置「模块开关」页内搜索词
+    mod_q: String,
     /// 阅读排版面板「实验数据」导入结果行（文案 + 0 默认 / 1 成功 / 2 失败）
     type_note: String,
     type_note_kind: u8,
     /// 摘录本「清空」的确认态（真壳 `confirm()`，我们画一个浮层）
     excerpt_clear_ask: bool,
+    /// 全局统一确认框：清空/删除/移除等破坏性操作先落到这里，由 `confirm_layer` 渲染
+    confirm: Option<ConfirmAction>,
 
     // —— 发现 / 搜索 / 电台的页内 tab ——
     disc_sort: u8,
@@ -427,6 +476,8 @@ pub struct Ui {
     poster_dock_shown: bool,
     /// 底栏每次开合递增：作为交叉淡入淡出动画的 id，避免复用已完成状态造成瞬切
     poster_dock_gen: u64,
+    /// 底栏悬停意图序号：进入/离开各递增一次，用来取消尚未到点的延迟展开/收起定时器
+    poster_dock_hover_seq: u64,
     /// 海报墙顶栏悬停展开态（真壳 `.topbar:hover{height:62px}`，右上角按钮随之淡入）
     poster_top_open: bool,
     /// 顶栏右上角按钮层是否仍挂载（240ms 淡出期间保持 true，结束后由定时器卸载）
@@ -565,6 +616,8 @@ impl Ui {
             page_last: Page::Home,
             sheet_gen: 0,
             sheet_last: None,
+            sheet_closing: None,
+            sheet_ghost: false,
             toast_gen: 0,
             toast_last: None,
             player_open: false,
@@ -583,9 +636,17 @@ impl Ui {
             set_sec: 0,
             toast: None,
             toast_hide_at: None,
+            undo: None,
+            undo_gen: 0,
+            fav_q: String::new(),
+            fav_sort: 0,
+            hist_q: String::new(),
+            stats_range: 0,
+            mod_q: String::new(),
             type_note: "timings sidecar、实验包 JSON，或本地 .vtt；也可直接拖进正文。".to_string(),
             type_note_kind: 0,
             excerpt_clear_ask: false,
+            confirm: None,
 
             disc_sort: 0,
             disc_sub: 0,
@@ -658,6 +719,7 @@ impl Ui {
             poster_dock_open: false,
             poster_dock_shown: false,
             poster_dock_gen: 0,
+            poster_dock_hover_seq: 0,
             poster_top_open: false,
             poster_top_shown: false,
             poster_top_gen: 0,
@@ -772,6 +834,18 @@ impl Ui {
     pub fn sheet_last_mut(&mut self) -> &mut Option<Sheet> {
         &mut self.sheet_last
     }
+    pub fn sheet_closing(&self) -> Option<(Sheet, u64)> {
+        self.sheet_closing
+    }
+    pub fn sheet_closing_mut(&mut self) -> &mut Option<(Sheet, u64)> {
+        &mut self.sheet_closing
+    }
+    pub fn sheet_ghost(&self) -> bool {
+        self.sheet_ghost
+    }
+    pub fn sheet_ghost_mut(&mut self) -> &mut bool {
+        &mut self.sheet_ghost
+    }
     pub fn toast_gen(&self) -> u64 {
         self.toast_gen
     }
@@ -880,6 +954,51 @@ impl Ui {
     pub fn toast_hide_at_mut(&mut self) -> &mut Option<std::time::Instant> {
         &mut self.toast_hide_at
     }
+    pub fn undo(&self) -> Option<&UndoAction> {
+        self.undo.as_ref()
+    }
+    pub fn set_undo(&mut self, action: Option<UndoAction>) -> u64 {
+        self.undo_gen = self.undo_gen.wrapping_add(1);
+        self.undo = action;
+        self.undo_gen
+    }
+    pub fn take_undo(&mut self) -> Option<UndoAction> {
+        self.undo_gen = self.undo_gen.wrapping_add(1);
+        self.undo.take()
+    }
+    pub fn undo_gen(&self) -> u64 {
+        self.undo_gen
+    }
+    pub fn fav_q(&self) -> &String {
+        &self.fav_q
+    }
+    pub fn fav_q_mut(&mut self) -> &mut String {
+        &mut self.fav_q
+    }
+    pub fn fav_sort(&self) -> u8 {
+        self.fav_sort
+    }
+    pub fn fav_sort_mut(&mut self) -> &mut u8 {
+        &mut self.fav_sort
+    }
+    pub fn hist_q(&self) -> &String {
+        &self.hist_q
+    }
+    pub fn hist_q_mut(&mut self) -> &mut String {
+        &mut self.hist_q
+    }
+    pub fn stats_range(&self) -> u8 {
+        self.stats_range
+    }
+    pub fn stats_range_mut(&mut self) -> &mut u8 {
+        &mut self.stats_range
+    }
+    pub fn mod_q(&self) -> &String {
+        &self.mod_q
+    }
+    pub fn mod_q_mut(&mut self) -> &mut String {
+        &mut self.mod_q
+    }
     pub fn type_note(&self) -> &String {
         &self.type_note
     }
@@ -897,6 +1016,12 @@ impl Ui {
     }
     pub fn excerpt_clear_ask_mut(&mut self) -> &mut bool {
         &mut self.excerpt_clear_ask
+    }
+    pub fn confirm(&self) -> Option<ConfirmAction> {
+        self.confirm.clone()
+    }
+    pub fn confirm_mut(&mut self) -> &mut Option<ConfirmAction> {
+        &mut self.confirm
     }
     pub fn disc_sort(&self) -> u8 {
         self.disc_sort
@@ -1319,6 +1444,12 @@ impl Ui {
     }
     pub fn poster_dock_gen_mut(&mut self) -> &mut u64 {
         &mut self.poster_dock_gen
+    }
+    pub fn poster_dock_hover_seq(&self) -> u64 {
+        self.poster_dock_hover_seq
+    }
+    pub fn poster_dock_hover_seq_mut(&mut self) -> &mut u64 {
+        &mut self.poster_dock_hover_seq
     }
     pub fn poster_top_open(&self) -> bool {
         self.poster_top_open

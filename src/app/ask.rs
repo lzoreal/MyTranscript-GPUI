@@ -39,7 +39,7 @@ impl AskPanel {
 impl AppState {
     /// 当前这一集的文字稿，转成 ask 需要的四元组（start, end, text, zh）。
     fn ask_cues(&self) -> Vec<(f64, f64, String, String)> {
-        match self.rt.doc.as_ref() {
+        match self.rt.doc().as_ref() {
             Some(d) if !d.cues.is_empty() => d
                 .cues
                 .iter()
@@ -50,33 +50,33 @@ impl AppState {
     }
 
     fn ask_q(&self) -> String {
-        self.ui.ask_input.trim().to_string()
+        self.ui.ask_input().trim().to_string()
     }
 
     /// 把面板绑到当前这一集：否则首帧 `reset_for` 会抹掉刚拿到的结果。
     fn ask_bind(&mut self) {
         if let Some(ep) = self.current_episode() {
             let id = ep.id.clone();
-            self.ui.ask.reset_for(&id);
+            self.ui.ask_mut().reset_for(&id);
         }
     }
 
     /// 输入框防抖：真壳 `input.oninput` 里 `setTimeout(doSearch, 350)`。
     /// 用一次性定时任务而不是 tick 轮询——输入停顿后只跑一次检索。
     pub fn ask_schedule(&mut self, cx: &mut Context<Self>) {
-        self.ui.ask.seq += 1;
-        let seq = self.ui.ask.seq;
+        self.ui.ask_mut().seq += 1;
+        let seq = self.ui.ask().seq;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(350))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.ui.ask.seq != seq {
+                if this.ui.ask().seq != seq {
                     return;
                 }
                 if this.ask_q().is_empty() {
-                    this.ui.ask.hits.clear();
-                    this.ui.ask.searched = false;
+                    this.ui.ask_mut().hits.clear();
+                    this.ui.ask_mut().searched = false;
                     cx.notify();
                     return;
                 }
@@ -90,15 +90,15 @@ impl AppState {
     pub fn ask_search(&mut self, cx: &mut Context<Self>) {
         self.ask_bind();
         let cues = self.ask_cues();
-        self.ui.ask.searched = true;
+        self.ui.ask_mut().searched = true;
         if cues.is_empty() {
-            self.ui.ask.hits.clear();
+            self.ui.ask_mut().hits.clear();
             cx.notify();
             return;
         }
         let q = self.ask_q();
         if q.is_empty() {
-            self.ui.ask.hits.clear();
+            self.ui.ask_mut().hits.clear();
             cx.notify();
             return;
         }
@@ -109,13 +109,13 @@ impl AppState {
             hits.len(),
             cues.len()
         );
-        self.ui.ask.hits = hits.into_iter().take(6).collect();
+        self.ui.ask_mut().hits = hits.into_iter().take(6).collect();
         cx.notify();
     }
 
     /// 「AI 回答」：先挑 8 段原话，再让模型按 ASK_SYSTEM 作答。
     pub fn ask_ai(&mut self, cx: &mut Context<Self>) {
-        if self.ui.ask.busy {
+        if self.ui.ask().busy {
             return;
         }
         self.ask_bind();
@@ -131,57 +131,57 @@ impl AppState {
         }
         if !self.study_ready() {
             let model = self.study_model();
-            self.ui.ask.answer = if model.is_empty() {
+            self.ui.ask_mut().answer = if model.is_empty() {
                 "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。".to_string()
             } else {
                 format!(
                     "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。（当前模型：{model}）"
                 )
             };
-            self.ui.ask.error = Some("setup".into());
+            self.ui.ask_mut().error = Some("setup".into());
             cx.notify();
             return;
         }
         let hits = ask::pick_context(&cues, &q, ask::ASK_TOP);
         if hits.is_empty() {
             // 真壳命中为空时直接给「模型没有依据可讲」，不再叠一句「没有找到相关原话」
-            self.ui.ask.searched = false;
-            self.ui.ask.hits.clear();
-            self.ui.ask.answer =
+            self.ui.ask_mut().searched = false;
+            self.ui.ask_mut().hits.clear();
+            self.ui.ask_mut().answer =
                 "文字稿里没有和这个问题相关的原话，模型没有依据可讲。换个说法再问。".to_string();
-            self.ui.ask.error = None;
+            self.ui.ask_mut().error = None;
             cx.notify();
             return;
         }
-        self.ui.ask.searched = true;
-        self.ui.ask.hits = hits.iter().take(8).cloned().collect();
+        self.ui.ask_mut().searched = true;
+        self.ui.ask_mut().hits = hits.iter().take(8).cloned().collect();
         let cfg = self.llm_config();
         let prompt = ask::build_prompt(&q, &hits);
-        let tx = self.rt.bus.sender();
-        self.ui.ask.busy = true;
-        self.ui.ask.answer = String::new();
-        self.ui.ask.error = None;
+        let tx = self.rt.bus().sender();
+        self.ui.ask_mut().busy = true;
+        self.ui.ask_mut().answer = String::new();
+        self.ui.ask_mut().error = None;
         crate::log_info!("ask", "问答「{q}」送 {} 段原话", hits.len());
         crate::task::spawn("ask-run", move || {
-            let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt).map_err(|e| e.to_string());
+            let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt);
             let _ = tx.send(crate::events::AppEvent::Ask(r));
         });
         cx.notify();
     }
 
     /// 模型回答到了（由 `app::dispatch` 在收到 `AppEvent::Ask` 时调用）。
-    pub fn ask_result(&mut self, r: Result<String, String>) -> bool {
-        self.ui.ask.busy = false;
+    pub fn ask_result(&mut self, r: crate::error::AppResult<String>) -> bool {
+        self.ui.ask_mut().busy = false;
         match r {
             Ok(text) => {
                 crate::log_info!("ask", "回答 {} 字", text.chars().count());
-                self.ui.ask.answer = text;
-                self.ui.ask.error = None;
+                self.ui.ask_mut().answer = text;
+                self.ui.ask_mut().error = None;
             }
             Err(e) => {
                 crate::log_warn!("ask", "回答失败：{e}");
-                self.ui.ask.answer = format!("回答失败：{e}");
-                self.ui.ask.error = Some("api".into());
+                self.ui.ask_mut().answer = format!("回答失败：{e}");
+                self.ui.ask_mut().error = Some("api".into());
             }
         }
         true

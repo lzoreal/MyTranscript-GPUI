@@ -21,9 +21,9 @@ impl AppState {
             crate::theme::Kind::Console => return self.home_console(p, cx),
             _ => {}
         }
-        let shows = self.library.catalog.shows.clone();
-        let episodes = self.library.episodes.clone();
-        let subscribed = self.library.subscribed.clone();
+        let shows = self.library.catalog().shows.clone();
+        let episodes = self.library.episodes().clone();
+        let subscribed = self.library.subscribed().clone();
 
         let mast = div()
             .flex()
@@ -90,7 +90,7 @@ impl AppState {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .child(crate::motion::hover_wash(
+                                    .child(self.rt.motion().hover_wash(
                                         "home-go",
                                         gpui::Hsla::from(p.ink),
                                         px(999.),
@@ -101,7 +101,7 @@ impl AppState {
                                     .child(icons::icon(
                                         "chevron_right",
                                         14.,
-                                        crate::motion::hover_color("home-go", p.ink, p.bg).into(),
+                                        self.rt.motion().hover_color("home-go", p.ink, p.bg).into(),
                                     )),
                             ),
                     ),
@@ -159,7 +159,7 @@ impl AppState {
             let left = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
             let ep_id = ep.id.clone();
             let click_id = ep_id.clone();
-            continue_col = continue_col.child(crate::motion::hover_fade(
+            continue_col = continue_col.child(self.rt.motion().hover_fade(
                 format!("cont-{}", ep_id),
                 p.line2,
                 p.line,
@@ -181,7 +181,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(ep) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -189,7 +189,13 @@ impl AppState {
                             this.play_episode(ep, cx);
                         }
                     }))
-                    .child(ui::cover(ui::initial_of(&ep.show), 56., &ep.slug, 5.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        56.,
+                        &ep.slug,
+                        5.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -263,7 +269,7 @@ impl AppState {
                     })
                     .px(px(if p.kind == Kind::Console { 14. } else { 0. }))
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("rec-{}", ep_id),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -271,7 +277,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(ep) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -344,8 +350,8 @@ impl AppState {
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "订阅" })
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if !this.library.subscribed.remove(&slug) {
-                                    this.library.subscribed.insert(slug.clone());
+                                if !this.library.subscribed_mut().remove(&slug) {
+                                    this.library.subscribed_mut().insert(slug.clone());
                                 }
                                 cx.notify();
                             })),

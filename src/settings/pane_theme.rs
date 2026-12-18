@@ -145,19 +145,27 @@ impl AppState {
                         div()
                             .text_size(px(11.))
                             .text_color(card_ink)
-                            .child(label.to_string()),
+                            .child(match eyebrow {
+                                Some(e) => format!("{label} · {e}"),
+                                None => label.to_string(),
+                            }),
                     ),
                 )
-                // 包卡的小标「竖栏档」绝对贴在卡片左下（left 8 / bottom 7，11px 600，字距 .08em）
-                .when_some(eyebrow, |d, e| {
+                // 选中态除了描边/内阴影，再给一个明确角标，避免只看边框分不清当前主题
+                .when(on, |d| {
                     d.child(
                         div()
                             .absolute()
-                            .left(px(8.))
-                            .bottom(px(7.))
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child(ui::tracked(e)),
+                            .top(px(5.))
+                            .right(px(6.))
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded_full()
+                            .bg(p.accent)
+                            .text_size(px(8.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.on_accent)
+                            .child("使用中"),
                     )
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {

@@ -327,7 +327,13 @@ impl AppState {
             .bg(p.panel)
             .border_1()
             .border_color(p.line)
-            .rounded(px(if p.sharp { 0. } else { 4. }))
+            .rounded(if p.pack.poster() {
+                p.r(8.)
+            } else if p.sharp {
+                px(0.)
+            } else {
+                px(4.)
+            })
             .text_size(px(12.5))
             .text_color(p.ink)
             .cursor_pointer()
@@ -388,10 +394,20 @@ impl AppState {
                 .flex_col()
                 .py(px(4.))
                 .w(px(sel_w.max(88.)))
-                .bg(p.panel)
+                .bg(if p.pack.poster() {
+                    p.overlay_bg()
+                } else {
+                    p.panel
+                })
                 .border_1()
-                .border_color(p.line)
-                .rounded(px(if p.sharp { 0. } else { 4. }));
+                .border_color(p.surface_line())
+                .rounded(if p.pack.poster() {
+                    p.r(8.)
+                } else if p.sharp {
+                    px(0.)
+                } else {
+                    px(4.)
+                });
             if !p.sharp {
                 menu = menu.shadow(vec![
                     BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(26.)),
@@ -452,6 +468,12 @@ impl AppState {
                 this.apply_togg(t.clone(), cx);
             }));
         row(p, title, sub, sw)
+    }
+    /// 依赖未满足时的开关行：整行降低对比度且开关不可点。
+    pub(crate) fn toggle_row_disabled(&mut self, p: &Palette, t: Togg, on: bool) -> Div {
+        let (title, sub) = crate::settings::togg_spec(&t).unwrap_or(("", ""));
+        let sw = ui::switch(p, on).id(title).opacity(0.5);
+        row(p, title, sub, sw).opacity(0.48)
     }
     /// 模块开关：文案来自 `PAGE_MODULES` / `PLAYER_MODULES`，不进静态表。
     pub(crate) fn toggle_row_module(

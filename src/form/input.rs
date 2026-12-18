@@ -33,6 +33,30 @@ impl AppState {
         )
     }
 
+    /// 撑满宽度 + 指定高度（「本集问答」输入框要跟 `.btn` 同为 36 高）。
+    pub fn input_row_grow_h(
+        &mut self,
+        p: &Palette,
+        f: Field,
+        h: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        self.input_row_full(
+            p,
+            f,
+            None,
+            None,
+            None,
+            Some(h),
+            None,
+            false,
+            false,
+            false,
+            false,
+            cx,
+        )
+    }
+
     /// 撑满剩余宽度的输入框：真壳里「本集问答」的 `.ask-input` 是 `flex:1`，
     /// 按钮紧随其后，所以宽度由外层容器决定（`wrap` 只用于长文本换行估算）。
     pub fn input_row_grow(&mut self, p: &Palette, f: Field, cx: &mut Context<Self>) -> Div {
@@ -228,6 +252,8 @@ impl AppState {
             9.
         } else if f.tall() {
             8.
+        } else if h_override.is_some() {
+            ((h - LH) / 2.).max(0.)
         } else {
             7.
         };
@@ -270,11 +296,18 @@ impl AppState {
 
         let mut area = div().relative().h(px(h));
         if !bare {
+            let poster = p.pack.poster();
             area = area
-                .rounded(p.r(if note { 9. } else { 8. }))
+                .rounded(if poster {
+                    p.r(8.)
+                } else {
+                    p.r(if note { 9. } else { 8. })
+                })
                 .border_1()
                 .border_color(if focused { p.accent } else { p.line })
-                .bg(if note {
+                .bg(if poster {
+                    p.panel
+                } else if note {
                     p.bg
                 } else if focused {
                     p.panel

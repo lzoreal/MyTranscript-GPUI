@@ -567,7 +567,6 @@ pub struct SyncView {
 #[derive(Default)]
 pub struct LiveSyncState {
     last_read: Option<Instant>,
-    last_write: Option<Instant>,
     last_key: Option<(String, u64, bool)>,
     id: String,
     title: String,
@@ -581,7 +580,8 @@ pub struct LiveSyncState {
 }
 
 impl LiveSyncState {
-    /// 主播放器侧：400ms 一次或状态变化立即落盘；返回是否真的写了。
+    /// 主播放器侧：仅当进度/播放态变化才落盘；返回是否真的写了。
+    /// 暂停后键不再变化，不会再每 tick 重写同一个 JSON（主线程周期性掉帧的来源之一）。
     #[allow(clippy::too_many_arguments)]
     pub fn publish(
         &mut self,
@@ -619,7 +619,7 @@ impl LiveSyncState {
         seconds: u32,
         elapsed_ms: u64,
         playing: bool,
-        now: Instant,
+        _now: Instant,
     ) -> bool {
         // 暂停时用 1s 粒度去重，播放时 400ms
         let q = if playing {
@@ -629,11 +629,9 @@ impl LiveSyncState {
         };
         let key = (id.to_string(), q, playing);
         let changed = self.last_key.as_ref() != Some(&key);
-        let due = self
-            .last_write
-            .map(|t| now.duration_since(t).as_millis() >= 400)
-            .unwrap_or(true);
-        if !changed && !due {
+        // 只按状态去重：同一进度/播放态不再重复写盘（暂停后彻底静默）；
+        // 切集/暂停/跳转等状态变化立即落盘，不等 400ms 窗口。
+        if !changed {
             return false;
         }
         let updated_ms = std::time::SystemTime::now()
@@ -654,7 +652,6 @@ impl LiveSyncState {
             },
         );
         self.last_key = Some(key);
-        self.last_write = Some(now);
         true
     }
 
@@ -815,6 +812,18 @@ mod sync_tests {
         std::thread::sleep(Duration::from_millis(150));
         let v2 = wall.tick_at(&path, Instant::now()).unwrap();
         assert!((v2.elapsed_ms - 5000.).abs() < 1.);
+        // 暂停态不变：即使过了 400ms 去重窗口，也不应重复写盘
+        assert!(!main.publish_at(
+            &path,
+            "ep1",
+            "第一集",
+            "节目",
+            "show-slug",
+            3600,
+            5000,
+            false,
+            Instant::now() + Duration::from_millis(1000)
+        ));
         // 切集：id_changed 只报一次
         assert!(main.publish_at(
             &path,

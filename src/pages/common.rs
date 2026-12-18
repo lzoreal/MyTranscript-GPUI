@@ -14,9 +14,9 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
     if p.pack.poster() {
         card = card
             .rounded(p.r(14.))
-            .bg(gpui::rgba(0xffffff0e))
+            .bg(p.surface())
             .border_1()
-            .border_color(gpui::rgba(0xffffff16));
+            .border_color(p.surface_line());
     } else {
         // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
         card = card
@@ -119,45 +119,64 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
     row
 }
 
+/// 海报墙统一空态：真壳 `.empty-line`（34px 圆环 + accent 26% 芯点 + 12.5/1.8 文案 + 可选动作）。
+/// 圆角与描边跟全站卡片使用同一组语义令牌；底色用不透明的 `surface` 代替
+/// `panel @ 40%`——Windows 上「圆角 + 半透明填充」会渲染出对角斜纹带。
+/// `con_empty` / `empty_card` 都走这里，保证所有页的「空」长一样。
+pub(super) fn poster_empty_state(
+    p: &Palette,
+    caption: &str,
+    action: Option<gpui::AnyElement>,
+    mt: f32,
+) -> Div {
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(8.))
+        .h(px(210.))
+        .mt(px(mt))
+        .px(px(20.))
+        .py(px(26.))
+        .rounded(p.r(14.))
+        .border_1()
+        .border_color(p.surface_line())
+        .bg(p.surface())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(34.))
+                .mb(px(2.))
+                .rounded_full()
+                .border_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .size(px(10.))
+                        .rounded_full()
+                        .bg(p.accent.opacity(0.26)),
+                ),
+        )
+        .child(
+            div()
+                .text_size(px(12.5))
+                .line_height(px(22.5))
+                .text_color(p.muted)
+                .text_align(gpui::TextAlign::Center)
+                .child(caption.to_string()),
+        );
+    if let Some(a) = action {
+        card = card.child(a);
+    }
+    card
+}
+
 pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
     if p.pack.poster() {
-        // 真壳 `.empty-line`：虚线框 + 34px 圆底 accent 点 + 文案；填充 40% panel。
-        return div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(8.))
-            .h(px(210.))
-            .mt(px(16.))
-            .rounded(p.r(10.))
-            .bg(gpui::rgba(0xffffff05))
-            .border_1()
-            .border_dashed()
-            .border_color(gpui::rgba(0xffffff22))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(34.))
-                    .mb(px(2.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(p.line)
-                    .child(
-                        div()
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(p.accent.opacity(0.26)),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(gpui::rgba(0xf7f4ee9e))
-                    .child(caption.to_string()),
-            );
+        return poster_empty_state(p, caption, None, 16.);
     }
     div()
         .flex()

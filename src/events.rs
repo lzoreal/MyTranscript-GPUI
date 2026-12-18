@@ -141,6 +141,26 @@ pub enum AppEvent {
         total: usize,
         res: AppResult<usize>,
     },
+    /// 下载管理页整集转写：逐条回传；`next` 是队列里下一条（单条为 None），
+    /// `finished` 标记整批是否到此结束（取消 / 最后一条）。
+    DlAsr {
+        id: String,
+        next: Option<String>,
+        done: usize,
+        total: usize,
+        res: AppResult<Vec<Seg>>,
+        finished: bool,
+    },
+    /// 下载管理页整集转写进度（0..100）：Python 侧每出一个分段回传一次。
+    DlAsrProg {
+        id: String,
+        pct: f32,
+    },
+    /// 单集页「AI 识别广告」结果（`ep` 用于丢掉换集后的迟到结果）。
+    AiAds {
+        ep: String,
+        res: AppResult<Vec<mt_core::adscan::AdRange>>,
+    },
 }
 
 impl AppEvent {
@@ -176,6 +196,9 @@ impl AppEvent {
             Self::Chapters { .. } => "chapters",
             Self::VideoReady { .. } => "video-ready",
             Self::LocalAsr { .. } => "local-asr",
+            Self::DlAsr { .. } => "dl-asr",
+            Self::DlAsrProg { .. } => "dl-asr-prog",
+            Self::AiAds { .. } => "ai-ads",
         }
     }
 }

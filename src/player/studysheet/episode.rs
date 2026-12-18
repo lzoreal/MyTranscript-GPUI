@@ -36,32 +36,32 @@ impl AppState {
 
         // 章节 / 金句：真壳渲染时直接读缓存（`studyChapterEntry()`），所以打开整集屏
         // 就该看见上次的结果；我们的屏读 UI 状态，这里按需从缓存回填一次。
-        if self.ui.study_ai.chapters.data.is_none()
+        if self.ui.study_ai().chapters.data.is_none()
             && let Some(chs) = self.study_cached_chapters()
         {
-            self.ui.study_ai.chapters.key = format!("ch:{}", ep.id);
-            self.ui.study_ai.chapters.data = Some(chs);
+            self.ui.study_ai_mut().chapters.key = format!("ch:{}", ep.id);
+            self.ui.study_ai_mut().chapters.data = Some(chs);
         }
-        if self.ui.study_ai.quotes.data.is_none()
+        if self.ui.study_ai().quotes.data.is_none()
             && let Some(qs) = self.study_cached_quotes()
         {
-            self.ui.study_ai.quotes.key = format!("q:{}", ep.id);
-            self.ui.study_ai.quotes.data = Some(qs);
+            self.ui.study_ai_mut().quotes.key = format!("q:{}", ep.id);
+            self.ui.study_ai_mut().quotes.data = Some(qs);
         }
 
         let key = format!("ep:{}", ep.id);
-        let busy = self.ui.study_ai.ep.busy && self.ui.study_ai.ep.key == key;
-        let mine = self.ui.study_ai.ep.key == key;
+        let busy = self.ui.study_ai().ep.busy && self.ui.study_ai().ep.key == key;
+        let mine = self.ui.study_ai().ep.key == key;
         // 「已缓存」看缓存文件里有没有 **完整** 结果，不看 UI 里有没有半截数据 ——
         // 断点会把已完成的块也塞进 UI，那不是「已缓存」，是「可以接着做」。
         let has = self.study_cached_episode().is_some();
-        let done = if mine { self.ui.study_ai.ep.done } else { 0 };
-        let total = if mine { self.ui.study_ai.ep.total } else { 0 };
+        let done = if mine { self.ui.study_ai().ep.done } else { 0 };
+        let total = if mine { self.ui.study_ai().ep.total } else { 0 };
         // 断点态（做完一部分）：按钮文案与真壳一致仍是「总结整集」——真正的续做由
         // `study_episode_go(false)` 内部认断点完成，进度改由下面的 badge 说明。
         let resume = !busy && !has && done > 0 && total > done;
-        let err = if self.ui.study_ai.ep.key == key {
-            self.ui.study_ai.ep.error.clone()
+        let err = if self.ui.study_ai().ep.key == key {
+            self.ui.study_ai().ep.error.clone()
         } else {
             None
         };
@@ -114,12 +114,12 @@ impl AppState {
         // 章节 / 金句：各自一份缓存（`ch:<id>` / `q:<id>`），有缓存就变「重新生成」
         let ch_key = format!("ch:{}", ep.id);
         let q_key = format!("q:{}", ep.id);
-        let ch_has = self.ui.study_ai.chapters.at(&ch_key).is_some()
+        let ch_has = self.ui.study_ai().chapters.at(&ch_key).is_some()
             || self.study_cached_chapters().is_some();
         let q_has =
-            self.ui.study_ai.quotes.at(&q_key).is_some() || self.study_cached_quotes().is_some();
-        let ch_busy = self.ui.study_ai.chapters.busy;
-        let q_busy = self.ui.study_ai.quotes.busy;
+            self.ui.study_ai().quotes.at(&q_key).is_some() || self.study_cached_quotes().is_some();
+        let ch_busy = self.ui.study_ai().chapters.busy;
+        let q_busy = self.ui.study_ai().quotes.busy;
         row = row.child(
             self.study_btn(
                 p,
@@ -233,7 +233,7 @@ impl AppState {
                 .child(acts);
         }
 
-        let Some(d) = self.ui.study_ai.ep.at(&key).cloned() else {
+        let Some(d) = self.ui.study_ai().ep.at(&key).cloned() else {
             if !busy && !failed {
                 body = body.child(Self::study_empty(
                     "整集会按文字稿分成 3 块分析；每块单独请求，并生成主题时间戳。中途失败只重试失败的块。",
@@ -446,7 +446,7 @@ impl AppState {
         let terms = self.study_term_map();
         let chs = self
             .ui
-            .study_ai
+            .study_ai()
             .chapters
             .at(ch_key)
             .cloned()
@@ -456,7 +456,7 @@ impl AppState {
             for (i, c) in chs.iter().enumerate() {
                 let at = self
                     .rt
-                    .doc
+                    .doc()
                     .as_ref()
                     .and_then(|d| d.cues.get(c.ci))
                     .map(|x| x.t)
@@ -503,7 +503,7 @@ impl AppState {
         // 金句（真壳 `studyQuotesHTML`）：原文 + 译文 + 理由 + 跳转 + 生成卡片
         let qs = self
             .ui
-            .study_ai
+            .study_ai()
             .quotes
             .at(q_key)
             .cloned()
@@ -511,7 +511,12 @@ impl AppState {
         if !qs.is_empty() {
             let mut block = div().flex().flex_col().child(Self::study_h4(p, "金句卡片"));
             for (i, q) in qs.iter().enumerate() {
-                let Some(cue) = self.rt.doc.as_ref().and_then(|d| d.cues.get(q.ci).cloned()) else {
+                let Some(cue) = self
+                    .rt
+                    .doc()
+                    .as_ref()
+                    .and_then(|d| d.cues.get(q.ci).cloned())
+                else {
                     continue;
                 };
                 let at = cue.t as f32;

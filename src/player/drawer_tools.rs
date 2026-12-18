@@ -4,7 +4,7 @@ use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, BoxShadow, MouseButton, div, px};
+use gpui::{Animation, AnimationExt, AnyElement, BoxShadow, MouseButton, div, px};
 impl AppState {
     /// 真壳「更多」浮层（`#dockSheet`）：`.docksheet` 固定贴右下角，
     /// 阅读页（`body.player-open`）`bottom: calc(104px + 10px); right: clamp(14px, 3vw, 44px)`，
@@ -63,22 +63,24 @@ impl AppState {
                 .child(
                     div()
                         .flex()
-                        .items_end()
-                        .gap(px(8.))
-                        .child(div().text_size(px(13.)).text_color(p.ink).child("更多"))
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().text_size(px(13.)).text_color(p.ink).child("播放工具"))
                         .child(
                             div()
                                 .text_size(px(9.5))
                                 .text_color(p.muted)
-                                .child("播放工具"),
+                                .child("点击启用 · Esc 关闭"),
                         ),
                 )
                 .child(
                     div()
                         .id("tools-x")
                         .relative()
-                        .size(px(22.))
-                        .rounded_full()
+                        .size(px(30.))
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(p.line)
                         .flex()
                         .items_center()
                         .justify_center()
@@ -86,13 +88,14 @@ impl AppState {
                         .child(self.rt.motion().hover_wash(
                             "tools-x",
                             gpui::Hsla::from(p.wash()),
-                            px(999.),
+                            px(8.),
                         ))
+                        .tooltip(ui::tip("关闭播放工具（Esc）"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = None;
                             cx.notify();
                         }))
-                        .child(icons::icon("x", 11., p.muted)),
+                        .child(icons::icon("x", 13., p.muted)),
                 ),
         );
 
@@ -116,6 +119,26 @@ impl AppState {
                     (p.accent_ink, p.accent.opacity(0.45))
                 } else {
                     (p.muted, p.line)
+                };
+                let shown_label = if key == "sleep" {
+                    if let Some(until) = self.rt.sleep_until() {
+                        let mins = until
+                            .saturating_duration_since(std::time::Instant::now())
+                            .as_secs()
+                            .div_ceil(60);
+                        format!("睡眠 · 剩 {mins} 分")
+                    } else if self.prefs.sleep_episode() {
+                        "睡眠 · 本集结束".to_string()
+                    } else {
+                        label.to_string()
+                    }
+                } else {
+                    label.to_string()
+                };
+                let tip_text = if key == "sleep" {
+                    "选择睡眠定时（15 / 30 / 45 / 60 分钟或本集结束）".to_string()
+                } else {
+                    label.to_string()
                 };
                 let hover_key = format!("tool-{key}");
                 grid = grid.child(
@@ -149,7 +172,8 @@ impl AppState {
                             13.,
                             if active { p.accent_ink } else { p.muted },
                         ))
-                        .child(label)
+                        .child(shown_label)
+                        .tooltip(ui::tip(tip_text.as_str()))
                         // down 也停在自己的节点上：只靠面板根 stop 时，click 的落点会被算到
                         // 面板那一层，tile 的 on_click 收不到（第一版就栽在这）
                         .on_mouse_down(
@@ -239,7 +263,7 @@ impl AppState {
             .rounded_full()
             .border_1()
             .border_color(if muted {
-                p.accent2.opacity(0.45)
+                p.status().opacity(0.45)
             } else {
                 p.line2
             })
@@ -255,7 +279,7 @@ impl AppState {
             .child(icons::icon(
                 "speaker",
                 12.,
-                if muted { p.accent2 } else { p.muted },
+                if muted { p.status() } else { p.muted },
             ));
         let vol_row = div()
             .flex()
@@ -413,6 +437,7 @@ impl AppState {
         let bottom = if on_reader { 114. } else { 144. };
         let w = 380.0_f32.min((vw - 28.).max(240.));
         let max_h = (self.ui.page_h() - bottom - 24.).max(220.);
+        let ghost = self.ui.sheet_ghost();
         div()
             .id("tools-backdrop")
             .absolute()
@@ -428,37 +453,76 @@ impl AppState {
             )
             .child(
                 div()
-                    .id("tools-sheet")
                     .absolute()
                     .bottom(px(bottom))
                     .right(px(right))
                     .w(px(w))
-                    .max_h(px(max_h))
-                    .overflow_y_scroll()
-                    .px(px(15.))
-                    .pt(px(12.))
-                    .pb(px(8.))
-                    .rounded(p.r(8.))
-                    // Folia 的 `--panel` 只有 4% 白，浮层不能直接用它；真壳 `.docksheet` 是
-                    // `linear-gradient(var(--menu1), var(--menu2))` 的实底菜单，这里给近黑色实底。
-                    .bg(if p.pack == crate::theme::Pack::FoliaPoster {
-                        gpui::rgb(0x171411)
-                    } else {
-                        p.panel
-                    })
-                    .border_1()
-                    .border_color(p.hair())
-                    .shadow(vec![
-                        BoxShadow::new(px(0.), px(18.), p.shadow().into()).blur_radius(px(48.)),
-                    ])
-                    .flex()
-                    .flex_col()
-                    .child(panel)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|_, _ev: &gpui::MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                        }),
+                    .child(
+                        div()
+                            .id("tools-sheet")
+                            .w_full()
+                            .max_h(px(max_h))
+                            .px(px(15.))
+                            .pt(px(12.))
+                            .rounded(p.r(8.))
+                            // Folia 的 `--panel` 只有 4% 白，浮层不能直接用它；真壳 `.docksheet` 是
+                            // `linear-gradient(var(--menu1), var(--menu2))` 的实底菜单，这里给近黑色实底。
+                            .bg(p.overlay_bg())
+                            .border_1()
+                            .border_color(p.hair())
+                            .shadow(vec![
+                                BoxShadow::new(px(0.), px(18.), p.shadow().into())
+                                    .blur_radius(px(48.)),
+                            ])
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .id("tools-scroll")
+                                    .flex_1()
+                                    .min_h_0()
+                                    .overflow_y_scroll()
+                                    .child(panel),
+                            )
+                            .child(
+                                // 600 逻辑高视口里面板通常装不下全部工具；给常驻滚动提示，避免底部章节标题
+                                // 像被裁掉一样悄悄漏一截。
+                                div()
+                                    .flex_none()
+                                    .mt(px(6.))
+                                    .pt(px(6.))
+                                    .border_t_1()
+                                    .border_color(p.hair())
+                                    .flex()
+                                    .justify_center()
+                                    .text_size(px(10.))
+                                    .text_color(p.dim)
+                                    .child("上下滚动查看全部工具"),
+                            )
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|_, _ev: &gpui::MouseDownEvent, _, cx| {
+                                    cx.stop_propagation();
+                                }),
+                            )
+                            // 真壳 #dockSheet 带 `.anim-sheet`：translateY 8px → 0 + 淡入，180ms
+                            // cubic-bezier(.16,1,.3,1)（ease_out_quint 逼近）。
+                            .with_animation(
+                                ("tools-sheet-in", self.ui.sheet_gen()),
+                                Animation::new(std::time::Duration::from_millis(if ghost {
+                                    1
+                                } else {
+                                    180
+                                }))
+                                .with_easing(gpui::ease_out_quint()),
+                                move |el, t| {
+                                    if ghost {
+                                        el.opacity(1.0)
+                                    } else {
+                                        el.opacity(t).relative().top(px(8.0 * (1.0 - t)))
+                                    }
+                                },
+                            ),
                     ),
             )
             .into_any_element()
@@ -531,8 +595,8 @@ impl AppState {
             "list" => *self.ui.sheet_mut() = Some(Sheet::Queue),
             "chapters" => *self.ui.sheet_mut() = Some(Sheet::Chapters),
             "sleep" => {
-                *self.ui.sheet_mut() = None;
-                self.sleep_cycle(cx);
+                // 不再盲循环：打开时长选择面板（打开即看见当前档位/剩余分钟）
+                *self.ui.sheet_mut() = Some(Sheet::Sleep);
             }
             "immersive" => {
                 // 真壳 `#immersiveBtn` → `setImmersive(!state.immersive)`：全屏专注阅读

@@ -8,15 +8,15 @@ impl AppState {
     /// 和播放状态机其余部分没有共享局部变量，搬走不改行为。
     pub(crate) fn poll_video(&mut self, cx: &mut Context<Self>) {
         // 视频页：抽帧、时钟对齐、进度落盘、转写结果
-        if self.rt.autoplay_video && self.ui.page == Page::Video {
-            self.rt.autoplay_video = false;
+        if self.rt.autoplay_video() && self.ui.page() == Page::Video {
+            *self.rt.autoplay_video_mut() = false;
             self.video_open(cx);
         }
-        if self.ui.page == Page::Video {
+        if self.ui.page() == Page::Video {
             let mut latest: Option<Vec<u8>> = None;
             let mut fw = 0u32;
             let mut fh = 0u32;
-            if let Some(v) = self.rt.vid.as_mut() {
+            if let Some(v) = self.rt.vid_mut().as_mut() {
                 while let Some(f) = v.poll() {
                     latest = Some(f);
                 }
@@ -24,18 +24,18 @@ impl AppState {
                 fh = v.h;
             }
             if let Some(buf) = latest {
-                self.rt.vid_img = crate::video::render(&buf, fw, fh);
+                *self.rt.vid_img_mut() = crate::video::render(&buf, fw, fh);
             }
-            let apos = self.rt.audio.shared.pos();
-            let alen = self.rt.audio.shared.len();
+            let apos = self.rt.audio().shared.pos();
+            let alen = self.rt.audio().shared.len();
             if alen > 0.5 {
-                self.rt.vid_dur = alen;
+                *self.rt.vid_dur_mut() = alen;
             }
             let mut reopen: Option<f64> = None;
-            if self.rt.vid_playing
-                && self.rt.vid_dur > 0.5
+            if self.rt.vid_playing()
+                && self.rt.vid_dur() > 0.5
                 && apos > 0.5
-                && let Some(v) = self.rt.vid.as_ref()
+                && let Some(v) = self.rt.vid().as_ref()
                 && (apos - v.pos()).abs() > 0.8
             {
                 reopen = Some(apos);
@@ -43,36 +43,40 @@ impl AppState {
             if let Some(at) = reopen
                 && let Some((path, _)) = self.video_current()
             {
-                self.rt.vid = crate::video::Frames::open(&path, at, 640, 360);
+                *self.rt.vid_mut() = crate::video::Frames::open(&path, at, 640, 360);
             }
-            if self.rt.vid_playing
-                && self.rt.vid_dur > 1.
-                && !self.rt.audio.shared.is_playing()
-                && apos >= self.rt.vid_dur - 1.
+            if self.rt.vid_playing()
+                && self.rt.vid_dur() > 1.
+                && !self.rt.audio().shared.is_playing()
+                && apos >= self.rt.vid_dur() - 1.
             {
-                self.rt.vid_playing = false;
-                self.rt.vid = None;
+                *self.rt.vid_playing_mut() = false;
+                *self.rt.vid_mut() = None;
             }
             // 进度落盘（真壳 timeupdate 里每 2s 写一次 `myt-video-progress:<id>`）
-            if self.rt.vid_playing {
+            if self.rt.vid_playing() {
                 let t = self.video_clock() as f32;
                 if let Some((path, _)) = self.video_current() {
                     let should = self
                         .rt
-                        .saved
+                        .saved()
                         .video_pos
                         .iter()
                         .find(|x| x.id == path)
                         .map(|x| (t - x.pos).abs() > 2.)
                         .unwrap_or(t > 2.);
                     if should {
-                        if let Some(slot) =
-                            self.rt.saved.video_pos.iter_mut().find(|x| x.id == path)
+                        if let Some(slot) = self
+                            .rt
+                            .saved_mut()
+                            .video_pos
+                            .iter_mut()
+                            .find(|x| x.id == path)
                         {
                             slot.pos = t;
                         } else {
                             self.rt
-                                .saved
+                                .saved_mut()
                                 .video_pos
                                 .push(crate::store::PosItem { id: path, pos: t });
                         }

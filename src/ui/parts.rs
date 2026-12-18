@@ -42,16 +42,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             p.r(12.)
         })
         .border_1()
-        .border_color(if poster {
-            gpui::rgba(0xffffff1a)
-        } else {
-            p.line
-        })
-        .bg(if poster {
-            gpui::rgba(0xffffff0b)
-        } else {
-            p.panel
-        })
+        .border_color(p.line)
+        .bg(p.panel)
         .child(
             div()
                 .text_size(px(11.))
@@ -162,35 +154,45 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         } else {
             bg
         };
-        motion.hover_fade(
-            format!("pill-fill-{label}"),
-            edge,
-            p.accent2,
-            fg,
-            p.on_accent,
-        )(
-            base.relative()
-                .bg(bg)
+        // Folia 海报墙：真壳 `.btn.primary` hover 只上移 1px，不变底色/字色
+        // （accent2 紫色是主色之外的装饰色，拿来做按钮 hover 会非常跳）
+        if p.pack.poster() {
+            base.bg(bg)
                 .border_color(edge)
                 .text_color(fg)
-                .child(motion.hover_wash(
-                    format!("pill-fill-bg-{label}"),
-                    gpui::Hsla::from(p.accent2),
-                    px(if p.kind == crate::theme::Kind::Console {
-                        0.
-                    } else {
-                        999.
-                    }),
-                ))
-                .child(label_node(p, label)),
-        )
+                .child(label_node(p, label))
+        } else {
+            motion.hover_fade(
+                format!("pill-fill-{label}"),
+                edge,
+                p.accent2,
+                fg,
+                p.on_accent,
+            )(
+                base.relative()
+                    .bg(bg)
+                    .border_color(edge)
+                    .text_color(fg)
+                    .child(motion.hover_wash(
+                        format!("pill-fill-bg-{label}"),
+                        gpui::Hsla::from(p.accent2),
+                        px(if p.kind == crate::theme::Kind::Console {
+                            0.
+                        } else {
+                            999.
+                        }),
+                    ))
+                    .child(label_node(p, label)),
+            )
+        }
     } else {
         let (ghost_bg, ghost_line) = if p.pack.poster() {
-            (gpui::rgba(0xffffff0b), gpui::rgba(0xffffff1a))
+            (p.panel, p.line)
         } else {
             (crate::theme::tokens::clear(), p.line)
         };
-        motion.hover_fade(format!("pill-{label}"), p.line, p.ink, p.muted, p.ink)(
+        let hover_line = gpui::Hsla::from(p.accent).opacity(0.45);
+        motion.hover_fade(format!("pill-{label}"), p.line, hover_line, p.muted, p.ink)(
             base.bg(ghost_bg)
                 .border_color(ghost_line)
                 .text_color(p.muted)

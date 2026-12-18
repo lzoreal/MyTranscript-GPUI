@@ -1,17 +1,115 @@
-//! 广告区间（真壳 `builtin-plugins/adscan/main.js`）。
+//! 广告区间（真壳 `builtin-plugins/adscan/main.js` + AI 语义补充）。
 //!
-//! 纯文本启发式：扫字幕里的赞助句式 → 合并成区间 → 单集页面板列出 →
-//! 「跳过这段 / 听开头」+「自动跳过」开关（只在播放当前这一集时生效）。
+//! 启发式扫字幕里的赞助句式 → 合并成区间；另可让 AI 按整篇文字稿找主持人软广 /
+//! 品牌口播，结果缓存到 `study_store.cache["ads:<ep>"]`，与启发式区间合并后供
+//! 单集页面板、跳过按钮与自动跳过共用。
 //!
-//! 判定与合并规则都在 `mt_core::adscan`（有单测），这一层只做「取当前集字幕 +
-//! 落到播放器 + toast」。
+//! 判定与合并规则都在 `mt_core::adscan` / `mt_core::ai_extra`（有单测），
+//! 这一层只做「取当前集字幕 + 落到播放器 + toast」。
 
 use crate::app::*;
 use crate::transcript::Cue;
 
 use mt_core::adscan::AdRange;
+use mt_core::ai_extra;
 
 impl AppState {
+    fn ai_ads_key(&self) -> Option<String> {
+        Some(format!("ads:{}", self.current_episode()?.id))
+    }
+
+    /// 从 `study_store.cache` 读回某集的 AI 广告区间（仅 `version == 1` 认）。
+    fn ai_ads_cached_for(&self, key: &str) -> Option<Vec<AdRange>> {
+        let e = self.library.study_store().cache.get(key)?;
+        if !e.is_ver(1) {
+            return None;
+        }
+        e.data
+            .get("ads")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// 换集/首次打开面板时把缓存里的 AI 结果搬进会话态（避免每帧反序列化）。
+    pub fn ai_ads_ensure(&mut self) {
+        let Some(key) = self.ai_ads_key() else {
+            return;
+        };
+        if self.ui.study_ai().ads.key == key {
+            return;
+        }
+        let data = self.ai_ads_cached_for(&key);
+        self.ui.study_ai_mut().ads = crate::state::ui::AiList {
+            key,
+            busy: false,
+            done: 1,
+            total: 1,
+            error: None,
+            data,
+        };
+    }
+
+    /// 当前集 AI 广告识别状态（面板显示用）。
+    pub fn ai_ads_view(&self) -> (bool, Option<usize>, Option<String>) {
+        let Some(key) = self.ai_ads_key() else {
+            return (false, None, None);
+        };
+        let a = &self.ui.study_ai().ads;
+        if a.key != key {
+            return (false, None, None);
+        }
+        (a.busy, a.data.as_ref().map(|v| v.len()), a.error.clone())
+    }
+
+    /// 「✦ AI 识别广告」：整篇文字稿发模型，返回互补的广告区间并落缓存。
+    pub fn ai_scan_ads(&mut self, cx: &mut Context<Self>) {
+        let Some(ep) = self.current_episode().cloned() else {
+            return;
+        };
+        let key = format!("ads:{}", ep.id);
+        if self.ui.study_ai().ads.key == key && self.ui.study_ai().ads.busy {
+            return;
+        }
+        let cues: Vec<(f32, String)> = self
+            .rt
+            .doc()
+            .as_ref()
+            .map(|d| d.cues.iter().map(|c| (c.t as f32, c.en.clone())).collect())
+            .unwrap_or_default();
+        if cues.is_empty() {
+            self.toast("这一集没有文字稿，无法让 AI 识别广告。", cx);
+            return;
+        }
+        if !self.study_ready() {
+            self.toast("请先在「设置 → AI 学英语」填写 API Key 和模型。", cx);
+            return;
+        }
+        let duration = if ep.seconds > 0 {
+            ep.seconds as f32
+        } else {
+            cues.last().map(|(t, _)| t + 4.).unwrap_or(0.)
+        };
+        let system = ai_extra::ads_system(self.study_lang_name());
+        let user = ai_extra::ads_user(duration, &cues);
+        let cfg = self.llm_config();
+        let tx = self.rt.bus().sender();
+        let ep_id = ep.id.clone();
+        self.ui.study_ai_mut().ads = crate::state::ui::AiList {
+            key,
+            busy: true,
+            done: 0,
+            total: 1,
+            error: None,
+            data: None,
+        };
+        crate::task::spawn("ai-ads", move || {
+            let res = crate::ai::chat(&cfg, &system, &user).and_then(|raw| {
+                ai_extra::parse_ads(&raw, duration).map_err(crate::error::AppError::ai)
+            });
+            let _ = tx.send(crate::events::AppEvent::AiAds { ep: ep_id, res });
+        });
+        cx.notify();
+    }
+
     /// 一句的结束时间：词级时间戳 → 下一句起点 → +4 秒。
     fn ad_cue_end(cues: &[Cue], i: usize) -> f32 {
         if let Some(w) = cues[i].words.last()
@@ -25,8 +123,8 @@ impl AppState {
         cues[i].t as f32 + 4.
     }
 
-    /// 当前集的疑似广告区间；没文字稿就是空（面板整块不渲染，同真壳 `node.innerHTML=''`）。
-    pub fn ad_ranges(&self) -> Vec<AdRange> {
+    /// 启发式区间（不含 AI）。
+    pub(crate) fn ad_heuristic_ranges(&self) -> Vec<AdRange> {
         // 只借用当前稿的 cues：这里每帧都会被面板调用，clone 整份 1300+ 句是白烧。
         let Some(doc) = self.rt.doc().as_ref() else {
             return Vec::new();
@@ -46,6 +144,21 @@ impl AppState {
         mt_core::adscan::analyze(&flat)
     }
 
+    /// 当前集的疑似广告区间（启发式 + AI 缓存合并）；没文字稿就是空。
+    pub fn ad_ranges(&self) -> Vec<AdRange> {
+        let h = self.ad_heuristic_ranges();
+        let Some(key) = self.ai_ads_key() else {
+            return h;
+        };
+        let a = &self.ui.study_ai().ads;
+        if a.key == key
+            && let Some(ai) = a.data.as_ref()
+        {
+            return mt_core::adscan::merge_ad_ranges(h, ai.clone());
+        }
+        h
+    }
+
     /// 面板与自动跳过都要用同一份结果，这里只判断「当前集是否已载入字幕」。
     pub fn ad_ready(&self) -> bool {
         self.rt
@@ -57,6 +170,7 @@ impl AppState {
 
     /// 「跳过这段」：seek 到区间末 +0.2（真壳 `api.player.seek(r.end + 0.2)`）。
     pub fn ad_skip_range(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.ai_ads_ensure();
         let ranges = self.ad_ranges();
         let Some(r) = ranges.get(i) else {
             return;
@@ -74,6 +188,7 @@ impl AppState {
 
     /// 「听开头」：回到区间起点前 1 秒（真壳 `seek(max(0, r.start - 1))`）。
     pub fn ad_jump_range(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.ai_ads_ensure();
         let ranges = self.ad_ranges();
         let Some(r) = ranges.get(i) else {
             return;
@@ -127,6 +242,7 @@ impl AppState {
                 *self.rt.ad_skipped_mut() = None;
             }
         }
+        self.ai_ads_ensure();
         let ranges = self.ad_ranges();
         let Some(r) = ranges
             .iter()

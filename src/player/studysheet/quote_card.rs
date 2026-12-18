@@ -32,7 +32,7 @@ const IMG_MAX: f32 = 525.;
 impl AppState {
     /// 视口级浮层（`position:fixed`，挂窗口根）。没有待预览的卡片时返回空元素。
     pub fn quote_card_layer(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(card) = self.ui.quote_card.clone() else {
+        let Some(card) = self.ui.quote_card().clone() else {
             return div().into_any_element();
         };
         let panel = div()
@@ -45,7 +45,7 @@ impl AppState {
             .bg(p.panel)
             .overflow_hidden()
             .shadow(vec![BoxShadow {
-                color: Hsla::from(rgba(0x000000e6)),
+                color: Hsla::from(crate::theme::tokens::black_90()),
                 blur_radius: px(70.),
                 spread_radius: px(-30.),
                 offset: point(px(0.), px(30.)),
@@ -90,7 +90,7 @@ impl AppState {
                             .justify_center()
                             .rounded(p.r(6.))
                             .cursor_pointer()
-                            .child(crate::motion::hover_probe("quote-close", "quote-close"))
+                            .child(self.rt.motion().hover_probe("quote-close", "quote-close"))
                             .child(div().text_size(px(12.)).text_color(p.soft).child("✕"))
                             .on_click(cx.listener(|this, _, _, cx| this.quote_card_close(cx))),
                     ),
@@ -133,7 +133,7 @@ impl AppState {
             .flex_col()
             .items_center()
             .justify_center()
-            .bg(p.overlay_scrim(rgba(0x00000094)))
+            .bg(p.overlay_scrim(crate::theme::tokens::black_58()))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| this.quote_card_close(cx)),

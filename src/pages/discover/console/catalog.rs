@@ -1,7 +1,6 @@
 //! 发现页 · 本站目录：内置源列表（封面 + 名称 + 集数/篇数 + 订阅）。
 
 use super::*;
-use gpui::rgba;
 
 impl AppState {
     pub(in crate::pages) fn disc_catalog(
@@ -10,10 +9,10 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let mut col = div().flex().flex_col();
-        let shows = self.library.catalog.shows.clone();
+        let shows = self.library.catalog().shows.clone();
         for (i, s) in shows.iter().enumerate() {
             let key = s.slug.clone();
-            let on = self.library.subscribed.contains(&key);
+            let on = self.library.subscribed().contains(&key);
             col = col.child(
                 div()
                     .id(("dc-dir", i))
@@ -23,8 +22,14 @@ impl AppState {
                     .h(px(64.))
                     .px(px(16.))
                     .border_b_1()
-                    .border_color(rgba(0xffffff0a))
-                    .child(ui::cover(ui::initial_of(&s.name), 44., &s.slug, 6.))
+                    .border_color(crate::theme::tokens::white_04())
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&s.name),
+                        44.,
+                        &s.slug,
+                        6.,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -54,8 +59,8 @@ impl AppState {
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "订阅" })
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if !this.library.subscribed.remove(&key) {
-                                    this.library.subscribed.insert(key.clone());
+                                if !this.library.subscribed_mut().remove(&key) {
+                                    this.library.subscribed_mut().insert(key.clone());
                                 }
                                 cx.notify();
                             })),

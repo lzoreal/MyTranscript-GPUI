@@ -3,7 +3,6 @@
 //! 逐条对应真壳 `themes/folia-poster.css` 的 281–345 / 541–554 段。
 
 use crate::app::*;
-use crate::data::clock;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui;
@@ -18,20 +17,40 @@ const MONO: &str = crate::pages::MONO;
 const READER_TOP_H: f32 = 56.;
 const READER_TOP_MID: f32 = 0.56;
 
-fn glass_bg() -> gpui::Rgba {
-    // 真壳 --folia-glass: rgba(18, 18, 20, .62) + backdrop-filter: blur(...)。
-    // GPUI 0.3 没有背景模糊，纯 62% 透明会让亮海报的文字透出来糊在图标上；
-    // 用约 90% 的深色底近似「模糊后的玻璃」，保住侧栏/搜索药丸/底栏的可读性。
-    rgba(0x121214e6)
-}
-
-fn glass_line() -> gpui::Rgba {
-    rgba(0xffffff1a)
-}
+// 玻璃容器（侧栏 / 搜索药丸 / 底栏）统一走 `Palette::glass()`（真壳 --folia-glass 实底近似），
+// 描边走 `Palette::glass_line()`，不再在本文件另存一套 rgba。
 
 /// 真壳底栏 `--ease`：`cubic-bezier(.22,.61,.36,1)`，用 easeOutCubic 近似（误差 < 0.03）。
+/// 真壳 `--ease: cubic-bezier(0.22, 0.61, 0.36, 1)`：底栏展开/收起、药丸淡变与
+/// 控件错峰入场（120ms）共用同一条曲线；用二分求解 x(u)=t 再取 y(u)。
+/// Folia ProgressBar.formatTime：分钟不折小时（长播客也显示 103:06），收起/展开共用。
+fn dock_mmss(secs: f32) -> String {
+    let s = secs.max(0.) as u32;
+    format!("{:02}:{:02}", s / 60, s % 60)
+}
+
 fn dock_ease(t: f32) -> f32 {
-    1. - (1. - t).powi(3)
+    let t = t.clamp(0., 1.);
+    if t <= 0. {
+        return 0.;
+    }
+    if t >= 1. {
+        return 1.;
+    }
+    let bez = |u: f32, p1: f32, p2: f32| {
+        let v = 1. - u;
+        3. * v * v * u * p1 + 3. * v * u * u * p2 + u * u * u
+    };
+    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
+    for _ in 0..16 {
+        let mid = (lo + hi) * 0.5;
+        if bez(mid, 0.22, 0.36) < t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    bez((lo + hi) * 0.5, 0.61, 1.0)
 }
 
 /// 真壳 `@keyframes spin { to { transform: rotate(360deg) } }`（.8s linear infinite）：
@@ -47,7 +66,7 @@ impl AppState {
     /// 左侧 44px 玻璃图标栏：两组 `.nav`，无 brand、无文字、无添加 RSS。
     pub(crate) fn poster_sidebar(
         &self,
-        _p: &Palette,
+        p: &Palette,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let base = Self::sidebar_items();
@@ -68,12 +87,8 @@ impl AppState {
             let motion = self.rt.motion().clone();
             // 0→1 的 hover 渐变进度：同时驱动底色洗底、图标变色与右侧提示气泡
             let hv = motion.fade(&key);
-            let base_fg = if active {
-                rgb(0x111113)
-            } else {
-                rgba(0xf7f4ee99)
-            };
-            let target_fg = if active { rgb(0xfffaf1) } else { rgb(0xf4efe6) };
+            let base_fg = if active { p.on_accent } else { p.muted };
+            let target_fg = p.ink;
             let fg: gpui::Rgba = if active {
                 base_fg
             } else {
@@ -88,7 +103,8 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .when(active, |d| d.bg(rgb(0xf4efe6)))
+                // 选中项 = 纸白实心圆 + on_accent 图标（与全站 ink 字色同源）。
+                .when(active, |d| d.bg(p.ink))
                 .when(!active, |d| {
                     d.child(motion.hover_wash(
                         key.clone(),
@@ -161,8 +177,8 @@ impl AppState {
             d.p(px(2.))
                 .rounded(px(13.))
                 .border_1()
-                .border_color(glass_line())
-                .bg(glass_bg())
+                .border_color(p.glass_line())
+                .bg(p.glass())
         };
         let leave_motion = self.rt.motion().clone();
         div()
@@ -209,17 +225,21 @@ impl AppState {
             .pr(px(pad_r))
             .rounded(px(radius))
             .border_1()
-            .border_color(glass_line())
+            .border_color(p.glass_line())
             .when(t >= 0.02, |d| d.border_t_0())
-            .bg(glass_bg())
+            .bg(p.glass())
             .overflow_hidden()
             .opacity(1. - 0.2 * t)
-            .when(ci.search_idle, |d| d.occlude());
+            .when(ci.search_idle, |d| d.occlude())
+            .tooltip(ui::tip("打开搜索页（Ctrl+K）"));
         if !ci.search_idle {
             pill = pill
                 .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_click(cx.listener(|this, _, window, cx| {
                     this.go(Page::Search, cx);
+                    // 进入搜索页后直接把焦点交给输入框，符合「点药丸=开始输入」的预期
+                    let handle = this.ui.focus();
+                    handle.focus(window, cx);
                 }));
         }
         let body = div()
@@ -286,7 +306,7 @@ impl AppState {
         let shown = opened || self.ui.poster_top_shown();
         let top_gen = self.ui.poster_top_gen();
         let motion = self.rt.motion().clone();
-        let btn = |id: &'static str, icon: &'static str| {
+        let btn = |id: &'static str, icon: &'static str, label: &'static str| {
             let motion = motion.clone();
             div()
                 .id(id)
@@ -307,12 +327,13 @@ impl AppState {
                 }])
                 .child(motion.hover_wash(id, gpui::Hsla::from(rgba(0xffffff24)), px(999.)))
                 .child(icons::icon(icon, 16., rgb(0xf7f4ee)))
+                .tooltip(ui::tip(label))
         };
         // 桌面窗口的自绘窗口三键：按真壳桌面壳 `.win-ctl-app` 挂进 `.top-actions`
         // 末尾（主题 / 设置右侧），带 4px 外边距 + 10px 内边距 + 1px 分隔线；
         // 按钮 26×30、圆角 10、默认 60% 墨色透明，hover 提亮并加淡底，关闭键 hover 红底白字。
         // 顶栏未展开时 `.top-actions` 整体不渲染，三键随主题/设置一起淡入。
-        let win_btn = |id: &'static str, icon: &'static str, close: bool| {
+        let win_btn = |id: &'static str, icon: &'static str, close: bool, label: &'static str| {
             let motion = motion.clone();
             let wash = if close {
                 gpui::Hsla::from(crate::theme::tokens::mini_red())
@@ -320,9 +341,9 @@ impl AppState {
                 gpui::Hsla::from(rgba(0xffffff24))
             };
             let (base, bright) = if close {
-                (rgba(0xf7f4ee99), rgb(0xffffffff))
+                (rgba(0xf7f4eebb), rgb(0xffffffff))
             } else {
-                (rgba(0xf7f4ee99), rgba(0xf7f4eef5))
+                (rgba(0xf7f4eebb), rgba(0xf7f4eeff))
             };
             let col = gpui::Rgba::from(motion.hover_color(id, base, bright));
             div()
@@ -339,6 +360,7 @@ impl AppState {
                 .child(motion.hover_probe(id, id))
                 .child(motion.hover_wash(id, wash, px(10.)))
                 .child(icons::icon(icon, 15., col))
+                .tooltip(ui::tip(label))
         };
         let mut strip = div()
             .id("poster-topbar")
@@ -351,6 +373,22 @@ impl AppState {
             .justify_end()
             // 透明感应条也要挡住下面瓦片的点击，否则点右上角会误开节目页
             .occlude()
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, ev: &gpui::MouseDownEvent, window, cx| {
+                    // `.occlude()` 会截断命中链，根的 on_mouse_down 收不到顶栏点击；
+                    // 补一个顶栏空白点击关闭主题弹层（右上三键区域仍交给按钮自己切换）。
+                    if this.ui.theme_pop_open() {
+                        let w = window.viewport_size().width.as_f32();
+                        let mx = f32::from(ev.position.x);
+                        if mx < w - 190. {
+                            // 只关弹层：指针仍在顶栏感应区内时顶栏保持显示，离开后再收起。
+                            *this.ui.theme_pop_open_mut() = false;
+                            cx.notify();
+                        }
+                    }
+                }),
+            )
             .on_hover(cx.listener(|this, on: &bool, _, cx| {
                 if *on {
                     *this.ui.poster_top_open_mut() = true;
@@ -372,22 +410,26 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    btn("poster-top-theme", "theme").on_click(cx.listener(|this, _, _, cx| {
-                        let next = !this.ui.theme_pop_open();
-                        *this.ui.theme_pop_open_mut() = next;
-                        if next {
-                            *this.ui.theme_pop_gen_mut() += 1;
-                            *this.ui.poster_top_open_mut() = true;
-                        }
-                        cx.notify();
-                    })),
+                    btn("poster-top-theme", "theme", "切换主题").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let next = !this.ui.theme_pop_open();
+                            *this.ui.theme_pop_open_mut() = next;
+                            if next {
+                                *this.ui.theme_pop_gen_mut() += 1;
+                                *this.ui.poster_top_open_mut() = true;
+                            }
+                            cx.notify();
+                        },
+                    )),
                 )
-                .child(btn("poster-top-settings", "settings").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        *this.ui.theme_pop_open_mut() = false;
-                        this.go(Page::Settings, cx);
-                    },
-                )))
+                .child(
+                    btn("poster-top-settings", "settings", "打开设置").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            *this.ui.theme_pop_open_mut() = false;
+                            this.go(Page::Settings, cx);
+                        },
+                    )),
+                )
                 .child(
                     div()
                         .id("poster-win-ctl")
@@ -400,7 +442,7 @@ impl AppState {
                         .items_center()
                         .gap(px(2.))
                         .child(
-                            win_btn("poster-win-min", "win_min", false)
+                            win_btn("poster-win-min", "win_min", false, "最小化")
                                 .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
                         )
                         .child(
@@ -408,15 +450,20 @@ impl AppState {
                                 "poster-win-max",
                                 if maximized { "win_restore" } else { "win_max" },
                                 false,
+                                if maximized {
+                                    "还原窗口"
+                                } else {
+                                    "最大化"
+                                },
                             )
                             .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
                         )
-                        .child(win_btn("poster-win-close", "x", true).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        .child(win_btn("poster-win-close", "x", true, "关闭窗口").on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.flush_store();
                                 cx.quit();
-                            },
-                        ))),
+                            }),
+                        )),
                 )
                 .with_animation(
                     ("poster-top-actions", top_gen),
@@ -469,6 +516,77 @@ impl AppState {
         .detach();
     }
 
+    /// Folia 悬浮底栏的悬停意图状态机（`FloatingPlayerControls`）：
+    /// - 进入悬停区延迟 20ms 展开（快速扫过不闪开）；
+    /// - 离开后延迟 100ms 再收起（从药丸移到展开条、或手滑出 1px 不会误收）；
+    /// - 收起 180ms 淡出期间重新进入：不换动画代次，沿同一段进度反向展开；
+    /// - 每次进入/离开递增 `poster_dock_hover_seq`，让尚未到点的旧定时器自动作废。
+    fn poster_dock_hover_change(&mut self, on: bool, cx: &mut Context<Self>) {
+        const EXPAND_DELAY_MS: u64 = 20;
+        const COLLAPSE_DELAY_MS: u64 = 100;
+        const FADE_MS: u64 = 200;
+        *self.ui.poster_dock_hover_seq_mut() += 1;
+        let seq = self.ui.poster_dock_hover_seq();
+        if on {
+            if self.ui.poster_peek().is_some() || self.ui.poster_dock_open() {
+                return;
+            }
+            if self.ui.poster_dock_shown() {
+                *self.ui.poster_dock_open_mut() = true;
+                cx.notify();
+                return;
+            }
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(EXPAND_DELAY_MS))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.ui.poster_dock_hover_seq() == seq
+                        && this.ui.poster_peek().is_none()
+                        && !this.ui.poster_dock_open()
+                    {
+                        *this.ui.poster_dock_open_mut() = true;
+                        *this.ui.poster_dock_shown_mut() = true;
+                        *this.ui.poster_dock_gen_mut() += 1;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        if !self.ui.poster_dock_open() && !self.ui.poster_dock_shown() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(COLLAPSE_DELAY_MS))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.ui.poster_dock_hover_seq() != seq || !this.ui.poster_dock_open() {
+                    return;
+                }
+                *this.ui.poster_dock_open_mut() = false;
+                *this.ui.poster_dock_gen_mut() += 1;
+                let dock_gen = this.ui.poster_dock_gen();
+                cx.notify();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(FADE_MS))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if !this.ui.poster_dock_open() && this.ui.poster_dock_gen() == dock_gen {
+                            *this.ui.poster_dock_shown_mut() = false;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            });
+        })
+        .detach();
+    }
+
     /// 底部播放器（folia-poster）：阅读态 580px；普通页有封面固定 700px 常开；
     /// 无封面缩成 300px，悬停/聚焦展开到 340px，且只保留封面占位、标题与播放键。
     pub(crate) fn poster_dock(&self, p: &Palette, vw: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -493,6 +611,7 @@ impl AppState {
         // - 阅读页 `body.player-open .dock` 没有药丸，固定 580px 展开。
         // - 无封面/无单集时 `.dock:has(.cover[hidden])` 收成 340px（悬停态）。
         let compact = !on_reader && ep.is_none() && !live;
+        let opens_reader = !on_reader && (ep.is_some() || live);
         // 放大卡 peek 打开时收起 dock（只保留药丸），避免展开的 dock 遮挡 peek 操作条。
         let peek_block = !on_reader && self.ui.poster_peek().is_some();
         let open = self.ui.poster_dock_open() && !peek_block;
@@ -505,6 +624,8 @@ impl AppState {
         } else {
             700.0_f32.min(vw - 140.)
         };
+        // Folia 宽屏收起胶囊：max-w 32rem 的 60%（<768 时 80%），两侧至少留 32。
+        let slim_w = (512.0_f32 * if vw >= 768. { 0.60_f32 } else { 0.80_f32 }).min(vw - 32.);
         let ep_title = if live {
             let n = short(self.library.live_name(), 46);
             if n.is_empty() {
@@ -515,7 +636,7 @@ impl AppState {
         } else {
             ep.as_ref()
                 .map(|e| short(&e.title, 46))
-                .unwrap_or_else(|| "从剧集列表选一集".to_string())
+                .unwrap_or_else(|| "还没有在播的单集".to_string())
         };
         let show_name = ep.as_ref().map(|e| e.show.clone()).unwrap_or_default();
         let show_date = ep.as_ref().map(|e| e.date.clone()).unwrap_or_default();
@@ -550,8 +671,8 @@ impl AppState {
                     .into_any_element(),
             }
         };
-        let mut pill_layer: Option<AnyElement> = None;
-        if !on_reader {
+        let pill_layer: Option<AnyElement>;
+        {
             let idle = ep.is_none() && !live;
             let pill_title = if idle {
                 "还没有在播的单集".to_string()
@@ -606,8 +727,8 @@ impl AppState {
                         .rounded_full()
                         .bg(gpui::linear_gradient(
                             135.,
-                            gpui::linear_color_stop(rgba(0x3b2523ff), 0.),
-                            gpui::linear_color_stop(rgba(0x171518ff), 1.),
+                            gpui::linear_color_stop(rgba(0x2a282dff), 0.),
+                            gpui::linear_color_stop(rgba(0x141417ff), 1.),
                         ))
                         .border_1()
                         .border_color(rgba(0xffffff14))
@@ -640,12 +761,26 @@ impl AppState {
                     15.,
                     rgb(0x14100f),
                 ));
-            let mut pfill = div().h_full().rounded_full().bg(p.accent);
-            if ratio > 0. {
-                pfill = pfill.w(relative(ratio));
+            // 对齐本地 Folia `FloatingPlayerControls::CollapsedView`：宽屏收起态
+            // 一律只有 `[时间 ─ 进度条 ─ 时长]` 胶囊（不区分空闲/在播），悬停再展开完整 dock。
+            // 阅读页单独保留展开态，收起胶囊仅作过渡。
+            let slim_pill = !on_reader;
+            let slim_cur = if live { 0. } else { self.library.elapsed() };
+            let slim_total = if live {
+                0.
             } else {
-                pfill = pfill.w(px(0.));
-            }
+                ep.as_ref().map(|e| e.seconds as f32).unwrap_or(0.)
+            };
+
+            let fill = || {
+                let mut pfill = div().h_full().rounded_full().bg(p.accent);
+                if ratio > 0. {
+                    pfill = pfill.w(relative(ratio));
+                } else {
+                    pfill = pfill.w(px(0.));
+                }
+                pfill
+            };
             let pill_el = div()
                 .absolute()
                 .bottom(px(16.))
@@ -656,16 +791,26 @@ impl AppState {
                 .child(
                     div()
                         .id("poster-pill")
-                        .w(px(300.0_f32.min(vw - 32.)))
-                        .px(px(14.))
-                        .py(px(6.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
+                        // `.occlude()` 会截住指针，父级悬停区收不到 over/out；药丸自身
+                        // 也要挂同一套意图状态机，否则鼠标压在药丸上反而不展开。
+                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                            this.poster_dock_hover_change(*on, cx);
+                        }))
+                        .w(px(if slim_pill {
+                            slim_w
+                        } else {
+                            300.0_f32.min(vw - 32.)
+                        }))
+                        .when(slim_pill, |d| {
+                            d.h(px(48.)).px(px(16.)).py(px(8.)).flex().items_center()
+                        })
+                        .when(!slim_pill, |d| {
+                            d.px(px(14.)).py(px(6.)).flex().flex_col().gap(px(4.))
+                        })
                         .rounded(px(25.))
                         .border_1()
-                        .border_color(glass_line())
-                        .bg(glass_bg())
+                        .border_color(p.glass_line())
+                        .bg(p.glass())
                         .occlude()
                         .shadow(vec![
                             BoxShadow {
@@ -690,71 +835,152 @@ impl AppState {
                                 offset: point(px(0.), px(1.)),
                             },
                         ])
-                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                            if *on
-                                && this.ui.poster_peek().is_none()
-                                && !*this.ui.poster_dock_open_mut()
-                            {
-                                *this.ui.poster_dock_open_mut() = true;
-                                *this.ui.poster_dock_shown_mut() = true;
-                                *this.ui.poster_dock_gen_mut() += 1;
-                                cx.notify();
-                            }
-                        }))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            if idle {
-                                this.go(Page::Library, cx);
-                            } else {
-                                this.open_player(cx);
-                            }
-                        }))
-                        .child(
-                            div()
-                                .h(px(36.))
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(pill_cover)
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(0.))
-                                        .flex()
-                                        .flex_col()
-                                        .child(
-                                            div()
-                                                .text_size(px(12.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(p.ink)
-                                                .overflow_hidden()
-                                                .whitespace_nowrap()
-                                                .text_ellipsis()
-                                                .child(pill_title),
-                                        )
-                                        .child(
-                                            div()
-                                                .mt(px(2.))
-                                                .font_family(MONO)
-                                                .text_size(px(10.))
-                                                .text_color(rgba(0xf7f4ee80))
-                                                .overflow_hidden()
-                                                .whitespace_nowrap()
-                                                .text_ellipsis()
-                                                .child(pill_meta),
-                                        ),
-                                )
-                                .child(pill_play),
-                        )
-                        .child(
-                            div()
-                                .h(px(2.))
-                                .w_full()
-                                .rounded(px(2.))
-                                .bg(rgba(0xffffff1a))
-                                .overflow_hidden()
-                                .child(pfill),
-                        ),
+                        .when(!slim_pill, |d| {
+                            d.child(
+                                div()
+                                    .h(px(36.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(if on_reader {
+                                        div().flex_none().child(pill_cover).into_any_element()
+                                    } else {
+                                        div()
+                                            .id("poster-pill-cover")
+                                            .flex_none()
+                                            .cursor_pointer()
+                                            .tooltip(ui::tip(if idle {
+                                                "前往播客库"
+                                            } else {
+                                                "打开字幕页"
+                                            }))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                if idle {
+                                                    this.go(Page::Library, cx);
+                                                } else {
+                                                    this.open_player(cx);
+                                                }
+                                            }))
+                                            .child(pill_cover)
+                                            .into_any_element()
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(0.))
+                                            .flex()
+                                            .flex_col()
+                                            .child(div().w_full().flex().child(if on_reader {
+                                                div()
+                                                    .min_w(px(0.))
+                                                    .text_size(px(12.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(p.ink)
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .text_ellipsis()
+                                                    .child(pill_title)
+                                                    .into_any_element()
+                                            } else {
+                                                div()
+                                                    .id("poster-pill-title")
+                                                    .min_w(px(0.))
+                                                    .cursor_pointer()
+                                                    .tooltip(ui::tip(if idle {
+                                                        "前往播客库"
+                                                    } else {
+                                                        "打开字幕页"
+                                                    }))
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        cx.stop_propagation();
+                                                        if idle {
+                                                            this.go(Page::Library, cx);
+                                                        } else {
+                                                            this.open_player(cx);
+                                                        }
+                                                    }))
+                                                    .text_size(px(12.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(p.ink)
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .text_ellipsis()
+                                                    .child(pill_title)
+                                                    .into_any_element()
+                                            }))
+                                            .child(
+                                                div()
+                                                    .mt(px(2.))
+                                                    .font_family(MONO)
+                                                    .text_size(px(10.))
+                                                    .text_color(rgba(0xf7f4ee80))
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .text_ellipsis()
+                                                    .child(pill_meta),
+                                            ),
+                                    )
+                                    .child(pill_play),
+                            )
+                        })
+                        .when(!slim_pill, |d| {
+                            d.child(
+                                div()
+                                    .h(px(2.))
+                                    .w_full()
+                                    .rounded(px(2.))
+                                    .bg(rgba(0xffffff1a))
+                                    .overflow_hidden()
+                                    .child(fill()),
+                            )
+                        })
+                        .when(slim_pill, |d| {
+                            // Folia `ProgressBar`: 外胶囊 px16/py8，内层 h32 px16，gap12；
+                            // 时间列 w8(32px) 10px mono 右/左对齐，轨道 h6 rounded-full。
+                            d.child(
+                                div()
+                                    .w_full()
+                                    .h(px(32.))
+                                    .px(px(16.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(12.))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(32.))
+                                            .text_right()
+                                            .font_family(MONO)
+                                            .text_size(px(10.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgba(0xf7f4ee99))
+                                            .whitespace_nowrap()
+                                            .child(dock_mmss(slim_cur)),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .h(px(6.))
+                                            .rounded(px(999.))
+                                            .bg(rgba(0xffffff1a))
+                                            .overflow_hidden()
+                                            .child(fill()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(32.))
+                                            .text_left()
+                                            .font_family(MONO)
+                                            .text_size(px(10.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgba(0xf7f4ee99))
+                                            .whitespace_nowrap()
+                                            .child(dock_mmss(slim_total)),
+                                    ),
+                            )
+                        }),
                 );
             // 药丸始终挂载（收起/展开重叠在同一层里交叉淡变）；每次开合用新的 gen 作为
             // 动画 id，避免同 id 已完成状态导致「收起瞬间出现 / 再次展开瞬间消失」。
@@ -774,14 +1000,43 @@ impl AppState {
             };
             pill_layer = Some(pill_el);
         }
+        // 悬停区（对齐 Folia 的 hover hitbox）：包住「药丸 + 展开条」两态和最底下一直铺到
+        // 窗口底边的透明命中缓冲，指针从屏幕底边往上滑也能触发；进入/离开统一走带延迟的
+        // 意图状态机，避免药丸↔展开条交接时丢 hover 闪一下。
+        let pill_w = if on_reader {
+            300.0_f32.min(vw - 32.)
+        } else {
+            slim_w
+        };
+        let dock_visual_h = if live || ep.is_some() { 104. } else { 50. };
+        let pill_zone = |child: AnyElement, cx: &mut Context<Self>| {
+            div()
+                .absolute()
+                .bottom(px(0.))
+                .left(px(0.))
+                .right(px(0.))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .id("poster-dock-zone")
+                        .relative()
+                        .w(px(pill_w))
+                        .h(px(56. + 16.))
+                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                            this.poster_dock_hover_change(*on, cx);
+                        }))
+                        .child(child),
+                )
+                .into_any_element()
+        };
         // 收起稳定态只画药丸；展开/收起淡出期间同时挂载药丸与 dock 做交叉淡变。
         // 两种状态都用同一个 layer 包一层，保证药丸的 tree path 不变（动画状态不被重置）。
-        if !on_reader && !shown {
-            let mut layer = div().absolute().top(px(0.)).left(px(0.)).size_full();
+        if !shown {
             if let Some(pill_el) = pill_layer {
-                layer = layer.child(pill_el);
+                return pill_zone(pill_el, cx);
             }
-            return layer.into_any_element();
+            return div().into_any_element();
         }
         let cur = self.library.elapsed();
         let total = ep.as_ref().map(|e| e.seconds).unwrap_or(0);
@@ -791,7 +1046,7 @@ impl AppState {
         // 真壳非阅读态底栏控件入场：opacity/translate 120ms cubic-bezier(.22,.61,.36,1)，
         // pmeta 延迟 0、切集/快进 18ms、quick 36ms、tools 54ms；收起时随整块 180ms 淡出。
         let step_in = |id: &'static str, delay_ms: f32, child: AnyElement| -> AnyElement {
-            if on_reader || !open {
+            if !open {
                 return child;
             }
             let total = 120. + delay_ms;
@@ -940,7 +1195,7 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .child(time_col(clock(cur), false))
+                .child(time_col(dock_mmss(cur), false))
                 .child(div().flex_1())
                 .child(
                     div()
@@ -976,7 +1231,7 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .child(time_col(clock(cur), false))
+                .child(time_col(dock_mmss(cur), false))
                 .child(
                     // 真壳 `.track` 里叠透明 range；这里用同一套 scrub 流程：按下/拖动只动
                     // UI 位置，松手才真 seek 音频。
@@ -1044,19 +1299,42 @@ impl AppState {
                                 ),
                         ),
                 )
-                .child(time_col(clock(total as f32), true))
+                .child(time_col(dock_mmss(total as f32), true))
                 .into_any_element()
         };
-        let mut info = div().flex_1().min_w(px(0.)).flex().flex_col().child(
-            div()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.ink)
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .child(ep_title),
-        );
+        let mut dock_title = div()
+            .id("poster-dock-title")
+            .min_w(px(0.))
+            .text_size(px(15.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.ink)
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .child(ep_title);
+        if !on_reader && compact {
+            dock_title = dock_title
+                .cursor_pointer()
+                .tooltip(ui::tip("前往播客库"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.go(Page::Library, cx);
+                }));
+        } else if opens_reader {
+            dock_title = dock_title
+                .cursor_pointer()
+                .tooltip(ui::tip("打开字幕页"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_player(cx);
+                }));
+        }
+        let mut info = div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_col()
+            .child(div().w_full().flex().child(dock_title));
         if !compact && live {
             let meta = div()
                 .mt(px(3.))
@@ -1088,17 +1366,21 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(epstep("poster-prev", "skip_prev").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.prev_episode();
-                        cx.notify();
-                    },
-                )))
                 .child(
-                    skip_btn("poster-back15", "−15″").on_click(cx.listener(|this, _, _, cx| {
-                        this.skip_by(-15.);
-                        cx.notify();
-                    })),
+                    epstep("poster-prev", "skip_prev")
+                        .tooltip(ui::tip("上一集"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.prev_episode();
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    skip_btn("poster-back15", "−15″")
+                        .tooltip(ui::tip("后退 15 秒"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.skip_by(-15.);
+                            cx.notify();
+                        })),
                 )
                 .into_any_element();
             controls = controls.child(step_in("poster-dock-left", 18., left));
@@ -1110,23 +1392,29 @@ impl AppState {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(spin_icon(17., rgb(0x101013)))
+                .child(spin_icon(17., p.on_accent))
                 .into_any_element()
         } else {
-            icons::icon(if playing { "pause" } else { "play" }, 16., rgb(0x101013))
-                .into_any_element()
+            icons::icon(if playing { "pause" } else { "play" }, 16., p.on_accent).into_any_element()
         };
         controls = controls.child(
             div()
                 .id("poster-play")
                 .size(px(44.))
                 .rounded_full()
-                .bg(rgb(0xf4efe6))
+                .bg(p.ink)
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(rgb(0xf0ebe2)))
+                .hover(|s| s.bg(p.soft))
+                .tooltip(ui::tip(if compact {
+                    "前往播客库"
+                } else if playing {
+                    "暂停"
+                } else {
+                    "播放"
+                }))
                 .shadow(vec![
                     BoxShadow {
                         color: rgba(0x000000e6).into(),
@@ -1159,46 +1447,53 @@ impl AppState {
                 .items_center()
                 .gap(px(6.))
                 .child(
-                    skip_btn("poster-fwd30", "+30″").on_click(cx.listener(|this, _, _, cx| {
-                        this.skip_by(30.);
-                        cx.notify();
-                    })),
+                    skip_btn("poster-fwd30", "+30″")
+                        .tooltip(ui::tip("前进 30 秒"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.skip_by(30.);
+                            cx.notify();
+                        })),
                 )
-                .child(epstep("poster-next", "skip_next").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.next_episode();
-                        cx.notify();
-                    },
-                )))
+                .child(
+                    epstep("poster-next", "skip_next")
+                        .tooltip(ui::tip("下一集"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.next_episode();
+                            cx.notify();
+                        })),
+                )
                 .into_any_element();
             controls = controls.child(step_in("poster-dock-right", 18., right));
         }
-        // 底栏（药丸/展开 dock）的封面与标题区：点击进入字幕页（阅读页）。
-        let opens_reader = !on_reader && (ep.is_some() || live);
-        let mut head = div()
+        // 底栏（药丸/展开 dock）的封面与标题区：只有封面和标题本身可点，
+        // meta / 空白区域不进入字幕页。
+        let mut cover_wrap = div().id("poster-dock-cover").flex_none().child(cover);
+        if !on_reader && compact {
+            cover_wrap = cover_wrap
+                .cursor_pointer()
+                .tooltip(ui::tip("前往播客库"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.go(Page::Library, cx);
+                }));
+        } else if opens_reader {
+            cover_wrap = cover_wrap
+                .cursor_pointer()
+                .tooltip(ui::tip("打开字幕页"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_player(cx);
+                }));
+        }
+        let head = div()
             .id("poster-dock-open")
             .flex()
             .items_center()
             .gap(px(12.))
             .flex_1()
             .min_w(px(0.))
-            .child(cover)
+            .child(cover_wrap)
             .child(info);
-        if !on_reader && compact {
-            head = head
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.go(Page::Library, cx);
-                }));
-        } else if opens_reader {
-            head = head
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.open_player(cx);
-                }));
-        }
         let mut dock = div()
             .flex()
             .items_center()
@@ -1219,6 +1514,7 @@ impl AppState {
                 .text_color(rgba(0xf7f4ee85))
                 .hover(|s| s.bg(rgba(0xffffff17)).text_color(rgba(0xf7f4eeff)))
                 .child(icons::icon("more", 14., rgba(0xf7f4ee85)))
+                .tooltip(ui::tip("更多播放工具"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     *this.ui.sheet_mut() = Some(Sheet::Tools);
                     cx.notify();
@@ -1244,75 +1540,67 @@ impl AppState {
                     .flex_col()
                     .rounded(px(26.))
                     .border_1()
-                    .border_color(glass_line())
-                    .bg(glass_bg())
+                    .border_color(p.glass_line())
+                    .bg(p.glass())
                     .overflow_hidden()
                     // 真壳 dock 是覆盖页面的实体层：整块拦截点击，不能漏给下面的逐句。
                     .occlude()
-                    .shadow(vec![
-                        BoxShadow {
-                            color: rgba(0x000000eb).into(),
-                            blur_radius: px(70.),
-                            spread_radius: px(-28.),
-                            inset: false,
-                            offset: point(px(0.), px(26.)),
-                        },
-                        BoxShadow {
-                            color: rgba(0x00000042).into(),
-                            blur_radius: px(10.),
-                            spread_radius: px(0.),
-                            inset: false,
-                            offset: point(px(0.), px(2.)),
-                        },
-                        BoxShadow {
-                            color: rgba(0xffffff17).into(),
-                            blur_radius: px(0.),
-                            spread_radius: px(0.),
-                            inset: true,
-                            offset: point(px(0.), px(1.)),
-                        },
-                    ])
+                    // 展开条同样会截住父级悬停区，自身挂监听才能“鼠标停在展开条上不收起”。
+                    .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                        this.poster_dock_hover_change(*on, cx);
+                    }))
                     .child(dock);
                 if ep.is_some() || live {
                     card = card.child(pbar);
                 }
-                if !on_reader {
-                    card = card.on_hover(cx.listener(|this, on: &bool, _, cx| {
-                        if !*on && *this.ui.poster_dock_open_mut() {
-                            *this.ui.poster_dock_open_mut() = false;
-                            *this.ui.poster_dock_gen_mut() += 1;
-                            let dock_gen = this.ui.poster_dock_gen();
-                            cx.notify();
-                            // 收起动画 180ms：结束后再卸载 dock，期间药丸已同步淡入。
-                            cx.spawn(async move |this, cx| {
-                                cx.background_executor()
-                                    .timer(std::time::Duration::from_millis(200))
-                                    .await;
-                                let _ = this.update(cx, |this, cx| {
-                                    if !this.ui.poster_dock_open()
-                                        && this.ui.poster_dock_gen() == dock_gen
-                                    {
-                                        *this.ui.poster_dock_shown_mut() = false;
-                                        cx.notify();
-                                    }
-                                });
-                            })
-                            .detach();
-                        }
-                    }));
-                }
-                card
+                // 真壳 `.dock.is-open` 展开态：阴影随展开插值到
+                // `0 34px 88px rgba(0,0,0,.68), 0 0 0 1px rgba(253,92,71,.14), inset 0 1px 0 rgba(255,255,255,.10)`，
+                // 收起时按同一曲线回落；180ms 与位移/透明度同拍。
+                card.with_animation(
+                    ("poster-dock-shadow", dock_gen),
+                    Animation::new(std::time::Duration::from_millis(180)),
+                    move |el, t| {
+                        let e = dock_ease(t);
+                        let k = if open { e } else { 1. - e };
+                        let lerp = |a: f32, b: f32| a + (b - a) * k;
+                        let black_a = (lerp(0.92, 0.68) * 255.).round().clamp(0., 255.) as u32;
+                        let white_a = (lerp(0.09, 0.10) * 255.).round().clamp(0., 255.) as u32;
+                        let accent_a = (0.14 * k * 255.).round().clamp(0., 255.) as u32;
+                        let small_a = (0.26 * (1. - k) * 255.).round().clamp(0., 255.) as u32;
+                        el.shadow(vec![
+                            BoxShadow {
+                                color: rgba(black_a).into(),
+                                blur_radius: px(lerp(70., 88.)),
+                                spread_radius: px(lerp(-28., 0.)),
+                                inset: false,
+                                offset: point(px(0.), px(lerp(26., 34.))),
+                            },
+                            BoxShadow {
+                                color: rgba(small_a).into(),
+                                blur_radius: px(10.),
+                                spread_radius: px(0.),
+                                inset: false,
+                                offset: point(px(0.), px(2.)),
+                            },
+                            BoxShadow {
+                                color: rgba((0xfd5c47 << 8) | accent_a).into(),
+                                blur_radius: px(0.),
+                                spread_radius: px(1.),
+                                inset: false,
+                                offset: point(px(0.), px(0.)),
+                            },
+                            BoxShadow {
+                                color: rgba((0xffffff << 8) | white_a).into(),
+                                blur_radius: px(0.),
+                                spread_radius: px(0.),
+                                inset: true,
+                                offset: point(px(0.), px(1.)),
+                            },
+                        ])
+                    },
+                )
             });
-        if on_reader {
-            // 阅读页固定 580px 常开：保留入场淡入即可。
-            let dock_el = dock_el.with_animation(
-                ("poster-dock-fade-reader", self.ui.page_gen()),
-                Animation::new(std::time::Duration::from_millis(180)),
-                move |el, t| el.opacity(dock_ease(t)).bottom(px(20.)),
-            );
-            return dock_el.into_any_element();
-        }
-        // 非阅读态：180ms 交叉淡变 + 2px 上浮（真壳 .dock.is-open translateY(-2px)）。
+        // 所有页面（含阅读页）统一：180ms 交叉淡变 + 2px 上浮（真壳 .dock.is-open translateY(-2px)）。
         // 展开/收起都以 gen 作为动画 id，保证每次切换都从 0 重新开始且两个方向都平滑。
         let dock_el = dock_el.with_animation(
             ("poster-dock-fade", dock_gen),
@@ -1327,11 +1615,29 @@ impl AppState {
                 el.opacity(o).bottom(px(bottom))
             },
         );
-        let mut layer = div().absolute().top(px(0.)).left(px(0.)).size_full();
+        // 与收起态同一棵悬停区：宽度/高度切到展开条，保证指针从药丸移向展开条两侧
+        // 仍在同一命中区内，不会触发 leave→收起 的抖动。
+        let mut layer = div()
+            .absolute()
+            .bottom(px(0.))
+            .left(px(0.))
+            .right(px(0.))
+            .flex()
+            .justify_center();
+        let mut zone = div()
+            .id("poster-dock-zone")
+            .relative()
+            .w(px(w))
+            .h(px(dock_visual_h + 20.))
+            .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                this.poster_dock_hover_change(*on, cx);
+            }));
         if let Some(pill_el) = pill_layer {
-            layer = layer.child(pill_el);
+            zone = zone.child(pill_el);
         }
-        layer.child(dock_el).into_any_element()
+        zone = zone.child(dock_el);
+        layer = layer.child(zone);
+        layer.into_any_element()
     }
 
     /// 海报墙阅读页顶栏（真壳 `#readerTop.reader-top-actions`）：
@@ -1342,6 +1648,7 @@ impl AppState {
         &self,
         p: &Palette,
         vw: f32,
+        maximized: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let side = (vw * 0.03).clamp(18., 48.);
@@ -1408,23 +1715,90 @@ impl AppState {
                 )),
             );
         if self.library.intensive_collapsed() {
-            left = left.child(pill("poster-rd-sharp", "精听", false).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.toggle_intensive(cx);
-                },
-            )));
+            left = left.child(
+                pill("poster-rd-sharp", "精听模式", false)
+                    .tooltip(ui::tip("展开精听模式"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_intensive(cx);
+                    })),
+            );
         }
         let show_name = self
             .current_episode()
             .map(|e| e.show.clone())
             .unwrap_or_default();
         let mut right = div().flex().items_center().gap(px(8.)).child(
-            pill("poster-rd-clipnow", "◉ 精听刚才", false).on_click(cx.listener(
-                |this, _, _, cx| {
+            pill("poster-rd-clipnow", "◉ 精听刚才", false)
+                .tooltip(ui::tip("重新识别最近 15 秒"))
+                .on_click(cx.listener(|this, _, _, cx| {
                     this.clip_now_click(15, cx);
-                },
-            )),
+                })),
         );
+        // 真壳 `body.player-open .app { display: none }`：阅读态不挂顶栏，但桌面壳会把
+        // `.win-ctl`（最小化 / 最大化·还原 / 关闭）追加到 `.reader-top-right`，始终可见。
+        let motion = self.rt.motion().clone();
+        let win_btn = |id: &'static str, icon: &'static str, close: bool, label: &'static str| {
+            let motion = motion.clone();
+            let wash = if close {
+                gpui::Hsla::from(crate::theme::tokens::mini_red())
+            } else {
+                gpui::Hsla::from(rgba(0xffffff24))
+            };
+            let col = gpui::Rgba::from(motion.hover_color(
+                id,
+                rgba(0xf7f4eebb),
+                if close {
+                    rgb(0xffffffff)
+                } else {
+                    rgba(0xf7f4eeff)
+                },
+            ));
+            div()
+                .id(id)
+                .relative()
+                .flex_none()
+                .w(px(26.))
+                .h(px(30.))
+                .rounded(px(10.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(motion.hover_probe(id, id))
+                .child(motion.hover_wash(id, wash, px(10.)))
+                .child(icons::icon(icon, 15., col))
+                .tooltip(ui::tip(label))
+        };
+        let win_ctl = div()
+            .id("poster-rd-win-ctl")
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .child(
+                win_btn("poster-rd-win-min", "win_min", false, "最小化")
+                    .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
+            )
+            .child(
+                win_btn(
+                    "poster-rd-win-max",
+                    if maximized { "win_restore" } else { "win_max" },
+                    false,
+                    if maximized {
+                        "还原窗口"
+                    } else {
+                        "最大化"
+                    },
+                )
+                .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
+            )
+            .child(
+                win_btn("poster-rd-win-close", "x", true, "关闭窗口").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.flush_store();
+                        cx.quit();
+                    },
+                )),
+            );
         // 真壳 @media(max-width:1320px)：阅读页隐藏右上节目名药丸，给侧栏让位。
         if vw > 1320. {
             right = right.child(
@@ -1439,6 +1813,7 @@ impl AppState {
                     .child(ui::tracked(&show_name)),
             );
         }
+        right = right.child(win_ctl);
         let bar = div()
             .relative()
             .flex_1()
@@ -1540,30 +1915,31 @@ impl AppState {
     pub(crate) fn poster_locate_btn(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let motion = self.rt.motion().clone();
         let mut bars = div().flex().items_end().gap(px(2.)).h(px(14.));
-        for (i, (h, delay)) in [(7., 0.0f32), (13., 0.16), (9., 0.42)]
-            .into_iter()
-            .enumerate()
-        {
+        // 跳动柱不再挂 `repeat_synced()`：GPUI 的循环动画会每帧强制重绘整棵首页
+        // （实测静置时 Home 以 ~56fps 重建，单核吃掉 30%）。改为按墙钟取相位，
+        // 播放时由主 tick（30fps）顺带刷新；暂停时保持静态，不再空转。
+        let playing = self.library.playing();
+        let clock = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f32())
+            .unwrap_or(0.);
+        for (h, delay) in [(7., 0.0f32), (13., 0.16), (9., 0.42)].into_iter() {
             let phase = delay / 0.9 * std::f32::consts::TAU;
+            let w = if playing {
+                0.5 + 0.5
+                    * ((clock / 0.9) * std::f32::consts::TAU + phase - std::f32::consts::FRAC_PI_2)
+                        .sin()
+            } else {
+                0.
+            };
+            let k = 0.55 + 0.45 * w;
             bars = bars.child(
                 div()
                     .w(px(2.))
-                    .h(px(h))
+                    .h(px(h * k))
                     .rounded(px(1.))
                     .bg(rgb(0xf7f4ee))
-                    .with_animation(
-                        ("poster-locate-bar", i),
-                        Animation::new(std::time::Duration::from_millis(900)).repeat_synced(),
-                        move |el, t| {
-                            let w = 0.5
-                                + 0.5
-                                    * (t * std::f32::consts::TAU + phase
-                                        - std::f32::consts::FRAC_PI_2)
-                                        .sin();
-                            let k = 0.55 + 0.45 * w;
-                            el.h(px(h * k)).opacity(0.55 + 0.45 * w)
-                        },
-                    ),
+                    .opacity(0.55 + 0.45 * w),
             );
         }
         let btn = div()

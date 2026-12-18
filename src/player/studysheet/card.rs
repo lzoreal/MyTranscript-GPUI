@@ -10,7 +10,7 @@ impl AppState {
     // ——————————————————————— 当前句 / 其余三屏 ———————————————————————
 
     pub(super) fn study_card_view(&mut self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
-        let hide_zh = self.ui.study.hide_zh;
+        let hide_zh = self.ui.study().hide_zh;
         let cue = self.study_current_cue();
         let mut body = div()
             .id("study-body")
@@ -62,7 +62,7 @@ impl AppState {
                 false,
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                this.ui.study.hide_zh = !this.ui.study.hide_zh;
+                this.ui.study_mut().hide_zh = !this.ui.study().hide_zh;
                 cx.notify();
             })),
         );

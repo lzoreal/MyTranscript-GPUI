@@ -95,7 +95,7 @@ impl Graph {
 }
 
 /// 解码一个本地文件，算音频图。
-pub fn analyze_file(path: &Path) -> Result<Graph, String> {
+pub fn analyze_file(path: &Path) -> crate::error::AppResult<Graph> {
     let f = std::fs::File::open(path).map_err(|e| format!("打开音频失败：{e}"))?;
     let mss = MediaSourceStream::new(Box::new(f), Default::default());
     let mut hint = Hint::new();
@@ -136,7 +136,7 @@ pub fn analyze_file(path: &Path) -> Result<Graph, String> {
                 break;
             }
             Err(symphonia::core::errors::Error::ResetRequired) => break,
-            Err(e) => return Err(format!("读音频失败：{e}")),
+            Err(e) => return Err(format!("读音频失败：{e}").into()),
         };
         if packet.track_id() != track_id {
             continue;
@@ -144,7 +144,7 @@ pub fn analyze_file(path: &Path) -> Result<Graph, String> {
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
             Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
-            Err(e) => return Err(format!("解码失败：{e}")),
+            Err(e) => return Err(format!("解码失败：{e}").into()),
         };
         let nch = decoded.spec().channels.count();
         if sbuf.is_none() {
@@ -181,7 +181,7 @@ pub fn analyze_file(path: &Path) -> Result<Graph, String> {
 }
 
 /// 取远端音频到磁盘再分析（复用 ASR 的下载目录与命名）。
-pub fn analyze_url(url: &str, id: &str) -> Result<Graph, String> {
+pub fn analyze_url(url: &str, id: &str) -> crate::error::AppResult<Graph> {
     let p = crate::asr::fetch_audio(url, id)?;
     analyze_file(&p)
 }
@@ -242,7 +242,7 @@ pub fn store_cached(id: &str, g: &Graph) {
 }
 
 /// 简易 WAV（16bit PCM）读取，只给测试和「没有 symphonia 编解码器」时兜底。
-pub fn analyze_wav(path: &Path) -> Result<Graph, String> {
+pub fn analyze_wav(path: &Path) -> crate::error::AppResult<Graph> {
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
     f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;

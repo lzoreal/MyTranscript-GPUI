@@ -42,6 +42,7 @@ fn asr_btn(
         } else {
             ""
         })
+        .when(disabled, |d| d.opacity(0.55))
         .when(!disabled, |d| d.cursor_pointer())
         .child(text);
     let key = key.into();
@@ -142,9 +143,7 @@ impl AppState {
         )
         .id("ai-clear-cache")
         .on_click(cx.listener(|this, _, _, cx| {
-            *this.ui.study_ai_mut() = Default::default();
-            this.toast("已清空学习缓存。", cx);
-            cx.notify();
+            this.request_confirm(crate::state::ui::ConfirmAction::ClearStudyCache, cx);
         }));
         out = out.child(
             div()
@@ -229,7 +228,7 @@ impl AppState {
 
         out.child(note(
             p,
-            "按需调用，不分析就不消耗 token；Key 与地址存在本机 state.json，不进日志、不随主题导出。",
+            "输入即保存，无需额外提交；改完可点「测试连接」确认接口可用。按需调用，不分析就不消耗 token；Key 与地址存在本机 state.json，不进日志、不随主题导出。",
         ))
     }
 
@@ -253,7 +252,7 @@ impl AppState {
         out = out.child(row(
             p,
             "本机识别模型",
-            "实时字幕用流式 zipformer；整集预转写用离线 Whisper，两套模型分开选。迷你最快、标准更准，大模型最吃 CPU。",
+            "实时字幕用流式 zipformer；整集预转写用离线 Whisper，两套模型分开选。每套都分迷你 / 标准 / 大三档：迷你最快、标准更准、大模型最吃 CPU。",
             import,
         ));
 
@@ -411,7 +410,12 @@ impl AppState {
                     let btn = if del_disabled {
                         btn
                     } else {
-                        btn.on_click(cx.listener(move |this, _, _, cx| this.model_remove(&id, cx)))
+                        btn.on_click(cx.listener(move |this, _, _, cx| {
+                            this.request_confirm(
+                                crate::state::ui::ConfirmAction::RemoveModel(id.clone()),
+                                cx,
+                            );
+                        }))
                     };
                     ops = ops.child(btn);
                 }
@@ -686,12 +690,13 @@ impl AppState {
                         p.font()
                     })
                     .text_color(p.dim)
-                    .child(ui::tracked(&txt.to_uppercase()))
+                    .child(txt)
             };
             let mut pills1 = div().flex().items_center().gap(px(6.)).mt(px(4.));
             if on {
                 pills1 = pills1.child(pill("已授权运行".to_string()));
                 let key_rev = key.clone();
+                let name_rev = name.to_string();
                 pills1 = pills1.child(
                     div()
                         .id(("plug-rev", i))
@@ -702,12 +707,13 @@ impl AppState {
                         .cursor_pointer()
                         .child("撤销授权")
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if !this.prefs.off_modules().iter().any(|m| m == &key_rev) {
-                                this.prefs.off_modules_mut().push(key_rev.clone());
-                            }
-                            this.save();
-                            this.toast("已撤销授权，下次加载会重新询问。", cx);
-                            cx.notify();
+                            this.request_confirm(
+                                crate::state::ui::ConfirmAction::RevokePlugin(
+                                    key_rev.clone(),
+                                    name_rev.clone(),
+                                ),
+                                cx,
+                            );
                         })),
                 );
             } else {
@@ -740,7 +746,7 @@ impl AppState {
                                         .text_color(p.ink)
                                         .child(name.to_string()),
                                 )
-                                .child(pill(id.to_uppercase())),
+                                .child(pill(id.to_string())),
                         )
                         .child(
                             div()
@@ -749,9 +755,9 @@ impl AppState {
                                 .whitespace_nowrap()
                                 .text_size(px(9.5))
                                 .line_height(px(13.))
-                                .font_family("Consolas")
+                                .font_family(p.font())
                                 .text_color(p.muted)
-                                .child(ui::tracked(&meta.to_uppercase())),
+                                .child(meta.to_string()),
                         )
                         .child(pills1)
                         .child(

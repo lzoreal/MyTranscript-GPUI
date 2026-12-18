@@ -38,9 +38,7 @@ impl AppState {
     }
 
     fn toast_for(&mut self, msg: String, ms: u64) {
-        *self.ui.toast_mut() = Some(msg);
-        *self.ui.toast_hide_at_mut() =
-            Some(std::time::Instant::now() + std::time::Duration::from_millis(ms));
+        self.arm_toast(msg, ms);
     }
 
     fn on_event(&mut self, ev: AppEvent, cx: &mut Context<Self>) -> bool {
@@ -50,9 +48,51 @@ impl AppState {
                 if self.rt.doc_fetch().as_deref() == Some(ep.as_str()) {
                     *self.rt.doc_fetch_mut() = None;
                 }
-                // 换集之后迟到的旧文字稿：直接丢（以前是把接收端置 `None` 来作废）
+                let wait = self.rt.dl_tr_wait_mut().remove(&ep);
+                if doc.is_some() {
+                    // 官方稿到达：清掉本机 ASR 派生标记，确保迟到/并行的 ASR 结果不会覆盖它。
+                    // 若 ASR 恰好在官方稿落盘之后、本事件分发之前覆盖了缓存，这里用官方稿再写回一次。
+                    crate::asr::clear_cached(&ep);
+                    if let Some(d) = doc.as_ref() {
+                        crate::transcript::store_doc(&ep, d);
+                    }
+                    self.rt.dl_asr_err_mut().remove(&ep);
+                    self.library.indexed_mut().insert(ep.clone());
+                }
+                if let Some(auto) = wait {
+                    self.refresh_media();
+                    if doc.is_some() {
+                        self.toast_for(
+                            if auto {
+                                "已下载音频与文字稿，断网也能跟读".into()
+                            } else {
+                                "文字稿已保存到本机".into()
+                            },
+                            3200,
+                        );
+                    } else if auto {
+                        if self.library.downloaded().contains(&ep)
+                            || crate::app::download::local_media(&ep).is_some()
+                        {
+                            self.offer_transcribe_after_download(&ep, true, cx);
+                        } else {
+                            self.toast_for("文字稿下载失败".into(), 3600);
+                        }
+                    } else {
+                        self.toast_for("文字稿下载失败".into(), 3600);
+                    }
+                }
+                // 换集之后迟到的旧文字稿：当前集不采用；但下载补拉的稿已落盘，
+                // 需要刷新本机媒体列表并通知页面重绘。
                 if self.rt.doc_for() != &ep {
-                    return false;
+                    if doc.is_some() {
+                        if wait.is_none() && self.ui.page() == Page::Downloads {
+                            self.refresh_media();
+                            self.toast_for("文字稿已保存到本机".into(), 2800);
+                        }
+                        return true;
+                    }
+                    return wait.is_some();
                 }
                 if doc.is_some() {
                     if self.rt.doc_base().is_some() {
@@ -145,12 +185,27 @@ impl AppState {
             }
             AppEvent::Asr { ep, res } => {
                 self.done(Task::Asr);
+                if self.rt.dl_asr().as_deref() == Some(ep.as_str()) {
+                    *self.rt.dl_asr_mut() = None;
+                }
                 match res {
+                    Ok(segs) if segs.is_empty() => {
+                        let e = "没有识别出语音（确认音频可播放）".to_string();
+                        *self.rt.asr_status_mut() = Some((format!("失败：{e}"), true));
+                        self.toast_for(format!("离线转写失败：{e}"), 4200);
+                    }
                     Ok(segs) => {
                         let n = segs.len();
-                        self.apply_asr(&ep, segs);
-                        *self.rt.asr_status_mut() = Some((format!("转写完成 · {n} 段"), false));
-                        self.toast_for(format!("离线转写完成 · {n} 段，可继续自动翻译"), 3200);
+                        if self.apply_asr(&ep, segs) {
+                            self.refresh_media();
+                            *self.rt.asr_status_mut() = Some((format!("转写完成 · {n} 段"), false));
+                            self.toast_for(format!("离线转写完成 · {n} 段，可继续自动翻译"), 3200);
+                        } else {
+                            self.refresh_media();
+                            *self.rt.asr_status_mut() =
+                                Some(("已有公开文字稿，未覆盖本机转写".into(), false));
+                            self.toast_for("已有公开文字稿，未覆盖本机转写".into(), 3600);
+                        }
                     }
                     Err(e) => {
                         *self.rt.asr_status_mut() = Some((format!("失败：{e}"), true));
@@ -259,6 +314,20 @@ impl AppState {
                 true
             }
             AppEvent::Word { word, res } => {
+                // 只缓存 AI 结果：词典回退可能是 AI 临时失败时的降级，不能把缓存毒化。
+                if let Ok(e) = &res
+                    && e.ai
+                {
+                    let key = crate::word::cache_key(&word);
+                    let sig = self.study_sig("word-v1");
+                    let entry = mt_core::study_store::Entry::signed(
+                        serde_json::to_value(e).unwrap_or_default(),
+                        crate::word::now_ms(),
+                        &sig,
+                    );
+                    self.library.study_store_mut().cache.put(key, entry);
+                    self.study_save();
+                }
                 // 只有当前面板的词才收（用户可能已经换词或关掉面板）
                 if let Some(panel) = self.ui.word_mut().as_mut()
                     && panel.word == word
@@ -391,6 +460,151 @@ impl AppState {
                 total,
                 res,
             } => self.local_asr_msg(id, done, total, res, cx),
+            AppEvent::DlAsr {
+                id,
+                next,
+                done,
+                total,
+                res,
+                finished,
+            } => {
+                let mut last_err: Option<String> = None;
+                let mut canceled = false;
+                let mut skipped = false;
+                // 删除本机文件可能发生在转写进行中：音频没了就不允许再把派生稿写回磁盘。
+                let still_downloaded = crate::app::download::local_media(&id).is_some();
+                match res {
+                    Ok(segs) if segs.is_empty() => {
+                        let e = "没有识别出语音（确认音频可播放）".to_string();
+                        if still_downloaded {
+                            self.rt.dl_asr_err_mut().insert(id.clone(), e.clone());
+                            last_err = Some(e);
+                        }
+                    }
+                    Ok(segs) => {
+                        if still_downloaded {
+                            if self.apply_asr(&id, segs) {
+                                self.rt.dl_asr_err_mut().remove(&id);
+                            } else {
+                                skipped = true;
+                                self.rt.dl_asr_err_mut().remove(&id);
+                            }
+                        } else {
+                            skipped = true;
+                        }
+                    }
+                    Err(e) if crate::asr::is_canceled(&e) => {
+                        canceled = true;
+                        self.rt.dl_asr_err_mut().remove(&id);
+                    }
+                    Err(e) => {
+                        let es = e.to_string();
+                        if still_downloaded {
+                            self.rt.dl_asr_err_mut().insert(id.clone(), es.clone());
+                            last_err = Some(es);
+                        }
+                    }
+                }
+                self.refresh_media();
+                if !finished {
+                    *self.rt.dl_asr_mut() = next;
+                    *self.rt.dl_asr_prog_mut() = None;
+                    *self.rt.dl_asr_batch_mut() = Some((done as u64, total as u64));
+                    *self.rt.asr_status_mut() = Some((
+                        format!("批量转写中… {done}/{total}（CPU 跑，可能要几分钟）"),
+                        false,
+                    ));
+                    return true;
+                }
+                self.done(Task::Asr);
+                *self.rt.dl_asr_mut() = None;
+                *self.rt.dl_asr_batch_mut() = None;
+                *self.rt.dl_asr_prog_mut() = None;
+                *self.rt.dl_asr_cancel_mut() = None;
+                let err_n = self.rt.dl_asr_err().len();
+                *self.rt.asr_status_mut() = Some((
+                    if canceled {
+                        "已取消转写".into()
+                    } else {
+                        format!("转写完成 · {done}/{total} 集")
+                    },
+                    !canceled && err_n > 0,
+                ));
+                if canceled {
+                    self.toast_for("已取消转写".into(), 2600);
+                } else if total > 1 {
+                    let msg = if err_n > 0 {
+                        format!("批量转写完成 · {err_n} 集失败，其余文字稿已保存")
+                    } else {
+                        format!("批量转写完成 · {total} 集文字稿已保存")
+                    };
+                    self.toast_for(msg, 3600);
+                } else if skipped {
+                    self.toast_for("已有公开文字稿，未覆盖本机转写".into(), 3600);
+                } else if let Some(e) = last_err {
+                    self.toast_for(format!("转写失败：{e}"), 4000);
+                } else {
+                    self.toast_for("转写完成 · 文字稿已保存到本机".into(), 3200);
+                }
+                true
+            }
+            AppEvent::DlAsrProg { id, pct } => {
+                if self.rt.dl_asr().as_deref() == Some(id.as_str()) {
+                    *self.rt.dl_asr_prog_mut() = Some((id, Some(pct)));
+                    true
+                } else {
+                    false
+                }
+            }
+            AppEvent::AiAds { ep, res } => {
+                let key = format!("ads:{ep}");
+                let cur = self.current_episode().map(|e| e.id.as_str()) == Some(ep.as_str());
+                {
+                    let ads = &mut self.ui.study_ai_mut().ads;
+                    if ads.key == key {
+                        ads.busy = false;
+                        match &res {
+                            Ok(list) => {
+                                ads.data = Some(list.clone());
+                                ads.error = None;
+                                ads.done = 1;
+                                ads.total = 1;
+                            }
+                            Err(e) => {
+                                ads.data = None;
+                                ads.error = Some(e.to_string());
+                            }
+                        }
+                    }
+                }
+                match res {
+                    Ok(list) => {
+                        let n = list.len();
+                        let sig = self.study_sig("ads-ai-v1");
+                        let entry = mt_core::study_store::Entry::signed(
+                            serde_json::json!({ "version": 1, "ads": list }),
+                            crate::word::now_ms(),
+                            &sig,
+                        );
+                        self.library.study_store_mut().cache.put(key, entry);
+                        self.study_save();
+                        if cur {
+                            let msg = if n == 0 {
+                                "AI 没有找到广告段".to_string()
+                            } else {
+                                format!("AI 找到 {n} 段疑似广告")
+                            };
+                            self.toast_for(msg, 3000);
+                        }
+                    }
+                    Err(e) => {
+                        if cur {
+                            self.toast_for(format!("AI 识别失败：{e}"), 5000);
+                        }
+                    }
+                }
+                true
+            }
             AppEvent::Chapters { ep, url, res } => self.chapters_msg(ep, url, res),
             AppEvent::VideoReady { path, wav, base } => {
                 self.video_ready(path, wav, base, cx);

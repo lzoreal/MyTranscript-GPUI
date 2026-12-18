@@ -2,6 +2,7 @@
 
 use super::super::*;
 use crate::app::{AppState, short};
+use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px};
@@ -165,17 +166,23 @@ impl AppState {
                         ))
                     })
                     .when(poster, |d| {
-                        d.bg(if on {
-                            p.ink.opacity(0.10)
-                        } else {
-                            p.ink.opacity(0.04)
-                        })
+                        d.border_1()
+                            .border_color(if on {
+                                p.accent.opacity(0.65)
+                            } else {
+                                gpui::rgba(0xffffff14)
+                            })
+                            .bg(if on {
+                                p.accent.opacity(0.16)
+                            } else {
+                                gpui::rgba(0xffffff0a)
+                            })
                     })
                     .when(!poster && on, |d| d.bg(p.accent.opacity(0.1)))
                     .text_size(px(if poster { 12. } else { 11.5 }))
                     .text_color(self.rt.motion().hover_color(
                         format!("rdchip-{i}"),
-                        if on { p.bright } else { p.muted },
+                        if on { p.accent_ink } else { p.muted },
                         p.ink,
                     ))
                     .cursor_pointer()
@@ -347,16 +354,58 @@ impl AppState {
                 grid = grid.child(box_row);
             }
             if show_skeleton {
+                grid = grid.child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child(icons::icon("radio", 14., p.dim))
+                        .child("正在加载电台目录…"),
+                );
                 for i in 0..8 {
                     grid = grid.child(
                         div()
                             .id(("rd-skel", i as usize))
                             .w(px(card_w))
-                            .h(px(66.))
+                            .h(px(74.))
+                            .p(px(11.))
                             .rounded(p.r(14.))
                             .border_1()
-                            .border_color(p.line)
-                            .bg(p.panel),
+                            .border_color(p.surface_line())
+                            .bg(p.surface())
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .size(px(40.))
+                                    .rounded(px(8.))
+                                    .bg(gpui::rgba(0xffffff14)),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(7.))
+                                    .flex_1()
+                                    .child(
+                                        div()
+                                            .h(px(11.))
+                                            .w(px(0.62 * card_w))
+                                            .rounded(px(4.))
+                                            .bg(gpui::rgba(0xffffff14)),
+                                    )
+                                    .child(
+                                        div()
+                                            .h(px(9.))
+                                            .w(px(0.4 * card_w))
+                                            .rounded(px(4.))
+                                            .bg(gpui::rgba(0xffffff0d)),
+                                    ),
+                            ),
                     );
                 }
             }
@@ -419,10 +468,10 @@ impl AppState {
                         .border_1()
                         .border_color(self.rt.motion().hover_color(
                             format!("rdcard-{i}"),
-                            p.line,
+                            p.surface_line(),
                             p.accent,
                         ))
-                        .bg(p.panel)
+                        .bg(p.surface())
                         .pl(px(11.))
                         .pr(px(8.))
                         .flex()

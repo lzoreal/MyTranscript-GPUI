@@ -9,10 +9,12 @@ use crate::theme::Palette;
 mod chips;
 mod covers;
 mod parts;
+mod tooltip;
 
 pub use chips::*;
 pub use covers::*;
 pub use parts::*;
+pub use tooltip::*;
 
 pub const SERIF: &str = "Georgia";
 
@@ -224,7 +226,7 @@ pub fn page_head(
                             .mt(px(6.))
                             .line_height(px(20.))
                             .text_size(px(12.5))
-                            .text_color(gpui::rgba(0xf7f4ee9e))
+                            .text_color(p.muted)
                             .child(sub.to_string()),
                     ),
             )

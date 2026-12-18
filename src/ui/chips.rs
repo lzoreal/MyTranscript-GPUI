@@ -219,25 +219,33 @@ pub fn mini_chip_icon(
     motion.hover_fade(id, p.line, p.ink, p.muted, p.ink)(base).id(id)
 }
 
-pub fn ghost_chip(motion: &crate::motion::Motion, p: &Palette, icon: &str, label: &str) -> Div {
-    let key = format!("ghost-{icon}-{label}");
+/// 真壳 `.btn.ghost`：36 高 / 8 圆角 / 14 左右内边距 / panel 底 + line 描边，
+/// 12.5 bold + muted 字色；hover 字色 ink、描边 accent 45%。
+/// `key` 必须唯一（列表里每行传独立 key，避免一行 hover 全行一起亮）。
+pub fn btn_ghost(
+    motion: &crate::motion::Motion,
+    p: &Palette,
+    key: impl Into<String>,
+    label: &str,
+) -> Div {
+    let key = key.into();
+    let hover_line = gpui::Hsla::from(p.accent).opacity(0.45);
     let base = div()
         .flex()
+        .flex_none()
         .items_center()
-        .gap(px(6.))
-        .h(px(28.))
-        .px(px(10.))
-        .rounded(if p.sharp { px(0.) } else { px(999.) })
+        .justify_center()
+        .gap(px(8.))
+        .h(px(36.))
+        .px(px(14.))
+        .rounded(p.r(8.))
         .border_1()
         .border_color(p.line)
-        .text_size(px(11.5))
+        .bg(p.panel)
+        .text_size(px(12.5))
+        .font_weight(FontWeight::BOLD)
         .text_color(p.muted)
         .cursor_pointer()
-        .child(icons::icon(
-            icon,
-            13.,
-            motion.hover_color(&key, p.muted, p.ink).into(),
-        ))
         .child(label_node(p, label));
-    motion.hover_fade(&key, p.line, p.accent, p.muted, p.ink)(base)
+    motion.hover_fade(key, p.line, hover_line, p.muted, p.ink)(base)
 }

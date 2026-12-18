@@ -21,6 +21,8 @@ struct Row {
     bytes: u64,
     tr_bytes: u64,
     has_tr: bool,
+    /// 这一集有公开文字稿 URL（真壳 `canAddTranscript`），可点「＋ 字幕」补拉
+    can_add: bool,
 }
 
 impl AppState {
@@ -53,6 +55,10 @@ impl AppState {
                     bytes: f.bytes,
                     tr_bytes: f.tr_bytes,
                     has_tr: f.has_tr,
+                    can_add: ep
+                        .as_ref()
+                        .map(|e| !e.transcript_url.is_empty())
+                        .unwrap_or(false),
                 }
             })
             .collect()
@@ -80,6 +86,16 @@ impl AppState {
         let show_n = shows.len();
         let in_flight = self.rt.dl_progress().is_some();
         let failed = self.rt.dl_err().is_some();
+        let subtitle_on = self.module_on("transcript");
+        let batch_asr = self.rt.dl_asr_batch();
+        let cur_asr = self.rt.dl_asr().clone();
+        let cur_pct = self
+            .rt
+            .dl_asr_prog()
+            .as_ref()
+            .and_then(|(id, pct)| (cur_asr.as_deref() == Some(id.as_str())).then_some(*pct))
+            .flatten();
+        let stopping_asr = self.rt.dl_asr_stopping();
 
         // 真壳 `downloadsHint`：段落按「有条目 → 下载中 → 转写中 → 失败」拼
         let hint = {
@@ -94,6 +110,11 @@ impl AppState {
             }
             if in_flight {
                 parts.push("1 个下载中".into());
+            }
+            if let Some((_, total)) = batch_asr {
+                parts.push(format!("{total} 个转写中"));
+            } else if cur_asr.is_some() {
+                parts.push("1 个转写中".into());
             }
             if failed {
                 parts.push("1 个失败".into());
@@ -157,21 +178,21 @@ impl AppState {
                 }),
             );
 
-        let mut card = div()
-            .flex()
-            .flex_col()
-            .p(px(18.))
-            .border_1()
-            .border_color(p.line)
-            .rounded(p.r(10.))
-            .bg(p.panel)
-            .gap(px(10.))
-            .when(p.pack.poster(), |d| {
-                d.rounded(px(14.))
-                    .border_color(gpui::rgba(0xffffff16))
-                    .bg(gpui::rgba(0xffffff0e))
-            })
-            .child(search);
+        // 空态不需要搜索框，避免「只有一个下拉框却什么都搜不到」的困惑；
+        // 海报墙下空态本身就是唯一面板，外层再从卡片改成无框容器，避免双框。
+        let has_entries = !rows.is_empty() || in_flight || failed;
+        let mut card = div().flex().flex_col().gap(px(10.));
+        if has_entries || !p.pack.poster() {
+            card = card
+                .p(px(18.))
+                .border_1()
+                .border_color(p.surface_line())
+                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(10.) })
+                .bg(p.surface());
+        }
+        if has_entries {
+            card = card.child(search);
+        }
 
         let q = self.ui.dl_q().trim().to_lowercase();
         let match_q = |r: &Row| {
@@ -180,6 +201,112 @@ impl AppState {
                     .to_lowercase()
                     .contains(&q)
         };
+
+        // —— 批量转写条（真壳 `downloadsBatchHTML`）——
+        let missing_n = rows.iter().filter(|r| !r.has_tr).count();
+        if subtitle_on && has_entries && (missing_n > 0 || cur_asr.is_some()) {
+            let cur_title = cur_asr
+                .as_ref()
+                .and_then(|id| rows.iter().find(|r| &r.id == id).map(|r| r.title.clone()));
+            let pct_note = if stopping_asr {
+                " · 正在停止…".to_string()
+            } else {
+                cur_pct.map(|p| format!(" · {:.0}%", p)).unwrap_or_default()
+            };
+            let label = if let Some((done, total)) = batch_asr {
+                format!(
+                    "正在批量转写 {done}/{total} · {}{pct_note}",
+                    cur_title.unwrap_or_else(|| "本机音频".into())
+                )
+            } else if cur_asr.is_some() {
+                format!(
+                    "正在转写 · {}{pct_note}",
+                    cur_title.unwrap_or_else(|| "本机音频".into())
+                )
+            } else {
+                format!("{missing_n} 集已下载但没有文字稿，可用本机模型整集转写")
+            };
+            let mut bar = div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .px(px(11.))
+                .py(px(8.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(p.line)
+                .when(p.pack.poster(), |d| d.bg(gpui::rgba(0xffffff0b)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .child(label),
+                );
+            if cur_asr.is_some() {
+                bar = bar.child(
+                    div()
+                        .id("dl-asr-stop")
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .px(px(9.))
+                        .h(px(26.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(
+                            self.rt
+                                .motion()
+                                .hover_color("dl-asr-stop", p.line, p.accent),
+                        )
+                        .text_size(px(11.))
+                        .text_color(if stopping_asr { p.accent_ink } else { p.ink })
+                        .cursor_pointer()
+                        .relative()
+                        .child(self.rt.motion().hover_probe("dl-asr-stop", "dl-asr-stop"))
+                        .child(if stopping_asr {
+                            "正在停止…"
+                        } else {
+                            "■ 停止"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.cancel_download_asr(cx);
+                        })),
+                );
+            } else if batch_asr.is_none() {
+                bar = bar.child(
+                    div()
+                        .id("dl-transcribe-missing")
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .px(px(9.))
+                        .h(px(26.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(self.rt.motion().hover_color(
+                            "dl-transcribe-missing",
+                            p.line,
+                            p.accent,
+                        ))
+                        .text_size(px(11.))
+                        .text_color(p.ink)
+                        .cursor_pointer()
+                        .relative()
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_probe("dl-transcribe-missing", "dl-transcribe-missing"),
+                        )
+                        .child(format!("⚡ 批量转写缺稿 {missing_n} 集"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.transcribe_missing_downloads(cx);
+                        })),
+                );
+            }
+            card = card.child(bar);
+        }
 
         // —— 失败行（真壳 `dl-error-row`）——
         if let Some((id, msg)) = self.rt.dl_err().clone() {
@@ -297,11 +424,28 @@ impl AppState {
         // —— 分组列表 / 空态 ——
         // 真壳：有在飞/失败的行时不再显示空态（否则「还没有下载」和进度行会同时出现）
         if rows.is_empty() && !in_flight && !failed {
+            let mut cta = div().flex().items_center().gap(px(8.)).child(
+                ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                    .id("dl-go-lib")
+                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
+            );
+            if self.current_episode().is_some() {
+                cta = cta.child(
+                    ui::pill_button(self.rt.motion(), p, "打开当前单集", false)
+                        .id("dl-go-ep")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.ui.page_mut() = Page::Episode;
+                            cx.notify();
+                        })),
+                );
+            }
+            let empty_text =
+                "还没有下载到本机的单集。在单集页点「⤓ 整集下载」，离线后可在没有网络时播放。";
             if p.pack.poster() {
-                card = card.child(div().mt(px(2.)).mb(px(14.)).child(Self::con_empty(
+                card = card.child(div().my(px(14.)).child(Self::con_empty(
                     p,
-                    "还没有下载到本机的单集。在单集页点「⤓ 整集下载」。",
-                    None,
+                    empty_text,
+                    Some(cta.into_any_element()),
                     210.,
                     14.,
                 )));
@@ -309,12 +453,15 @@ impl AppState {
                 card = card.child(
                     div()
                         .flex()
+                        .flex_col()
                         .items_center()
                         .justify_center()
-                        .h(px(180.))
+                        .gap(px(12.))
+                        .h(px(190.))
                         .text_size(px(11.5))
                         .text_color(p.muted)
-                        .child("还没有下载到本机的单集。在单集页点「⤓ 整集下载」。"),
+                        .child(empty_text)
+                        .child(cta),
                 );
             }
         } else if !rows.is_empty() {
@@ -379,14 +526,32 @@ impl AppState {
                 );
                 for r in list {
                     let id = r.id.clone();
+                    let row_asr_err = self.rt.dl_asr_err().get(&id).cloned();
+                    let row_transcribing = self.rt.dl_asr().as_deref() == Some(id.as_str());
+                    let row_pct = self
+                        .rt
+                        .dl_asr_prog()
+                        .as_ref()
+                        .and_then(|(pid, pct)| (pid == &id).then_some(*pct))
+                        .flatten();
+                    let row_stopping = row_transcribing && self.rt.dl_asr_stopping();
                     let meta = if r.has_tr {
                         format!(
                             "{} · 文字稿 {}",
                             crate::app::soundbite::bytes_label(r.bytes),
                             crate::app::soundbite::bytes_label(r.tr_bytes)
                         )
+                    } else if subtitle_on {
+                        format!(
+                            "{} · 仅音频 · 可补字幕",
+                            crate::app::soundbite::bytes_label(r.bytes)
+                        )
                     } else {
                         format!("{} · 仅音频", crate::app::soundbite::bytes_label(r.bytes))
+                    };
+                    let meta = match &row_asr_err {
+                        Some(e) => format!("转写失败：{e}"),
+                        None => meta,
                     };
                     card = card.child(
                         div()
@@ -413,9 +578,84 @@ impl AppState {
                                             .child(r.title.clone()),
                                     )
                                     .child(
-                                        div().text_size(px(10.5)).text_color(p.muted).child(meta),
+                                        div()
+                                            .text_size(px(10.5))
+                                            .text_color(if row_asr_err.is_some() {
+                                                p.accent
+                                            } else {
+                                                p.muted
+                                            })
+                                            .whitespace_nowrap()
+                                            .overflow_hidden()
+                                            .child(meta),
                                     ),
                             )
+                            .when(subtitle_on && !r.has_tr && r.can_add, |d| {
+                                let id2 = id.clone();
+                                d.child(
+                                    div()
+                                        .id(format!("dl-sub-{}", id))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(5.))
+                                        .text_size(px(11.5))
+                                        .relative()
+                                        .cursor_pointer()
+                                        .text_color(self.rt.motion().hover_color(
+                                            format!("dl-sub-{}", id),
+                                            p.muted,
+                                            p.ink,
+                                        ))
+                                        .child(self.rt.motion().hover_probe(
+                                            format!("dl-sub-{}", id),
+                                            format!("dl-sub-{}", id),
+                                        ))
+                                        .child("＋ 字幕")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.fetch_download_transcript(&id2, cx);
+                                        })),
+                                )
+                            })
+                            .when(subtitle_on && !r.has_tr, |d| {
+                                if row_transcribing {
+                                    let txt = if row_stopping {
+                                        "正在停止…".to_string()
+                                    } else if let Some(pct) = row_pct {
+                                        format!("转写中 {pct:.0}%")
+                                    } else {
+                                        "转写中…".to_string()
+                                    };
+                                    d.child(
+                                        div().text_size(px(11.5)).text_color(p.accent).child(txt),
+                                    )
+                                } else {
+                                    let id2 = id.clone();
+                                    let failed = row_asr_err.is_some();
+                                    d.child(
+                                        div()
+                                            .id(format!("dl-tr-{}", id))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .text_size(px(11.5))
+                                            .relative()
+                                            .cursor_pointer()
+                                            .text_color(self.rt.motion().hover_color(
+                                                format!("dl-tr-{}", id),
+                                                p.muted,
+                                                p.accent_ink,
+                                            ))
+                                            .child(self.rt.motion().hover_probe(
+                                                format!("dl-tr-{}", id),
+                                                format!("dl-tr-{}", id),
+                                            ))
+                                            .child(if failed { "↻ 转写" } else { "✎ 转写" })
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.transcribe_downloaded(&id2, cx);
+                                            })),
+                                    )
+                                }
+                            })
                             .child(
                                 div()
                                     .id(format!("dl-play-{}", id))

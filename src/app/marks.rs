@@ -108,9 +108,10 @@ impl AppState {
         true
     }
 
-    /// 章节：只认真实章节（Podcasting 2.0 / Podlove）。真壳没有章节就显示空态，
-    /// 绝不拿文字稿均分伪造「第 N 段」。
-    pub fn chapters(&self) -> Vec<(f32, String)> {
+    /// 章节：优先认真实章节（Podcasting 2.0 / Podlove；没有就显示空态，不拿文字稿均分伪造）。
+    /// 真实章节缺失时，回退到「AI 按文字稿生成」并缓存在 `study_store.cache["ch:<ep>"]`。
+    /// 节目源/远程 JSON 提供的官方章节（不含 AI）。
+    pub(crate) fn feed_chapters(&self) -> Vec<(f32, String)> {
         if self.rt.no_chapters() || !self.module_on("chapters") {
             return Vec::new();
         }
@@ -130,6 +131,34 @@ impl AppState {
             &[]
         };
         list.iter().map(|c| (c.start, c.title.clone())).collect()
+    }
+
+    /// AI 生成且已缓存的章节（把 cue 下标换算成时间轴）。
+    pub fn ai_chapters_timed(&self) -> Option<Vec<(f32, String)>> {
+        let chs = self.study_cached_chapters()?;
+        let doc = self.rt.doc().as_ref()?;
+        let times: Vec<f32> = doc.cues.iter().map(|c| c.t as f32).collect();
+        let list = mt_core::ai_extra::chapters_to_times(&chs, &times);
+        if list.is_empty() { None } else { Some(list) }
+    }
+
+    /// 当前章节列表是否来自 AI（没有官方章节、但已有 AI 缓存）。
+    pub(crate) fn chapters_is_ai(&self) -> bool {
+        self.module_on("chapters")
+            && !self.rt.no_chapters()
+            && self.feed_chapters().is_empty()
+            && self.ai_chapters_timed().is_some()
+    }
+
+    pub fn chapters(&self) -> Vec<(f32, String)> {
+        if self.rt.no_chapters() || !self.module_on("chapters") {
+            return Vec::new();
+        }
+        let official = self.feed_chapters();
+        if !official.is_empty() {
+            return official;
+        }
+        self.ai_chapters_timed().unwrap_or_default()
     }
     pub fn ratio(&self, ep: &Episode) -> f32 {
         if let Some((_, v)) = self.library.continued().iter().find(|(id, _)| *id == ep.id) {

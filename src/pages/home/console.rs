@@ -6,7 +6,7 @@ use crate::data::{Episode, clock};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgb};
+use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub(in crate::pages) fn home_console(
@@ -16,8 +16,8 @@ impl AppState {
     ) -> Div {
         // 几何全部照真壳 1120×700 实测：页内 26 内距 → ledger 报头 h48（pad 0 22 / gap 32）→
         // 左列 flex（继续收听 2 条 186 高、推荐播客 4 列 169 宽）+ 右列固定 392（最近更新 54 行）。
-        let shows = self.library.catalog.shows.clone();
-        let episodes = self.library.episodes.clone();
+        let shows = self.library.catalog().shows.clone();
+        let episodes = self.library.episodes().clone();
 
         let head = |label: &'static str| {
             div()
@@ -66,10 +66,10 @@ impl AppState {
             .flex()
             .flex_col()
             .flex_1()
-            .min_w(px(if self.ui.narrow { 0. } else { 320. }))
-            .when(self.ui.narrow, |d| d.flex_none().w_full())
+            .min_w(px(if self.ui.narrow() { 0. } else { 320. }))
+            .when(self.ui.narrow(), |d| d.flex_none().w_full())
             .child(head("继续收听"));
-        let narrow = self.ui.narrow;
+        let narrow = self.ui.narrow();
         let mut rows = div().flex().flex_col().px(px(22.)).pb(px(18.));
         let mut order: Vec<Episode> = Vec::new();
         if let Some(cur) = self.current_episode().cloned() {
@@ -99,7 +99,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -118,11 +118,12 @@ impl AppState {
                             .child(
                                 div()
                                     .size_full()
-                                    .bg(rgb(0x0b0d0e))
+                                    .bg(crate::theme::tokens::console_bg())
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(ui::cover_box(
+                                        self.rt.art(),
                                         ui::initial_of(&ep.show),
                                         if narrow { 480. } else { 329. },
                                         if narrow { 249. } else { 185. },
@@ -218,7 +219,7 @@ impl AppState {
                     .border_b_1()
                     .border_color(p.line2)
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
+                    .child(self.rt.motion().hover_wash(
                         format!("chome-row-{}", ep.id),
                         gpui::Hsla::from(p.wash()),
                         px(0.),
@@ -226,7 +227,7 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = this
                             .library
-                            .episodes
+                            .episodes()
                             .iter()
                             .find(|e| e.id == click_id)
                             .cloned()
@@ -302,7 +303,7 @@ impl AppState {
                             .px(px(14.))
                             .pb(px(18.))
                             .cursor_pointer()
-                            .child(crate::motion::hover_wash(
+                            .child(self.rt.motion().hover_wash(
                                 format!("home-grid-{}", slug),
                                 gpui::Hsla::from(p.wash()),
                                 px(0.),
@@ -310,7 +311,13 @@ impl AppState {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_show(&slug, cx);
                             }))
-                            .child(ui::cover(ui::initial_of(&show.name), 132., &show.slug, 2.))
+                            .child(ui::cover(
+                                self.rt.art(),
+                                ui::initial_of(&show.name),
+                                132.,
+                                &show.slug,
+                                2.,
+                            ))
                             .child(
                                 div()
                                     .mt(px(8.))

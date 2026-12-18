@@ -10,7 +10,7 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
-        let f = self.ui.field_focus?;
+        let f = self.ui.field_focus()?;
         let s = self.field_value(f).clone();
         let a = byte_at(&s, range_utf16.start);
         let b = byte_at(&s, range_utf16.end.max(range_utf16.start));
@@ -23,9 +23,9 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        self.ui.field_focus?;
+        self.ui.field_focus()?;
         Some(UTF16Selection {
-            range: self.ui.field_sel.0..self.ui.field_sel.1,
+            range: self.ui.field_sel().0..self.ui.field_sel().1,
             reversed: false,
         })
     }
@@ -35,12 +35,12 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<std::ops::Range<usize>> {
-        self.ui.field_focus?;
-        self.ui.field_marked.map(|(a, b)| a..b)
+        self.ui.field_focus()?;
+        self.ui.field_marked().map(|(a, b)| a..b)
     }
 
     fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.ui.field_marked.take().is_some() {
+        if self.ui.field_marked_mut().take().is_some() {
             cx.notify();
         }
     }
@@ -52,7 +52,9 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(f) = self.ui.field_focus else { return };
+        let Some(f) = self.ui.field_focus() else {
+            return;
+        };
         crate::log_debug!(
             "form",
             "ime replace focus={:?} range={:?} text={:?}",
@@ -64,8 +66,8 @@ impl EntityInputHandler for AppState {
         let range = range_utf16.map(|r| (r.start, r.end));
         let (next, caret) = apply_edit(&cur, range, text);
         *self.field_mut(f) = next;
-        self.ui.field_sel = (caret, caret);
-        self.ui.field_marked = None;
+        *self.ui.field_sel_mut() = (caret, caret);
+        *self.ui.field_marked_mut() = None;
         self.after_field_edit(f);
         if f == Field::AskQ {
             self.ask_schedule(cx);
@@ -82,33 +84,35 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(f) = self.ui.field_focus else { return };
+        let Some(f) = self.ui.field_focus() else {
+            return;
+        };
         let cur = self.field_value(f).clone();
         // 合成中被替换的那段：优先用 range，其次用当前 marked，最后用选区
         let start = range_utf16
             .as_ref()
             .map(|r| r.start)
-            .or(self.ui.field_marked.map(|m| m.0))
-            .unwrap_or(self.ui.field_sel.0.min(self.ui.field_sel.1));
+            .or(self.ui.field_marked().map(|m| m.0))
+            .unwrap_or(self.ui.field_sel().0.min(self.ui.field_sel().1));
         let end = range_utf16
             .as_ref()
             .map(|r| r.end)
-            .or(self.ui.field_marked.map(|m| m.1))
-            .unwrap_or(self.ui.field_sel.0.max(self.ui.field_sel.1));
+            .or(self.ui.field_marked().map(|m| m.1))
+            .unwrap_or(self.ui.field_sel().0.max(self.ui.field_sel().1));
         let (next, caret) = apply_edit(&cur, Some((start, end)), new_text);
         *self.field_mut(f) = next;
         let len = utf16_len(new_text);
         if new_text.is_empty() {
-            self.ui.field_marked = None;
-            self.ui.field_sel = (caret, caret);
+            *self.ui.field_marked_mut() = None;
+            *self.ui.field_sel_mut() = (caret, caret);
         } else {
-            self.ui.field_marked = Some((start, start + len));
+            *self.ui.field_marked_mut() = Some((start, start + len));
             let sel = match new_selected_range {
                 Some(r) => (start + r.start.min(len), start + r.end.min(len)),
                 None => (start + len, start + len),
             };
             let _ = caret;
-            self.ui.field_sel = sel;
+            *self.ui.field_sel_mut() = sel;
         }
         self.after_field_edit(f);
         if f == Field::AskQ {
@@ -125,13 +129,13 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let f = self.ui.field_focus?;
-        let (x, y, w, _h) = self.ui.field_rect?;
+        let f = self.ui.field_focus()?;
+        let (x, y, w, _h) = self.ui.field_rect()?;
         let value = self.field_value(f).clone();
         let wrap = (w - 18.).max(24.);
-        let g = Geom::build(window, &value, self.ui.field_family, gpui::black(), wrap);
+        let g = Geom::build(window, &value, self.ui.field_family(), gpui::black(), wrap);
         let pad_y = if f.tall() { 8. } else { 7. };
-        let scroll = if f.tall() { self.ui.field_scroll } else { 0. };
+        let scroll = if f.tall() { self.ui.field_scroll() } else { 0. };
         let byte = byte_at(&value, range_utf16.start);
         let p = g.pos_of(byte);
         Some(Bounds {
@@ -157,7 +161,9 @@ impl EntityInputHandler for AppState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        self.ui.field_focus.map(|f| utf16_len(self.field_value(f)))
+        self.ui
+            .field_focus()
+            .map(|f| utf16_len(self.field_value(f)))
     }
 
     fn set_selected_text_range(
@@ -166,7 +172,7 @@ impl EntityInputHandler for AppState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.ui.field_sel = (range_utf16.start, range_utf16.end.max(range_utf16.start));
+        *self.ui.field_sel_mut() = (range_utf16.start, range_utf16.end.max(range_utf16.start));
         self.sync_field_scroll(window);
         cx.notify();
     }

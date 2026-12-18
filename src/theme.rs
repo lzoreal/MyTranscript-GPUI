@@ -324,6 +324,15 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// 瞬时状态色：正在读取 / 直播中 / 查找命中 / 静音 / 错误 / AI 处理中。
+    /// 海报墙包里紫色不再当第二强调色（`accent2` 已是中性暖灰），只在状态位出现；
+    /// 其它主题沿用 `accent2`，像素不变。
+    pub fn status(&self) -> Rgba {
+        if self.pack.poster() {
+            return rgb(0x6a48ff);
+        }
+        self.accent2
+    }
     /// 模态浮层背后的压暗层（scrim）。
     /// `base` 是真壳该组件的强度（`.modal-backdrop` 40%、金句卡 58%、确认框 80%），
     /// 其它主题原样沿用；海报墙包按「层级靠压暗」统一成 80%，
@@ -333,6 +342,23 @@ impl Palette {
             return rgba(0x000000cc);
         }
         base
+    }
+
+    /// 浮层（弹窗 / popover / toast / 下拉菜单）的实体表面。
+    /// Folia、液态玻璃这类主题的 `panel` 是 4%～5% 玻璃洗底，只能用于页面内卡片；
+    /// 浮在其它文字上方时必须给不透明或接近不透明的底色，否则背后内容会透出来。
+    pub fn overlay_bg(&self) -> Rgba {
+        // 真壳 Folia `.modal-card{background:#141417}`：浮层用中性深色，与页面 #070708 同色相。
+        if self.pack.poster() {
+            return rgb(0x141417);
+        }
+        if self.panel.a >= 0.9 {
+            self.panel
+        } else if self.dark {
+            rgb(0x171411)
+        } else {
+            rgb(0xfbfaf7)
+        }
     }
 
     /// 自定义主题 CSS：把 `--变量: #hex` 覆盖到色板上，返回命中的变量数。
@@ -525,7 +551,7 @@ impl Palette {
                 p.line = rgba(0xffffff1a);
                 p.line2 = rgba(0xffffff0e);
                 p.accent = rgb(0xfd5c47);
-                p.accent2 = rgb(0x6a48ff);
+                p.accent2 = rgb(0x8f8b84);
                 p.accent_ink = rgb(0xfd5c47);
                 p.on_accent = rgb(0x0b0b0c);
                 p.track = rgba(0xffffff14);

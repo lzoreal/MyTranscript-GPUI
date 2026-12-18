@@ -7,7 +7,10 @@ use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px};
 
-use super::modes_parts::{big_card, indep_card, preview, sechead};
+use super::modes_parts::{
+    big_card, indep_card, poster_art_stage, poster_empty, poster_mode_disc, poster_radio_dot,
+    preview, sechead,
+};
 
 impl AppState {
     pub(in crate::pages) fn modes_console(
@@ -51,6 +54,113 @@ impl AppState {
         let mut cards = div().flex().gap(px(12.));
         for (i, (label, car, desc, scene)) in appearance.into_iter().enumerate() {
             let on = (self.prefs.mode() == 1) == car;
+            if poster {
+                let hk = format!("l-app-h-{i}");
+                let m = self.rt.motion();
+                let border: gpui::Hsla = if on {
+                    p.accent_ink.into()
+                } else {
+                    m.hover_color(&hk, gpui::rgba(0xffffff14), p.accent.opacity(0.55))
+                };
+                cards = cards.child(
+                    div()
+                        .id(("l-app", i))
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .p(px(14.))
+                        .flex_1()
+                        .min_w(px(0.))
+                        .rounded(px(14.))
+                        .border_1()
+                        .border_color(border)
+                        .bg(if on { p.accent.opacity(0.09) } else { p.panel })
+                        .cursor_pointer()
+                        .child(m.hover_probe(&hk, &hk))
+                        .child(poster_art_stage(p, if car { "drive" } else { "doc" }, on))
+                        .child(
+                            div()
+                                .mt(px(13.))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(10.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(3.))
+                                        .child(
+                                            div()
+                                                .text_size(px(14.5))
+                                                .line_height(px(20.))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(p.ink)
+                                                .child(label),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(11.5))
+                                                .line_height(px(18.))
+                                                .text_color(p.muted)
+                                                .child(desc),
+                                        ),
+                                )
+                                .child(if on {
+                                    div()
+                                        .flex_none()
+                                        .h(px(24.))
+                                        .px(px(9.))
+                                        .rounded_full()
+                                        .border_1()
+                                        .border_color(p.accent.opacity(0.34))
+                                        .bg(p.accent.opacity(0.15))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.))
+                                        .child(icons::icon("check", 10., p.accent_ink))
+                                        .child(
+                                            div()
+                                                .text_size(px(10.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(p.accent_ink)
+                                                .child("使用中"),
+                                        )
+                                        .into_any_element()
+                                } else {
+                                    poster_radio_dot(p, false).into_any_element()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .mt(px(9.))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .child(div().size(px(5.)).rounded_full().bg(p.accent_ink))
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .line_height(px(15.4))
+                                        .text_color(p.accent_ink)
+                                        .child(scene),
+                                ),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            *this.prefs.mode_mut() = if car { 1 } else { 0 };
+                            this.save();
+                            this.toast(
+                                if car {
+                                    "界面：简洁驾驶（封面缩小、芯片收起）"
+                                } else {
+                                    "界面：默认"
+                                },
+                                cx,
+                            );
+                        })),
+                );
+                continue;
+            }
             cards = cards.child(
                 div()
                     .id(("l-app", i))
@@ -69,20 +179,12 @@ impl AppState {
                         } else {
                             crate::theme::tokens::console_accent_09()
                         }
-                    } else if poster {
-                        gpui::rgba(0xffffff0b)
                     } else {
                         p.panel
                     })
                     .cursor_pointer()
-                    .child(preview(
-                        p,
-                        if car { "drive" } else { "doc" },
-                        if poster { 451.4 } else { 475. },
-                    ))
                     .child(
                         div()
-                            .mt(px(0.))
                             .text_size(px(13.5))
                             .line_height(px(if poster { 20.925 } else { 19. }))
                             .font_weight(FontWeight::BOLD)
@@ -98,11 +200,17 @@ impl AppState {
                     )
                     .child(
                         div()
+                            .mb(px(8.))
                             .text_size(px(11.))
                             .line_height(px(15.4))
                             .text_color(p.accent_ink)
                             .child(scene),
                     )
+                    .child(preview(
+                        p,
+                        if car { "drive" } else { "doc" },
+                        if poster { 288.1 } else { 475. },
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *this.prefs.mode_mut() = if car { 1 } else { 0 };
                         this.save();
@@ -141,6 +249,87 @@ impl AppState {
         let mut bc = div().flex().flex_wrap().gap(px(12.));
         for (i, (label, desc, scene, icon)) in behaviors.into_iter().enumerate() {
             let on = self.prefs.cont_mode() == crate::store::ContMode::from_index(i);
+            if poster {
+                let hk = format!("l-cont-h-{i}");
+                let m = self.rt.motion();
+                let border: gpui::Hsla = if on {
+                    p.accent_ink.into()
+                } else {
+                    m.hover_color(&hk, gpui::rgba(0xffffff14), p.accent.opacity(0.55))
+                };
+                bc = bc.child(
+                    div()
+                        .id(("l-cont", i))
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .p(px(14.))
+                        .flex_1()
+                        .min_w(px(0.))
+                        .rounded(px(14.))
+                        .border_1()
+                        .border_color(border)
+                        .bg(if on { p.accent.opacity(0.09) } else { p.panel })
+                        .cursor_pointer()
+                        .child(m.hover_probe(&hk, &hk))
+                        .child(poster_mode_disc(p, icon, on))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .gap(px(3.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .text_size(px(13.5))
+                                                .line_height(px(20.))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(p.ink)
+                                                .child(label),
+                                        )
+                                        .when(on, |d| {
+                                            d.child(
+                                                div()
+                                                    .text_size(px(10.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(p.accent_ink)
+                                                    .child("使用中"),
+                                            )
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.5))
+                                        .line_height(px(17.6))
+                                        .text_color(p.muted)
+                                        .child(desc),
+                                )
+                                .child(
+                                    div()
+                                        .mt(px(2.))
+                                        .text_size(px(10.5))
+                                        .line_height(px(15.4))
+                                        .text_color(p.accent_ink)
+                                        .child(scene),
+                                ),
+                        )
+                        .child(poster_radio_dot(p, on))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            *this.prefs.cont_mode_mut() = crate::store::ContMode::from_index(i);
+                            *this.prefs.auto_next_mut() = i != 0;
+                            this.save();
+                            this.toast(format!("播完行为：{label}"), cx);
+                        })),
+                );
+                continue;
+            }
             bc = bc.child(
                 div()
                     .id(("l-cont", i))
@@ -159,8 +348,6 @@ impl AppState {
                         } else {
                             crate::theme::tokens::console_accent_09()
                         }
-                    } else if poster {
-                        gpui::rgba(0xffffff0b)
                     } else {
                         p.panel
                     })
@@ -253,27 +440,39 @@ impl AppState {
         let lists = self.library.playlists().clone();
         let mut pl_rows = div().flex().flex_col();
         if lists.is_empty() {
-            pl_rows = pl_rows.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(14.))
-                    .h(px(210.))
-                    .w_full()
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(p.muted)
-                            .child("还没有播放列表。在单集页点「＋ 列表」建一个。"),
+            let go = ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                .id("l-go-lib")
+                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx)));
+            if poster {
+                pl_rows = pl_rows.child(
+                    poster_empty(
+                        p,
+                        "list",
+                        "还没有播放列表",
+                        "在单集页点「＋ 列表」，把想连着听的一组节目收进来。",
                     )
-                    .child(
-                        ui::pill_button(self.rt.motion(), p, "去播客库", false)
-                            .id("l-go-lib")
-                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
-                    ),
-            );
+                    .pb(px(26.))
+                    .child(div().mt(px(6.)).child(go)),
+                );
+            } else {
+                pl_rows = pl_rows.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(14.))
+                        .h(px(210.))
+                        .w_full()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(p.muted)
+                                .child("还没有播放列表。在单集页点「＋ 列表」建一个。"),
+                        )
+                        .child(go),
+                );
+            }
         }
         for (i, l) in lists.iter().enumerate() {
             let first = l
@@ -287,18 +486,33 @@ impl AppState {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .px(px(8.))
-                    .h(px(54.))
+                    .gap(px(if poster { 12. } else { 10. }))
+                    .px(px(if poster { 4. } else { 8. }))
+                    .h(px(if poster { 66. } else { 54. }))
                     .border_b_1()
                     .border_color(p.line2)
+                    .when(poster, |d| {
+                        d.child(
+                            div()
+                                .size(px(36.))
+                                .flex_none()
+                                .rounded(px(10.))
+                                .border_1()
+                                .border_color(p.line2)
+                                .bg(p.accent.opacity(0.12))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icons::icon("list", 16., p.accent_ink)),
+                        )
+                    })
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.))
-                            .gap(px(3.))
+                            .gap(px(if poster { 2. } else { 3. }))
                             .child(
                                 div()
                                     .flex()
@@ -306,15 +520,15 @@ impl AppState {
                                     .gap(px(8.))
                                     .child(
                                         div()
-                                            .text_size(px(12.5))
+                                            .text_size(px(if poster { 13. } else { 12.5 }))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.ink)
                                             .child(l.name.clone()),
                                     )
                                     .child(
                                         div()
-                                            .font_family(MONO)
-                                            .text_size(px(9.5))
+                                            .when(!poster, |d| d.font_family(MONO))
+                                            .text_size(px(if poster { 10. } else { 9.5 }))
                                             .text_color(p.dim)
                                             .child(format!(
                                                 "{} 集 · 首集 {}",
@@ -325,7 +539,8 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(9.5))
+                                    .text_size(px(if poster { 10.5 } else { 9.5 }))
+                                    .line_height(px(if poster { 16. } else { 14. }))
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(format!(
@@ -344,25 +559,45 @@ impl AppState {
                             .id(("pl-play", i))
                             .flex()
                             .items_center()
+                            .justify_center()
                             .gap(px(5.))
-                            .h(px(30.))
-                            .px(px(10.))
-                            .rounded(p.r(6.))
-                            .border_1()
-                            .border_color(p.line)
+                            .when(poster, |d| {
+                                d.size(px(32.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(p.accent.opacity(0.3))
+                                    .bg(p.accent.opacity(0.12))
+                            })
+                            .when(!poster, |d| {
+                                d.h(px(30.))
+                                    .px(px(10.))
+                                    .rounded(p.r(6.))
+                                    .border_1()
+                                    .border_color(p.line)
+                            })
                             .relative()
                             .cursor_pointer()
                             .border_color(self.rt.motion().hover_color(
                                 format!("mode-play-a-{i}"),
-                                p.line,
+                                if poster {
+                                    p.accent.opacity(0.3)
+                                } else {
+                                    p.line
+                                },
                                 p.accent,
                             ))
                             .child(self.rt.motion().hover_probe(
                                 format!("mode-play-a-{i}"),
                                 format!("mode-play-a-{i}"),
                             ))
-                            .child(icons::icon("play", 11., p.muted))
-                            .child(div().text_size(px(10.5)).text_color(p.muted).child("播放"))
+                            .child(icons::icon(
+                                "play",
+                                if poster { 13. } else { 11. },
+                                if poster { p.accent_ink } else { p.muted },
+                            ))
+                            .when(!poster, |d| {
+                                d.child(div().text_size(px(10.5)).text_color(p.muted).child("播放"))
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_play(i, cx))),
                     )
                     .child(
@@ -371,7 +606,7 @@ impl AppState {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .size(px(24.))
+                            .size(px(if poster { 28. } else { 24. }))
                             .rounded_full()
                             .relative()
                             .cursor_pointer()
@@ -380,7 +615,18 @@ impl AppState {
                                 gpui::Hsla::from(p.wash()),
                                 px(999.),
                             ))
-                            .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                            .when(poster, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(icons::icon("x", 12., p.dim)),
+                                )
+                            })
+                            .when(!poster, |d| {
+                                d.child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_del(i, cx))),
                     ),
             );
@@ -395,127 +641,306 @@ impl AppState {
             .child(pl_rows);
 
         // 离线单集：本机已下载的单集（真壳 qrow 54 高、行内 ▶ 播放 / ✕）
-        let off: Vec<crate::data::Episode> = self
-            .library
-            .episodes()
-            .iter()
-            .filter(|e| self.library.downloaded().contains(&e.id))
-            .cloned()
-            .collect();
         let mut off_rows = div().flex().flex_col();
-        if off.is_empty() {
-            off_rows = off_rows.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(54.))
-                    .text_size(px(12.))
-                    .text_color(p.muted)
-                    .child("还没有下载的单集：在单集页点「⤓ 下载」。"),
-            );
-        }
-        for (i, ep) in off.iter().take(6).enumerate() {
-            let e = ep.clone();
-            let idx = self
+        let off_note = if poster {
+            // 海报墙：离线列表以 media/ 实际落盘（dl_files）为准，体积/文字稿大小
+            // 都读真实元数据；✕ 走 dl_remove，真的删本机文件与派生文字稿。
+            let files: Vec<crate::state::library::DlFile> = self.library.dl_files().clone();
+            if files.is_empty() {
+                off_rows = off_rows.child(poster_empty(
+                    p,
+                    "download",
+                    "还没有离线单集",
+                    "在单集页点「⤓」下载，通勤、飞行也能接着听。",
+                ));
+            }
+            for (i, f) in files.iter().take(6).enumerate() {
+                let id = f.id.clone();
+                let ep = self
+                    .library
+                    .episodes()
+                    .iter()
+                    .find(|e| e.id == f.id)
+                    .cloned()
+                    .or_else(|| self.library.queue().iter().find(|e| e.id == f.id).cloned());
+                let title = ep
+                    .as_ref()
+                    .map(|e| e.title.clone())
+                    .unwrap_or_else(|| format!("单集 {}", short(&f.id, 12)));
+                let show = ep
+                    .as_ref()
+                    .map(|e| e.show.clone())
+                    .unwrap_or_else(|| "本机文件".to_string());
+                let meta = if f.has_tr {
+                    format!(
+                        "{} · 文字稿 {}",
+                        crate::app::soundbite::bytes_label(f.bytes),
+                        crate::app::soundbite::bytes_label(f.tr_bytes)
+                    )
+                } else {
+                    format!("{} · 仅音频", crate::app::soundbite::bytes_label(f.bytes))
+                };
+                let id_x = id.clone();
+                off_rows = off_rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .px(px(4.))
+                        .h(px(66.))
+                        .border_b_1()
+                        .border_color(p.line2)
+                        .child(
+                            div()
+                                .size(px(36.))
+                                .flex_none()
+                                .rounded(px(10.))
+                                .border_1()
+                                .border_color(p.line2)
+                                .bg(p.panel)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icons::icon(
+                                    if f.has_tr { "text" } else { "headphones" },
+                                    16.,
+                                    p.accent_ink,
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .min_w(px(0.))
+                                                .overflow_hidden()
+                                                .text_size(px(13.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(p.ink)
+                                                .child(title),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .text_size(px(10.))
+                                                .text_color(p.dim)
+                                                .child(show),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .line_height(px(16.))
+                                        .text_color(p.muted)
+                                        .child(meta),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id(("loff-play", i))
+                                .size(px(32.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .border_1()
+                                .relative()
+                                .cursor_pointer()
+                                .border_color(self.rt.motion().hover_color(
+                                    format!("mode-play-b-{i}"),
+                                    p.accent.opacity(0.3),
+                                    p.accent,
+                                ))
+                                .bg(p.accent.opacity(0.12))
+                                .child(self.rt.motion().hover_probe(
+                                    format!("mode-play-b-{i}"),
+                                    format!("mode-play-b-{i}"),
+                                ))
+                                .child(icons::icon("play", 13., p.accent_ink))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let ep = this
+                                        .library
+                                        .episodes()
+                                        .iter()
+                                        .find(|e| e.id == id)
+                                        .cloned()
+                                        .or_else(|| {
+                                            this.library
+                                                .queue()
+                                                .iter()
+                                                .find(|e| e.id == id)
+                                                .cloned()
+                                        });
+                                    if let Some(ep) = ep {
+                                        this.play_episode(ep, cx);
+                                    } else {
+                                        this.toast(
+                                            "找不到这一集的目录条目，可在下载管理页查看文件",
+                                            cx,
+                                        );
+                                    }
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id(("loff-x", i))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(28.))
+                                .rounded_full()
+                                .relative()
+                                .cursor_pointer()
+                                .child(self.rt.motion().hover_wash(
+                                    format!("mode-x-b-{i}"),
+                                    gpui::Hsla::from(p.wash()),
+                                    px(999.),
+                                ))
+                                .child(icons::icon("trash", 13., p.dim))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.dl_remove(&id_x, cx);
+                                })),
+                        ),
+                );
+            }
+            let total: u64 = files.iter().map(|f| f.bytes + f.tr_bytes).sum();
+            format!(
+                "{} 集 · {} · {} 集含文字稿",
+                files.len(),
+                crate::app::soundbite::bytes_label(total),
+                files.iter().filter(|f| f.has_tr).count()
+            )
+        } else {
+            let off: Vec<crate::data::Episode> = self
                 .library
                 .episodes()
                 .iter()
-                .position(|x| x.id == ep.id)
-                .unwrap_or(0);
-            off_rows = off_rows.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .px(px(8.))
-                    .h(px(54.))
-                    .border_b_1()
-                    .border_color(p.line2)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(p.ink)
-                                    .overflow_hidden()
-                                    .child(format!("{} · 单集 {}", e.show, short(&e.id, 8))),
-                            )
-                            .child(
-                                div()
-                                    .font_family(MONO)
-                                    .text_size(px(9.5))
-                                    .text_color(p.dim)
-                                    .child(format!(
-                                        "{} MB · 文字稿 {} KB · 存在本机",
-                                        (e.seconds / 60).max(1),
-                                        if e.transcript_url.is_empty() { 0 } else { 333 }
-                                    )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id(("loff-play", i))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .h(px(30.))
-                            .px(px(10.))
-                            .rounded(p.r(6.))
-                            .border_1()
-                            .border_color(p.line)
-                            .relative()
-                            .cursor_pointer()
-                            .border_color(self.rt.motion().hover_color(
-                                format!("mode-play-b-{i}"),
-                                p.line,
-                                p.accent,
-                            ))
-                            .child(self.rt.motion().hover_probe(
-                                format!("mode-play-b-{i}"),
-                                format!("mode-play-b-{i}"),
-                            ))
-                            .child(icons::icon("play", 11., p.muted))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(ep) = this.library.episodes().get(idx).cloned() {
-                                    this.play_episode(ep, cx);
-                                }
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id(("loff-x", i))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(24.))
-                            .rounded_full()
-                            .relative()
-                            .cursor_pointer()
-                            .child(self.rt.motion().hover_wash(
-                                format!("mode-x-b-{i}"),
-                                gpui::Hsla::from(p.wash()),
-                                px(999.),
-                            ))
-                            .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.library.downloaded_mut().remove(&e.id);
-                                this.save();
-                                this.toast("已移出离线", cx);
-                            })),
-                    ),
-            );
-        }
-        let off_note = format!(
-            "{} 集 · {} MB · {} 集含字幕",
-            off.len(),
-            off.len() * 32,
-            off.iter().filter(|e| !e.transcript_url.is_empty()).count()
-        );
+                .filter(|e| self.library.downloaded().contains(&e.id))
+                .cloned()
+                .collect();
+            if off.is_empty() {
+                off_rows = off_rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .h(px(54.))
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .child("还没有下载的单集：在单集页点「⤓ 下载」。"),
+                );
+            }
+            for (i, ep) in off.iter().take(6).enumerate() {
+                let e = ep.clone();
+                let idx = self
+                    .library
+                    .episodes()
+                    .iter()
+                    .position(|x| x.id == ep.id)
+                    .unwrap_or(0);
+                off_rows = off_rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .px(px(8.))
+                        .h(px(54.))
+                        .border_b_1()
+                        .border_color(p.line2)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .gap(px(4.))
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(p.ink)
+                                        .overflow_hidden()
+                                        .child(format!("{} · 单集 {}", e.show, short(&e.id, 8))),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(MONO)
+                                        .text_size(px(9.5))
+                                        .text_color(p.dim)
+                                        .child(format!(
+                                            "{} MB · 文字稿 {} KB · 存在本机",
+                                            (e.seconds / 60).max(1),
+                                            if e.transcript_url.is_empty() { 0 } else { 333 }
+                                        )),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id(("loff-play", i))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .h(px(30.))
+                                .px(px(10.))
+                                .rounded(p.r(6.))
+                                .border_1()
+                                .border_color(p.line)
+                                .relative()
+                                .cursor_pointer()
+                                .border_color(self.rt.motion().hover_color(
+                                    format!("mode-play-b-{i}"),
+                                    p.line,
+                                    p.accent,
+                                ))
+                                .child(self.rt.motion().hover_probe(
+                                    format!("mode-play-b-{i}"),
+                                    format!("mode-play-b-{i}"),
+                                ))
+                                .child(icons::icon("play", 11., p.muted))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(ep) = this.library.episodes().get(idx).cloned() {
+                                        this.play_episode(ep, cx);
+                                    }
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id(("loff-x", i))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(24.))
+                                .rounded_full()
+                                .relative()
+                                .cursor_pointer()
+                                .child(self.rt.motion().hover_wash(
+                                    format!("mode-x-b-{i}"),
+                                    gpui::Hsla::from(p.wash()),
+                                    px(999.),
+                                ))
+                                .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.library.downloaded_mut().remove(&e.id);
+                                    this.save();
+                                    this.toast("已移出离线", cx);
+                                })),
+                        ),
+                );
+            }
+            format!(
+                "{} 集 · {} MB · {} 集含字幕",
+                off.len(),
+                off.len() * 32,
+                off.iter().filter(|e| !e.transcript_url.is_empty()).count()
+            )
+        };
         let offline = indep_card(p)
             .child(sechead(p, "离线单集", &off_note))
             .child(off_rows);
@@ -530,15 +955,32 @@ impl AppState {
             )
             .child(bc);
 
+        let sleep_active = self.prefs.sleep_episode() || self.prefs.sleep_min() > 0;
         let sleepp = indep_card(p)
             .child(sechead(p, "睡眠定时", "结束后自动暂停"))
             .child(sleep)
             .child(
                 div()
-                    .mt(px(if poster { 13. } else { 12. }))
-                    .text_size(px(11.))
-                    .text_color(p.muted)
-                    .child(sleep_state),
+                    .mt(px(if poster { 14. } else { 12. }))
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .when(poster, |d| d.pt(px(12.)).border_t_1().border_color(p.line2))
+                    .child(div().flex_none().child(icons::icon(
+                        "moon",
+                        13.,
+                        if sleep_active { p.accent_ink } else { p.muted },
+                    )))
+                    .child(
+                        div()
+                            .text_size(px(if poster { 11.5 } else { 11. }))
+                            .text_color(if sleep_active && poster {
+                                p.accent_ink
+                            } else {
+                                p.muted
+                            })
+                            .child(sleep_state),
+                    ),
             );
 
         div()
@@ -546,7 +988,8 @@ impl AppState {
             .flex_col()
             .px(px(if p.pack.poster() { 0. } else { 26. }))
             .pt(px(if p.pack.poster() { 0. } else { 26. }))
-            .pb(px(46.))
+            // 海报墙底栏常驻窗口底部：页尾留出安全区，最后一行能滚到药丸上方。
+            .pb(px(if poster { 132. } else { 46. }))
             .child(head)
             .child(big)
             .child(div().mt(px(15.)).child(sleepp))

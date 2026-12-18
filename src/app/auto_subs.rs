@@ -253,13 +253,7 @@ impl AppState {
 
     /// 只删文件与标记，不弹逐条 toast（自动清理用，避免刷屏）。
     pub(crate) fn remove_download_file(&mut self, id: &str) {
-        if let Some(f) = self.library.dl_files().iter().find(|f| f.id == id).cloned() {
-            let _ = std::fs::remove_file(&f.path);
-        }
-        if let Some(p) = crate::app::download::local_media(id) {
-            let _ = std::fs::remove_file(p);
-        }
-        self.library.downloaded_mut().remove(id);
+        self.purge_download_artifacts(id);
     }
 
     /// 定时刷新：tick 里按 `auto_refresh_h` 判定是否到点。

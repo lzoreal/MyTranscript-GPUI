@@ -8,7 +8,6 @@
 
 use crate::app::*;
 use crate::store::{BITE_MAX, Bite};
-use crate::transcript::cache_dir;
 use std::path::PathBuf;
 
 /// 片段落在应用数据目录 `clips/` 下（真壳同口径）。
@@ -75,7 +74,7 @@ pub fn clock_label(sec: u32) -> String {
 impl AppState {
     /// 这一集已有几个片段（单集页按钮上要显示）。
     pub fn bite_count(&self, ep: &str) -> usize {
-        self.library.bites.iter().filter(|b| b.ep == ep).count()
+        self.library.bites().iter().filter(|b| b.ep == ep).count()
     }
 
     /// 「✂ 片段」：按真壳 `cutNow` 的五条前置条件依次判定，然后真裁。
@@ -93,7 +92,7 @@ impl AppState {
             return;
         };
         let duration = ep.seconds.max(1) as f32;
-        let (start, end) = mt_core::store::bite_window(self.library.elapsed, duration);
+        let (start, end) = mt_core::store::bite_window(self.library.elapsed(), duration);
         let dir = clips_dir();
         let out = dir.join(format!(
             "sbt-{}-{}.m4a",
@@ -137,9 +136,9 @@ impl AppState {
                     path: out.display().to_string(),
                     at: crate::word::now_ms(),
                 };
-                self.library.bites.insert(0, bite);
-                self.library.bites.truncate(BITE_MAX);
-                let n = self.library.bites.len();
+                self.library.bites_mut().insert(0, bite);
+                self.library.bites_mut().truncate(BITE_MAX);
+                let n = self.library.bites().len();
                 self.save();
                 crate::log_info!(
                     "soundbite",
@@ -166,9 +165,9 @@ impl AppState {
 
     /// 片段库「删除」：只从清单里去掉，不动磁盘文件（真壳也不删文件）。
     pub fn bite_remove(&mut self, id: &str, cx: &mut Context<Self>) {
-        let before = self.library.bites.len();
-        self.library.bites.retain(|b| b.id != id);
-        if self.library.bites.len() != before {
+        let before = self.library.bites().len();
+        self.library.bites_mut().retain(|b| b.id != id);
+        if self.library.bites().len() != before {
             self.save();
             crate::log_info!("soundbite", "删除片段 {id}");
             cx.notify();
@@ -199,18 +198,12 @@ impl AppState {
 
     /// 片段库页头副标（真壳同口径）。
     pub fn bites_subtitle(&self) -> String {
-        let n = self.library.bites.len();
+        let n = self.library.bites().len();
         if n == 0 {
             "还没有片段。在单集页点「✂ 片段」。".to_string()
         } else {
             format!("{n} 个片段 · 文件在应用数据目录 clips/ 下")
         }
-    }
-
-    /// 字幕缓存目录，仅用于测试里确认路径可写。
-    #[allow(dead_code)]
-    pub fn transcript_dir() -> PathBuf {
-        cache_dir()
     }
 }
 

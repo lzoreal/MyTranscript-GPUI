@@ -4,7 +4,7 @@ use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{AnyElement, BoxShadow, MouseButton, div, px};
+use gpui::{Animation, AnimationExt, AnyElement, BoxShadow, MouseButton, div, px};
 impl AppState {
     /// 真壳 `#typeSheet`「阅读排版」：320×462，贴在窗口右下（x=777/y=125 @1120），
     /// 不是居中模态。顺序：阅读排版 / 字幕语言 / 按句拆分 / 阅读宽度 / 字号 /
@@ -16,17 +16,13 @@ impl AppState {
         let import_note = self.ui.type_note().clone();
         let import_kind = self.ui.type_note_kind();
         let mut panel = div()
-            .absolute()
-            .top(px(125.))
-            .right(px(23.))
-            .w(px(320.))
-            .h(px(462.))
+            .size_full()
             .flex()
             .flex_col()
             .pt(px(14.))
             .px(px(16.))
             .pb(px(6.))
-            .bg(p.panel)
+            .bg(p.overlay_bg())
             .border_1()
             .border_color(p.line2)
             .rounded(px(if p.sharp { 0. } else { 2. }));
@@ -373,6 +369,7 @@ impl AppState {
                     })
                     .child(import_note),
             );
+        let ghost = self.ui.sheet_ghost();
         div()
             .absolute()
             .inset_0()
@@ -383,7 +380,33 @@ impl AppState {
                     cx.notify();
                 }),
             ))
-            .child(panel)
+            // 真壳 #typeSheet 带 `.anim-sheet`：translateY 8px → 0 + 淡入，180ms。
+            .child(
+                div()
+                    .absolute()
+                    .top(px(125.))
+                    .right(px(23.))
+                    .w(px(320.))
+                    .h(px(462.))
+                    .child(
+                        panel.with_animation(
+                            ("type-sheet-in", self.ui.sheet_gen()),
+                            Animation::new(std::time::Duration::from_millis(if ghost {
+                                1
+                            } else {
+                                180
+                            }))
+                            .with_easing(gpui::ease_out_quint()),
+                            move |el, t| {
+                                if ghost {
+                                    el.opacity(1.0)
+                                } else {
+                                    el.opacity(t).relative().top(px(8.0 * (1.0 - t)))
+                                }
+                            },
+                        ),
+                    ),
+            )
             .into_any_element()
     }
 }

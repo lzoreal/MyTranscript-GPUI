@@ -4,7 +4,7 @@ use super::*;
 
 impl AppState {
     pub fn study_sheet_layer(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        if !self.ui.study.open {
+        if !self.ui.study().open {
             return div().into_any_element();
         }
         let sheet = self.study_sheet(p, cx);
@@ -26,7 +26,7 @@ impl AppState {
     }
 
     fn study_sheet(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let view = self.ui.study.view;
+        let view = self.ui.study().view;
         let body = match view {
             StudyView::Vocab => self.study_vocab_view(p, cx),
             StudyView::Review => self.study_review_view(p, cx),
@@ -45,7 +45,7 @@ impl AppState {
             .bg(p.panel.opacity(0.97))
             .overflow_hidden()
             .shadow(vec![BoxShadow {
-                color: Hsla::from(rgba(0x000000e6)),
+                color: Hsla::from(crate::theme::tokens::black_90()),
                 blur_radius: px(70.),
                 spread_radius: px(-34.),
                 offset: point(px(0.), px(30.)),
@@ -97,15 +97,15 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .child(crate::motion::hover_wash(
-                        "study-x",
-                        Hsla::from(p.wash()),
-                        p.r(10.),
-                    ))
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_wash("study-x", Hsla::from(p.wash()), p.r(10.)),
+                    )
                     .child(icons::icon(
                         "x",
                         12.,
-                        gpui::Rgba::from(crate::motion::hover_color("study-x", p.muted, p.ink)),
+                        gpui::Rgba::from(self.rt.motion().hover_color("study-x", p.muted, p.ink)),
                     ))
                     .on_click(cx.listener(|this, _, _, cx| this.study_close(cx))),
             )
@@ -113,7 +113,7 @@ impl AppState {
 
     /// 六个 tab（真壳 `.study-tabs`）：`flex:1 1 58px`，选中底色 accent 16%。
     fn study_tabs(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let cur = self.ui.study.view;
+        let cur = self.ui.study().view;
         let mut row = div()
             .flex()
             .flex_wrap()

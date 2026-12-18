@@ -4,15 +4,21 @@
 //! 再丢掉「时长 < 6 秒且不是强句式」的段，最多留 5 段，最后两侧各外扩 1 秒。
 //! 这里不引 regex 依赖（mt-core 只允许 std/serde），逐条用字符串判断等价实现。
 
+use serde::{Deserialize, Serialize};
+
 /// 一段疑似广告。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AdRange {
     pub start: f32,
     pub end: f32,
-    /// 命中的那句原文（前 42 个字符 + 省略号）
+    /// 命中的那句原文（前 42 个字符 + 省略号）或 AI 给的理由
     pub why: String,
     /// 强句式（sponsored by / brought to you by / 本节目由…赞助 / this episode is sponsored）
+    #[serde(default)]
     pub strong: bool,
+    /// 来自 AI 语义识别（非纯文本启发式）
+    #[serde(default)]
+    pub ai: bool,
 }
 
 /// 命中标记：真壳 `PATTERNS.find(...)` 只关心「有没有命中」，不区分哪条。
@@ -122,6 +128,7 @@ pub fn analyze(cues: &[(f32, f32, &str)]) -> Vec<AdRange> {
             end: *end,
             why: why(text),
             strong: strong(text),
+            ai: false,
         });
     }
     // 间隔 ≤ 8 秒的合成一段
@@ -144,8 +151,37 @@ pub fn analyze(cues: &[(f32, f32, &str)]) -> Vec<AdRange> {
             end: r.end + 1.,
             why: r.why,
             strong: r.strong,
+            ai: false,
         })
         .collect()
+}
+
+/// 合并启发式区间与 AI 语义区间：按起点排序，重叠或间隔 ≤1 秒的并成一段。
+/// 合并后理由优先保留启发式命中的原句（更可核对），没有才用 AI 给的理由；
+/// 只要合并体里含 AI 段就记 `ai = true`。
+pub fn merge_ad_ranges(mut base: Vec<AdRange>, ai: Vec<AdRange>) -> Vec<AdRange> {
+    base.extend(ai);
+    base.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
+    let mut out: Vec<AdRange> = Vec::new();
+    for r in base {
+        if let Some(last) = out.last_mut()
+            && r.start <= last.end + 1.0
+        {
+            let keep_why = if last.ai && !r.ai {
+                r.why.clone()
+            } else {
+                last.why.clone()
+            };
+            last.start = last.start.min(r.start);
+            last.end = last.end.max(r.end);
+            last.strong = last.strong || r.strong;
+            last.ai = last.ai || r.ai;
+            last.why = keep_why;
+            continue;
+        }
+        out.push(r);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -207,5 +243,39 @@ mod tests {
         let r = analyze(&cues);
         assert_eq!(r[0].why.chars().count(), 43); // 42 + 省略号
         assert!(r[0].why.ends_with('…'));
+    }
+
+    #[test]
+    fn merge_ad_ranges_prefers_heuristic_text_and_unions_overlap() {
+        let h = analyze(&[
+            (10., 14., "This episode is sponsored by Acme."),
+            (15., 18., "Use promo code SAVE."),
+        ]);
+        let ai = vec![AdRange {
+            start: 8.,
+            end: 25.,
+            why: "主持人软广".into(),
+            strong: false,
+            ai: true,
+        }];
+        let merged = merge_ad_ranges(h, ai);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].start, 8.);
+        assert_eq!(merged[0].end, 25.);
+        assert!(merged[0].ai);
+        assert!(merged[0].why.contains("sponsored by"), "{}", merged[0].why);
+        // 不重叠的 AI 段保留
+        let sep = merge_ad_ranges(
+            analyze(&[(10., 20., "This episode is sponsored by Acme.")]),
+            vec![AdRange {
+                start: 100.,
+                end: 120.,
+                why: "品牌口播".into(),
+                strong: false,
+                ai: true,
+            }],
+        );
+        assert_eq!(sep.len(), 2);
+        assert!(sep[1].ai);
     }
 }

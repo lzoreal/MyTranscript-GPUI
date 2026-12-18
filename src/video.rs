@@ -21,7 +21,7 @@ pub fn ffmpeg_path() -> Option<PathBuf> {
 }
 
 fn ffmpeg() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("MYT_FFMPEG") {
+    if let Some(p) = crate::probe::var_os("MYT_FFMPEG") {
         let p = PathBuf::from(p);
         if p.exists() {
             return Some(p);

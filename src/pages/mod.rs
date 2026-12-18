@@ -64,6 +64,63 @@ fn doc_has(doc: Option<&crate::transcript::Doc>, q: &str) -> bool {
 }
 
 impl AppState {
+    /// 页内搜索框（收藏 / 历史 / 模块开关共用）：外观与播客库筛选条一致。
+    pub(super) fn filter_bar(
+        &mut self,
+        p: &Palette,
+        field: crate::form::Field,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let focused = self.ui.field_focus() == Some(field);
+        let has_value = !self.field_value(field).is_empty();
+        let inner = self.input_row_bare_grow(p, field, 32., cx);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .h(px(34.))
+            .px(px(11.))
+            .mb(px(12.))
+            .border_1()
+            .border_color(if focused { p.accent } else { p.line })
+            .rounded(p.r(8.))
+            .bg(p.panel)
+            .cursor_text()
+            .child(crate::icons::icon("search", 13., p.muted))
+            .child(inner)
+            .when(has_value, |d| {
+                d.child(
+                    div()
+                        .id("filter-clear")
+                        .size(px(22.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(p.r(4.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.wash()))
+                        .tooltip(crate::ui::tip("清空搜索"))
+                        .child(crate::icons::icon("x", 11., p.muted))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.field_mut(field).clear();
+                            *this.ui.field_sel_mut() = (0, 0);
+                            cx.notify();
+                        })),
+                )
+            })
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(move |this, _, window, cx| {
+                    *this.ui.field_focus_mut() = Some(field);
+                    let handle = this.ui.field_handle().clone();
+                    window.focus(&handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+    }
+
     pub fn page_body(
         &mut self,
         p: &Palette,
@@ -179,12 +236,13 @@ impl AppState {
                     }
                 },
             )
-            // 阅读页底栏是浮在内容上的 60 高圆角条（下边距 12），末段留够空间别被压住
+            // Folia 浮动 dock（展开约 103 高、距底 20）不占文档流，页面底部必须留出安全区；
+            // Home 是满幅海报墙、Show 在页面内部自己留底部空间。
             .pb(px(if poster {
-                if page_now == Page::Home || page_now == Page::Show {
+                if matches!(page_now, Page::Home | Page::Show) {
                     0.
                 } else {
-                    44.
+                    crate::layout::FOLIA_DOCK_SAFE
                 }
             } else if matches!(self.ui.page(), Page::Reader) {
                 92.
@@ -228,52 +286,9 @@ impl AppState {
     ) -> Div {
         // 真壳 `.empty-line`：min-height:clamp(170px,30vh,260px)，700 高视口即 210；
         // margin:14px 0；淡面板底 + 虚线边。_h/_mt 仅保留调用兼容，不再压扁空态框。
-        // 海报墙单独走无虚线边框的淡面板（GPUI 圆角虚线边会画出对角三角带）。
+        // 海报墙统一走公共空态（与 empty_card 同一实现），不再单独维护一套圆环/边框/底色。
         if p.pack.poster() {
-            let mut card = div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(8.))
-                .h(px(210.))
-                .px(px(20.))
-                .py(px(26.))
-                // 真壳 `.empty-line`：淡面板底 + 虚线边（40% panel），圆角同卡片。
-                .border_1()
-                .border_dashed()
-                .border_color(gpui::rgba(0xffffff22))
-                .bg(gpui::rgba(0xffffff05))
-                .rounded(px(10.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(34.))
-                        .mb(px(2.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(p.line)
-                        .child(
-                            div()
-                                .size(px(10.))
-                                .rounded_full()
-                                .bg(p.accent.opacity(0.26)),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .line_height(px(22.5))
-                        .text_color(p.muted)
-                        .text_align(gpui::TextAlign::Center)
-                        .child(text.to_string()),
-                );
-            if let Some(a) = action {
-                card = card.child(a);
-            }
-            return card;
+            return poster_empty_state(p, text, action, 0.);
         }
         let card = div()
             .flex()
@@ -302,9 +317,10 @@ impl AppState {
                     .border_color(p.line)
                     .child(
                         div()
-                            .size(px(10.))
+                            .size(px(12.))
                             .rounded_full()
-                            .bg(p.accent.opacity(0.26)),
+                            .border_1()
+                            .border_color(p.muted.opacity(0.55)),
                     ),
             )
             .child(

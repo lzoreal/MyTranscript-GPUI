@@ -4,7 +4,6 @@
 
 #[cfg(windows)]
 mod imp {
-    use std::sync::OnceLock;
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -151,16 +150,9 @@ mod imp {
         }
     }
 
-    static LAST: OnceLock<std::sync::Mutex<Option<(u8, u8, u8)>>> = OnceLock::new();
-
-    /// 按 App 背景色重染标题栏。同色不重复调；首帧窗口还没建好就先跳过。
+    /// 按 App 背景色重染标题栏。调用方（app/render.rs 的 rt.chrome_for）已做同色去重；
+    /// 首帧窗口还没建好就先跳过。
     pub fn apply(bg: (u8, u8, u8), ink: (u8, u8, u8)) {
-        let last = LAST.get_or_init(|| std::sync::Mutex::new(None));
-        if let Ok(v) = last.lock()
-            && *v == Some(bg)
-        {
-            return;
-        }
         let Some(hwnd) = own_window() else { return };
         strip_frame(hwnd);
         let dark: BOOL = 1;
@@ -204,9 +196,6 @@ mod imp {
                 &corner as *const _ as *const _,
                 std::mem::size_of::<i32>() as u32,
             );
-        }
-        if let Ok(mut v) = last.lock() {
-            *v = Some(bg);
         }
     }
 }

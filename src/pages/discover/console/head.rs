@@ -17,7 +17,7 @@ impl AppState {
                 .flex_none()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", true)
+                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", false)
                         .id("dc-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);

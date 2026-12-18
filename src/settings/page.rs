@@ -25,10 +25,10 @@ impl AppState {
             .flex()
             .flex_col()
             .gap(px(2.))
-            .bg(p.panel)
+            .bg(p.surface())
             .border_1()
-            .border_color(p.line)
-            .rounded(p.r(if p.sharp { 0. } else { 14. }))
+            .border_color(p.surface_line())
+            .rounded(if p.sharp { px(0.) } else { p.r(14.) })
             .p(px(if menu_card { 8. } else { 10. }))
             .self_start();
         for (i, (_, name)) in PANES.iter().enumerate() {
@@ -80,7 +80,7 @@ impl AppState {
                     })
                     .when(p.pack.poster() && on, |d| {
                         d.text_color(p.ink)
-                            .bg(gpui::rgba(0xffffff14))
+                            .bg(p.surface_hover())
                             .border_l_2()
                             .border_color(p.accent)
                     })

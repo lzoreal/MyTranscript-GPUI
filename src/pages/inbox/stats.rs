@@ -45,9 +45,17 @@ impl AppState {
         }
         let max_day = days.iter().map(|d| d.1).max().unwrap_or(0).max(1) as f32;
 
+        let stats_range = self.ui.stats_range();
+        let range_days: u64 = match stats_range {
+            1 => 7,
+            2 => 30,
+            _ => 0,
+        };
+        let cutoff = now_ms.saturating_sub(range_days * day_ms);
+        let in_range = |at: u64| range_days == 0 || at >= cutoff;
         // —— 逐集累计（听最多 / 听完 / 年度都从这一份派生） ——
         let mut ep_secs: HashMap<String, u32> = HashMap::new();
-        for e in self.library.listen_log().iter() {
+        for e in self.library.listen_log().iter().filter(|e| in_range(e.at)) {
             *ep_secs.entry(e.ep.clone()).or_insert(0) += e.secs;
         }
         let listened_eps = ep_secs.len();
@@ -80,6 +88,26 @@ impl AppState {
             "根据本机播放位置和已听记录估算，换设备不会自动合并。",
             div(),
         );
+        let mut range_bar = div().flex().items_center().gap(px(8.)).mb(px(14.));
+        for (v, label) in [(0u8, "全部时间"), (1, "近 7 天"), (2, "近 30 天")] {
+            let on = stats_range == v;
+            range_bar = range_bar.child(
+                ui::chip(self.rt.motion(), p, label, on)
+                    .id(("stats-range", v as usize))
+                    .h(px(30.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.stats_range_mut() = v;
+                        cx.notify();
+                    })),
+            );
+        }
+        range_bar = range_bar.child(div().text_size(px(11.)).text_color(p.muted).child(
+            match stats_range {
+                1 => "累计 / 听最多的节目按最近 7 天统计",
+                2 => "累计 / 听最多的节目按最近 30 天统计",
+                _ => "累计 / 听最多的节目按全部时间统计",
+            },
+        ));
 
         let kvs = div()
             .flex()
@@ -103,7 +131,7 @@ impl AppState {
         // —— 卡一：听最多的节目（集数按单集 ID 去重；秒数也按单集时长封顶，
         // 保证三项相加 = 累计收听，不会像早先那样明细加起来超过总数） ——
         let mut ep_show: HashMap<&str, &str> = HashMap::new();
-        for row in self.library.listen_log().iter() {
+        for row in self.library.listen_log().iter().filter(|e| in_range(e.at)) {
             ep_show.entry(row.ep.as_str()).or_insert(row.show.as_str());
         }
         let mut by_show: HashMap<String, (u32, HashSet<String>)> = HashMap::new();
@@ -122,7 +150,9 @@ impl AppState {
         top.sort_by_key(|t| std::cmp::Reverse(t.1));
         let top: Vec<(String, u32, u32)> = top.into_iter().take(6).collect();
         let max_sec = top.first().map(|t| t.1).unwrap_or(0).max(1);
-        let shows_card = {
+        let shows_card = if top.is_empty() && p.pack.poster() {
+            poster_empty_state(p, "还没有足够的收听记录。", None, 16.)
+        } else {
             let mut body = div().flex().flex_col();
             if top.is_empty() {
                 body = body.child(empty_card(p, "还没有足够的收听记录。"));
@@ -175,7 +205,16 @@ impl AppState {
                         .child(ui::meter(p, frac, 5.)),
                 );
             }
-            card_shell(p, "听最多的节目", "全部时间").child(body)
+            card_shell(
+                p,
+                "听最多的节目",
+                match stats_range {
+                    1 => "近 7 天",
+                    2 => "近 30 天",
+                    _ => "全部时间",
+                },
+            )
+            .child(body)
         };
 
         // —— 卡二：最近 7 天 ——
@@ -457,7 +496,11 @@ impl AppState {
                 );
             }
         }
-        let echo_card = card_shell(p, "", "").child(echo_body).mt(px(15.));
+        let echo_card = if year_eps.is_empty() && p.pack.poster() {
+            poster_empty_state(p, "这一年还没有收听记录。", None, 15.)
+        } else {
+            card_shell(p, "", "").child(echo_body).mt(px(15.))
+        };
 
         let year_head = div()
             .flex()
@@ -536,6 +579,7 @@ impl AppState {
             .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
+            .child(range_bar)
             .child(kvs)
             .child(shows_card)
             .child(week_card)

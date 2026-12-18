@@ -18,15 +18,15 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let now = crate::word::now_ms();
-        let stats = self.library.study.stats(now);
+        let stats = self.library.study().stats(now);
         let due: Vec<VocabItem> = self
             .library
-            .study
+            .study()
             .due_items(now)
             .into_iter()
             .cloned()
             .collect();
-        let reveal = self.ui.study.reveal;
+        let reveal = self.ui.study().reveal;
 
         let mut body = div()
             .id("study-body")
@@ -40,7 +40,7 @@ impl AppState {
             .line_height(px(LH))
             .text_color(p.muted);
 
-        if self.library.study.vocab.is_empty() {
+        if self.library.study().vocab.is_empty() {
             return body.child(Self::study_empty(
                 "生词本还是空的。先在句子卡片里收几个词，再回来复习。",
             ));
@@ -65,7 +65,7 @@ impl AppState {
             // 队列清空：给出下一次到期时间（真壳同款文案）
             let next = self
                 .library
-                .study
+                .study()
                 .next_due()
                 .map(|v| (mt_core::study::due_label(v.due, now), v.word.clone()));
             let mut sec = div()
@@ -186,7 +186,7 @@ impl AppState {
                         .text_size(px(11.))
                         .text_color(p.muted)
                         .cursor_pointer()
-                        .hover_fade_border(p, &key)
+                        .hover_fade_border(self.rt.motion(), p, &key)
                         .child(label)
                         .on_click(cx.listener(move |this, _, _, cx| this.study_grade(g, cx))),
                 );

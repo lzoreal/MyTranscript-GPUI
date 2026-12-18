@@ -27,7 +27,7 @@ impl AppState {
                     if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed() + 1. {
                         let next = chs[i + 1].0;
                         self.set_elapsed(next);
-                        *self.ui.toast_mut() = Some("跳过广告章节".into());
+                        self.arm_toast("跳过广告章节", 2400);
                         dirty = true;
                     }
                 }
@@ -46,7 +46,7 @@ impl AppState {
             dirty = true;
             *self.prefs.sleep_min_mut() = 0;
             self.set_playing(false);
-            *self.ui.toast_mut() = Some("睡眠定时到，已暂停".to_string());
+            self.arm_toast("睡眠定时到，已暂停", 2600);
         }
         dirty
     }
@@ -55,7 +55,7 @@ impl AppState {
     pub(crate) fn poll_audio_error(&mut self) -> bool {
         let mut dirty = false;
         if let Some(err) = self.rt.audio().shared.take_error() {
-            *self.ui.toast_mut() = Some(err);
+            self.arm_toast(err, 3600);
             dirty = true;
         }
         dirty
@@ -178,6 +178,9 @@ impl AppState {
         {
             *self.ui.toast_mut() = None;
             *self.ui.toast_hide_at_mut() = None;
+            if self.ui.undo().is_some() {
+                self.ui.set_undo(None);
+            }
             return true;
         }
         false
@@ -227,7 +230,7 @@ impl AppState {
                 crate::log_debug!("graph", "skip {:.2} -> {:.2}", self.library.elapsed(), end);
             }
             self.set_elapsed(end);
-            *self.ui.toast_mut() = Some("跳过静音".into());
+            self.arm_toast("跳过静音", 2400);
         }
         self.apply_loudness();
     }

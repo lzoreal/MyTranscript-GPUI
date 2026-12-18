@@ -49,7 +49,7 @@ impl AppState {
             .when(active, |el| {
                 el.border_l_1()
                     .border_color(if p.kind == crate::theme::Kind::News {
-                        p.accent2
+                        p.status()
                     } else {
                         p.accent
                     })

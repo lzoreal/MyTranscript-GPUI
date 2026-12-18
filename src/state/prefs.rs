@@ -213,7 +213,11 @@ impl Prefs {
 
             ai_key: s.ai_key.clone(),
             ai_base: s.ai_base.clone(),
-            ai_model: s.ai_model.clone(),
+            ai_model: if s.ai_provider == "gemini" && s.ai_model == "gemini-2.5-flash" {
+                "gemini-3.5-flash-lite".to_string()
+            } else {
+                s.ai_model.clone()
+            },
             ai_provider: s.ai_provider.clone(),
             proxy: s.proxy.clone(),
             asr_model: s.asr_model.clone(),

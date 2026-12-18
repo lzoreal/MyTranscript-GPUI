@@ -26,22 +26,24 @@ impl AppState {
             ui::pill_button(self.rt.motion(), p, "清空", false)
                 .id("inbox-clear")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.inbox_clear();
-                    this.save();
-                    cx.notify();
+                    this.request_confirm(crate::state::ui::ConfirmAction::ClearInbox, cx);
                 }))
                 .into_any_element()
         };
         let head = ui::page_head(p, "INBOX", "收件箱", &hint, clear_btn);
-        let mut card = div()
-            .flex()
-            .flex_col()
-            .border_1()
-            .border_color(p.line)
-            .rounded(p.r(13.))
-            .bg(p.panel);
+        // 海报墙空态本身就是唯一面板，不再套外层卡片（避免双框）；
+        // 有数据时卡片与全站共用 surface / surface_line 令牌。
+        let empty_panel = p.pack.poster() && items.is_empty();
+        let mut card = div().flex().flex_col();
+        if !empty_panel {
+            card = card
+                .border_1()
+                .border_color(p.surface_line())
+                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                .bg(p.surface());
+        }
         if items.is_empty() {
-            card = card.child(Self::con_empty(
+            let empty = Self::con_empty(
                 p,
                 "收件箱是空的。开启「订阅自动化」并定时刷新后，新单集会自动进来。",
                 Some(
@@ -52,9 +54,14 @@ impl AppState {
                         }))
                         .into_any_element(),
                 ),
-                240.,
-                20.,
-            ));
+                if p.pack.poster() { 210. } else { 240. },
+                if p.pack.poster() { 14. } else { 20. },
+            );
+            card = if p.pack.poster() {
+                card.child(div().my(px(14.)).child(empty))
+            } else {
+                card.child(empty)
+            };
         } else {
             let eps = self.library.episodes().to_vec();
             for (i, item) in items.iter().enumerate() {
@@ -68,6 +75,11 @@ impl AppState {
                     .map(|e| e.show.clone())
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| item.show.clone());
+                let show_name = if show_name.trim().is_empty() {
+                    "未知节目".to_string()
+                } else {
+                    show_name
+                };
                 let date_txt = ep
                     .as_ref()
                     .map(|e| e.date.clone())
@@ -82,6 +94,12 @@ impl AppState {
                     ep.as_ref().map(|e| e.title.clone()).unwrap_or_default()
                 } else {
                     item.title.clone()
+                };
+                let title_missing = title.trim().is_empty();
+                let title_txt = if title_missing {
+                    "（无标题单集）".to_string()
+                } else {
+                    short(&title, 56)
                 };
                 let art_show = item.show.clone();
                 let art_slug = item.show_key.clone();
@@ -113,9 +131,9 @@ impl AppState {
                                 div()
                                     .font_family(p.font())
                                     .text_size(px(13.))
-                                    .text_color(p.ink)
+                                    .text_color(if title_missing { p.dim } else { p.ink })
                                     .overflow_hidden()
-                                    .child(short(&title, 56)),
+                                    .child(title_txt),
                             )
                             .child(
                                 div()
@@ -136,65 +154,89 @@ impl AppState {
                     .as_ref()
                     .map(|e| self.library.queue().iter().any(|x| x.id == e.id))
                     .unwrap_or(false);
-                let mini = |id: String, ch: &'static str, ink: gpui::Rgba| {
+                let mini = |id: String, ch: &'static str, ink: gpui::Rgba, label: &'static str| {
                     div()
                         .id(id)
-                        .size(px(28.))
+                        .size(px(32.))
                         .rounded_full()
                         .border_1()
                         .border_color(p.line)
                         .flex()
                         .items_center()
                         .justify_center()
-                        .cursor_pointer()
-                        .child(icons::icon(ch, 11., ink))
+                        .tooltip(ui::tip(label))
+                        .child(icons::icon(ch, 12., ink))
                 };
-                row = row.child(
-                    mini(
-                        format!("inbox-q-{}", i),
-                        if in_queue { "check" } else { "plus" },
-                        if in_queue { p.accent_ink } else { p.soft },
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(e) = &q_ep {
-                            if !this.library.queue().iter().any(|x| x.id == e.id) {
+                let mut q_btn = mini(
+                    format!("inbox-q-{}", i),
+                    if in_queue { "check" } else { "plus" },
+                    if in_queue { p.accent_ink } else { p.soft },
+                    if in_queue {
+                        "已在播放队列"
+                    } else {
+                        "加入播放队列"
+                    },
+                );
+                if q_ep.is_some() {
+                    q_btn = q_btn
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(e) = &q_ep
+                                && !this.library.queue().iter().any(|x| x.id == e.id)
+                            {
                                 this.library.queue_mut().push(e.clone());
                                 this.save();
                                 this.toast("已加入播放队列。", cx);
                             }
-                        } else {
-                            this.toast("这一集已不在本地 feed 里。", cx);
-                        }
-                        cx.notify();
-                    })),
-                );
+                            cx.notify();
+                        }));
+                } else {
+                    q_btn = q_btn.opacity(0.35);
+                }
+                row = row.child(q_btn);
                 // ☆/★ 收藏
                 let fav_id = ep.as_ref().map(|e| e.id.clone());
                 let fav_on = fav_id
                     .as_ref()
                     .map(|id| self.library.favorites().contains(id))
                     .unwrap_or(false);
-                row = row.child(
-                    mini(
-                        format!("inbox-star-{}", i),
-                        "star",
-                        if fav_on { p.accent_ink } else { p.soft },
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(id) = &fav_id {
-                            this.toggle_fav(id);
-                            this.save();
-                            cx.notify();
-                        } else {
-                            this.toast("这一集已不在本地 feed 里。", cx);
-                        }
-                    })),
+                let mut star_btn = mini(
+                    format!("inbox-star-{}", i),
+                    "star",
+                    if fav_on { p.accent_ink } else { p.soft },
+                    if fav_on {
+                        "取消收藏"
+                    } else {
+                        "收藏这一集"
+                    },
                 );
+                if fav_id.is_some() {
+                    star_btn =
+                        star_btn
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(id) = &fav_id {
+                                    this.toggle_fav(id);
+                                    this.save();
+                                    cx.notify();
+                                }
+                            }));
+                } else {
+                    star_btn = star_btn.opacity(0.35);
+                }
+                row = row.child(star_btn);
                 // ✓ 标记已听并移出收件箱
                 let done_ep = ep.clone();
                 let done_key = key.clone();
-                row = row.child(mini(format!("inbox-done-{}", i), "check", p.soft).on_click(
-                    cx.listener(move |this, _, _, cx| {
+                row = row.child(
+                    mini(
+                        format!("inbox-done-{}", i),
+                        "check",
+                        p.soft,
+                        "标记已听并移出收件箱",
+                    )
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(e) = &done_ep
                             && !this.is_played(e)
                         {
@@ -203,17 +245,19 @@ impl AppState {
                         this.inbox_remove(&done_key);
                         this.save();
                         cx.notify();
-                    }),
-                ));
+                    })),
+                );
                 // ✕ 忽略
                 let del_key = key.clone();
-                row = row.child(mini(format!("inbox-del-{}", i), "x", p.soft).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.inbox_remove(&del_key);
-                        this.save();
-                        cx.notify();
-                    }),
-                ));
+                row = row.child(
+                    mini(format!("inbox-del-{}", i), "x", p.soft, "忽略并移出收件箱")
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.inbox_remove(&del_key);
+                            this.save();
+                            cx.notify();
+                        })),
+                );
                 card = card.child(row);
             }
         }
@@ -239,19 +283,88 @@ impl AppState {
             "单集级收藏；书签收藏的是文字稿里的句子。",
             div(),
         );
-        let favs: Vec<Episode> = self
+        let mut favs: Vec<Episode> = self
             .library
             .episodes()
             .iter()
             .filter(|e| self.library.favorites().contains(&e.id))
             .cloned()
             .collect();
-        let body = if favs.is_empty() {
+        let has_any_fav = !favs.is_empty();
+        let q = self.ui.fav_q().trim().to_lowercase();
+        if !q.is_empty() {
+            favs.retain(|e| {
+                e.title.to_lowercase().contains(&q) || e.show.to_lowercase().contains(&q)
+            });
+        }
+        match self.ui.fav_sort() {
+            1 => favs.sort_by(|a, b| {
+                a.show
+                    .to_lowercase()
+                    .cmp(&b.show.to_lowercase())
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            }),
+            2 => favs.sort_by_key(|a| std::cmp::Reverse(a.seconds)),
+            _ => {}
+        }
+        let toolbar = if has_any_fav {
+            let mut sorts = div().flex().items_center().gap(px(6.)).flex_none();
+            for (v, label) in [(0u8, "默认"), (1, "按节目"), (2, "按时长")] {
+                let on = self.ui.fav_sort() == v;
+                sorts = sorts.child(
+                    ui::chip(self.rt.motion(), p, label, on)
+                        .id(("fav-sort", v as usize))
+                        .h(px(30.))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            *this.ui.fav_sort_mut() = v;
+                            cx.notify();
+                        })),
+                );
+            }
+            Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .mb(px(12.))
+                    .child(
+                        self.filter_bar(p, crate::form::Field::FavQ, cx)
+                            .flex_1()
+                            .mb(px(0.)),
+                    )
+                    .child(sorts),
+            )
+        } else {
+            None
+        };
+        let body = if !has_any_fav {
             Self::con_empty(
                 p,
-                "还没有收藏的单集。在单集页点「☆ 收藏」。",
-                None,
+                "还没有收藏的单集。在单集页点「☆ 收藏」，或在播客库挑一集。",
+                Some(
+                    ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                        .id("fav-go-lib")
+                        .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx)))
+                        .into_any_element(),
+                ),
                 240.,
+                20.,
+            )
+        } else if favs.is_empty() {
+            Self::con_empty(
+                p,
+                "没有匹配的收藏单集。换个标题或节目名试试。",
+                Some(
+                    ui::pill_button(self.rt.motion(), p, "清除搜索", false)
+                        .id("fav-clear-q")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ui.fav_q_mut().clear();
+                            *this.ui.field_focus_mut() = None;
+                            cx.notify();
+                        }))
+                        .into_any_element(),
+                ),
+                200.,
                 20.,
             )
         } else {
@@ -259,12 +372,12 @@ impl AppState {
                 .flex()
                 .flex_col()
                 .border_1()
-                .border_color(p.line)
-                .rounded(p.r(13.))
-                .bg(p.panel);
+                .border_color(p.surface_line())
+                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                .bg(p.surface());
             for (i, ep) in favs.iter().enumerate() {
                 let _ = i;
-                list = list.child(self.episode_row(p, ep, cx));
+                list = list.child(self.episode_row_fav(p, ep, cx));
             }
             list
         };
@@ -282,9 +395,9 @@ impl AppState {
                 .flex()
                 .flex_col()
                 .border_1()
-                .border_color(p.line)
-                .rounded(p.r(10.))
-                .bg(p.panel);
+                .border_color(p.surface_line())
+                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(10.) })
+                .bg(p.surface());
             for (i, fav) in self.library.cue_favs().clone().iter().enumerate() {
                 let idx = i;
                 let show = fav.show.clone();
@@ -341,15 +454,17 @@ impl AppState {
             cues = cues.child(list);
         }
 
-        div()
+        let mut root = div()
             .flex()
             .flex_col()
             .px(px(if p.pack.poster() { 0. } else { 26. }))
             .pt(px(if p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
-            .child(head)
-            .child(body)
-            .child(cues)
+            .child(head);
+        if let Some(t) = toolbar {
+            root = root.child(t);
+        }
+        root.child(body).child(cues)
     }
 
     pub(in crate::pages) fn notes_console(
@@ -386,6 +501,12 @@ impl AppState {
                 cx.notify();
                 return;
             }
+            // 内容框支持回车换行（最近笔记正文按原样多行展示）
+            if ev.keystroke.key == "enter" && this.ui.note_field() == 2 {
+                this.ui.note_body_mut().push('\n');
+                cx.notify();
+                return;
+            }
             if let Some(ch) = &ev.keystroke.key_char
                 && ch.chars().all(|c| !c.is_control())
             {
@@ -407,18 +528,15 @@ impl AppState {
             .gap(px(10.))
             .p(px(18.))
             .border_1()
-            .border_color(p.line)
-            .rounded(p.r(13.))
-            .bg(p.panel)
+            .border_color(p.surface_line())
+            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+            .bg(p.surface())
             .child(
                 div()
                     .flex()
                     .items_baseline()
                     .justify_between()
-                    .pt(px(9.))
                     .pb(px(3.))
-                    .border_t_1()
-                    .border_color(p.line)
                     .child(
                         div()
                             .font_family("Consolas")
@@ -445,8 +563,8 @@ impl AppState {
                             .px(px(11.))
                             .border_1()
                             .border_color(p.line)
-                            .rounded(p.r(9.))
-                            .bg(p.bg)
+                            .rounded(if p.pack.poster() { p.r(8.) } else { p.r(9.) })
+                            .bg(if p.pack.poster() { p.panel } else { p.bg })
                             .cursor_pointer()
                             .child(div().text_size(px(12.5)).text_color(p.ink).child(
                                 if self.ui.note_show().is_empty() {
@@ -479,10 +597,18 @@ impl AppState {
                         let mut list = div()
                             .w_full()
                             .mt(px(4.))
-                            .rounded(p.r(6.))
+                            .rounded(if p.pack.poster() { p.r(8.) } else { p.r(6.) })
                             .border_1()
-                            .border_color(p.line)
-                            .bg(p.bg)
+                            .border_color(if p.pack.poster() {
+                                p.surface_line()
+                            } else {
+                                p.line
+                            })
+                            .bg(if p.pack.poster() {
+                                p.overlay_bg()
+                            } else {
+                                p.bg
+                            })
                             .flex()
                             .flex_col()
                             .overflow_hidden();
@@ -561,9 +687,9 @@ impl AppState {
             recent = recent
                 .p(px(18.))
                 .border_1()
-                .border_color(p.line)
-                .rounded(p.r(13.))
-                .bg(p.panel);
+                .border_color(p.surface_line())
+                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                .bg(p.surface());
         }
         recent = recent.child(sub_title(
             p,
@@ -571,7 +697,24 @@ impl AppState {
             &format!("{} 条", self.library.notes().len()),
         ));
         if notes_empty {
-            recent = recent.child(Self::con_empty(p, "还没有笔记。", None, 210., 0.));
+            recent = recent.child(Self::con_empty(
+                p,
+                "还没有笔记。在左侧写一条，或从播放器里随手记下想法。",
+                Some(
+                    ui::pill_button(self.rt.motion(), p, "开始写笔记", false)
+                        .id("note-empty-start")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            *this.ui.note_field_mut() = 1;
+                            *this.ui.field_focus_mut() = Some(crate::form::Field::NoteTitle);
+                            let handle = this.ui.field_handle().clone();
+                            window.focus(&handle, cx);
+                            cx.notify();
+                        }))
+                        .into_any_element(),
+                ),
+                210.,
+                0.,
+            ));
         } else {
             let notes_snapshot = self.library.notes().clone();
             for (i, n) in notes_snapshot.iter().enumerate() {
@@ -626,7 +769,7 @@ impl AppState {
                         .child(
                             div()
                                 .id(("note-x", i))
-                                .size(px(20.))
+                                .size(px(28.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
@@ -639,6 +782,7 @@ impl AppState {
                                     px(999.),
                                 ))
                                 .child(div().text_size(px(11.)).text_color(p.dim).child("✕"))
+                                .tooltip(ui::tip("删除这条笔记"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if i < this.library.notes().len() {
                                         this.library.notes_mut().remove(i);

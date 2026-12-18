@@ -12,15 +12,15 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let field = self.input_row(p, crate::form::Field::DiscQ, "", "", 760., cx);
-        let go = ui::pill_button(p, "搜索", true)
+        let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("dc-go")
             .on_click(cx.listener(|this, _, _, cx| {
-                let q = this.ui.disc_q.trim().to_string();
+                let q = this.ui.disc_q().trim().to_string();
                 if q.is_empty() {
                     this.toast("先输入关键词", cx);
                     return;
                 }
-                this.rt.feed.run_search(&q);
+                this.rt.feed().run_search(&q);
                 this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
             }));
         let mut body = div().flex().flex_col().p(px(16.)).gap(px(12.)).child(
@@ -32,9 +32,9 @@ impl AppState {
                 .child(go),
         );
 
-        let busy = self.rt.feed.search_busy();
-        let hits = self.rt.feed.search_cached().unwrap_or_default();
-        let term = self.rt.feed.search_term();
+        let busy = self.rt.feed().search_busy();
+        let hits = self.rt.feed().search_cached().unwrap_or_default();
+        let term = self.rt.feed().search_term();
         if busy {
             body = body.child(
                 div()
@@ -65,10 +65,10 @@ impl AppState {
                 let feed = r.feed.clone();
                 let on = self
                     .library
-                    .custom
+                    .custom()
                     .iter()
                     .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.rt.pending_feeds.contains(&feed);
+                    || self.rt.pending_feeds().contains(&feed);
                 let mut row = div()
                     .id(("dc-hit", i))
                     .flex()
@@ -76,7 +76,13 @@ impl AppState {
                     .gap(px(12.))
                     .py(px(8.))
                     .when(i > 0, |el| el.border_t_1().border_color(p.line2))
-                    .child(ui::cover(ui::initial_of(&r.name), 44., &r.name, 6.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&r.name),
+                        44.,
+                        &r.name,
+                        6.,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -108,7 +114,7 @@ impl AppState {
                     row = row.child(div().text_size(px(11.)).text_color(p.muted).child("已订阅"));
                 } else {
                     row = row.child(
-                        ui::pill_button(p, "订阅", false)
+                        ui::pill_button(self.rt.motion(), p, "订阅", false)
                             .id(("dc-sub", i))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if feed.starts_with("http") {

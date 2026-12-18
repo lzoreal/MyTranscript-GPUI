@@ -17,6 +17,11 @@ pub fn var(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
+/// 非 UTF-8 路径类变量（`MYT_STATE_DIR` 等）用这个，避免 to_string_lossy 改写路径。
+pub fn var_os(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name)
+}
+
 /// 变量存在即为真。脚本里写 `MYT_PAUSE=1`、`MYT_PAUSE=` 都算开。
 pub fn on(name: &str) -> bool {
     var(name).is_some()

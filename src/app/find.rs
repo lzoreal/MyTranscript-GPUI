@@ -238,7 +238,7 @@ impl AppState {
                     .px(px(2.))
                     .font_family("Consolas")
                     .text_size(px(11.))
-                    .text_color(p.accent2)
+                    .text_color(p.status())
                     .child("⌕"),
             )
             .child(div().w(px(340.)).h(px(30.)).child(input))
@@ -270,7 +270,7 @@ impl AppState {
 
 /// 真壳 `.cue.find-hit`：accent2 9% 叠底。
 pub fn find_hit_bg(p: &Palette) -> gpui::Rgba {
-    let c = p.accent2;
+    let c = p.status();
     gpui::Rgba {
         r: c.r,
         g: c.g,
@@ -281,7 +281,7 @@ pub fn find_hit_bg(p: &Palette) -> gpui::Rgba {
 
 /// 真壳 `.cue.find-cur`：accent2 17% 叠底。
 pub fn find_cur_bg(p: &Palette) -> gpui::Rgba {
-    let c = p.accent2;
+    let c = p.status();
     gpui::Rgba {
         r: c.r,
         g: c.g,

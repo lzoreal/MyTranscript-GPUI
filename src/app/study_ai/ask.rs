@@ -12,12 +12,12 @@ impl AppState {
         let Some(ep) = self.current_episode().map(|e| e.id.clone()) else {
             return;
         };
-        if self.ui.study_ai.ask.ep == ep {
+        if self.ui.study_ai().ask.ep == ep {
             return;
         }
         let turns: Vec<AskTurn> = self
             .library
-            .study_store
+            .study_store()
             .ask
             .turns(&ep)
             .iter()
@@ -29,7 +29,7 @@ impl AppState {
                 error: None,
             })
             .collect();
-        self.ui.study_ai.ask = crate::state::ui::AskBoard {
+        self.ui.study_ai_mut().ask = crate::state::ui::AskBoard {
             ep,
             input: String::new(),
             turns,
@@ -41,7 +41,7 @@ impl AppState {
         let Some(ep) = self.current_episode().map(|e| e.id.clone()) else {
             return;
         };
-        let Some(t) = self.ui.study_ai.ask.turns.get(idx) else {
+        let Some(t) = self.ui.study_ai().ask.turns.get(idx) else {
             return;
         };
         let turn = Turn {
@@ -50,19 +50,19 @@ impl AppState {
             cites: t.cites.clone(),
             at: now_ms(),
         };
-        self.library.study_store.ask.upsert(&ep, turn);
+        self.library.study_store_mut().ask.upsert(&ep, turn);
         self.study_save();
     }
 
     /// 「问答」：把问题塞进 thread 立刻渲染，结果回来后填这一轮。
     pub fn study_ask(&mut self, question: &str, cx: &mut Context<Self>) {
         let q = question.trim().to_string();
-        if q.is_empty() || self.ui.study_ai.ask.turns.iter().any(|t| t.busy) {
+        if q.is_empty() || self.ui.study_ai().ask.turns.iter().any(|t| t.busy) {
             return;
         }
         let cues: Vec<(f64, String)> = self
             .rt
-            .doc
+            .doc()
             .as_ref()
             .map(|d| d.cues.iter().map(|c| (c.t, c.en.clone())).collect())
             .unwrap_or_default();
@@ -81,7 +81,7 @@ impl AppState {
         // 前两轮做上下文（真壳取最后 5 条消息里的非当前项）
         let history: Vec<(String, String)> = self
             .ui
-            .study_ai
+            .study_ai()
             .ask
             .turns
             .iter()
@@ -100,21 +100,19 @@ impl AppState {
         let system = study_ai::ask_system(self.study_lang_name());
         let user = study_ai::ask_user(&show, &episode, &q, &ctx, &history);
         let cfg = self.llm_config();
-        let idx = self.ui.study_ai.ask.turns.len();
-        self.ui.study_ai.ask.turns.push(AskTurn {
+        let idx = self.ui.study_ai().ask.turns.len();
+        self.ui.study_ai_mut().ask.turns.push(AskTurn {
             q: q.clone(),
             busy: true,
             ..Default::default()
         });
-        self.ui.study_ai.ask.input.clear();
+        self.ui.study_ai_mut().ask.input.clear();
         // 问句先落盘：线程里最要紧的是「我问过什么」，答案可以后补。
         self.study_persist_turn(idx);
-        let tx = self.rt.bus.sender();
+        let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyAsk);
         crate::task::spawn("study-ask", move || {
-            let r = crate::ai::chat(&cfg, &system, &user)
-                .map(|raw| study_ai::parse_answer(&raw))
-                .map_err(|e| e.to_string());
+            let r = crate::ai::chat(&cfg, &system, &user).map(|raw| study_ai::parse_answer(&raw));
             let _ = tx.send(crate::events::AppEvent::StudyAsk { idx, res: r });
         });
         cx.notify();

@@ -13,6 +13,7 @@
 //! - 新增字段先加 `#[serde(default)]`，语义变化必须升 [`store::SCHEMA`]。
 
 pub mod adscan;
+pub mod ai_extra;
 pub mod ask;
 pub mod catalog;
 pub mod chapters;

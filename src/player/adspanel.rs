@@ -8,7 +8,7 @@ use crate::app::AppState;
 use crate::theme::Palette;
 use crate::ui;
 use gpui::prelude::*;
-use gpui::{Context, Div, div, px};
+use gpui::{Context, Div, FontWeight, Hsla, div, px};
 
 impl AppState {
     /// 没有文字稿时返回 `None`（整块不渲染，同真壳把 `innerHTML` 清空）。
@@ -16,22 +16,59 @@ impl AppState {
         if !self.ad_ready() {
             return None;
         }
+        self.ai_ads_ensure();
         let ranges = self.ad_ranges();
-        let auto = self.prefs.skip_ads;
+        let (busy_ai, ai_count, ai_err) = self.ai_ads_view();
+        let has_ai = ai_count.is_some();
+        let auto = self.prefs.skip_ads();
 
-        let sub = if ranges.is_empty() {
-            "没找到明显的赞助句式".to_string()
+        let h_count = self.ad_heuristic_ranges().len();
+        let sub = if busy_ai {
+            "AI 正在识别广告…".to_string()
+        } else if ranges.is_empty() {
+            "没找到明显的广告段".to_string()
+        } else if has_ai {
+            if h_count > 0 {
+                format!("疑似 {} 段 · 文本 + AI", ranges.len())
+            } else {
+                format!("AI 识别到 {} 段", ranges.len())
+            }
         } else {
             format!("疑似 {} 段 · 文本启发式", ranges.len())
         };
+        let ai_btn = ui::btn_ghost(
+            self.rt.motion(),
+            p,
+            "ads-ai",
+            if busy_ai {
+                "识别中…"
+            } else if has_ai {
+                "↻ AI 重识"
+            } else {
+                "✦ AI 识别"
+            },
+        )
+        .id("ads-ai")
+        .rounded(p.r(8.))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.ai_scan_ads(cx);
+        }));
 
-        // 「自动跳过」复选框：13px 方框 + 勾，点整行切换
+        // 「自动跳过」复选框：14px 圆角方框 + 勾，点整行切换；hover 描边/字色向 accent/ink 靠
         let box_bg = if auto { p.accent } else { p.panel };
-        let box_border = if auto { p.accent } else { p.line };
+        let box_border: Hsla = if auto {
+            p.accent.into()
+        } else {
+            self.rt
+                .motion()
+                .hover_color("ads-auto", p.line, p.accent_ink)
+        };
+        let label_col: Hsla = self.rt.motion().hover_color("ads-auto", p.muted, p.ink);
         let check = if auto {
             div()
-                .text_size(px(9.))
-                .line_height(px(11.))
+                .text_size(px(10.))
+                .line_height(px(12.))
+                .font_weight(FontWeight::BOLD)
                 .text_color(p.on_accent)
                 .child("✓")
         } else {
@@ -39,6 +76,7 @@ impl AppState {
         };
         let auto_row = div()
             .id("ads-auto")
+            .relative()
             .flex()
             .items_center()
             .gap(px(6.))
@@ -49,12 +87,12 @@ impl AppState {
             .child(
                 div()
                     .flex_none()
-                    .w(px(13.))
-                    .h(px(13.))
+                    .w(px(14.))
+                    .h(px(14.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(3.))
+                    .rounded(px(4.))
                     .border_1()
                     .border_color(box_border)
                     .bg(box_bg)
@@ -63,9 +101,10 @@ impl AppState {
             .child(
                 div()
                     .text_size(px(12.))
-                    .text_color(p.muted)
+                    .text_color(label_col)
                     .child("自动跳过"),
-            );
+            )
+            .child(self.rt.motion().hover_probe("ads-auto", "ads-auto"));
 
         let head = div()
             .flex()
@@ -82,18 +121,27 @@ impl AppState {
                 div()
                     .flex_1()
                     .min_w(px(0.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
                     .text_size(px(12.))
                     .text_color(p.muted)
                     .child(sub),
             )
+            .child(ai_btn)
             .child(auto_row);
 
         let body = if ranges.is_empty() {
+            let msg = if has_ai {
+                "文字启发式与 AI 都没有找到明显的广告口播。宁可漏，不误杀。"
+            } else {
+                "文字稿里没有出现「sponsored by / 本节目由…赞助」这类句子。可以点「✦ AI 识别」找主持人软广、品牌口播。宁可漏，不误杀。"
+            };
             div()
                 .text_size(px(12.))
                 .line_height(px(19.))
                 .text_color(p.muted)
-                .child("这个 feed 的文字稿里没有出现「sponsored by / 本节目由…赞助」这类句子。宁可漏，不误杀。")
+                .child(msg)
         } else {
             let mut list = div().flex().flex_col();
             for (i, r) in ranges.iter().enumerate() {
@@ -102,54 +150,16 @@ impl AppState {
                     crate::data::clock(r.start),
                     crate::data::clock(r.end)
                 );
-                let skip_key = format!("ads-skip-{i}");
-                let skip = div()
+                let skip = ui::btn_ghost(self.rt.motion(), p, format!("ads-skip-{i}"), "跳过这段")
                     .id(("ads-skip", i))
-                    .relative()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(px(24.))
-                    .px(px(9.))
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(crate::motion::hover_color(&skip_key, p.line, p.line2))
-                    .text_size(px(11.5))
-                    .text_color(p.ink)
-                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_skip_range(i, cx);
-                    }))
-                    .child(crate::motion::hover_wash(
-                        &skip_key,
-                        gpui::Hsla::from(p.soft),
-                        px(6.),
-                    ))
-                    .child("跳过这段");
-                let jump_key = format!("ads-jump-{i}");
-                let jump = div()
+                    }));
+                let jump = ui::btn_ghost(self.rt.motion(), p, format!("ads-jump-{i}"), "听开头")
                     .id(("ads-jump", i))
-                    .relative()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(px(24.))
-                    .px(px(9.))
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(crate::motion::hover_color(&jump_key, p.line, p.line2))
-                    .text_size(px(11.5))
-                    .text_color(p.ink)
-                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_jump_range(i, cx);
-                    }))
-                    .child(crate::motion::hover_wash(
-                        &jump_key,
-                        gpui::Hsla::from(p.soft),
-                        px(6.),
-                    ))
-                    .child("听开头");
+                    }));
                 list = list.child(
                     div()
                         .flex()
@@ -174,7 +184,11 @@ impl AppState {
                                 .text_ellipsis()
                                 .text_size(px(12.))
                                 .text_color(p.muted)
-                                .child(r.why.clone()),
+                                .child(if r.ai {
+                                    format!("AI · {}", r.why)
+                                } else {
+                                    r.why.clone()
+                                }),
                         )
                         .child(skip)
                         .child(jump),
@@ -188,23 +202,31 @@ impl AppState {
             .text_size(px(11.))
             .line_height(px(17.))
             .text_color(p.dim)
-            .child("只认字幕里明说的赞助句式；音乐、口播软广、方言广告都抓不到。自动跳过只在播放这一集时生效。");
+            .child("文本启发式只认字幕里明说的赞助句式；「✦ AI 识别」可补出主持人软广、品牌口播，结果仍需人工复核。自动跳过只在播放这一集时生效。");
 
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .my(px(14.))
-                .p(px(14.))
-                .pl(px(16.))
-                .pr(px(16.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(p.line)
-                .bg(p.panel)
-                .child(head)
-                .child(body)
-                .child(note),
-        )
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .my(px(14.))
+            .p(px(14.))
+            .pl(px(16.))
+            .pr(px(16.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.overlay_bg())
+            .child(head)
+            .child(body);
+        if let Some(err) = ai_err {
+            panel = panel.child(
+                div()
+                    .mt(px(7.))
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(p.accent)
+                    .child(format!("AI 识别失败：{err}")),
+            );
+        }
+        Some(panel.child(note))
     }
 }

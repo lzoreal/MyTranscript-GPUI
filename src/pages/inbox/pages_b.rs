@@ -1,7 +1,7 @@
 //! 收件箱 / 收藏 / 书签 / 笔记 / 模式 / 统计 六个次级页面。
 
 use super::super::*;
-use crate::app::{AppState, short};
+use crate::app::{AppState, Page, short};
 use crate::data::clock;
 use crate::icons;
 use crate::theme::{Kind, Palette};
@@ -52,7 +52,18 @@ impl AppState {
         let pad = if con && !p.pack.poster() { 26. } else { 0. };
         if items.is_empty() {
             let empty = if con {
-                Self::con_empty(p, "还没有书签。播放时点 ☆ 收藏当前句。", None, 240., 20.)
+                Self::con_empty(
+                    p,
+                    "还没有书签。播放时在字幕里点 ☆ 收藏当前句，或在播客库挑一集开始听。",
+                    Some(
+                        ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                            .id("bm-go-lib")
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx)))
+                            .into_any_element(),
+                    ),
+                    240.,
+                    20.,
+                )
             } else {
                 empty_card(p, "还没有书签。播放时点 ☆ 收藏当前句。")
             };
@@ -73,9 +84,9 @@ impl AppState {
                 // 真壳 `#bookmarkList.card.card-pad`：卡内 18px，行是 .ep-row（padding 8px 0）
                 d.p(px(18.))
                     .border_1()
-                    .border_color(p.line)
-                    .rounded(p.r(13.))
-                    .bg(p.panel)
+                    .border_color(p.surface_line())
+                    .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                    .bg(p.surface())
             });
         for (n, b) in items.iter().enumerate() {
             let key = b.key.clone();
@@ -176,6 +187,7 @@ impl AppState {
                                     p.ink,
                                 )),
                             ))
+                            .tooltip(ui::tip("删除这条书签"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.library.bookmarks_mut().retain(|b| b.id != del);

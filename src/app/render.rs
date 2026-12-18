@@ -16,8 +16,35 @@ impl Render for AppState {
             *self.ui.page_gen_mut() += 1;
         }
         if self.ui.sheet() != self.ui.sheet_last() {
-            *self.ui.sheet_last_mut() = self.ui.sheet();
+            let prev = self.ui.sheet_last();
+            let cur = self.ui.sheet();
+            *self.ui.sheet_last_mut() = cur;
             *self.ui.sheet_gen_mut() += 1;
+            // 关掉/切走/换浮层：把上一个继续画一小段退场残影；同一浮层重新打开则直接取消残影。
+            if let Some(cur_kind) = cur
+                && matches!(self.ui.sheet_closing(), Some((ck, _)) if ck == cur_kind)
+            {
+                *self.ui.sheet_closing_mut() = None;
+            }
+            if let Some(prev_kind) = prev
+                && cur != Some(prev_kind)
+            {
+                let g = self.ui.sheet_gen();
+                *self.ui.sheet_closing_mut() = Some((prev_kind, g));
+                let ms = sheet_close_ms(prev_kind) + 40;
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(ms))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if matches!(this.ui.sheet_closing(), Some((_, cg)) if cg == g) {
+                            *this.ui.sheet_closing_mut() = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
         }
         if self.ui.toast() != self.ui.toast_last() {
             *self.ui.toast_last_mut() = self.ui.toast().clone();
@@ -374,7 +401,7 @@ impl Render for AppState {
             if let Some(clip) = self.clip_now_layer(&p, cx) {
                 root = root.child(clip);
             }
-            if self.ui.sheet().is_some() {
+            if self.ui.sheet().is_some() || self.ui.sheet_closing().is_some() {
                 root = root.child(self.sheet_overlay(&p, vw, cx));
             }
             // 查词面板是 position:fixed，挂窗口根（不能挂阅读页内部）
@@ -392,7 +419,7 @@ impl Render for AppState {
             if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
                 root = root.child(bar);
             }
-            if let Some(toast) = self.toast_layer(&p) {
+            if let Some(toast) = self.toast_layer(&p, cx) {
                 root = root.child(toast);
             }
             return root;
@@ -542,6 +569,9 @@ impl Render for AppState {
                 root = root.child(self.poster_search_pill(&p, vw, cx));
             }
             if page_now == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
+                // 精听四步浮层：挂在根层、顶栏下方，不跟着 #scroller 滚走；
+                // 先于左右侧栏挂载，侧栏打开时盖在它上面。
+                root = root.child(self.intensive_float_layer(&p, vw, cx));
                 root = root.child(self.poster_series_rail(cx));
                 root = root.child(self.poster_notes_rail(cx));
             }
@@ -549,7 +579,7 @@ impl Render for AppState {
                 root = root.child(self.poster_topbar(&p, window.is_maximized(), cx));
             }
             if page_now == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
-                root = root.child(self.poster_reader_top(&p, vw, cx));
+                root = root.child(self.poster_reader_top(&p, vw, window.is_maximized(), cx));
             }
             if !self.ui.player_open() && !self.ui.immersive() {
                 root = root.child(self.poster_dock(&p, vw, cx));
@@ -580,7 +610,7 @@ impl Render for AppState {
                 );
                 root = root.child(overlay);
             }
-            if self.ui.sheet().is_some() {
+            if self.ui.sheet().is_some() || self.ui.sheet_closing().is_some() {
                 root = root.child(self.sheet_overlay(&p, vw, cx));
             }
             if self.ui.page() == Page::Reader || self.ui.word().is_some() {
@@ -590,6 +620,9 @@ impl Render for AppState {
             root = root.child(self.quote_card_layer(&p, cx));
             if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
                 root = root.child(ask);
+            }
+            if let Some(confirm) = self.confirm_layer(&p, cx) {
+                root = root.child(confirm);
             }
             if self.ui.immersive() {
                 root = root.child(self.coverframe_layer(&p, vw, cx));
@@ -605,7 +638,7 @@ impl Render for AppState {
             if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
                 root = root.child(bar);
             }
-            if let Some(toast) = self.toast_layer(&p) {
+            if let Some(toast) = self.toast_layer(&p, cx) {
                 root = root.child(toast);
             }
             return root;
@@ -711,7 +744,7 @@ impl Render for AppState {
             );
             root = root.child(overlay);
         }
-        if self.ui.sheet().is_some() {
+        if self.ui.sheet().is_some() || self.ui.sheet_closing().is_some() {
             root = root.child(self.sheet_overlay(&p, vw, cx));
         }
         // 阅读页的查词面板（position:fixed 语义，挂在窗口根）
@@ -726,6 +759,9 @@ impl Render for AppState {
         if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
             root = root.child(ask);
         }
+        if let Some(confirm) = self.confirm_layer(&p, cx) {
+            root = root.child(confirm);
+        }
         if self.ui.immersive() {
             root = root.child(self.coverframe_layer(&p, vw, cx));
         }
@@ -736,7 +772,7 @@ impl Render for AppState {
         if let Some(bar) = self.find_bar_layer(&p, vw, cx) {
             root = root.child(bar);
         }
-        if let Some(toast) = self.toast_layer(&p) {
+        if let Some(toast) = self.toast_layer(&p, cx) {
             root = root.child(toast);
         }
         // MYT_LOG=debug 下能直接看到「哪一页构树超过 3ms」：排查卡顿时先看这里。

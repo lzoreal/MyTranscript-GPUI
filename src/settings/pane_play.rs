@@ -40,24 +40,96 @@ impl AppState {
     }
     pub(crate) fn pane_modules(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
-        out = out.child(section(p, "页面模块", "关闭后侧边栏入口和整页一起隐藏"));
-        for (id, name, sub) in PAGE_MODULES {
-            let on = self.module_on(id);
-            out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
+        out = out.child(self.filter_bar(p, crate::form::Field::ModQ, cx));
+        let q = self.ui.mod_q().trim().to_lowercase();
+        let hit = |name: &str, sub: &str, id: &str| {
+            q.is_empty()
+                || name.to_lowercase().contains(&q)
+                || sub.to_lowercase().contains(&q)
+                || id.to_lowercase().contains(&q)
+        };
+        let pages: Vec<_> = PAGE_MODULES
+            .iter()
+            .copied()
+            .filter(|(id, name, sub)| hit(name, sub, id))
+            .collect();
+        let players: Vec<_> = PLAYER_MODULES
+            .iter()
+            .copied()
+            .filter(|(id, name, sub, _)| hit(name, sub, id))
+            .collect();
+        if pages.is_empty() && players.is_empty() {
+            out = out.child(note(
+                p,
+                "没有匹配的模块。换个关键词，或点右侧按钮清空搜索。",
+            ));
         }
-        out = out.child(div().mt(px(18.)).child(section(
-            p,
-            "播放器模块",
-            "关闭后入口和后台能力一起停用",
-        )));
-        for (id, name, sub, wired) in PLAYER_MODULES {
-            let on = self.module_on(id);
-            if wired {
+        if !pages.is_empty() {
+            out = out.child(section(p, "页面模块", "关闭后侧边栏入口和整页一起隐藏"));
+            for (id, name, sub) in pages {
+                let on = self.module_on(id);
                 out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
-            } else {
-                out = out.child(row(p, name, sub, unsupported(p, "本机没有对应引擎")));
             }
         }
+        if !players.is_empty() {
+            out = out.child(div().mt(px(18.)).child(section(
+                p,
+                "播放器模块",
+                "关闭后入口和后台能力一起停用",
+            )));
+            for (id, name, sub, wired) in players {
+                let on = self.module_on(id);
+                if wired {
+                    out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
+                } else {
+                    out = out.child(row(p, name, sub, unsupported(p, "本机没有对应引擎")));
+                }
+            }
+        }
+        let has_off = !self.prefs.off_modules().is_empty();
+        out = out.child(
+            div()
+                .mt(px(14.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(p.dim)
+                        .child(if has_off {
+                            "已关闭部分模块；恢复默认会全部重新开启。"
+                        } else {
+                            "当前全部模块均已开启。"
+                        }),
+                )
+                .child(
+                    div()
+                        .id("mod-reset-all")
+                        .h(px(30.))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        .rounded(p.r(7.))
+                        .border_1()
+                        .border_color(p.line)
+                        .text_size(px(11.5))
+                        .text_color(if has_off { p.ink } else { p.dim })
+                        .when(has_off, |d| d.cursor_pointer())
+                        .when(!has_off, |d| d.opacity(0.45))
+                        .child("恢复默认（全部开启）")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.prefs.off_modules().is_empty() {
+                                return;
+                            }
+                            this.prefs.off_modules_mut().clear();
+                            this.save();
+                            this.toast("已恢复全部模块", cx);
+                            cx.notify();
+                        })),
+                ),
+        );
         out.child(note(
             p,
             "首页、播客库、播放器、设置是核心模块，不提供关闭。",
@@ -68,22 +140,19 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .child(section(p, "底栏", "4 个主槽，最右固定「更多」"))
+            .child(section(p, "底栏", "固定布局，无需配置"))
             .child(div().mt(px(4.)).child(note(
                 p,
-                "手机底栏固定五项：首页 / 播客 / 电台 / 发现 / 我的。其他页面从「我的 → 全部功能」进入。",
+                "底栏保留 4 个主槽，最右固定「更多」；其他入口都在「更多」弹出的面板里。",
             )))
-            .child(note(
-                p,
-                "底栏只放最常用的入口，其余功能都在「更多」弹出的底部面板里。",
-            ))
+            .child(note(p, "桌面版的入口显隐与顺序请在「侧边栏」面板中调整。"))
     }
     pub(crate) fn pane_sidebar(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         // 真壳 `#pane-sidebar`：工作台（top 7）+ 你的收听（bottom 9）两组，各自排序/显隐
         let order = self.sidebar_order_clean();
         let items = crate::app::AppState::sidebar_items();
         let mut out = div().flex().flex_col();
-        out = out.child(section(p, "工作台", "拖动排序暂未启用，用 ↑↓ 调整"));
+        out = out.child(section(p, "工作台", "用 ↑↓ 调整顺序"));
         for (group_top, title, small) in [(true, "", ""), (false, "你的收听", "显示/隐藏与顺序")]
         {
             if !group_top {
@@ -108,8 +177,8 @@ impl AppState {
                 let uid = gi + if group_top { 0 } else { 32 };
                 let up = div()
                     .id(("sb-up", uid))
-                    .h(px(24.))
-                    .px(px(8.))
+                    .h(px(30.))
+                    .px(px(10.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -130,8 +199,8 @@ impl AppState {
                     .child("↑");
                 let dn = div()
                     .id(("sb-dn", uid))
-                    .h(px(24.))
-                    .px(px(8.))
+                    .h(px(30.))
+                    .px(px(10.))
                     .flex()
                     .items_center()
                     .justify_center()

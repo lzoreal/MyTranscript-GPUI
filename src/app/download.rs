@@ -7,9 +7,12 @@
 
 use crate::app::soundbite::{bytes_label, media_dir, safe_id};
 use crate::app::*;
+use crate::data::Episode;
 use crate::state::library::DlFile;
+use crate::state::ui::ConfirmAction;
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 /// 后台线程 → UI 的消息（定义在 `crate::events`，与其它后台结果共用一条通道）。
 pub use crate::events::DlMsg;
@@ -35,6 +38,40 @@ fn ext_of(url: &str) -> &'static str {
 
 const MEDIA_EXTS: [&str; 7] = ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"];
 
+/// 音频落盘之后该走哪条路（纯决策，方便单测覆盖无稿单集的全部分支）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PostDownload {
+    /// 已有可用文字稿（缓存/官方稿），直接 READY
+    Ready,
+    /// 字幕模块关闭：只保留音频
+    AudioOnly,
+    /// feed 有文字稿地址：自动补拉
+    FetchOfficial,
+    /// 没有公开稿，但本机 ASR 可用：弹询问
+    AskTranscribe,
+    /// 没有公开稿且本机 ASR 不可用：停在仅音频并说明原因
+    AudioOnlyUnavailable,
+}
+
+pub(crate) fn decide_post_download(
+    has_doc: bool,
+    module_on: bool,
+    has_url: bool,
+    engine_ok: bool,
+) -> PostDownload {
+    if has_doc {
+        PostDownload::Ready
+    } else if !module_on {
+        PostDownload::AudioOnly
+    } else if has_url {
+        PostDownload::FetchOfficial
+    } else if engine_ok {
+        PostDownload::AskTranscribe
+    } else {
+        PostDownload::AudioOnlyUnavailable
+    }
+}
+
 /// 本机已落盘的这一集：`media/<safe id>.<ext>`。
 pub fn local_media(id: &str) -> Option<PathBuf> {
     let dir = media_dir();
@@ -50,6 +87,9 @@ pub fn local_media(id: &str) -> Option<PathBuf> {
 
 /// 文字稿缓存的大小：真壳行里会写「文字稿 N KB」，没有就只写「仅音频」。
 fn transcript_size(id: &str) -> Option<u64> {
+    if !crate::transcript::has_valid_cache(id) {
+        return None;
+    }
     let safe: String = id
         .chars()
         .map(|c| {
@@ -205,17 +245,45 @@ impl AppState {
         self.toast("开始下载整集…", cx);
     }
 
-    /// 删除本机文件（真壳 `data-del-offline`）：文件、缓存、`downloaded` 标记一起清。
-    pub fn dl_remove(&mut self, id: &str, cx: &mut Context<Self>) {
-        let before = self.library.dl_files().len();
+    /// 删除本机下载时的派生数据规则：
+    /// - 音频文件、`downloaded` 标记、在飞/错误状态一律清掉；
+    /// - 由本机 ASR 派生的文字稿（有 `asr/<id>.json` 标记）连同 `transcripts/<id>.json` 一起清掉；
+    /// - 公开文字稿缓存保留（属于阅读库缓存，重下后可直接 READY，不用再跑 ASR）。
+    pub(crate) fn purge_download_artifacts(&mut self, id: &str) {
         if let Some(f) = self.library.dl_files().iter().find(|f| f.id == id).cloned() {
             let _ = std::fs::remove_file(&f.path);
         }
-        // 文件名可能和集 id 不完全同名（safe_id 会替换非法字符），两种都试一次
         if let Some(p) = local_media(id) {
             let _ = std::fs::remove_file(p);
         }
         self.library.downloaded_mut().remove(id);
+        self.rt.dl_tr_wait_mut().remove(id);
+        self.rt.dl_asr_err_mut().remove(id);
+        if self.rt.dl_asr_prog().as_ref().is_some_and(|(x, _)| x == id) {
+            *self.rt.dl_asr_prog_mut() = None;
+        }
+        // 正在单独转写这一集：删除即请求取消，避免结果回来后又把派生稿写回磁盘。
+        if self.rt.dl_asr().as_deref() == Some(id)
+            && self.rt.dl_asr_batch().is_none()
+            && let Some(flag) = self.rt.dl_asr_cancel()
+        {
+            flag.store(true, Ordering::Relaxed);
+        }
+        if crate::asr::cached_path(id).exists() {
+            crate::asr::clear_cached(id);
+            crate::transcript::clear_cached(id);
+            if self.rt.doc_for() == id {
+                *self.rt.doc_mut() = None;
+                *self.rt.doc_base_mut() = None;
+            }
+            crate::log_info!("download", "{id} 删除：同步清理本机转写派生文字稿");
+        }
+    }
+
+    /// 删除本机文件（真壳 `data-del-offline`）：按 [`Self::purge_download_artifacts`] 规则清理。
+    pub fn dl_remove(&mut self, id: &str, cx: &mut Context<Self>) {
+        let before = self.library.dl_files().len();
+        self.purge_download_artifacts(id);
         self.refresh_media();
         let gone = before.saturating_sub(self.library.dl_files().len());
         crate::log_info!("download", "删除本机文件 {id} · 移除 {gone} 个");
@@ -237,12 +305,12 @@ impl AppState {
                 self.refresh_media();
                 self.save();
                 crate::log_info!("download", "完成 {id} · {n} B");
-                *self.ui.toast_mut() = Some(format!("已下载到本机 · {}", bytes_label(n)));
+                self.after_audio_done(&id, n, cx);
             }
             DlMsg::Err(e) => {
                 crate::log_warn!("download", "失败 {id}：{e}");
                 *self.rt.dl_err_mut() = Some((id, e.clone()));
-                *self.ui.toast_mut() = Some(format!("下载失败：{e}"));
+                self.toast_ms(format!("下载失败：{e}"), 4200, cx);
             }
             DlMsg::Progress(..) => {}
         }
@@ -252,6 +320,395 @@ impl AppState {
         true
     }
 
+    /// 音频下载完成后的离线流水线编排：
+    /// 有稿直通 → 有公开稿地址自动补拉 → 无稿且本机 ASR 可用则询问转写 → 否则停在仅音频。
+    pub(crate) fn after_audio_done(&mut self, id: &str, n: u64, cx: &mut Context<Self>) {
+        let has_doc = crate::transcript::has_valid_cache(id);
+        let module_on = self.module_on("transcript");
+        let ep = self.find_episode(id);
+        let has_url = ep
+            .as_ref()
+            .map(|e| !e.transcript_url.is_empty())
+            .unwrap_or(false);
+        let engine = if module_on && !has_doc && !has_url {
+            Some(self.rt.asr_engine())
+        } else {
+            None
+        };
+        let engine_ok = engine.as_ref().map(|e| e.ok).unwrap_or(false);
+        match decide_post_download(has_doc, module_on, has_url, engine_ok) {
+            PostDownload::Ready => {
+                self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx);
+            }
+            PostDownload::AudioOnly => {
+                self.toast_ms(
+                    format!("已下载到本机 · {}（仅音频）", bytes_label(n)),
+                    3200,
+                    cx,
+                );
+            }
+            PostDownload::FetchOfficial => {
+                if self.rt.dl_tr_wait().contains_key(id) {
+                    self.toast_ms("音频已下载，正在补拉文字稿…", 3200, cx);
+                    return;
+                }
+                let Some(ep) = ep else {
+                    self.toast_ms(format!("已下载到本机 · {}", bytes_label(n)), 3200, cx);
+                    return;
+                };
+                self.rt.dl_tr_wait_mut().insert(id.to_string(), true);
+                crate::transcript::fetch(&ep, self.rt.bus().sender());
+                crate::log_info!("download", "{id} 音频完成，自动补拉公开文字稿");
+                self.toast_ms("音频已下载，正在补拉文字稿…", 3200, cx);
+            }
+            PostDownload::AskTranscribe => {
+                self.offer_transcribe_after_download(id, false, cx);
+            }
+            PostDownload::AudioOnlyUnavailable => {
+                let why = engine
+                    .map(|e| e.why.clone())
+                    .unwrap_or_else(|| "本机未检测到可用的转写引擎".into());
+                self.toast_ms(
+                    format!("已下载到本机（仅音频）· 本机转写不可用：{why}"),
+                    4600,
+                    cx,
+                );
+            }
+        }
+    }
+
+    /// 下载完成后询问是否本机转写（或公开稿拉取失败后追问）。
+    pub(crate) fn offer_transcribe_after_download(
+        &mut self,
+        id: &str,
+        fetch_failed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if crate::transcript::has_valid_cache(id) {
+            self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx);
+            return;
+        }
+        if !self.module_on("transcript") {
+            self.toast_ms("已下载到本机（仅音频）", 3200, cx);
+            return;
+        }
+        if self.busy(crate::events::Task::Asr) {
+            self.toast_ms(
+                "音频已下载；本机正在转写别的单集，可稍后在下载管理里补转写",
+                3800,
+                cx,
+            );
+            return;
+        }
+        let eng = self.rt.asr_engine();
+        if !eng.ok {
+            let why = eng.why.clone();
+            self.toast_ms(
+                format!("已下载到本机（仅音频）· 本机转写不可用：{why}"),
+                4600,
+                cx,
+            );
+            return;
+        }
+        self.request_confirm(
+            ConfirmAction::TranscribeAfterDownload {
+                id: id.to_string(),
+                fetch_failed,
+            },
+            cx,
+        );
+    }
+
+    fn find_episode(&self, id: &str) -> Option<Episode> {
+        self.library
+            .episodes()
+            .iter()
+            .find(|e| e.id == id)
+            .cloned()
+            .or_else(|| self.library.queue().iter().find(|e| e.id == id).cloned())
+    }
+
+    fn episode_seconds(&self, id: &str) -> f64 {
+        self.find_episode(id)
+            .map(|e| e.seconds as f64)
+            .unwrap_or(0.)
+    }
+
+    pub(super) fn dl_episode_title(&self, id: &str) -> String {
+        self.find_episode(id)
+            .map(|e| e.title)
+            .or_else(|| {
+                self.library
+                    .dl_files()
+                    .iter()
+                    .find(|f| f.id == id)
+                    .map(|_| format!("单集 {}", id.chars().take(12).collect::<String>()))
+            })
+            .unwrap_or_else(|| format!("单集 {}", id.chars().take(12).collect::<String>()))
+    }
+
+    pub(super) fn dl_asr_model(&self) -> String {
+        match self.prefs.asr_model().as_str() {
+            "en-standard" | "whisper-base-en" => "base.en",
+            _ => "small.en",
+        }
+        .to_string()
+    }
+
+    pub(super) fn dl_asr_model_label(&self) -> String {
+        format!("Whisper {}", self.dl_asr_model())
+    }
+
+    /// 下载管理页单行「✎ 转写」：对已落盘的音频跑本机 ASR，完成后写文字稿并刷新行状态。
+    pub fn transcribe_downloaded(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.module_on("transcript") {
+            self.toast("字幕/转写模块已关闭", cx);
+            return;
+        }
+        let Some(f) = self.library.dl_files().iter().find(|f| f.id == id).cloned() else {
+            self.toast("找不到本机音频文件", cx);
+            return;
+        };
+        if f.has_tr {
+            self.toast("这一集已有文字稿", cx);
+            return;
+        }
+        if self.busy(crate::events::Task::Asr) {
+            self.toast("已有转写任务在跑，请稍候", cx);
+            return;
+        }
+        if let Some(segs) = crate::asr::load_cached(id) {
+            let n = segs.len();
+            if !self.apply_asr(id, segs) {
+                self.refresh_media();
+                self.toast("已有公开文字稿，未覆盖本机转写", cx);
+                cx.notify();
+                return;
+            }
+            self.rt.dl_asr_err_mut().remove(id);
+            self.refresh_media();
+            *self.rt.asr_status_mut() = Some((format!("已转写 {n} 段（缓存）"), false));
+            self.save();
+            self.toast(format!("已载入缓存转写 · {n} 段"), cx);
+            cx.notify();
+            return;
+        }
+        let eng = self.rt.asr_engine();
+        if !eng.ok {
+            let why = eng.why.clone();
+            *self.rt.asr_status_mut() = Some((why.clone(), true));
+            self.toast(&why, cx);
+            cx.notify();
+            return;
+        }
+        let model = self.dl_asr_model();
+        let tx = self.rt.bus().sender();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.claim(crate::events::Task::Asr);
+        *self.rt.dl_asr_mut() = Some(id.to_string());
+        *self.rt.dl_asr_batch_mut() = None;
+        *self.rt.dl_asr_cancel_mut() = Some(cancel.clone());
+        *self.rt.dl_asr_prog_mut() = Some((id.to_string(), None));
+        self.rt.dl_asr_err_mut().remove(id);
+        *self.rt.asr_status_mut() = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
+        let id_s = id.to_string();
+        let path = f.path.clone();
+        let dur_hint = self.episode_seconds(id);
+        crate::task::spawn("dl-asr", move || {
+            let tx_cb = tx.clone();
+            let id_cb = id_s.clone();
+            let res = crate::asr::transcribe_ctl(
+                crate::asr::Ctl {
+                    e: &eng,
+                    audio: &path,
+                    model: &model,
+                    lang: "auto",
+                    max_secs: 0.,
+                    cancel: Some(cancel.as_ref()),
+                    dur_hint,
+                },
+                |pct| {
+                    let _ = tx_cb.send(crate::events::AppEvent::DlAsrProg {
+                        id: id_cb.clone(),
+                        pct,
+                    });
+                },
+            );
+            let _ = tx.send(crate::events::AppEvent::DlAsr {
+                id: id_s,
+                next: None,
+                done: 1,
+                total: 1,
+                res,
+                finished: true,
+            });
+        });
+        self.toast("开始转写整集…", cx);
+        cx.notify();
+    }
+
+    /// 下载管理页正在进行的转写（单个或批量）停止：置取消位，后台线程会 kill 子进程并回取消事件。
+    pub fn cancel_download_asr(&mut self, cx: &mut Context<Self>) {
+        let Some(flag) = self.rt.dl_asr_cancel().clone() else {
+            self.toast("当前没有在跑的转写任务", cx);
+            return;
+        };
+        if flag.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        *self.rt.asr_status_mut() = Some(("正在停止转写…".into(), false));
+        self.toast("正在停止转写…", cx);
+        cx.notify();
+    }
+
+    /// 下载管理页批量条「⚡ 批量转写缺稿 N 集」：按行顺序逐集转写（同一时间只跑一条）。
+    pub fn transcribe_missing_downloads(&mut self, cx: &mut Context<Self>) {
+        if !self.module_on("transcript") {
+            self.toast("字幕/转写模块已关闭", cx);
+            return;
+        }
+        if self.busy(crate::events::Task::Asr) {
+            self.toast("已有转写任务在跑，请稍候", cx);
+            return;
+        }
+        let eng = self.rt.asr_engine();
+        if !eng.ok {
+            let why = eng.why.clone();
+            self.toast(&why, cx);
+            cx.notify();
+            return;
+        }
+        let todo: Vec<(String, PathBuf)> = self
+            .library
+            .dl_files()
+            .iter()
+            .filter(|f| !f.has_tr && f.path.exists())
+            .map(|f| (f.id.clone(), f.path.clone()))
+            .collect();
+        if todo.is_empty() {
+            self.toast("所有本机单集都已有文字稿", cx);
+            return;
+        }
+        let mut cached_n = 0usize;
+        let mut pending = Vec::new();
+        for (id, path) in todo {
+            if let Some(segs) = crate::asr::load_cached(&id) {
+                if self.apply_asr(&id, segs) {
+                    self.rt.dl_asr_err_mut().remove(&id);
+                    cached_n += 1;
+                }
+            } else {
+                pending.push((id, path));
+            }
+        }
+        if cached_n > 0 {
+            self.refresh_media();
+            self.save();
+        }
+        if pending.is_empty() {
+            self.toast(format!("已载入缓存文字稿 · {cached_n} 集"), cx);
+            cx.notify();
+            return;
+        }
+        let total = pending.len();
+        let ids: Vec<String> = pending.iter().map(|(id, _)| id.clone()).collect();
+        let first = ids[0].clone();
+        let durations: Vec<f64> = ids.iter().map(|id| self.episode_seconds(id)).collect();
+        let model = self.dl_asr_model();
+        let tx = self.rt.bus().sender();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.claim(crate::events::Task::Asr);
+        *self.rt.dl_asr_mut() = Some(first.clone());
+        *self.rt.dl_asr_batch_mut() = Some((0, total as u64));
+        *self.rt.dl_asr_cancel_mut() = Some(cancel.clone());
+        *self.rt.dl_asr_prog_mut() = Some((first, None));
+        for id in &ids {
+            self.rt.dl_asr_err_mut().remove(id);
+        }
+        *self.rt.asr_status_mut() = Some((
+            format!("批量转写中… 0/{total}（CPU 跑，可能要几分钟）"),
+            false,
+        ));
+        crate::task::spawn("dl-asr-batch", move || {
+            for (i, (id, path)) in pending.into_iter().enumerate() {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = tx.send(crate::events::AppEvent::DlAsr {
+                        id,
+                        next: None,
+                        done: i,
+                        total,
+                        res: Err(crate::asr::CANCELED.into()),
+                        finished: true,
+                    });
+                    break;
+                }
+                let dur_hint = durations.get(i).copied().unwrap_or(0.);
+                let tx_cb = tx.clone();
+                let id_cb = id.clone();
+                let res = crate::asr::transcribe_ctl(
+                    crate::asr::Ctl {
+                        e: &eng,
+                        audio: &path,
+                        model: &model,
+                        lang: "auto",
+                        max_secs: 0.,
+                        cancel: Some(cancel.as_ref()),
+                        dur_hint,
+                    },
+                    |pct| {
+                        let _ = tx_cb.send(crate::events::AppEvent::DlAsrProg {
+                            id: id_cb.clone(),
+                            pct,
+                        });
+                    },
+                );
+                let was_cancel = res.as_ref().err().is_some_and(crate::asr::is_canceled);
+                let finished = i + 1 >= total || was_cancel || cancel.load(Ordering::Relaxed);
+                let next = if finished {
+                    None
+                } else {
+                    ids.get(i + 1).cloned()
+                };
+                let _ = tx.send(crate::events::AppEvent::DlAsr {
+                    id,
+                    next,
+                    done: i + 1,
+                    total,
+                    res,
+                    finished,
+                });
+                if finished {
+                    break;
+                }
+            }
+        });
+        self.toast(format!("开始批量转写 · {total} 集"), cx);
+        cx.notify();
+    }
+
+    /// 下载管理页「＋ 字幕」：按单集 transcript URL 后台补拉文字稿。
+    pub fn fetch_download_transcript(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.module_on("transcript") {
+            self.toast("字幕/转写模块已关闭", cx);
+            return;
+        }
+        let Some(ep) = self.library.episodes().iter().find(|e| e.id == id).cloned() else {
+            self.toast("找不到这一集的节目信息", cx);
+            return;
+        };
+        if ep.transcript_url.is_empty() {
+            self.toast("这一集没有公开文字稿地址", cx);
+            return;
+        }
+        if self.rt.dl_tr_wait().contains_key(id) {
+            self.toast("正在补拉文字稿…", cx);
+            return;
+        }
+        self.rt.dl_tr_wait_mut().insert(id.to_string(), false);
+        crate::transcript::fetch(&ep, self.rt.bus().sender());
+        self.toast("正在补拉文字稿…", cx);
+    }
+
     /// 下载中那一行的进度百分比；总大小未知时返回 None（表里显示「准备中」）。
     pub fn dl_pct(&self) -> Option<(f32, u64, u64)> {
         let (_, got, total) = self.rt.dl_progress().as_ref()?;
@@ -259,5 +716,58 @@ impl AppState {
             return None;
         }
         Some(((*got as f32 / *total as f32) * 100., *got, *total))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PostDownload, decide_post_download};
+
+    #[test]
+    fn ready_when_transcript_already_cached() {
+        assert_eq!(
+            decide_post_download(true, true, true, true),
+            PostDownload::Ready
+        );
+        assert_eq!(
+            decide_post_download(true, false, false, false),
+            PostDownload::Ready
+        );
+    }
+
+    #[test]
+    fn module_off_stays_audio_only_without_prompt() {
+        assert_eq!(
+            decide_post_download(false, false, true, true),
+            PostDownload::AudioOnly
+        );
+        assert_eq!(
+            decide_post_download(false, false, false, true),
+            PostDownload::AudioOnly
+        );
+    }
+
+    #[test]
+    fn official_url_is_fetched_before_asking_asr() {
+        assert_eq!(
+            decide_post_download(false, true, true, true),
+            PostDownload::FetchOfficial
+        );
+        assert_eq!(
+            decide_post_download(false, true, true, false),
+            PostDownload::FetchOfficial
+        );
+    }
+
+    #[test]
+    fn no_url_asks_only_when_engine_is_ready() {
+        assert_eq!(
+            decide_post_download(false, true, false, true),
+            PostDownload::AskTranscribe
+        );
+        assert_eq!(
+            decide_post_download(false, true, false, false),
+            PostDownload::AudioOnlyUnavailable
+        );
     }
 }

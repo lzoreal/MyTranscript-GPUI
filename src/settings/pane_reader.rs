@@ -11,6 +11,36 @@ use crate::settings::*;
 impl AppState {
     pub(crate) fn pane_reader(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
+        out = out.child(
+            div().flex().items_center().justify_end().pb(px(6.)).child(
+                div()
+                    .id("reader-reset-default")
+                    .h(px(28.))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(p.line)
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .tooltip(crate::ui::tip("恢复默认字号、行高、栏宽、段距与未读透明度"))
+                    .child("恢复默认排版")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.prefs.reader_scale_mut() = 100.;
+                        *this.prefs.reader_lh_mut() = 1.78;
+                        *this.prefs.reader_w_mut() = 780.;
+                        *this.prefs.reader_gap_mut() = 4.;
+                        *this.prefs.reader_pending_mut() = 42.;
+                        *this.prefs.reader_ls_mut() = 0.06;
+                        *this.prefs.rd_segment_mut() = true;
+                        this.save();
+                        this.toast("阅读排版已恢复默认", cx);
+                        cx.notify();
+                    })),
+            ),
+        );
         let scale = format!("{:.0}%", self.prefs.reader_scale());
         out = out.child(self.slider_row(p, Slide::Scale, &scale, cx));
         let lh = format!("{:.2}", self.prefs.reader_lh());

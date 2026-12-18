@@ -7,7 +7,7 @@
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::app::{AppState, short};
+use crate::app::{AppState, Page, short};
 use crate::theme::Palette;
 use crate::ui;
 
@@ -21,19 +21,40 @@ impl AppState {
             .w_full()
             .p(px(18.))
             .border_1()
-            .border_color(p.line)
-            .rounded(p.r(13.))
-            .bg(p.panel)
+            .border_color(p.surface_line())
+            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+            .bg(p.surface())
             .flex()
             .flex_col();
 
         if items.is_empty() {
-            card = card.child(
-                div()
-                    .text_size(px(12.5))
-                    .line_height(px(21.))
-                    .text_color(p.muted)
-                    .child(crate::app::soundbite::BITES_EMPTY_HINT),
+            let empty_text = format!("还没有片段。{}", crate::app::soundbite::BITES_EMPTY_HINT);
+            card = Self::con_empty(
+                p,
+                &empty_text,
+                Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "去下载管理", false)
+                                .id("sbt-go-dl")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Downloads, cx);
+                                })),
+                        )
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                                .id("sbt-go-lib")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(Page::Library, cx);
+                                })),
+                        )
+                        .into_any_element(),
+                ),
+                210.,
+                14.,
             );
         } else {
             for (i, b) in items.iter().enumerate() {

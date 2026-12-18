@@ -157,6 +157,18 @@ pub struct Runtime {
     dl_progress: Option<(String, u64, u64)>,
     /// 上一次失败的下载（集 id, 错误文案），供下载管理页显示「失败 + ↻ 重试」
     dl_err: Option<(String, String)>,
+    /// 下载管理页正在转写的单集 id（逐行状态 + 批量进度）
+    dl_asr: Option<String>,
+    /// 下载管理页批量转写：(已完成, 总数)
+    dl_asr_batch: Option<(u64, u64)>,
+    /// 下载管理页逐行转写失败文案（集 id → 错误）
+    dl_asr_err: HashMap<String, String>,
+    /// 下载编排里的公开文字稿补拉：集 id → 是否下载完成后自动发起
+    dl_tr_wait: HashMap<String, bool>,
+    /// 下载管理页转写进度：(集 id, 百分比)；百分比 None 表示仍在载入模型
+    dl_asr_prog: Option<(String, Option<f32>)>,
+    /// 下载管理页转写取消开关（单个 / 批量共用）
+    dl_asr_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// 模型管理页缓存：清单 / 剩余空间 / 在飞下载
     models: crate::models::ModelState,
     /// 远程章节缓存：episode id → (chapters_url, 已拉到的章节)
@@ -267,6 +279,12 @@ impl Runtime {
             sleep_until: None,
             dl_progress: None,
             dl_err: None,
+            dl_asr: None,
+            dl_asr_batch: None,
+            dl_asr_err: HashMap::new(),
+            dl_tr_wait: HashMap::new(),
+            dl_asr_prog: None,
+            dl_asr_cancel: None,
             models: crate::models::ModelState::default(),
             remote_chapters: HashMap::new(),
             show_feeds: HashMap::new(),
@@ -757,6 +775,48 @@ impl Runtime {
     }
     pub fn dl_err_mut(&mut self) -> &mut Option<(String, String)> {
         &mut self.dl_err
+    }
+    pub fn dl_asr(&self) -> &Option<String> {
+        &self.dl_asr
+    }
+    pub fn dl_asr_mut(&mut self) -> &mut Option<String> {
+        &mut self.dl_asr
+    }
+    pub fn dl_asr_batch(&self) -> Option<(u64, u64)> {
+        self.dl_asr_batch
+    }
+    pub fn dl_asr_batch_mut(&mut self) -> &mut Option<(u64, u64)> {
+        &mut self.dl_asr_batch
+    }
+    pub fn dl_asr_err(&self) -> &HashMap<String, String> {
+        &self.dl_asr_err
+    }
+    pub fn dl_asr_err_mut(&mut self) -> &mut HashMap<String, String> {
+        &mut self.dl_asr_err
+    }
+    pub fn dl_tr_wait(&self) -> &HashMap<String, bool> {
+        &self.dl_tr_wait
+    }
+    pub fn dl_tr_wait_mut(&mut self) -> &mut HashMap<String, bool> {
+        &mut self.dl_tr_wait
+    }
+    pub fn dl_asr_prog(&self) -> &Option<(String, Option<f32>)> {
+        &self.dl_asr_prog
+    }
+    pub fn dl_asr_prog_mut(&mut self) -> &mut Option<(String, Option<f32>)> {
+        &mut self.dl_asr_prog
+    }
+    pub fn dl_asr_cancel(&self) -> &Option<Arc<std::sync::atomic::AtomicBool>> {
+        &self.dl_asr_cancel
+    }
+    pub fn dl_asr_cancel_mut(&mut self) -> &mut Option<Arc<std::sync::atomic::AtomicBool>> {
+        &mut self.dl_asr_cancel
+    }
+    /// 当前转写任务是否已点了「停止」、正在等子进程退出。
+    pub fn dl_asr_stopping(&self) -> bool {
+        self.dl_asr_cancel
+            .as_ref()
+            .is_some_and(|f| f.load(std::sync::atomic::Ordering::Relaxed))
     }
     pub fn dl_want(&self) -> &Option<String> {
         &self.dl_want

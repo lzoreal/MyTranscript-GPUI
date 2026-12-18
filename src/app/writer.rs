@@ -10,8 +10,12 @@
 //! - 需要「写完再走」的场合（关窗）调 [`flush`]：等队列排空再返回，最多等 `timeout`。
 //!
 //! 队列深度用 `MYT_LOG=debug` 能看到：`store 入队 state（队列 1）` / `store 写档完成 9ms`。
+//!
+//! 路径是 `Writer` 的实例字段：生产路径由 `store::dir()` 注入，单测直接构造临时目录的
+//! `Writer`，不再改进程级 `MYT_STATE_DIR`（避免并行测试竞态）。
 
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use mt_core::study_store::StudyStore;
@@ -29,150 +33,153 @@ struct Slots {
     dropped: u64,
 }
 
-struct Channel {
+pub(crate) struct Writer {
     slots: Mutex<Slots>,
     cv: Condvar,
+    dir: PathBuf,
+    worker: OnceLock<bool>,
 }
 
-fn channel() -> &'static Channel {
-    static C: OnceLock<Channel> = OnceLock::new();
-    C.get_or_init(|| Channel {
-        slots: Mutex::new(Slots::default()),
-        cv: Condvar::new(),
-    })
-}
+impl Writer {
+    pub(crate) fn new(dir: PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            slots: Mutex::new(Slots::default()),
+            cv: Condvar::new(),
+            dir,
+            worker: OnceLock::new(),
+        })
+    }
 
-/// 写线程只起一次。起不来（极端受限环境）就降级成「入队处同步写」，
-/// 不让用户的改动静默消失。
-fn ensure_worker() -> bool {
-    static OK: OnceLock<bool> = OnceLock::new();
-    *OK.get_or_init(|| {
-        std::thread::Builder::new()
-            .name("store-writer".into())
-            .spawn(run)
-            .map(|_| true)
-            .unwrap_or_else(|e| {
-                crate::log_error!("store", "写档线程起不来（{e}），降级为同步写");
-                false
-            })
-    })
-}
+    /// 写线程只起一次。起不来（极端受限环境）就降级成「入队处同步写」，
+    /// 不让用户的改动静默消失。
+    fn ensure_worker(self: &Arc<Self>) -> bool {
+        *self.worker.get_or_init(|| {
+            let w = Arc::clone(self);
+            std::thread::Builder::new()
+                .name("store-writer".into())
+                .spawn(move || w.run())
+                .map(|_| true)
+                .unwrap_or_else(|e| {
+                    crate::log_error!("store", "写档线程起不来（{e}），降级为同步写");
+                    false
+                })
+        })
+    }
 
-fn run() {
-    let ch = channel();
-    loop {
-        let mut g = match ch.slots.lock() {
-            Ok(g) => g,
-            Err(_) => return, // 锁中毒：内存态已不可信，宁可停手也不写坏档
-        };
-        while g.state.is_none() && g.study.is_none() {
-            g = match ch.cv.wait(g) {
+    fn run(self: Arc<Self>) {
+        loop {
+            let mut g = match self.slots.lock() {
                 Ok(g) => g,
-                Err(_) => return,
+                Err(_) => return, // 锁中毒：内存态已不可信，宁可停手也不写坏档
             };
-        }
-        let state = g.state.take();
-        let study = g.study.take();
-        g.writing = true;
-        drop(g);
-
-        if let Some(v) = state {
-            let t0 = Instant::now();
-            match crate::store::save(&v) {
-                Ok(()) => crate::log_debug!("store", "写档完成 {}ms", t0.elapsed().as_millis()),
-                Err(e) => crate::log_error!("store", "写档失败：{e}"),
+            while g.state.is_none() && g.study.is_none() {
+                g = match self.cv.wait(g) {
+                    Ok(g) => g,
+                    Err(_) => return,
+                };
             }
-        }
-        if let Some(v) = study {
-            let t0 = Instant::now();
-            match crate::store::study_save(&v) {
-                Ok(()) => crate::log_debug!("store", "缓存落盘 {}ms", t0.elapsed().as_millis()),
-                Err(e) => crate::log_error!("store", "缓存写档失败：{e}"),
+            let state = g.state.take();
+            let study = g.study.take();
+            g.writing = true;
+            drop(g);
+
+            if let Some(v) = state {
+                let t0 = Instant::now();
+                match crate::store::save_at(&self.dir, &v) {
+                    Ok(()) => {
+                        crate::log_debug!("store", "写档完成 {}ms", t0.elapsed().as_millis())
+                    }
+                    Err(e) => crate::log_error!("store", "写档失败：{e}"),
+                }
             }
-        }
+            if let Some(v) = study {
+                let t0 = Instant::now();
+                match crate::store::study_save_at(&self.dir, &v) {
+                    Ok(()) => {
+                        crate::log_debug!("store", "缓存落盘 {}ms", t0.elapsed().as_millis())
+                    }
+                    Err(e) => crate::log_error!("store", "缓存写档失败：{e}"),
+                }
+            }
 
-        if let Ok(mut g) = ch.slots.lock() {
-            g.writing = false;
+            if let Ok(mut g) = self.slots.lock() {
+                g.writing = false;
+            }
+            self.cv.notify_all();
         }
-        ch.cv.notify_all();
     }
-}
 
-/// 队列里还有多少份没写（`wire` 还没拿走的）。只给单测与调试探针用。
-#[cfg(test)]
-pub fn pending() -> usize {
-    let ch = channel();
-    match ch.slots.lock() {
-        Ok(g) => usize::from(g.state.is_some()) + usize::from(g.study.is_some()),
-        Err(_) => 0,
+    /// 队列里还有多少份没写（`wire` 还没拿走的）。
+    #[cfg(test)]
+    fn pending(&self) -> usize {
+        match self.slots.lock() {
+            Ok(g) => usize::from(g.state.is_some()) + usize::from(g.study.is_some()),
+            Err(_) => 0,
+        }
     }
-}
 
-fn enqueue(fill: impl FnOnce(&mut Slots)) {
-    if !ensure_worker() {
-        // 降级路径：线程起不来，就地写（调用方已经把 `write_allowed` 判过了）
-        let mut slots = Slots::default();
-        fill(&mut slots);
-        if let Some(v) = slots.state
-            && let Err(e) = crate::store::save(&v)
-        {
-            crate::log_error!("store", "写档失败：{e}");
+    fn enqueue(self: &Arc<Self>, fill: impl FnOnce(&mut Slots)) {
+        if !self.ensure_worker() {
+            // 降级路径：线程起不来，就地写（调用方已经把 `write_allowed` 判过了）
+            let mut slots = Slots::default();
+            fill(&mut slots);
+            if let Some(v) = slots.state
+                && let Err(e) = crate::store::save_at(&self.dir, &v)
+            {
+                crate::log_error!("store", "写档失败：{e}");
+            }
+            if let Some(v) = slots.study
+                && let Err(e) = crate::store::study_save_at(&self.dir, &v)
+            {
+                crate::log_error!("store", "缓存写档失败：{e}");
+            }
+            return;
         }
-        if let Some(v) = slots.study
-            && let Err(e) = crate::store::study_save(&v)
-        {
-            crate::log_error!("store", "缓存写档失败：{e}");
+        if let Ok(mut g) = self.slots.lock() {
+            fill(&mut g);
+            let depth = usize::from(g.state.is_some()) + usize::from(g.study.is_some());
+            drop(g);
+            crate::log_debug!("store", "入队（队列 {depth}）");
         }
-        return;
+        self.cv.notify_all();
     }
-    let ch = channel();
-    if let Ok(mut g) = ch.slots.lock() {
-        fill(&mut g);
-        let depth = usize::from(g.state.is_some()) + usize::from(g.study.is_some());
-        drop(g);
-        crate::log_debug!("store", "入队（队列 {depth}）");
+
+    pub(crate) fn push_state(self: &Arc<Self>, v: Saved) {
+        self.enqueue(|s| s.state = Some(v));
     }
-    ch.cv.notify_all();
-}
 
-/// 状态存档入队（`state.json`）。
-pub fn push_state(v: Saved) {
-    enqueue(|s| s.state = Some(v));
-}
+    pub(crate) fn push_study(self: &Arc<Self>, v: &StudyStore) {
+        let v = v.clone();
+        self.enqueue(|s| s.study = Some(v));
+    }
 
-/// 学习缓存 / 问答线程入队（`study-cache.json`）。
-pub fn push_study(v: &StudyStore) {
-    let v = v.clone();
-    enqueue(|s| s.study = Some(v));
-}
-
-/// 等队列排空（关窗前调用）。返回是否在 `timeout` 内写完。
-pub fn flush(timeout: Duration) -> bool {
-    let ch = channel();
-    let deadline = Instant::now() + timeout;
-    let mut g = match ch.slots.lock() {
-        Ok(g) => g,
-        Err(_) => return false,
-    };
-    loop {
-        if g.state.is_none() && g.study.is_none() && !g.writing {
-            return true;
-        }
-        let now = Instant::now();
-        if now >= deadline {
-            g.dropped += 1;
-            crate::log_warn!(
-                "store",
-                "关窗时仍有 {}/{} 未写完",
-                if g.state.is_some() { "state" } else { "-" },
-                if g.study.is_some() { "study" } else { "-" }
-            );
-            return false;
-        }
-        g = match ch.cv.wait_timeout(g, deadline - now) {
-            Ok((g, _)) => g,
+    /// 等队列排空（关窗前调用）。返回是否在 `timeout` 内写完。
+    pub(crate) fn flush(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut g = match self.slots.lock() {
+            Ok(g) => g,
             Err(_) => return false,
         };
+        loop {
+            if g.state.is_none() && g.study.is_none() && !g.writing {
+                return true;
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                g.dropped += 1;
+                crate::log_warn!(
+                    "store",
+                    "关窗时仍有 {}/{} 未写完",
+                    if g.state.is_some() { "state" } else { "-" },
+                    if g.study.is_some() { "study" } else { "-" }
+                );
+                return false;
+            }
+            g = match self.cv.wait_timeout(g, deadline - now) {
+                Ok((g, _)) => g,
+                Err(_) => return false,
+            };
+        }
     }
 }
 
@@ -180,13 +187,22 @@ pub fn flush(timeout: Duration) -> bool {
 mod tests {
     use super::*;
 
+    fn temp_writer(tag: &str) -> (Arc<Writer>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("myt-writer-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        (Writer::new(dir.clone()), dir)
+    }
+
     /// 空队列的 flush 必须立刻返回 true（关窗路径不能被无谓地卡住）。
     #[test]
     fn flush_on_idle_queue_is_instant() {
+        let (w, dir) = temp_writer("idle");
         let t0 = Instant::now();
-        assert!(flush(Duration::from_millis(200)));
+        assert!(w.flush(Duration::from_millis(200)));
         assert!(t0.elapsed() < Duration::from_millis(100));
-        assert_eq!(pending(), 0);
+        assert_eq!(w.pending(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 两类快照排同一条队列、由同一个写线程落成两个文件。
@@ -194,34 +210,22 @@ mod tests {
     /// 这条用例覆盖的正是重构前的两个毛病：
     /// - `state.json` 侧的「上一轮没写完就跳过」；
     /// - `study-cache.json` 侧必须在主线程同步写才不丢断点。
+    ///
+    /// 路径通过 `Writer` 实例注入，不动进程环境变量，测试并行也互不影响。
     #[test]
     fn state_and_study_share_one_queue() {
-        let dir = std::env::temp_dir().join(format!("myt-writer-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let old = std::env::var_os("MYT_STATE_DIR");
-        // SAFETY: 单测进程里只有这一处读写该变量；测试结束时复原（见下面的 match）。
-        unsafe { std::env::set_var("MYT_STATE_DIR", &dir) };
+        let (w, dir) = temp_writer("shared");
 
-        push_state(Saved::default());
-        push_study(&StudyStore::default());
+        w.push_state(Saved::default());
+        w.push_study(&StudyStore::default());
         // 连推三份状态：队列只留最新一份，不会排队写三次
-        push_state(Saved::default());
-        push_state(Saved::default());
+        w.push_state(Saved::default());
+        w.push_state(Saved::default());
 
-        let ok = flush(Duration::from_secs(5));
+        let ok = w.flush(Duration::from_secs(5));
         let state_file = dir.join("state.json").exists();
         let study_file = dir.join("study-cache.json").exists();
 
-        // SAFETY: 与上面那次设置成对——同一个测试体里改、同一个测试体里复原。
-        // 已知局限：进程环境变量是全局的，和别的并行测试里的读取存在理论竞态，
-        // 根治要把路径注入成 `StorePaths`（见 docs/ARCHITECTURE.md §10）。
-        unsafe {
-            match old {
-                Some(v) => std::env::set_var("MYT_STATE_DIR", v),
-                None => std::env::remove_var("MYT_STATE_DIR"),
-            }
-        }
         let _ = std::fs::remove_dir_all(&dir);
 
         assert!(ok, "队列必须在 5s 内排空");
