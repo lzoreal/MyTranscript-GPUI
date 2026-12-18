@@ -111,26 +111,50 @@ impl AppState {
     /// 章节：优先认真实章节（Podcasting 2.0 / Podlove；没有就显示空态，不拿文字稿均分伪造）。
     /// 真实章节缺失时，回退到「AI 按文字稿生成」并缓存在 `study_store.cache["ch:<ep>"]`。
     /// 节目源/远程 JSON 提供的官方章节（不含 AI）。
-    pub(crate) fn feed_chapters(&self) -> Vec<(f32, String)> {
+    pub(crate) fn feed_chapter_list(&self) -> Vec<crate::data::Chapter> {
         if self.rt.no_chapters() || !self.module_on("chapters") {
             return Vec::new();
         }
         let Some(e) = self.current_episode() else {
             return Vec::new();
         };
-        let list: &[crate::data::Chapter] = if !e.chapters.is_empty() {
-            &e.chapters
-        } else if !e.chapters_url.is_empty() {
-            self.rt
-                .remote_chapters()
-                .get(&e.id)
-                .filter(|(u, _)| u == &e.chapters_url)
-                .map(|(_, v)| v.as_slice())
-                .unwrap_or(&[])
-        } else {
-            &[]
-        };
-        list.iter().map(|c| (c.start, c.title.clone())).collect()
+        if !e.chapters.is_empty() {
+            return e.chapters.clone();
+        }
+        if !e.chapters_url.is_empty()
+            && let Some((u, v)) = self.rt.remote_chapters().get(&e.id)
+            && u == &e.chapters_url
+        {
+            return v.clone();
+        }
+        Vec::new()
+    }
+
+    /// 节目源/远程 JSON 提供的官方章节（不含 AI）。
+    pub(crate) fn feed_chapters(&self) -> Vec<(f32, String)> {
+        self.feed_chapter_list()
+            .into_iter()
+            .map(|c| (c.start, c.title))
+            .collect()
+    }
+
+    /// 章节 + 封面图（官方章节的 `img` 字段；AI 章节没有图）。供章节面板画缩略图。
+    pub fn chapters_with_img(&self) -> Vec<(f32, String, Option<String>)> {
+        if self.rt.no_chapters() || !self.module_on("chapters") {
+            return Vec::new();
+        }
+        let official = self.feed_chapter_list();
+        if !official.is_empty() {
+            return official
+                .into_iter()
+                .map(|c| (c.start, c.title, c.img))
+                .collect();
+        }
+        self.ai_chapters_timed()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(s, t)| (s, t, None))
+            .collect()
     }
 
     /// AI 生成且已缓存的章节（把 cue 下标换算成时间轴）。

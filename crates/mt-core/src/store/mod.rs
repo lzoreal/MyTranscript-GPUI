@@ -150,6 +150,9 @@ pub struct Saved {
     /// 睡眠定时「本集结束」
     #[serde(default)]
     pub sleep_episode: bool,
+    /// 睡眠定时「本章结束」（当前章播完暂停）
+    #[serde(default)]
+    pub sleep_chapter: bool,
     /// 收藏的电台（整条 Station，离线也能列）
     #[serde(default)]
     pub radio_favs: Vec<Station>,
@@ -381,6 +384,7 @@ impl Default for Saved {
             advance_secs: default_advance(),
             cont_mode: default_cont(),
             sleep_episode: false,
+            sleep_chapter: false,
             radio_favs: vec![],
             my_stations: vec![],
             intensive: Default::default(),

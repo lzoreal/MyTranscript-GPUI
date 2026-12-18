@@ -53,6 +53,9 @@ pub struct Chapter {
     pub start: f32,
     #[serde(default)]
     pub title: String,
+    /// 章节封面图（Podcasting 2.0 / Podlove 章节 JSON 的 `img` 字段；没有则 None）
+    #[serde(default)]
+    pub img: Option<String>,
 }
 
 /// 一集里的嘉宾（真壳 `podcast:person` → `{name, role, group}`）。

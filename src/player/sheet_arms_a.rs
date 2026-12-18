@@ -80,10 +80,16 @@ impl AppState {
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let chapters = self.chapters();
-        for (i, (at, name)) in chapters.iter().enumerate() {
+        let chapters = self.chapters_with_img();
+        for (i, (at, name, img)) in chapters.iter().enumerate() {
             let at = *at;
             let name = name.clone();
+            let img_key = img.as_ref().map(|url| {
+                let key = format!("chapimg-{}", crate::art::key_of(url));
+                self.rt.art().ensure_remote(&key, url);
+                key
+            });
+            let thumb = img_key.map(|key| (key, ui::initial_of(&name).to_string()));
             body = body.child(
                 div()
                     .id(("chap", i))
@@ -113,6 +119,11 @@ impl AppState {
                             .text_color(p.accent)
                             .child(clock(at)),
                     )
+                    .when(thumb.is_some(), |row| {
+                        let (key, initial) = thumb.clone().unwrap();
+                        // 远端章节图还在路上时 cover 先画渐变首字块；art 到货自动重绘
+                        row.child(ui::cover(self.rt.art(), &initial, 30., &key, 4.))
+                    })
                     .child(
                         div()
                             .font_family(p.font())

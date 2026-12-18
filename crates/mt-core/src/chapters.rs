@@ -69,7 +69,19 @@ pub fn parse_chapters_json(raw: &str) -> Vec<Chapter> {
         let Some(start) = start_v.and_then(parse_time) else {
             continue;
         };
-        out.push(Chapter { start, title });
+        let img = obj
+            .get("img")
+            .or_else(|| obj.get("image"))
+            .and_then(|v| {
+                v.as_str().map(|s| s.trim().to_string()).or_else(|| {
+                    v.get("href")
+                        .or_else(|| v.get("url"))
+                        .and_then(|x| x.as_str())
+                        .map(|s| s.trim().to_string())
+                })
+            })
+            .filter(|s| !s.is_empty());
+        out.push(Chapter { start, title, img });
     }
     out.sort_by(|a, b| {
         a.start
@@ -105,6 +117,20 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].title, "开场");
         assert!(v[1].start > 62.4 && v[1].start < 62.6);
+    }
+
+    #[test]
+    fn parses_podlove_chapter_image() {
+        let raw = r#"{"version":"1.2.0","chapters":[
+            {"start":"00:00:00","title":"开场","img":"https://example.com/a.jpg"},
+            {"start":"00:01:00","title":"正片","image":{"href":"https://example.com/b.jpg"}},
+            {"start":"00:02:00","title":"结尾","img":"  "}
+        ]}"#;
+        let v = parse_chapters_json(raw);
+        assert_eq!(v.len(), 3);
+        assert_eq!(v[0].img.as_deref(), Some("https://example.com/a.jpg"));
+        assert_eq!(v[1].img.as_deref(), Some("https://example.com/b.jpg"));
+        assert_eq!(v[2].img, None);
     }
 
     #[test]
