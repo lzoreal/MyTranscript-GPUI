@@ -13,9 +13,14 @@ use gpui::{
 };
 
 const MONO: &str = crate::pages::MONO;
-/// 阅读页顶栏高度与其渐变中段（真壳 `color-mix(82%) 56%`）。
-const READER_TOP_H: f32 = 56.;
-const READER_TOP_MID: f32 = 0.56;
+/// 海报墙阅读页顶栏：fixed top 15、高 56（阅读正文据此留顶部安全区）。
+pub(crate) const READER_TOP_TOP: f32 = 15.;
+pub(crate) const READER_TOP_H: f32 = 56.;
+/// 顶栏下缘的绝对 y（滚动流里的正文顶部至少从这里往下留白，否则首行会被按钮压住）。
+pub(crate) const READER_TOP_BOTTOM: f32 = READER_TOP_TOP + READER_TOP_H;
+/// 顶栏玻璃底在实底（0..下缘 71）之下再拖一段 8px 的渐隐裙边（71..79），
+/// 滚到顶栏处的文字先在裙边里淡没，整个字行只在顶栏下方完整出现。
+pub(crate) const READER_TOP_SKIRT: f32 = 8.;
 
 // 玻璃容器（侧栏 / 搜索药丸 / 底栏）统一走 `Palette::glass()`（真壳 --folia-glass 实底近似），
 // 描边走 `Palette::glass_line()`，不再在本文件另存一套 rgba。
@@ -1656,7 +1661,6 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let side = (vw * 0.03).clamp(18., 48.);
-        let split_y = READER_TOP_H * READER_TOP_MID;
         let edge = rgba(0xffffff24);
         let open_series = self.ui.reader_series_open();
         let open_notes = self.ui.reader_notes_open();
@@ -1818,49 +1822,20 @@ impl AppState {
             );
         }
         right = right.child(win_ctl);
-        let bar = div()
+        // 按钮带（高 56）：只放左右两组按钮，定位由外层 `.top(READER_TOP_TOP)` 负责，
+        // 这里用相对占位填满整条带（再写一次 top 会叠加偏移，按钮被推到底边）。
+        let row = div()
             .relative()
-            .flex_1()
-            .min_w(px(0.))
-            .h_full()
+            .w_full()
+            .h(px(READER_TOP_H))
             .px(px(14.))
             .flex()
             .items_center()
             .justify_between()
-            // 真壳 `body.player-open .reader-top-actions`：
-            // linear-gradient(player-bg 0%, color-mix(82%) 56%, transparent 100%)、无下边框。
-            // 两段线性层精确还原 0/56/100 三档 alpha；容器不 occlude，按钮以外的区域
-            // 保持真壳 `pointer-events:none`，正文逐句仍可点击。
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .right(px(0.))
-                    .h(px(split_y))
-                    .bg(gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(rgba(0x070708ff), 0.),
-                        gpui::linear_color_stop(rgba(0x070708d2), 1.),
-                    )),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(split_y))
-                    .left(px(0.))
-                    .right(px(0.))
-                    .bottom(px(0.))
-                    .bg(gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(rgba(0x070708d2), 0.),
-                        gpui::linear_color_stop(rgba(0x07070800), 1.),
-                    )),
-            )
             .child(left)
             .child(right)
             .into_any_element();
-        let mut inner = bar;
+        let mut inner = row;
         if series_rev > 0 {
             inner = div()
                 .flex()
@@ -1903,14 +1878,49 @@ impl AppState {
                 )
                 .into_any_element();
         }
+        // 阅读顶栏玻璃底：外框从窗口顶边 y=0 铺起——`0..下缘 71` 是**实底**（0x070708），
+        // 再往下 8px 裙边线性淡到透明。滚过顶边的半行/整行文字被整段压住，
+        // 只在顶栏下方的裙边里淡出，绝不透到按钮后面（原先从 top 15 才开始铺、
+        // 且在 56% 就降到 82% alpha，滚过的句子会在按钮上和窗口顶边露出灰影）。
+        // 容器不 occlude，按钮以外区域保持 `pointer-events:none`，正文逐句仍可点击。
         div()
             .absolute()
-            .top(px(15.))
+            .top(px(0.))
             .left(px(side))
             .right(px(side))
-            .h(px(READER_TOP_H))
-            .flex()
-            .child(inner)
+            .h(px(READER_TOP_BOTTOM + READER_TOP_SKIRT))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .h(px(READER_TOP_BOTTOM))
+                    .bg(rgba(0x070708ff)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(READER_TOP_BOTTOM))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(0x070708ff), 0.),
+                        gpui::linear_color_stop(rgba(0x07070800), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(READER_TOP_TOP))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .h(px(READER_TOP_H))
+                    .flex()
+                    .child(inner),
+            )
             .into_any_element()
     }
 

@@ -804,7 +804,9 @@ impl AppState {
                 + self.intensive_panel_h()
                 + crate::player::intensive::INTENSIVE_FLOAT_GAP
         } else {
-            48.
+            // 海报墙顶栏是 fixed 覆盖层（top 15 + 高 56），正文顶部必须从顶栏下缘再往下留白：
+            // 原先照搬 48px，首行落在按钮下沿的渐变区里，滚动时正文透到按钮后面（窄窗实拍）。
+            crate::app::chrome_poster::READER_TOP_BOTTOM + 10.
         };
         let mut page = div()
             .flex()
