@@ -68,6 +68,14 @@ impl AppState {
                 (kp.panel, kp.line, kp.muted)
             };
             let card_ink = if on && pp.is_none() { kp.ink } else { card_ink };
+            // 未选中的主题卡：悬停时描边渐亮到 `line2`（与「存为自定义主题」同一套 hover 探针 + 表驱动插值）；
+            // 已选中的卡保持强调描边不动。
+            let hkey = format!("thc-{i}");
+            let border_col: gpui::Hsla = if on {
+                p.accent_ink.into()
+            } else {
+                self.rt.motion().hover_color(&hkey, card_line, p.line2)
+            };
             let cell = div()
                 .relative()
                 .id(("thc", i))
@@ -93,7 +101,7 @@ impl AppState {
                 }))
                 .bg(card_bg)
                 .border_1()
-                .border_color(if on { p.accent_ink } else { card_line })
+                .border_color(border_col)
                 .cursor_pointer()
                 .when(on, |d| {
                     // 真壳：`box-shadow: inset 0 0 0 1px var(--accent)`
@@ -167,6 +175,16 @@ impl AppState {
                             .text_color(p.on_accent)
                             .child("使用中"),
                     )
+                })
+                // 悬停探针直接挂在卡片自己（Stateful + on_hover），不放子层：子层探针会被封面预览条 /
+                // 名称挡掉，指针落在正中时收不到 hover（实拍发现）。父级 on_hover 与 dock 药丸同款，
+                // 指针在任一子元素上都会上报。
+                .on_hover({
+                    let motion = self.rt.motion().clone();
+                    let key = hkey;
+                    move |on: &bool, _w: &mut gpui::Window, app: &mut gpui::App| {
+                        motion.hover(&key, *on, app);
+                    }
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(k) = kk {
