@@ -143,6 +143,8 @@ impl AppState {
         }
         let collapsed = !self.prefs.sidebar();
         let on_home = self.ui.page() == Page::Home;
+        // 墙页 = 满幅页面（首页海报墙 / 节目页），侧栏在这些页面上默认收起
+        let wall_page = on_home || self.ui.page() == Page::Show;
         let mut dirty = false;
         let ci = self.ui.chrome_idle_mut();
         if !ci.seen {
@@ -176,6 +178,18 @@ impl AppState {
                 start_tween(&mut ci.search_anim, ci.search_hide, 1., now, SEARCH_HIDE_MS);
                 dirty = true;
             }
+        }
+        // AES-07：墙页不再等 10s —— 指针不在左缘热区就立刻收起侧栏，
+        // 免得浮动图标栏压住第一列瓦片与页面标题。键盘唤出后保留 10s（键盘可达性）。
+        let key_hold = ci.nav_key_until.is_some_and(|t| now < t);
+        if wall_page && !collapsed && !ci.nav_hover && !key_hold && !ci.nav_idle {
+            ci.nav_idle = true;
+            start_tween(&mut ci.nav_anim, ci.nav_hide, 1., now, NAV_HIDE_MS);
+            dirty = true;
+        }
+        if ci.nav_idle && on_home && !collapsed && !ci.nav_hover && !ci.rail_hint {
+            ci.rail_hint = true;
+            dirty = true;
         }
         // 左缘提示条：只在首页且侧栏收起时亮；离开首页/侧栏重新展开时淡出
         if ci.rail_hint && (!ci.nav_idle || !on_home) {
@@ -211,6 +225,7 @@ impl AppState {
         let now = Instant::now();
         let (side_rect, search_rect) = self.chrome_boxes(vw, vh);
         let on_home = self.ui.page() == Page::Home;
+        let wall_page = on_home || self.ui.page() == Page::Show;
         let collapsed = !self.prefs.sidebar();
         let mut dirty = false;
         let ci = self.ui.chrome_idle_mut();
@@ -218,10 +233,12 @@ impl AppState {
             ci.seen = true;
         }
         ci.last_activity = Some(now);
-        let edge_rail = x <= 8.;
+        // 指针一动就交还控制权：键盘唤出的保留期到此为止。
+        ci.nav_key_until = None;
+        let edge_rail = x <= 8. || (wall_page && !ci.nav_idle && x <= 24.);
         let on_side = inside(side_rect, x, y, 8.);
         let rail_shown = !ci.nav_idle;
-        let want_rail = edge_rail || (on_side && (!on_home || rail_shown));
+        let want_rail = edge_rail || (on_side && (!wall_page || rail_shown));
         if !collapsed && want_rail {
             dirty |= Self::chrome_show_nav(ci, now);
             if !ci.nav_hover {
@@ -264,11 +281,14 @@ impl AppState {
         let now = Instant::now();
         let (side_rect, search_rect) = self.chrome_boxes(vw, vh);
         let on_home = self.ui.page() == Page::Home;
+        let wall_page = on_home || self.ui.page() == Page::Show;
         let collapsed = !self.prefs.sidebar();
         let mut dirty = false;
         let ci = self.ui.chrome_idle_mut();
         ci.last_activity = Some(now);
-        let rail_hit = x <= 8. || (inside(side_rect, x, y, 8.) && (!on_home || !ci.nav_idle));
+        let rail_hit = x <= 8.
+            || (wall_page && !ci.nav_idle && x <= 24.)
+            || (inside(side_rect, x, y, 8.) && (!wall_page || !ci.nav_idle));
         if !collapsed && rail_hit {
             dirty |= Self::chrome_show_nav(ci, now);
             ci.nav_hover = true;
@@ -292,6 +312,8 @@ impl AppState {
         let a = Self::chrome_show_nav(ci, now);
         let b = Self::chrome_show_search(ci, now);
         ci.last_activity = Some(now);
+        // 键盘唤出的侧栏在墙页上保留 10s（墙页默认收起，见 chrome_tick）
+        ci.nav_key_until = Some(now + std::time::Duration::from_millis(CHROME_IDLE_MS as u64));
         if a || b {
             cx.notify();
         }

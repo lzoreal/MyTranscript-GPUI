@@ -62,6 +62,9 @@ pub struct ChromeIdle {
     pub(crate) nav_idle: bool,
     pub(crate) search_idle: bool,
     pub(crate) nav_hover: bool,
+    /// 键盘唤出侧栏后的保留截止时间：墙页（首页/节目页）侧栏默认收起，
+    /// 键盘唤出后仍保留 10s，保证不靠指针也能到达（键盘可达性）。
+    pub(crate) nav_key_until: Option<std::time::Instant>,
     pub(crate) search_hover: bool,
     pub(crate) rail_hint: bool,
     pub(crate) nav_hide: f32,
