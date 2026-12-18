@@ -15,7 +15,7 @@
 | 2 | [`docs/adr/`](docs/adr) | 四个已采纳决策（mt-core / AppState 四域 / 服务门面 / **单通道写档**），每条都有迁移检查表 |
 | 3 | `AGENTS.md` + `tools/verify.ps1` | 提交前一条命令：fmt → clippy → test → import-audit → gate |
 
-约定速记：单文件 ≤ 600 行；页面不写裸色值/裸宽度；异步只走通道 + `tick` 消费；
+约定速记：页面不写裸色值/裸宽度；异步只走通道 + `tick` 消费；
 hover 不用 `.hover()`（用 `motion::hover_wash` / `hover_fade`）；写盘只走 `app::writer` 一条队列。
 
 ## 跑起来

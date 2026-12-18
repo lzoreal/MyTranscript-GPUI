@@ -43,3 +43,8 @@
 1. 新增一份要落盘的数据 → 进 `Slots` 加一个字段 + `push_*` + `flush` 的判空条件，**不要**新开写线程。
 2. 任何「写完才算成功」的交互 → 先 `push_*`，需要强一致的场合再 `flush`。
 3. 新的退出路径 → 先 `flush_store()` 再 `quit()`。
+## 2026-12-15 补记
+
+`Writer` 不再有模块级单例（原 `OnceLock<Writer>` + free functions 已删）：由 `Runtime.writer: Arc<Writer>`
+持有，调用点一律 `self.rt.writer.push_state/push_study/flush`；`worker: OnceLock<bool>` 留在实例字段里
+只做「写线程是否已起」的初始化闩。

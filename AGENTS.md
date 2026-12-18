@@ -22,7 +22,7 @@ cargo clippy --workspace --all-targets -- -D warnings   # 静态检查（有告�
 
 pwsh -File tools/snap.ps1 -Page reader -Theme console -At 600 -Out out/probe/x.png -SettleMs 6000
 node tools/gate.mjs --reuse               # 逐页叠图门禁（读 out/gate 已有截图，几秒）
-node tools/gate.mjs                       # 重截全量门禁（约 10 分钟）
+node tools/gate.mjs                       # 重截全量门禁（约 2 分钟；单 pwsh 批次 + 默认 settle 1600ms）
 node tools/stale.mjs                      # 截图是否比源码旧（--reuse 绿灯的前提）
 pwsh -File tools/verify.ps1               # fmt + clippy -D warnings + test + audit + stale + gate 一条命令
 ```
@@ -35,10 +35,12 @@ crates/mt-core/       领域层：模型 / 解析 / 格式化 / 存档 schema+mi
 src/
   data.rs             读 catalog.json（IO），模型与解析 re-export 自 mt-core
   store.rs            原子写盘、坏档隔离（schema 在 mt-core）
-  feed.rs             RSS / Apple 搜索 / radio-browser（网络 + 全局缓存）
+  feed.rs             RSS / Apple 搜索 / radio-browser 纯网络解析（缓存/线程在 services/feed.rs）
   events.rs           后台线程 → UI 的**唯一**回传通道：`AppEvent` / `Task` / `Bus` / `StreamEnd`
   audio.rs / asr.rs / translate.rs / video.rs / audiograph.rs / art.rs
-                      媒体与外设服务（线程 + 通道，不碰 UI 树）
+                      媒体与外设服务（线程 + 通道，不碰 UI 树）；art/asr 的状态是实例（Art / Engine 探测），挂在 Runtime
+  motion.rs           动效表（hover/fade/ratio）：`Motion` 实例由 Runtime.motion 持有，不再用模块级静态表
+  error.rs / probe.rs 统一错误 `AppError` / `AppResult`；环境变量统一走 `probe::var/var_os/on/flag/num`
   theme.rs / ui.rs / icons.rs / layout.rs / place.rs / form.rs / floatwin.rs / winchrome.rs / sharecard.rs
                       UI 基础设施：语义色板、组件、几何、输入法、窗口装饰
   state/              prefs（落盘偏好）/ library（内容库）：可脱离窗口构造，落盘映射唯一入口
@@ -57,9 +59,15 @@ src/
 `AppState` 是唯一根视图，但字段按域分组（进行中，见 `docs/ARCHITECTURE.md` §4）：
 
 - **prefs**：用户偏好，必须能完整映射进 `store::Saved`（落盘 JSON 形状由 mt-core 定）；
+- 访问器：`x()` 读、`x_mut()` 写，都在 `src/state/{prefs,library,ui,runtime}.rs`；
 - **data**：目录 / 队列 / 订阅 / 书签 / 笔记 / 播放列表，纯数据，可直接构造做测试；
 - **ui**：页面 / 浮层 / 焦点 / 草稿 / 几何快照，**不落盘**，换窗口可丢；
-- **runtime**：音频线程、通道、定时器、封面注册表，只允许外壳层碰。
+- **runtime**：音频线程、通道、定时器、封面缓存（`rt.art`）、动效表（`rt.motion`）、网络缓存（`rt.feed`）、译文缓存（`rt.tr_cache`）、写档器（`rt.writer`）、ASR 引擎缓存（`rt.asr_engine()`），只允许外壳层碰；全部是实例，可脱离窗口/测试独立构造。
+
+四个域结构体的字段**全部私有**，只经各自 state 文件末尾的访问器读写：读 `self.prefs.speed()`、
+写 `*self.prefs.speed_mut() = v`（集合用 `self.library.queue_mut().push(..)`，嵌套字段如
+`self.ui.study_mut().open = true`）。新增状态字段照同一模式补访问器（`cargo check` 会拦住绕过）。
+嵌套会话结构体（`StudySheet` / `Practice` / `AskPanel` 等）仍是普通数据，字段保持 `pub`。
 
 页面函数只读状态 + 调 `self.xxx()` 方法改状态；禁止在页面里直接 `store::save()`、
 直接开线程、直接发网络请求。
@@ -84,7 +92,7 @@ src/
 
 - 不要在 `mt-core` 里 `use gpui` 或读文件；不要把 `AppState` 再塞新的全局字段。
 - 不要在页面里写死 `1120/1440/1068` 或色值；`layout.rs` / `theme.rs` 是唯一出口。
-- 不要新增 `OnceLock<Mutex<...>>` 式全局缓存（`feed.rs` 现有的是历史债，见 TODO）。
+- 不要新增 `OnceLock<Mutex<...>>` / `static Mutex` 式全局可变缓存：进程级状态做成结构体实例挂 `Runtime`（`rt.art` / `rt.motion` / `rt.feed` / `rt.tr_cache` / `rt.writer`），测试可独立构造；`OnceLock` 只留给纯不可变/初始化闩（`store::dir()` 路径缓存、`Writer` 的 `worker` 闩、启动计时 `T0`）。
 - 不要为新的后台任务再开 `mpsc`：加一个 `AppEvent` 变体（`src/events.rs`）+ `app/dispatch.rs`
   里一个 `match` 分支；需要「在飞」判断就加 `Task` 变体。多块流用 `StreamEnd` 发结束事件，
   不要靠「发送端断开」。

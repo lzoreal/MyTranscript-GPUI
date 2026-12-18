@@ -1,18 +1,23 @@
 // 截图新鲜度：`gate --reuse` 只比对 `out/gate/` 里的旧图，改完代码不重截也能全绿。
 // 这个脚本把「最新源码时间 vs 最新门禁截图时间」摆到台面上，过期就报错并给出重截命令。
-// 用法：node tools/stale.mjs [--max-age=86400]
+// 用法：node tools/stale.mjs [--max-age=<秒>]
+//
+// 默认容忍窗是 0：源码只要比门禁截图新就必须重截。确实需要给本机开发留缓冲时显式传
+// `--max-age=300`，不要用默认值把绿灯放水。
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve('D:/gpui-probe');
+// 从脚本位置推导仓库根，换机器/克隆目录都能用（与 verify.ps1 的 $PSScriptRoot 同口径）。
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argOf = n => {
   const hit = process.argv.find(a => a.startsWith(n + '='));
   return hit ? hit.slice(n.length + 1) : null;
 };
-// 门禁截图本来就会比源码旧一点（先改代码、再截图、再提交），所以给一个容忍窗。
-const MAX_AGE = Number(argOf('--max-age') || 0) || 60 * 60 * 24; // 默认一天
+const rawMaxAge = argOf('--max-age');
+const MAX_AGE = rawMaxAge === null ? 0 : Math.max(0, Number(rawMaxAge) || 0);
 
-const newest = (dir, exts) => {
+const newest = (dir, exts, accept = () => true) => {
   let best = { mtime: 0, file: '' };
   const walk = d => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -20,7 +25,7 @@ const newest = (dir, exts) => {
       if (e.isDirectory()) {
         if (e.name === 'target' || e.name === 'out') continue;
         walk(p);
-      } else if (exts.includes(path.extname(e.name))) {
+      } else if (exts.includes(path.extname(e.name)) && accept(e.name)) {
         const m = fs.statSync(p).mtimeMs;
         if (m > best.mtime) best = { mtime: m, file: p };
       }
@@ -39,9 +44,10 @@ if (!fs.existsSync(gateDir)) {
   console.log('STALE 没有 out/gate：先跑一次全量门禁 `node tools/gate.mjs`');
   process.exit(1);
 }
-const shot = newest(gateDir, ['.png']);
+// 只认门禁自身产出的 g-*.png；d-*.png 是 diff 图，可能是旧图算出来的，不能代表最新一次截图。
+const shot = newest(gateDir, ['.png'], name => name.startsWith('g-'));
 if (!shot.file) {
-  console.log('STALE out/gate 里没有截图：先跑 `node tools/gate.mjs`');
+  console.log('STALE out/gate 里没有 g-*.png 截图：先跑 `node tools/gate.mjs`');
   process.exit(1);
 }
 
@@ -51,9 +57,9 @@ console.log(`源码最新  ${fmt(src.mtime)}  ${path.relative(root, src.file)}`)
 console.log(`截图最新  ${fmt(shot.mtime)}  ${path.relative(root, shot.file)}`);
 
 if (gap > MAX_AGE * 1000) {
-  const hours = (gap / 3600000).toFixed(1);
-  console.log(`STALE 截图比源码旧 ${hours} 小时，--reuse 的绿灯不代表当前代码`);
-  console.log('      重截：node tools/gate.mjs            （全量，约 5–10 分钟）');
+  const secs = (gap / 1000).toFixed(0);
+  console.log(`STALE 截图比源码旧 ${secs} 秒（容忍窗 ${MAX_AGE}s），--reuse 的绿灯不代表当前代码`);
+  console.log('      重截：node tools/gate.mjs            （全量，约 2 分钟）');
   console.log('      局部：node tools/gate.mjs --only=<ref>');
   process.exit(1);
 }

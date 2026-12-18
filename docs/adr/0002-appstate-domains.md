@@ -70,3 +70,12 @@ pub struct AppState {
 
 - 闭包里的 `this.field` 是主要漏网点；靠编译错误清单逐条修，不靠肉眼。
 - `save/restore` 的字段映射必须 1:1，迁移后先跑一次真实启动 + 退出，比对 state.json 前后差异。
+
+## 2026-12-15 补记：可见性收紧
+
+第 5 步「收紧可见性」按更强的一档落地：`Prefs` / `Library` / `Ui` / `Runtime` 的字段全部私有，
+各自 state 文件末尾生成访问器：Copy 字段 `fn x(&self) -> T`，其余 `fn x(&self) -> &T`，
+写一律 `fn x_mut(&mut self) -> &mut T`（`Runtime.writer` 因类型 `pub(crate)` 只给 `pub(crate)` 读访问）。
+约 1573 处读 / 839 处写改走访问器；`_mut()` 当左值时写 `*x.f_mut() = v`。
+嵌套会话数据（`StudySheet` / `Practice` / `AskPanel` / `StudyAi` …）保留 `pub` 字段，
+访问器只覆盖四个域结构的顶层字段。

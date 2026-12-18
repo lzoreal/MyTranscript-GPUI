@@ -51,3 +51,18 @@
 1. 新增缓存 → 加 `FeedService` 字段 + `ensure_*` 方法，页面只调方法。
 2. 新增错误分支 → 先想 `AppError::kind()`，再写 UI 文案。
 3. 新增日志 → 选 target（`store/feed/app/player/settings`），用宏，不拼字符串。
+
+## 2026-12-15 补记：剩余全局缓存已全部实例化
+
+原先 `art.rs`（3 张 `OnceLock<Mutex<..>>` + 原子版本）、`motion.rs`（3 张表）、`translate.rs` 缓存、
+`asr.rs::engine()`、`writer.rs` 全局单例都已迁成实例，由 `Runtime` 持有：
+
+- `rt.art: Art`（`Clone` 句柄，字段 `Arc`）：`ui::cover*` 显式传 `&self.rt.art`，`FeedService::new(art)`、
+  迷你窗 `Mini::new(cx, art, motion)` 各持一份克隆；`key_of` / `artwork_in_feed` 保持无状态纯函数。
+- `rt.motion: Motion`（`Clone` 句柄）：`hovered/set_hovered/fade/advance/animating/hover_color/
+  hover_fade/hover_probe/hover_wash/ratio` 都是 `&self` 方法；`on_hover` 回调与 `hover_fade` 返回闭包
+  捕获 owned 克隆（满足 `'static`）；`ui/chips.rs` / `ui/parts.rs` 组件函数新增 `&Motion` 首参。
+- `rt.tr_cache: TranslateCache`、`rt.asr_engine()`（`Mutex<Option<Arc<Engine>>>` 懒探测 `asr::detect()`）、
+  `rt.writer: Arc<Writer>`。
+- 全仓 `OnceLock` 只剩不可变/初始化闩：`app::T0`（启动计时）、`Writer::worker`（起线程闩）、
+  `store::dir()`（路径缓存）。

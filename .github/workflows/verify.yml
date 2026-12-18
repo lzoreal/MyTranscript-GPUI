@@ -1,0 +1,24 @@
+name: verify
+
+# 本地门禁的 CI 版：fmt / clippy -D warnings / test / import-audit。
+# 叠图门禁（gate）依赖真壳参考目录与 out/gate 截图，不在 CI 跑；
+# 本地提交前仍走完整的 `pwsh -File tools/verify.ps1`（含 stale + gate）。
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: verify (fmt + clippy + test + import-audit)
+        shell: pwsh
+        run: ./tools/verify.ps1 -SkipGate
