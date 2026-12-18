@@ -2442,12 +2442,23 @@ impl AppState {
                                     .pt(px(num_pad.0))
                                     .px(px(num_pad.1))
                                     .pb(px(num_pad.2))
-                                    .font_family("Consolas")
-                                    .text_size(px(11.))
-                                    .line_height(px(11.))
-                                    .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(p.accent)
-                                    .child(ui::tracked(&num)),
+                                    .flex()
+                                    .flex_col()
+                                    .items_start()
+                                    .child(
+                                        // AES-09：丝印红编号在亮封面上对比不足（约 3:1），
+                                        // 加一块近乎不透明的黑底牌，亮封面下约 5.4:1。
+                                        div()
+                                            .px(px(3.))
+                                            .py(px(1.))
+                                            .bg(rgba(0x000000e0))
+                                            .font_family("Consolas")
+                                            .text_size(px(11.))
+                                            .line_height(px(11.))
+                                            .font_weight(FontWeight::EXTRA_BOLD)
+                                            .text_color(p.accent)
+                                            .child(ui::tracked(&num)),
+                                    ),
                             )
                             .child(
                                 div()

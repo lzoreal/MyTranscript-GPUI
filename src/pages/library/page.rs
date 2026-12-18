@@ -480,11 +480,23 @@ impl AppState {
                                     div()
                                         .px(px(12.))
                                         .pt(px(30.))
-                                        .font_family("Consolas")
-                                        .text_size(px(10.5))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(p.accent)
-                                        .child(num),
+                                        .flex()
+                                        .flex_col()
+                                        .items_start()
+                                        .child(
+                                            // AES-09：丝印红编号在白底封面上只有约 3.1:1，
+                                            // 加一块近乎不透明的黑底牌（印在海报上的索引签），
+                                            // 亮封面下约 5.4:1、暗封面下约 6.8:1。
+                                            div()
+                                                .px(px(3.))
+                                                .py(px(1.))
+                                                .bg(gpui::rgba(0x000000e0))
+                                                .font_family("Consolas")
+                                                .text_size(px(10.5))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(p.accent)
+                                                .child(num),
+                                        ),
                                 )
                                 .child(
                                     div()
