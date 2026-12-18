@@ -1,3 +1,4 @@
+pub mod aes;
 pub mod ai;
 pub mod app;
 pub mod art;
