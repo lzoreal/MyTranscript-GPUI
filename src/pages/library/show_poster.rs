@@ -5,9 +5,7 @@ use super::super::*;
 use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{
-    Div, FontWeight, ObjectFit, div, img, linear_color_stop, linear_gradient, px, rgb, rgba,
-};
+use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 impl AppState {
     pub(in crate::pages) fn page_show_poster(
@@ -44,37 +42,42 @@ impl AppState {
         let pad = vw * 0.032;
 
         // ---- 全幅 Hero ----
-        // 真壳：封面 blur(2.5px) saturate(1.08) brightness(.88) scale(1.03)。
-        // hero 纹理按 720px 预烘（不再拿壁纸模式那张 48px 高斯糊图拉满全屏）。
-        self.rt.art().ensure_hero(&show.slug, &show.art);
+        // AES-01：头部不再是模糊洗底，改成**该节目的封面墙**——12 列、2px 缝、无圆角无描边，
+        // 与首页海报墙同一套语言；标题与 chip 仍印在墙上（标准①③）。
+        let cols = 12usize;
+        let gap = 2.0_f32;
+        let col_w = ((vw - (cols as f32 - 1.) * gap) / cols as f32).max(24.);
+        let rows = ((hero_h / (col_w + gap)).ceil() as usize).clamp(1, 12);
+        let mut wall = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(vw))
+            .h(px(hero_h))
+            .flex()
+            .flex_col()
+            .gap(px(gap));
+        for _ in 0..rows {
+            let mut row = div().flex().gap(px(gap)).h(px(col_w));
+            for _ in 0..cols {
+                row = row.child(ui::cover_box(
+                    self.rt.art(),
+                    ui::initial_of(&show.name),
+                    col_w,
+                    col_w,
+                    &show.slug,
+                    0.,
+                ));
+            }
+            wall = wall.child(row);
+        }
         let mut hero = div()
             .relative()
             .w_full()
             .h(px(hero_h))
             .overflow_hidden()
-            .bg(rgb(0x0a0a0b));
-        if let Some(pic) = self.rt.art().hero(&show.slug) {
-            let ox = vw * 0.015;
-            let oy = hero_h * 0.015;
-            hero = hero.child(
-                div()
-                    .absolute()
-                    .left(px(-ox))
-                    .top(px(-oy))
-                    .w(px(vw * 1.03))
-                    .h(px(hero_h * 1.03))
-                    .child(img(pic).object_fit(ObjectFit::Cover).size_full()),
-            );
-        } else {
-            hero = hero.child(ui::cover_box(
-                self.rt.art(),
-                ui::initial_of(&show.name),
-                vw,
-                hero_h,
-                &show.slug,
-                0.,
-            ));
-        }
+            .bg(rgb(0x0a0a0b))
+            .child(wall);
         // 真壳双层遮罩：
         // 1) `.show-hero > div` 整幅纵向黑幕（顶 .05 → 底 .92）
         // 2) `.show-hero::after` 顶段 .34→0 + 从 28% 高度开始渐隐到页面底色的下段
@@ -139,7 +142,9 @@ impl AppState {
             .left_0()
             .right_0()
             .top(px((hero_h - 176.).max(12.)))
-            .px(px(pad))
+            // 左侧留出浮动图标栏的沟槽：侧栏被左缘热区唤出时标题不被压住。
+            .pl(px(pad.max(76.)))
+            .pr(px(pad))
             .flex()
             .flex_col()
             .items_start()
