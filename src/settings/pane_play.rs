@@ -36,41 +36,52 @@ impl AppState {
         out = out.child(self.toggle_row(p, Togg::Loudness, loud, cx));
         let chad = self.prefs.skip_chapter_ads();
         out = out.child(self.toggle_row(p, Togg::SkipChapterAds, chad, cx));
-        // 快捷键一览（只读）：把 render.rs 里已生效的窗口内按键列出来，方便发现
+        let gh = self.prefs.global_hotkeys();
+        out = out.child(self.toggle_row(p, Togg::GlobalHotkeys, gh, cx));
+        // 快捷键一览（只读）：窗口内按键（render.rs）+ 系统级全局热键（hotkey.rs）
         let mut keys = div().flex().flex_col();
+        let key_row = |p: &Palette, k: &str, desc: &str| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .py(px(7.))
+                .border_b_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(p.ink)
+                        .child(desc.to_string()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .px(px(7.))
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(p.r(4.))
+                        .border_1()
+                        .border_color(p.line)
+                        .font_family("Consolas")
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .child(k.to_string()),
+                )
+        };
         for (k, desc) in SHORTCUTS {
-            keys = keys.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.))
-                    .py(px(7.))
-                    .border_b_1()
-                    .border_color(p.line)
-                    .child(div().text_size(px(12.5)).text_color(p.ink).child(*desc))
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(7.))
-                            .h(px(22.))
-                            .flex()
-                            .items_center()
-                            .rounded(p.r(4.))
-                            .border_1()
-                            .border_color(p.line)
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child(*k),
-                    ),
-            );
+            keys = keys.child(key_row(p, k, desc));
+        }
+        for (k, desc) in crate::hotkey::GLOBAL_HOTKEYS {
+            keys = keys.child(key_row(p, k, desc));
         }
         out = out
             .child(div().mt(px(24.)).child(section(
                 p,
                 "快捷键",
-                "窗口内直接控播；输入框聚焦时不抢键，媒体键 / 全局热键暂未支持",
+                "窗口内直接控播（输入框聚焦时不抢键）；Ctrl+Alt+… 为系统级全局热键，应用不在前台也生效",
             )))
             .child(keys);
         out

@@ -17,6 +17,8 @@ pub struct Prefs {
     sidebar: bool,
     /// 减弱动效（AES-14）：等价 prefers-reduced-motion，落盘；环境变量 `MYT_REDUCED_MOTION` 仍可强制开启。
     reduced_motion: bool,
+    /// 全局热键与系统媒体控制（SMTC）：关掉后热键不响应、媒体卡片清空。
+    global_hotkeys: bool,
 
     // —— 播放 ——
     auto_next: bool,
@@ -96,6 +98,7 @@ impl Default for Prefs {
             region_json: String::new(),
             sidebar: true,
             reduced_motion: false,
+            global_hotkeys: true,
 
             auto_next: true,
             advance_secs: 60,
@@ -174,6 +177,7 @@ impl Prefs {
             region_json: s.region_json.clone(),
             sidebar: s.sidebar,
             reduced_motion: s.reduced_motion,
+            global_hotkeys: s.global_hotkeys,
 
             auto_next: s.auto_next,
             advance_secs: s.advance_secs.min(600),
@@ -256,6 +260,7 @@ impl Prefs {
         s.region_json = self.region_json.clone();
         s.sidebar = self.sidebar;
         s.reduced_motion = self.reduced_motion;
+        s.global_hotkeys = self.global_hotkeys;
 
         s.auto_next = self.auto_next;
         s.advance_secs = self.advance_secs;
@@ -382,6 +387,12 @@ impl Prefs {
     }
     pub fn reduced_motion_mut(&mut self) -> &mut bool {
         &mut self.reduced_motion
+    }
+    pub fn global_hotkeys(&self) -> bool {
+        self.global_hotkeys
+    }
+    pub fn global_hotkeys_mut(&mut self) -> &mut bool {
+        &mut self.global_hotkeys
     }
     pub fn auto_next(&self) -> bool {
         self.auto_next
@@ -749,6 +760,7 @@ mod tests {
             region_json: "rj".into(),
             sidebar: false,
             reduced_motion: true,
+            global_hotkeys: false,
             auto_next: true,
             advance_secs: 12,
             single_stream: false,

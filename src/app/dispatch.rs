@@ -610,6 +610,11 @@ impl AppState {
                 self.video_ready(path, wav, base, cx);
                 true
             }
+            AppEvent::Hotkey(a) => {
+                self.on_hotkey(a, cx);
+                true
+            }
+            AppEvent::MediaButton(b) => self.on_media_button(b, cx),
         }
     }
 }

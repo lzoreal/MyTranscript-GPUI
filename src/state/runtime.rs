@@ -203,6 +203,10 @@ pub struct Runtime {
     ad_skipped: Option<(f32, f32)>,
     last_save: Instant,
     keys_ready: bool,
+    /// 系统媒体控制（SMTC）命令发送端；None = 未接入 / 初始化失败
+    smtc_tx: Option<std::sync::mpsc::Sender<crate::smtc::SmtcCmd>>,
+    /// 上一次推给 SMTC 的状态（只在变化时发命令）
+    smtc_last: Option<crate::smtc::SmtcState>,
 }
 
 impl Runtime {
@@ -303,6 +307,8 @@ impl Runtime {
             ad_skipped: None,
             last_save: Instant::now(),
             keys_ready: false,
+            smtc_tx: None,
+            smtc_last: None,
         }
     }
 }
@@ -874,5 +880,17 @@ impl Runtime {
     }
     pub fn keys_ready_mut(&mut self) -> &mut bool {
         &mut self.keys_ready
+    }
+    pub fn smtc_tx(&self) -> &Option<std::sync::mpsc::Sender<crate::smtc::SmtcCmd>> {
+        &self.smtc_tx
+    }
+    pub fn smtc_tx_mut(&mut self) -> &mut Option<std::sync::mpsc::Sender<crate::smtc::SmtcCmd>> {
+        &mut self.smtc_tx
+    }
+    pub fn smtc_last(&self) -> &Option<crate::smtc::SmtcState> {
+        &self.smtc_last
+    }
+    pub fn smtc_last_mut(&mut self) -> &mut Option<crate::smtc::SmtcState> {
+        &mut self.smtc_last
     }
 }

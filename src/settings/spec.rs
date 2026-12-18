@@ -314,6 +314,10 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
             "减弱动效",
             "悬停渐变、侧栏与底栏展开、墙面弹簧与所有定时动画全部直接跳位；不影响播放",
         ),
+        Togg::GlobalHotkeys => (
+            "全局热键与系统媒体控制",
+            "应用不在前台也能用 Ctrl+Alt+… 控播 / 标记此刻；并在系统媒体卡片、锁屏与蓝牙耳机媒体键里显示和操作当前单集",
+        ),
         Togg::Module(_) => return None,
     })
 }

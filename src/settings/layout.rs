@@ -280,6 +280,18 @@ impl AppState {
                     cx,
                 );
             }
+            Togg::GlobalHotkeys => {
+                let on = !self.prefs.global_hotkeys();
+                *self.prefs.global_hotkeys_mut() = on;
+                self.toast(
+                    if on {
+                        "已开启全局热键与系统媒体控制。"
+                    } else {
+                        "已关闭全局热键与系统媒体控制。"
+                    },
+                    cx,
+                );
+            }
             Togg::Module(id) => {
                 let id = crate::settings::canonical_module(id);
                 let was = self.module_on(id);

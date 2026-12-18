@@ -41,11 +41,11 @@ impl AppState {
         cues[i].t as f32 + 4.
     }
 
-    /// 「✂ 摘录」：把当前句前后一小段收进摘录本。
-    pub fn excerpt_capture(&mut self, cx: &mut Context<Self>) {
+    /// 「✂ 摘录」与全局热键「标记此刻」共用：把当前句前后一小段收进摘录本。
+    /// 成功返回 `(摘录 id, 摘录文本)`；前置条件不满足时返回要展示给用户的提示。
+    pub(crate) fn excerpt_add_here(&mut self) -> Result<(String, String), &'static str> {
         let Some(ep) = self.current_episode().cloned() else {
-            self.toast("先在播放器里打开一集。", cx);
-            return;
+            return Err("先在播放器里打开一集。");
         };
         let cues = self
             .rt
@@ -54,8 +54,7 @@ impl AppState {
             .map(|d| d.cues.clone())
             .unwrap_or_default();
         if cues.is_empty() {
-            self.toast("这一集还没有文字稿，暂时只能记时间点（未保存）。", cx);
-            return;
+            return Err("这一集还没有文字稿，暂时只能记时间点（未保存）。");
         }
         let refs: Vec<CueRef<'_>> = cues
             .iter()
@@ -66,12 +65,10 @@ impl AppState {
             })
             .collect();
         let Some(idx) = mt_core::excerpt::cue_index_at(&refs, self.library.elapsed(), None) else {
-            self.toast("还没播到有字幕的位置，再放几秒。", cx);
-            return;
+            return Err("还没播到有字幕的位置，再放几秒。");
         };
         let Some((text, start, _)) = mt_core::excerpt::window(&refs, idx) else {
-            self.toast("还没播到有字幕的位置，再放几秒。", cx);
-            return;
+            return Err("还没播到有字幕的位置，再放几秒。");
         };
         let end = Self::cue_end(&cues, idx);
         let id = format!(
@@ -80,14 +77,14 @@ impl AppState {
             (crate::word::now_ms() % 0xffff) as u16
         );
         let card = Excerpt {
-            id,
+            id: id.clone(),
             show: ep.slug.clone(),
             show_name: ep.show.clone(),
             ep: ep.id.clone(),
             title: ep.title.clone(),
             t: start,
             end,
-            text,
+            text: text.clone(),
             at: crate::word::now_ms(),
             clip: String::new(),
         };
@@ -95,8 +92,37 @@ impl AppState {
         self.library.excerpts_mut().truncate(EXCERPT_MAX);
         let n = self.library.excerpts().len();
         crate::log_info!("distill", "摘录 {start:.2}..{end:.2}，共 {n} 条");
-        self.save();
-        self.toast(format!("已收进摘录本 · 共 {n} 条"), cx);
+        Ok((id, text))
+    }
+
+    /// 「✂ 摘录」：把当前句前后一小段收进摘录本。
+    pub fn excerpt_capture(&mut self, cx: &mut Context<Self>) {
+        match self.excerpt_add_here() {
+            Ok(_) => {
+                let n = self.library.excerpts().len();
+                self.save();
+                self.toast(format!("已收进摘录本 · 共 {n} 条"), cx);
+            }
+            Err(msg) => self.toast(msg, cx),
+        }
+    }
+
+    /// 全局热键「标记此刻」（Ctrl+Alt+M / 媒体键）：记下当前句并带「撤销」。
+    pub fn mark_now(&mut self, cx: &mut Context<Self>) {
+        match self.excerpt_add_here() {
+            Ok((id, text)) => {
+                let n = self.library.excerpts().len();
+                self.save();
+                crate::log_info!("distill", "标记此刻 {id}");
+                let snippet = short(text.trim(), 16);
+                self.toast_undo(
+                    format!("已标记此刻 · 共 {n} 条「{snippet}」"),
+                    crate::state::ui::UndoAction::ExcerptNew { id },
+                    cx,
+                );
+            }
+            Err(msg) => self.toast(msg, cx),
+        }
     }
 
     /// 删一条（真壳 `data-dst-del`）。

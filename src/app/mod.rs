@@ -106,6 +106,7 @@ mod experiment;
 mod feed_ops;
 pub(crate) mod find;
 mod float;
+mod global_keys;
 mod live;
 mod localfiles;
 mod marks;
@@ -248,6 +249,7 @@ impl AppState {
                 None => this.opml_export(cx),
             }
         }
+        this.global_keys_init(cx);
         this
     }
 
@@ -314,6 +316,14 @@ impl AppState {
                 // 记进「已跳过的区间」：回到起点后处于 [start, end) 内，下一轮轮询不再自动跳过
                 *self.rt.ad_skipped_mut() = Some((start, end));
                 self.toast("已回到跳过前的位置，本段不再自动跳过", cx);
+            }
+            crate::state::ui::UndoAction::ExcerptNew { id } => {
+                let before = self.library.excerpts().len();
+                self.library.excerpts_mut().retain(|c| c.id != id);
+                if self.library.excerpts().len() != before {
+                    self.save();
+                }
+                self.toast("已撤销标记", cx);
             }
         }
     }
@@ -612,6 +622,16 @@ impl AppState {
                     ..Default::default()
                 },
                 move |window, cx| {
+                    // 主窗口句柄交给 SMTC 线程（`GetForWindow` 要挂在真实窗口上）
+                    #[cfg(windows)]
+                    {
+                        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                        if let Ok(h) = window.window_handle()
+                            && let RawWindowHandle::Win32(w) = h.as_raw()
+                        {
+                            crate::smtc::set_hwnd(w.hwnd.get());
+                        }
+                    }
                     if desktop_wp {
                         // Windows 桌面壁纸层：把本进程窗口挂到 WorkerW 下面（Folia helper 同思路）。
                         crate::desktop_wallpaper::ensure_dpi_awareness();

@@ -37,6 +37,8 @@ pub enum UndoAction {
     HistoryProgress { id: String, pos: f32 },
     /// 自动跳过广告 / 广告章节（撤销 = 回到起点，并让这段在本集内不再被自动跳过）
     AdSkip { start: f32, end: f32 },
+    /// 「标记此刻」（撤销 = 删掉刚收进摘录本的那一条）
+    ExcerptNew { id: String },
 }
 
 /// 查词面板的一次会话（真壳 `#wordPanel` + `wordCurrent`）。

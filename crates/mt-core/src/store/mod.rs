@@ -125,6 +125,10 @@ pub struct Saved {
     /// （等价 CSS `prefers-reduced-motion`）。纯加字段 `#[serde(default)]`：老档缺省为关，不升 SCHEMA。
     #[serde(default)]
     pub reduced_motion: bool,
+    /// 全局热键与系统媒体控制（SMTC）：默认开。纯加字段 `#[serde(default = "default_true")]`，
+    /// 老档缺省为开（旧版本没有这项能力，新版本默认启用），不升 SCHEMA。
+    #[serde(default = "default_true")]
+    pub global_hotkeys: bool,
     #[serde(default)]
     pub mode: usize,
     #[serde(default)]
@@ -373,6 +377,7 @@ impl Default for Saved {
             subtitles_on: true,
             sidebar: true,
             reduced_motion: false,
+            global_hotkeys: true,
             mode: 0,
             station: None,
             auto_next: true,

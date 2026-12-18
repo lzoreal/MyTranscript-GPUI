@@ -161,6 +161,10 @@ pub enum AppEvent {
         ep: String,
         res: AppResult<Vec<mt_core::adscan::AdRange>>,
     },
+    /// 全局热键（`RegisterHotKey` 线程 → UI）。
+    Hotkey(crate::hotkey::HotkeyAction),
+    /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
+    MediaButton(crate::smtc::MediaButton),
 }
 
 impl AppEvent {
@@ -199,6 +203,8 @@ impl AppEvent {
             Self::DlAsr { .. } => "dl-asr",
             Self::DlAsrProg { .. } => "dl-asr-prog",
             Self::AiAds { .. } => "ai-ads",
+            Self::Hotkey(_) => "hotkey",
+            Self::MediaButton(_) => "media-button",
         }
     }
 }
