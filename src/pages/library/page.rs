@@ -513,17 +513,13 @@ impl AppState {
                 }
                 grid
             };
-            let panel = div()
-                .p(px(18.))
-                .rounded(p.r(14.))
-                .border_1()
-                .border_color(p.surface_line())
-                .bg(p.surface())
+            // AES-01：播客库不再套外层圆角描边面板，也不内嵌搜索框——
+            // 网格直接铺到版心，容器交给暗房底（标准①④）；搜索走顶部药丸 / Ctrl+K。
+            return div()
                 .flex()
                 .flex_col()
-                .child(div().child(searchbar))
-                .child(div().mt(px(16.)).child(body));
-            return div().flex().flex_col().child(head).child(panel);
+                .child(head)
+                .child(div().mt(px(8.)).child(body));
         }
 
         div()
