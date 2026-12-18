@@ -598,4 +598,47 @@ mod tests {
             prev = v;
         }
     }
+
+    /// 60fps 逐帧复核：把弹簧压进各真实窗口（120/180/240/260/320/340/560ms），按 16.67ms 采样——
+    /// 全程单调、无台阶，单帧增量有上限，末帧（含落 1）的增量很小，不会出现「到点硬跳」。
+    /// 另按真实秒数复核墙面飞行用的 `spring_step`（400ms 窗口）。
+    #[test]
+    fn spring_fill_is_smooth_at_sixty_fps() {
+        for window_ms in [120u32, 180, 240, 260, 320, 340, 560] {
+            let frames = (window_ms as f32 * 60. / 1000.).ceil().max(1.) as u32;
+            let mut prev = 0.;
+            let mut max_step: f32 = 0.;
+            let mut last_step = 0.;
+            for i in 1..=frames {
+                let v = if i == frames {
+                    1.
+                } else {
+                    spring_fill(i as f32 / frames as f32)
+                };
+                let d = v - prev;
+                assert!(d >= -1e-5, "{window_ms}ms 第 {i} 帧回弹 {prev} -> {v}");
+                max_step = max_step.max(d);
+                last_step = d;
+                prev = v;
+            }
+            assert_eq!(prev, 1., "{window_ms}ms 末帧必须精确落 1");
+            assert!(
+                max_step <= 0.40,
+                "{window_ms}ms 单帧增量 {max_step:.3} 过大"
+            );
+            assert!(last_step <= 0.08, "{window_ms}ms 末帧仍跃迁 {last_step:.3}");
+        }
+        // 墙面飞行：按真实秒数采样 400ms（24 帧），峰值单帧增量 ~0.11
+        let mut prev = 0.;
+        let mut peak: f32 = 0.;
+        for i in 1..=24 {
+            let v = spring_step(i as f32 / 60.);
+            let d = v - prev;
+            assert!(d >= -1e-4, "墙面弹簧第 {i} 帧回弹 {prev} -> {v}");
+            peak = peak.max(d);
+            prev = v;
+        }
+        assert!(peak <= 0.15, "墙面弹簧单帧峰值 {peak:.3}");
+        assert!(prev > 0.99, "400ms 时墙面弹簧应已过 99%，实际 {prev:.4}");
+    }
 }
