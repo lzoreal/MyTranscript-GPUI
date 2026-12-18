@@ -428,6 +428,22 @@ impl AppState {
                 "桌面读「CSS 覆盖」＋「手机 CSS」，手机只读「手机 CSS」（留空则用来源主题的手机层）。HTML 只接受静态标记：script / iframe / 内联事件会被移除。CSS 写坏导致界面不可读时，点「停用」即可立刻回到当前主题。",
             ));
 
-        div().flex().flex_col().child(grid).child(form)
+        let motion_row = div()
+            .mt(px(12.))
+            .flex()
+            .flex_col()
+            .child(section(
+                p,
+                "动效",
+                "等价 prefers-reduced-motion；环境变量 MYT_REDUCED_MOTION=1 仍可强制开启",
+            ))
+            .child(self.toggle_row(p, Togg::ReducedMotion, self.prefs.reduced_motion(), cx));
+
+        div()
+            .flex()
+            .flex_col()
+            .child(grid)
+            .child(motion_row)
+            .child(form)
     }
 }

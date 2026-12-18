@@ -14,7 +14,7 @@
 use gpui::prelude::*;
 use gpui::{AnimationExt, Hsla, InteractiveElement, Pixels, SpringAnimation, SpringConfig, div};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// hover / fade 两张表都是渲染期按 key 生长的（`format!("cs-item-{i}")` 一类），
@@ -39,16 +39,41 @@ struct MotionTable {
     active: HashSet<String>,
 }
 
-/// 等价于 CSS `prefers-reduced-motion` 的开关：环境变量 `MYT_REDUCED_MOTION=1|true` 时，
-/// hover 渐变、chrome 收起/展开、海报墙飞行与所有 `with_animation` 定时动画全部直接跳位。
-/// （AES-14：全仓原先没有 reduced-motion 退路。）
+/// 环境变量强制开关（`MYT_REDUCED_MOTION=1|true`，测试与命令行用）。
+pub fn env_reduced_motion() -> bool {
+    std::env::var("MYT_REDUCED_MOTION")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
+/// 生效规则（纯函数，方便单测）：设置页开关 **或** 环境变量，任一为真即减弱。
+pub fn reduced_effective(pref_on: bool, env_on: bool) -> bool {
+    pref_on || env_on
+}
+
+/// 进程级状态：0 = 尚未定（读一次环境变量），1 = 关，2 = 开。
+static REDUCED: AtomicU8 = AtomicU8::new(0);
+
+/// 等价于 CSS `prefers-reduced-motion` 的开关：开时 hover 渐变、chrome 收起/展开、
+/// 海报墙飞行与所有 `with_animation` 定时动画全部直接跳位。
+/// 来源两处（AES-14）：设置页「外观与主题 → 减弱动效」（落盘 `Saved.reduced_motion`，
+/// 启动时由 [`set_reduced_motion`] 灌进来）与环境变量 `MYT_REDUCED_MOTION=1|true`（强制开）。
 pub fn reduced_motion() -> bool {
-    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *FLAG.get_or_init(|| {
-        std::env::var("MYT_REDUCED_MOTION")
-            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false)
-    })
+    match REDUCED.load(Ordering::Relaxed) {
+        1 => false,
+        2 => true,
+        _ => {
+            let v = env_reduced_motion();
+            REDUCED.store(if v { 2 } else { 1 }, Ordering::Relaxed);
+            v
+        }
+    }
+}
+
+/// 设置页开关变动 / 存档回灌时调用：把「偏好 or 环境变量」写进进程级状态，立刻生效。
+pub fn set_reduced_motion(pref_on: bool) {
+    let eff = reduced_effective(pref_on, env_reduced_motion());
+    REDUCED.store(if eff { 2 } else { 1 }, Ordering::Relaxed);
 }
 
 /// `with_animation` 时长的唯一出口：reduced-motion 时压到 1ms（动画直接落终态），
@@ -565,6 +590,15 @@ mod tests {
             assert!(v >= prev - 1e-4, "step {i} 回弹：{prev} -> {v}");
             prev = v;
         }
+    }
+
+    /// 减弱动效的两处来源取「或」：设置页开关（落盘）或环境变量，任一为真即生效。
+    #[test]
+    fn reduced_motion_pref_or_env_both_turn_it_on() {
+        assert!(!reduced_effective(false, false));
+        assert!(reduced_effective(true, false));
+        assert!(reduced_effective(false, true));
+        assert!(reduced_effective(true, true));
     }
 
     /// reduced-motion 覆盖所有 `with_animation`：开关打开时时长一律压到 1ms，关闭时至少 1ms。

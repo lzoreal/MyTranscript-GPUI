@@ -310,6 +310,10 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
         ),
         Togg::AutoKeepFavorites => ("收藏保护", "自动清理时保留已收藏单集的离线文件"),
         Togg::AutoNotify => ("新单集通知", "刷新发现新集时弹系统通知"),
+        Togg::ReducedMotion => (
+            "减弱动效",
+            "悬停渐变、侧栏与底栏展开、墙面弹簧与所有定时动画全部直接跳位；不影响播放",
+        ),
         Togg::Module(_) => return None,
     })
 }

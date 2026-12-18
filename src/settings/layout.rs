@@ -265,6 +265,21 @@ impl AppState {
             Togg::AutoNotify => {
                 *self.prefs.auto_notify_mut() = !self.prefs.auto_notify();
             }
+            Togg::ReducedMotion => {
+                let on = !self.prefs.reduced_motion();
+                *self.prefs.reduced_motion_mut() = on;
+                crate::motion::set_reduced_motion(on);
+                self.toast(
+                    if on {
+                        "已开启减弱动效：过渡与弹簧会直接到位。"
+                    } else if crate::motion::env_reduced_motion() {
+                        "已关闭设置项；但环境变量 MYT_REDUCED_MOTION 仍强制开启减弱动效。"
+                    } else {
+                        "已关闭减弱动效。"
+                    },
+                    cx,
+                );
+            }
             Togg::Module(id) => {
                 let id = crate::settings::canonical_module(id);
                 let was = self.module_on(id);

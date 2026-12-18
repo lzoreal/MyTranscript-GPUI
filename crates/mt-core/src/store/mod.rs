@@ -121,6 +121,10 @@ pub struct Saved {
     pub subtitles_on: bool,
     #[serde(default = "default_true")]
     pub sidebar: bool,
+    /// 设置页「减弱动效」：开 = 悬停渐变 / 侧栏 / dock / 墙面弹簧 / 定时动画全部直接跳位
+    /// （等价 CSS `prefers-reduced-motion`）。纯加字段 `#[serde(default)]`：老档缺省为关，不升 SCHEMA。
+    #[serde(default)]
+    pub reduced_motion: bool,
     #[serde(default)]
     pub mode: usize,
     #[serde(default)]
@@ -365,6 +369,7 @@ impl Default for Saved {
             asr_model: d_asr_model(),
             subtitles_on: true,
             sidebar: true,
+            reduced_motion: false,
             mode: 0,
             station: None,
             auto_next: true,

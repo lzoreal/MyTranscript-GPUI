@@ -189,12 +189,14 @@ pub enum Togg {
     AutoDeleteNotInQueue,
     AutoKeepFavorites,
     AutoNotify,
+    /// 外观与主题 pane：减弱动效（AES-14，落盘 `prefs.reduced_motion`）。
+    ReducedMotion,
     Module(&'static str),
 }
 
 impl Togg {
     /// 静态表里的固定开关（`Togg::Module(id)` 的文案来自模块表，不在此列）。
-    pub const ALL_FIXED: [Togg; 15] = [
+    pub const ALL_FIXED: [Togg; 16] = [
         Togg::AutoNext,
         Togg::Remember,
         Togg::SkipAds,
@@ -210,6 +212,7 @@ impl Togg {
         Togg::AutoDeleteNotInQueue,
         Togg::AutoKeepFavorites,
         Togg::AutoNotify,
+        Togg::ReducedMotion,
     ];
 }
 

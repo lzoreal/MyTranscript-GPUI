@@ -15,6 +15,8 @@ pub struct Prefs {
     html_override: String,
     region_json: String,
     sidebar: bool,
+    /// 减弱动效（AES-14）：等价 prefers-reduced-motion，落盘；环境变量 `MYT_REDUCED_MOTION` 仍可强制开启。
+    reduced_motion: bool,
 
     // —— 播放 ——
     auto_next: bool,
@@ -92,6 +94,7 @@ impl Default for Prefs {
             html_override: String::new(),
             region_json: String::new(),
             sidebar: true,
+            reduced_motion: false,
 
             auto_next: true,
             advance_secs: 60,
@@ -168,6 +171,7 @@ impl Prefs {
             html_override: s.html_override.clone(),
             region_json: s.region_json.clone(),
             sidebar: s.sidebar,
+            reduced_motion: s.reduced_motion,
 
             auto_next: s.auto_next,
             advance_secs: s.advance_secs.min(600),
@@ -248,6 +252,7 @@ impl Prefs {
         s.html_override = self.html_override.clone();
         s.region_json = self.region_json.clone();
         s.sidebar = self.sidebar;
+        s.reduced_motion = self.reduced_motion;
 
         s.auto_next = self.auto_next;
         s.advance_secs = self.advance_secs;
@@ -367,6 +372,12 @@ impl Prefs {
     }
     pub fn sidebar_mut(&mut self) -> &mut bool {
         &mut self.sidebar
+    }
+    pub fn reduced_motion(&self) -> bool {
+        self.reduced_motion
+    }
+    pub fn reduced_motion_mut(&mut self) -> &mut bool {
+        &mut self.reduced_motion
     }
     pub fn auto_next(&self) -> bool {
         self.auto_next
@@ -727,6 +738,7 @@ mod tests {
             html_override: "html".into(),
             region_json: "rj".into(),
             sidebar: false,
+            reduced_motion: true,
             auto_next: true,
             advance_secs: 12,
             single_stream: false,

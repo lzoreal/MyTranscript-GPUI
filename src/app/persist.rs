@@ -27,6 +27,8 @@ impl AppState {
             .map(|(k, v)| (k.clone(), v.clone().normalized()))
             .collect();
         self.prefs = Prefs::from_saved(&saved);
+        // 设置页「减弱动效」随存档回灌（与环境变量取或），必须在首帧渲染前落进 motion 的进程级状态。
+        crate::motion::set_reduced_motion(self.prefs.reduced_motion());
         self.rt.audio().set_speed(self.prefs.speed());
         *self.library.radio_favs_mut() = saved.radio_favs.clone();
         *self.library.my_stations_mut() = saved.my_stations.clone();
