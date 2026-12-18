@@ -32,7 +32,7 @@ fn dock_mmss(secs: f32) -> String {
 /// dock / 顶栏展开收起的缓动。AES-14：不再用真壳的
 /// `cubic-bezier(.22,.61,.36,1)`，改走墙面同一条弹簧（刚度 300 / 阻尼 34），
 /// 整站只有一套运动语言。`t` 是 GPUI 动画的归一化进度，按 240ms 名义时长换算成秒。
-fn dock_ease(t: f32) -> f32 {
+pub(crate) fn dock_ease(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     if t <= 0. {
         return 0.;
@@ -586,6 +586,13 @@ impl AppState {
             });
         })
         .detach();
+    }
+
+    /// dock 展开时占掉的高度（含 20px 底距）。AES-10：墙面在 dock 展开时把这一条
+    /// 让成暗房底，墙底瓦片的标题不再被展开条压住。
+    pub(crate) fn poster_dock_reserved_h(&self) -> f32 {
+        let has_ep = self.current_episode().is_some() || self.library.live();
+        (if has_ep { 104. } else { 50. }) + 20.
     }
 
     /// 底部播放器（folia-poster）：阅读态 580px；普通页有封面固定 700px 常开；

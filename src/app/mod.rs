@@ -95,7 +95,7 @@ mod chrome_bar;
 mod chrome_idle;
 mod chrome_mini;
 mod chrome_nav;
-mod chrome_poster;
+pub(crate) mod chrome_poster;
 mod chrome_top;
 mod confirm;
 mod desktop_sync;

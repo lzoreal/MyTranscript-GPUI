@@ -149,6 +149,13 @@ impl AppState {
         if crate::probe::on("MYT_PLAYING") {
             *self.library.playing_mut() = true;
         }
+        // 截图/自动化用：强制底部 dock 处于展开态。展开本来只由悬停触发，
+        // 而 snap 工具发不出应用能收到的指针移动事件（AES-10 的展开态只能这样实拍）。
+        if crate::probe::on("MYT_DOCK_OPEN") {
+            *self.ui.poster_dock_open_mut() = true;
+            *self.ui.poster_dock_shown_mut() = true;
+            *self.ui.poster_dock_gen_mut() = 1;
+        }
         if crate::probe::on("MYT_BILINGUAL") {
             *self.prefs.bilingual_mut() = true;
         }

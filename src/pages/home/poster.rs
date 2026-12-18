@@ -3125,7 +3125,54 @@ impl AppState {
             }
             plane = plane.child(col);
         }
-        div().child(plane)
+        // AES-10：dock 展开时把墙底让出来——用暗房底色盖住 dock 那一条，
+        // 高度随 dock 的展开进度升起，墙底三张瓦片的标题不再被展开条压住。
+        // （墙面自己消费滚轮、不滚外层页面，所以视口就是 plane 的顶部 vh_now。）
+        // 顶上留 28px 渐隐，避免在瓦片中间切出一条硬边。
+        const FLOOR_FADE: f32 = 28.;
+        let reserved = self.poster_dock_reserved_h() + FLOOR_FADE;
+        let peek_on = self.ui.poster_peek().is_some();
+        let dock_open = self.ui.poster_dock_open() && !peek_on;
+        let dock_gen = self.ui.poster_dock_gen();
+        let floor_top = (vh_now - reserved).max(0.);
+        let bg: gpui::Hsla = p.bg.into();
+        let floor = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(px(floor_top))
+            .h(px(if dock_open { reserved } else { 0. }))
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .w_full()
+                    .h(px(FLOOR_FADE))
+                    .flex_none()
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(bg.opacity(0.), 0.),
+                        linear_color_stop(bg, 1.),
+                    )),
+            )
+            .child(div().w_full().flex_1().bg(p.bg));
+        let floor: gpui::AnyElement = if dock_gen > 0 {
+            floor
+                .with_animation(
+                    gpui::ElementId::Name(format!("poster-dock-floor-{dock_gen}-{peek_on}").into()),
+                    Animation::new(std::time::Duration::from_millis(180)),
+                    move |el, t| {
+                        let e = crate::app::chrome_poster::dock_ease(t);
+                        let k = if dock_open { e } else { 1. - e };
+                        el.h(px(reserved * k))
+                    },
+                )
+                .into_any_element()
+        } else {
+            floor.into_any_element()
+        };
+        div().relative().child(plane).child(floor)
     }
 }
 
