@@ -16,6 +16,7 @@ impl AppState {
         if !self.ad_ready() {
             return None;
         }
+        let poster = p.pack.poster();
         self.ai_ads_ensure();
         let ranges = self.ad_ranges();
         let (busy_ai, ai_count, ai_err) = self.ai_ads_view();
@@ -113,9 +114,14 @@ impl AppState {
             .mb(px(8.))
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(px(if poster { 15. } else { 13. }))
+                    .font_weight(if poster {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
                     .text_color(p.ink)
-                    .child(ui::display(p, "广告区间", 13.)),
+                    .child(ui::display(p, "广告区间", if poster { 15. } else { 13. })),
             )
             .child(
                 div()
@@ -204,19 +210,19 @@ impl AppState {
             .text_color(p.dim)
             .child("文本启发式只认字幕里明说的赞助句式；「✦ AI 识别」可补出主持人软广、品牌口播，结果仍需人工复核。自动跳过只在播放这一集时生效。");
 
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .my(px(14.))
-            .p(px(14.))
-            .pl(px(16.))
-            .pr(px(16.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(p.line)
-            .bg(p.overlay_bg())
-            .child(head)
-            .child(body);
+        let mut panel = div().flex().flex_col().my(px(14.));
+        // AES-01：海报墙「去容器」——广告面板不留底/描边/圆角/内距，直接落在暗房底上。
+        if !poster {
+            panel = panel
+                .p(px(14.))
+                .pl(px(16.))
+                .pr(px(16.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(p.line)
+                .bg(p.overlay_bg());
+        }
+        let mut panel = panel.child(head).child(body);
         if let Some(err) = ai_err {
             panel = panel.child(
                 div()

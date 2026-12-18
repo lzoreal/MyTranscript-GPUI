@@ -43,6 +43,7 @@ impl AppState {
     }
 
     pub fn ask_panel(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let poster = p.pack.poster();
         let ep_id = self
             .current_episode()
             .map(|e| e.id.clone())
@@ -68,8 +69,12 @@ impl AppState {
             .mb(px(8.))
             .child(
                 div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(if poster { 15. } else { 13. }))
+                    .font_weight(if poster {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::SEMIBOLD
+                    })
                     .text_color(p.ink)
                     .child("本集问答"),
             )
@@ -103,17 +108,17 @@ impl AppState {
             .child(search_btn)
             .child(ai_btn);
 
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .p(px(14.))
-            .mt(px(14.))
-            .border_1()
-            .border_color(p.line)
-            .rounded(p.r(12.))
-            .bg(p.overlay_bg())
-            .child(head)
-            .child(box_row);
+        let mut panel = div().flex().flex_col().mt(px(14.));
+        // AES-01：海报墙「去容器」——问答面板不留底/描边/圆角/内距，直接落在暗房底上。
+        if !poster {
+            panel = panel
+                .p(px(14.))
+                .border_1()
+                .border_color(p.line)
+                .rounded(p.r(12.))
+                .bg(p.overlay_bg());
+        }
+        let mut panel = panel.child(head).child(box_row);
 
         // —— 回答区 ——
         if busy && answer.is_empty() {
