@@ -21,14 +21,17 @@ pub struct PickSpec {
 pub const PICK_SPECS: [PickSpec; 12] = [
     PickSpec {
         title: "默认播放速度",
-        sub: "新单集开始播放时使用",
+        sub: "新单集开始播放时使用（0.5–3×；保音高开启时变速不变调）",
         opts: &[
+            ("0.5×", "0.5"),
             ("0.75×", "0.75"),
             ("1×", "1"),
             ("1.25×", "1.25"),
             ("1.5×", "1.5"),
             ("1.75×", "1.75"),
             ("2×", "2"),
+            ("2.5×", "2.5"),
+            ("3×", "3"),
         ],
     },
     PickSpec {
@@ -318,6 +321,10 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
             "全局热键与系统媒体控制",
             "应用不在前台也能用 Ctrl+Alt+… 控播 / 标记此刻；并在系统媒体卡片、锁屏与蓝牙耳机媒体键里显示和操作当前单集",
         ),
+        Togg::PreservePitch => (
+            "保音高变速",
+            "0.5–3× 变速时以 WSOLA 对齐波形，人声音高保持不变；关闭则回到线性重采样（快放会变尖、慢放会变沉）",
+        ),
         Togg::Module(_) => return None,
     })
 }
@@ -427,11 +434,16 @@ mod tests {
     fn float_values_match_without_decimal() {
         let mut p = Prefs::default();
         write(Pick::Speed, &mut p, "1");
-        assert_eq!(index_of(Pick::Speed, &p), 1);
+        assert_eq!(index_of(Pick::Speed, &p), 2);
         write(Pick::Speed, &mut p, "1.5");
-        assert_eq!(index_of(Pick::Speed, &p), 3);
+        assert_eq!(index_of(Pick::Speed, &p), 4);
         // 落盘被外部写成 1.0 也要认成「1×」
         *p.speed_mut() = 1.0;
-        assert_eq!(index_of(Pick::Speed, &p), 1);
+        assert_eq!(index_of(Pick::Speed, &p), 2);
+        // 新档位：0.5× / 2.5× / 3× 都要能回读
+        for (i, v) in [(0usize, "0.5"), (7, "2.5"), (8, "3")] {
+            write(Pick::Speed, &mut p, v);
+            assert_eq!(index_of(Pick::Speed, &p), i, "{v} 回读错位");
+        }
     }
 }

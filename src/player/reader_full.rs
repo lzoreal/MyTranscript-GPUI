@@ -916,13 +916,8 @@ impl AppState {
                         )
                         .id("rdx-chip-speed")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            // 真壳 DOCK_RATES = [1, 1.25, 1.5, 1.75, 2, 0.75]，点一下顺延一格
-                            const RATES: [f32; 6] = [1., 1.25, 1.5, 1.75, 2., 0.75];
-                            let at = RATES
-                                .iter()
-                                .position(|r| (this.prefs.speed() - r).abs() < 0.01);
-                            *this.prefs.speed_mut() =
-                                RATES[(at.map(|i| i + 1).unwrap_or(0)) % RATES.len()];
+                            // 档位见 `crate::app::SPEED_RATES`（0.5–3×），点一下顺延一格
+                            *this.prefs.speed_mut() = crate::app::next_speed(this.prefs.speed());
                             this.save();
                             cx.notify();
                         })),

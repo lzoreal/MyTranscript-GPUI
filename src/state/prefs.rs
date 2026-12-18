@@ -19,6 +19,8 @@ pub struct Prefs {
     reduced_motion: bool,
     /// 全局热键与系统媒体控制（SMTC）：关掉后热键不响应、媒体卡片清空。
     global_hotkeys: bool,
+    /// 保音高变速：倍速 ≠ 1 时用 WSOLA 保持音高（关掉回到线性重采样）。
+    preserve_pitch: bool,
 
     // —— 播放 ——
     auto_next: bool,
@@ -99,6 +101,7 @@ impl Default for Prefs {
             sidebar: true,
             reduced_motion: false,
             global_hotkeys: true,
+            preserve_pitch: true,
 
             auto_next: true,
             advance_secs: 60,
@@ -178,6 +181,7 @@ impl Prefs {
             sidebar: s.sidebar,
             reduced_motion: s.reduced_motion,
             global_hotkeys: s.global_hotkeys,
+            preserve_pitch: s.preserve_pitch,
 
             auto_next: s.auto_next,
             advance_secs: s.advance_secs.min(600),
@@ -191,7 +195,7 @@ impl Prefs {
             skip_chapter_ads: s.skip_chapter_ads,
             skip_silence: s.skip_silence,
             loudness: s.loudness,
-            speed: s.speed.clamp(0.5, 2.),
+            speed: s.speed.clamp(0.5, 3.),
             sleep_min: s.sleep_min,
             cont_mode: s.cont_mode,
             sleep_episode: s.sleep_episode,
@@ -261,6 +265,7 @@ impl Prefs {
         s.sidebar = self.sidebar;
         s.reduced_motion = self.reduced_motion;
         s.global_hotkeys = self.global_hotkeys;
+        s.preserve_pitch = self.preserve_pitch;
 
         s.auto_next = self.auto_next;
         s.advance_secs = self.advance_secs;
@@ -393,6 +398,12 @@ impl Prefs {
     }
     pub fn global_hotkeys_mut(&mut self) -> &mut bool {
         &mut self.global_hotkeys
+    }
+    pub fn preserve_pitch(&self) -> bool {
+        self.preserve_pitch
+    }
+    pub fn preserve_pitch_mut(&mut self) -> &mut bool {
+        &mut self.preserve_pitch
     }
     pub fn auto_next(&self) -> bool {
         self.auto_next
@@ -761,6 +772,7 @@ mod tests {
             sidebar: false,
             reduced_motion: true,
             global_hotkeys: false,
+            preserve_pitch: false,
             auto_next: true,
             advance_secs: 12,
             single_stream: false,
@@ -832,7 +844,7 @@ mod tests {
         )
         .expect("越界数值也要能读");
         let p = Prefs::from_saved(&s);
-        assert_eq!(p.speed, 2.);
+        assert_eq!(p.speed, 3., "倍速上限 3×（0.5–3×）");
         assert_eq!(p.advance_secs, 600);
         assert_eq!(p.vol_cap, 0.5);
         assert_eq!(p.skip_level, SkipLevel::All);

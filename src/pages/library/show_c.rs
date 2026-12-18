@@ -16,6 +16,7 @@ impl AppState {
     ) -> Div {
         let pref = self.show_pref(slug);
         let speed_ctl = self.show_speed_ctl(p, slug, pref.speed, cx);
+        let eq_ctl = self.show_eq_ctl(p, slug, pref.eq, cx);
         let auto_ctl = self.show_switch_ctl(p, slug, "auto", pref.auto_download, cx);
         let notify_ctl = self.show_switch_ctl(p, slug, "notify", pref.notify, cx);
         let intro_ctl = self.show_skip_ctl(p, slug, 0, pref.skip_intro, cx);
@@ -62,6 +63,13 @@ impl AppState {
                 "播放速度",
                 "进入本节目时使用；播放器里改速度只影响本次",
                 speed_ctl,
+                poster,
+            ))
+            .child(setting_row(
+                p,
+                "音效预设",
+                "点一下循环切换：人声增强提亮 2.8kHz 并切掉低频轰鸣，护耳压刺耳齿音",
+                eq_ctl,
                 poster,
             ))
             .child(setting_row(
@@ -243,6 +251,47 @@ impl AppState {
             )
     }
 
+    fn show_eq_ctl(
+        &mut self,
+        p: &Palette,
+        slug: &str,
+        eq: u8,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let names = crate::audio::EQ_NAMES;
+        let cur = (eq as usize).min(names.len() - 1);
+        let label = names[cur];
+        let key = "show-eq-btn";
+        let slug = slug.to_string();
+        let hover_col = self.rt.motion().hover_color(key, p.ink, p.accent);
+        div()
+            .relative()
+            .id(key)
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .h(px(32.))
+            .px(px(12.))
+            .border_1()
+            .border_color(
+                self.rt
+                    .motion()
+                    .hover_color("show-eq-border", p.line, p.accent),
+            )
+            .rounded(p.r(8.))
+            .text_size(px(11.5))
+            .text_color(hover_col)
+            .cursor_pointer()
+            .child(label)
+            .child(icons::icon("chevron_right", 10., p.muted))
+            .child(self.rt.motion().hover_probe(key, key))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let s = slug.clone();
+                let next = ((cur + 1) % names.len()) as u8;
+                this.set_show_pref(&s, move |pf| pf.eq = next, cx);
+            }))
+    }
+
     fn show_speed_ctl(
         &mut self,
         p: &Palette,
@@ -250,7 +299,7 @@ impl AppState {
         speed: f32,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
-        const OPTS: [f32; 6] = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+        const OPTS: [f32; 9] = crate::app::SPEED_RATES;
         let effective = if speed > 0.0 { speed } else { 1.0 };
         let label = crate::app::speed_label(effective);
         let key = "show-speed-btn";

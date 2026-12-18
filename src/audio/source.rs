@@ -662,6 +662,10 @@ pub struct Shared {
     pub volume: AtomicU32,
     /// 播放倍速，千分比（1000 = 1×）。
     pub speed: AtomicU32,
+    /// 保音高变速（WSOLA）：true 时倍速不变调，false 回到线性重采样
+    pub preserve: AtomicBool,
+    /// 音效预设编号（`audio::EQ_NAMES` 下标；0 = 原声）
+    pub eq: AtomicU32,
     pub err: Mutex<Option<String>>,
     pub title: Mutex<Option<String>>,
     /// 实时识别采样开关与 16k 单声道缓冲。

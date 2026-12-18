@@ -34,6 +34,8 @@ impl Audio {
             loading: AtomicBool::new(false),
             volume: AtomicU32::new(800),
             speed: AtomicU32::new(1000),
+            preserve: AtomicBool::new(true),
+            eq: AtomicU32::new(0),
             err: Mutex::new(None),
             title: Mutex::new(None),
             tap_on: AtomicBool::new(false),
@@ -85,10 +87,19 @@ impl Audio {
     pub fn stop(&self) {
         let _ = self.tx.send(Cmd::Stop);
     }
-    /// 变速：解码线程按千分比做线性重采样，位置随输出帧走，所以进度也是真倍速。
+    /// 变速：保音高开启（默认）走 WSOLA 不变调；关闭时按千分比做线性重采样（音调跟着变）。
+    /// 位置随输出帧走，所以进度也是真倍速。
     pub fn set_speed(&self, v: f32) {
         let pm = (v.clamp(0.5, 3.) * 1000.) as u32;
         self.shared.speed.store(pm, Ordering::Relaxed);
+    }
+    /// 开/关保音高变速（默认开）。
+    pub fn set_preserve_pitch(&self, on: bool) {
+        self.shared.preserve.store(on, Ordering::Relaxed);
+    }
+    /// 音效预设（`audio::EQ_NAMES` 下标；0 = 原声）。
+    pub fn set_eq(&self, preset: u8) {
+        self.shared.eq.store(preset as u32, Ordering::Relaxed);
     }
     pub fn set_volume(&self, v: f32) {
         let _ = self.tx.send(Cmd::Volume((v.clamp(0., 1.) * 1000.) as u32));

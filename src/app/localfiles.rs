@@ -45,6 +45,7 @@ impl AppState {
         self.rt.audio().stop();
         *self.library.live_mut() = false;
         *self.library.playing_mut() = true;
+        self.rt.audio().set_eq(0);
         self.rt.audio().play(path, title, 0);
         self.toast(format!("正在播放本地文件 {title}"), cx);
     }

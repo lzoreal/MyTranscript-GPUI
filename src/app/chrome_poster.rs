@@ -1159,11 +1159,7 @@ impl AppState {
                 false,
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                const RATES: [f32; 6] = [1., 1.25, 1.5, 1.75, 2., 0.75];
-                let at = RATES
-                    .iter()
-                    .position(|r| (this.prefs.speed() - r).abs() < 0.01);
-                *this.prefs.speed_mut() = RATES[(at.map(|i| i + 1).unwrap_or(0)) % RATES.len()];
+                *this.prefs.speed_mut() = crate::app::next_speed(this.prefs.speed());
                 this.save();
                 cx.notify();
             })),

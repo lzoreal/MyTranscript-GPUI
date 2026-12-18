@@ -200,6 +200,7 @@ fn show_prefs_default_and_normalize() {
             notify: true,
             skip_intro: 9999,
             skip_outro: 12,
+            eq: 99,
         }
         .normalized(),
     );
@@ -207,6 +208,16 @@ fn show_prefs_default_and_normalize() {
     assert!(!m["the-daily"].auto_download);
     assert_eq!(m["the-daily"].skip_intro, 600);
     assert_eq!(m["the-daily"].skip_outro, 12);
+    assert_eq!(
+        m["the-daily"].eq,
+        super::EQ_PRESET_MAX,
+        "越界音效预设夹回上限"
+    );
+    // 老档里的 show_prefs 条目没有 eq 字段：缺省为原声 0
+    let old = parse(r#"{"v":4,"show_prefs":{"s":{"speed":1.25,"skip_intro":10}}}"#)
+        .expect("旧 ShowPref 也要能读");
+    assert_eq!(old.show_prefs["s"].eq, 0);
+    assert_eq!(old.show_prefs["s"].speed, 1.25);
     let low = ShowPref {
         speed: 0.1,
         ..ShowPref::default()

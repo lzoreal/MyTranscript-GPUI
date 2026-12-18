@@ -135,12 +135,13 @@ impl AppState {
         self.library
             .show_prefs_mut()
             .insert(slug.to_string(), pref.clone());
-        // 改的是当前正在播的这档：速度/跳过头尾立刻生效（与真壳 setShowPref 同步）
+        // 改的是当前正在播的这档：速度/音效/跳过头尾立刻生效（与真壳 setShowPref 同步）
         if self.current_episode().is_some_and(|ep| ep.slug == slug) {
             if pref.speed > 0.0 {
                 *self.prefs.speed_mut() = pref.speed;
                 self.rt.audio().set_speed(pref.speed);
             }
+            self.rt.audio().set_eq(pref.eq);
             *self.rt.intro_done_mut() = false;
             *self.rt.outro_done_mut() = false;
         }
@@ -157,6 +158,8 @@ impl AppState {
             *self.prefs.speed_mut() = pref.speed;
         }
         self.rt.audio().set_speed(self.prefs.speed());
+        // 每节目音效预设：进入本节目时套用
+        self.rt.audio().set_eq(pref.eq);
         if pref.skip_intro > 0 && self.library.elapsed() <= 0.2 {
             let at = pref.skip_intro as f32;
             *self.library.elapsed_mut() = at;

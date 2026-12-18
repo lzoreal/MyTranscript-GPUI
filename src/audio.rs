@@ -22,10 +22,13 @@ use symphonia::core::units::Time;
 
 mod clock;
 mod engine;
+mod eq;
 mod source;
+mod stretch;
 
 pub use clock::PlayClock;
 pub use engine::*;
+pub use eq::EQ_NAMES;
 pub use source::*;
 
 use engine::sys;
@@ -56,6 +59,10 @@ struct Session {
     /// 预解码的原速 PCM（内容时间轴，交错 i16）与下一个输出帧在里面的分数帧位置。
     pending: Vec<i16>,
     phase: f64,
+    /// 保音高变速（WSOLA）状态；1× 或关闭保音高时由线性重采样路径接管。
+    wsola: stretch::Wsola,
+    /// 输出端 3 段 EQ（按声道独立滤波链）。
+    eq: eq::Eq,
     finished: bool,
     seekable: bool,
     packets: u64,
@@ -186,6 +193,8 @@ impl Session {
             cursor: 0,
             pending: Vec::new(),
             phase: 0.,
+            wsola: stretch::Wsola::new(),
+            eq: eq::Eq::new(),
             finished: false,
             seekable,
             packets: 0,
@@ -397,6 +406,8 @@ impl Session {
         self.decoder.reset();
         self.pending.clear();
         self.phase = 0.;
+        self.wsola.reset();
+        self.eq.reset();
         self.finished = false;
         self.starved = false;
         self.pausing = false;
@@ -458,8 +469,19 @@ impl Session {
     }
 
     /// 用线性插值把 PCM 缓存重采样出最多 `want_frames` 个输出帧（step = 倍速，1× 也走同一路径）。
+    /// 倍速 ≠ 1 且开启「保音高」时改走 WSOLA（[`Self::produce_stretch`]）。
     fn produce_frames(&mut self, shared: &Shared, want_frames: usize, step: f64) -> Vec<i16> {
         let ch = self.channels.max(1);
+        if shared.preserve.load(Ordering::Relaxed) && (step - 1.0).abs() > 0.005 {
+            return self.produce_stretch(shared, want_frames, step);
+        }
+        // 从 WSOLA 切回线性：pending[0] 是上一合成帧的起点，而输出已经走到其后 hop 帧处，
+        // 跳过这段重叠即可无缝接回。
+        if self.wsola.is_active() {
+            let skip = self.wsola.hop();
+            self.wsola.reset();
+            self.phase = skip as f64;
+        }
         let mut out: Vec<i16> = Vec::with_capacity(want_frames * ch);
         while out.len() / ch < want_frames {
             loop {
@@ -500,6 +522,46 @@ impl Session {
         out
     }
 
+    /// 保音高变速：WSOLA 流式产出；输入不够就继续解码，到流末尾把窗尾吐完。
+    fn produce_stretch(&mut self, shared: &Shared, want_frames: usize, step: f64) -> Vec<i16> {
+        let ch = self.channels.max(1);
+        // 从线性路径切进 WSOLA：线性相位已消费的前缀先丢掉，WSOLA 从当前听到的位置起算
+        if !self.wsola.is_active() && self.phase >= 1.0 {
+            let skip = self.phase as usize;
+            let n_frames = self.pending.len() / ch;
+            let cut = skip.min(n_frames);
+            self.pending.drain(..cut * ch);
+            self.phase = 0.;
+        }
+        let mut out: Vec<i16> = Vec::with_capacity(want_frames * ch);
+        loop {
+            self.decode_ahead(shared);
+            let finished = self.finished;
+            let need = want_frames.saturating_sub(out.len() / ch);
+            if need == 0 {
+                break;
+            }
+            let got = self
+                .wsola
+                .produce(&mut self.pending, ch, self.rate, step, finished, need);
+            let empty = got.is_empty();
+            out.extend(got);
+            if out.len() / ch >= want_frames {
+                break;
+            }
+            if empty {
+                if finished {
+                    break;
+                }
+                // 再来一包（正常 decode_ahead 已补够；这里兜住极小包）
+                if !self.append_decoded(shared) {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
     fn fill(&mut self, shared: &Shared) {
         let gain = shared.volume.load(Ordering::Relaxed) as f32 / 1000.;
         let step = shared.speed.load(Ordering::Relaxed) as f64 / 1000.;
@@ -524,6 +586,14 @@ impl Session {
             let mut v = self.produce_frames(shared, want, step);
             if v.is_empty() {
                 return;
+            }
+            // 音效预设（3 段 EQ）：和音量/淡入同一层，改预设下一块立即生效
+            let preset = shared.eq.load(Ordering::Relaxed);
+            if preset != self.eq.preset() {
+                self.eq.configure(preset, self.rate, ch);
+            }
+            if !self.eq.is_bypass() {
+                self.eq.process(&mut v);
             }
             let frames = v.len() / ch;
             // 音量与淡入/淡出都做在「真正投递声卡」这一刻：改音量立即生效，

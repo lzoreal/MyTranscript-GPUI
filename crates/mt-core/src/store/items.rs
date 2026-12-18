@@ -145,7 +145,13 @@ pub struct ShowPref {
     pub skip_intro: u32,
     /// 剩余多少秒时结束或续播（0 关闭，最大 600）
     pub skip_outro: u32,
+    /// 本节目音效预设：0 原声 / 1 人声增强 / 2 低音增强 / 3 清晰高音 / 4 柔和护耳（0..=EQ_PRESET_MAX）
+    #[serde(default)]
+    pub eq: u8,
 }
+
+/// 节目级音效预设的最大编号（新增预设时同步 `audio::EQ_NAMES`）。
+pub const EQ_PRESET_MAX: u8 = 4;
 
 impl Default for ShowPref {
     fn default() -> Self {
@@ -155,12 +161,13 @@ impl Default for ShowPref {
             notify: true,
             skip_intro: 0,
             skip_outro: 0,
+            eq: 0,
         }
     }
 }
 
 impl ShowPref {
-    /// 把外部/旧档数据收进合法范围（速度只认 0 或 0.5..=3；跳过秒数 0..=600）。
+    /// 把外部/旧档数据收进合法范围（速度只认 0 或 0.5..=3；跳过秒数 0..=600；音效 0..=EQ_PRESET_MAX）。
     pub fn normalized(mut self) -> Self {
         if !self.speed.is_finite() || self.speed <= 0.0 {
             self.speed = 0.0;
@@ -169,6 +176,7 @@ impl ShowPref {
         }
         self.skip_intro = self.skip_intro.min(600);
         self.skip_outro = self.skip_outro.min(600);
+        self.eq = self.eq.min(EQ_PRESET_MAX);
         self
     }
 }

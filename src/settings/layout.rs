@@ -292,6 +292,19 @@ impl AppState {
                     cx,
                 );
             }
+            Togg::PreservePitch => {
+                let on = !self.prefs.preserve_pitch();
+                *self.prefs.preserve_pitch_mut() = on;
+                self.rt.audio().set_preserve_pitch(on);
+                self.toast(
+                    if on {
+                        "已开启保音高变速：变速时人声音高不变。"
+                    } else {
+                        "已关闭保音高变速：改回线性重采样。"
+                    },
+                    cx,
+                );
+            }
             Togg::Module(id) => {
                 let id = crate::settings::canonical_module(id);
                 let was = self.module_on(id);

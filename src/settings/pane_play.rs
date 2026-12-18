@@ -11,6 +11,8 @@ impl AppState {
     pub(crate) fn pane_play(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         out = out.child(self.pick_row(p, Pick::Speed, cx));
+        let pp = self.prefs.preserve_pitch();
+        out = out.child(self.toggle_row(p, Togg::PreservePitch, pp, cx));
         let auto_next = self.prefs.auto_next();
         out = out.child(self.toggle_row(p, Togg::AutoNext, auto_next, cx));
         let remember = self.prefs.remember();

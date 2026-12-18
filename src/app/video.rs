@@ -175,6 +175,7 @@ impl AppState {
         *self.rt.vid_loading_mut() = false;
         let play_path = wav.unwrap_or_else(|| path.clone());
         self.rt.audio().stop();
+        self.rt.audio().set_eq(0);
         self.rt.audio().play(&play_path, "video", 0);
         *self.rt.vid_mut() = crate::video::Frames::open(&path, base, 640, 360);
         *self.rt.vid_playing_mut() = true;
@@ -207,6 +208,7 @@ impl AppState {
                 let wav = crate::video::prepare_audio(&path)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|| path.clone());
+                self.rt.audio().set_eq(0);
                 self.rt.audio().play(&wav, "video", 0);
                 self.rt.audio().seek((at * 1000.) as u64);
             } else {

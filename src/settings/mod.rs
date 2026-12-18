@@ -193,12 +193,14 @@ pub enum Togg {
     ReducedMotion,
     /// 播放设置 pane：全局热键与系统媒体控制（落盘 `prefs.global_hotkeys`）。
     GlobalHotkeys,
+    /// 播放设置 pane：保音高变速（落盘 `prefs.preserve_pitch`）。
+    PreservePitch,
     Module(&'static str),
 }
 
 impl Togg {
     /// 静态表里的固定开关（`Togg::Module(id)` 的文案来自模块表，不在此列）。
-    pub const ALL_FIXED: [Togg; 17] = [
+    pub const ALL_FIXED: [Togg; 18] = [
         Togg::AutoNext,
         Togg::Remember,
         Togg::SkipAds,
@@ -216,6 +218,7 @@ impl Togg {
         Togg::AutoNotify,
         Togg::ReducedMotion,
         Togg::GlobalHotkeys,
+        Togg::PreservePitch,
     ];
 }
 

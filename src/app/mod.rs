@@ -657,6 +657,17 @@ impl AppState {
 }
 pub static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
+/// 倍速档位（0.5–3×）：设置页「默认播放速度」、节目页速度菜单、dock 倍速按钮共用。
+pub const SPEED_RATES: [f32; 9] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 2.5, 3.];
+
+/// dock 倍速按钮：点一下顺延到下一档；当前不在档位里时回到 1×。
+pub fn next_speed(cur: f32) -> f32 {
+    match SPEED_RATES.iter().position(|r| (cur - r).abs() < 0.01) {
+        Some(i) => SPEED_RATES[(i + 1) % SPEED_RATES.len()],
+        None => 1.,
+    }
+}
+
 /// 把崩溃现场（位置、消息、backtrace）落到存档目录 `logs/panic-<ts>.log`，
 /// 同时保留默认 hook 的 stderr 输出。release 保持 unwind（不设 panic=abort），
 /// 这样 `StreamEnd` 等 Drop 守卫在 panic 展开时仍能发结束事件，钩子也能落盘。

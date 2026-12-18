@@ -129,6 +129,9 @@ pub struct Saved {
     /// 老档缺省为开（旧版本没有这项能力，新版本默认启用），不升 SCHEMA。
     #[serde(default = "default_true")]
     pub global_hotkeys: bool,
+    /// 保音高变速：倍速 ≠ 1 时用 WSOLA 保持音高（默认开）。老档缺省为开，不升 SCHEMA。
+    #[serde(default = "default_true")]
+    pub preserve_pitch: bool,
     #[serde(default)]
     pub mode: usize,
     #[serde(default)]
@@ -378,6 +381,7 @@ impl Default for Saved {
             sidebar: true,
             reduced_motion: false,
             global_hotkeys: true,
+            preserve_pitch: true,
             mode: 0,
             station: None,
             auto_next: true,

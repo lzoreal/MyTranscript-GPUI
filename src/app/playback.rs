@@ -252,6 +252,8 @@ impl AppState {
         *self.library.playing_mut() = true;
         *self.library.live_name_mut() = name.to_string();
         *self.library.live_url_mut() = url.to_string();
+        // 电台/本地临时音源不属于任何节目：音效回到原声
+        self.rt.audio().set_eq(0);
         self.rt.audio().play(url, name, 0);
         self.toast(format!("正在收听 {name}"), cx);
         cx.notify();
@@ -276,6 +278,7 @@ impl AppState {
             *self.library.playing_mut() = true;
             *self.library.live_name_mut() = NAMES[i].to_string();
             *self.library.live_url_mut() = URLS[i].to_string();
+            self.rt.audio().set_eq(0);
             self.rt.audio().play(URLS[i], NAMES[i], 0);
             self.toast(format!("正在收听 {}", NAMES[i]), cx);
         }
