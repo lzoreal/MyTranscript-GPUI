@@ -212,7 +212,7 @@ impl AppState {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(gpui::Hsla::from(crate::theme::tokens::black_80()))
+                .bg(p.overlay_scrim(crate::theme::tokens::black_80()))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {

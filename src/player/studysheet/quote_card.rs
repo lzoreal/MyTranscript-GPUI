@@ -133,7 +133,7 @@ impl AppState {
             .flex_col()
             .items_center()
             .justify_center()
-            .bg(rgba(0x00000094))
+            .bg(p.overlay_scrim(rgba(0x00000094)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| this.quote_card_close(cx)),

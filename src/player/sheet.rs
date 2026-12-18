@@ -178,7 +178,7 @@ impl AppState {
             .flex_col()
             .items_center()
             .justify_center()
-            .bg(crate::theme::tokens::black_40())
+            .bg(p.overlay_scrim(crate::theme::tokens::black_40()))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {

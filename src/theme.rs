@@ -324,6 +324,17 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// 模态浮层背后的压暗层（scrim）。
+    /// `base` 是真壳该组件的强度（`.modal-backdrop` 40%、金句卡 58%、确认框 80%），
+    /// 其它主题原样沿用；海报墙包按「层级靠压暗」统一成 80%，
+    /// 让所有模态浮层在同一套暗房语言里分层。锚定式 popover（章节、更多工具）不铺 scrim。
+    pub fn overlay_scrim(&self, base: Rgba) -> Rgba {
+        if self.pack.poster() {
+            return rgba(0x000000cc);
+        }
+        base
+    }
+
     /// 自定义主题 CSS：把 `--变量: #hex` 覆盖到色板上，返回命中的变量数。
     /// 支持 bg/panel/panel2/ink/soft/muted/dim/line/line2/accent/accent2/track/nav。
     pub fn apply_css(&mut self, css: &str) -> usize {
