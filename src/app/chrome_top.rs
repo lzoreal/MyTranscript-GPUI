@@ -592,7 +592,7 @@ impl AppState {
         panel
             .with_animation(
                 ("theme-pop-in", self.ui.theme_pop_gen()),
-                Animation::new(std::time::Duration::from_millis(160))
+                Animation::new(crate::motion::anim_dur(160))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).top(px(62. - 4. * (1. - t))),
             )

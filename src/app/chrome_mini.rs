@@ -384,7 +384,7 @@ impl AppState {
                         )
                         .with_animation(
                             ("toast-in", self.ui.toast_gen()),
-                            gpui::Animation::new(std::time::Duration::from_millis(220))
+                            gpui::Animation::new(crate::motion::anim_dur(220))
                                 .with_easing(gpui::ease_out_quint()),
                             |el, t| el.opacity(t).relative().bottom(px(8.0 * (1.0 - t))),
                         ),

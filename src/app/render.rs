@@ -390,7 +390,7 @@ impl Render for AppState {
                 .child(self.reader_full(&p, window, cx))
                 .with_animation(
                     ("reader-in", self.ui.page_gen()),
-                    Animation::new(std::time::Duration::from_millis(220))
+                    Animation::new(crate::motion::anim_dur(220))
                         .with_easing(gpui::ease_out_quint()),
                     |el, t| el.opacity(t).relative().top(px(10.0 * (1.0 - t))),
                 );
@@ -444,7 +444,7 @@ impl Render for AppState {
             let body = self.page_body(&p, window, cx);
             let body = div().w_full().min_w_0().child(body).with_animation(
                 ("page-in", self.ui.page_gen()),
-                Animation::new(std::time::Duration::from_millis(340))
+                Animation::new(crate::motion::anim_dur(340))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t),
             );
@@ -485,7 +485,7 @@ impl Render for AppState {
                         .child(main_el)
                         .with_animation(
                             ("poster-reader-left", srev),
-                            Animation::new(std::time::Duration::from_millis(240))
+                            Animation::new(crate::motion::anim_dur(240))
                                 .with_easing(gpui::ease_out_quint()),
                             move |el, t| {
                                 let w = if sopen { 220. * t } else { 220. * (1. - t) };
@@ -508,7 +508,7 @@ impl Render for AppState {
                         .child(main_el)
                         .with_animation(
                             ("poster-reader-right", nrev),
-                            Animation::new(std::time::Duration::from_millis(240))
+                            Animation::new(crate::motion::anim_dur(240))
                                 .with_easing(gpui::ease_out_quint()),
                             move |el, t| {
                                 let w = if nopen { 250. * t } else { 250. * (1. - t) };
@@ -607,7 +607,7 @@ impl Render for AppState {
             if self.ui.player_open() {
                 let overlay = self.player_overlay(&p, window, cx).with_animation(
                     ("player-in", self.ui.page_gen()),
-                    Animation::new(std::time::Duration::from_millis(220))
+                    Animation::new(crate::motion::anim_dur(220))
                         .with_easing(gpui::ease_out_quint()),
                     |el, t| el.opacity(t).top(px(12.0 * (1.0 - t))),
                 );
@@ -681,7 +681,7 @@ impl Render for AppState {
         // page_body 是 AnyElement（没有样式方法），所以外面包一层同宽的 div 做动画载体。
         let body = div().w_full().min_w_0().child(body).with_animation(
             ("page-in", self.ui.page_gen()),
-            Animation::new(std::time::Duration::from_millis(180))
+            Animation::new(crate::motion::anim_dur(180))
                 .with_easing(gpui::ease_out_quint()),
             |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
         );
@@ -741,7 +741,7 @@ impl Render for AppState {
             // （默认主题一开播放器就白屏的元凶）。`.top()` 直接作用在绝对定位层上即可。
             let overlay = self.player_overlay(&p, window, cx).with_animation(
                 ("player-in", self.ui.page_gen()),
-                Animation::new(std::time::Duration::from_millis(220))
+                Animation::new(crate::motion::anim_dur(220))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).top(px(12.0 * (1.0 - t))),
             );

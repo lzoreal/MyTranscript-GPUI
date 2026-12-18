@@ -391,7 +391,7 @@ impl AppState {
                     .child(
                         panel.with_animation(
                             ("type-sheet-in", self.ui.sheet_gen()),
-                            Animation::new(std::time::Duration::from_millis(if ghost {
+                            Animation::new(crate::motion::anim_dur(if ghost {
                                 1
                             } else {
                                 180

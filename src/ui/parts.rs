@@ -110,7 +110,7 @@ pub fn meter_anim(
         .overflow_hidden()
         .child(div().h_full().flex_grow(to).bg(p.accent).with_animation(
             anim.id,
-            gpui::Animation::new(std::time::Duration::from_millis(50)).with_easing(|d| d),
+            gpui::Animation::new(crate::motion::anim_dur(50)).with_easing(|d| d),
             move |d, t| d.flex_grow(from + (to - from) * t),
         ))
         .child(div().h_full().flex_grow(1. - to))

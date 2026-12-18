@@ -2253,7 +2253,7 @@ impl AppState {
                                         )
                                         .into(),
                                     ),
-                                    Animation::new(std::time::Duration::from_millis(
+                                    Animation::new(crate::motion::anim_dur(
                                         total.round() as u64
                                     ))
                                     .with_easing(move |t| {
@@ -2295,7 +2295,7 @@ impl AppState {
                             div()
                                 .with_animation(
                                     anim_id,
-                                    Animation::new(std::time::Duration::from_millis(560))
+                                    Animation::new(crate::motion::anim_dur(560))
                                         .with_easing(cover_zoom_ease),
                                     move |el, t| {
                                         let k = if dir_in { t } else { 1. - t };
@@ -2505,7 +2505,7 @@ impl AppState {
                                     gpui::ElementId::Name(
                                         format!("poster-lift-in-{key}-{hover_gen}").into(),
                                     ),
-                                    Animation::new(std::time::Duration::from_millis(320))
+                                    Animation::new(crate::motion::anim_dur(320))
                                         .with_easing(poster_ease),
                                     move |el, t| el.bottom(px(4. * t)),
                                 )
@@ -2516,7 +2516,7 @@ impl AppState {
                                     gpui::ElementId::Name(
                                         format!("poster-lift-out-{key}-{hover_gen}").into(),
                                     ),
-                                    Animation::new(std::time::Duration::from_millis(320))
+                                    Animation::new(crate::motion::anim_dur(320))
                                         .with_easing(poster_ease),
                                     move |el, t| el.bottom(px(4. * (1. - t))),
                                 )
@@ -2699,7 +2699,7 @@ impl AppState {
                                             gpui::ElementId::Name(
                                                 format!("poster-sweep-in-{key}-{hover_gen}").into(),
                                             ),
-                                            Animation::new(std::time::Duration::from_millis(460))
+                                            Animation::new(crate::motion::anim_dur(460))
                                                 .with_easing(poster_ease),
                                             move |el, t| {
                                                 let op =
@@ -2727,7 +2727,7 @@ impl AppState {
                                                 format!("poster-sweep-out-{key}-{hover_gen}")
                                                     .into(),
                                             ),
-                                            Animation::new(std::time::Duration::from_millis(180))
+                                            Animation::new(crate::motion::anim_dur(180))
                                                 .with_easing(gpui::ease_out_quint()),
                                             move |el, t| el.opacity(1. - t),
                                         ),
@@ -2783,7 +2783,7 @@ impl AppState {
                                     .border_color(flash_col)
                                     .with_animation(
                                         ("poster-locate-flash", flash_seq),
-                                        Animation::new(std::time::Duration::from_millis(900)),
+                                        Animation::new(crate::motion::anim_dur(900)),
                                         move |el, t| {
                                             let w = if t <= 0.4 {
                                                 let e = flash_ease((t / 0.4).clamp(0., 1.));
@@ -2896,7 +2896,7 @@ impl AppState {
                                     gpui::ElementId::Name(
                                         format!("poster-act-in-{variant}-{n}-{hover_gen}").into(),
                                     ),
-                                    Animation::new(std::time::Duration::from_millis(180))
+                                    Animation::new(crate::motion::anim_dur(180))
                                         .with_easing(gpui::ease_out_quint()),
                                     |el, t| el.opacity(t).top(px(14. - 4. * (1. - t))),
                                 ),
@@ -3070,7 +3070,7 @@ impl AppState {
                                         format!("poster-peek-bar-{pk}-{peek_seq}").into(),
                                     ),
                                     // 真壳 `.tile-peek`：is-tile-ready 后 delay 65ms，opacity 180ms / 位移 260ms
-                                    Animation::new(std::time::Duration::from_millis(305))
+                                    Animation::new(crate::motion::anim_dur(305))
                                         .with_easing(gpui::ease_out_quint()),
                                     |el, t| {
                                         let u = ((t * 305. - 65.) / 240.).clamp(0., 1.);
@@ -3095,7 +3095,7 @@ impl AppState {
                                     )
                                     .into(),
                                 ),
-                                Animation::new(std::time::Duration::from_millis(
+                                Animation::new(crate::motion::anim_dur(
                                     total.round() as u64
                                 )),
                                 move |el, t| {
@@ -3161,7 +3161,7 @@ impl AppState {
             floor
                 .with_animation(
                     gpui::ElementId::Name(format!("poster-dock-floor-{dock_gen}-{peek_on}").into()),
-                    Animation::new(std::time::Duration::from_millis(180)),
+                    Animation::new(crate::motion::anim_dur(180)),
                     move |el, t| {
                         let e = crate::app::chrome_poster::dock_ease(t);
                         let k = if dock_open { e } else { 1. - e };

@@ -193,7 +193,7 @@ impl AppState {
                                     .bg(p.accent)
                                     .with_animation(
                                         ra.id,
-                                        gpui::Animation::new(std::time::Duration::from_millis(50))
+                                        gpui::Animation::new(crate::motion::anim_dur(50))
                                             .with_easing(|d| d),
                                         move |d, t| d.w(px(520. * (from + (to - from) * t))),
                                     )

@@ -40,7 +40,7 @@ struct MotionTable {
 }
 
 /// 等价于 CSS `prefers-reduced-motion` 的开关：环境变量 `MYT_REDUCED_MOTION=1|true` 时，
-/// hover 渐变、chrome 收起/展开与海报墙飞行全部直接跳位，不做补间与弹簧。
+/// hover 渐变、chrome 收起/展开、海报墙飞行与所有 `with_animation` 定时动画全部直接跳位。
 /// （AES-14：全仓原先没有 reduced-motion 退路。）
 pub fn reduced_motion() -> bool {
     static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -49,6 +49,16 @@ pub fn reduced_motion() -> bool {
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false)
     })
+}
+
+/// `with_animation` 时长的唯一出口：reduced-motion 时压到 1ms（动画直接落终态），
+/// 否则原样、但至少 1ms（GPUI 的 `Animation::new(0)` 首帧会留下未应用样式的残影）。
+pub fn anim_dur(ms: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(anim_ms_with(ms, reduced_motion()))
+}
+
+fn anim_ms_with(ms: u64, reduced: bool) -> u64 {
+    if reduced { 1 } else { ms.max(1) }
 }
 
 /// 墙面弹簧参数（质量 1）。AES-14：海报墙的飞行/重排与 chrome（侧栏、搜索药丸、dock、
@@ -537,5 +547,16 @@ mod tests {
             assert!(v >= prev - 1e-4, "step {i} 回弹：{prev} -> {v}");
             prev = v;
         }
+    }
+
+    /// reduced-motion 覆盖所有 `with_animation`：开关打开时时长一律压到 1ms，关闭时至少 1ms。
+    #[test]
+    fn anim_dur_collapses_under_reduced_motion() {
+        assert_eq!(anim_ms_with(240, false), 240);
+        assert_eq!(anim_ms_with(0, false), 1);
+        assert_eq!(anim_ms_with(240, true), 1);
+        assert_eq!(anim_ms_with(0, true), 1);
+        // 默认环境（未设 MYT_REDUCED_MOTION）走原时长
+        assert_eq!(anim_dur(180), std::time::Duration::from_millis(180));
     }
 }

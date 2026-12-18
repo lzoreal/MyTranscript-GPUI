@@ -509,7 +509,7 @@ impl AppState {
                             // cubic-bezier(.16,1,.3,1)（ease_out_quint 逼近）。
                             .with_animation(
                                 ("tools-sheet-in", self.ui.sheet_gen()),
-                                Animation::new(std::time::Duration::from_millis(if ghost {
+                                Animation::new(crate::motion::anim_dur(if ghost {
                                     1
                                 } else {
                                     180

@@ -230,7 +230,7 @@ impl AppState {
         } else {
             rail.with_animation(
                 ("poster-series-rail-anim", rev),
-                Animation::new(std::time::Duration::from_millis(240))
+                Animation::new(crate::motion::anim_dur(240))
                     .with_easing(gpui::ease_out_quint()),
                 move |el, t| {
                     let left = if open {
@@ -490,7 +490,7 @@ impl AppState {
         } else {
             rail.with_animation(
                 ("poster-notes-rail-anim", rev),
-                Animation::new(std::time::Duration::from_millis(240))
+                Animation::new(crate::motion::anim_dur(240))
                     .with_easing(gpui::ease_out_quint()),
                 move |el, t| {
                     let right = if open {

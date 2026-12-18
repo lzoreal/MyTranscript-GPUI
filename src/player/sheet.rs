@@ -89,7 +89,7 @@ impl AppState {
             .child(inner)
             .with_animation(
                 ("sheet-closing", cg),
-                gpui::Animation::new(std::time::Duration::from_millis(dur)).with_easing(|d| d * d),
+                gpui::Animation::new(crate::motion::anim_dur(dur)).with_easing(|d| d * d),
                 move |el, t| {
                     let el = if drawer {
                         el.left(px(dist * t))
@@ -242,7 +242,7 @@ impl AppState {
         let panel = panel.on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {}));
         let panel = panel.with_animation(
             ("sheet-panel", self.ui.sheet_gen()),
-            gpui::Animation::new(std::time::Duration::from_millis(if ghost {
+            gpui::Animation::new(crate::motion::anim_dur(if ghost {
                 1
             } else {
                 200
@@ -280,7 +280,7 @@ impl AppState {
             .child(panel)
             .with_animation(
                 ("sheet-backdrop", self.ui.sheet_gen()),
-                gpui::Animation::new(std::time::Duration::from_millis(if ghost_bd {
+                gpui::Animation::new(crate::motion::anim_dur(if ghost_bd {
                     1
                 } else {
                     160

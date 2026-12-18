@@ -469,7 +469,7 @@ impl AppState {
                 .with_animation(
                     ("poster-top-actions", top_gen),
                     // 真壳 `.topbar .top-actions`：opacity / translateY(-6px→0) 240ms --ease
-                    Animation::new(std::time::Duration::from_millis(240)),
+                    Animation::new(crate::motion::anim_dur(240)),
                     move |el, t| {
                         let e = dock_ease(t);
                         let (o, dy) = if opened {
@@ -998,7 +998,7 @@ impl AppState {
                 pill_el
                     .with_animation(
                         ("poster-pill-fade", dock_gen),
-                        Animation::new(std::time::Duration::from_millis(180)),
+                        Animation::new(crate::motion::anim_dur(180)),
                         move |el, t| {
                             let e = dock_ease(t);
                             el.opacity(if open { 1. - e } else { e })
@@ -1064,7 +1064,7 @@ impl AppState {
                 .child(child)
                 .with_animation(
                     (id, dock_gen),
-                    Animation::new(std::time::Duration::from_millis(total as u64)),
+                    Animation::new(crate::motion::anim_dur(total as u64)),
                     move |el, t| {
                         let u = ((t * total - delay_ms) / 120.).clamp(0., 1.);
                         let e = dock_ease(u);
@@ -1566,7 +1566,7 @@ impl AppState {
                 // 收起时按同一曲线回落；180ms 与位移/透明度同拍。
                 card.with_animation(
                     ("poster-dock-shadow", dock_gen),
-                    Animation::new(std::time::Duration::from_millis(180)),
+                    Animation::new(crate::motion::anim_dur(180)),
                     move |el, t| {
                         let e = dock_ease(t);
                         let k = if open { e } else { 1. - e };
@@ -1612,7 +1612,7 @@ impl AppState {
         // 展开/收起都以 gen 作为动画 id，保证每次切换都从 0 重新开始且两个方向都平滑。
         let dock_el = dock_el.with_animation(
             ("poster-dock-fade", dock_gen),
-            Animation::new(std::time::Duration::from_millis(180)),
+            Animation::new(crate::motion::anim_dur(180)),
             move |el, t| {
                 let e = dock_ease(t);
                 let (o, bottom) = if open {
@@ -1873,7 +1873,7 @@ impl AppState {
                 .child(inner)
                 .with_animation(
                     ("poster-top-left", series_rev),
-                    Animation::new(std::time::Duration::from_millis(240))
+                    Animation::new(crate::motion::anim_dur(240))
                         .with_easing(gpui::ease_out_quint()),
                     move |el, t| {
                         let w = if open_series {
@@ -1894,7 +1894,7 @@ impl AppState {
                 .child(inner)
                 .with_animation(
                     ("poster-top-right", notes_rev),
-                    Animation::new(std::time::Duration::from_millis(240))
+                    Animation::new(crate::motion::anim_dur(240))
                         .with_easing(gpui::ease_out_quint()),
                     move |el, t| {
                         let w = if open_notes {
@@ -1985,7 +1985,7 @@ impl AppState {
             }))
             .with_animation(
                 ("poster-locate-in", self.ui.page_gen()),
-                Animation::new(std::time::Duration::from_millis(260))
+                Animation::new(crate::motion::anim_dur(260))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t).top(px(8. * (1. - t))),
             );
@@ -2276,7 +2276,7 @@ impl AppState {
                 .with_animation(
                     gpui::ElementId::Name(format!("poster-cover-stage-out-{stage_gen}").into()),
                     // 从当前进度继续淡出（base→0），即使定时器补帧也能接上。
-                    Animation::new(std::time::Duration::from_millis(
+                    Animation::new(crate::motion::anim_dur(
                         (180. * base).max(1.) as u64
                     ))
                     .with_easing(gpui::ease_out_quint()),
@@ -2285,7 +2285,7 @@ impl AppState {
         } else {
             layer.with_animation(
                 gpui::ElementId::Name(format!("poster-cover-stage-in-{stage_gen}").into()),
-                Animation::new(std::time::Duration::from_millis(260))
+                Animation::new(crate::motion::anim_dur(260))
                     .with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t),
             )
