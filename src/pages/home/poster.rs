@@ -1142,7 +1142,9 @@ impl AppState {
             if cover {
                 box_el = box_el.items_center().text_center();
             }
-            let start = lines.len().saturating_sub(2);
+            // 墙面在播卡只留最新一行（美学评审 AES-08：展开卡同一时刻只允许一层文字）；
+            // 封面全屏舞台仍保留上一行做上下文。
+            let start = lines.len().saturating_sub(if cover { 2 } else { 1 });
             let mut any = false;
             for (k, line) in lines[start..].iter().enumerate() {
                 let text = line.text.trim();
@@ -1197,7 +1199,9 @@ impl AppState {
             box_el = box_el.items_center().text_center();
         }
         let mut any = false;
-        for rel in [-1i32, 0, 1] {
+        // 墙面在播卡只渲染当前句（美学评审 AES-08）；封面全屏舞台保留上一句 / 下一句做上下文。
+        let rels: &[i32] = if cover { &[-1, 0, 1] } else { &[0] };
+        for &rel in rels {
             let idx = i as i32 + rel;
             if idx < 0 {
                 continue;
@@ -2777,6 +2781,9 @@ impl AppState {
                                 ),
                             );
                         }
+                        // peek 操作条（进入节目页 / 全屏 / 收起）占住底部约 52px：
+                        // 「正在播放」徽标在操作条出现时上移，避免压住「收起」按钮下缘（美学评审 AES-08）。
+                        let peek_bar_ready = is_peek_tile && (peek_start.is_none() || peek_t >= 0.86);
                         if is_playing_tile {
                             if play_big {
                                 // 真壳 `.tile-full`：在播卡右上角常驻 34px 全屏按钮（打开封面舞台）
@@ -2815,7 +2822,7 @@ impl AppState {
                             card = card.child(
                                 div()
                                     .absolute()
-                                    .bottom(px(11.))
+                                    .bottom(px(if peek_bar_ready { 60. } else { 11. }))
                                     .right(px(12.))
                                     .px(px(9.))
                                     .py(px(5.))
