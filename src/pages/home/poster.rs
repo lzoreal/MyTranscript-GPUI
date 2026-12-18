@@ -1644,7 +1644,6 @@ impl AppState {
             0.
         };
         let closing_key = peek_close.map(|(k, _)| k);
-        let dim_active = dim_amount > 0.004;
         let cursor = self.ui.poster_cursor();
         // 真壳定位闪圈等相机落定（scrollend / 620ms 兜底）才触发，不在滑行途中就开始衰减。
         let locate_flash = if self.ui.poster_cam().is_none() {
@@ -1660,6 +1659,13 @@ impl AppState {
             None
         };
         *self.ui.poster_playing_key_mut() = playing_key;
+        // 决策 2026-12-18（海报墙美学评审 AES-06）：在播大卡与点选展开共享同一套层级——
+        // 在播瓦片放大时其余瓦片同样压暗，不再出现「放大卡在、整墙全亮」。
+        // peek 打开期间在播卡退成小格，压暗由 peek 承担，这里保持满量，避免墙面先亮再暗；
+        // 收起飞行期间不叠加，让 peek 的淡出曲线走完。
+        let playing_focus = playing_key.is_some() && peek_close.is_none();
+        let dim_amount = if playing_focus { POSTER_DIM } else { dim_amount };
+        let dim_active = dim_amount > 0.004;
         // 入场延迟基准：可见卡中离视口中心最近的距离（first），其他卡按差值×360ms 错峰。
         let mut first_dist = f32::INFINITY;
         if enter_active {
@@ -2078,7 +2084,9 @@ impl AppState {
                         // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按弹簧 p>=0.86 进入。
                         let peek_in_flight =
                             (is_peek_tile && peek_start.is_some()) || closing_key == Some(key);
-                        let is_dimmed = dim_active && !is_peek_tile && closing_key != Some(key);
+                        // 焦点卡（点选展开或在播放大）不压暗；peek 打开时在播卡退成小格，按普通卡压暗。
+                        let is_focus_tile = is_peek_tile || play_big;
+                        let is_dimmed = dim_active && !is_focus_tile && closing_key != Some(key);
                         // 换位邻卡（真壳 `.is-tile-swap`）：展开/收起期间把邻卡从旧格位滑到新格位，
                         // 并等弹簧进度 p>=0.86 再显示文字/操作条（避免尺寸变化时文字先跳位）。
                         let open_swap =
