@@ -117,33 +117,24 @@ impl AppState {
 
         let poster = p.pack.poster();
         let card = |inner: Div, mb: f32| {
-            div()
-                .mb(px(if poster { mb } else { 12. }))
-                .border_1()
-                .border_color(if poster {
-                    gpui::rgba(0xffffff16)
-                } else {
-                    p.line
-                })
-                .bg(if poster {
-                    gpui::rgba(0xffffff0e)
-                } else {
-                    p.panel
-                })
-                .when(poster, |d| d.rounded(px(14.)))
-                .child(inner)
+            let d = div().mb(px(if poster { mb } else { 12. }));
+            if poster {
+                // AES-01「去容器」：海报墙下正文卡不留底/描边/圆角，内容直接落在暗房底上。
+                d.child(inner)
+            } else {
+                d.border_1().border_color(p.line).bg(p.panel).child(inner)
+            }
         };
         let card_head = |title: &str, tail: String| {
             if poster {
                 // 真壳 `.card-pad` / `.section-title`：标题 15/19.5 EXTRA_BOLD，
                 // 尾部 11 muted，标题自身 margin-bottom 13。
+                // AES-01：外层卡去容器后标题不再有卡内内距，直接对齐版心左缘。
                 return div()
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap(px(12.))
-                    .pt(px(18.))
-                    .px(px(18.))
                     .mb(px(13.))
                     .child(
                         div()
@@ -289,7 +280,7 @@ impl AppState {
         let mut online_body = div()
             .flex()
             .flex_col()
-            .when(poster, |d| d.px(px(18.)).pb(px(31.)))
+            .when(poster, |d| d.pb(px(31.)))
             .when(!poster, |d| d.p(px(16.)).gap(px(10.)))
             .child(if poster {
                 div()
@@ -680,7 +671,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .when(poster, |d| d.px(px(18.)).pb(px(26.)))
+                        .when(poster, |d| d.pb(px(26.)))
                         .when(!poster, |d| d.p(px(16.)))
                         .child(
                             fake_field("搜索本站节目、简介、分类…", None)

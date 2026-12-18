@@ -412,7 +412,8 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .px(px(if poster { 18. } else { 16. }))
+            // AES-01：海报墙下外层卡已去容器，卡内横内距一并收掉，行对齐版心左缘。
+            .px(px(if poster { 0. } else { 16. }))
             .pb(px(if poster { 26. } else { 16. }))
             .child(bar)
             .child(chips)

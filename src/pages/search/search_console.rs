@@ -289,14 +289,15 @@ impl AppState {
                 )),
             );
         } else {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .mt(px(16.))
-                .border_1()
-                .border_color(p.surface_line())
-                .rounded(if poster { p.r(14.) } else { p.r(10.) })
-                .bg(p.surface());
+            let mut list = div().flex().flex_col().mt(px(16.));
+            // AES-01：海报墙「去容器」——搜索结果行直接落在暗房底上。
+            if !poster {
+                list = list
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(p.r(10.))
+                    .bg(p.surface());
+            }
             for name in &shows {
                 let slug = self
                     .library
@@ -359,19 +360,8 @@ impl AppState {
             .pb(px(46.))
             .child(head);
         if poster {
-            root.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .p(px(18.))
-                    .rounded(px(14.))
-                    .border_1()
-                    .border_color(gpui::rgba(0xffffff16))
-                    .bg(gpui::rgba(0xffffff0e))
-                    .child(row)
-                    .child(tabs)
-                    .child(body),
-            )
+            // AES-01「去容器」：海报墙下检索台不留外层卡，输入框与命中行直接落在暗房底上。
+            root.child(row).child(tabs).child(body)
         } else {
             root.child(row)
                 .child(tabs)

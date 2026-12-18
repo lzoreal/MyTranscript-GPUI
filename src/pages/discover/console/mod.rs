@@ -23,13 +23,12 @@ impl AppState {
             _ => self.disc_catalog(p, cx),
         };
 
-        let card = div()
-            .flex()
-            .flex_col()
-            .mt(px(16.))
-            .border_1()
-            .border_color(p.line)
-            .bg(p.panel)
+        let mut card = div().flex().flex_col().mt(px(16.));
+        // AES-01：海报墙「去容器」——发现页正文卡不留底与描边，榜单直接落在暗房底上。
+        if !p.pack.poster() {
+            card = card.border_1().border_color(p.line).bg(p.panel);
+        }
+        let card = card
             .child(Self::disc_card_head(
                 p,
                 match tab {
@@ -56,8 +55,30 @@ impl AppState {
             .child(card)
     }
 
-    /// 卡片头：左侧标题，右侧机器读数。
+    /// 卡片头：左侧标题，右侧机器读数。海报墙下改成小节标题（无内距、字重分层）。
     fn disc_card_head(p: &Palette, title: &str, tail: &str) -> Div {
+        if p.pack.poster() {
+            return div()
+                .flex()
+                .items_baseline()
+                .justify_between()
+                .gap(px(12.))
+                .mb(px(13.))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(19.5))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.ink)
+                        .child(title.to_string()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .child(tail.to_string()),
+                );
+        }
         div()
             .flex()
             .items_center()

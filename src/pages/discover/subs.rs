@@ -283,17 +283,18 @@ impl AppState {
         } else {
             "实时识别：未开启".to_string()
         };
-        let inner = div()
-            .w_full()
-            .max_w(px(760.))
-            .px(px(22.))
-            .py(px(20.))
-            .rounded(p.r(14.))
-            .border_1()
-            .border_color(p.line)
-            .bg(p.panel2)
-            .flex()
-            .flex_col()
+        let mut inner = div().w_full().max_w(px(760.)).flex().flex_col();
+        // AES-01：海报墙「去容器」——字幕中心正文不留底/描边/圆角/内距，直接落在暗房底上。
+        if !p.pack.poster() {
+            inner = inner
+                .px(px(22.))
+                .py(px(20.))
+                .rounded(p.r(14.))
+                .border_1()
+                .border_color(p.line)
+                .bg(p.panel2);
+        }
+        let inner = inner
             .child(
                 div()
                     .mb(px(8.))
@@ -394,13 +395,16 @@ impl AppState {
             .child(
                 div()
                     .w_full()
-                    .p(px(18.))
-                    .border_1()
-                    .border_color(p.surface_line())
-                    .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
-                    .bg(p.surface())
                     .flex()
                     .flex_col()
+                    // AES-01：海报墙「去容器」——字幕中心外层卡不留底/描边/圆角/内距。
+                    .when(!p.pack.poster(), |d| {
+                        d.p(px(18.))
+                            .border_1()
+                            .border_color(p.surface_line())
+                            .rounded(p.r(13.))
+                            .bg(p.surface())
+                    })
                     .child(inner),
             )
     }
