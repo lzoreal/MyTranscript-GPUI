@@ -16,8 +16,20 @@ impl AppState {
             let due = self.rt.ch_ad_at().is_none_or(|at| now >= at);
             if due {
                 *self.rt.ch_ad_at_mut() = Some(now + std::time::Duration::from_secs(1));
+                // 撤销跳过后处于被压制的区间内 / 已播出区间末尾：本轮不再跳
+                if self
+                    .rt
+                    .ad_skipped()
+                    .is_some_and(|(_, e)| self.library.elapsed() >= e)
+                {
+                    *self.rt.ad_skipped_mut() = None;
+                }
+                let suppressed = self.rt.ad_skipped().is_some_and(|(s, e)| {
+                    self.library.elapsed() >= s && self.library.elapsed() < e
+                });
                 let chs = self.chapters();
-                if chs.len() >= 2
+                if !suppressed
+                    && chs.len() >= 2
                     && let Some(i) = chs.iter().rposition(|(t, _)| *t <= self.library.elapsed())
                 {
                     let title = chs[i].1.to_lowercase();
@@ -25,9 +37,21 @@ impl AppState {
                         .iter()
                         .any(|k| title.contains(k));
                     if hit && i + 1 < chs.len() && chs[i + 1].0 > self.library.elapsed() + 1. {
+                        let prev = self.library.elapsed();
                         let next = chs[i + 1].0;
                         self.set_elapsed(next);
-                        self.arm_toast("跳过广告章节", 2400);
+                        self.ui.set_undo(Some(crate::state::ui::UndoAction::AdSkip {
+                            start: prev,
+                            end: next,
+                        }));
+                        self.arm_toast(
+                            format!(
+                                "已跳过广告章节 {}–{}",
+                                crate::app::soundbite::clock_label(prev.max(0.) as u32),
+                                crate::app::soundbite::clock_label(next.max(0.) as u32)
+                            ),
+                            6000,
+                        );
                         dirty = true;
                     }
                 }

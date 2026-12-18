@@ -309,6 +309,12 @@ impl AppState {
                 }
                 self.toast("已恢复这条收听记录", cx);
             }
+            crate::state::ui::UndoAction::AdSkip { start, end } => {
+                self.set_elapsed(start.max(0.));
+                // 记进「已跳过的区间」：回到起点后处于 [start, end) 内，下一轮轮询不再自动跳过
+                *self.rt.ad_skipped_mut() = Some((start, end));
+                self.toast("已回到跳过前的位置，本段不再自动跳过", cx);
+            }
         }
     }
 

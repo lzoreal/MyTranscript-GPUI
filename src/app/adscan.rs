@@ -251,9 +251,20 @@ impl AppState {
         else {
             return false;
         };
-        self.set_elapsed(r.end + 0.2);
-        *self.rt.ad_skipped_mut() = Some((r.start, r.end));
-        crate::log_info!("adscan", "自动跳过 {:.1}..{:.1}", r.start, r.end);
+        let (start, end) = (r.start, r.end);
+        self.set_elapsed(end + 0.2);
+        *self.rt.ad_skipped_mut() = Some((start, end));
+        self.ui
+            .set_undo(Some(crate::state::ui::UndoAction::AdSkip { start, end }));
+        self.arm_toast(
+            format!(
+                "已跳过广告 {}–{}",
+                crate::app::soundbite::clock_label(start.max(0.) as u32),
+                crate::app::soundbite::clock_label(end.max(0.) as u32)
+            ),
+            6000,
+        );
+        crate::log_info!("adscan", "自动跳过 {:.1}..{:.1}", start, end);
         true
     }
 }

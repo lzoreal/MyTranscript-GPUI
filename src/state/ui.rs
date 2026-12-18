@@ -35,6 +35,8 @@ pub enum UndoAction {
     FavEpisode { id: String },
     /// 从历史移除一条播放进度（撤销 = 写回进度）
     HistoryProgress { id: String, pos: f32 },
+    /// 自动跳过广告 / 广告章节（撤销 = 回到起点，并让这段在本集内不再被自动跳过）
+    AdSkip { start: f32, end: f32 },
 }
 
 /// 查词面板的一次会话（真壳 `#wordPanel` + `wordCurrent`）。
