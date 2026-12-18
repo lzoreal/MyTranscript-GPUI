@@ -80,12 +80,13 @@ impl AppState {
             .flex()
             .flex_col()
             .mt(px(if con { 20. } else { 10. }))
-            .when(con, |d| {
+            // AES-01：海报墙「去容器」——书签列表不留外层卡，行直接落在暗房底上。
+            .when(con && !p.pack.poster(), |d| {
                 // 真壳 `#bookmarkList.card.card-pad`：卡内 18px，行是 .ep-row（padding 8px 0）
                 d.p(px(18.))
                     .border_1()
                     .border_color(p.surface_line())
-                    .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                    .rounded(p.r(13.))
                     .bg(p.surface())
             });
         for (n, b) in items.iter().enumerate() {

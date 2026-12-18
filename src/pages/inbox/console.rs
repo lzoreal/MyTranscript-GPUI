@@ -35,11 +35,12 @@ impl AppState {
         // 有数据时卡片与全站共用 surface / surface_line 令牌。
         let empty_panel = p.pack.poster() && items.is_empty();
         let mut card = div().flex().flex_col();
-        if !empty_panel {
+        // AES-01：海报墙「去容器」——收件箱外层卡不留底/描边/圆角，行直接落在暗房底上。
+        if !empty_panel && !p.pack.poster() {
             card = card
                 .border_1()
                 .border_color(p.surface_line())
-                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                .rounded(p.r(13.))
                 .bg(p.surface());
         }
         if items.is_empty() {
@@ -368,13 +369,15 @@ impl AppState {
                 20.,
             )
         } else {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .border_1()
-                .border_color(p.surface_line())
-                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
-                .bg(p.surface());
+            let mut list = div().flex().flex_col();
+            // AES-01：海报墙「去容器」——收藏列表行直接落在暗房底上。
+            if !p.pack.poster() {
+                list = list
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(p.r(13.))
+                    .bg(p.surface());
+            }
             for (i, ep) in favs.iter().enumerate() {
                 let _ = i;
                 list = list.child(self.episode_row_fav(p, ep, cx));
@@ -391,13 +394,15 @@ impl AppState {
                     .text_color(p.muted)
                     .child(ui::tracked("收藏的句子")),
             );
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .border_1()
-                .border_color(p.surface_line())
-                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(10.) })
-                .bg(p.surface());
+            let mut list = div().flex().flex_col();
+            // AES-01：海报墙「去容器」——收藏句子行直接落在暗房底上。
+            if !p.pack.poster() {
+                list = list
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(p.r(10.))
+                    .bg(p.surface());
+            }
             for (i, fav) in self.library.cue_favs().clone().iter().enumerate() {
                 let idx = i;
                 let show = fav.show.clone();
@@ -526,11 +531,14 @@ impl AppState {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .p(px(18.))
-            .border_1()
-            .border_color(p.surface_line())
-            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
-            .bg(p.surface())
+            // AES-01：海报墙「去容器」——快速记录表单不留外层卡，输入框自己就是控件。
+            .when(!p.pack.poster(), |d| {
+                d.p(px(18.))
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(p.r(13.))
+                    .bg(p.surface())
+            })
             .child(
                 div()
                     .flex()
@@ -683,12 +691,13 @@ impl AppState {
 
         let notes_empty = self.library.notes().is_empty();
         let mut recent = div().flex().flex_col();
-        if !notes_empty {
+        // AES-01：海报墙「去容器」——最近笔记不留外层卡，行直接落在暗房底上。
+        if !notes_empty && !p.pack.poster() {
             recent = recent
                 .p(px(18.))
                 .border_1()
                 .border_color(p.surface_line())
-                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
+                .rounded(p.r(13.))
                 .bg(p.surface());
         }
         recent = recent.child(sub_title(

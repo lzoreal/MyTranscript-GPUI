@@ -272,7 +272,8 @@ impl AppState {
         let kvs = div()
             .flex()
             .items_stretch()
-            .gap(px(0.))
+            // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
+            .gap(px(if p.pack.poster() { 32. } else { 0. }))
             .mb(px(16.))
             .child(ui::kv_card(
                 p,

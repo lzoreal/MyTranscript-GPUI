@@ -19,36 +19,22 @@ const RADIO_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 const RADIO_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>"#;
 
 pub(super) fn big_card(p: &Palette) -> Div {
-    let d = div()
-        .flex()
-        .flex_col()
-        .p(px(18.))
-        .border_1()
-        .border_color(p.line)
-        .bg(p.panel);
+    let d = div().flex().flex_col();
     if p.pack.poster() {
-        d.rounded(p.r(14.))
-            .border_color(p.surface_line())
-            .bg(p.surface())
+        // AES-01「去容器」：海报墙下分区不留底/描边/圆角/内距，
+        // 靠 sechead 的字重与留白分层（调用方已有 15px 间距，这里补到 26）。
+        d.pb(px(11.))
     } else {
-        d
+        d.p(px(18.)).border_1().border_color(p.line).bg(p.panel)
     }
 }
 
 pub(super) fn indep_card(p: &Palette) -> Div {
-    let d = div()
-        .flex()
-        .flex_col()
-        .p(px(18.))
-        .border_1()
-        .border_color(p.line)
-        .bg(p.panel);
+    let d = div().flex().flex_col();
     if p.pack.poster() {
-        d.rounded(p.r(14.))
-            .border_color(p.surface_line())
-            .bg(p.surface())
+        d.pb(px(11.))
     } else {
-        d
+        d.p(px(18.)).border_1().border_color(p.line).bg(p.panel)
     }
 }
 

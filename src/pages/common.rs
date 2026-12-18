@@ -10,16 +10,13 @@ use crate::ui;
 
 /// 官方 `.card.card-pad`：面板底 + 1px 边 + 18 内边距，标题是 `.section-title`
 pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
-    let mut card = div().flex().flex_col().p(px(18.));
-    if p.pack.poster() {
-        card = card
-            .rounded(p.r(14.))
-            .bg(p.surface())
-            .border_1()
-            .border_color(p.surface_line());
-    } else {
+    let mut card = div().flex().flex_col();
+    // AES-01「去容器」：海报墙下外层卡不再有底、描边、圆角与内距，
+    // 列表行直接落在暗房底上，靠留白与字重分层（调用方自己加 mt 分隔）。
+    if !p.pack.poster() {
         // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
         card = card
+            .p(px(18.))
             .rounded(if p.kind == Kind::Console {
                 px(0.)
             } else {

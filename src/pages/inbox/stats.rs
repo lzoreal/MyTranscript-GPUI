@@ -112,7 +112,8 @@ impl AppState {
         let kvs = div()
             .flex()
             .items_stretch()
-            .gap(if p.pack.poster() { px(12.) } else { px(0.) })
+            // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
+            .gap(if p.pack.poster() { px(32.) } else { px(0.) })
             .mb(px(16.))
             .child(ui::kv_card(
                 p,
@@ -354,7 +355,7 @@ impl AppState {
         let echo_cards = div()
             .flex()
             .items_stretch()
-            .gap(px(14.))
+            .gap(px(if p.pack.poster() { 32. } else { 14. }))
             .mb(px(16.))
             .child(ui::kv_card(
                 p,

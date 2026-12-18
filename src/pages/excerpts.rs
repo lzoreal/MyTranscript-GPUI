@@ -44,13 +44,16 @@ impl AppState {
 
         let mut card = div()
             .w_full()
-            .p(px(18.))
-            .border_1()
-            .border_color(p.surface_line())
-            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(13.) })
-            .bg(p.surface())
             .flex()
-            .flex_col();
+            .flex_col()
+            // AES-01：海报墙「去容器」——外层卡不留底/描边/圆角/内距，行直接落在暗房底上。
+            .when(!p.pack.poster(), |d| {
+                d.p(px(18.))
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(p.r(13.))
+                    .bg(p.surface())
+            });
 
         if items.is_empty() {
             let mut cta = div().flex().items_center().gap(px(8.)).child(

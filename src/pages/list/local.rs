@@ -271,11 +271,14 @@ impl AppState {
         }
         div()
             .mt(px(20.))
-            .p(px(18.))
-            .border_1()
-            .border_color(p.surface_line())
-            .rounded(if p.pack.poster() { p.r(14.) } else { p.r(10.) })
-            .bg(p.surface())
+            // AES-01：海报墙「去容器」——本地文件列表不留外层卡，行直接落在暗房底上。
+            .when(!p.pack.poster(), |d| {
+                d.p(px(18.))
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(p.r(10.))
+                    .bg(p.surface())
+            })
             .child(list)
     }
 }

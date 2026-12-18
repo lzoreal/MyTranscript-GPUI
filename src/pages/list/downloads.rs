@@ -182,12 +182,13 @@ impl AppState {
         // 海报墙下空态本身就是唯一面板，外层再从卡片改成无框容器，避免双框。
         let has_entries = !rows.is_empty() || in_flight || failed;
         let mut card = div().flex().flex_col().gap(px(10.));
-        if has_entries || !p.pack.poster() {
+        // AES-01：海报墙「去容器」——下载列表不留外层卡，行直接落在暗房底上。
+        if !p.pack.poster() {
             card = card
                 .p(px(18.))
                 .border_1()
                 .border_color(p.surface_line())
-                .rounded(if p.pack.poster() { p.r(14.) } else { p.r(10.) })
+                .rounded(p.r(10.))
                 .bg(p.surface());
         }
         if has_entries {
