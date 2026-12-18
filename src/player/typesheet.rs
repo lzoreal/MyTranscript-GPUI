@@ -391,12 +391,8 @@ impl AppState {
                     .child(
                         panel.with_animation(
                             ("type-sheet-in", self.ui.sheet_gen()),
-                            Animation::new(crate::motion::anim_dur(if ghost {
-                                1
-                            } else {
-                                180
-                            }))
-                            .with_easing(gpui::ease_out_quint()),
+                            Animation::new(crate::motion::anim_dur(if ghost { 1 } else { 180 }))
+                                .with_easing(gpui::ease_out_quint()),
                             move |el, t| {
                                 if ghost {
                                     el.opacity(1.0)

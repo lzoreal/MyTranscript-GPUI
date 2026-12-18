@@ -2253,13 +2253,11 @@ impl AppState {
                                         )
                                         .into(),
                                     ),
-                                    Animation::new(crate::motion::anim_dur(
-                                        total.round() as u64
-                                    ))
-                                    .with_easing(move |t| {
-                                        let u = ((t * total - delay) / 560.).clamp(0., 1.);
-                                        cover_zoom_ease(poster_enter_ease(u))
-                                    }),
+                                    Animation::new(crate::motion::anim_dur(total.round() as u64))
+                                        .with_easing(move |t| {
+                                            let u = ((t * total - delay) / 560.).clamp(0., 1.);
+                                            cover_zoom_ease(poster_enter_ease(u))
+                                        }),
                                     move |el, e| {
                                         // 入场从 1.12 收到静态基线（在播瓦片收在 1.07）。
                                         let s = 1.12 + (base_scale - 1.12) * e;
@@ -3095,9 +3093,7 @@ impl AppState {
                                     )
                                     .into(),
                                 ),
-                                Animation::new(crate::motion::anim_dur(
-                                    total.round() as u64
-                                )),
+                                Animation::new(crate::motion::anim_dur(total.round() as u64)),
                                 move |el, t| {
                                     let u = ((t * total - delay) / 410.).clamp(0., 1.);
                                     let e = poster_enter_ease(u);
