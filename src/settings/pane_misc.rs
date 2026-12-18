@@ -402,6 +402,29 @@ impl AppState {
                     this.toast(&msg, cx);
                 })),
         ));
+        out = out.child(row(
+            p,
+            "导出知识库（Markdown）",
+            "书签、摘录、笔记、生词本按节目 / 单集写成 .md，带音频时间戳回链与双链；可直接放进 Obsidian Vault",
+            div()
+                .id("data-kb-export")
+                .flex_none()
+                .px(px(12.))
+                .py(px(7.))
+                .rounded(p.r(6.))
+                .border_1()
+                .border_color(self.rt.motion().hover_color("set-导出 KB", p.line, p.ink))
+                .text_size(px(11.5))
+                .cursor_pointer()
+                .relative()
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe("set-导出 KB", "set-导出 KB"),
+                )
+                .child("选择文件夹")
+                .on_click(cx.listener(|this, _, _, cx| this.kb_export(cx))),
+        ));
         out = out.child(
             row(
                 p,

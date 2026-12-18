@@ -19,6 +19,7 @@ pub mod catalog;
 pub mod chapters;
 pub mod excerpt;
 pub mod hash;
+pub mod kb;
 pub mod llm;
 pub mod models;
 pub mod practice;

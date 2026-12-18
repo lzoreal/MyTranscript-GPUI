@@ -27,7 +27,7 @@ use common::*;
 pub const MONO: &str = "Consolas";
 
 /// 真壳报头用「12月13日星期日」，这里按 UTC+8 手算，避免为一行日期再拉一个依赖。
-fn cn_today() -> String {
+pub(crate) fn cn_today() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
