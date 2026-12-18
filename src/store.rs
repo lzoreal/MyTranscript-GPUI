@@ -9,6 +9,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+pub use mt_core::rules::{
+    RuleCtx, RuleSort, RuleStatus, ShowGroup, SmartRule, apply_rule, group_filter,
+};
 pub use mt_core::store::{
     AdEdit, BITE_MAX, BITE_SPAN, Bite, Bookmark, ContMode, CueFav, EXCERPT_MAX, Excerpt, InboxItem,
     LangMode, ListenEntry, NoteSaved, PlItemSaved, PlaylistSaved, PosItem, QueueOrder, SCHEMA,

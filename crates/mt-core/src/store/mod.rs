@@ -269,6 +269,12 @@ pub struct Saved {
     /// 本地文件列表：`(路径, 字节)`（真壳 `app.local` 同样持久化在 localStorage）
     #[serde(default)]
     pub local_files: Vec<(String, u64)>,
+    /// 智能规则列表（自动队列 / 自动续播）
+    #[serde(default)]
+    pub rules: Vec<crate::rules::SmartRule>,
+    /// 播客库节目分组
+    #[serde(default)]
+    pub show_groups: Vec<crate::rules::ShowGroup>,
 }
 
 fn default_kind() -> ThemeKind {
@@ -446,6 +452,8 @@ impl Default for Saved {
             last_id: String::new(),
             last_pos: 0.,
             local_files: Vec::new(),
+            rules: Vec::new(),
+            show_groups: Vec::new(),
         }
     }
 }

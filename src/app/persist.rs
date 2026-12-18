@@ -8,6 +8,8 @@ impl AppState {
         let Some(saved) = store::load() else { return };
         *self.library.favorites_mut() = saved.favorites.iter().cloned().collect();
         *self.library.playlists_mut() = saved.playlists.clone();
+        *self.library.rules_mut() = saved.rules.clone();
+        *self.library.show_groups_mut() = saved.show_groups.clone();
         *self.library.bookmarks_mut() = saved.bookmarks.clone();
         *self.library.excerpts_mut() = saved.excerpts.clone();
         *self.library.bites_mut() = saved.bites.clone();
@@ -217,6 +219,8 @@ impl AppState {
                 v
             },
             playlists: self.library.playlists().clone(),
+            rules: self.library.rules().clone(),
+            show_groups: self.library.show_groups().clone(),
             cue_favs: self.library.cue_favs().clone(),
             notes: self
                 .library

@@ -42,6 +42,12 @@ impl AppState {
                     .contains(&query_raw)
             });
         }
+        let visible_slugs: Vec<String> = shows.iter().map(|s| s.slug.clone()).collect();
+        let active_grp = self.active_group();
+        if let Some(g) = &active_grp {
+            let allowed = crate::store::group_filter(Some(g), &visible_slugs);
+            shows.retain(|s| allowed.iter().any(|x| x == &s.slug));
+        }
         let sub_label = if query_raw.is_empty() {
             format!("{} 个订阅", subs)
         } else {
@@ -76,6 +82,53 @@ impl AppState {
                             cx.notify();
                         }))
                 }),
+        );
+
+        // 节目分组筛选条：全部 / 各分组（可删）/ 当前列表成组
+        let groups = self.library.show_groups().clone();
+        let active_id = active_grp.as_ref().map(|g| g.id);
+        let mut gbar = div().flex().items_center().gap(px(8.)).flex_wrap();
+        gbar = gbar.child(
+            ui::chip(self.rt.motion(), p, "全部节目", active_id.is_none())
+                .id("grp-all")
+                .on_click(cx.listener(|this, _, _, cx| this.group_pick(None, cx))),
+        );
+        for g in groups.iter() {
+            let gid = g.id;
+            let glabel = format!("{} · {}", g.name, g.shows.len());
+            gbar = gbar.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(
+                        ui::chip(self.rt.motion(), p, &glabel, active_id == Some(gid))
+                            .id(("grp", gid as usize))
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.group_pick(Some(gid), cx)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(("grp-del", gid as usize))
+                            .px(px(4.))
+                            .cursor_pointer()
+                            .text_size(px(10.))
+                            .text_color(p.dim)
+                            .child("✕")
+                            .tooltip(ui::tip("删除分组"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.group_del(gid, cx))),
+                    ),
+            );
+        }
+        let vis_for_group = visible_slugs.clone();
+        gbar = gbar.child(
+            ui::pill_button(self.rt.motion(), p, "＋ 当前列表成组", false)
+                .id("grp-add")
+                .when(visible_slugs.is_empty(), |d| d.opacity(0.45))
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.group_add(vis_for_group.clone(), cx)),
+                ),
         );
 
         // 官方库页头：YOUR COLLECTION / 播客库 / N 个订阅，右侧四个动作按钮，下方全宽搜索框
@@ -539,7 +592,8 @@ impl AppState {
             .flex_col()
             .child(head)
             .child(searchbar)
-            .child(div().mb(px(14.)).child(tabs))
+            .child(div().mb(px(8.)).child(tabs))
+            .child(div().mb(px(14.)).child(gbar))
             .child(div().mt(px(16.)).child(body))
     }
 }

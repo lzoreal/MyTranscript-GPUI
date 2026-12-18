@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::data::{Catalog, CustomShow, Episode};
-use crate::store::{Bookmark, PlaylistSaved, Study};
+use crate::store::{Bookmark, PlaylistSaved, ShowGroup, SmartRule, Study};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NoteItem {
@@ -93,6 +93,12 @@ pub struct Library {
 
     // —— 播放列表 ——
     playlists: Vec<PlaylistSaved>,
+    /// 智能规则列表（自动队列 / 自动续播）
+    rules: Vec<SmartRule>,
+    /// 播客库节目分组
+    show_groups: Vec<ShowGroup>,
+    /// 当前选中的分组筛选（None = 全部）
+    group_filter: Option<u32>,
 
     // —— 其它 ——
     indexed: HashSet<String>,
@@ -146,6 +152,9 @@ impl Default for Library {
             listen_log: Vec::new(),
             echo_year: 0,
             playlists: Vec::new(),
+            rules: Vec::new(),
+            show_groups: Vec::new(),
+            group_filter: None,
             indexed: HashSet::new(),
             live: false,
             live_name: String::new(),
@@ -485,6 +494,24 @@ impl Library {
     }
     pub fn playlists_mut(&mut self) -> &mut Vec<PlaylistSaved> {
         &mut self.playlists
+    }
+    pub fn rules(&self) -> &Vec<SmartRule> {
+        &self.rules
+    }
+    pub fn rules_mut(&mut self) -> &mut Vec<SmartRule> {
+        &mut self.rules
+    }
+    pub fn show_groups(&self) -> &Vec<ShowGroup> {
+        &self.show_groups
+    }
+    pub fn show_groups_mut(&mut self) -> &mut Vec<ShowGroup> {
+        &mut self.show_groups
+    }
+    pub fn group_filter(&self) -> Option<u32> {
+        self.group_filter
+    }
+    pub fn group_filter_mut(&mut self) -> &mut Option<u32> {
+        &mut self.group_filter
     }
     pub fn indexed(&self) -> &HashSet<String> {
         &self.indexed

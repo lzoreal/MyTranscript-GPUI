@@ -411,6 +411,12 @@ impl AppState {
             *self.library.current_mut() = next;
             self.set_elapsed(0.);
             self.play_current();
+        } else if next >= n && self.rule_auto_next() {
+            // 顺序队列播完：从开了「自动续播」的智能规则取下一集，追加到队尾接着播
+            *self.library.current_mut() = self.library.queue().len() - 1;
+            self.set_elapsed(0.);
+            self.play_current();
+            self.save();
         } else {
             self.set_playing(false);
             self.set_elapsed(0.);

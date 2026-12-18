@@ -23,6 +23,7 @@ pub mod kb;
 pub mod llm;
 pub mod models;
 pub mod practice;
+pub mod rules;
 pub mod store;
 pub mod study;
 pub mod study_ai;
@@ -31,6 +32,7 @@ pub mod time;
 
 pub use catalog::{Catalog, clock, duration_label, relative_day};
 pub use models::{CustomItem, CustomShow, Episode, Hit, Rank, Show, Station};
+pub use rules::{RuleCtx, RuleSort, RuleStatus, ShowGroup, SmartRule, apply_rule};
 pub use store::{
     AdEdit, Bookmark, EXCERPT_MAX, Excerpt, PlItemSaved, PlaylistSaved, SCHEMA, Saved,
 };

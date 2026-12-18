@@ -188,6 +188,159 @@ impl AppState {
                     ),
             );
         }
+        // 智能规则：按条件自动挑单集入队 / 作为顺序队列播完后的自动续播来源
+        let rules = self.library.rules().clone();
+        let mut rrows = div().flex().flex_col();
+        for (i, r) in rules.iter().enumerate() {
+            let hits = self.rule_hit_ids(r).len();
+            let len_label = match (r.min_min, r.max_min) {
+                (0, 0) => "时长:不限".to_string(),
+                (0, mx) => format!("时长:≤{mx}分"),
+                (mn, 0) => format!("时长:≥{mn}分"),
+                (mn, mx) => format!("时长:{mn}–{mx}分"),
+            };
+            let days_label = if r.days == 0 {
+                "时间:不限".to_string()
+            } else {
+                format!("时间:近{}天", r.days)
+            };
+            let auto_label = if r.auto_next {
+                "自动续播·开"
+            } else {
+                "自动续播"
+            };
+            rrows =
+                rrows.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .py(px(10.))
+                        .when(i > 0, |d| d.border_t_1().border_color(p.line))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap(px(2.))
+                                        .child(
+                                            div()
+                                                .text_size(px(12.5))
+                                                .text_color(p.ink)
+                                                .child(format!("{} · 命中 {} 集", r.name, hits)),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.5))
+                                                .text_color(p.muted)
+                                                .child(r.summary()),
+                                        ),
+                                )
+                                .child(
+                                    ui::pill_button(self.rt.motion(), p, "排入队列", true)
+                                        .id(("r-apply", i))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.rule_apply(i, cx)
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .id(("r-del", i))
+                                        .size(px(26.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(p.r(4.))
+                                        .cursor_pointer()
+                                        .text_color(p.dim)
+                                        .child("✕")
+                                        .tooltip(ui::tip("删除规则"))
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| this.rule_del(i, cx)),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .flex_wrap()
+                                .child(
+                                    ui::chip(self.rt.motion(), p, &days_label, r.days > 0)
+                                        .id(("r-days", i))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.rule_cycle_days(i, cx)
+                                        })),
+                                )
+                                .child(
+                                    ui::chip(self.rt.motion(), p, &len_label, r.max_min > 0)
+                                        .id(("r-len", i))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.rule_cycle_len(i, cx)
+                                        })),
+                                )
+                                .child(
+                                    ui::chip(
+                                        self.rt.motion(),
+                                        p,
+                                        r.status.label(),
+                                        r.status != crate::store::RuleStatus::Any,
+                                    )
+                                    .id(("r-status", i))
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| this.rule_cycle_status(i, cx),
+                                    )),
+                                )
+                                .child(
+                                    ui::chip(self.rt.motion(), p, r.sort.label(), false)
+                                        .id(("r-sort", i))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.rule_cycle_sort(i, cx)
+                                        })),
+                                )
+                                .child(
+                                    ui::chip(self.rt.motion(), p, auto_label, r.auto_next)
+                                        .id(("r-auto", i))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.rule_toggle_auto(i, cx)
+                                        })),
+                                ),
+                        ),
+                );
+        }
+        if rules.is_empty() {
+            rrows = rrows.child(
+                div()
+                    .py(px(14.))
+                    .text_size(px(11.5))
+                    .text_color(p.muted)
+                    .child("还没有智能规则。新建后可按未听/时长/时间/排序自动挑单集入队，开启「自动续播」还会在队列播完后自动接上。"),
+            );
+        }
+        let rules_box = div().mt(px(14.)).child(
+            card_shell(p, "智能规则", "").child(rrows).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .pt(px(10.))
+                    .border_t_1()
+                    .border_color(p.line)
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "＋ 新建规则", false)
+                            .id("r-add")
+                            .on_click(cx.listener(|this, _, _, cx| this.rule_add(cx))),
+                    ),
+            ),
+        );
+
         let list = if queue.is_empty() && (p.kind == crate::theme::Kind::Console || p.pack.poster())
         {
             // 统一走公共空态（海报墙为无外层卡片的 `.empty-line`，面板底 + 细边）。
@@ -242,6 +395,7 @@ impl AppState {
                 el.px(px(26.)).pt(px(26.)).pb(px(46.))
             })
             .child(head)
+            .child(rules_box)
             .child(list);
         if p.kind == crate::theme::Kind::Console || p.pack.poster() {
             page

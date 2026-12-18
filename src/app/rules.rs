@@ -1,0 +1,236 @@
+//! 智能规则列表 / 自动续播 / 节目分组：应用层。
+//!
+//! 纯筛选/排序逻辑在 `mt_core::rules`；这里只负责从 Library 拼上下文、
+//! 维护规则与分组、把命中单集排进队列或续播。
+
+use crate::app::*;
+use crate::data::Episode;
+use crate::store::{RuleCtx, ShowGroup, SmartRule, apply_rule};
+use std::collections::HashMap;
+
+/// 今天（UTC+8）的 (年, 月, 日)。
+pub fn today_ymd() -> (i32, u32, u32) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as i64
+        + 8 * 3600;
+    let days = secs.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    (y as i32, m as u32, d as u32)
+}
+
+impl AppState {
+    /// 规则评估的上下文快照 + 可筛选的单集目录。
+    fn rule_env(&self) -> (Vec<Episode>, HashMap<String, f32>) {
+        let eps = self.library.episodes().clone();
+        let progress: HashMap<String, f32> = self.library.continued().iter().cloned().collect();
+        (eps, progress)
+    }
+
+    /// 一条规则当前命中的单集 id（按规则排序、截断上限）。
+    pub fn rule_hit_ids(&self, rule: &SmartRule) -> Vec<String> {
+        let (eps, progress) = self.rule_env();
+        let ctx = RuleCtx {
+            today: today_ymd(),
+            progress: &progress,
+            favorites: self.library.favorites(),
+            downloaded: self.library.downloaded(),
+            indexed: self.library.indexed(),
+            subscribed_shows: self.library.subscribed(),
+        };
+        apply_rule(rule, &eps, &ctx)
+    }
+
+    /// 新建一条默认规则（「最近未听 · 最多 5 集」）。
+    pub fn rule_add(&mut self, cx: &mut Context<Self>) {
+        let id = self.library.rules().iter().map(|r| r.id).max().unwrap_or(0) + 1;
+        let name = format!("规则 {id}");
+        self.library.rules_mut().push(SmartRule::preset(id, &name));
+        self.save();
+        self.toast(format!("已新建「{name}」：未听 · 最新优先 · 最多 5 集"), cx);
+        cx.notify();
+    }
+
+    pub fn rule_del(&mut self, i: usize, cx: &mut Context<Self>) {
+        if i < self.library.rules().len() {
+            let r = self.library.rules_mut().remove(i);
+            self.save();
+            self.toast(format!("已删除规则「{}」", r.name), cx);
+            cx.notify();
+        }
+    }
+
+    pub fn rule_toggle_auto(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(r) = self.library.rules_mut().get_mut(i) {
+            r.auto_next = !r.auto_next;
+            let msg = format!(
+                "「{}」{}",
+                r.name,
+                if r.auto_next {
+                    "已设为队列播完自动续播"
+                } else {
+                    "已关闭自动续播"
+                }
+            );
+            self.save();
+            self.toast(msg, cx);
+            cx.notify();
+        }
+    }
+
+    pub fn rule_cycle_days(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(r) = self.library.rules_mut().get_mut(i) {
+            r.cycle_days();
+            self.save();
+            cx.notify();
+        }
+    }
+    pub fn rule_cycle_len(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(r) = self.library.rules_mut().get_mut(i) {
+            r.cycle_len();
+            self.save();
+            cx.notify();
+        }
+    }
+    pub fn rule_cycle_status(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(r) = self.library.rules_mut().get_mut(i) {
+            r.status = r.status.next();
+            self.save();
+            cx.notify();
+        }
+    }
+    pub fn rule_cycle_sort(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(r) = self.library.rules_mut().get_mut(i) {
+            r.sort = r.sort.next();
+            self.save();
+            cx.notify();
+        }
+    }
+
+    /// 把规则命中的新单集追加进队列；队列原本为空则直接开播第一集，否则提示追加了几集。
+    pub fn rule_apply(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(rule) = self.library.rules().get(i).cloned() else {
+            return;
+        };
+        let hits = self.rule_hit_ids(&rule);
+        let hit_count = hits.len();
+        let mut added = 0usize;
+        let mut first_new: Option<Episode> = None;
+        let eps = self.library.episodes().clone();
+        for id in hits {
+            if self.library.queue().iter().any(|e| e.id == id) {
+                continue;
+            }
+            if let Some(ep) = eps.iter().find(|e| e.id == id) {
+                if first_new.is_none() {
+                    first_new = Some(ep.clone());
+                }
+                self.library.queue_mut().push(ep.clone());
+                added += 1;
+            }
+        }
+        if added == 0 {
+            let msg = if hit_count == 0 {
+                format!("「{}」没有命中单集", rule.name)
+            } else {
+                format!("「{}」命中的单集都已在队列里", rule.name)
+            };
+            self.toast(msg, cx);
+            return;
+        }
+        if self.library.queue().len() == added {
+            // 队列原本为空：命中第一集直接开播
+            if let Some(ep) = first_new {
+                self.start_episode(&ep);
+            }
+        } else if let Some(ep) = first_new {
+            // 追加后从新加入的第一集起播，不打断「刚点应用」的预期
+            self.start_episode_at(&ep, 0.);
+        }
+        self.save();
+        self.toast(format!("「{}」已排入 {added} 集", rule.name), cx);
+        cx.notify();
+    }
+
+    /// 顺序队列播完：找第一条开了「自动续播」且命中未在队列里的单集，追加并返回 true。
+    pub fn rule_auto_next(&mut self) -> bool {
+        let rules = self.library.rules().clone();
+        for rule in rules.iter().filter(|r| r.auto_next) {
+            let hits = self.rule_hit_ids(rule);
+            let eps = self.library.episodes().clone();
+            for id in hits {
+                if self.library.queue().iter().any(|e| e.id == id) {
+                    continue;
+                }
+                if let Some(ep) = eps.iter().find(|e| e.id == id).cloned() {
+                    self.library.queue_mut().push(ep);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    // —— 节目分组 ——
+
+    /// 用给定 slug 集合新建一个分组并自动切到该分组筛选。
+    pub fn group_add(&mut self, shows: Vec<String>, cx: &mut Context<Self>) {
+        if shows.is_empty() {
+            self.toast("当前列表没有节目，无法建分组", cx);
+            return;
+        }
+        let id = self
+            .library
+            .show_groups()
+            .iter()
+            .map(|g| g.id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let name = format!("分组 {id}");
+        self.library.show_groups_mut().push(ShowGroup {
+            id,
+            name: name.clone(),
+            shows,
+        });
+        *self.library.group_filter_mut() = Some(id);
+        self.save();
+        self.toast(format!("已新建「{name}」并筛选"), cx);
+        cx.notify();
+    }
+
+    pub fn group_del(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.library.show_groups_mut().retain(|g| g.id != id);
+        if self.library.group_filter() == Some(id) {
+            *self.library.group_filter_mut() = None;
+        }
+        self.save();
+        cx.notify();
+    }
+
+    pub fn group_pick(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
+        let exists = id.is_none_or(|i| self.library.show_groups().iter().any(|g| g.id == i));
+        *self.library.group_filter_mut() = if exists { id } else { None };
+        cx.notify();
+    }
+
+    /// 当前生效的分组（若筛选的分组被删则回落 None）。
+    pub fn active_group(&self) -> Option<ShowGroup> {
+        let id = self.library.group_filter()?;
+        self.library
+            .show_groups()
+            .iter()
+            .find(|g| g.id == id)
+            .cloned()
+    }
+}
