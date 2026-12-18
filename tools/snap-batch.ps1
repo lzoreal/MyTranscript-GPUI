@@ -24,6 +24,8 @@ public class Snap {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
 }
 "@
 }
@@ -114,6 +116,10 @@ foreach ($item in $list) {
 
     [void][Snap]::ShowWindow($handle, 5)
     [void][Snap]::SetForegroundWindow($handle)
+    # 把真实指针挪到屏幕右下角（窗口外）：指针若停在左缘热区会唤出浮侧栏、
+    # 停在瓦片上会产生悬停洗底，门禁帧不该取决于操作者当下鼠标在哪。
+    [void][Snap]::SetCursorPos([Snap]::GetSystemMetrics(0) - 4, [Snap]::GetSystemMetrics(1) - 4)
+    Start-Sleep -Milliseconds 120
     if ($settle -gt 0) { Start-Sleep -Milliseconds $settle }
 
     if ($item.scroll -ne $null -and [int]$item.scroll -gt 0) {

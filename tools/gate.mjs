@@ -119,6 +119,32 @@ const pages = [
   {
     page: 'reader', ref: 'self-immersive', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_IMMERSIVE=1', settle: 2000,
   },
+  // —— 海报墙主题（ct-pack-folia-poster）自回归基线（self）——
+  // 2026-12-18 决策：海报墙美学评审（docs/海报墙美学一致性评审.md）落地后，海报墙页
+  // 不再对真壳叠图——「去容器 / 暗房底 / 印在海报上」这类改动是有意偏离 1:1 的，
+  // 对真壳算差只会把正确的方向判红。改为比对 shots/self/self-poster-*.png（我们自己的上一版），
+  // 只守回归。console 等其它主题仍走上面对真壳的条目，逐像素 1:1 的要求不变。
+  // 重写命令：node tools/gate.mjs --update-self --only=self-poster
+  // 在线数据页（discover 榜单 / radio 电台目录）不进自基线：数据随时间变，守不住。
+  { page: 'home', ref: 'self-poster-home', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'library', ref: 'self-poster-library', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'show', ref: 'self-poster-show', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000, env: 'MYT_SHOW=the-daily' },
+  { page: 'episode', ref: 'self-poster-episode', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000, env: 'MYT_EP=35451939-87b4-4c1d-bbc6-693c40725c0b' },
+  { page: 'settings', ref: 'self-poster-settings', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'queue', ref: 'self-poster-queue', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'history', ref: 'self-poster-history', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'stats', ref: 'self-poster-stats', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'inbox', ref: 'self-poster-inbox', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'favorites', ref: 'self-poster-favorites', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'notes', ref: 'self-poster-notes', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'bookmarks', ref: 'self-poster-bookmarks', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'downloads', ref: 'self-poster-downloads', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'files', ref: 'self-poster-files', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'search', ref: 'self-poster-search', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'subs', ref: 'self-poster-subs', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'listening', ref: 'self-poster-listening', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'bites', ref: 'self-poster-bites', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
+  { page: 'excerpts', ref: 'self-poster-excerpts', self: true, theme: 'ct-pack-folia-poster', limit: 3, settle: 3000 },
 ];
 
 const sh = (cmd, args) => execFileSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
