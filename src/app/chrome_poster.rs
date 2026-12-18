@@ -258,14 +258,25 @@ impl AppState {
                     .child("在播客和单集里搜索…"),
             )
             .child(
+                // AES-13：右侧圆钮原先是 chevron（>），在居中药丸里会被读成轮播翻页；
+                // 改成回车键 + 「回车」字样，明确「点它/按回车 = 开始搜索」。
                 div()
-                    .size(px(32.))
-                    .rounded_full()
+                    .h(px(24.))
+                    .px(px(8.))
+                    .rounded(px(6.))
                     .bg(rgba(0xffffff1a))
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .child(icons::icon("chevron_right", 14., p.ink)),
+                    .gap(px(4.))
+                    .child(icons::icon("enter", 13., p.ink))
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .line_height(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.muted)
+                            .child("回车"),
+                    ),
             );
         pill = pill.child(body);
         if t > 0.01 {

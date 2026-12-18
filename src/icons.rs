@@ -36,6 +36,8 @@ pub const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 pub const CHEVRON_DOWN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.4 12 15.4 18 9.4"/></svg>"#;
 pub const CHEVRON_LEFT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.6 6 8.6 12l6 6"/></svg>"#;
 pub const CHEVRON_RIGHT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 6l6 6-6 6"/></svg>"#;
+/// 回车键（搜索药丸右侧的「开始搜索」语义，替掉会被读成翻页的 chevron）
+pub const ENTER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 5v6.4a2.6 2.6 0 0 1-2.6 2.6H5.2"/><path d="M9.4 9.6 5.2 14l4.2 4.4"/></svg>"#;
 pub const SHARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6v10.2"/><path d="M8 7.6 12 3.6l4 4"/><path d="M5 14v5.4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V14"/></svg>"#;
 /// 真壳 `i-theme`：半明半暗的圆（顶栏「切换主题」按钮）
 pub const THEME: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.1" fill="currentColor" fill-opacity=".08" stroke="currentColor"/><path d="M12 3.9v16.2"/><path d="M12 4.2a7.8 7.8 0 0 0 0 15.6z" fill="currentColor" stroke="none" opacity=".32"/><circle cx="16.1" cy="8.2" r="1.1" fill="currentColor" stroke="none"/></svg>"#;
@@ -107,6 +109,7 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         "chevron_down" => CHEVRON_DOWN,
         "chevron_left" => CHEVRON_LEFT,
         "chevron_right" => CHEVRON_RIGHT,
+        "enter" => ENTER,
         "share" => SHARE,
         "theme" => THEME,
         "sun" => SUN,
