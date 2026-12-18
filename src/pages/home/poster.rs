@@ -49,8 +49,9 @@ const WHEEL_GESTURE_GAP_MS: f32 = 120.;
 /// Folia `useWallPointerPan`：指针移动超过 7px 才算拖拽，避免点选时手抖把墙面带跑。
 const DRAG_THRESHOLD: f32 = 7.;
 /// Folia `WALL_REFLOW_SPRING`：点开/收起卡片重排的弹簧参数（质量 1）。
-const REFLOW_STIFFNESS: f32 = 300.;
-const REFLOW_DAMPING: f32 = 34.;
+/// 与 chrome 的展开收起共用同一组参数（`crate::motion::WALL_SPRING_*`）。
+const REFLOW_STIFFNESS: f32 = crate::motion::WALL_SPRING_STIFFNESS;
+const REFLOW_DAMPING: f32 = crate::motion::WALL_SPRING_DAMPING;
 /// Folia `WALL_FLIGHT_MS`：重排飞行时长 260..560ms（按真实弹簧积分到静止，4ms 步进）。
 const FLIGHT_MIN_MS: f32 = 260.;
 const FLIGHT_MAX_MS: f32 = 560.;
@@ -141,23 +142,13 @@ fn poster_flight_ms(key: usize, closing: bool, col_w: f32, row_h: f32, pan_reach
 }
 
 /// 弹簧阶跃响应（0→1，质量 1，刚度 300，阻尼 34）：t 为 0..1 的归一化进度（对应 ms）。
+/// 曲线本体在 `crate::motion::spring_step`（chrome 的展开收起共用同一条）。
 fn spring_reflow_ms(t: f32, ms: f32) -> f32 {
     let t = t.clamp(0., 1.);
     if t >= 1. {
         return 1.;
     }
-    // AES-14：reduced-motion 下弹簧直接落到终态。
-    if crate::motion::reduced_motion() {
-        return 1.;
-    }
-    let secs = t * ms / 1000.;
-    let w0 = REFLOW_STIFFNESS.sqrt();
-    let zeta = REFLOW_DAMPING / (2. * w0);
-    let wd = w0 * (1. - zeta * zeta).max(0.).sqrt();
-    let env = (-zeta * w0 * secs).exp();
-    let decay = zeta / (1. - zeta * zeta).max(1e-4).sqrt();
-    let v = 1. - env * ((wd * secs).cos() + decay * (wd * secs).sin());
-    v.clamp(0., 1.)
+    crate::motion::spring_step(t * ms / 1000.)
 }
 
 /// 滚轮来源判别（Folia `createWallWheelClassifier`）：同一手势里出现过触控板式事件，

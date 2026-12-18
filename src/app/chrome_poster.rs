@@ -29,6 +29,9 @@ fn dock_mmss(secs: f32) -> String {
     format!("{:02}:{:02}", s / 60, s % 60)
 }
 
+/// dock / 顶栏展开收起的缓动。AES-14：不再用真壳的
+/// `cubic-bezier(.22,.61,.36,1)`，改走墙面同一条弹簧（刚度 300 / 阻尼 34），
+/// 整站只有一套运动语言。`t` 是 GPUI 动画的归一化进度，按 240ms 名义时长换算成秒。
 fn dock_ease(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     if t <= 0. {
@@ -37,20 +40,7 @@ fn dock_ease(t: f32) -> f32 {
     if t >= 1. {
         return 1.;
     }
-    let bez = |u: f32, p1: f32, p2: f32| {
-        let v = 1. - u;
-        3. * v * v * u * p1 + 3. * v * u * u * p2 + u * u * u
-    };
-    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
-    for _ in 0..16 {
-        let mid = (lo + hi) * 0.5;
-        if bez(mid, 0.22, 0.36) < t {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    bez((lo + hi) * 0.5, 0.61, 1.0)
+    crate::motion::spring_step(t * 0.24)
 }
 
 /// 真壳 `@keyframes spin { to { transform: rotate(360deg) } }`（.8s linear infinite）：

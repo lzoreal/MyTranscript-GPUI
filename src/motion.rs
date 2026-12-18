@@ -51,6 +51,28 @@ pub fn reduced_motion() -> bool {
     })
 }
 
+/// 墙面弹簧参数（质量 1）。AES-14：海报墙的飞行/重排与 chrome（侧栏、搜索药丸、dock、
+/// 顶栏）的展开收起共用这一条曲线——原先 chrome 走 220/240ms 的定时缓动，两套运动语言。
+pub const WALL_SPRING_STIFFNESS: f32 = 300.;
+pub const WALL_SPRING_DAMPING: f32 = 34.;
+
+/// 弹簧阶跃响应（0→1）：`secs` 为经过的秒数，返回 0..1。
+/// 刚度 300 / 阻尼 34 → 阻尼比约 0.98，几乎不回弹；约 320ms 内收敛到 99.5%。
+pub fn spring_step(secs: f32) -> f32 {
+    if secs <= 0. {
+        return 0.;
+    }
+    if reduced_motion() {
+        return 1.;
+    }
+    let w0 = WALL_SPRING_STIFFNESS.sqrt();
+    let zeta = WALL_SPRING_DAMPING / (2. * w0);
+    let wd = w0 * (1. - zeta * zeta).max(0.).sqrt();
+    let env = (-zeta * w0 * secs).exp();
+    let decay = zeta / (1. - zeta * zeta).max(1e-4).sqrt();
+    (1. - env * ((wd * secs).cos() + decay * (wd * secs).sin())).clamp(0., 1.)
+}
+
 /// hover / fade / ratio 三张表 + hover 过渡逻辑的持有者（`Runtime.motion`）。
 #[derive(Clone, Default)]
 pub struct Motion {
@@ -495,5 +517,25 @@ mod tests {
         // 同一个 on_hover 布尔重复送出，不应重置当前进度
         assert!(!m.set_hovered("btn", true));
         assert_eq!(m.fade("btn"), mid);
+    }
+
+    /// AES-14：chrome 与墙面共用的弹簧曲线（刚度 300 / 阻尼 34）。
+    #[test]
+    fn spring_step_is_the_wall_curve() {
+        assert_eq!(spring_step(-1.), 0.);
+        assert_eq!(spring_step(0.), 0.);
+        // 约 105ms 时走到一半多一点，378ms 时已过 98%，远期收敛到 1
+        let early = spring_step(0.105);
+        assert!(early > 0.4 && early < 0.8, "early={early}");
+        let late = spring_step(0.378);
+        assert!(late > 0.98, "late={late}");
+        assert_eq!(spring_step(10.), 1.);
+        // 单调：弹簧几乎不回弹（阻尼比 ≈ 0.98）
+        let mut prev = 0.;
+        for i in 1..=40 {
+            let v = spring_step(i as f32 * 0.01);
+            assert!(v >= prev - 1e-4, "step {i} 回弹：{prev} -> {v}");
+            prev = v;
+        }
     }
 }
