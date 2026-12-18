@@ -402,20 +402,8 @@ impl Render for AppState {
         // + 底部药丸 / 悬停展开 dock；没有常规 topbar、没有宽文字侧栏、没有流内 mini_player。
         if p.pack.poster() {
             let page_now = self.ui.page();
-            // 真壳 body 两团环境光：左上 accent 16%，右下 accent2 20%
-            root = root.child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .w(px(vw * 0.62))
-                    .h(px(vw * 0.52))
-                    .bg(gpui::linear_gradient(
-                        135.,
-                        gpui::linear_color_stop(gpui::rgba(0xfd5c472b), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x00000000), 0.72),
-                    )),
-            );
+            // 海报墙只有一种底：暗房黑 #070708。不叠环境光、不给阅读页另开暖黑；
+            // 层级靠压暗（scrim）与满幅封面承担，不靠彩色氛围光。
             if page_now == Page::Reader {
                 root = root.child(
                     div()
@@ -423,79 +411,7 @@ impl Render for AppState {
                         .top(px(0.))
                         .left(px(0.))
                         .size_full()
-                        .bg(gpui::rgb(0x0d0b09)),
-                );
-                if p.pack.poster() {
-                    // 真壳 `body.player-open`：radial-gradient(110% 68% at 50% 0%) 暖光。
-                    // GPUI 只有线性渐变，用「纵向暖光 + 左右向中心淡出的底暗层」近似同一光斑；
-                    // 颜色只属于海报墙主题包，其他主题保留自己的底光。
-                    root = root.child(
-                        div()
-                            .absolute()
-                            .top(px(0.))
-                            .left(px(0.))
-                            .w(px(vw))
-                            .h(px(vw * 0.40))
-                            .bg(gpui::linear_gradient(
-                                180.,
-                                gpui::linear_color_stop(gpui::rgba(0x2a1a128f), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
-                            )),
-                    );
-                    root = root.child(
-                        div()
-                            .absolute()
-                            .top(px(0.))
-                            .left(px(0.))
-                            .w(px(vw * 0.5))
-                            .h(px(vw * 0.40))
-                            .bg(gpui::linear_gradient(
-                                90.,
-                                gpui::linear_color_stop(gpui::rgba(0x0d0b09ff), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
-                            )),
-                    );
-                    root = root.child(
-                        div()
-                            .absolute()
-                            .top(px(0.))
-                            .right(px(0.))
-                            .w(px(vw * 0.5))
-                            .h(px(vw * 0.40))
-                            .bg(gpui::linear_gradient(
-                                90.,
-                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0x0d0b09ff), 1.),
-                            )),
-                    );
-                } else {
-                    root = root.child(
-                        div()
-                            .absolute()
-                            .top(px(0.))
-                            .left(px(0.))
-                            .w(px(vw))
-                            .h(px(vw * 0.5))
-                            .bg(gpui::linear_gradient(
-                                180.,
-                                gpui::linear_color_stop(gpui::rgba(0x9a5a2e40), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0x0d0b0900), 1.),
-                            )),
-                    );
-                }
-            } else {
-                root = root.child(
-                    div()
-                        .absolute()
-                        .bottom(px(0.))
-                        .right(px(0.))
-                        .w(px(vw * 0.78))
-                        .h(px(vw * 0.62))
-                        .bg(gpui::linear_gradient(
-                            315.,
-                            gpui::linear_color_stop(gpui::rgba(0x6a48ff33), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0x00000000), 0.72),
-                        )),
+                        .bg(gpui::rgb(0x070708)),
                 );
             }
             let body = self.page_body(&p, window, cx);

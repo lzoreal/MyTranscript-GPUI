@@ -1461,8 +1461,8 @@ impl AppState {
                     .h(px(split_y))
                     .bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(rgba(0x0d0b09ff), 0.),
-                        gpui::linear_color_stop(rgba(0x0d0b09d2), 1.),
+                        gpui::linear_color_stop(rgba(0x070708ff), 0.),
+                        gpui::linear_color_stop(rgba(0x070708d2), 1.),
                     )),
             )
             .child(
@@ -1474,8 +1474,8 @@ impl AppState {
                     .bottom(px(0.))
                     .bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(rgba(0x0d0b09d2), 0.),
-                        gpui::linear_color_stop(rgba(0x0d0b0900), 1.),
+                        gpui::linear_color_stop(rgba(0x070708d2), 0.),
+                        gpui::linear_color_stop(rgba(0x07070800), 1.),
                     )),
             )
             .child(left)
