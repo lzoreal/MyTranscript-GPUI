@@ -12,7 +12,7 @@ impl AppState {
     pub fn player_overlay(
         &mut self,
         p: &Palette,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let Some(ep) = self.current_episode().cloned() else {
@@ -320,13 +320,15 @@ impl AppState {
                     .gap(px(16.))
                     .px(px(18.))
                     .pb(px(8.))
-                    .child(ui::cover(
-                        self.rt.art(),
-                        ui::initial_of(&ep.show),
-                        56.,
-                        &ep.slug,
-                        2.,
-                    ))
+                    .when(!p.pack.poster(), |d| {
+                        d.child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(&ep.show),
+                            56.,
+                            &ep.slug,
+                            2.,
+                        ))
+                    })
                     .child(
                         div()
                             .flex()
@@ -367,40 +369,129 @@ impl AppState {
                     .child(div().flex_shrink_0().child(transport)),
             );
 
-        div()
+        // 海报墙（AES-12）：全屏播放器以满幅封面为主角（标准①③），控制条压底，
+        // 标题印在封面上；dock 里的小缩略图让位。其它主题保持原结构。
+        let hero = if p.pack.poster() {
+            let vw = f32::from(window.viewport_size().width);
+            let vh = f32::from(window.viewport_size().height);
+            let h2 = (vw * 0.032).clamp(26., 52.);
+            Some(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(px(vw))
+                    .h(px(vh))
+                    .overflow_hidden()
+                    .child(div().absolute().left_0().top_0().child(ui::cover_box(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        vw,
+                        vh,
+                        &ep.slug,
+                        0.,
+                    )))
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top_0()
+                            .h(px(vh * 0.42))
+                            .bg(gpui::linear_gradient(
+                                180.,
+                                gpui::linear_color_stop(gpui::rgba(0x000000b3), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0x00000000), 1.),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(px(vh * 0.5))
+                            .bg(gpui::linear_gradient(
+                                180.,
+                                gpui::linear_color_stop(gpui::rgba(0x00000000), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0x000000cc), 1.),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px((vw * 0.04).clamp(24., 56.)))
+                            .top(px((vh * 0.06).clamp(28., 64.)))
+                            .max_w(px(vw * 0.6))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .line_height(px(11.))
+                                    .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                                    .text_color(p.accent)
+                                    .child(ui::tracked(&ep.show.to_uppercase())),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(10.))
+                                    .text_size(px(h2))
+                                    .line_height(px(h2 * 1.02))
+                                    .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                                    .text_color(gpui::rgb(0xf7f4ee))
+                                    .child(ep.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(8.))
+                                    .text_size(px(11.5))
+                                    .line_height(px(16.))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(gpui::rgba(0xf7f4ee8f))
+                                    .child(format!("{} · {}", ep.date, clock(duration))),
+                            ),
+                    ),
+            )
+        } else {
+            None
+        };
+
+        let mut root = div()
             .absolute()
             .top_0()
             .left_0()
             .size_full()
             .flex()
-            .flex_col()
-            .child(div().flex_1())
-            .child(dock)
-            .child(
-                div()
-                    .id("pv-close")
-                    .absolute()
-                    .top(px(16.))
-                    .right(px(18.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .h(px(34.))
-                    .px(px(12.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(p.overlay_bg())
-                    .text_size(px(12.))
-                    .text_color(p.ink)
-                    .cursor_pointer()
-                    .child(icons::icon("x", 13., p.ink))
-                    .child("收起播放器")
-                    .tooltip(ui::tip("收起播放器（Esc）"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.player_open_mut() = false;
-                        cx.notify();
-                    })),
-            )
+            .flex_col();
+        if let Some(hero) = hero {
+            root = root.child(hero);
+        }
+        root.child(div().flex_1()).child(dock).child(
+            div()
+                .id("pv-close")
+                .absolute()
+                .top(px(16.))
+                .right(px(18.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(34.))
+                .px(px(12.))
+                .rounded_full()
+                .border_1()
+                .border_color(p.line)
+                .bg(p.overlay_bg())
+                .text_size(px(12.))
+                .text_color(p.ink)
+                .cursor_pointer()
+                .child(icons::icon("x", 13., p.ink))
+                .child("收起播放器")
+                .tooltip(ui::tip("收起播放器（Esc）"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.player_open_mut() = false;
+                    cx.notify();
+                })),
+        )
     }
 }
