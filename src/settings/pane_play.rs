@@ -36,6 +36,43 @@ impl AppState {
         out = out.child(self.toggle_row(p, Togg::Loudness, loud, cx));
         let chad = self.prefs.skip_chapter_ads();
         out = out.child(self.toggle_row(p, Togg::SkipChapterAds, chad, cx));
+        // 快捷键一览（只读）：把 render.rs 里已生效的窗口内按键列出来，方便发现
+        let mut keys = div().flex().flex_col();
+        for (k, desc) in SHORTCUTS {
+            keys = keys.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .py(px(7.))
+                    .border_b_1()
+                    .border_color(p.line)
+                    .child(div().text_size(px(12.5)).text_color(p.ink).child(*desc))
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(7.))
+                            .h(px(22.))
+                            .flex()
+                            .items_center()
+                            .rounded(p.r(4.))
+                            .border_1()
+                            .border_color(p.line)
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .child(*k),
+                    ),
+            );
+        }
+        out = out
+            .child(div().mt(px(24.)).child(section(
+                p,
+                "快捷键",
+                "窗口内直接控播；输入框聚焦时不抢键，媒体键 / 全局热键暂未支持",
+            )))
+            .child(keys);
         out
     }
     pub(crate) fn pane_modules(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -330,3 +367,16 @@ impl AppState {
         )))
     }
 }
+
+/// 窗口内生效的快捷键（与 `src/app/render.rs` 根节点键盘分发一一对应）。
+const SHORTCUTS: &[(&str, &str)] = &[
+    ("空格", "播放 / 暂停"),
+    ("← / →", "后退 15 秒 / 前进 30 秒"),
+    ("↑ / ↓ · J / K · [ ]", "上一句 / 下一句"),
+    ("/", "查找文字稿"),
+    ("M", "静音 / 取消静音"),
+    ("S", "打开 / 关闭 AI 学英语浮层"),
+    ("N / P", "下一集 / 上一集"),
+    ("Esc", "关闭最上层浮层 / 退出沉浸阅读"),
+    ("方向键 · Enter", "海报墙首页：选格并进入节目页"),
+];
