@@ -19,16 +19,20 @@ impl AppState {
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
+        let poster = p.pack.poster();
+        // AES-01：海报墙设置页不再套描边圆角卡——左菜单与右面板都靠留白分区（标准①④）。
         let mut rail = div()
             .w(px(200.))
             .flex_shrink_0()
             .flex()
             .flex_col()
             .gap(px(2.))
-            .bg(p.surface())
-            .border_1()
-            .border_color(p.surface_line())
-            .rounded(if p.sharp { px(0.) } else { p.r(14.) })
+            .when(!poster, |d| {
+                d.bg(p.surface())
+                    .border_1()
+                    .border_color(p.surface_line())
+                    .rounded(if p.sharp { px(0.) } else { p.r(14.) })
+            })
             .p(px(if menu_card { 8. } else { 10. }))
             .self_start();
         for (i, (_, name)) in PANES.iter().enumerate() {
@@ -125,16 +129,24 @@ impl AppState {
             _ => Self::pane_about(p),
         };
 
-        let poster = p.pack.poster();
         let name = PANES
             .iter()
             .find(|(k, _)| *k == self.pane_of())
             .map(|(_, n)| *n)
             .unwrap_or("");
         let show_title = !matches!(self.pane_of(), "nav" | "sidebar");
-        let mut main_card = card(p)
-            .flex_1()
-            .min_w(px(0.))
+        let mut main_card = if poster {
+            div()
+                .w_full()
+                .p(px(18.))
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
+        } else {
+            card(p).flex_1().min_w(px(0.))
+        };
+        main_card = main_card
             .when(show_title, |c| {
                 c.child(
                     div()
@@ -146,12 +158,6 @@ impl AppState {
                 )
             })
             .child(pane);
-        if poster {
-            main_card = main_card
-                .rounded(px(16.))
-                .bg(gpui::rgba(0xffffff0e))
-                .border_color(gpui::rgba(0xffffff14));
-        }
         div()
             .flex()
             .flex_col()
