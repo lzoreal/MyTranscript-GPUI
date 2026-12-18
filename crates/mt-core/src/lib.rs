@@ -17,6 +17,7 @@ pub mod ai_extra;
 pub mod ask;
 pub mod catalog;
 pub mod chapters;
+pub mod crossask;
 pub mod excerpt;
 pub mod hash;
 pub mod kb;

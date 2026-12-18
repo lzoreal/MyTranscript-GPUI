@@ -147,7 +147,7 @@ impl Field {
             Field::AskInput => "例如：这集说的三个方法是什么？",
             Field::DlQ => "搜索节目或单集…",
             Field::LibraryQ => "在我的播客中搜索…",
-            Field::AskQ => "问这一集：他为什么这么说？/ 这集提过哪些车？",
+            Field::AskQ => "问问这一集 / 整个节目 / 全部已索引：哪个节目聊过 Rust？",
             Field::FindQ => "在本集文字稿里搜…",
             Field::DrawerQ => "搜索集号或标题…",
             Field::FavQ => "在收藏中搜索标题或节目…",

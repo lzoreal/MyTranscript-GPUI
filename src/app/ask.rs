@@ -7,7 +7,9 @@
 //! - 四套空态文案与真壳逐字一致（无稿 / 未配置 / 无依据 / 无命中）。
 
 use crate::app::*;
+use crate::transcript;
 use mt_core::ask::{self, Hit};
+use mt_core::crossask::{self, CorpusEp, LibHit};
 
 /// 面板状态（不进存档：换集就重置）。
 #[derive(Clone, Debug, Default)]
@@ -15,6 +17,10 @@ pub struct AskPanel {
     /// 面板当前绑定的集 id（换集后旧结果不能留在页面上）
     pub ep: String,
     pub hits: Vec<Hit>,
+    /// 跨集问答命中（范围 = 本节目 / 全部已索引）
+    pub lib_hits: Vec<LibHit>,
+    /// 问答范围：0 本集（真壳原版）/ 1 本节目 / 2 全部已索引
+    pub scope: u8,
     /// 已经检索过一次（决定是否显示「没有找到相关原话」）
     pub searched: bool,
     pub answer: String,
@@ -61,6 +67,129 @@ impl AppState {
         }
     }
 
+    /// 切换问答范围（0 本集 / 1 本节目 / 2 全部已索引）：清空上一次结果，保留输入。
+    pub fn ask_set_scope(&mut self, scope: u8, cx: &mut Context<Self>) {
+        let a = self.ui.ask_mut();
+        a.scope = scope.min(2);
+        a.searched = false;
+        a.hits.clear();
+        a.lib_hits.clear();
+        a.answer.clear();
+        a.error = None;
+        cx.notify();
+    }
+
+    /// 为跨集问答装载语料：读本地文字稿缓存（当前集优先用内存里的 doc）。
+    fn cross_corpus(&self, scope: u8) -> Vec<CorpusEp> {
+        let Some(cur) = self.current_episode().cloned() else {
+            return Vec::new();
+        };
+        let mut eps: Vec<crate::data::Episode> = if scope == 1 {
+            self.library
+                .episodes()
+                .iter()
+                .filter(|e| e.slug == cur.slug)
+                .cloned()
+                .collect()
+        } else {
+            self.library
+                .episodes()
+                .iter()
+                .filter(|e| e.id == cur.id || self.library.indexed().contains(&e.id))
+                .cloned()
+                .collect()
+        };
+        if !eps.iter().any(|e| e.id == cur.id) {
+            eps.insert(0, cur.clone());
+        }
+        let mut out: Vec<CorpusEp> = Vec::new();
+        for ep in eps {
+            let doc = if ep.id == cur.id {
+                self.rt
+                    .doc()
+                    .clone()
+                    .filter(|d| !d.cues.is_empty())
+                    .or_else(|| transcript::cached(&ep))
+            } else {
+                transcript::cached(&ep)
+            };
+            let Some(d) = doc.filter(|d| !d.cues.is_empty()) else {
+                continue;
+            };
+            out.push(CorpusEp {
+                id: ep.id.clone(),
+                show: ep.show.clone(),
+                title: ep.title.clone(),
+                cues: d
+                    .cues
+                    .iter()
+                    .map(|c| (c.t, c.t, c.en.clone(), c.zh.clone().unwrap_or_default()))
+                    .collect(),
+            });
+        }
+        out
+    }
+
+    /// 跳到某一集的时间点（跨集命中行 / 引用点击）。
+    pub fn lib_jump(&mut self, ep_id: &str, at: f64, cx: &mut Context<Self>) {
+        if self.current_episode().is_some_and(|e| e.id == ep_id) {
+            self.ask_jump(at, cx);
+            return;
+        }
+        let ep = self
+            .library
+            .episodes()
+            .iter()
+            .chain(self.library.queue().iter())
+            .find(|e| e.id == ep_id)
+            .cloned();
+        let Some(ep) = ep else {
+            self.toast("找不到这一集", cx);
+            return;
+        };
+        let scope = self.ui.ask().scope;
+        let label = ask::clock_label(at);
+        let show = ep.show.clone();
+        self.start_episode_at(&ep, (at - 0.4).max(0.) as f32);
+        self.ui.ask_mut().scope = scope;
+        self.toast(format!("跳到 {show} {label}"), cx);
+        cx.notify();
+    }
+
+    /// 点回答里的 `[节目名 m:ss]` 引用：按节目名/节目标题找到单集再跳，找不到退回当前集。
+    pub fn lib_citation_jump(&mut self, name: &str, at: f64, cx: &mut Context<Self>) {
+        let name = name.trim();
+        if name.is_empty() {
+            self.ask_jump(at, cx);
+            return;
+        }
+        let low = name.to_lowercase();
+        let found = self
+            .library
+            .episodes()
+            .iter()
+            .chain(self.library.queue().iter())
+            .find(|e| {
+                e.show.trim().to_lowercase() == low
+                    || e.title.trim().to_lowercase() == low
+                    || e.slug.trim().to_lowercase() == low
+            })
+            .map(|e| e.id.clone());
+        match found {
+            Some(id) => self.lib_jump(&id, at, cx),
+            None => {
+                self.toast(
+                    format!(
+                        "没找到节目「{name}」，按当前集 {} 跳转",
+                        ask::clock_label(at)
+                    ),
+                    cx,
+                );
+                self.ask_jump(at, cx);
+            }
+        }
+    }
+
     /// 输入框防抖：真壳 `input.oninput` 里 `setTimeout(doSearch, 350)`。
     /// 用一次性定时任务而不是 tick 轮询——输入停顿后只跑一次检索。
     pub fn ask_schedule(&mut self, cx: &mut Context<Self>) {
@@ -86,47 +215,121 @@ impl AppState {
         .detach();
     }
 
-    /// 「检索原话」。
+    /// 「检索原话」：范围 0 只搜本集（真壳原版），1/2 走跨集检索。
     pub fn ask_search(&mut self, cx: &mut Context<Self>) {
         self.ask_bind();
-        let cues = self.ask_cues();
-        self.ui.ask_mut().searched = true;
-        if cues.is_empty() {
-            self.ui.ask_mut().hits.clear();
-            cx.notify();
-            return;
-        }
         let q = self.ask_q();
+        let scope = self.ui.ask().scope;
+        self.ui.ask_mut().searched = true;
         if q.is_empty() {
             self.ui.ask_mut().hits.clear();
+            self.ui.ask_mut().lib_hits.clear();
             cx.notify();
             return;
         }
-        let hits = ask::search(&cues, &q);
-        crate::log_debug!(
-            "ask",
-            "检索「{q}」命中 {} 段（cues={}）",
-            hits.len(),
-            cues.len()
-        );
-        self.ui.ask_mut().hits = hits.into_iter().take(6).collect();
+        if scope == 0 {
+            let cues = self.ask_cues();
+            if cues.is_empty() {
+                self.ui.ask_mut().hits.clear();
+                cx.notify();
+                return;
+            }
+            let hits = ask::search(&cues, &q);
+            crate::log_debug!(
+                "ask",
+                "检索「{q}」命中 {} 段（cues={}）",
+                hits.len(),
+                cues.len()
+            );
+            self.ui.ask_mut().hits = hits.into_iter().take(6).collect();
+            self.ui.ask_mut().lib_hits.clear();
+        } else {
+            let corpus = self.cross_corpus(scope);
+            let hits = crossask::search_library(&corpus, &q, 8);
+            crate::log_debug!(
+                "ask",
+                "跨集检索「{q}」命中 {} 段（单集={}，范围={}）",
+                hits.len(),
+                corpus.len(),
+                scope
+            );
+            self.ui.ask_mut().lib_hits = hits;
+            self.ui.ask_mut().hits.clear();
+        }
         cx.notify();
     }
 
-    /// 「AI 回答」：先挑 8 段原话，再让模型按 ASK_SYSTEM 作答。
+    /// 「AI 回答」：本集走真壳原版；跨集装载多集文字稿并标注 `[节目名 m:ss]`。
     pub fn ask_ai(&mut self, cx: &mut Context<Self>) {
         if self.ui.ask().busy {
             return;
         }
         self.ask_bind();
-        let cues = self.ask_cues();
-        if cues.is_empty() {
+        let scope = self.ui.ask().scope;
+        let q = self.ask_q();
+        if scope == 0 {
+            let cues = self.ask_cues();
+            if cues.is_empty() {
+                cx.notify();
+                return;
+            }
+            if q.is_empty() {
+                self.toast("先写一个问题。", cx);
+                return;
+            }
+            if !self.study_ready() {
+                let model = self.study_model();
+                self.ui.ask_mut().answer = if model.is_empty() {
+                    "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。".to_string()
+                } else {
+                    format!(
+                        "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。（当前模型：{model}）"
+                    )
+                };
+                self.ui.ask_mut().error = Some("setup".into());
+                cx.notify();
+                return;
+            }
+            let hits = ask::pick_context(&cues, &q, ask::ASK_TOP);
+            if hits.is_empty() {
+                // 真壳命中为空时直接给「模型没有依据可讲」，不再叠一句「没有找到相关原话」
+                self.ui.ask_mut().searched = false;
+                self.ui.ask_mut().hits.clear();
+                self.ui.ask_mut().answer =
+                    "文字稿里没有和这个问题相关的原话，模型没有依据可讲。换个说法再问。"
+                        .to_string();
+                self.ui.ask_mut().error = None;
+                cx.notify();
+                return;
+            }
+            self.ui.ask_mut().searched = true;
+            self.ui.ask_mut().hits = hits.iter().take(8).cloned().collect();
+            let cfg = self.llm_config();
+            let prompt = ask::build_prompt(&q, &hits);
+            let tx = self.rt.bus().sender();
+            self.ui.ask_mut().busy = true;
+            self.ui.ask_mut().answer = String::new();
+            self.ui.ask_mut().error = None;
+            crate::log_info!("ask", "问答「{q}」送 {} 段原话", hits.len());
+            crate::task::spawn("ask-run", move || {
+                let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt);
+                let _ = tx.send(crate::events::AppEvent::Ask(r));
+            });
             cx.notify();
             return;
         }
-        let q = self.ask_q();
+        // —— 跨集问答 ——
         if q.is_empty() {
             self.toast("先写一个问题。", cx);
+            return;
+        }
+        let corpus = self.cross_corpus(scope);
+        if corpus.is_empty() {
+            self.ui.ask_mut().answer =
+                "还没有可检索的跨集文字稿。先把节目里的单集打开一遍（加载/索引文字稿）再来问。"
+                    .to_string();
+            self.ui.ask_mut().error = Some("setup".into());
+            cx.notify();
             return;
         }
         if !self.study_ready() {
@@ -142,28 +345,34 @@ impl AppState {
             cx.notify();
             return;
         }
-        let hits = ask::pick_context(&cues, &q, ask::ASK_TOP);
+        let hits = crossask::pick_library_context(&corpus, &q, crossask::LIB_TOP);
         if hits.is_empty() {
-            // 真壳命中为空时直接给「模型没有依据可讲」，不再叠一句「没有找到相关原话」
             self.ui.ask_mut().searched = false;
             self.ui.ask_mut().hits.clear();
+            self.ui.ask_mut().lib_hits.clear();
             self.ui.ask_mut().answer =
-                "文字稿里没有和这个问题相关的原话，模型没有依据可讲。换个说法再问。".to_string();
+                "这些节目里没有和这个问题相关的原话，模型没有依据可讲。换个说法再问。".to_string();
             self.ui.ask_mut().error = None;
             cx.notify();
             return;
         }
         self.ui.ask_mut().searched = true;
-        self.ui.ask_mut().hits = hits.iter().take(8).cloned().collect();
+        self.ui.ask_mut().lib_hits = hits.clone();
+        self.ui.ask_mut().hits.clear();
         let cfg = self.llm_config();
-        let prompt = ask::build_prompt(&q, &hits);
+        let prompt = crossask::build_library_prompt(&q, &hits);
         let tx = self.rt.bus().sender();
         self.ui.ask_mut().busy = true;
         self.ui.ask_mut().answer = String::new();
         self.ui.ask_mut().error = None;
-        crate::log_info!("ask", "问答「{q}」送 {} 段原话", hits.len());
-        crate::task::spawn("ask-run", move || {
-            let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt);
+        crate::log_info!(
+            "ask",
+            "跨集问答「{q}」送 {} 段原话（单集={}）",
+            hits.len(),
+            corpus.len()
+        );
+        crate::task::spawn("ask-lib", move || {
+            let r = crate::ai::chat(&cfg, crossask::LIB_SYSTEM, &prompt);
             let _ = tx.send(crate::events::AppEvent::Ask(r));
         });
         cx.notify();
