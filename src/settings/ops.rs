@@ -66,6 +66,29 @@ impl AppState {
         );
     }
 
+    /// 生词本导出为 Anki 可导入的 TSV（Tab 分隔）。验收注入：`MYT_ANKI_OUT=<文件路径>`。
+    pub fn vocab_export_anki(&mut self, cx: &mut gpui::Context<Self>) {
+        let path = match crate::probe::var("MYT_ANKI_OUT") {
+            Some(p) => std::path::PathBuf::from(p),
+            None => {
+                let Some(p) = save_file("tsv", "myt-vocab.tsv", "导出生词本（Anki）") else {
+                    return;
+                };
+                p
+            }
+        };
+        let n = self.library.study().vocab.len();
+        let body = mt_core::kb::vocab_tsv(&self.library.study().vocab);
+        let msg = match std::fs::write(&path, body) {
+            Ok(_) => format!(
+                "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
+                path.display()
+            ),
+            Err(e) => format!("导出失败：{e}"),
+        };
+        self.toast(&msg, cx);
+    }
+
     /// 知识库导出（Markdown / Obsidian 友好）：书签、摘录、笔记、生词本按节目 / 单集写成 .md，
     /// 带音频时间戳回链与双链。验收注入：`MYT_KB_OUT=<目录>` 时不弹文件夹选择框。
     pub fn kb_export(&mut self, cx: &mut gpui::Context<Self>) {

@@ -515,6 +515,33 @@ pub fn build(input: &KbInput) -> Vec<(String, String)> {
     files
 }
 
+/// 生词本 → Anki（或任意表格软件）可导入的 TSV：每行一个词，Tab 分隔，无表头。
+/// 列：`word, phonetic, meaning, example, example_zh, status, episode_title, start(秒), start(mm:ss)`。
+/// 单元格里的 Tab / 换行压成空格，避免列错位。
+pub fn vocab_tsv(vocab: &[VocabItem]) -> String {
+    fn cell(s: &str) -> String {
+        s.replace(['\t', '\r', '\n'], " ").trim().to_string()
+    }
+    let mut out = String::new();
+    for v in vocab {
+        let start = format!("{}", v.start.max(0.).round() as u64);
+        let cols = [
+            cell(&v.word),
+            cell(&v.phonetic),
+            cell(&v.meaning),
+            cell(&v.example),
+            cell(&v.example_zh),
+            cell(&v.status),
+            cell(&v.episode_title),
+            start,
+            clock_short(v.start),
+        ];
+        out.push_str(&cols.join("\t"));
+        out.push('\n');
+    }
+    out
+}
+
 fn vocab_bullet(v: &VocabItem) -> String {
     let mut line = format!("- **{}**", md_escape_inline(&v.word));
     if !v.phonetic.trim().is_empty() {
@@ -645,6 +672,27 @@ mod tests {
         assert_eq!(a.matches('/').count(), 1);
         assert_eq!(clock_short(754.), "12:34");
         assert_eq!(clock_short(3723.), "1:02:03");
+    }
+
+    #[test]
+    fn vocab_tsv_is_one_word_per_line_with_sanitized_cells() {
+        let mut a = VocabItem::new("Resilient", 1);
+        a.phonetic = "/rɪˈzɪliənt/".into();
+        a.meaning = "有韧性的\n耐用的".into();
+        a.example = "Kids\tare resilient.".into();
+        a.example_zh = "孩子有韧性".into();
+        a.episode_title = "A Title".into();
+        a.start = 754.;
+        let b = VocabItem::new("ephemeral", 2);
+        let tsv = vocab_tsv(&[a, b]);
+        let lines: Vec<&str> = tsv.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(
+            lines[0],
+            "Resilient\t/rɪˈzɪliənt/\t有韧性的 耐用的\tKids are resilient.\t孩子有韧性\tlearning\tA Title\t754\t12:34"
+        );
+        assert!(lines[1].starts_with("ephemeral\t"));
+        assert!(lines.iter().all(|l| l.split('\t').count() == 9));
     }
 
     #[test]

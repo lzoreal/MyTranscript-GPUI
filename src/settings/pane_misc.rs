@@ -425,6 +425,29 @@ impl AppState {
                 .child("选择文件夹")
                 .on_click(cx.listener(|this, _, _, cx| this.kb_export(cx))),
         ));
+        out = out.child(row(
+            p,
+            "导出生词本（Anki）",
+            "Tab 分隔 TSV：单词 / 音标 / 释义 / 例句 / 译文 / 状态 / 出处；Anki「导入文件」选它即可",
+            div()
+                .id("data-anki-export")
+                .flex_none()
+                .px(px(12.))
+                .py(px(7.))
+                .rounded(p.r(6.))
+                .border_1()
+                .border_color(self.rt.motion().hover_color("set-导出 Anki", p.line, p.ink))
+                .text_size(px(11.5))
+                .cursor_pointer()
+                .relative()
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe("set-导出 Anki", "set-导出 Anki"),
+                )
+                .child("导出 TSV")
+                .on_click(cx.listener(|this, _, _, cx| this.vocab_export_anki(cx))),
+        ));
         out = out.child(
             row(
                 p,
