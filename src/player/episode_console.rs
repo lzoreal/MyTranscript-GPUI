@@ -189,6 +189,8 @@ impl AppState {
             .child(more_btn);
 
         let cover_r = if p.sharp { 0. } else { 8. };
+        // AES-01：单集页改成大幅封面左栏（海报墙包 220px、无圆角无描边），不再是 46px 缩略图。
+        let art_size = if poster { 220. } else { 44. };
         let art = div()
             .flex_none()
             .w(px(44.))
@@ -198,16 +200,16 @@ impl AppState {
             .border_1()
             .border_color(if p.sharp { p.line2 } else { p.line })
             .when(poster, |d| {
-                d.size(px(46.))
-                    .rounded(px(6.))
-                    .border_color(p.surface_line())
+                d.size(px(220.))
+                    .rounded(px(0.))
+                    .border_color(gpui::rgba(0x00000000))
             })
             .child(ui::cover(
                 self.rt.art(),
                 ui::initial_of(&ep.show),
-                44.,
+                art_size,
                 &ep.slug,
-                cover_r,
+                if poster { 0. } else { cover_r },
             ));
 
         let eyebrow = div()
@@ -258,14 +260,12 @@ impl AppState {
             .border_color(p.line)
             .rounded(if p.sharp { px(0.) } else { px(8.) })
             .when(poster, |d| {
-                d.p(px(24.))
-                    .rounded(p.r(14.))
-                    .border_color(p.surface_line())
-                    .bg(gpui::linear_gradient(
-                        135.,
-                        gpui::linear_color_stop(gpui::rgba(0xffffff14), 0.),
-                        gpui::linear_color_stop(p.surface(), 0.62),
-                    ))
+                // AES-01：单集页不再套描边圆角大卡——大幅封面左栏 + 正文右栏直接落在暗房底上。
+                d.p(px(6.))
+                    .rounded(px(0.))
+                    .border_color(gpui::rgba(0x00000000))
+                    .bg(gpui::rgba(0x00000000))
+                    .gap(px(28.))
             })
             .overflow_hidden()
             .when(p.sharp, |el| {
@@ -324,6 +324,14 @@ impl AppState {
                 p.r(14.)
             } else {
                 px(10.)
+            })
+            // AES-01：单集页简介不再套描边圆角卡——靠留白分区，文字直接落在暗房底上。
+            .when(poster, |d| {
+                d.mt(px(28.))
+                    .p(px(0.))
+                    .bg(gpui::rgba(0x00000000))
+                    .border_color(gpui::rgba(0x00000000))
+                    .rounded(px(0.))
             });
         if p.sharp {
             intro = intro.child(
