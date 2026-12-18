@@ -1,5 +1,8 @@
 use crate::app::*;
 
+/// 睡眠定时渐弱时长：到点前最后 30 秒把音量线性压到 0。
+const SLEEP_FADE_SECS: f32 = 30.;
+
 impl AppState {
     /// 广告区间自动跳过（真壳 `adscan`：1 秒轮询，命中就静默 seek 到区间末 +0.2），
     /// 以及「章节标题像广告就跳到下一章」。返回是否改了可见状态。
@@ -60,17 +63,57 @@ impl AppState {
         dirty
     }
 
-    /// 睡眠定时到点：清掉定时、暂停、给 toast。
+    /// 当前章末尾（秒）：临时章节表里当前所在章的下一章起点；没有下一章 / 没有章节返回 None
+    /// （调用方退回「本集结束」口径）。
+    fn sleep_chapter_end(&self) -> Option<f32> {
+        let t = self.library.elapsed();
+        let chs = self.chapters();
+        let i = chs.iter().rposition(|(s, _)| *s <= t + 0.01)?;
+        chs.get(i + 1).map(|(s, _)| *s)
+    }
+
+    /// 睡眠定时：分钟档到点暂停；「本章结束」播到当前章末尾暂停；触发前最后 30 秒渐弱。
     pub(crate) fn poll_sleep(&mut self) -> bool {
         let mut dirty = false;
-        if let Some(at) = self.rt.sleep_until()
-            && std::time::Instant::now() >= at
+        let now = std::time::Instant::now();
+        let mut left: Option<f32> = None;
+        if let Some(at) = self.rt.sleep_until() {
+            if now >= at {
+                *self.rt.sleep_until_mut() = None;
+                *self.prefs.sleep_min_mut() = 0;
+                self.set_playing(false);
+                self.arm_toast("睡眠定时到，已暂停", 2600);
+                self.save();
+                dirty = true;
+            } else {
+                left = Some(at.saturating_duration_since(now).as_secs_f32());
+            }
+        } else if self.prefs.sleep_chapter()
+            && self.library.playing()
+            && let Some(dur) = self.current_episode().map(|e| e.seconds.max(1) as f32)
         {
-            *self.rt.sleep_until_mut() = None;
+            let end = self.sleep_chapter_end().unwrap_or(dur);
+            let t = self.library.elapsed();
+            if t >= end - 0.05 {
+                *self.prefs.sleep_chapter_mut() = false;
+                self.set_playing(false);
+                self.arm_toast("本章播完，已暂停", 2600);
+                self.save();
+                crate::log_info!("sleep", "章节结束 {:.1}", end);
+                dirty = true;
+            } else {
+                left = Some((end - t).max(0.));
+            }
+        }
+        // 渐弱：最后 30 秒线性降到 0；暂停 / 没有临期目标时回满。
+        let want = match (left, self.library.playing()) {
+            (Some(rem), true) => (rem / SLEEP_FADE_SECS).clamp(0., 1.),
+            _ => 1.,
+        };
+        if (want - self.rt.sleep_gain()).abs() > 0.004 {
+            *self.rt.sleep_gain_mut() = want;
+            self.apply_volume();
             dirty = true;
-            *self.prefs.sleep_min_mut() = 0;
-            self.set_playing(false);
-            self.arm_toast("睡眠定时到，已暂停", 2600);
         }
         dirty
     }

@@ -91,6 +91,9 @@ impl AppState {
 
     /// 睡眠 tile 文案（真壳 `syncDockSleep`）：本集 / 剩余分钟 `N′` / 睡眠。
     pub(crate) fn sleep_tile_label(&self) -> String {
+        if self.prefs.sleep_chapter() {
+            return "本章".to_string();
+        }
         if self.prefs.sleep_episode() {
             return "本集".to_string();
         }

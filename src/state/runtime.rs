@@ -153,6 +153,8 @@ pub struct Runtime {
     art_seen: usize,
     chrome_for: Option<(u8, u8, u8)>,
     sleep_until: Option<Instant>,
+    /// 睡眠定时淡出增益（1 = 满音量；最后 30 秒线性降到 0）
+    sleep_gain: f32,
     /// 在飞下载的进度（集 id, 已收字节, 总字节；总字节 0 表示未知）
     dl_progress: Option<(String, u64, u64)>,
     /// 上一次失败的下载（集 id, 错误文案），供下载管理页显示「失败 + ↻ 重试」
@@ -277,6 +279,7 @@ impl Runtime {
             art_seen: 0,
             chrome_for: None,
             sleep_until: None,
+            sleep_gain: 1.0,
             dl_progress: None,
             dl_err: None,
             dl_asr: None,
@@ -722,6 +725,12 @@ impl Runtime {
     }
     pub fn sleep_until_mut(&mut self) -> &mut Option<Instant> {
         &mut self.sleep_until
+    }
+    pub fn sleep_gain(&self) -> f32 {
+        self.sleep_gain
+    }
+    pub fn sleep_gain_mut(&mut self) -> &mut f32 {
+        &mut self.sleep_gain
     }
     pub fn remote_chapters(
         &self,

@@ -286,8 +286,7 @@ impl AppState {
     /// 真壳 `#dockSleepBtn`：点一下就是**循环切换**睡眠档位，弹 toast，不开任何面板。
     /// 顺序：关 → 30 分 → 60 分 → 本集结束 → 关。
     pub fn sleep_cycle(&mut self, cx: &mut Context<Self>) {
-        if self.prefs.sleep_episode() {
-            *self.prefs.sleep_episode_mut() = false;
+        if self.prefs.sleep_episode() || self.prefs.sleep_chapter() {
             self.set_sleep(0, cx);
             self.toast("已关闭睡眠定时。", cx);
         } else if self.prefs.sleep_min() == 0 {
@@ -299,21 +298,26 @@ impl AppState {
         } else {
             self.set_sleep(0, cx);
             *self.prefs.sleep_episode_mut() = true;
+            self.save();
             self.toast("本集结束后自动暂停。", cx);
         }
         self.save();
         cx.notify();
     }
 
-    /// 睡眠定时：0 表示关；到点自动暂停。
+    /// 睡眠定时：0 表示关（同时清掉「本集 / 本章」档）；到点自动暂停。
     pub fn set_sleep(&mut self, minutes: u32, cx: &mut Context<Self>) {
         *self.prefs.sleep_min_mut() = minutes;
-        self.save();
+        *self.prefs.sleep_episode_mut() = false;
+        *self.prefs.sleep_chapter_mut() = false;
         *self.rt.sleep_until_mut() = if minutes == 0 {
             None
         } else {
             Some(std::time::Instant::now() + std::time::Duration::from_secs(minutes as u64 * 60))
         };
+        *self.rt.sleep_gain_mut() = 1.0;
+        self.apply_volume();
+        self.save();
         let msg = if minutes == 0 {
             "睡眠定时已关闭".to_string()
         } else {
@@ -321,12 +325,25 @@ impl AppState {
         };
         self.toast(msg, cx);
     }
-    /// 把当前音量（静音 / 音量上限 / 响度后的值由调用方处理）推给音频引擎。
+
+    /// 睡眠定时「本章结束」：播到当前章节末尾就暂停，最后 30 秒渐弱。
+    pub fn set_sleep_chapter(&mut self, cx: &mut Context<Self>) {
+        *self.prefs.sleep_episode_mut() = false;
+        *self.prefs.sleep_chapter_mut() = true;
+        *self.prefs.sleep_min_mut() = 0;
+        *self.rt.sleep_until_mut() = None;
+        *self.rt.sleep_gain_mut() = 1.0;
+        self.apply_volume();
+        self.save();
+        self.toast("本章播完就停（最后 30 秒渐弱）", cx);
+    }
+
+    /// 把当前音量（静音 / 音量上限 / 睡眠渐弱后的值由调用方处理）推给音频引擎。
     pub(crate) fn apply_volume(&mut self) {
         let v = if self.rt.muted() {
             0.
         } else {
-            self.rt.volume().min(self.prefs.vol_cap())
+            self.rt.volume().min(self.prefs.vol_cap()) * self.rt.sleep_gain()
         };
         self.rt.audio().set_volume(v);
     }

@@ -35,6 +35,7 @@ pub struct Prefs {
     sleep_min: u32,
     cont_mode: ContMode,
     sleep_episode: bool,
+    sleep_chapter: bool,
     station: Option<usize>,
     mode: usize,
 
@@ -112,6 +113,7 @@ impl Default for Prefs {
             sleep_min: 0,
             cont_mode: ContMode::Continuous,
             sleep_episode: false,
+            sleep_chapter: false,
             station: None,
             mode: 0,
 
@@ -189,6 +191,7 @@ impl Prefs {
             sleep_min: s.sleep_min,
             cont_mode: s.cont_mode,
             sleep_episode: s.sleep_episode,
+            sleep_chapter: s.sleep_chapter,
             station: s.station,
             mode: s.mode,
 
@@ -270,6 +273,7 @@ impl Prefs {
         s.sleep_min = self.sleep_min;
         s.cont_mode = self.cont_mode;
         s.sleep_episode = self.sleep_episode;
+        s.sleep_chapter = self.sleep_chapter;
         s.station = self.station;
         s.mode = self.mode;
 
@@ -474,6 +478,12 @@ impl Prefs {
     }
     pub fn sleep_episode_mut(&mut self) -> &mut bool {
         &mut self.sleep_episode
+    }
+    pub fn sleep_chapter(&self) -> bool {
+        self.sleep_chapter
+    }
+    pub fn sleep_chapter_mut(&mut self) -> &mut bool {
+        &mut self.sleep_chapter
     }
     pub fn station(&self) -> Option<usize> {
         self.station
@@ -755,6 +765,7 @@ mod tests {
             sleep_min: 30,
             cont_mode: ContMode::SameShow,
             sleep_episode: true,
+            sleep_chapter: true,
             station: Some(3),
             mode: 2,
             reader_scale: 120.,

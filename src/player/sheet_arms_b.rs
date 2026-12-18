@@ -234,8 +234,11 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> Div {
         let ep_on = self.prefs.sleep_episode();
+        let ch_on = self.prefs.sleep_chapter();
         let min = self.prefs.sleep_min();
-        let status = if ep_on {
+        let status = if ch_on {
+            "当前：本章播完后自动暂停（最后 30 秒渐弱）".to_string()
+        } else if ep_on {
             "当前：本集播完后自动暂停".to_string()
         } else if let Some(until) = self.rt.sleep_until() {
             let mins = until
@@ -258,13 +261,12 @@ impl AppState {
             (45, "45 分钟"),
             (60, "60 分钟"),
         ] {
-            let on = !ep_on && min == mins;
+            let on = !ep_on && !ch_on && min == mins;
             picker = picker.child(
                 ui::chip(self.rt.motion(), p, label, on)
                     .id(("sheet-sleep", mins as usize))
                     .h(px(34.))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        *this.prefs.sleep_episode_mut() = false;
                         this.set_sleep(mins, cx);
                         *this.ui.sheet_mut() = None;
                         cx.notify();
@@ -272,26 +274,38 @@ impl AppState {
             );
         }
         picker = picker.child(
+            ui::chip(self.rt.motion(), p, "本章结束", ch_on)
+                .id("sheet-sleep-ch")
+                .h(px(34.))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.set_sleep_chapter(cx);
+                    *this.ui.sheet_mut() = None;
+                    cx.notify();
+                })),
+        );
+        picker = picker.child(
             ui::chip(self.rt.motion(), p, "本集结束", ep_on)
                 .id("sheet-sleep-ep")
                 .h(px(34.))
                 .on_click(cx.listener(|this, _, _, cx| {
                     *this.prefs.sleep_episode_mut() = true;
+                    *this.prefs.sleep_chapter_mut() = false;
                     *this.prefs.sleep_min_mut() = 0;
                     *this.rt.sleep_until_mut() = None;
+                    *this.rt.sleep_gain_mut() = 1.0;
+                    this.apply_volume();
                     this.save();
                     this.toast("本集播完后自动暂停", cx);
                     *this.ui.sheet_mut() = None;
                     cx.notify();
                 })),
         );
-        if ep_on || min > 0 || self.rt.sleep_until().is_some() {
+        if ep_on || ch_on || min > 0 || self.rt.sleep_until().is_some() {
             picker = picker.child(
                 ui::chip(self.rt.motion(), p, "关闭定时", false)
                     .id("sheet-sleep-off")
                     .h(px(34.))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        *this.prefs.sleep_episode_mut() = false;
                         this.set_sleep(0, cx);
                         *this.ui.sheet_mut() = None;
                         cx.notify();
@@ -313,7 +327,7 @@ impl AppState {
                     .text_size(px(11.))
                     .line_height(px(17.))
                     .text_color(p.dim)
-                    .child("到点会暂停播放；计时在应用运行期间保持，可随时回来改档或关闭。"),
+                    .child("到点会暂停播放并在最后 30 秒渐弱；计时在应用运行期间保持，可随时回来改档或关闭。"),
             );
         body
     }

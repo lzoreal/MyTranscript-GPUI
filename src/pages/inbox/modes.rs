@@ -393,26 +393,32 @@ impl AppState {
             (45, "45 分钟"),
             (60, "60 分钟"),
         ] {
-            let on = self.prefs.sleep_min() == mins && !self.prefs.sleep_episode();
+            let on = self.prefs.sleep_min() == mins
+                && !self.prefs.sleep_episode()
+                && !self.prefs.sleep_chapter();
             sleep = sleep.child(
                 ui::chip(self.rt.motion(), p, label, on)
                     .id(("l-sleep", mins as usize))
                     .h(px(36.))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        *this.prefs.sleep_episode_mut() = false;
                         this.set_sleep(mins, cx);
                     })),
             );
         }
         sleep = sleep
             .child(
+                ui::chip(self.rt.motion(), p, "本章结束", self.prefs.sleep_chapter())
+                    .id("l-sleep-ch")
+                    .h(px(36.))
+                    .on_click(cx.listener(|this, _, _, cx| this.set_sleep_chapter(cx))),
+            )
+            .child(
                 ui::chip(self.rt.motion(), p, "本集结束", self.prefs.sleep_episode())
                     .id("l-sleep-ep")
                     .h(px(36.))
                     .on_click(cx.listener(|this, _, _, cx| {
+                        this.set_sleep(0, cx);
                         *this.prefs.sleep_episode_mut() = true;
-                        *this.prefs.sleep_min_mut() = 0;
-                        *this.rt.sleep_until_mut() = None;
                         this.save();
                         this.toast("本集播完就停", cx);
                     })),
@@ -422,13 +428,17 @@ impl AppState {
                     self.rt.motion(),
                     p,
                     "关闭",
-                    self.prefs.sleep_min() == 0 && !self.prefs.sleep_episode(),
+                    self.prefs.sleep_min() == 0
+                        && !self.prefs.sleep_episode()
+                        && !self.prefs.sleep_chapter(),
                 )
                 .id("l-sleep-off")
                 .h(px(36.))
                 .on_click(cx.listener(|this, _, _, cx| this.set_sleep(0, cx))),
             );
-        let sleep_state = if self.prefs.sleep_episode() {
+        let sleep_state = if self.prefs.sleep_chapter() {
+            "本章播完就暂停（最后 30 秒渐弱）".to_string()
+        } else if self.prefs.sleep_episode() {
             "本集播完就暂停".to_string()
         } else if self.prefs.sleep_min() > 0 {
             format!("{} 分钟后暂停", self.prefs.sleep_min())
@@ -955,7 +965,8 @@ impl AppState {
             )
             .child(bc);
 
-        let sleep_active = self.prefs.sleep_episode() || self.prefs.sleep_min() > 0;
+        let sleep_active =
+            self.prefs.sleep_episode() || self.prefs.sleep_chapter() || self.prefs.sleep_min() > 0;
         let sleepp = indep_card(p)
             .child(sechead(p, "睡眠定时", "结束后自动暂停"))
             .child(sleep)

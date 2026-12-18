@@ -111,7 +111,11 @@ impl AppState {
             let mut grid = div().flex().flex_wrap().gap(px(8.)).w_full();
             for (key, ico, label) in items {
                 let active = match key {
-                    "sleep" => self.prefs.sleep_episode() || self.rt.sleep_until().is_some(),
+                    "sleep" => {
+                        self.prefs.sleep_episode()
+                            || self.prefs.sleep_chapter()
+                            || self.rt.sleep_until().is_some()
+                    }
                     "immersive" => self.ui.immersive(),
                     _ => false,
                 };
@@ -127,6 +131,8 @@ impl AppState {
                             .as_secs()
                             .div_ceil(60);
                         format!("睡眠 · 剩 {mins} 分")
+                    } else if self.prefs.sleep_chapter() {
+                        "睡眠 · 本章结束".to_string()
                     } else if self.prefs.sleep_episode() {
                         "睡眠 · 本集结束".to_string()
                     } else {
@@ -136,7 +142,7 @@ impl AppState {
                     label.to_string()
                 };
                 let tip_text = if key == "sleep" {
-                    "选择睡眠定时（15 / 30 / 45 / 60 分钟或本集结束）".to_string()
+                    "选择睡眠定时（15 / 30 / 45 / 60 分钟、本章结束或本集结束）".to_string()
                 } else {
                     label.to_string()
                 };
