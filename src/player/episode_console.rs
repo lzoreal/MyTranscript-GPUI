@@ -301,7 +301,7 @@ impl AppState {
         } else {
             (None, None)
         };
-        let ask = if same_as_current {
+        let ask = if same_as_current && self.plugin_on("ask") {
             Some(self.ask_panel(p, cx))
         } else {
             None

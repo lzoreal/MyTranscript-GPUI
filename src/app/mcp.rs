@@ -141,6 +141,7 @@ impl AppState {
         let mut dirty = false;
         let mut missing: Option<String> = None;
         let mut unknown: Option<String> = None;
+        let mut disabled: Option<&'static str> = None;
         for act in parse_outbox(&raw) {
             match act {
                 OutboxAction::PlayEpisode(ep_id) => {
@@ -157,6 +158,10 @@ impl AppState {
                 OutboxAction::AddExcerpt { episode, at, text } => {
                     if self.find_ep_any(&episode).is_none() {
                         missing = Some(episode);
+                        continue;
+                    }
+                    if !self.plugin_on("distill") {
+                        disabled = Some("随手摘录");
                         continue;
                     }
                     if self.mcp_add_excerpt(&episode, at, &text) {
@@ -178,6 +183,12 @@ impl AppState {
         }
         if let Some(action) = unknown {
             self.toast(format!("MCP：不支持的动作「{action}」，已忽略。"), cx);
+        }
+        if let Some(name) = disabled {
+            self.toast(
+                format!("MCP：「{name}」插件已停用，动作已忽略（设置 → 插件 可启用）。"),
+                cx,
+            );
         }
         dirty
     }

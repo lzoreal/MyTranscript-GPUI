@@ -79,6 +79,10 @@ impl AppState {
 
     /// 「✂ 片段」：按真壳 `cutNow` 的五条前置条件依次判定，然后真裁。
     pub fn bite_cut(&mut self, cx: &mut Context<Self>) {
+        if !self.plugin_on("soundbite") {
+            self.toast("「片段收藏」插件已停用，可在设置 → 插件重新启用。", cx);
+            return;
+        }
         let Some(ep) = self.current_episode().cloned() else {
             self.toast("先点「▶ 播放单集」，播放这一集时再裁片段。", cx);
             return;

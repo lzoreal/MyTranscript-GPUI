@@ -99,6 +99,10 @@ pub fn canonical_module(id: &str) -> &str {
         "bookmark" => "bookmarks",
         "note" => "notes",
         "modes" | "headphones" => "listening",
+        // 内置插件页里的开关与「模块开关」共用同一项能力：关任一处，两处都显示为关。
+        "plugin:downloads" => "offline",
+        "plugin:subtitles" => "transcript",
+        "plugin:study" => "study",
         other => other,
     }
 }
@@ -464,7 +468,7 @@ pub fn model_dirs() -> Vec<(String, u64)> {
 
 #[cfg(test)]
 mod opml_tests {
-    use super::{opml_outlines, xml_escape};
+    use super::{canonical_module, opml_outlines, xml_escape};
 
     #[test]
     fn reads_flat_and_nested_outlines() {
@@ -493,5 +497,15 @@ mod opml_tests {
         let p = opml_outlines(&xml);
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].1, "https://x/y");
+    }
+
+    #[test]
+    fn plugin_aliases_share_canonical_module() {
+        assert_eq!(canonical_module("plugin:downloads"), "offline");
+        assert_eq!(canonical_module("plugin:subtitles"), "transcript");
+        assert_eq!(canonical_module("plugin:study"), "study");
+        // 独立插件保持原 key；模块开关 id 自身不受影响
+        assert_eq!(canonical_module("plugin:adscan"), "plugin:adscan");
+        assert_eq!(canonical_module("offline"), "offline");
     }
 }

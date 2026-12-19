@@ -47,6 +47,9 @@ impl AppState {
             learn_tiles.push(("share", "share", "分享当前句".into()));
         }
         learn_tiles.push(("bookmark", "bookmark", "收藏句子".into()));
+        if self.plugin_on("soundbite") {
+            learn_tiles.push(("bite", "download", "裁 60 秒片段".into()));
+        }
 
         let sections: Vec<(&str, Vec<Tile>)> = vec![
             ("播放", play_tiles),
@@ -647,6 +650,11 @@ impl AppState {
             "share" => {
                 *self.ui.sheet_mut() = None;
                 self.share_cue_card(cx);
+            }
+            "bite" => {
+                *self.ui.sheet_mut() = None;
+                self.bite_cut(cx);
+                return;
             }
             "bookmark" => {
                 let Some(ep) = self.current_episode().cloned() else {

@@ -558,7 +558,13 @@ impl AppState {
         let reload = ghost(self.rt.motion(), "reload", "重新加载").on_click(cx.listener(
             |this, _, _, cx| {
                 let list = scan_plugins();
-                this.toast(format!("扫到 {} 个本机插件文件", list.len()), cx);
+                this.toast(
+                    format!(
+                        "已重新加载：内置插件开关生效；插件目录共 {} 个本机文件",
+                        list.len()
+                    ),
+                    cx,
+                );
             },
         ));
         let sample = ghost(self.rt.motion(), "sample", "生成示例插件").on_click(cx.listener(
@@ -596,7 +602,7 @@ impl AppState {
                 .text_size(px(11.))
                 .line_height(px(17.6))
                 .text_color(p.muted)
-                .child("启用状态保存在插件目录里，改完点「重新加载」生效。"),
+                .child("开关即时生效，启用状态随本机设置一起保存；「重新加载」会重新扫描插件目录里的本机文件。"),
         );
 
         let plugins: [(&str, &str, &str, &str); 8] = [
@@ -660,15 +666,21 @@ impl AppState {
                     let name = name.to_string();
                     move |this, _, _, cx| {
                         let was = this.module_on(&key);
+                        let ckey = crate::settings::canonical_module(&key).to_string();
                         if was {
-                            if !this.prefs.off_modules().iter().any(|m| m == &key) {
+                            if !this
+                                .prefs
+                                .off_modules()
+                                .iter()
+                                .any(|m| crate::settings::canonical_module(m) == ckey)
+                            {
                                 this.prefs.off_modules_mut().push(key.clone());
                             }
                             this.toast(format!("已停用「{name}」。"), cx);
                         } else {
                             this.prefs
                                 .off_modules_mut()
-                                .retain(|m| crate::settings::canonical_module(m) != key.as_str());
+                                .retain(|m| crate::settings::canonical_module(m) != ckey);
                             this.toast(format!("已授权并启用「{name}」。"), cx);
                         }
                         this.save();

@@ -29,6 +29,9 @@ fn fmt_bytes(n: u64) -> String {
 
 impl AppState {
     pub fn p20_panel(&mut self, p: &Palette, cx: &mut Context<Self>) -> Option<Div> {
+        if !self.plugin_on("podcast20") {
+            return None;
+        }
         let ep = self.current_episode()?.clone();
         if ep.persons.is_empty() && ep.alternates.is_empty() {
             return None;

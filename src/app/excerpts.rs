@@ -44,6 +44,9 @@ impl AppState {
     /// 「✂ 摘录」与全局热键「标记此刻」共用：把当前句前后一小段收进摘录本。
     /// 成功返回 `(摘录 id, 摘录文本)`；前置条件不满足时返回要展示给用户的提示。
     pub(crate) fn excerpt_add_here(&mut self) -> Result<(String, String), &'static str> {
+        if !self.plugin_on("distill") {
+            return Err("「随手摘录」插件已停用，可在设置 → 插件重新启用。");
+        }
         let Some(ep) = self.current_episode().cloned() else {
             return Err("先在播放器里打开一集。");
         };

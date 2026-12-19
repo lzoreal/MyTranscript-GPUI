@@ -26,6 +26,11 @@ impl AppState {
             .any(|m| crate::settings::canonical_module(m) == id)
     }
 
+    /// 内置插件（`plugin:<id>`）开关；与模块开关共享同一份 off_modules。
+    pub fn plugin_on(&self, id: &str) -> bool {
+        self.module_on(&format!("plugin:{id}"))
+    }
+
     /// 官方 13 个面板顺序里，`set_sec` 是下标；0 是播放设置。
     pub fn pane_of(&self) -> &'static str {
         PANES.get(self.ui.set_sec()).map(|x| x.0).unwrap_or("play")

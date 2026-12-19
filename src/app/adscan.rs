@@ -146,6 +146,9 @@ impl AppState {
 
     /// 当前集的疑似广告区间（启发式 + AI 缓存合并，再套上用户手动修正）；没文字稿就是空。
     pub fn ad_ranges(&self) -> Vec<AdRange> {
+        if !self.plugin_on("adscan") {
+            return Vec::new();
+        }
         let h = self.ad_heuristic_ranges();
         let auto = {
             let Some(key) = self.ai_ads_key() else {
