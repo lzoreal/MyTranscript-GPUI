@@ -140,7 +140,7 @@ impl Field {
             Field::Proxy => "http://127.0.0.1:7890",
             Field::Css => "--accent: #7c5cff;\n--bg: #0e0b16;",
             Field::Html => "<p>首页底部的自定义区块</p>",
-            Field::Region => "{ \"regions\": [] }",
+            Field::Region => "{ \"catalog.order\": [] }",
             Field::ThemeName => "我的主题（留空自动编号）",
             Field::ThemeMobile => ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}",
             Field::FeedUrl => "https://example.com/feed.xml",

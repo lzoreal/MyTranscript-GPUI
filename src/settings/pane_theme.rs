@@ -256,26 +256,8 @@ impl AppState {
         }
 
         // ---- 自定义主题表单（官方 #themeForm 的字段顺序）----
-        let mut chips = div().flex().items_center().gap(px(6.));
-        for (id, key, label) in [
-            ("base", "skel-base", "默认结构 base"),
-            ("a", "skel-a", "变体 a"),
-            ("b", "skel-b", "变体 b"),
-            ("c", "skel-c", "变体 c"),
-        ] {
-            let on = self.prefs.skeleton() == id;
-            chips = chips.child(
-                ui::chip(self.rt.motion(), p, label, on)
-                    .id(key)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        *this.prefs.skeleton_mut() = id.to_string();
-                        this.save();
-                        cx.notify();
-                    })),
-            );
-        }
-
+        // 真壳的「结构（骨架）base/a/b/c」是整块替换 HTML 壳层区域，本应用没有 HTML 壳，
+        // 不再提供无效的骨架变体开关（存档里的旧 skeleton 字段保留但不读取）。
         let motion = self.rt.motion().clone();
         let btn = |label: &'static str, key: &'static str, filled: bool| {
             ui::pill_button(&motion, p, label, filled)
@@ -320,17 +302,11 @@ impl AppState {
                 800.,
                 cx,
             ))
-            .child(row(
-                p,
-                "结构（骨架）",
-                "整块换掉区域；保存后会重载页面。",
-                chips,
-            ))
             .child(self.input_row(
                 p,
                 crate::form::Field::Region,
                 "区域覆盖 JSON",
-                "可空：shell / topbar / home / reader-top / dock",
+                "可空：如 {\"catalog.order\": [\"slug\", …]} 调整播客库顺序；HTML 壳层区域覆盖本应用不支持",
                 800.,
                 cx,
             ))
@@ -381,10 +357,6 @@ impl AppState {
                                             .to_string();
                                         *this.prefs.html_override_mut() = get("html");
                                         *this.prefs.region_json_mut() = get("region");
-                                        let sk = get("skeleton");
-                                        if !sk.is_empty() {
-                                            *this.prefs.skeleton_mut() = sk;
-                                        }
                                         this.save();
                                         this.toast("已导入主题并应用", cx);
                                     }
@@ -402,7 +374,6 @@ impl AppState {
                             "mobileCss": this.prefs.theme_mobile(),
                             "html": this.prefs.html_override(),
                             "region": this.prefs.region_json(),
-                            "skeleton": this.prefs.skeleton(),
                         });
                         let name = if this.prefs.theme_name().is_empty() {
                             "my-theme.json".to_string()
@@ -424,7 +395,6 @@ impl AppState {
                             "mobileCss": this.prefs.theme_mobile(),
                             "html": this.prefs.html_override(),
                             "region": this.prefs.region_json(),
-                            "skeleton": this.prefs.skeleton(),
                         });
                         crate::app::copy_to_clipboard(&payload.to_string());
                         this.toast("配置 JSON 已复制", cx);
@@ -435,7 +405,6 @@ impl AppState {
                         this.prefs.theme_mobile_mut().clear();
                         this.prefs.html_override_mut().clear();
                         this.prefs.region_json_mut().clear();
-                        *this.prefs.skeleton_mut() = "base".to_string();
                         this.save();
                         this.toast("已恢复默认主题配置", cx);
                         cx.notify();
