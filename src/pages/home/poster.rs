@@ -917,10 +917,20 @@ impl AppState {
     ) {
         if let Some(key) = self.ui.poster_peek() {
             let now = std::time::Instant::now();
+            let had_cam = self.ui.poster_cam().is_some();
             *self.ui.poster_peek_mut() = None;
             *self.ui.poster_peek_from_mut() = None;
             *self.ui.poster_peek_start_mut() = None;
             *self.ui.poster_cam_mut() = None;
+            // 在播 6×6 大卡原地收起：格位不变、镜头也没动，直接回到普通在播大卡，
+            // 不跑 420ms 收起飞行，避免整墙进入 wall_busy 把 hover 按钮和一个在播徽标闪掉。
+            if self.ui.poster_playing_key() == Some(key) && !had_cam {
+                *self.ui.poster_wall_pending_y_mut() = 0.;
+                *self.ui.poster_wall_mom_x_mut() = 0.;
+                *self.ui.poster_wall_mom_y_mut() = 0.;
+                cx.notify();
+                return;
+            }
             *self.ui.poster_peek_close_mut() = Some((key, now));
             *self.ui.poster_wall_pending_y_mut() = 0.;
             *self.ui.poster_wall_mom_x_mut() = 0.;
@@ -2682,16 +2692,31 @@ impl AppState {
                                 *this.ui.poster_peek_from_mut() = Some(from_rect);
                                 *this.ui.poster_peek_start_mut() = Some(now_open);
                                 let now_i = now_open;
-                                *this.ui.poster_cam_mut() =
-                                    Some((now_i, this.ui.poster_wall_x(), wall_y_now, dx, dy, sh0));
+                                // 在播 6×6 大卡原地进入 peek：格位没变且镜头已经居中，
+                                // 不必再跑一轮相机滑行——否则 wall_busy 会压掉 hover 按钮、
+                                // 整张卡像闪了一下。
+                                let in_place_cast = from_rect
+                                    == (target_rect.0, target_rect.1, target_rect.2, target_rect.3)
+                                    && dx.abs() < 0.5
+                                    && dy.abs() < 0.5;
                                 *this.ui.poster_wall_pending_y_mut() = 0.;
                                 *this.ui.poster_wall_mom_x_mut() = 0.;
                                 *this.ui.poster_wall_mom_y_mut() = 0.;
-                                *this.ui.poster_wall_anim_mut() = true;
-                                *this.ui.poster_wall_last_mut() = Some(now_i);
-                                cx.on_next_frame(window, |this, w, cx| {
-                                    this.poster_wall_step(w, cx)
-                                });
+                                if !in_place_cast {
+                                    *this.ui.poster_cam_mut() = Some((
+                                        now_i,
+                                        this.ui.poster_wall_x(),
+                                        wall_y_now,
+                                        dx,
+                                        dy,
+                                        sh0,
+                                    ));
+                                    *this.ui.poster_wall_anim_mut() = true;
+                                    *this.ui.poster_wall_last_mut() = Some(now_i);
+                                    cx.on_next_frame(window, |this, w, cx| {
+                                        this.poster_wall_step(w, cx)
+                                    });
+                                }
                                 cx.notify();
                             }))
                             .child(cover_node)
