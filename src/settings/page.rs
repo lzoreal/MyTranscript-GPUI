@@ -88,6 +88,12 @@ impl AppState {
                             .border_l_2()
                             .border_color(p.accent)
                     })
+                    // 监控美学：选中项是 16% 红底 + 红字，与侧栏导航同一套语言。
+                    .when(p.pack == Pack::Surveillance && on, |d| {
+                        d.text_color(p.accent)
+                            .bg(p.accent.opacity(0.16))
+                            .font_weight(FontWeight::BOLD)
+                    })
                     .when(!on, |d| {
                         // 字色走表驱动插值（tick 每帧 advance → 每帧重绘时重新取值）；
                         // 洗底用绝对层叠在透明底上，与原来的 `.bg(p.wash())` 等价。
