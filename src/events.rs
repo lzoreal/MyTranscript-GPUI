@@ -168,6 +168,11 @@ pub enum AppEvent {
     },
     /// 个人电台离线混剪导出（ffmpeg 拼接各段 → m4a，后台线程完成回传）。
     RadioMix(Result<String, String>),
+    /// 全局热键 `RegisterHotKey` 失败（被其他程序占用等），`id` 对应 `HotkeyAction::from_id`。
+    HotkeyFail {
+        id: i32,
+        err: String,
+    },
     /// 全局热键（`RegisterHotKey` 线程 → UI）。
     Hotkey(crate::hotkey::HotkeyAction),
     /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
@@ -212,6 +217,7 @@ impl AppEvent {
             Self::DlAsrProg { .. } => "dl-asr-prog",
             Self::AiAds { .. } => "ai-ads",
             Self::RadioMix(_) => "radio-mix",
+            Self::HotkeyFail { .. } => "hotkey-fail",
             Self::Hotkey(_) => "hotkey",
             Self::MediaButton(_) => "media-button",
         }

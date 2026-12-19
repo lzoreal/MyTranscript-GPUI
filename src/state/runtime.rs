@@ -209,6 +209,8 @@ pub struct Runtime {
     smtc_tx: Option<std::sync::mpsc::Sender<crate::smtc::SmtcCmd>>,
     /// 上一次推给 SMTC 的状态（只在变化时发命令）
     smtc_last: Option<crate::smtc::SmtcState>,
+    /// 注册失败的全局热键（`HotkeyAction as usize` 下标）：设置页「快捷键」区据此提示冲突
+    hotkey_failed: Vec<usize>,
 }
 
 impl Runtime {
@@ -307,6 +309,7 @@ impl Runtime {
             ad_scan_at: None,
             ch_ad_at: None,
             mcp_at: None,
+            hotkey_failed: Vec::new(),
             ad_skipped: None,
             last_save: Instant::now(),
             keys_ready: false,
@@ -871,6 +874,12 @@ impl Runtime {
     }
     pub fn mcp_at_mut(&mut self) -> &mut Option<Instant> {
         &mut self.mcp_at
+    }
+    pub fn hotkey_failed(&self) -> &[usize] {
+        &self.hotkey_failed
+    }
+    pub fn hotkey_failed_mut(&mut self) -> &mut Vec<usize> {
+        &mut self.hotkey_failed
     }
     pub fn ad_skipped(&self) -> Option<(f32, f32)> {
         self.ad_skipped

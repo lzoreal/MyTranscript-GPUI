@@ -79,6 +79,22 @@ impl AppState {
         for (k, desc) in crate::hotkey::GLOBAL_HOTKEYS {
             keys = keys.child(key_row(p, k, desc));
         }
+        // 注册失败的全局热键（被其他程序占用等）：在快捷键列表下方直接点名，不让它只躺在日志里
+        let failed = self.rt.hotkey_failed();
+        if !failed.is_empty() {
+            let names: Vec<&str> = failed
+                .iter()
+                .filter_map(|&i| crate::hotkey::GLOBAL_HOTKEYS.get(i).map(|(k, _)| *k))
+                .collect();
+            keys = keys.child(note(
+                p,
+                &format!(
+                    "有 {} 个全局热键注册失败（可能被其他程序占用）：{}。关掉占用它的软件后重启应用即可重试。",
+                    failed.len(),
+                    names.join("、")
+                ),
+            ));
+        }
         out = out
             .child(div().mt(px(24.)).child(section(
                 p,

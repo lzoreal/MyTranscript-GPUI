@@ -627,6 +627,24 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::HotkeyFail { id, err } => {
+                crate::log_warn!("hotkey", "热键 {id} 注册失败：{err}");
+                if let Some(a) = crate::hotkey::HotkeyAction::from_id(id) {
+                    let idx = a as usize;
+                    if !self.rt.hotkey_failed().contains(&idx) {
+                        self.rt.hotkey_failed_mut().push(idx);
+                        let key = crate::hotkey::GLOBAL_HOTKEYS
+                            .get(idx)
+                            .map(|(k, _)| *k)
+                            .unwrap_or("全局热键");
+                        self.toast(
+                            format!("全局热键 {key} 被其他程序占用，没能注册（设置 → 播放设置 可看详情）"),
+                            cx,
+                        );
+                    }
+                }
+                true
+            }
             AppEvent::Hotkey(a) => {
                 self.on_hotkey(a, cx);
                 true

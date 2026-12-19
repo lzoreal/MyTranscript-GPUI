@@ -100,11 +100,12 @@ mod win {
                 // SAFETY: hWnd 传空表示「线程级热键」，消息进本线程队列；BINDS 全是常量。
                 let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) };
                 if ok == 0 {
+                    let err = std::io::Error::last_os_error().to_string();
                     crate::log_warn!(
                         "hotkey",
-                        "注册全局热键失败（id={id}，可能被其他程序占用）：{}",
-                        std::io::Error::last_os_error()
+                        "注册全局热键失败（id={id}，可能被其他程序占用）：{err}"
                     );
+                    let _ = tx.send(AppEvent::HotkeyFail { id, err });
                 }
             }
             loop {
