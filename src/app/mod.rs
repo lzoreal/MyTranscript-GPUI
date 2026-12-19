@@ -216,7 +216,8 @@ impl AppState {
             .unwrap_or(false)
         {
             let q = this.ui.query().clone();
-            this.online_search(q, cx);
+            // 走发现页同一套在线目录检索（结果落在服务端缓存里，发现页直接读）
+            this.rt.feed().run_search(&q);
         }
         if let Some(url) = crate::probe::var("MYT_FEED") {
             this.subscribe_feed(url, cx);

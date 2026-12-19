@@ -21,7 +21,6 @@ use crate::asr::Seg;
 use crate::audiograph::Graph;
 use crate::data::CustomShow;
 use crate::error::AppResult;
-use crate::feed::Hit;
 use crate::transcript::Doc;
 
 /// 整集下载的回传消息（后台线程 → UI）。
@@ -122,7 +121,6 @@ pub enum AppEvent {
         slug: String,
         res: AppResult<CustomShow>,
     },
-    Search(AppResult<Vec<Hit>>),
     Ask(AppResult<String>),
     Download {
         id: String,
@@ -214,7 +212,6 @@ impl AppEvent {
             Self::StudyQEnd => "study-q-end",
             Self::Feed(_) => "feed",
             Self::ShowFeed { .. } => "show-feed",
-            Self::Search(_) => "search",
             Self::Ask(_) => "ask",
             Self::Download { .. } => "download",
             Self::Model { .. } => "model",

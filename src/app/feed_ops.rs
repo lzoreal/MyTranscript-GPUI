@@ -92,33 +92,6 @@ impl AppState {
         cx.notify();
     }
 
-    /// 在线搜索：Apple Podcasts 的公开目录（真网络请求，结果里带 feed 与封面）。
-    pub fn online_search(&mut self, term: String, cx: &mut Context<Self>) {
-        if self.ui.searching() {
-            return;
-        }
-        let term = term.trim().to_string();
-        if term.is_empty() {
-            self.toast("先输入关键词", cx);
-            return;
-        }
-        *self.ui.searching_mut() = true;
-        *self.ui.search_err_mut() = None;
-        let tx = self.rt.bus().sender();
-        let art = self.rt.art().clone();
-        crate::task::spawn("feed-radio", move || {
-            let out = crate::feed::itunes_search(&term);
-            if let Ok(hits) = &out {
-                for h in hits.iter().filter(|h| !h.art.is_empty()) {
-                    let key = format!("u:{}", crate::art::key_of(&h.feed));
-                    let _ = art.fetch_one(&key, &h.art);
-                }
-            }
-            let _ = tx.send(crate::events::AppEvent::Search(out));
-        });
-        cx.notify();
-    }
-
     /// 节目页「加载全部单集 / 重新读取 feed」：真正去拉完整 RSS（不按 30 集截断），
     /// 结果在 `AppEvent::ShowFeed` 回来后再合成进 `library.episodes`。
     pub fn load_show_feed(&mut self, slug: &str, cx: &mut Context<Self>) {

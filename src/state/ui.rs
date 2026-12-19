@@ -429,9 +429,6 @@ pub struct Ui {
     radio_tab: u8,
     search_tab: u8,
     query: String,
-    search_hits: Vec<crate::feed::Hit>,
-    searching: bool,
-    search_err: Option<String>,
     t_first: bool,
 
     // —— 输入与焦点 ——
@@ -717,9 +714,6 @@ impl Ui {
             radio_tab: 0,
             search_tab: 0,
             query: String::new(),
-            search_hits: Vec::new(),
-            searching: false,
-            search_err: None,
             t_first: false,
 
             field_focus: None,
@@ -1175,24 +1169,6 @@ impl Ui {
     }
     pub fn query_mut(&mut self) -> &mut String {
         &mut self.query
-    }
-    pub fn search_hits(&self) -> &Vec<crate::feed::Hit> {
-        &self.search_hits
-    }
-    pub fn search_hits_mut(&mut self) -> &mut Vec<crate::feed::Hit> {
-        &mut self.search_hits
-    }
-    pub fn searching(&self) -> bool {
-        self.searching
-    }
-    pub fn searching_mut(&mut self) -> &mut bool {
-        &mut self.searching
-    }
-    pub fn search_err(&self) -> &Option<String> {
-        &self.search_err
-    }
-    pub fn search_err_mut(&mut self) -> &mut Option<String> {
-        &mut self.search_err
     }
     pub fn t_first(&self) -> bool {
         self.t_first

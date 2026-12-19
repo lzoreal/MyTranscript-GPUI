@@ -458,20 +458,6 @@ impl AppState {
                 cx.notify();
                 true
             }
-            AppEvent::Search(res) => {
-                *self.ui.searching_mut() = false;
-                match res {
-                    Ok(hits) => {
-                        *self.ui.search_err_mut() = None;
-                        *self.ui.search_hits_mut() = hits;
-                    }
-                    Err(e) => {
-                        self.ui.search_hits_mut().clear();
-                        *self.ui.search_err_mut() = Some(e.to_string());
-                    }
-                }
-                true
-            }
             AppEvent::Ask(res) => self.ask_result(res),
             AppEvent::Download { id, msg } => self.download_msg(id, msg, cx),
             AppEvent::Model { id, msg } => self.model_msg(id, msg, cx),
