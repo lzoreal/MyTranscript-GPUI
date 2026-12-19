@@ -31,6 +31,34 @@ pub fn set_proxy(s: &str) {
     }
 }
 
+/// 当前代理设置原文（空串 = 未设置；普通代理地址；或含 `{url}` 的 CORS 模板）。
+pub fn proxy_setting() -> String {
+    PROXY
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+        .unwrap_or_default()
+}
+
+/// 把「CORS 代理模板」（含 `{url}` 占位）里的目标地址做 percent-encode 并替换；
+/// 不是模板时返回 `None`（调用方按直连/普通代理处理）。
+pub fn cors_proxy_url(proxy: &str, target: &str) -> Option<String> {
+    let proxy = proxy.trim();
+    if !proxy.contains("{url}") || target.is_empty() {
+        return None;
+    }
+    let mut enc = String::with_capacity(target.len() * 2);
+    for b in target.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                enc.push(b as char);
+            }
+            _ => enc.push_str(&format!("%{b:02X}")),
+        }
+    }
+    Some(proxy.replace("{url}", &enc))
+}
+
 fn agent() -> ureq::Agent {
     let mut b = ureq::AgentBuilder::new()
         // 播客直链经常套「广告跟踪 → RSS 代理 → CDN」好几跳（实测有个订阅是 5 跳，
@@ -828,7 +856,7 @@ impl Shared {
 
 #[cfg(test)]
 mod tap_tests {
-    use super::{Shared, TAP_RATE};
+    use super::{Shared, TAP_RATE, cors_proxy_url};
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 
     fn shared() -> Shared {
@@ -884,5 +912,21 @@ mod tap_tests {
         assert_eq!(s.tap_lead_secs(), 45);
         s.tap_lead(0);
         assert_eq!(s.tap_lead_secs(), 0);
+    }
+
+    #[test]
+    fn cors_proxy_template_encodes_target() {
+        let got = cors_proxy_url(
+            "https://proxy.example/?url={url}",
+            "https://a.example/feed.xml?x=1&y=中文",
+        )
+        .unwrap();
+        assert_eq!(
+            got,
+            "https://proxy.example/?url=https%3A%2F%2Fa.example%2Ffeed.xml%3Fx%3D1%26y%3D%E4%B8%AD%E6%96%87"
+        );
+        // 普通 HTTP 代理（没有 {url} 占位）不当作 CORS 模板
+        assert!(cors_proxy_url("http://127.0.0.1:7890", "https://a.example/feed.xml").is_none());
+        assert!(cors_proxy_url("", "https://a.example/feed.xml").is_none());
     }
 }

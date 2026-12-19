@@ -425,20 +425,39 @@ pub fn to_custom(feed_url: &str, parsed: ParsedFeed) -> CustomShow {
     }
 }
 
+/// 拉 feed / 目录：先直连；失败且设置里写了含 `{url}` 的 CORS 代理模板时，改走代理重试一次。
+fn feed_get(url: &str, timeout_read_secs: u64, err_prefix: &str) -> Result<ureq::Response, String> {
+    let make = |u: &str| -> Result<ureq::Response, String> {
+        ureq::AgentBuilder::new()
+            .redirects(10)
+            .timeout_connect(std::time::Duration::from_secs(10))
+            .timeout_read(std::time::Duration::from_secs(timeout_read_secs))
+            .user_agent("MyTranscript-GPUI/0.1")
+            .build()
+            .get(u)
+            .call()
+            .map_err(|e| e.to_string())
+    };
+    match make(url) {
+        Ok(r) => Ok(r),
+        Err(first) => {
+            let px = crate::audio::proxy_setting();
+            if let Some(mapped) = crate::audio::cors_proxy_url(&px, url) {
+                make(&mapped)
+                    .map_err(|e| format!("{err_prefix}：直连（{first}），CORS 代理（{e}）"))
+            } else {
+                Err(format!("{err_prefix}：{first}"))
+            }
+        }
+    }
+}
+
 /// 抓一个 feed 并解析（同步，调用点放在后台线程里）。
 pub fn fetch_feed(feed_url: &str) -> crate::error::AppResult<CustomShow> {
     if !feed_url.starts_with("http") {
         return Err("地址要以 http(s) 开头".into());
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(10))
-        .timeout_read(std::time::Duration::from_secs(20))
-        .user_agent("MyTranscript-GPUI/0.1")
-        .build();
-    let resp = agent
-        .get(feed_url)
-        .call()
-        .map_err(|e| format!("拉 feed 失败：{e}"))?;
+    let resp = feed_get(feed_url, 20, "拉 feed 失败")?;
     // 大台的 feed 能到 20MB（The Daily 实测 20,866,547 字节），整份读完要半分钟以上。
     // 只读头部一段就够解析最近几十集，读满 cap 就停。
     const CAP: usize = 4 * 1024 * 1024;
@@ -479,15 +498,7 @@ pub fn fetch_feed_all(feed_url: &str) -> crate::error::AppResult<CustomShow> {
     if !feed_url.starts_with("http") {
         return Err("地址要以 http(s) 开头".into());
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(10))
-        .timeout_read(std::time::Duration::from_secs(40))
-        .user_agent("MyTranscript-GPUI/0.1")
-        .build();
-    let resp = agent
-        .get(feed_url)
-        .call()
-        .map_err(|e| format!("拉 feed 失败：{e}"))?;
+    let resp = feed_get(feed_url, 40, "拉 feed 失败")?;
     const CAP: usize = 24 * 1024 * 1024;
     let mut bytes: Vec<u8> = Vec::with_capacity(512 * 1024);
     {
@@ -529,14 +540,7 @@ pub fn itunes_search(term: &str) -> crate::error::AppResult<Vec<Hit>> {
         "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=12&term={}",
         urlencode(term)
     );
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(18))
-        .user_agent("MyTranscript-GPUI/0.1")
-        .build();
-    let resp = agent
-        .get(&url)
-        .call()
-        .map_err(|e| format!("连不上目录：{e}"))?;
+    let resp = feed_get(&url, 18, "连不上目录")?;
     let mut body = String::new();
     use std::io::Read as _;
     resp.into_reader()
