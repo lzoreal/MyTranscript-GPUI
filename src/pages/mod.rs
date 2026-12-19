@@ -190,7 +190,11 @@ impl AppState {
         }
         // 窄窗判定要在组装页面之前算：真壳 600 宽时首页右列会整块折到左列下方。
         {
-            let rail0: f32 = if p.pack.island() { 228. } else { 0. };
+            let rail0: f32 = if p.pack.island() {
+                crate::layout::RAIL_W
+            } else {
+                0.
+            };
             let side0 = if p.kind == crate::theme::Kind::Console {
                 rail0
             } else if self.prefs.sidebar() {
@@ -243,9 +247,15 @@ impl AppState {
         let width = if poster {
             // 真壳 `.page{max-width:none}`：海报墙主题内容就是整幅视口
             vw0.max(crate::layout::MIN_COL_W)
-        } else if p.kind == crate::theme::Kind::Console {
+        } else if p.kind == crate::theme::Kind::Console
+            || (p.pack.island() && !self.prefs.sidebar())
+        {
             // 真壳 console 的 `.page` 自带 26 内距、宽度就是整幅；外层再减 52 会变成双重内缩
             (window.viewport_size().width.as_f32() - rail).max(crate::layout::MIN_COL_W)
+        } else if p.pack.island() {
+            // 玻璃包 `.main{max-width:none;padding:0 26px}`：正文跟着整幅铺开，
+            // 不能再套 1032 定宽稿（那样 1440 下播客库只剩 2 列）。
+            (vw0 - rail).max(crate::layout::MIN_COL_W)
         } else if p.pack.poster() {
             (crate::layout::PAGE_NEWS_W - rail).max(crate::layout::MIN_COL_W)
         } else {
@@ -265,8 +275,10 @@ impl AppState {
         };
         // 播控台/设置页自己在页面里画 26 内距（真壳 `.page{padding:26px}`），这里不能再扣 52，
         // 否则内容宽会少一整条（1120 下 1068 → 1016，电台四列会掉成三列）。
-        let own_pad =
-            poster || p.kind == crate::theme::Kind::Console || self.ui.page() == Page::Settings;
+        let own_pad = poster
+            || p.pack.island()
+            || p.kind == crate::theme::Kind::Console
+            || self.ui.page() == Page::Settings;
         let avail = crate::layout::avail_w(window.viewport_size().width.as_f32(), side, own_pad);
         let width = width.min(avail);
         *self.ui.page_w_mut() = width;
@@ -287,6 +299,10 @@ impl AppState {
             .max_w(px(width))
             .flex()
             .flex_col()
+            // 真壳玻璃包 `.main{padding:0 26px}`：除设置页自己带页内距外，统一在版心两侧留 26。
+            .when(p.pack.island() && page_now != Page::Settings, |d| {
+                d.px(px(crate::layout::PAGE_PAD))
+            })
             .when(
                 poster && page_now != Page::Home && page_now != Page::Reader,
                 |d| {

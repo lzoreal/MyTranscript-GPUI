@@ -72,6 +72,10 @@ pub fn head_font(p: &Palette, text: &str) -> &'static str {
     if p.pack == crate::theme::Pack::Surveillance {
         return p.font();
     }
+    if p.pack.island() {
+        // 液态玻璃/玻璃 2：--serif 是 SF Pro Display / system-ui 无衬线，不走宋体回退。
+        return p.font();
+    }
     if matches!(
         p.kind,
         crate::theme::Kind::Prototype
@@ -310,7 +314,43 @@ pub fn page_head(
             )
             .child(right);
     }
-    // 官方 console：`.page-head{…margin-bottom:20px}` 无底线，`h1{font:400 26px/1.12 var(--serif)}`，
+    // 玻璃包（液态玻璃）：真壳 `.page-head` 无底线，眉标是 11px 字距 accent，
+    // 标题 sans 40/1.1，副标 12.5 muted（对齐 1440-liquid-glass-settings/library）。
+    if p.pack.island() {
+        return div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap(px(16.))
+            .pb(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .flex_shrink_1()
+                    .min_w(px(0.))
+                    .child(eyebrow(p, kicker))
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .font_family(p.font())
+                            .text_size(px(40.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child(title.to_string()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .text_size(px(12.5))
+                            .text_color(p.muted)
+                            .child(sub.to_string()),
+                    ),
+            )
+            .child(right);
+    } // 官方 console：`.page-head{…margin-bottom:20px}` 无底线，`h1{font:400 26px/1.12 var(--serif)}`，
     // eyebrow 是 `.mono` 10.5 加字距，副标 12.5 muted。
     if p.kind == crate::theme::Kind::Console {
         return div()

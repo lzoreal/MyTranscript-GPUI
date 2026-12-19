@@ -286,7 +286,7 @@ impl AppState {
             .h(px(if console {
                 44.
             } else if p.pack.island() {
-                54.
+                64.
             } else if surv {
                 50.
             } else {
@@ -301,9 +301,13 @@ impl AppState {
             }))
             .when(p.pack.island(), |d| {
                 d.relative()
-                    .mx(px(12.))
-                    .mt(px(12.))
-                    .rounded(px(18.))
+                    .mx(px(14.))
+                    .mt(px(14.))
+                    .rounded(px(if p.pack == crate::theme::Pack::LiquidGlass {
+                        22.
+                    } else {
+                        20.
+                    }))
                     .border_1()
                     .child(
                         div()
@@ -326,7 +330,18 @@ impl AppState {
                     _ => p.line,
                 }
             })
-            .bg(if surv { gpui::rgba(0x0a0e0cff) } else { p.bg })
+            .bg(if surv {
+                gpui::Background::from(gpui::rgba(0x0a0e0cff))
+            } else if p.pack == crate::theme::Pack::LiquidGlass {
+                // 真壳 liquid-glass `.topbar`：150° 白 15% → 白 4% → 深蓝 22% 的玻璃条
+                gpui::linear_gradient(
+                    150.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff26), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x0a101e38), 1.),
+                )
+            } else {
+                gpui::Background::from(p.bg)
+            })
             .child(
                 div()
                     .id("tb-panel")
@@ -354,7 +369,7 @@ impl AppState {
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(title),
                             )
-                            .when(!surv, |d| {
+                            .when(!surv && !p.pack.island(), |d| {
                                 d.child(div().text_size(px(10.5)).text_color(p.muted).child(
                                     format!(
                                         "· {}",
@@ -376,35 +391,52 @@ impl AppState {
                     // 真壳 `.topbar .search-global{display:none}`：顶栏不放搜索图标；
                     // 只保留主题选择与设置两颗 36px 方按钮（没有账号头像）。
                     // 监控美学顶栏：非首页显示真壳的搜索输入条（275×34 方框 + 提示词）。
-                    .when(surv && self.ui.page() != Page::Home, |d| {
-                        d.child(
-                            div()
-                                .id("tb-surv-search")
-                                .w(px(300.))
-                                .h(px(34.))
-                                .mr(px(6.))
-                                .rounded(px(0.))
-                                .border_1()
-                                .border_color(p.line)
-                                .bg(p.panel)
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .px(px(10.))
-                                .cursor_pointer()
-                                .child(icons::icon("search", 13., p.muted))
-                                .child(
-                                    div()
-                                        .text_size(px(11.5))
-                                        .text_color(p.muted)
-                                        .child("搜索我的播客、单集…"),
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    *this.ui.page_mut() = Page::Search;
-                                    cx.notify();
-                                })),
-                        )
-                    })
+                    .when(
+                        (surv || p.pack == crate::theme::Pack::LiquidGlass)
+                            && self.ui.page() != Page::Home,
+                        |d| {
+                            let glass = p.pack == crate::theme::Pack::LiquidGlass;
+                            d.child(
+                                div()
+                                    .id(if glass {
+                                        "tb-lg-search"
+                                    } else {
+                                        "tb-surv-search"
+                                    })
+                                    .w(px(if glass { 275. } else { 300. }))
+                                    .h(px(34.))
+                                    .mr(px(6.))
+                                    .rounded(px(if glass { 999. } else { 0. }))
+                                    .border_1()
+                                    .border_color(if glass {
+                                        gpui::rgba(0xffffff24)
+                                    } else {
+                                        p.line
+                                    })
+                                    .bg(if glass {
+                                        gpui::rgba(0x060a1466)
+                                    } else {
+                                        p.panel
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .px(px(if glass { 12. } else { 10. }))
+                                    .cursor_pointer()
+                                    .child(icons::icon("search", 13., p.muted))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.5))
+                                            .text_color(p.muted)
+                                            .child("搜索我的播客、单集…"),
+                                    )
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        *this.ui.page_mut() = Page::Search;
+                                        cx.notify();
+                                    })),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .id("tb-theme")

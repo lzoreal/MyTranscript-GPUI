@@ -83,19 +83,12 @@ impl AppState {
         "睡眠".to_string()
     }
 
-    /// 玻璃包的底：一层斜向冷光 + 两团很淡的辉光，让面板的半透明有东西可透。
+    /// 玻璃包的底：斜向冷光 + 径向辉光，让面板的半透明有东西可透。
+    /// LiquidGlass 对齐真壳 `body` + `body::before` 的三团 radial：
+    /// 左上蓝（rgb(56,132,255)）、右上紫（rgb(168,96,255)）、底部青（rgb(24,214,196)）。
+    /// GPUI 0.3 只有线性渐变，用 64 层同心圆叠加近似径向衰减（每层仅增 A/64 alpha，无硬边/色带）。
     pub(crate) fn glass_backdrop(&self, p: &Palette) -> Div {
         use gpui::{linear_color_stop, linear_gradient};
-        let (a, b): (gpui::Rgba, gpui::Rgba) = match p.pack {
-            crate::theme::Pack::LiquidGlass => (
-                crate::theme::tokens::glass_glow_a(),
-                crate::theme::tokens::glass_glow_b(),
-            ),
-            _ => (
-                crate::theme::tokens::glass_alt_a(),
-                crate::theme::tokens::glass_alt_b(),
-            ),
-        };
         let glow = |color: gpui::Rgba, size: f32, x: f32, y: f32| {
             div()
                 .absolute()
@@ -109,6 +102,46 @@ impl AppState {
                     linear_color_stop(crate::theme::tokens::clear(), 0.92),
                 ))
         };
+        if p.pack == crate::theme::Pack::LiquidGlass {
+            let radial = |color: gpui::Rgba, radius: f32, cx: f32, cy: f32| {
+                let n = 64;
+                let mut layer = div().absolute().top_0().left_0().size_full();
+                for i in (1..=n).rev() {
+                    let r = radius * (i as f32 / n as f32);
+                    layer = layer.child(
+                        div()
+                            .absolute()
+                            .left(px(cx - r))
+                            .top(px(cy - r))
+                            .size(px(r * 2.))
+                            .rounded_full()
+                            .bg(gpui::Rgba {
+                                a: color.a / n as f32,
+                                ..color
+                            }),
+                    );
+                }
+                layer
+            };
+            return div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .overflow_hidden()
+                .bg(linear_gradient(
+                    170.,
+                    linear_color_stop(gpui::rgb(0x070d1a), 0.),
+                    linear_color_stop(gpui::rgb(0x04060d), 1.),
+                ))
+                .child(radial(gpui::rgba(0x3c7cff94), 820., 160., 0.))
+                .child(radial(gpui::rgba(0xa860ff80), 780., 1270., 40.))
+                .child(radial(gpui::rgba(0x18d6c459), 760., 900., 900.));
+        }
+        let (a, b): (gpui::Rgba, gpui::Rgba) = (
+            crate::theme::tokens::glass_alt_a(),
+            crate::theme::tokens::glass_alt_b(),
+        );
         div()
             .absolute()
             .top_0()
@@ -123,7 +156,6 @@ impl AppState {
             .child(glow(a, 1400., -420., -700.))
             .child(glow(b, 1200., 1150., 380.))
     }
-
     /// 监控美学的全屏叠层：严格对齐真壳 `surveillance.css` 的 `body::before`：
     /// 3px 周期的 1px 白色 5% 扫描线 + 四周暗角（中心清晰、边缘压黑）。
     /// 真壳普通页面没有四角机位框/OSD/边缘色散/玻壳，那些只属于 `.wallpaper` CRT。

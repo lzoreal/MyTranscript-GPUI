@@ -251,15 +251,26 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .w(px(if island { 196. } else { 220. }))
+            .w(px(if island { 262. } else { 220. }))
             .h_full()
             .flex_shrink_0()
             .when(island, |d| {
+                // 真壳玻璃包 `.sidebar`：14 边距 + 262 岛宽，圆角 30（玻璃 2 是 26）。
+                // 液态玻璃：152° 白 17% → 白 5% → 深蓝 42%，叠在底光上形成亮蓝玻璃岛。
+                let lg = p.pack == crate::theme::Pack::LiquidGlass;
                 d.relative()
-                    .rounded(px(20.))
+                    .rounded(px(if lg { 30. } else { 26. }))
                     .border_1()
                     .border_color(p.line)
-                    .bg(p.panel)
+                    .bg(if lg {
+                        linear_gradient(
+                            152.,
+                            linear_color_stop(gpui::rgba(0xffffff2b), 0.),
+                            linear_color_stop(gpui::rgba(0x080e1a6b), 1.),
+                        )
+                    } else {
+                        gpui::Background::from(p.panel)
+                    })
                     // 镜面高光：顶边一道 1px 亮线 + 左上斜向反光
                     .child(
                         div()
@@ -277,7 +288,7 @@ impl AppState {
                             .left(px(0.))
                             .right(px(0.))
                             .h(px(120.))
-                            .rounded(px(20.))
+                            .rounded(px(if lg { 30. } else { 26. }))
                             .bg(linear_gradient(
                                 160.,
                                 linear_color_stop(crate::theme::tokens::white_08(), 0.),

@@ -18,8 +18,8 @@ pub const PAGE_PAD: f32 = 26.;
 /// 1120 窗口扣掉左右 26 内距后的版心宽度（`REF_W - 2×PAGE_PAD`）
 pub const CONTENT_W: f32 = 1068.;
 
-/// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）从整幅里吃掉的竖带
-pub const RAIL_W: f32 = 228.;
+/// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）从整幅里吃掉的竖带：14 边距 + 262 岛宽
+pub const RAIL_W: f32 = 276.;
 /// 普通浮岛侧栏保留的最小让位宽度
 pub const SIDEBAR_W: f32 = 220.;
 

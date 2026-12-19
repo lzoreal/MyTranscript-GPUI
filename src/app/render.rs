@@ -467,6 +467,10 @@ impl Render for AppState {
             return root;
         }
 
+        // 玻璃包的背景光晕垫在侧栏 / 主区之下（先挂 absolute 底光，再挂内容）
+        if p.pack.island() {
+            root = root.child(self.glass_backdrop(&p));
+        }
         // 海报墙主题（ct-pack-folia-poster）：满幅内容 + 浮在左缘的图标栏 + 顶部居中搜索药丸
         // + 底部药丸 / 悬停展开 dock；没有常规 topbar、没有宽文字侧栏、没有流内 mini_player。
         if p.pack.poster() {
@@ -735,18 +739,15 @@ impl Render for AppState {
                         .flex()
                         .flex_col()
                         .h_full()
-                        .py(px(12.))
-                        .pl(px(12.))
+                        .py(px(14.))
+                        .pl(px(14.))
                         .child(bar),
                 );
             } else {
                 root = root.child(bar);
             }
         }
-        // 玻璃包的背景光晕，垫在最底下
-        if p.pack.island() {
-            root = root.child(self.glass_backdrop(&p));
-        }
+
         // 主题包纹理（CRT 扫描线 / 荫罩 / 刷新带 / 机位框）盖在整棵树上，不吃事件
         if p.pack.crt() {
             root = root.child(self.crt_layer(&p));
