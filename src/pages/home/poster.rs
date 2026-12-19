@@ -2127,10 +2127,25 @@ impl AppState {
                                 && self.ui.poster_wheel_last().is_some_and(|t| {
                                     now_render.duration_since(t).as_secs_f32() < 0.14
                                 }));
+                        // 原在播 6×6 大卡（或同几何的格位）点选进入 peek / 收起时，起止格位完全重合：
+                        // 没有真正的飞行，不能按「飞行中藏内容」处理，否则每次点击都会闪掉文字和操作条。
+                        let open_in_place = is_peek_tile
+                            && peek_from.is_some_and(|(fx, fy, fw, fh)| {
+                                fx == gx as f32
+                                    && fy == gy as f32
+                                    && fw == gw as f32
+                                    && fh == gh as f32
+                            });
+                        let close_in_place = closing_key == Some(key)
+                            && close_layout.as_ref().is_some_and(|arr| {
+                                let (fx, fy, fw, fh) = arr[slot];
+                                fx == gx && fy == gy && fw == gw && fh == gh
+                            });
                         // 放大/收起飞行期（真壳 `.is-tile-flight`）：飞行中隐藏 hover 缩放、右上快捷钮与底部操作条，
                         // 避免窗口还在变大时控件提前钉在角上。落地后操作条再按弹簧 p>=0.86 进入。
                         let peek_in_flight =
-                            (is_peek_tile && peek_start.is_some()) || closing_key == Some(key);
+                            (is_peek_tile && peek_start.is_some() && !open_in_place)
+                                || (closing_key == Some(key) && !close_in_place);
                         // 焦点卡（点选展开或在播放大）不压暗；peek 打开时在播卡退成小格，按普通卡压暗。
                         let is_focus_tile = is_peek_tile || play_big;
                         let is_dimmed = dim_active && !is_focus_tile && closing_key != Some(key);
@@ -2203,7 +2218,10 @@ impl AppState {
                                 a.3 as f32 + (gh as f32 - a.3 as f32) * t,
                             );
                         }
-                        let flight_hold = (is_peek_tile && peek_start.is_some() && peek_t < 0.86)
+                        let flight_hold = (is_peek_tile
+                            && peek_start.is_some()
+                            && peek_t < 0.86
+                            && !open_in_place)
                             || (swap_moving
                                 && ((open_swap && peek_t < 0.86)
                                     || (close_swap && peek_close_t < 0.86)));
@@ -2902,8 +2920,8 @@ impl AppState {
                         }
                         // peek 操作条（进入节目页 / 全屏 / 收起）占住底部约 52px：
                         // 「正在播放」徽标在操作条出现时上移，避免压住「收起」按钮下缘（美学评审 AES-08）。
-                        let peek_bar_ready =
-                            is_peek_tile && (peek_start.is_none() || peek_t >= 0.86);
+                        let peek_bar_ready = is_peek_tile
+                            && (peek_start.is_none() || peek_t >= 0.86 || open_in_place);
                         if is_playing_tile {
                             if play_big {
                                 // 真壳 `.tile-full`：在播卡右上角常驻 34px 全屏按钮（打开封面舞台）
@@ -2961,7 +2979,8 @@ impl AppState {
                                     .child("● 正在播放"),
                             );
                         }
-                        let controls_ready = peek_start.is_none() || peek_t >= 0.86;
+                        let controls_ready =
+                            peek_start.is_none() || peek_t >= 0.86 || open_in_place;
                         if is_peek_tile && controls_ready {
                             // 真壳 `.tile-peek`：左下角集数 kicker + 右侧三枚胶囊按钮
                             // （进入节目页 / 全屏 / 收起）。Folia `wallReflowMotion`：
