@@ -31,6 +31,16 @@ impl AppState {
         cx.notify();
     }
 
+    /// 清空当前个人电台（队列页「清空」）。
+    pub fn radio_clear(&mut self, cx: &mut Context<Self>) {
+        if self.ui.radio_segs().is_empty() {
+            return;
+        }
+        self.ui.set_radio(String::new(), Vec::new());
+        self.toast("已清空个人电台", cx);
+        cx.notify();
+    }
+
     /// 播放个人电台第 `i` 段：切到对应单集并跳到摘录起点。
     pub fn radio_seg_play(&mut self, i: usize, cx: &mut Context<Self>) {
         let Some(seg) = self.ui.radio_segs().get(i).cloned() else {

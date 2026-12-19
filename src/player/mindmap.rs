@@ -37,9 +37,20 @@ impl AppState {
                     ),
             )
             .child(
-                ui::pill_button(self.rt.motion(), p, "导出 SVG", false)
-                    .id("mindmap-export")
-                    .on_click(cx.listener(|this, _, _, cx| this.mindmap_export(cx))),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "复制大纲", false)
+                            .id("mindmap-copy")
+                            .on_click(cx.listener(|this, _, _, cx| this.mindmap_copy_md(cx))),
+                    )
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "导出 SVG", false)
+                            .id("mindmap-export")
+                            .on_click(cx.listener(|this, _, _, cx| this.mindmap_export(cx))),
+                    ),
             );
 
         let mut body = div().flex().flex_col().gap(px(6.));

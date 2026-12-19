@@ -358,6 +358,7 @@ impl AppState {
             for (i, s) in segs.iter().enumerate() {
                 let text = short(&format!("{} · {}", s.show, s.text), 78);
                 let stamp = crate::data::clock(s.t as f32);
+                let dur = crate::data::clock((s.end - s.t).max(0.) as f32);
                 let hkey = format!("radio-seg-{i}");
                 let hkey2 = hkey.clone();
                 rr = rr.child(
@@ -374,12 +375,29 @@ impl AppState {
                         .child(
                             div()
                                 .flex_none()
+                                .w(px(18.))
+                                .font_family("Consolas")
+                                .text_size(px(10.))
+                                .text_color(p.dim)
+                                .child(format!("{:02}", i + 1)),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
                                 .font_family("Consolas")
                                 .text_size(px(10.5))
                                 .text_color(p.accent)
                                 .child(stamp),
                         )
-                        .child(div().text_size(px(12.)).child(text))
+                        .child(div().flex_1().min_w_0().text_size(px(12.)).child(text))
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family("Consolas")
+                                .text_size(px(10.))
+                                .text_color(p.dim)
+                                .child(format!("+{dur}")),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| this.radio_seg_play(i, cx))),
                 );
             }
@@ -411,7 +429,12 @@ impl AppState {
                         ui::pill_button(self.rt.motion(), p, "生成本周", false)
                             .id("radio-week")
                             .on_click(cx.listener(|this, _, _, cx| this.radio_build(7, cx))),
-                    ),
+                    )
+                    .children(playable.then(|| {
+                        ui::pill_button(self.rt.motion(), p, "清空", false)
+                            .id("radio-clear")
+                            .on_click(cx.listener(|this, _, _, cx| this.radio_clear(cx)))
+                    })),
             )
         };
 

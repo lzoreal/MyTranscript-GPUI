@@ -225,9 +225,47 @@ pub fn to_svg(map: &MindMap) -> String {
     svg
 }
 
+/// 导出 Markdown 大纲：`# 标题` + 两级缩进列表（带时间点），方便粘进笔记/大纲工具。
+pub fn to_markdown(map: &MindMap) -> String {
+    let mut s = String::new();
+    let title = clip_chars(&map.title, 80);
+    if !title.is_empty() {
+        s.push_str(&format!("# {title}\n"));
+    }
+    for b in &map.branches {
+        s.push_str(&format!(
+            "- [{}] {}\n",
+            clock_label(b.t),
+            clip_chars(&b.label, 80)
+        ));
+        for c in &b.children {
+            s.push_str(&format!(
+                "  - [{}] {}\n",
+                clock_label(c.t),
+                clip_chars(&c.label, 80)
+            ));
+        }
+    }
+    s.trim_end().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markdown_outline_has_levels_and_clocks() {
+        let m = build(
+            "A & B 标题",
+            &[(65., "第一章".to_string())],
+            &[(70., "内容要点".to_string())],
+        );
+        let md = to_markdown(&m);
+        assert!(md.starts_with("# A & B 标题\n- [1:05] 第一章\n"));
+        assert!(md.contains("  - [1:10] "));
+        assert!(!md.ends_with('\n'));
+        assert_eq!(to_markdown(&build("", &[], &[])), "");
+    }
 
     #[test]
     fn builds_from_chapters_with_key_cues() {

@@ -26,6 +26,18 @@ impl AppState {
         mindmap::build(&title, &chapters, &cues)
     }
 
+    /// 复制当前集导图为 Markdown 大纲（粘进笔记 / Obsidian / 大纲工具）。
+    pub fn mindmap_copy_md(&mut self, cx: &mut Context<Self>) {
+        let map = self.mindmap_data();
+        if map.branches.is_empty() {
+            self.toast("这一集还没有章节或文字稿，没得复制", cx);
+            return;
+        }
+        let md = mindmap::to_markdown(&map);
+        crate::app::copy_to_clipboard(&md);
+        self.toast("已复制思维导图 Markdown 大纲", cx);
+    }
+
     /// 导出当前集思维导图为 SVG（写到工作目录 `out/mindmap-<集id>.svg`）。
     pub fn mindmap_export(&mut self, cx: &mut Context<Self>) {
         let map = self.mindmap_data();
