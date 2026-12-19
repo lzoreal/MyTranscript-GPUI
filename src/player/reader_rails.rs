@@ -13,6 +13,11 @@ const NOTES_W: f32 = 250.;
 const RAIL_BG: u32 = 0x0a0a0c;
 const LINE: u32 = 0xffffff0e;
 
+struct RailClose {
+    id: &'static str,
+    act: fn(&mut AppState),
+}
+
 impl AppState {
     fn rail_header(
         &self,
@@ -20,10 +25,11 @@ impl AppState {
         rail_w: f32,
         kicker: &'static str,
         title: String,
-        close_id: &'static str,
+        close: RailClose,
         cx: &mut Context<Self>,
-        close: fn(&mut Self),
     ) -> gpui::Div {
+        let close_id = close.id;
+        let close = close.act;
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let inner_w = rail_w - 32.;
         let text_w = inner_w - 26. - 10.;
@@ -113,12 +119,14 @@ impl AppState {
             SERIES_W,
             "SERIES",
             title,
-            "poster-series-close",
-            cx,
-            |this| {
-                *this.ui.reader_series_open_mut() = false;
-                *this.ui.reader_series_anim_mut() += 1;
+            RailClose {
+                id: "poster-series-close",
+                act: |this| {
+                    *this.ui.reader_series_open_mut() = false;
+                    *this.ui.reader_series_anim_mut() += 1;
+                },
             },
+            cx,
         );
         let mut body = div()
             .id("poster-series-body")
@@ -296,12 +304,14 @@ impl AppState {
             NOTES_W,
             "MARGIN NOTES",
             "本集".into(),
-            "poster-notes-close",
-            cx,
-            |this| {
-                *this.ui.reader_notes_open_mut() = false;
-                *this.ui.reader_notes_anim_mut() += 1;
+            RailClose {
+                id: "poster-notes-close",
+                act: |this| {
+                    *this.ui.reader_notes_open_mut() = false;
+                    *this.ui.reader_notes_anim_mut() += 1;
+                },
             },
+            cx,
         );
         let mut body = div()
             .id("poster-notes-body")

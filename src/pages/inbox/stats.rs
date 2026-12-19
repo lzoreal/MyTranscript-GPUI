@@ -291,7 +291,7 @@ impl AppState {
                         .child(
                             div()
                                 .when(surv, |d| d.font_family("Consolas"))
-                                .text_size(px(if surv { 11. } else { 11. }))
+                                .text_size(px(11.))
                                 .text_color(p.muted)
                                 .child(if secs == 0 {
                                     "—".to_string()

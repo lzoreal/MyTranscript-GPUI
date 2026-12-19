@@ -366,11 +366,7 @@ impl AppState {
                                 )
                             },
                         ))
-                        .child(if surv {
-                            "添加 RSS".to_string()
-                        } else {
-                            "添加 RSS".to_string()
-                        })
+                        .child("添加 RSS")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(Sheet::AddRss);
                             cx.notify();
