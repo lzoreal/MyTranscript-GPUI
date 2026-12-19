@@ -231,7 +231,7 @@ impl AppState {
             }
         }
 
-        let top = self.reader_full_top(p, cx);
+        let top = self.reader_full_top(p, window, cx);
         // ---- 逐句稿 ----
         // 滚动容器**自己**装 cue 行（不再套一层 column）：`scroll_to_item(i)` 按「滚动容器的第 i 个
         // 直接子节点」定位，所以顶部留白算第 0 个、cue 从 1 开始，跟随滚动才落得准。
@@ -266,7 +266,8 @@ impl AppState {
                 );
                 column = column.child(
                     div()
-                        .w(px(760.))
+                        .w_full()
+                        .max_w(px(760.))
                         .mt(px(14.))
                         .pl(px(26.))
                         .text_size(px(12.))
@@ -288,7 +289,8 @@ impl AppState {
                 };
                 column = column.child(
                     div()
-                        .w(px(760.))
+                        .w_full()
+                        .max_w(px(760.))
                         .py(px(32.))
                         .pl(px(26.))
                         .flex()
@@ -319,7 +321,8 @@ impl AppState {
                         div()
                             .id(("rdx-live", i))
                             .relative()
-                            .w(px(760.))
+                            .w_full()
+                            .max_w(px(760.))
                             .flex_none()
                             .flex()
                             .py(px(16.))
@@ -460,7 +463,8 @@ impl AppState {
                         .relative()
                         .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
                         .when(spk_dim, |d| d.opacity(0.22))
-                        .w(px(760.))
+                        .w_full()
+                        .max_w(px(760.))
                         .flex_none()
                         .when(find_cur == Some(i), |d| {
                             d.bg(crate::app::find::find_cur_bg(p))

@@ -5,10 +5,27 @@ use crate::player::*;
 use crate::theme::Palette;
 use gpui::{Context, Div, div, px};
 impl AppState {
-    pub(crate) fn reader_full_top(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn reader_full_top(
+        &self,
+        p: &Palette,
+        window: &gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         if p.pack == crate::theme::Pack::Surveillance {
-            let series_open = self.ui.reader_series_open() || self.ui.reader_series_anim() == 0;
-            let notes_open = self.ui.reader_notes_open() || self.ui.reader_notes_anim() == 0;
+            let vw = f32::from(window.viewport_size().width);
+            let series_open =
+                self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
+            let notes_open =
+                self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+            // ≤1080 时正文不再被侧栏挤窄（侧栏改浮层），但顶栏动作仍按真壳让出侧栏宽度；
+            // ≤820 真壳把顶栏范围收回整宽。
+            let narrow_inset = vw <= 1080. && vw > 820.;
+            let pad_l = if narrow_inset && series_open {
+                220.
+            } else {
+                0.
+            };
+            let pad_r = if narrow_inset && notes_open { 250. } else { 0. };
             let show = self
                 .current_episode()
                 .map(|e| e.show.clone())
@@ -57,20 +74,25 @@ impl AppState {
                     .child(label)
             };
             let series_btn = tab("rdx-tab-series", "剧集", series_open).on_click(cx.listener(
-                |this, _, _, cx| {
-                    let open = this.ui.reader_series_open() || this.ui.reader_series_anim() == 0;
+                |this, _, window, cx| {
+                    let wide = f32::from(window.viewport_size().width) >= 1200.;
+                    let open =
+                        this.ui.reader_series_open() || (this.ui.reader_series_anim() == 0 && wide);
                     *this.ui.reader_series_open_mut() = !open;
                     *this.ui.reader_series_anim_mut() += 1;
                     cx.notify();
                 },
             ));
-            let notes_btn =
-                tab("rdx-tab-notes", "笔记", notes_open).on_click(cx.listener(|this, _, _, cx| {
-                    let open = this.ui.reader_notes_open() || this.ui.reader_notes_anim() == 0;
+            let notes_btn = tab("rdx-tab-notes", "笔记", notes_open).on_click(cx.listener(
+                |this, _, window, cx| {
+                    let wide = f32::from(window.viewport_size().width) >= 1200.;
+                    let open =
+                        this.ui.reader_notes_open() || (this.ui.reader_notes_anim() == 0 && wide);
                     *this.ui.reader_notes_open_mut() = !open;
                     *this.ui.reader_notes_anim_mut() += 1;
                     cx.notify();
-                }));
+                },
+            ));
             return div()
                 .h(px(52.))
                 .flex_none()
@@ -79,6 +101,8 @@ impl AppState {
                 .items_center()
                 .justify_between()
                 .px(px(16.))
+                .when(pad_l > 0., |d| d.pl(px(pad_l)))
+                .when(pad_r > 0., |d| d.pr(px(pad_r)))
                 .bg(gpui::rgba(0x0a0e0cff))
                 .border_b_1()
                 .border_color(p.line)
@@ -91,13 +115,15 @@ impl AppState {
                         .child(series_btn)
                         .child(notes_btn),
                 )
-                .child(
-                    div()
-                        .font_family("Consolas")
-                        .text_size(px(11.))
-                        .text_color(p.muted)
-                        .child(show.to_lowercase()),
-                );
+                .when(vw > 1320., |d| {
+                    d.child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .child(show.to_lowercase()),
+                    )
+                });
         }
         // ---- 顶部阅读器条（console：真壳 `.reader-top-actions` 后段覆盖） ----
         // 紧贴 62px 通道条：`html[data-theme="console"] .reader-top-actions` 高 52

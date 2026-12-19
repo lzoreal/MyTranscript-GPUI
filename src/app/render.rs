@@ -613,8 +613,8 @@ impl Render for AppState {
                 // 精听四步浮层：挂在根层、顶栏下方，不跟着 #scroller 滚走；
                 // 先于左右侧栏挂载，侧栏打开时盖在它上面。
                 root = root.child(self.intensive_float_layer(&p, vw, cx));
-                root = root.child(self.poster_series_rail(&p, cx));
-                root = root.child(self.poster_notes_rail(&p, cx));
+                root = root.child(self.poster_series_rail(&p, vw, cx));
+                root = root.child(self.poster_notes_rail(&p, vw, cx));
             }
             if chrome_on {
                 root = root.child(self.poster_topbar(&p, window.is_maximized(), cx));
@@ -692,8 +692,12 @@ impl Render for AppState {
             && self.ui.page() == Page::Reader
             && !self.ui.player_open()
             && !self.ui.immersive();
-        let surv_series_open = self.ui.reader_series_open() || self.ui.reader_series_anim() == 0;
-        let surv_notes_open = self.ui.reader_notes_open() || self.ui.reader_notes_anim() == 0;
+        let surv_series_open =
+            self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
+        let surv_notes_open =
+            self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+        // 真壳 `@media(max-width:1080px)`：阅读侧栏改为浮层，正文不再让出 220/250 宽度。
+        let surv_inset = surv_reader && vw > 1080.;
         if top_shell {
             root = root.child(self.console_strip(&p, vw, cx));
         } else if self.prefs.sidebar() && !surv_reader {
@@ -729,8 +733,8 @@ impl Render for AppState {
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
-            .when(surv_reader && surv_series_open, |d| d.pl(px(220.)))
-            .when(surv_reader && surv_notes_open, |d| d.pr(px(250.)))
+            .when(surv_inset && surv_series_open, |d| d.pl(px(220.)))
+            .when(surv_inset && surv_notes_open, |d| d.pr(px(250.)))
             .when(!surv_reader, |d| d.child(self.topbar(&p, window, cx)));
         let surv_reader_el = if surv_reader {
             Some(self.reader_full(&p, window, cx))
@@ -789,8 +793,8 @@ impl Render for AppState {
         }
         root = root.child(main);
         if surv_reader {
-            root = root.child(self.poster_series_rail(&p, cx));
-            root = root.child(self.poster_notes_rail(&p, cx));
+            root = root.child(self.poster_series_rail(&p, vw, cx));
+            root = root.child(self.poster_notes_rail(&p, vw, cx));
         }
         if self.ui.theme_pop_open() {
             root = root.child(self.theme_picker_layer(&p, vw, cx));

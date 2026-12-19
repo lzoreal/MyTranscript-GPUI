@@ -97,9 +97,16 @@ impl AppState {
     }
 
     /// 左侧剧集栏：当前节目的剧集列表（最多 60 条，当前集靠前时补齐）。
-    pub(crate) fn poster_series_rail(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn poster_series_rail(
+        &mut self,
+        p: &Palette,
+        vw: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let surv = p.pack == crate::theme::Pack::Surveillance;
-        let open = self.ui.reader_series_open() || (surv && self.ui.reader_series_anim() == 0);
+        // 真壳 `bindLedgerUI`: 仅 innerWidth >= 1200 时默认展开左右栏；窄窗先看正文。
+        let open = self.ui.reader_series_open()
+            || (surv && self.ui.reader_series_anim() == 0 && vw >= 1200.);
         let (line, muted, accent, ink) = (
             if surv { p.line } else { rgba(LINE) },
             p.muted,
@@ -275,9 +282,16 @@ impl AppState {
     }
 
     /// 右侧笔记栏：当前单集卡 + 快捷动作 + 本集笔记。
-    pub(crate) fn poster_notes_rail(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn poster_notes_rail(
+        &mut self,
+        p: &Palette,
+        vw: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let surv = p.pack == crate::theme::Pack::Surveillance;
-        let open = self.ui.reader_notes_open() || (surv && self.ui.reader_notes_anim() == 0);
+        // 同左栏：>=1200 默认展开，窄窗默认收起，由顶栏「笔记」按钮按需浮出。
+        let open = self.ui.reader_notes_open()
+            || (surv && self.ui.reader_notes_anim() == 0 && vw >= 1200.);
         let (line, edge, muted, accent, ink, r_small) = (
             if surv { p.line } else { rgba(LINE) },
             if surv { p.line } else { rgba(0xffffff1a) },
