@@ -1757,10 +1757,11 @@ impl AppState {
     ) -> AnyElement {
         let side = (vw * 0.03).clamp(18., 48.);
         let edge = rgba(0xffffff24);
-        let open_series = self.ui.reader_series_open();
-        let open_notes = self.ui.reader_notes_open();
         let series_rev = self.ui.reader_series_anim();
         let notes_rev = self.ui.reader_notes_anim();
+        // 真壳 `bindLedgerUI`：innerWidth >= 1200 时默认展开左右栏。
+        let open_series = self.ui.reader_series_open() || (series_rev == 0 && vw >= 1200.);
+        let open_notes = self.ui.reader_notes_open() || (notes_rev == 0 && vw >= 1200.);
         let pill = |id: &'static str, label: &'static str, on: bool| {
             div()
                 .id(id)
@@ -1799,9 +1800,11 @@ impl AppState {
             )
             .child(
                 pill("poster-rd-series", "剧集", open_series).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        let v = !this.ui.reader_series_open();
-                        *this.ui.reader_series_open_mut() = v;
+                    |this, _, window, cx| {
+                        let wide = f32::from(window.viewport_size().width) >= 1200.;
+                        let open = this.ui.reader_series_open()
+                            || (this.ui.reader_series_anim() == 0 && wide);
+                        *this.ui.reader_series_open_mut() = !open;
                         *this.ui.reader_series_anim_mut() += 1;
                         cx.notify();
                     },
@@ -1809,9 +1812,11 @@ impl AppState {
             )
             .child(
                 pill("poster-rd-notes", "笔记", open_notes).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        let v = !this.ui.reader_notes_open();
-                        *this.ui.reader_notes_open_mut() = v;
+                    |this, _, window, cx| {
+                        let wide = f32::from(window.viewport_size().width) >= 1200.;
+                        let open = this.ui.reader_notes_open()
+                            || (this.ui.reader_notes_anim() == 0 && wide);
+                        *this.ui.reader_notes_open_mut() = !open;
                         *this.ui.reader_notes_anim_mut() += 1;
                         cx.notify();
                     },
@@ -1931,6 +1936,8 @@ impl AppState {
             .child(right)
             .into_any_element();
         let mut inner = row;
+        let left_inset = open_series && vw > 1080.;
+        let right_inset = open_notes && vw > 1080.;
         if series_rev > 0 {
             inner = div()
                 .flex()
@@ -1942,7 +1949,7 @@ impl AppState {
                     Animation::new(crate::motion::anim_dur(240))
                         .with_easing(gpui::ease_out_quint()),
                     move |el, t| {
-                        let w = if open_series {
+                        let w = if left_inset {
                             220. * t
                         } else {
                             220. * (1. - t)
@@ -1950,6 +1957,14 @@ impl AppState {
                         el.pl(px(w))
                     },
                 )
+                .into_any_element();
+        } else if left_inset {
+            inner = div()
+                .flex()
+                .w_full()
+                .h_full()
+                .pl(px(220.))
+                .child(inner)
                 .into_any_element();
         }
         if notes_rev > 0 {
@@ -1963,7 +1978,7 @@ impl AppState {
                     Animation::new(crate::motion::anim_dur(240))
                         .with_easing(gpui::ease_out_quint()),
                     move |el, t| {
-                        let w = if open_notes {
+                        let w = if right_inset {
                             250. * t
                         } else {
                             250. * (1. - t)
@@ -1971,6 +1986,14 @@ impl AppState {
                         el.pr(px(w))
                     },
                 )
+                .into_any_element();
+        } else if right_inset {
+            inner = div()
+                .flex()
+                .w_full()
+                .h_full()
+                .pr(px(250.))
+                .child(inner)
                 .into_any_element();
         }
         // 阅读顶栏玻璃底：外框从窗口顶边 y=0 铺起——`0..下缘 71` 是**实底**（0x070708），

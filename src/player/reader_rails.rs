@@ -106,7 +106,7 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         // 真壳 `bindLedgerUI`: 仅 innerWidth >= 1200 时默认展开左右栏；窄窗先看正文。
         let open = self.ui.reader_series_open()
-            || (surv && self.ui.reader_series_anim() == 0 && vw >= 1200.);
+            || ((surv || p.pack.poster()) && self.ui.reader_series_anim() == 0 && vw >= 1200.);
         let (line, muted, accent, ink) = (
             if surv { p.line } else { rgba(LINE) },
             p.muted,
@@ -258,8 +258,8 @@ impl AppState {
             );
         let rev = self.ui.reader_series_anim();
         if rev == 0 {
-            // 首次进入阅读页：静态收起在屏幕外，不能播一遍滑出动画；监控美学默认展开双栏。
-            if surv && open {
+            // 首次进入阅读页：静态落在初始位置，不能播一遍滑出动画；宽窗默认展开双栏。
+            if open {
                 rail.left(px(0.)).into_any_element()
             } else {
                 rail.left(px(-SERIES_W)).into_any_element()
@@ -291,7 +291,7 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         // 同左栏：>=1200 默认展开，窄窗默认收起，由顶栏「笔记」按钮按需浮出。
         let open = self.ui.reader_notes_open()
-            || (surv && self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+            || ((surv || p.pack.poster()) && self.ui.reader_notes_anim() == 0 && vw >= 1200.);
         let (line, edge, muted, accent, ink, r_small) = (
             if surv { p.line } else { rgba(LINE) },
             if surv { p.line } else { rgba(0xffffff1a) },
@@ -537,7 +537,8 @@ impl AppState {
             );
         let rev = self.ui.reader_notes_anim();
         if rev == 0 {
-            if surv && open {
+            // 首次进入阅读页：静态落在初始位置，宽窗默认展开双栏。
+            if open {
                 rail.right(px(0.)).into_any_element()
             } else {
                 rail.right(px(-NOTES_W)).into_any_element()

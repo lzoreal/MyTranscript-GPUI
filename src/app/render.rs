@@ -513,7 +513,8 @@ impl Render for AppState {
                 // 真壳 `.reader{transition:left/right 240ms var(--ease)}`：
                 // 左右侧栏开合时正文让位跟着滑，而不是瞬间跳。
                 let srev = self.ui.reader_series_anim();
-                let sopen = self.ui.reader_series_open();
+                let sopen = self.ui.reader_series_open() || (srev == 0 && vw >= 1200.);
+                let s_inset = sopen && vw > 1080.;
                 if srev > 0 {
                     main_el = div()
                         .flex()
@@ -529,14 +530,27 @@ impl Render for AppState {
                             Animation::new(crate::motion::anim_dur(240))
                                 .with_easing(gpui::ease_out_quint()),
                             move |el, t| {
-                                let w = if sopen { 220. * t } else { 220. * (1. - t) };
+                                let w = if s_inset { 220. * t } else { 220. * (1. - t) };
                                 el.pl(px(w))
                             },
                         )
                         .into_any_element();
+                } else if s_inset {
+                    main_el = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .w_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .pl(px(220.))
+                        .child(main_el)
+                        .into_any_element();
                 }
                 let nrev = self.ui.reader_notes_anim();
-                let nopen = self.ui.reader_notes_open();
+                let nopen = self.ui.reader_notes_open() || (nrev == 0 && vw >= 1200.);
+                let n_inset = nopen && vw > 1080.;
                 if nrev > 0 {
                     main_el = div()
                         .flex()
@@ -552,10 +566,22 @@ impl Render for AppState {
                             Animation::new(crate::motion::anim_dur(240))
                                 .with_easing(gpui::ease_out_quint()),
                             move |el, t| {
-                                let w = if nopen { 250. * t } else { 250. * (1. - t) };
+                                let w = if n_inset { 250. * t } else { 250. * (1. - t) };
                                 el.pr(px(w))
                             },
                         )
+                        .into_any_element();
+                } else if n_inset {
+                    main_el = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .w_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .pr(px(250.))
+                        .child(main_el)
                         .into_any_element();
                 }
             }
