@@ -655,7 +655,7 @@ impl AppState {
                             .map(|(k, _)| *k)
                             .unwrap_or("全局热键");
                         self.toast(
-                            format!("全局热键 {key} 被其他程序占用，没能注册（设置 → 播放设置 可看详情）"),
+                            format!("全局热键 {key} 被其他程序占用，正在后台自动重试（设置 → 播放设置 可看详情）"),
                             cx,
                         );
                     }

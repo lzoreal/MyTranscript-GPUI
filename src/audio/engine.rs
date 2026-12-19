@@ -126,6 +126,10 @@ impl Audio {
     pub fn live_lead(&self, secs: u32) {
         self.shared.tap_lead(secs);
     }
+    /// 当前生效的实时字幕提前量（秒），供实时识别线程动态跟随设置改动。
+    pub fn live_lead_secs(&self) -> u32 {
+        self.shared.tap_lead_secs()
+    }
     /// 当前播放位置 / 总长度（毫秒）。
     pub fn pos_ms(&self) -> u64 {
         self.shared.pos_ms.load(Ordering::Relaxed)

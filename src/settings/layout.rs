@@ -42,6 +42,13 @@ impl AppState {
         // 落盘之外还要通知下游的，都挂在下面（表本身只碰 Prefs，所以能单测）
         match f {
             Pick::Speed => self.rt.audio().set_speed(self.prefs.speed()),
+            Pick::Advance => {
+                // 实时识别进行中改提前量要立刻生效：解码预读窗口 + 识别线程的目标一起更新。
+                let secs = self.prefs.advance_secs().min(600);
+                if self.rt.live_on() {
+                    self.rt.audio().live_lead(secs);
+                }
+            }
             Pick::VolCap => {
                 self.apply_volume();
             }

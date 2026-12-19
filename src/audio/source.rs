@@ -760,6 +760,11 @@ impl Shared {
             .store(secs.min(600) as u64 * 1000, Ordering::Relaxed);
     }
 
+    /// 当前生效的实时字幕提前量（秒），供识别线程动态跟随设置改动。
+    pub fn tap_lead_secs(&self) -> u32 {
+        (self.tap_lead_ms.load(Ordering::Relaxed) / 1000) as u32
+    }
+
     /// 解码线程调用：源采样率/声道 → 16k 单声道 PCM。
     /// `at_ms` 是 `samples[0]` 在正片内容时间轴上的毫秒位置。
     pub fn tap_push(&self, samples: &[i16], channels: usize, rate: u32, at_ms: f64) {
@@ -873,5 +878,11 @@ mod tap_tests {
             s.tap_lead_ms.load(std::sync::atomic::Ordering::Relaxed),
             600_000
         );
+        // 识别线程动态读取当前提前量（运行中改设置立即生效）
+        assert_eq!(s.tap_lead_secs(), 600);
+        s.tap_lead(45);
+        assert_eq!(s.tap_lead_secs(), 45);
+        s.tap_lead(0);
+        assert_eq!(s.tap_lead_secs(), 0);
     }
 }

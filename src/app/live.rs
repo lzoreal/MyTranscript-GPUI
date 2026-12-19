@@ -66,7 +66,6 @@ impl AppState {
         audio.live_tap(true);
         let tx = self.rt.bus().sender();
         let ep_id = ep.id.clone();
-        let lead = lead_secs as f32;
         crate::task::spawn("live-asr", move || {
             live_worker(LiveJob {
                 seq,
@@ -76,7 +75,6 @@ impl AppState {
                 audio,
                 cancel,
                 tx,
-                lead,
             })
         });
         let lead_txt = if lead_secs > 0 {
@@ -302,7 +300,6 @@ struct LiveJob {
     audio: crate::audio::Audio,
     cancel: Arc<AtomicBool>,
     tx: std::sync::mpsc::Sender<crate::events::AppEvent>,
-    lead: f32,
 }
 
 fn live_worker(job: LiveJob) {
@@ -314,7 +311,6 @@ fn live_worker(job: LiveJob) {
         audio,
         cancel,
         tx,
-        lead,
     } = job;
     let dir = crate::store::dir().join("asr");
     let _ = std::fs::create_dir_all(&dir);
@@ -365,6 +361,9 @@ fn live_worker(job: LiveJob) {
             }
             pcm.extend_from_slice(&td.pcm);
         }
+        // 每轮都从音频引擎读当前提前量：设置页改「实时字幕提前量」立即生效，
+        // 不必停止再重开实时识别（状态条的「已提前 N 秒」/进度条走同一份 prefs）。
+        let lead = audio.live_lead_secs() as f32;
         // 要识别到的正片时间：提前量 > 0 时跑到播放头之后 lead 秒；0 时只跟到播放头
         let mut target = if lead > 0.05 { pos + lead } else { pos };
         if dur > 0. {
