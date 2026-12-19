@@ -357,32 +357,17 @@ impl Runtime {
     pub fn audio(&self) -> &audio::Audio {
         &self.audio
     }
-    pub fn audio_mut(&mut self) -> &mut audio::Audio {
-        &mut self.audio
-    }
     pub fn feed(&self) -> &crate::services::feed::FeedService {
         &self.feed
-    }
-    pub fn feed_mut(&mut self) -> &mut crate::services::feed::FeedService {
-        &mut self.feed
     }
     pub fn tr_cache(&self) -> &crate::translate::TranslateCache {
         &self.tr_cache
     }
-    pub fn tr_cache_mut(&mut self) -> &mut crate::translate::TranslateCache {
-        &mut self.tr_cache
-    }
     pub fn art(&self) -> &crate::art::Art {
         &self.art
     }
-    pub fn art_mut(&mut self) -> &mut crate::art::Art {
-        &mut self.art
-    }
     pub fn motion(&self) -> &crate::motion::Motion {
         &self.motion
-    }
-    pub fn motion_mut(&mut self) -> &mut crate::motion::Motion {
-        &mut self.motion
     }
     pub(crate) fn writer(&self) -> &std::sync::Arc<crate::app::writer::Writer> {
         &self.writer
@@ -647,9 +632,6 @@ impl Runtime {
     }
     pub fn bus(&self) -> &Bus {
         &self.bus
-    }
-    pub fn bus_mut(&mut self) -> &mut Bus {
-        &mut self.bus
     }
     pub fn inflight(&self) -> &HashSet<Task> {
         &self.inflight

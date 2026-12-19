@@ -12,10 +12,6 @@ use crate::ui::{self, SERIF};
 use gpui::{BoxShadow, Context, Div, FontWeight, Hsla, div, point, px};
 
 impl AppState {
-    pub fn page_episode_console(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        self.page_episode_detail(p, cx)
-    }
-
     pub(crate) fn page_episode_detail(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let Some(ep) = self.detail_episode() else {
             return self.episode_missing(p, cx);

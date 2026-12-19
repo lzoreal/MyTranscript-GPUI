@@ -1222,26 +1222,14 @@ impl Ui {
     pub fn field_handle(&self) -> &FocusHandle {
         &self.field_handle
     }
-    pub fn field_handle_mut(&mut self) -> &mut FocusHandle {
-        &mut self.field_handle
-    }
     pub fn caret(&self) -> usize {
         self.caret
-    }
-    pub fn caret_mut(&mut self) -> &mut usize {
-        &mut self.caret
     }
     pub fn focus(&self) -> &FocusHandle {
         &self.focus
     }
-    pub fn focus_mut(&mut self) -> &mut FocusHandle {
-        &mut self.focus
-    }
     pub fn keys(&self) -> &FocusHandle {
         &self.keys
-    }
-    pub fn keys_mut(&mut self) -> &mut FocusHandle {
-        &mut self.keys
     }
     pub fn sel_menu(&self) -> Option<(u8, f32, f32)> {
         self.sel_menu
@@ -1401,14 +1389,8 @@ impl Ui {
     pub fn scroll(&self) -> &ScrollHandle {
         &self.scroll
     }
-    pub fn scroll_mut(&mut self) -> &mut ScrollHandle {
-        &mut self.scroll
-    }
     pub fn drawer_scroll(&self) -> &ScrollHandle {
         &self.drawer_scroll
-    }
-    pub fn drawer_scroll_mut(&mut self) -> &mut ScrollHandle {
-        &mut self.drawer_scroll
     }
     pub fn drawer_q(&self) -> &String {
         &self.drawer_q
@@ -1753,9 +1735,6 @@ impl Ui {
     }
     pub fn reader_scroll(&self) -> &ScrollHandle {
         &self.reader_scroll
-    }
-    pub fn reader_scroll_mut(&mut self) -> &mut ScrollHandle {
-        &mut self.reader_scroll
     }
     pub fn reader_cue(&self) -> Option<usize> {
         self.reader_cue

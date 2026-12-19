@@ -239,13 +239,6 @@ impl Library {
         };
         (seen / ep.seconds as f32).clamp(0., 1.)
     }
-
-    /// 预置「继续收听」：真壳首启的两条进度。
-    pub fn seed_progress(&mut self) {
-        if self.progress_seed.is_empty() {
-            self.progress_seed = self.continued.clone();
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -471,14 +464,8 @@ impl Library {
     pub fn progress_seed(&self) -> &Vec<(String, f32)> {
         &self.progress_seed
     }
-    pub fn progress_seed_mut(&mut self) -> &mut Vec<(String, f32)> {
-        &mut self.progress_seed
-    }
     pub fn continued(&self) -> &Vec<(String, f32)> {
         &self.continued
-    }
-    pub fn continued_mut(&mut self) -> &mut Vec<(String, f32)> {
-        &mut self.continued
     }
     pub fn custom(&self) -> &Vec<CustomShow> {
         &self.custom

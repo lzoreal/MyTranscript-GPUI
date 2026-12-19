@@ -186,28 +186,6 @@ pub fn mini_chip(
     mini_chip_on(motion, p, id, label, false)
 }
 
-pub fn pv_chip(motion: &crate::motion::Motion, p: &Palette, icon: &str, label: &str) -> Div {
-    // 无 id 的纯视觉 chip：键取 icon+label，同屏重复同名会一起亮，故调用处不要放两个一样的
-    let key = format!("pv-{icon}-{label}");
-    div()
-        .relative()
-        .flex()
-        .items_center()
-        .gap(px(7.))
-        .h(px(40.))
-        .px(px(14.))
-        .rounded(px(14.))
-        .bg(p.ink.opacity(0.06))
-        .text_size(px(13.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(p.ink)
-        .cursor_pointer()
-        // 洗底叠在常态底色上：0.06 over 0.06 ≈ 0.116（官方 hover 是 0.12，误差在抗锯齿内）
-        .child(motion.hover_wash(key, gpui::Hsla::from(p.ink.opacity(0.06)), px(14.)))
-        .child(icons::icon(icon, 18., p.ink))
-        .child(label.to_string())
-}
-
 pub fn mini_chip_icon(
     motion: &crate::motion::Motion,
     p: &Palette,

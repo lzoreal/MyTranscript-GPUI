@@ -360,9 +360,6 @@ impl Prefs {
     pub fn skeleton(&self) -> &String {
         &self.skeleton
     }
-    pub fn skeleton_mut(&mut self) -> &mut String {
-        &mut self.skeleton
-    }
     pub fn css_override(&self) -> &String {
         &self.css_override
     }
@@ -563,9 +560,6 @@ impl Prefs {
     }
     pub fn font_size(&self) -> f32 {
         self.font_size
-    }
-    pub fn font_size_mut(&mut self) -> &mut f32 {
-        &mut self.font_size
     }
     pub fn bilingual(&self) -> bool {
         self.bilingual
