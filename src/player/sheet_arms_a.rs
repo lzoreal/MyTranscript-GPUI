@@ -214,22 +214,17 @@ impl AppState {
     ) -> Div {
         let row = div().flex().items_center().gap(px(8.)).flex_wrap();
         let mut row = row;
-        for s in [0.8f32, 1.0, 1.25, 1.5, 2.0] {
+        for s in crate::app::SPEED_RATES {
             let on = (self.prefs.speed() - s).abs() < 0.01;
             row = row.child(
-                ui::chip(
-                    self.rt.motion(),
-                    p,
-                    &format!("{:.2}×", s).replace("1.00×", "1.0×"),
-                    on,
-                )
-                .id(("ss", (s * 100.) as usize))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    *this.prefs.speed_mut() = s;
-                    *this.ui.sheet_mut() = None;
-                    this.save();
-                    this.toast(format!("倍速 {:.2}×", s), cx);
-                })),
+                ui::chip(self.rt.motion(), p, &crate::app::speed_label(s), on)
+                    .id(("ss", (s * 100.) as usize))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.prefs.speed_mut() = s;
+                        *this.ui.sheet_mut() = None;
+                        this.save();
+                        this.toast(format!("倍速 {}", crate::app::speed_label(s)), cx);
+                    })),
             );
         }
         body = body.child(row).child(
@@ -237,7 +232,7 @@ impl AppState {
                 .mt(px(8.))
                 .text_size(px(10.))
                 .text_color(p.muted)
-                .child("倍速同时作用在进度推进与剩余时间上。"),
+                .child("0.5×–3× 共 9 档（保音高），同时作用在进度推进与剩余时间上。"),
         );
         body
     }

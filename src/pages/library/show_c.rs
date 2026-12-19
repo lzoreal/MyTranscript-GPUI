@@ -267,6 +267,7 @@ impl AppState {
         div()
             .relative()
             .id(key)
+            .tooltip(ui::tip("点击切换本节目音效预设（3 段 EQ，进节目自动套用）"))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -288,7 +289,9 @@ impl AppState {
             .on_click(cx.listener(move |this, _, _, cx| {
                 let s = slug.clone();
                 let next = ((cur + 1) % names.len()) as u8;
+                let name = names[next as usize];
                 this.set_show_pref(&s, move |pf| pf.eq = next, cx);
+                this.toast(format!("本节目音效：{name}"), cx);
             }))
     }
 
@@ -307,6 +310,7 @@ impl AppState {
         let ctl = div()
             .relative()
             .id(key)
+            .tooltip(ui::tip("点击选择本节目固定倍速（进入该节目自动套用）"))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -393,6 +397,10 @@ impl AppState {
                             let s = slug.clone();
                             this.set_show_pref(&s, move |pf| pf.speed = vals, cx);
                             *this.ui.show_speed_menu_mut() = None;
+                            this.toast(
+                                format!("本节目倍速：{}", crate::app::speed_label(vals)),
+                                cx,
+                            );
                             cx.notify();
                         })),
                 );
