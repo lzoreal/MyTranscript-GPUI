@@ -114,27 +114,9 @@ pub(crate) fn radio_mix_run(
     if inputs.is_empty() {
         return Err("没有可混剪的片段".into());
     }
+    let args = radio_mix_args(inputs, out);
     let mut cmd = std::process::Command::new(ff);
-    cmd.args(["-hide_banner", "-loglevel", "error", "-y"]);
-    for (path, start, span) in inputs {
-        cmd.arg("-ss")
-            .arg(format!("{start:.3}"))
-            .arg("-t")
-            .arg(format!("{span:.3}"))
-            .arg("-i")
-            .arg(path);
-    }
-    let mut fg = String::new();
-    for i in 0..inputs.len() {
-        fg.push_str(&format!("[{i}:a]aresample=44100,asetpts=N/SR/TB[a{i}];"));
-    }
-    for i in 0..inputs.len() {
-        fg.push_str(&format!("[a{i}]"));
-    }
-    fg.push_str(&format!("concat=n={}:v=0:a=1[out]", inputs.len()));
-    cmd.args(["-filter_complex", &fg, "-map", "[out]"])
-        .args(["-c:a", "aac", "-b:a", "128k"])
-        .arg(out)
+    cmd.args(&args)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped());
     match cmd.output() {
@@ -152,5 +134,74 @@ pub(crate) fn radio_mix_run(
             })
         }
         Err(e) => Err(format!("无法运行 ffmpeg：{e}")),
+    }
+}
+
+/// 拼装离线混剪的 ffmpeg 参数（独立成纯函数便于单测）：
+/// 每段 `-ss/-t -i`，统一重采样到 44.1k，再按输入顺序 `concat` 成单条 `[out]` 音轨。
+pub(crate) fn radio_mix_args(
+    inputs: &[(std::path::PathBuf, f64, f64)],
+    out: &std::path::Path,
+) -> Vec<String> {
+    let mut a: Vec<String> = ["-hide_banner", "-loglevel", "error", "-y"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    for (path, start, span) in inputs {
+        a.push("-ss".into());
+        a.push(format!("{start:.3}"));
+        a.push("-t".into());
+        a.push(format!("{span:.3}"));
+        a.push("-i".into());
+        a.push(path.display().to_string());
+    }
+    let mut fg = String::new();
+    for i in 0..inputs.len() {
+        fg.push_str(&format!("[{i}:a]aresample=44100,asetpts=N/SR/TB[a{i}];"));
+    }
+    for i in 0..inputs.len() {
+        fg.push_str(&format!("[a{i}]"));
+    }
+    fg.push_str(&format!("concat=n={}:v=0:a=1[out]", inputs.len()));
+    a.push("-filter_complex".into());
+    a.push(fg);
+    a.push("-map".into());
+    a.push("[out]".into());
+    for x in ["-c:a", "aac", "-b:a", "128k"] {
+        a.push(x.into());
+    }
+    a.push(out.display().to_string());
+    a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mix_args_cut_each_input_resample_and_concat() {
+        let inputs = vec![
+            (std::path::PathBuf::from("a.mp3"), 12.5, 30.0),
+            (std::path::PathBuf::from("b.m4a"), 0.0, 7.25),
+        ];
+        let out = std::path::Path::new("mix.m4a");
+        let args = radio_mix_args(&inputs, out);
+        assert!(args.windows(2).any(|w| w == ["-ss", "12.500"]));
+        assert!(args.windows(2).any(|w| w == ["-t", "30.000"]));
+        assert!(args.windows(2).any(|w| w == ["-t", "7.250"]));
+        let inputs_pos: Vec<_> = args
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.as_str() == "-i")
+            .map(|(i, _)| args[i + 1].as_str())
+            .collect();
+        assert_eq!(inputs_pos, vec!["a.mp3", "b.m4a"]);
+        let fg = &args[args.iter().position(|s| s == "-filter_complex").unwrap() + 1];
+        assert!(fg.contains("[0:a]aresample=44100"));
+        assert!(fg.contains("[1:a]aresample=44100"));
+        assert!(fg.contains("concat=n=2:v=0:a=1[out]"));
+        let map = args.iter().position(|s| s == "-map").unwrap();
+        assert_eq!(args[map + 1], "[out]");
+        assert_eq!(args.last().unwrap(), "mix.m4a");
     }
 }
