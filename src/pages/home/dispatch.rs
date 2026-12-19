@@ -15,6 +15,9 @@ impl AppState {
         if p.pack == crate::theme::Pack::MinimalMaxi {
             return self.home_maxi(p, cx);
         }
+        if p.pack == crate::theme::Pack::Surveillance {
+            return self.home_surv(p, cx);
+        }
         match p.kind {
             crate::theme::Kind::News => return self.home_news(p, cx),
             crate::theme::Kind::Plate => return self.home_plate(p, cx),
@@ -380,5 +383,545 @@ impl AppState {
             .child(picks_col);
 
         div().flex().flex_col().child(mast).child(grid)
+    }
+
+    /// 监控美学首页（真壳 `themes/surveillance.css` 的 ledger 形态）：
+    /// 框线台账 mast（右上 REC、双行 LISTEN./READ.、说明与通栏搜索）、
+    /// 整宽继续收听卡、整宽最近更新台账、推荐播客方卡。全部直角 + 等宽小标签。
+    pub(in crate::pages) fn home_surv(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+        let episodes = self.library.episodes().clone();
+        let subscribed = self.library.subscribed().clone();
+        let shows = self.library.catalog().shows.clone();
+        let raw = self.region_text("home.title", "Listen. Read.");
+        let words: Vec<String> = raw.split_whitespace().map(|w| w.to_uppercase()).collect();
+        let kicker = self
+            .region_text("home.kicker", "PERSONAL PODCAST LEDGER · 12月12日星期六")
+            .to_uppercase();
+        let edge = gpui::rgba(0x334039ff);
+
+        // —— mast 框 ——
+        let title_col = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .when(words.is_empty(), |d| {
+                d.child(
+                    div()
+                        .font_family(p.font())
+                        .text_size(px(52.))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(p.bright)
+                        .child("LISTEN."),
+                )
+            })
+            .when(!words.is_empty(), |mut d| {
+                for (i, w) in words.iter().enumerate() {
+                    d = d.child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(52.))
+                            .line_height(px(54.))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(if i + 1 == words.len() && words.len() > 1 {
+                                p.accent
+                            } else {
+                                p.bright
+                            })
+                            .child(w.clone()),
+                    );
+                }
+                d
+            });
+
+        let right_col = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .w(px(240.))
+            .flex_none()
+            .pb(px(4.))
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(p.accent)
+                    .child("今日编辑选择"),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .text_size(px(11.5))
+                    .text_color(p.muted)
+                    .child("从上次停下的地方继续。"),
+            )
+            .child(div().my(px(14.)).w_full().h(px(1.)).bg(p.line))
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .gap(px(7.))
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child("你的订阅")
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(26.))
+                            .line_height(px(26.))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(format!("{}", subscribed.len())),
+                    )
+                    .child("个节目"),
+            );
+
+        let mast = div()
+            .relative()
+            .flex()
+            .justify_between()
+            .items_end()
+            .gap(px(28.))
+            .mt(px(16.))
+            .mb(px(22.))
+            .p(px(22.))
+            .border_1()
+            .border_color(edge)
+            .bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(gpui::rgba(0x141b18ff), 0.),
+                gpui::linear_color_stop(gpui::rgba(0x0b100eff), 1.),
+            ))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(10.))
+                    .right(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().size(px(6.)).rounded_full().bg(p.accent))
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .text_color(p.accent)
+                            .child("REC CAM-01"),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(kicker),
+                    )
+                    .child(div().mt(px(8.)).child(title_col))
+                    .child(
+                        div()
+                            .mt(px(12.))
+                            .max_w(px(520.))
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .line_height(px(18.))
+                            .text_color(p.muted)
+                            .child(
+                                "把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。",
+                            ),
+                    )
+                    .child(
+                        div()
+                            .mt(px(18.))
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .w(px(520.))
+                            .max_w(gpui::relative(1.))
+                            .child(
+                                div()
+                                    .id("home-search")
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .pb(px(8.))
+                                    .border_b_1()
+                                    .border_color(p.line)
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.go(Page::Search, cx);
+                                    }))
+                                    .child(icons::icon("search", 14., p.accent))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .font_family("Consolas")
+                                            .text_size(px(11.5))
+                                            .text_color(p.muted)
+                                            .child("在播客和单集里搜索…"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("home-go")
+                                    .relative()
+                                    .size(px(34.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(p.line)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .child(self.rt.motion().hover_wash(
+                                        "home-go",
+                                        gpui::Hsla::from(p.ink),
+                                        px(999.),
+                                    ))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.go(Page::Search, cx);
+                                    }))
+                                    .child(icons::icon("chevron_right", 14., p.ink)),
+                            ),
+                    ),
+            )
+            .child(right_col);
+
+        // —— 继续收听：整宽卡片 ——
+        let cont_title = div()
+            .flex()
+            .items_end()
+            .justify_between()
+            .mb(px(10.))
+            .child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(17.))
+                    .line_height(px(24.))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(p.bright)
+                    .child("继续收听"),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child("上次停在这里"),
+            );
+        let cont = self
+            .current_episode()
+            .cloned()
+            .or_else(|| episodes.first().cloned())
+            .as_ref()
+            .map(|ep| {
+                let ratio = self.ratio(ep);
+                let ep_id = ep.id.clone();
+                let click_id = ep.id.clone();
+                let show = ep.show.clone();
+                let title = short(&ep.title, 60).to_string();
+                let date = ep.date.clone();
+                let elapsed = crate::data::clock(self.library.elapsed().min(ep.seconds as f32));
+                let total = crate::data::clock(ep.seconds as f32);
+                div()
+                    .id(format!("surv-cont-{}", ep_id))
+                    .flex()
+                    .items_center()
+                    .gap(px(22.))
+                    .p(px(18.))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.panel)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(ep) = this
+                            .library
+                            .episodes()
+                            .iter()
+                            .find(|e| e.id == click_id)
+                            .cloned()
+                        {
+                            this.play_episode(ep, cx);
+                        }
+                    }))
+                    .child(div().flex_none().child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&show),
+                        148.,
+                        &ep.slug,
+                        0.,
+                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_family(p.font())
+                                    .text_size(px(19.))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(p.bright)
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(8.))
+                                    .font_family("Consolas")
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .child(format!(
+                                        "{} · {} · 已听 {} / {}",
+                                        show, date, elapsed, total
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(14.))
+                                    .w_full()
+                                    .max_w(px(640.))
+                                    .child(ui::meter(p, ratio, 3.)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(42.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(p.muted)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon("play", 14., p.bright)),
+                    )
+            });
+        let cont_block = div()
+            .flex()
+            .flex_col()
+            .mb(px(22.))
+            .child(cont_title)
+            .when(cont.is_none(), |d| {
+                d.child(empty_card(p, "还没有收听记录；订阅后新单集会出现这里。"))
+            })
+            .when(cont.is_some(), |d| d.child(cont.unwrap()));
+
+        // —— 最近更新：整宽台账行 ——
+        let recent_title = div()
+            .flex()
+            .items_end()
+            .justify_between()
+            .mb(px(8.))
+            .child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(17.))
+                    .line_height(px(24.))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(p.bright)
+                    .child("最近更新"),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child(format!("来自 {} 个节目", shows.len())),
+            );
+        let mut recent = div().flex().flex_col().child(recent_title);
+        for ep in episodes.iter().take(6) {
+            let ep_id = ep.id.clone();
+            let click_id = ep.id.clone();
+            let enq_ep = ep.clone();
+            let show = ep.show.clone();
+            let title = short(&ep.title, 56).to_string();
+            let date = ep.date.clone();
+            recent = recent.child(
+                div()
+                    .id(format!("surv-rec-{}", ep_id))
+                    .flex()
+                    .items_center()
+                    .gap(px(14.))
+                    .py(px(12.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(ep) = this
+                            .library
+                            .episodes()
+                            .iter()
+                            .find(|e| e.id == click_id)
+                            .cloned()
+                        {
+                            this.play_episode(ep, cx);
+                        }
+                    }))
+                    .child(div().flex_none().child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&show),
+                        46.,
+                        &ep.slug,
+                        0.,
+                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_family(p.font())
+                                    .text_size(px(13.5))
+                                    .text_color(p.bright)
+                                    .overflow_hidden()
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(4.))
+                                    .font_family("Consolas")
+                                    .text_size(px(10.))
+                                    .text_color(p.muted)
+                                    .child(format!("{} · {}", show, date)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(26.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon("play", 11., p.muted)),
+                    )
+                    .child(
+                        div()
+                            .id(format!("surv-enq-{}", ep_id))
+                            .flex_none()
+                            .relative()
+                            .size(px(26.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.enqueue(&enq_ep, cx);
+                            }))
+                            .child(icons::icon("plus", 13., p.muted)),
+                    ),
+            );
+        }
+        if episodes.is_empty() {
+            recent = recent.child(empty_card(p, "订阅节目后，最新单集会出现在这里。"));
+        }
+
+        // —— 推荐播客：方卡网格 ——
+        let picks_title = div()
+            .flex()
+            .items_end()
+            .justify_between()
+            .mt(px(22.))
+            .mb(px(10.))
+            .child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(17.))
+                    .line_height(px(24.))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(p.bright)
+                    .child("推荐播客"),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.accent)
+                    .child("编辑精选"),
+            );
+        let mut picks = div().flex().flex_wrap().gap(px(12.));
+        for show in shows.iter().take(6) {
+            let slug = show.slug.clone();
+            let name = show.name.clone();
+            let on = subscribed.contains(&slug);
+            picks = picks.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .flex_grow(1.)
+                    .flex_basis(px(240.))
+                    .min_w(px(220.))
+                    .p(px(16.))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.panel)
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(14.))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.bright)
+                            .overflow_hidden()
+                            .child(short(&name, 28)),
+                    )
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(10.))
+                            .text_color(p.muted)
+                            .child(format!(
+                                "{} 集 · {}",
+                                show.episodes,
+                                show.categories.first().cloned().unwrap_or_default()
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id(format!("surv-sub-{}", slug))
+                            .mt(px(6.))
+                            .self_end()
+                            .px(px(10.))
+                            .py(px(5.))
+                            .border_1()
+                            .border_color(if on { p.line } else { p.accent })
+                            .bg(if on { gpui::rgba(0x00000000) } else { p.accent })
+                            .font_family("Consolas")
+                            .text_size(px(10.5))
+                            .text_color(if on {
+                                gpui::Hsla::from(p.muted)
+                            } else {
+                                gpui::Hsla::from(p.on_accent)
+                            })
+                            .cursor_pointer()
+                            .child(if on { "已订阅" } else { "订阅" })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.library.subscribed_mut().remove(&slug) {
+                                    this.library.subscribed_mut().insert(slug.clone());
+                                }
+                                cx.notify();
+                            })),
+                    ),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .child(mast)
+            .child(cont_block)
+            .child(recent)
+            .when(!shows.is_empty(), |d| d.child(picks_title).child(picks))
     }
 }

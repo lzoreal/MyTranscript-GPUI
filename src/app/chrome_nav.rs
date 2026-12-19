@@ -175,7 +175,7 @@ impl AppState {
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.ink)
-                                .child(ui::tracked("MYTRANSCRIPT")),
+                                .child("MYTRANSCRIPT"),
                         )
                         .child(
                             div()
@@ -183,7 +183,7 @@ impl AppState {
                                 .font_family("Consolas")
                                 .text_size(px(9.))
                                 .text_color(p.muted)
-                                .child(ui::tracked("LISTEN · READ")),
+                                .child("LISTEN · READ"),
                         ),
                 )
         } else {
