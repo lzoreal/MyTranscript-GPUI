@@ -113,6 +113,7 @@ impl AppState {
         });
         self.claim(crate::events::Task::LocalAsr);
         *self.rt.local_asr_mut() = Some((0, total as u64));
+        *self.rt.local_asr_fail_mut() = 0;
         let skip = if had > 0 {
             format!("（跳过 {had} 个已有文字稿）")
         } else {
@@ -134,12 +135,27 @@ impl AppState {
         *self.rt.local_asr_mut() = Some((done as u64, total as u64));
         match res {
             Ok(n) => crate::log_info!("local-asr", "{} 条文字稿", n),
-            Err(e) => crate::log_warn!("local-asr", "{id}: {e}"),
+            Err(e) => {
+                *self.rt.local_asr_fail_mut() += 1;
+                crate::log_warn!("local-asr", "{id}: {e}");
+            }
         }
         if done >= total {
+            let fail = self.rt.local_asr_fail();
             self.done(crate::events::Task::LocalAsr);
             *self.rt.local_asr_mut() = None;
-            self.toast(format!("批量预转写完成：{total} 个"), cx);
+            *self.rt.local_asr_fail_mut() = 0;
+            if fail > 0 {
+                self.toast(
+                    format!(
+                        "批量预转写完成：成功 {} 个，失败 {fail} 个",
+                        total.saturating_sub(fail)
+                    ),
+                    cx,
+                );
+            } else {
+                self.toast(format!("批量预转写完成：{total} 个"), cx);
+            }
         }
         cx.notify();
         true

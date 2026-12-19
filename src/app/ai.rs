@@ -174,6 +174,7 @@ impl AppState {
             return;
         };
         if self.busy(crate::events::Task::Asr) {
+            self.toast("已有转写任务在跑，请稍候", cx);
             return;
         }
         if let Some(segs) = crate::asr::load_cached(&ep.id) {
@@ -192,24 +193,50 @@ impl AppState {
             cx.notify();
             return;
         }
-        let model = match self.prefs.asr_model().as_str() {
-            "en-standard" | "whisper-base-en" => "base.en",
-            _ => "small.en",
-        }
-        .to_string();
+        let model = self.dl_asr_model();
         let tx = self.rt.bus().sender();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.claim(crate::events::Task::Asr);
+        // 和「下载管理 → 整集转写」共用同一套在飞状态：进度、取消、「正在转写」行都能对上
+        *self.rt.dl_asr_mut() = Some(ep.id.clone());
+        *self.rt.dl_asr_batch_mut() = None;
+        *self.rt.dl_asr_cancel_mut() = Some(cancel.clone());
+        *self.rt.dl_asr_prog_mut() = Some((ep.id.clone(), None));
+        self.rt.dl_asr_err_mut().remove(&ep.id);
         *self.rt.asr_status_mut() = Some(("转写中…（整集，CPU 跑，可能要几分钟）".into(), false));
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
+        let dur_hint = ep.seconds as f64;
         crate::task::spawn("asr-run", move || {
             let r = (|| -> crate::error::AppResult<Vec<crate::asr::Seg>> {
-                let path = if url.starts_with("http") {
-                    crate::asr::fetch_audio(&url, &id)?
-                } else {
-                    std::path::PathBuf::from(&url)
+                // 本机已下载过音频就优先用本地文件：断网也能转写，不重复拉一遍
+                let path = match crate::probe::var("MYT_SKIP_AUDIO") {
+                    Some(p) => std::path::PathBuf::from(p),
+                    None => match crate::app::download::local_media(&id) {
+                        Some(p) => p,
+                        None if url.starts_with("http") => crate::asr::fetch_audio(&url, &id)?,
+                        None => std::path::PathBuf::from(&url),
+                    },
                 };
-                crate::asr::transcribe(&eng, &path, &model, "en", 0.)
+                let tx_cb = tx.clone();
+                let id_cb = id.clone();
+                crate::asr::transcribe_ctl(
+                    crate::asr::Ctl {
+                        e: &eng,
+                        audio: &path,
+                        model: &model,
+                        lang: "en",
+                        max_secs: 0.,
+                        cancel: Some(cancel.as_ref()),
+                        dur_hint,
+                    },
+                    |pct| {
+                        let _ = tx_cb.send(crate::events::AppEvent::DlAsrProg {
+                            id: id_cb.clone(),
+                            pct,
+                        });
+                    },
+                )
             })();
             let _ = tx.send(crate::events::AppEvent::Asr { ep: id, res: r });
         });

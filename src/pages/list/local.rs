@@ -110,6 +110,9 @@ impl AppState {
         let batch_col = self.rt.motion().hover_color(batch_key, p.muted, p.ink);
         let batch_btn = div()
             .id(batch_key)
+            .tooltip(ui::tip(
+                "用本机 Whisper 逐个转写列表里还没有文字稿的本地文件；已有稿的自动跳过，结果存本机缓存",
+            ))
             .relative()
             .h(px(30.))
             .px(px(10.))

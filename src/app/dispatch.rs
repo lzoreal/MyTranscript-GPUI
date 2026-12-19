@@ -187,6 +187,9 @@ impl AppState {
                 self.done(Task::Asr);
                 if self.rt.dl_asr().as_deref() == Some(ep.as_str()) {
                     *self.rt.dl_asr_mut() = None;
+                    *self.rt.dl_asr_batch_mut() = None;
+                    *self.rt.dl_asr_prog_mut() = None;
+                    *self.rt.dl_asr_cancel_mut() = None;
                 }
                 match res {
                     Ok(segs) if segs.is_empty() => {
@@ -206,6 +209,10 @@ impl AppState {
                                 Some(("已有公开文字稿，未覆盖本机转写".into(), false));
                             self.toast_for("已有公开文字稿，未覆盖本机转写".into(), 3600);
                         }
+                    }
+                    Err(e) if crate::asr::is_canceled(&e) => {
+                        *self.rt.asr_status_mut() = Some(("已取消转写".into(), false));
+                        self.toast_for("已取消转写".into(), 2600);
                     }
                     Err(e) => {
                         *self.rt.asr_status_mut() = Some((format!("失败：{e}"), true));

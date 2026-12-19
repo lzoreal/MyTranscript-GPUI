@@ -184,6 +184,8 @@ pub struct Runtime {
     show_feed_errors: HashMap<String, String>,
     /// 本地文件批量预转写进度（已完成, 总数）；None 表示没有在跑
     local_asr: Option<(u64, u64)>,
+    /// 本批本地预转写里失败的个数（完成 toast 用；新批次开始时清零）
+    local_asr_fail: usize,
     /// 从单集页「▶ 视频」进来的 feed 视频单集；None 时视频页用本机导入的视频列表
     video_ep: Option<crate::data::Episode>,
     /// 自动化钩子：进 tick 后立刻下载这一集（MYT_DL_TEST）
@@ -302,6 +304,7 @@ impl Runtime {
             show_feed_loading: HashSet::new(),
             show_feed_errors: HashMap::new(),
             local_asr: None,
+            local_asr_fail: 0,
             video_ep: None,
             dl_want: None,
             bite_want: false,
@@ -772,6 +775,12 @@ impl Runtime {
     }
     pub fn local_asr_mut(&mut self) -> &mut Option<(u64, u64)> {
         &mut self.local_asr
+    }
+    pub fn local_asr_fail(&self) -> usize {
+        self.local_asr_fail
+    }
+    pub fn local_asr_fail_mut(&mut self) -> &mut usize {
+        &mut self.local_asr_fail
     }
     pub fn video_ep(&self) -> Option<&crate::data::Episode> {
         self.video_ep.as_ref()

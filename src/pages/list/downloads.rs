@@ -249,6 +249,7 @@ impl AppState {
                 bar = bar.child(
                     div()
                         .id("dl-asr-stop")
+                        .tooltip(ui::tip("停止当前转写任务（结束后已完成的集保留文字稿）"))
                         .flex()
                         .items_center()
                         .gap(px(5.))
@@ -279,6 +280,9 @@ impl AppState {
                 bar = bar.child(
                     div()
                         .id("dl-transcribe-missing")
+                        .tooltip(ui::tip(
+                            "用本机 Whisper 逐集转写这些已下载但缺文字稿的单集；一次只跑一集",
+                        ))
                         .flex()
                         .items_center()
                         .gap(px(5.))
@@ -596,6 +600,7 @@ impl AppState {
                                 d.child(
                                     div()
                                         .id(format!("dl-sub-{}", id))
+                                        .tooltip(ui::tip("从公开源重新拉取这一集的官方文字稿"))
                                         .flex()
                                         .items_center()
                                         .gap(px(5.))
@@ -635,6 +640,12 @@ impl AppState {
                                     d.child(
                                         div()
                                             .id(format!("dl-tr-{}", id))
+                                            .tooltip(ui::tip(
+                                                "用本机 Whisper 模型转写这一集（不联网；CPU 跑，可能几分钟）",
+                                            ))
+                                            .when(self.busy(crate::events::Task::Asr), |d| {
+                                                d.opacity(0.5)
+                                            })
                                             .flex()
                                             .items_center()
                                             .gap(px(5.))
@@ -660,6 +671,7 @@ impl AppState {
                             .child(
                                 div()
                                     .id(format!("dl-play-{}", id))
+                                    .tooltip(ui::tip("播放本机音频文件"))
                                     .flex()
                                     .items_center()
                                     .gap(px(5.))
