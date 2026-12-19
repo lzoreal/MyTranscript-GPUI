@@ -662,6 +662,20 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::HotkeyOk { id } => {
+                if let Some(a) = crate::hotkey::HotkeyAction::from_id(id) {
+                    let idx = a as usize;
+                    if let Some(pos) = self.rt.hotkey_failed().iter().position(|&i| i == idx) {
+                        self.rt.hotkey_failed_mut().remove(pos);
+                        let key = crate::hotkey::GLOBAL_HOTKEYS
+                            .get(idx)
+                            .map(|(k, _)| *k)
+                            .unwrap_or("全局热键");
+                        self.toast(format!("全局热键 {key} 已恢复可用。"), cx);
+                    }
+                }
+                true
+            }
             AppEvent::Hotkey(a) => {
                 self.on_hotkey(a, cx);
                 true

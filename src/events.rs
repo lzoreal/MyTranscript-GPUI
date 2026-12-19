@@ -177,6 +177,10 @@ pub enum AppEvent {
         id: i32,
         err: String,
     },
+    /// 先前被占用的全局热键在后台重试成功，`id` 对应 `HotkeyAction::from_id`。
+    HotkeyOk {
+        id: i32,
+    },
     /// 全局热键（`RegisterHotKey` 线程 → UI）。
     Hotkey(crate::hotkey::HotkeyAction),
     /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
@@ -222,6 +226,7 @@ impl AppEvent {
             Self::AiAds { .. } => "ai-ads",
             Self::RadioMix(_) => "radio-mix",
             Self::HotkeyFail { .. } => "hotkey-fail",
+            Self::HotkeyOk { .. } => "hotkey-ok",
             Self::Hotkey(_) => "hotkey",
             Self::MediaButton(_) => "media-button",
         }

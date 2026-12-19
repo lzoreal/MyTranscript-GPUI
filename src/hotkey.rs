@@ -74,7 +74,13 @@ mod win {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, VK_LEFT, VK_RIGHT, VK_SPACE,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetMessageW, KillTimer, MSG, SetTimer, WM_HOTKEY, WM_TIMER,
+    };
+
+    /// 线程定时器 id 仅作命名；`SetTimer(hWnd=NULL)` 实际返回系统分配的 id，要用返回值比对。
+    const RETRY_TIMER_ID: usize = 0x4D54;
+    const RETRY_MS: u32 = 3_000;
 
     /// `(id, 修饰键, 虚拟键)`。字母键直接用大写 ASCII 码当虚拟键码。
     const BINDS: [(i32, u32, u32); 6] = [
@@ -96,6 +102,8 @@ mod win {
 
     pub fn spawn(tx: Sender<AppEvent>) {
         crate::task::spawn("hotkey-run", move || {
+            // 首次注册失败的热键（被别的程序占用）：留下来由线程定时器重试。
+            let mut pending: Vec<(i32, u32, u32)> = Vec::new();
             for (id, modifiers, vk) in BINDS {
                 // SAFETY: hWnd 传空表示「线程级热键」，消息进本线程队列；BINDS 全是常量。
                 let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) };
@@ -105,8 +113,23 @@ mod win {
                         "hotkey",
                         "注册全局热键失败（id={id}，可能被其他程序占用）：{err}"
                     );
+                    pending.push((id, modifiers, vk));
                     let _ = tx.send(AppEvent::HotkeyFail { id, err });
                 }
+            }
+            // hWnd=NULL 时 SetTimer 返回系统分配的定时器 id（可能不等于传入值），
+            // 之后 WM_TIMER.wParam / KillTimer 都用这个返回值。
+            let retry_tid = if pending.is_empty() {
+                0
+            } else {
+                // SAFETY: hWnd 为空创建线程定时器，WM_TIMER 会投到本线程队列（GetMessageW 收）。
+                unsafe { SetTimer(std::ptr::null_mut(), RETRY_TIMER_ID, RETRY_MS, None) }
+            };
+            if retry_tid == 0 && !pending.is_empty() {
+                crate::log_warn!(
+                    "hotkey",
+                    "热键重试定时器创建失败，被占用的热键需重启应用再试"
+                );
             }
             loop {
                 let mut msg = MSG {
@@ -122,6 +145,28 @@ mod win {
                 let rc = unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) };
                 if rc <= 0 {
                     break;
+                }
+                if msg.message == WM_TIMER && retry_tid != 0 && msg.wParam == retry_tid {
+                    let mut i = 0;
+                    while i < pending.len() {
+                        let (id, modifiers, vk) = pending[i];
+                        // SAFETY: 与首次注册同一线程/同一组常量，仅重试此前失败的那一项。
+                        let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) };
+                        if ok != 0 {
+                            pending.remove(i);
+                            crate::log_info!("hotkey", "全局热键已重新注册成功（id={id}）");
+                            if tx.send(AppEvent::HotkeyOk { id }).is_err() {
+                                return;
+                            }
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    if pending.is_empty() {
+                        // SAFETY: 本线程创建的定时器，全部恢复后停掉省唤醒。
+                        unsafe { KillTimer(std::ptr::null_mut(), retry_tid) };
+                    }
+                    continue;
                 }
                 if msg.message == WM_HOTKEY
                     && let Some(action) = HotkeyAction::from_id(msg.wParam as i32)
