@@ -94,6 +94,33 @@ pub fn display(p: &Palette, text: &str, size: f32) -> Div {
 }
 
 pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> Div {
+    if p.pack == crate::theme::Pack::Surveillance {
+        // 真壳 `.section-title`：mono 11 大写 + 底部虚线，尾巴在右侧等宽 11。
+        return div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap(px(12.))
+            .pb(px(8.))
+            .mb(px(13.))
+            .border_b_1()
+            .border_dashed()
+            .border_color(p.line)
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.ink)
+                    .child(title.to_uppercase()),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(if accent_tail { p.accent } else { p.muted })
+                    .child(tail.to_string()),
+            );
+    }
     // 主题包：小节题改成「上细线 + 字号收小 + 等宽尾巴」，玻璃包再轻一点
     if p.pack != crate::theme::Pack::None {
         let small = p.pack.mono();
