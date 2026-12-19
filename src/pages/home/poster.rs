@@ -2082,8 +2082,9 @@ impl AppState {
                         let is_live_tile = is_playing_tile && self.library.playing();
                         // 同一块里 peek 优先于在播展开（真壳 applyBlockLayout）：在播卡退成小格时
                         // 保留边框/徽标，但不再按 6×6 字号、歌词和全屏钮渲染，避免溢出。
-                        let play_big =
-                            is_playing_tile && peek_slot.is_none() && play_slot == Some(slot);
+                        let play_big = is_playing_tile
+                            && (play_slot == Some(slot)
+                                || (is_peek_tile && play_slot_any == Some(slot)));
                         let expanded = is_peek_tile || play_big;
                         // 真壳三段 clamp；点选展开/在播态 6×6 单独用 clamp(30px, 3vw, 52px)
                         let title_size = if expanded {
@@ -2943,9 +2944,8 @@ impl AppState {
                             );
                         }
                         // peek 操作条（进入节目页 / 全屏 / 收起）占住底部约 52px：
-                        // 「正在播放」徽标在操作条出现时上移，避免压住「收起」按钮下缘（美学评审 AES-08）。
-                        let peek_bar_ready = is_peek_tile
-                            && (peek_start.is_none() || peek_t >= 0.86 || open_in_place);
+                        // 在播大卡无论展开 peek 与否都用同一套底部留白（在播态固定上移 60px），
+                        // 点击「正在播放」切换 peek 时标题、编号、徽标与角标不再上下跳动。
                         if is_playing_tile {
                             if play_big {
                                 // 真壳 `.tile-full`：在播卡右上角常驻 34px 全屏按钮（打开封面舞台）
@@ -2984,7 +2984,7 @@ impl AppState {
                             card = card.child(
                                 div()
                                     .absolute()
-                                    .bottom(px(if peek_bar_ready { 60. } else { 11. }))
+                                    .bottom(px(if expanded { 60. } else { 11. }))
                                     .right(px(12.))
                                     .px(px(9.))
                                     .py(px(5.))
@@ -3105,8 +3105,13 @@ impl AppState {
                                         .child(enter)
                                         .child(full)
                                         .child(collapse),
-                                )
-                                .with_animation(
+                                );
+                            // 原地展开（在播 6×6 大卡点开 peek）：操作条直接出现在终态，
+                            // 不播 305ms 延迟淡入，否则每次点击都像按钮闪了一下才回来。
+                            let bar: gpui::AnyElement = if open_in_place {
+                                bar.into_any_element()
+                            } else {
+                                bar.with_animation(
                                     gpui::ElementId::Name(
                                         format!("poster-peek-bar-{pk}-{peek_seq}").into(),
                                     ),
@@ -3117,7 +3122,9 @@ impl AppState {
                                         let u = ((t * 305. - 65.) / 240.).clamp(0., 1.);
                                         el.opacity(u).bottom(px(-12. * (1. - u)))
                                     },
-                                );
+                                )
+                                .into_any_element()
+                            };
                             card = card.child(bar);
                         }
                         let card = card.left(px(px_l)).top(px(px_t)).w(px(px_w)).h(px(px_h));
