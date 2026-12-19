@@ -127,8 +127,7 @@ impl AppState {
                     )))
                     .child(rail("rdx-tab-notes", "笔记", false).on_click(cx.listener(
                         |this, _, _, cx| {
-                            *this.ui.page_mut() = Page::Notes;
-                            cx.notify();
+                            this.go(Page::Notes, cx);
                         },
                     )))
                     .when(self.library.intensive_collapsed(), |d| {

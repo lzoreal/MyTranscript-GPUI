@@ -44,8 +44,7 @@ impl AppState {
                     .child("电台")
                     .on_click(cx.listener(|this, _, _, cx| {
                         *this.ui.player_open_mut() = false;
-                        *this.ui.page_mut() = Page::Radio;
-                        cx.notify();
+                        this.go(Page::Radio, cx);
                     })),
             )
             .child(

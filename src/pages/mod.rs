@@ -127,6 +127,67 @@ impl AppState {
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) -> AnyElement {
+        // 页面模块在设置里被关闭后，即使仍停在/绕过 `go()` 落到该页，也只显示关闭说明，
+        // 不再把整页内容画出来（与模块文案「关闭后整页一起隐藏」一致）。
+        let cur = self.ui.page();
+        if let Some(m) = AppState::page_module(&cur)
+            && !self.module_on(m)
+        {
+            let key = crate::settings::canonical_module(m);
+            let name = crate::settings::PAGE_MODULES
+                .iter()
+                .find(|(id, _, _)| *id == key)
+                .map(|(_, n, _)| *n)
+                .unwrap_or("该模块");
+            let card = div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .max_w(px(520.))
+                .child(
+                    div()
+                        .text_size(px(18.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.ink)
+                        .child(format!("「{name}」已在设置里关闭")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .line_height(px(19.))
+                        .text_color(p.muted)
+                        .child(
+                            "重新打开后这里的内容会立即恢复；也可以在「设置 → 模块开关」里启用。",
+                        ),
+                )
+                .child(
+                    div()
+                        .id("mod-off-go")
+                        .mt(px(4.))
+                        .h(px(32.))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        .rounded(p.r(8.))
+                        .border_1()
+                        .border_color(p.line)
+                        .text_size(px(12.))
+                        .text_color(p.ink)
+                        .cursor_pointer()
+                        .child("去设置 · 模块开关")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.ui.set_sec_mut() = 1;
+                            this.go(Page::Settings, cx);
+                            cx.notify();
+                        })),
+                );
+            return div()
+                .flex()
+                .justify_center()
+                .pt(px(72.))
+                .child(card)
+                .into_any_element();
+        }
         // 窄窗判定要在组装页面之前算：真壳 600 宽时首页右列会整块折到左列下方。
         {
             let rail0: f32 = if p.pack.island() { 228. } else { 0. };

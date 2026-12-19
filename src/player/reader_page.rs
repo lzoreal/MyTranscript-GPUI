@@ -367,8 +367,7 @@ impl AppState {
                         icon_btn("note", "笔记栏")
                             .id("rd-notes")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                *this.ui.page_mut() = Page::Notes;
-                                cx.notify();
+                                this.go(Page::Notes, cx);
                             })),
                     )
                     .when(self.library.intensive_collapsed(), |d| {
