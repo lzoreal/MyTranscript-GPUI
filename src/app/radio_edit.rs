@@ -27,6 +27,7 @@ impl AppState {
         );
         let count = segs.len();
         self.ui.set_radio(label.clone(), segs);
+        self.save();
         self.toast(format!("{label} 已生成（{count} 段可点播）"), cx);
         cx.notify();
     }
@@ -37,6 +38,7 @@ impl AppState {
             return;
         }
         self.ui.set_radio(String::new(), Vec::new());
+        self.save();
         self.toast("已清空个人电台", cx);
         cx.notify();
     }

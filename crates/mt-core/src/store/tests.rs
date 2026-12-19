@@ -47,6 +47,16 @@ fn roundtrip_keeps_version_and_values() {
         speed: 2.0,
         bilingual: false,
         queue: vec!["ep1".into()],
+        radio_label: "今日个人电台".into(),
+        radio_segs: vec![crate::radio_edit::RadioSeg {
+            ep: "ep1".into(),
+            show: "示例节目".into(),
+            title: "第 1 期".into(),
+            t: 12.0,
+            end: 16.0,
+            text: "一句摘录".into(),
+            at: 1,
+        }],
         ..Default::default()
     };
     let raw = serde_json::to_string(&s).unwrap();
@@ -55,6 +65,9 @@ fn roundtrip_keeps_version_and_values() {
     assert!((back.speed - 2.0).abs() < 1e-6);
     assert!(!back.bilingual);
     assert_eq!(back.queue, vec!["ep1".to_string()]);
+    assert_eq!(back.radio_label, "今日个人电台");
+    assert_eq!(back.radio_segs.len(), 1);
+    assert_eq!(back.radio_segs[0].text, "一句摘录");
 }
 
 /// 当前版本走快速路径：`v == SCHEMA` 时不建 `Value` 树。

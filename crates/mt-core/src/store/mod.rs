@@ -138,6 +138,12 @@ pub struct Saved {
     /// 阅读页说话人自定义改名：`"<epId>:<speakerId>"` → 显示名；缺省空表
     #[serde(default)]
     pub speaker_names: HashMap<String, String>,
+    /// 队列页「个人电台」标题文案（缺省空；老档不升 SCHEMA）
+    #[serde(default)]
+    pub radio_label: String,
+    /// 队列页「个人电台」选段列表（最近一次生成的结果，重启后还在）
+    #[serde(default)]
+    pub radio_segs: Vec<crate::radio_edit::RadioSeg>,
     #[serde(default)]
     pub mode: usize,
     #[serde(default)]
@@ -396,6 +402,8 @@ impl Default for Saved {
             preserve_pitch: true,
             ad_edits: HashMap::new(),
             speaker_names: HashMap::new(),
+            radio_label: String::new(),
+            radio_segs: Vec::new(),
             mode: 0,
             station: None,
             auto_next: true,
