@@ -2045,6 +2045,125 @@ impl AppState {
             layer = layer.child(content);
         }
 
+        // —— 2.5 监控美学 CRT 机壳叠层：扫描线 + 暗角 + 四角取景框 + CAM 01 OSD ——
+        if self.prefs.pack() == Pack::Surveillance {
+            let mut scan = div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .flex()
+                .flex_col();
+            let line = rgba(0x00000073);
+            for _ in 0..((vh / 3.).ceil() as usize + 2) {
+                scan = scan.child(div().h(px(1.)).w_full().flex_none().bg(line));
+                scan = scan.child(div().h(px(2.)).w_full().flex_none());
+            }
+            let bracket = |top: bool, left: bool| {
+                let b = div()
+                    .absolute()
+                    .w(px(44.))
+                    .h(px(44.))
+                    .border_color(rgba(0x96ffc84d));
+                let b = if top {
+                    b.top(px(14.)).border_t_2()
+                } else {
+                    b.bottom(px(14.)).border_b_2()
+                };
+                if left {
+                    b.left(px(14.)).border_l_2()
+                } else {
+                    b.right(px(14.)).border_r_2()
+                }
+            };
+            let phase = if playing { (t / 9.0) % 1.0 } else { 0.36 };
+            let band_h = (vh * 0.2).max(90.);
+            let crt =
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .overflow_hidden()
+                    .child(scan)
+                    // 刷新亮带（crt-roll 9s）：上下两半渐变，中段最亮、边缘无硬线
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top(px(-band_h + phase * (vh + band_h)))
+                            .h(px(band_h))
+                            .child(div().h(px(band_h / 2.)).w_full().bg(linear_gradient(
+                                180.,
+                                linear_color_stop(rgba(0xa0ffcd00), 0.),
+                                linear_color_stop(rgba(0xa0ffcd0e), 1.),
+                            )))
+                            .child(div().h(px(band_h / 2.)).w_full().bg(linear_gradient(
+                                180.,
+                                linear_color_stop(rgba(0xa0ffcd0e), 0.),
+                                linear_color_stop(rgba(0xa0ffcd00), 1.),
+                            ))),
+                    )
+                    // 四周暗角（近似真壳 .wp-shade 的深绿暗角）
+                    .child(div().absolute().top_0().left_0().right_0().h(px(150.)).bg(
+                        linear_gradient(
+                            180.,
+                            linear_color_stop(rgba(0x000000b8), 0.),
+                            linear_color_stop(rgba(0x00000000), 1.),
+                        ),
+                    ))
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom_0()
+                            .left_0()
+                            .right_0()
+                            .h(px(170.))
+                            .bg(linear_gradient(
+                                0.,
+                                linear_color_stop(rgba(0x000000b8), 0.),
+                                linear_color_stop(rgba(0x00000000), 1.),
+                            )),
+                    )
+                    .child(div().absolute().top_0().left_0().bottom_0().w(px(150.)).bg(
+                        linear_gradient(
+                            90.,
+                            linear_color_stop(rgba(0x00000080), 0.),
+                            linear_color_stop(rgba(0x00000000), 1.),
+                        ),
+                    ))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .right_0()
+                            .bottom_0()
+                            .w(px(150.))
+                            .bg(linear_gradient(
+                                270.,
+                                linear_color_stop(rgba(0x00000080), 0.),
+                                linear_color_stop(rgba(0x00000000), 1.),
+                            )),
+                    )
+                    .child(bracket(true, true))
+                    .child(bracket(true, false))
+                    .child(bracket(false, true))
+                    .child(bracket(false, false))
+                    // 机位 OSD：左下 CAM 01 · 1080i
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(30.))
+                            .bottom(px(24.))
+                            .font_family("Consolas")
+                            .text_size(px(10.))
+                            .text_color(rgba(0xa0ffcd6b))
+                            .child("CAM 01 · 1080i"),
+                    );
+            layer = layer.child(crt);
+        }
+
         // —— 3. 右下控件：暂停/播放 · 样式 · 退出 ——
         let (btn_bg, btn_border, btn_text, btn_radius) = btn_colors(&look, style.shade);
         let panel_colors = panel_colors(&look, style.shade);
@@ -2549,10 +2668,10 @@ fn btn_colors(look: &Look, shade: WpShade) -> (Rgba, Rgba, Rgba, gpui::Pixels) {
         radius = px(999.);
     }
     if look.log {
-        bg = rgba(0x050c09a6);
+        bg = rgba(0x050c09b8);
         border = rgba(0x8cffbe42);
         text = rgba(0xd6ffe6ff);
-        radius = px(999.);
+        radius = px(0.);
     }
     if shade == WpShade::Plain && look.panel_light && look.arr == Arr::Footer {
         bg = rgba(0x141416b8);
