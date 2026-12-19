@@ -451,7 +451,9 @@ impl Palette {
                 p.line = rgba(0xffffffb8);
                 p.line2 = rgba(0x16223a14);
                 p.accent = rgb(0x3356ff);
-                p.accent2 = rgb(0xff9ec7);
+                // 官方 --accent2:#ff9ec7 只作装饰粉，直接拿来当文字色在浅底上对比度仅 1.6；
+                // 这里压深一档保留粉色语义（对 #e9eef7 对比度约 5.1），阅读页题签/学习面板标题才看得清。
+                p.accent2 = rgb(0xb02e78);
                 p.accent_ink = rgb(0x3356ff);
                 p.on_accent = rgb(0xffffff);
                 p.track = rgba(0x16223a1a);
