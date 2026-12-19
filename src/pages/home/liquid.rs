@@ -1,0 +1,508 @@
+//! 液态玻璃（ct-pack-liquid-glass）首页：真壳 `.ledger-home` 的大玻璃 hero +
+//! 「今日编辑选择」内卡 + 「三步开始用 MyTranscript」引导 + 继续收听大卡。
+
+use super::super::*;
+use crate::app::{AppState, Page, short};
+use crate::icons;
+use crate::theme::Palette;
+use crate::ui::{self};
+use gpui::{Div, FontWeight, div, px, rgba};
+
+impl AppState {
+    pub(in crate::pages) fn home_liquid(
+        &mut self,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let episodes = self.library.episodes().clone();
+        let subscribed = self.library.subscribed().clone();
+        let n_subs = subscribed.len();
+        let first = episodes.first().cloned();
+        let has_progress = episodes.iter().any(|e| self.ratio(e) > 0.001);
+        let step1 = n_subs > 0;
+        let step2 = has_progress;
+        let step3 = self.ui.page_last() == Page::Reader || self.ui.page() == Page::Reader;
+        let done_n = [step1, step2, step3].iter().filter(|x| **x).count();
+
+        let play_id = first.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+
+        // ---- hero 左列：眉标 / 两行大标题 / 副标 / 搜索胶囊 ----
+        let hero_search = div()
+            .id("lg-home-search")
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .h(px(48.))
+            .w_full()
+            .mt(px(20.))
+            .px(px(16.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(rgba(0xffffff24))
+            .bg(rgba(0x060a1466))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.go(Page::Search, cx);
+            }))
+            .child(icons::icon("search", 15., p.accent))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(13.5))
+                    .text_color(p.muted)
+                    .child("在播客和单集里搜索…"),
+            )
+            .child(
+                div()
+                    .size(px(38.))
+                    .rounded_full()
+                    .bg(rgba(0x9fe8ffff))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icons::icon("chevron_right", 16., rgba(0x06101cff))),
+            );
+
+        let hero_left = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .flex_1()
+            .min_w(px(0.))
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .font_family("Consolas")
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.accent)
+                    .child(ui::tracked(&self.region_text(
+                        "home.kicker",
+                        "PERSONAL PODCAST LEDGER · 12月12日星期六",
+                    ))),
+            )
+            .child(
+                div()
+                    .mt(px(14.))
+                    .line_height(px(72.))
+                    .font_family(p.font())
+                    .text_size(px(74.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.ink)
+                    .child("Listen."),
+            )
+            .child(
+                div()
+                    .line_height(px(72.))
+                    .font_family(p.font())
+                    .text_size(px(74.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.accent2)
+                    .child("Read."),
+            )
+            .child(
+                div()
+                    .mt(px(16.))
+                    .text_size(px(13.5))
+                    .text_color(p.soft)
+                    .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
+            )
+            .child(hero_search);
+
+        // ---- hero 右列：今日编辑选择（内嵌玻璃卡，整卡可点继续听）----
+        let pick_id = play_id.clone();
+        let pick = div()
+            .id("lg-home-pick")
+            .w(px(331.))
+            .h(px(270.))
+            .flex_shrink_0()
+            .rounded(px(20.))
+            .border_1()
+            .border_color(rgba(0xffffff1c))
+            .bg(rgba(0xffffff0a))
+            .px(px(26.))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .cursor_pointer()
+            .when(!pick_id.is_empty(), |d| {
+                d.on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(ep) = this
+                        .library
+                        .episodes()
+                        .iter()
+                        .find(|e| e.id == pick_id)
+                        .cloned()
+                    {
+                        this.play_episode(ep, cx);
+                    }
+                }))
+            })
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .font_family("Consolas")
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.accent)
+                    .child("今日编辑选择"),
+            )
+            .child(
+                div()
+                    .mt(px(12.))
+                    .text_size(px(14.))
+                    .text_color(p.ink)
+                    .child("从上次停下的地方继续。"),
+            )
+            .child(
+                div()
+                    .mt(px(28.))
+                    .flex()
+                    .items_end()
+                    .gap(px(8.))
+                    .text_size(px(12.))
+                    .text_color(p.muted)
+                    .child("你的订阅")
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(36.))
+                            .line_height(px(36.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent2)
+                            .child(format!("{n_subs}")),
+                    )
+                    .child("个节目"),
+            );
+
+        let hero = div()
+            .flex()
+            .items_center()
+            .gap(px(36.))
+            .p(px(36.))
+            .rounded(px(24.))
+            .border_1()
+            .border_color(p.line)
+            .bg(gpui::linear_gradient(
+                150.,
+                gpui::linear_color_stop(rgba(0xffffff1c), 0.),
+                gpui::linear_color_stop(rgba(0x0a12229c), 1.),
+            ))
+            .child(hero_left)
+            .child(pick);
+
+        // ---- 三步引导卡 ----
+        let step_box = |n: u8,
+                        label: &'static str,
+                        done: bool,
+                        cx: &mut gpui::Context<Self>,
+                        play_id: String| {
+            let id = format!("lg-step-{n}");
+            let mut b = div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .flex_1()
+                .min_w(px(0.))
+                .h(px(42.))
+                .px(px(12.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(if done {
+                    rgba(0x8fe3ff4d)
+                } else {
+                    rgba(0xffffff1f)
+                })
+                .bg(if done {
+                    rgba(0x8fe3ff17)
+                } else {
+                    rgba(0xffffff08)
+                })
+                .cursor_pointer()
+                .child(
+                    div()
+                        .size(px(20.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(done, |d| d.bg(p.accent))
+                        .when(!done, |d| d.border_1().border_color(rgba(0xffffff40)))
+                        .when(done, |d| {
+                            d.child(icons::icon("check", 11., rgba(0x06101cff)))
+                        })
+                        .when(!done, |d| {
+                            d.text_size(px(10.5))
+                                .text_color(p.muted)
+                                .child(format!("{n}"))
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(if done { p.ink } else { p.soft })
+                        .child(label),
+                );
+            b = b.on_click(cx.listener(move |this, _, _, cx| {
+                match n {
+                    1 => {
+                        this.go(Page::Library, cx);
+                    }
+                    2 => {
+                        if let Some(ep) = this
+                            .library
+                            .episodes()
+                            .iter()
+                            .find(|e| e.id == play_id)
+                            .cloned()
+                        {
+                            this.play_episode(ep, cx);
+                        }
+                    }
+                    _ => {
+                        if let Some(ep) = this
+                            .library
+                            .episodes()
+                            .iter()
+                            .find(|e| e.id == play_id)
+                            .cloned()
+                        {
+                            this.play_episode(ep, cx);
+                        }
+                    }
+                }
+            }));
+            b
+        };
+
+        let guide = div()
+            .mt(px(14.))
+            .p(px(18.))
+            .rounded(px(18.))
+            .border_1()
+            .border_color(rgba(0xffffff1a))
+            .bg(rgba(0xffffff0d))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child("三步开始用 MyTranscript"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child(format!("{done_n} / 3 完成")),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(14.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(step_box(1, "订阅一档节目", step1, cx, play_id.clone()))
+                    .child(step_box(2, "播放任意一集", step2, cx, play_id.clone()))
+                    .child(step_box(3, "打开一集文字稿", step3, cx, play_id.clone())),
+            )
+            .child(
+                div()
+                    .mt(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child("不用配置也能离线听；AI 功能之后在设置里再开。"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .id("lg-guide-skip")
+                                    .h(px(32.))
+                                    .px(px(14.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(rgba(0xffffff29))
+                                    .text_size(px(12.))
+                                    .text_color(p.soft)
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        *this.ui.guide_hidden_mut() = true;
+                                        cx.notify();
+                                    }))
+                                    .child("跳过引导"),
+                            )
+                            .child(
+                                div()
+                                    .id("lg-guide-resume")
+                                    .h(px(32.))
+                                    .px(px(14.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded_full()
+                                    .bg(rgba(0x9fe8ffff))
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgba(0x06101cff))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        *this.ui.guide_hidden_mut() = true;
+                                        if let Some(ep) = this
+                                            .library
+                                            .episodes()
+                                            .iter()
+                                            .find(|e| e.id == play_id)
+                                            .cloned()
+                                        {
+                                            this.play_episode(ep, cx);
+                                        } else {
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("回去继续听"),
+                            ),
+                    ),
+            );
+
+        // ---- 继续收听大卡 ----
+        let cont = if let Some(ep) = first {
+            let id = ep.id.clone();
+            let ratio = self.ratio(&ep).clamp(0., 1.);
+            let left = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
+            div()
+                .id("lg-home-continue")
+                .mt(px(14.))
+                .flex()
+                .items_center()
+                .gap(px(22.))
+                .p(px(16.))
+                .rounded(px(20.))
+                .border_1()
+                .border_color(rgba(0xffffff1c))
+                .bg(rgba(0xffffff0d))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(ep) = this.library.episodes().iter().find(|e| e.id == id).cloned() {
+                        this.play_episode(ep, cx);
+                    }
+                }))
+                .child(div().rounded(px(14.)).overflow_hidden().child(ui::cover(
+                    self.rt.art(),
+                    ui::initial_of(&ep.show),
+                    132.,
+                    &ep.slug,
+                    0.,
+                )))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(
+                            div()
+                                .text_size(px(10.5))
+                                .text_color(p.muted)
+                                .child(ui::tracked(&ep.show.to_uppercase())),
+                        )
+                        .child(
+                            div()
+                                .mt(px(6.))
+                                .font_family(p.font())
+                                .text_size(px(24.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(p.ink)
+                                .overflow_hidden()
+                                .child(short(&ep.title, 52)),
+                        )
+                        .child(
+                            div()
+                                .mt(px(6.))
+                                .text_size(px(11.5))
+                                .text_color(p.muted)
+                                .child(format!("{} · {}", ep.show, ep.date)),
+                        )
+                        .child(
+                            div()
+                                .mt(px(16.))
+                                .flex()
+                                .items_center()
+                                .gap(px(12.))
+                                .child(div().flex_1().child(ui::meter(p, ratio, 4.)))
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(p.muted)
+                                        .child(format!("还剩 {} 分钟", left)),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .size(px(50.))
+                        .rounded_full()
+                        .bg(rgba(0x9fe8ffff))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("play", 18., rgba(0x06101cff))),
+                )
+        } else {
+            div()
+                .id("lg-home-continue-empty")
+                .mt(px(14.))
+                .p(px(24.))
+                .rounded(px(20.))
+                .border_1()
+                .border_color(p.line2)
+                .text_size(px(12.5))
+                .text_color(p.muted)
+                .child("还没有收听记录；订阅后新单集会出现这里。")
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .mt(px(26.))
+            .child(hero)
+            .when(!self.ui.guide_hidden(), |d| d.child(guide))
+            .child(
+                div()
+                    .mt(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(17.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child("继续收听"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child("上次停在这里"),
+                    ),
+            )
+            .child(cont)
+    }
+}

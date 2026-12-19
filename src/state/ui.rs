@@ -363,6 +363,8 @@ pub struct Ui {
     theme_pair: crate::theme::ThemePair,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
     tools_hint_open: bool,
+    /// 液态玻璃首页「三步开始」引导是否已跳过/收起（仅本次会话）
+    guide_hidden: bool,
     float_open: bool,
     tab: usize,
     set_sec: usize,
@@ -667,6 +669,7 @@ impl Ui {
             theme_pop_rect: None,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
+            guide_hidden: false,
             float_open: false,
             tab: 0,
             set_sec: 0,
@@ -972,6 +975,12 @@ impl Ui {
     }
     pub fn tools_hint_open_mut(&mut self) -> &mut bool {
         &mut self.tools_hint_open
+    }
+    pub fn guide_hidden(&self) -> bool {
+        self.guide_hidden
+    }
+    pub fn guide_hidden_mut(&mut self) -> &mut bool {
+        &mut self.guide_hidden
     }
     pub fn float_open_mut(&mut self) -> &mut bool {
         &mut self.float_open

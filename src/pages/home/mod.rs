@@ -3,6 +3,7 @@
 
 mod console;
 mod dispatch;
+mod liquid;
 mod maxi;
 mod news;
 mod plate;
