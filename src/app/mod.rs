@@ -110,6 +110,7 @@ mod global_keys;
 mod live;
 mod localfiles;
 mod marks;
+mod mcp;
 mod models;
 mod persist;
 mod playback;

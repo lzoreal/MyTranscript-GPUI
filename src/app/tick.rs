@@ -35,6 +35,9 @@ impl AppState {
         if self.poll_ads() {
             dirty = true;
         }
+        if self.poll_mcp_outbox(cx) {
+            dirty = true;
+        }
         if self.poll_sleep() {
             dirty = true;
         }

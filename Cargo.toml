@@ -74,6 +74,10 @@ path = "src/bin/sharesmoke.rs"
 name = "at"
 path = "src/bin/at.rs"
 
+[[bin]]
+name = "mcp"
+path = "src/bin/mcp.rs"
+
 [profile.dev]
 opt-level = 1
 # 快速迭代：dev 只保留行号级调试信息（之前依赖 + 主程序完整 DWARF 让 app.pdb 涨到 277MB，
