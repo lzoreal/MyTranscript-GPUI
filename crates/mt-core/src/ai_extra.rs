@@ -252,6 +252,7 @@ pub fn parse_ads(text: &str, duration: f32) -> Result<Vec<AdRange>, String> {
             why,
             strong: false,
             ai: true,
+            tag: "ad".into(),
         });
     }
     // 把模型给的区间先自己合并重叠，再与启发式结果去重合并

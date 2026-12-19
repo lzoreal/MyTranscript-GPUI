@@ -226,6 +226,7 @@ impl AppState {
             why: "手动标记".into(),
             strong: true,
             ai: false,
+            tag: "ad".into(),
         };
         let ed = self.library.ad_edits_mut().entry(id).or_default();
         // 这段如果以前被「忽略」过同位置，顺手撤掉那条忽略
@@ -384,27 +385,37 @@ impl AppState {
         }
         self.ai_ads_ensure();
         let ranges = self.ad_ranges();
+        let level = self.prefs.skip_level();
         let Some(r) = ranges
             .iter()
-            .find(|r| t >= r.start && t < r.end - 0.5)
+            .find(|r| {
+                t >= r.start
+                    && t < r.end - 0.5
+                    && mt_core::adscan::skip_allowed(level, r.tag_name())
+            })
             .cloned()
         else {
             return false;
         };
         let (start, end) = (r.start, r.end);
+        let kind = match r.tag_name() {
+            mt_core::adscan::TAG_PROMO => "自我推广",
+            mt_core::adscan::TAG_FILLER => "寒暄",
+            _ => "广告",
+        };
         self.set_elapsed(end + 0.2);
         *self.rt.ad_skipped_mut() = Some((start, end));
         self.ui
             .set_undo(Some(crate::state::ui::UndoAction::AdSkip { start, end }));
         self.arm_toast(
             format!(
-                "已跳过广告 {}–{}",
+                "已跳过{kind} {}–{}",
                 crate::app::soundbite::clock_label(start.max(0.) as u32),
                 crate::app::soundbite::clock_label(end.max(0.) as u32)
             ),
             6000,
         );
-        crate::log_info!("adscan", "自动跳过 {:.1}..{:.1}", start, end);
+        crate::log_info!("adscan", "自动跳过({kind} {:.1}..{:.1})", start, end);
         true
     }
 }

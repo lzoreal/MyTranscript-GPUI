@@ -19,6 +19,105 @@ pub struct AdRange {
     /// 来自 AI 语义识别（非纯文本启发式）
     #[serde(default)]
     pub ai: bool,
+    /// 区间类别：`ad` 广告 / `promo` 自我推广（订阅、周边、巡演）/ `filler` 寒暄跑题；空按 `ad` 算
+    #[serde(default)]
+    pub tag: String,
+}
+
+pub const TAG_AD: &str = "ad";
+pub const TAG_PROMO: &str = "promo";
+pub const TAG_FILLER: &str = "filler";
+
+impl AdRange {
+    /// 归一化后的类别（兼容旧存档里没有 tag 的区间，一律当广告）。
+    pub fn tag_name(&self) -> &str {
+        if self.tag.is_empty() {
+            TAG_AD
+        } else {
+            &self.tag
+        }
+    }
+}
+
+/// 跳过级别是否允许自动跳过这一类区间（真壳 `skipWanted` 的档位口径）。
+pub fn skip_allowed(level: crate::store::SkipLevel, tag: &str) -> bool {
+    match level {
+        crate::store::SkipLevel::Ads => tag == TAG_AD,
+        crate::store::SkipLevel::AdsPromo => tag == TAG_AD || tag == TAG_PROMO,
+        crate::store::SkipLevel::All => tag == TAG_AD || tag == TAG_PROMO || tag == TAG_FILLER,
+    }
+}
+
+/// 自我推广：订阅 / 周边 / 巡演 / 会员 / 评价等（真壳跳过级别 2）。
+pub fn promo_hit(text: &str) -> bool {
+    let low = text.to_lowercase();
+    for k in [
+        "subscribe",
+        "patreon",
+        "merch",
+        "tour dates",
+        "on tour",
+        "live show",
+        "get tickets",
+        "newsletter",
+        "leave a review",
+        "leave us a review",
+        "rate us",
+        "follow us",
+        "support the show",
+        "become a member",
+        "bonus episode",
+    ] {
+        if low.contains(k) {
+            return true;
+        }
+    }
+    for k in [
+        "订阅",
+        "关注我们",
+        "周边",
+        "巡演",
+        "打赏",
+        "加入会员",
+        "转发",
+        "点赞",
+        "好评",
+        "听友群",
+    ] {
+        if text.contains(k) {
+            return true;
+        }
+    }
+    false
+}
+
+/// 寒暄跑题：开场客套、题外话、扯远了等（真壳跳过级别 3，高误判档，只收窄口径短语）。
+pub fn filler_hit(text: &str) -> bool {
+    let low = text.to_lowercase();
+    for k in [
+        "how are you doing",
+        "how's everyone",
+        "before we get started",
+        "before we dive in",
+        "before we jump in",
+        "quick aside",
+        "off topic",
+        "going off on a tangent",
+        "where was i",
+        "as i was saying",
+        "welcome back to the show",
+        "thanks for listening",
+    ] {
+        if low.contains(k) {
+            return true;
+        }
+    }
+    for k in ["欢迎回来", "题外话", "扯远了", "说回正题", "寒暄"] {
+        if text.contains(k) {
+            return true;
+        }
+    }
+    false
 }
 
 /// 命中标记：真壳 `PATTERNS.find(...)` 只关心「有没有命中」，不区分哪条。
@@ -116,42 +215,62 @@ fn why(text: &str) -> String {
     }
 }
 
-/// 扫一遍字幕找出疑似广告区间（`cues` 为 `(start, end, text)`）。
+/// 扫一遍字幕找出疑似广告/推广/寒暄区间（`cues` 为 `(start, end, text)`）。
 pub fn analyze(cues: &[(f32, f32, &str)]) -> Vec<AdRange> {
     let mut hits: Vec<AdRange> = Vec::new();
     for (start, end, text) in cues {
-        if !hit(text) {
+        // 一句只归一个类别：广告 > 自我推广 > 寒暄
+        let tag = if hit(text) {
+            TAG_AD
+        } else if promo_hit(text) {
+            TAG_PROMO
+        } else if filler_hit(text) {
+            TAG_FILLER
+        } else {
             continue;
-        }
+        };
         hits.push(AdRange {
             start: *start,
             end: *end,
             why: why(text),
             strong: strong(text),
             ai: false,
+            tag: tag.to_string(),
         });
     }
-    // 间隔 ≤ 8 秒的合成一段
+    // 同类且间隔 ≤ 8 秒的合成一段
     let mut merged: Vec<AdRange> = Vec::new();
     for h in hits {
         match merged.last_mut() {
-            Some(last) if h.start - last.end <= 8. => {
+            Some(last) if last.tag == h.tag && h.start - last.end <= 8. => {
                 last.end = last.end.max(h.end);
                 last.strong = last.strong || h.strong;
             }
             _ => merged.push(h),
         }
     }
-    merged
-        .into_iter()
-        .filter(|r| (r.end - r.start) >= 6. || r.strong)
-        .take(5)
+    // 广告最多留 5 段，推广/寒暄各自最多 4 段；短段只有强句式广告才留
+    let mut out: Vec<AdRange> = Vec::new();
+    for tag in [TAG_AD, TAG_PROMO, TAG_FILLER] {
+        let cap = if tag == TAG_AD { 5 } else { 4 };
+        let kept: Vec<AdRange> = merged
+            .iter()
+            .filter(|r| r.tag == tag)
+            .filter(|r| (r.end - r.start) >= 6. || (tag == TAG_AD && r.strong))
+            .take(cap)
+            .cloned()
+            .collect();
+        out.extend(kept);
+    }
+    out.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
+    out.into_iter()
         .map(|r| AdRange {
             start: (r.start - 1.).max(0.),
             end: r.end + 1.,
             why: r.why,
             strong: r.strong,
             ai: false,
+            tag: r.tag,
         })
         .collect()
 }
@@ -161,11 +280,17 @@ pub fn analyze(cues: &[(f32, f32, &str)]) -> Vec<AdRange> {
 /// 只要合并体里含 AI 段就记 `ai = true`。
 pub fn merge_ad_ranges(mut base: Vec<AdRange>, ai: Vec<AdRange>) -> Vec<AdRange> {
     base.extend(ai);
-    base.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
+    base.sort_by(|a, b| {
+        a.start
+            .total_cmp(&b.start)
+            .then(a.end.total_cmp(&b.end))
+            .then(a.tag_name().cmp(b.tag_name()))
+    });
     let mut out: Vec<AdRange> = Vec::new();
     for r in base {
         if let Some(last) = out.last_mut()
             && r.start <= last.end + 1.0
+            && last.tag_name() == r.tag_name()
         {
             let keep_why = if last.ai && !r.ai {
                 r.why.clone()
@@ -276,6 +401,7 @@ mod tests {
             why: "主持人软广".into(),
             strong: false,
             ai: true,
+            tag: "ad".into(),
         }];
         let merged = merge_ad_ranges(h, ai);
         assert_eq!(merged.len(), 1);
@@ -292,6 +418,7 @@ mod tests {
                 why: "品牌口播".into(),
                 strong: false,
                 ai: true,
+                tag: "ad".into(),
             }],
         );
         assert_eq!(sep.len(), 2);
@@ -307,6 +434,7 @@ mod tests {
                 why: "a".into(),
                 strong: true,
                 ai: false,
+                tag: "ad".into(),
             },
             AdRange {
                 start: 300.,
@@ -314,6 +442,7 @@ mod tests {
                 why: "b".into(),
                 strong: false,
                 ai: true,
+                tag: "ad".into(),
             },
         ];
         let added = vec![AdRange {
@@ -322,6 +451,7 @@ mod tests {
             why: "手动标记".into(),
             strong: true,
             ai: false,
+            tag: "ad".into(),
         }];
         // 忽略第一段（自动重算后起点差 0.6s 也要认出来）
         let out = apply_ad_edits(auto.clone(), &[(10.6, 25.4)], &added);
@@ -342,6 +472,7 @@ mod tests {
             why: "手动标记".into(),
             strong: true,
             ai: false,
+            tag: "ad".into(),
         }];
         let merged = apply_ad_edits(
             vec![AdRange {
@@ -350,11 +481,32 @@ mod tests {
                 why: "a".into(),
                 strong: true,
                 ai: false,
+                tag: "ad".into(),
             }],
             &[],
             &near,
         );
         assert_eq!(merged.len(), 1);
         assert_eq!((merged[0].start, merged[0].end), (10., 40.));
+    }
+
+    #[test]
+    fn promo_and_filler_ranges_are_tagged_and_gated_by_level() {
+        use crate::store::SkipLevel;
+        let cues = [
+            (0., 10., "This episode is sponsored by Acme."),
+            (20., 30., "Please subscribe and check our tour dates."),
+            (40., 50., "How are you doing? Quick aside, off topic."),
+        ];
+        let rs = analyze(&cues);
+        assert_eq!(rs.len(), 3, "{rs:?}");
+        assert_eq!(rs[0].tag_name(), TAG_AD);
+        assert_eq!(rs[1].tag_name(), TAG_PROMO);
+        assert_eq!(rs[2].tag_name(), TAG_FILLER);
+        assert!(skip_allowed(SkipLevel::Ads, TAG_AD));
+        assert!(!skip_allowed(SkipLevel::Ads, TAG_PROMO));
+        assert!(skip_allowed(SkipLevel::AdsPromo, TAG_PROMO));
+        assert!(!skip_allowed(SkipLevel::AdsPromo, TAG_FILLER));
+        assert!(skip_allowed(SkipLevel::All, TAG_FILLER));
     }
 }

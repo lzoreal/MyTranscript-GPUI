@@ -81,7 +81,9 @@ impl AppState {
         let auto_row = div()
             .id("ads-auto")
             .relative()
-            .tooltip(ui::tip("播放到广告区间时自动跳到段尾"))
+            .tooltip(ui::tip(
+                "播放到广告区间时自动跳到段尾；推广（级别 2）和寒暄（级别 3）是否一起跳由 设置 → 播放 →「跳过级别」决定",
+            ))
             .flex()
             .items_center()
             .gap(px(6.))
