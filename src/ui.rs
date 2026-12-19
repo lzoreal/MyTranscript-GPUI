@@ -238,6 +238,51 @@ pub fn page_head(
             )
             .child(right);
     }
+    // 监控美学真壳 `.page-head`：红色 mono 眉标 + 加粗无衬线标题 + 11px 等宽副标，
+    // 不画底线（统计页自己在外面套一层 `#page-stats .page-head` 方框）。
+    if p.pack == crate::theme::Pack::Surveillance {
+        return div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap(px(16.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .flex_shrink_1()
+                    .min_w(px(0.))
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(kicker.to_uppercase()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .line_height(px(42.))
+                            .font_family(head_font(p, title))
+                            .text_size(px(36.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.bright)
+                            .child(title.to_string()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .font_family("Consolas")
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child(sub.to_string()),
+                    ),
+            )
+            .child(right);
+    }
     // 官方 console：`.page-head{…margin-bottom:20px}` 无底线，`h1{font:400 26px/1.12 var(--serif)}`，
     // eyebrow 是 `.mono` 10.5 加字距，副标 12.5 muted。
     if p.kind == crate::theme::Kind::Console {

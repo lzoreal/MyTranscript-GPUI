@@ -14,15 +14,21 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
     // AES-01「去容器」：海报墙下外层卡不再有底、描边、圆角与内距，
     // 列表行直接落在暗房底上，靠留白与字重分层（调用方自己加 mt 分隔）。
     if !p.pack.poster() {
+        let surv = p.pack == crate::theme::Pack::Surveillance;
         // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
         card = card
-            .p(px(18.))
+            .when(surv, |d| d.px(px(16.)).py(px(14.)))
+            .when(!surv, |d| d.p(px(18.)))
             .rounded(if p.kind == Kind::Console {
                 px(0.)
             } else {
                 p.r(8.)
             })
-            .bg(p.panel)
+            .bg(if surv {
+                gpui::rgba(0x0e1311ff)
+            } else {
+                p.panel
+            })
             .border_1()
             .border_color(p.line);
     }
@@ -51,6 +57,36 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
         if !small.is_empty() {
             row = row.child(
                 div()
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child(small.to_string()),
+            );
+        }
+        return row;
+    }
+    // 监控美学真壳 `.section-title`：mono 11 大写 + 底部虚线，small 在右侧 mono 11。
+    if p.pack == crate::theme::Pack::Surveillance {
+        let mut row = div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap(px(12.))
+            .pb(px(8.))
+            .mb(px(13.))
+            .border_b_1()
+            .border_dashed()
+            .border_color(p.line)
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.ink)
+                    .child(title.to_uppercase()),
+            );
+        if !small.is_empty() {
+            row = row.child(
+                div()
+                    .font_family("Consolas")
                     .text_size(px(11.))
                     .text_color(p.muted)
                     .child(small.to_string()),

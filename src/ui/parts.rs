@@ -27,6 +27,55 @@ pub fn switch(p: &Palette, on: bool) -> Div {
 /// 官方 `.stat` 小卡：上标签、大数字、下说明，三张并排（历史 / 统计页头下面那排）。
 pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
     let poster = p.pack.poster();
+    if p.pack == crate::theme::Pack::Surveillance {
+        // 真壳 `.stat`：直角框 + 左侧 2px 红竖条；label 等宽 11，数值 Bahnschrift 30 粗体。
+        return div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .px(px(16.))
+            .py(px(14.))
+            .border_1()
+            .border_color(p.line)
+            .bg(gpui::rgba(0x0e1311ff))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .bottom(px(0.))
+                    .w(px(2.))
+                    .bg(p.accent),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child(label.to_string()),
+            )
+            .child(
+                div()
+                    .mt(px(5.))
+                    .mb(px(2.))
+                    .font_family(p.font())
+                    .text_size(px(30.))
+                    .line_height(px(34.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.bright)
+                    .child(value.to_string()),
+            )
+            .child(
+                div()
+                    .mt(px(2.))
+                    .text_size(px(11.))
+                    .text_color(p.dim)
+                    .child(sub.to_string()),
+            );
+    }
     let mut card = div().flex().flex_col().flex_1().min_w_0();
     if poster {
         // AES-01「去容器」：海报墙下读数卡不留底/描边/圆角/内距，
@@ -78,14 +127,31 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
 
 pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
     let frac = frac.clamp(0., 1.);
+    let surv = p.pack == crate::theme::Pack::Surveillance;
+    let radius = if p.sharp { px(0.) } else { px(999.) };
+    let fill = div()
+        .h_full()
+        .flex_grow(frac)
+        .rounded(radius)
+        .bg(p.accent)
+        .when(surv, |d| {
+            d.shadow(vec![
+                gpui::BoxShadow::new(px(0.), px(0.), gpui::Hsla::from(p.accent.opacity(0.6)))
+                    .blur_radius(px(8.)),
+            ])
+        });
     div()
         .flex()
         .w_full()
         .h(px(height))
-        .rounded_full()
-        .bg(p.line2)
-        .overflow_hidden()
-        .child(div().h_full().flex_grow(frac).bg(p.accent))
+        .rounded(radius)
+        .bg(if surv {
+            gpui::rgba(0x1f2723ff)
+        } else {
+            p.line2
+        })
+        .when(!surv, |d| d.overflow_hidden())
+        .child(fill)
         .child(div().h_full().flex_grow(1. - frac))
 }
 

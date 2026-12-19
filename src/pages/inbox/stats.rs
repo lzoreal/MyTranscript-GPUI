@@ -14,6 +14,7 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         // 官方 renderStats()：三张 .stat → 「听最多的节目」卡 → 「最近 7 天」卡 → 年度回顾
+        let surv = p.pack == crate::theme::Pack::Surveillance;
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -87,7 +88,16 @@ impl AppState {
             "统计与年度回顾",
             "根据本机播放位置和已听记录估算，换设备不会自动合并。",
             div(),
-        );
+        )
+        .when(surv, |d| {
+            d.mt(px(14.))
+                .mb(px(16.))
+                .px(px(20.))
+                .py(px(18.))
+                .border_1()
+                .border_color(gpui::rgba(0x334039ff))
+                .bg(gpui::rgba(0x0b100eff))
+        });
         let mut range_bar = div().flex().items_center().gap(px(8.)).mb(px(14.));
         for (v, label) in [(0u8, "全部时间"), (1, "近 7 天"), (2, "近 30 天")] {
             let on = stats_range == v;
@@ -179,18 +189,23 @@ impl AppState {
                     div()
                         .flex()
                         .flex_col()
-                        .py(px(8.))
-                        .when(i + 1 < top.len(), |d| d.border_b_1().border_color(p.line))
+                        .py(px(if surv { 7. } else { 8. }))
+                        .when(i + 1 < top.len(), |d| {
+                            d.border_b_1()
+                                .when(surv, |x| x.border_dashed())
+                                .border_color(p.line)
+                        })
                         .child(
                             div()
                                 .flex()
                                 .items_baseline()
                                 .justify_between()
                                 .gap(px(12.))
-                                .mb(px(6.))
+                                .mb(px(if surv { 4. } else { 6. }))
                                 .child(
                                     div()
-                                        .text_size(px(12.5))
+                                        .when(surv, |d| d.font_family("Consolas"))
+                                        .text_size(px(if surv { 11. } else { 12.5 }))
                                         .text_color(p.ink)
                                         .child(short(&name, 40)),
                                 )
@@ -203,7 +218,7 @@ impl AppState {
                                         .child(format!("{} · {} 集", fmt_hours(*sec), n)),
                                 ),
                         )
-                        .child(ui::meter(p, frac, 5.)),
+                        .child(ui::meter(p, frac, if surv { 4. } else { 5. })),
                 );
             }
             card_shell(
@@ -232,53 +247,61 @@ impl AppState {
                 0.
             };
             let last = i + 1 == days.len();
-            let mut row =
-                div()
-                    .id(format!("day-{}", i))
-                    .flex()
-                    .flex_col()
-                    .py(px(8.))
-                    // week-row-border：真壳 `.stat-bar` 行间 0.67px 线，最后一行没有
-                    .when(!last, |el| el.border_b_1().border_color(p.line2))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toast(
-                            if secs == 0 {
-                                format!("周{} · 这天没有收听记录", label_for_click)
-                            } else {
-                                format!(
-                                    "周{} · 听了 {}（{} 段）",
-                                    label_for_click,
-                                    fmt_hours(secs),
-                                    n
-                                )
-                            },
-                            cx,
-                        );
-                    }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .justify_between()
-                            .gap(px(12.))
-                            .mb(px(9.))
-                            .child(
-                                div()
-                                    .text_size(px(12.5))
-                                    .text_color(p.ink)
-                                    .child(format!("周{}", label)),
+            let mut row = div()
+                .id(format!("day-{}", i))
+                .flex()
+                .flex_col()
+                .py(px(if surv { 7. } else { 8. }))
+                // week-row-border：真壳 `.stat-bar` 行间点线，最后一行没有
+                .when(!last, |el| {
+                    el.border_b_1()
+                        .when(surv, |d| d.border_dashed())
+                        .border_color(if surv { p.line } else { p.line2 })
+                })
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.toast(
+                        if secs == 0 {
+                            format!("周{} · 这天没有收听记录", label_for_click)
+                        } else {
+                            format!(
+                                "周{} · 听了 {}（{} 段）",
+                                label_for_click,
+                                fmt_hours(secs),
+                                n
                             )
-                            .child(div().text_size(px(11.)).text_color(p.muted).child(
-                                if secs == 0 {
+                        },
+                        cx,
+                    );
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .justify_between()
+                        .gap(px(12.))
+                        .mb(px(9.))
+                        .child(
+                            div()
+                                .when(surv, |d| d.font_family("Consolas"))
+                                .text_size(px(if surv { 11. } else { 12.5 }))
+                                .text_color(p.ink)
+                                .child(format!("周{}", label)),
+                        )
+                        .child(
+                            div()
+                                .when(surv, |d| d.font_family("Consolas"))
+                                .text_size(px(if surv { 11. } else { 11. }))
+                                .text_color(p.muted)
+                                .child(if secs == 0 {
                                     "—".to_string()
                                 } else {
                                     format!("{} · {} 集", fmt_hours(secs), n)
-                                },
-                            )),
-                    );
+                                }),
+                        ),
+                );
             if secs > 0 {
-                row = row.child(ui::meter(p, frac, 5.));
+                row = row.child(ui::meter(p, frac, if surv { 4. } else { 5. }));
             }
             week_body = week_body.child(row);
         }
@@ -576,8 +599,14 @@ impl AppState {
             .flex()
             .flex_col()
             // 官方 console：`.page{padding:26px 26px 46px}`
-            .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(if p.pack.poster() { 0. } else { 26. }))
+            .px(px(if surv {
+                20.
+            } else if p.pack.poster() {
+                0.
+            } else {
+                26.
+            }))
+            .pt(px(if surv || p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
             .child(range_bar)
