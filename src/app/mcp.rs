@@ -40,7 +40,13 @@ impl AppState {
                 crate::app::soundbite::clock_label(at.max(0.) as u32)
             );
         }
-        let id = format!("dst-mcp-{:x}", crate::word::now_ms());
+        let base = format!("dst-mcp-{:x}", crate::word::now_ms());
+        let mut id = base.clone();
+        let mut n = 1usize;
+        while self.library.excerpts().iter().any(|e| e.id == id) {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
         let card = Excerpt {
             id,
             show: ep.slug.clone(),
@@ -66,21 +72,45 @@ impl AppState {
             return false;
         }
         *self.rt.mcp_at_mut() = Some(now + std::time::Duration::from_secs(1));
-        let path = crate::store::dir().join("mcp-outbox.jsonl");
-        let Ok(raw) = std::fs::read_to_string(&path) else {
+        let dir = crate::store::dir();
+        let path = dir.join("mcp-outbox.jsonl");
+        // 先原子改名再读：mcp.exe 可能在我们 read 之后、remove 之前追加新动作，
+        // 直接 remove 会把那条新动作一起删掉。改名后新追加会落到新的 outbox，下次轮询再处理。
+        let work = dir.join(format!(
+            "mcp-outbox.reading-{}.jsonl",
+            crate::word::now_ms()
+        ));
+        if std::fs::rename(&path, &work).is_err() {
+            return false;
+        }
+        let Ok(raw) = std::fs::read_to_string(&work) else {
+            // 读失败：尽量把队列放回去，不吞动作；若期间已有新 outbox 就留给下次。
+            if !path.exists() {
+                let _ = std::fs::rename(&work, &path);
+            } else {
+                let _ = std::fs::remove_file(&work);
+            }
             return false;
         };
+        let _ = std::fs::remove_file(&work);
         if raw.trim().is_empty() {
             return false;
         }
-        let _ = std::fs::remove_file(&path);
         let mut dirty = false;
+        let mut missing: Option<String> = None;
+        let mut unknown: Option<String> = None;
         for line in raw.lines() {
             let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
                 continue;
             };
             let ep_id = v.get("episode").and_then(|x| x.as_str()).unwrap_or("");
-            match v.get("action").and_then(|x| x.as_str()).unwrap_or("") {
+            let action = v.get("action").and_then(|x| x.as_str()).unwrap_or("");
+            if matches!(action, "play_episode" | "add_excerpt") && self.find_ep_any(ep_id).is_none()
+            {
+                missing = Some(ep_id.to_string());
+                continue;
+            }
+            match action {
                 "play_episode" => {
                     if let Some(ep) = self.find_ep_any(ep_id) {
                         self.start_episode_at(&ep, 0.);
@@ -97,8 +127,23 @@ impl AppState {
                         dirty = true;
                     }
                 }
-                _ => {}
+                other => {
+                    unknown = Some(if other.is_empty() {
+                        "（缺少 action）".to_string()
+                    } else {
+                        other.to_string()
+                    });
+                }
             }
+        }
+        if let Some(ep) = missing {
+            self.toast(
+                format!("MCP：找不到单集「{}」，动作已忽略。", short(&ep, 24)),
+                cx,
+            );
+        }
+        if let Some(action) = unknown {
+            self.toast(format!("MCP：不支持的动作「{action}」，已忽略。"), cx);
         }
         dirty
     }
