@@ -103,7 +103,11 @@ impl AppState {
             desc_full
         };
         let mut desc_col = div()
-            .max_w(px(610.))
+            .max_w(px(if p.pack == crate::theme::Pack::Surveillance {
+                760.
+            } else {
+                610.
+            }))
             .mb(px(16.))
             .flex()
             .flex_col()
@@ -111,10 +115,18 @@ impl AppState {
             .child(
                 div()
                     .when(long_desc && !desc_open, |d| d.line_clamp(3))
-                    .font_family(SERIF)
+                    .font_family(if p.pack == crate::theme::Pack::Surveillance {
+                        p.font()
+                    } else {
+                        SERIF
+                    })
                     .text_size(px(13.))
                     .line_height(px(21.84))
-                    .text_color(p.muted)
+                    .text_color(if p.pack == crate::theme::Pack::Surveillance {
+                        p.soft
+                    } else {
+                        p.muted
+                    })
                     .child(desc_text),
             );
         if long_desc {
@@ -219,6 +231,7 @@ impl AppState {
                     .child(t.clone()),
             );
         }
+        let surv = p.pack == crate::theme::Pack::Surveillance;
         let hero = div()
             .relative()
             .flex()
@@ -226,12 +239,20 @@ impl AppState {
             .gap(px(20.))
             .w_full()
             .p(px(22.))
-            .bg(if p.sharp { p.panel2 } else { p.panel })
+            .when(surv, |el| {
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(gpui::rgba(0x3e1613ff), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x28100eff), 1.),
+                ))
+                .border_color(gpui::rgba(0x5c2a24ff))
+            })
+            .when(!surv, |el| el.bg(if p.sharp { p.panel2 } else { p.panel }))
             .border_1()
-            .border_color(p.line)
+            .when(!surv, |el| el.border_color(p.line))
             .rounded(if p.sharp { px(0.) } else { px(12.) })
             .overflow_hidden()
-            .when(p.sharp, |el| {
+            .when(p.sharp && !surv, |el| {
                 el.child(
                     div()
                         .absolute()
