@@ -631,6 +631,10 @@ pub struct Ui {
     scrub: Option<std::time::Instant>,
     /// 底部进度条的几何（只用来量，不滚）：拖动时把鼠标 x 换算成 0..1
     seek_track: ScrollHandle,
+    /// 视频播放页进度条的几何（点击/拖动换算 0..1 用）
+    video_track: ScrollHandle,
+    /// 视频进度条拖动节流：上一次真正 seek 的时间
+    video_scrub_at: Option<std::time::Instant>,
     /// 鼠标悬停在底部进度条上的位置（0..1）：画「悬停时间气泡」用，移出即清空
     seek_hover: Option<f32>,
     win_box: (f32, f32, f32, f32),
@@ -833,6 +837,8 @@ impl Ui {
             live_rows_seen: 0,
             scrub: None,
             seek_track: ScrollHandle::new(),
+            video_track: ScrollHandle::new(),
+            video_scrub_at: None,
             seek_hover: None,
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
             narrow: false,
@@ -1816,6 +1822,22 @@ impl Ui {
     }
     pub fn seek_track(&self) -> &ScrollHandle {
         &self.seek_track
+    }
+    pub fn video_track(&self) -> &ScrollHandle {
+        &self.video_track
+    }
+    /// 视频进度条拖动节流：点击立即生效，拖动每 180ms 最多 seek 一次
+    pub fn video_scrub_allow(&mut self, immediate: bool) -> bool {
+        let now = std::time::Instant::now();
+        let due = self
+            .video_scrub_at
+            .is_none_or(|t| now.duration_since(t).as_millis() >= 180);
+        if immediate || due {
+            self.video_scrub_at = Some(now);
+            true
+        } else {
+            false
+        }
     }
     pub fn seek_hover(&self) -> Option<f32> {
         self.seek_hover

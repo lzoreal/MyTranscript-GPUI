@@ -214,10 +214,24 @@ impl AppState {
             )
             .child(
                 div()
+                    .id("video-progress")
                     .flex_1()
                     .h(px(14.))
                     .flex()
                     .items_center()
+                    .cursor_pointer()
+                    .track_scroll(self.ui.video_track())
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                            this.video_scrub_x(f32::from(ev.position.x), false, cx);
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
+                        if ev.pressed_button == Some(gpui::MouseButton::Left) {
+                            this.video_scrub_x(f32::from(ev.position.x), true, cx);
+                        }
+                    }))
                     .child(
                         div()
                             .w_full()

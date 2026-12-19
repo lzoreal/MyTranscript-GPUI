@@ -233,6 +233,27 @@ impl AppState {
         cx.notify();
     }
 
+    /// 视频页进度条点击/拖动：按进度条实测几何把鼠标 x 换算成秒并 seek。
+    pub fn video_scrub_x(&mut self, x: f32, dragging: bool, cx: &mut Context<Self>) {
+        if self.video_current().is_none() {
+            return;
+        }
+        let b = self.ui.video_track().bounds();
+        let total = self.video_total();
+        let Some(target) =
+            video_scrub_secs(x, f32::from(b.origin.x), f32::from(b.size.width), total)
+        else {
+            return;
+        };
+        if dragging && (target - self.video_clock()).abs() < 0.15 {
+            return;
+        }
+        if !self.ui.video_scrub_allow(!dragging) {
+            return;
+        }
+        self.video_seek(target, cx);
+    }
+
     /// 本机模型整条转写（真壳是 `video_asr_start` 流式；这里一次出结果，
     /// 状态行写清楚，符合「字幕晚一两句出现」的口径）。
     pub(crate) fn start_video_asr(&mut self) {
@@ -290,5 +311,29 @@ impl AppState {
     pub fn video_cue(&self, t: f64) -> Option<String> {
         let i = self.rt.vid_cues().iter().rposition(|c| c.t <= t + 0.05)?;
         self.rt.vid_cues().get(i).map(|c| c.text.clone())
+    }
+}
+
+/// 视频进度条：鼠标 x → 目标秒数。宽度不足或总时长未知时返回 None。
+pub(crate) fn video_scrub_secs(x: f32, left: f32, width: f32, total: f64) -> Option<f64> {
+    if width < 1. || total <= 0.5 {
+        return None;
+    }
+    let f = ((x - left) / width).clamp(0., 1.);
+    Some(total * f as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::video_scrub_secs;
+
+    #[test]
+    fn scrub_maps_x_to_clamped_seconds() {
+        assert_eq!(video_scrub_secs(100., 100., 200., 60.), Some(0.));
+        assert_eq!(video_scrub_secs(200., 100., 200., 60.), Some(30.));
+        assert_eq!(video_scrub_secs(999., 100., 200., 60.), Some(60.));
+        assert_eq!(video_scrub_secs(0., 100., 200., 60.), Some(0.));
+        assert_eq!(video_scrub_secs(150., 100., 0., 60.), None);
+        assert_eq!(video_scrub_secs(150., 100., 200., 0.), None);
     }
 }
