@@ -245,6 +245,9 @@ impl AppState {
                             .child(
                                 ui::pill_button(self.rt.motion(), p, "排入队列", true)
                                     .id(("r-apply", i))
+                                    .tooltip(ui::tip(
+                                        "把命中且不在队列里的单集追加进队列，不打断当前播放",
+                                    ))
                                     .on_click(
                                         cx.listener(move |this, _, _, cx| this.rule_apply(i, cx)),
                                     ),
