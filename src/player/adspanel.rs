@@ -50,6 +50,9 @@ impl AppState {
             },
         )
         .id("ads-ai")
+        .tooltip(ui::tip(
+            "调用已配置的 AI 扫描本集文字稿，找出主持人软广与品牌口播",
+        ))
         .rounded(p.r(8.))
         .on_click(cx.listener(|this, _, _, cx| {
             this.ai_scan_ads(cx);
@@ -78,6 +81,7 @@ impl AppState {
         let auto_row = div()
             .id("ads-auto")
             .relative()
+            .tooltip(ui::tip("播放到广告区间时自动跳到段尾"))
             .flex()
             .items_center()
             .gap(px(6.))
@@ -158,16 +162,19 @@ impl AppState {
                 );
                 let skip = ui::btn_ghost(self.rt.motion(), p, format!("ads-skip-{i}"), "跳过这段")
                     .id(("ads-skip", i))
+                    .tooltip(ui::tip("把播放位置跳到这段广告的结尾"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_skip_range(i, cx);
                     }));
                 let jump = ui::btn_ghost(self.rt.motion(), p, format!("ads-jump-{i}"), "听开头")
                     .id(("ads-jump", i))
+                    .tooltip(ui::tip("把播放位置跳到这段开头前 1 秒，亲耳确认是不是广告"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_jump_range(i, cx);
                     }));
                 let del = ui::btn_ghost(self.rt.motion(), p, format!("ads-del-{i}"), "✕")
                     .id(("ads-del", i))
+                    .tooltip(ui::tip("忽略这段：本集不再把它当广告（按单集保存）"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ad_remove_range(i, cx);
                     }));
@@ -241,6 +248,7 @@ impl AppState {
                 .child(
                     ui::btn_ghost(self.rt.motion(), p, "ads-mark-end", "⏹ 到此为止")
                         .id("ads-mark-end")
+                        .tooltip(ui::tip("以当前播放位置作为广告终点，保存这一段"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ad_mark_finish(cx);
                         })),
@@ -261,6 +269,9 @@ impl AppState {
                     "⏺ 从当前时间标记广告",
                 )
                 .id("ads-mark-begin")
+                .tooltip(ui::tip(
+                    "记下当前时间作为广告起点，播到结束处再点「⏹ 到此为止」",
+                ))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.ad_mark_begin(cx);
                 })),

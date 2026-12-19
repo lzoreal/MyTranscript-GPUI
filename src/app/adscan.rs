@@ -335,6 +335,10 @@ impl AppState {
         }
         self.set_elapsed((r.start - 1.).max(0.));
         crate::log_info!("adscan", "听开头 {:.1}", r.start);
+        self.toast(
+            format!("已跳到广告开头前 1 秒（{}）", crate::data::clock(r.start)),
+            cx,
+        );
         cx.notify();
     }
 

@@ -229,17 +229,25 @@ impl AppState {
             self.toast(msg, cx);
             return;
         }
+        let mut started = false;
         if self.library.queue().len() == added {
             // 队列原本为空：命中第一集直接开播
             if let Some(ep) = first_new {
                 self.start_episode(&ep);
+                started = true;
             }
         } else if let Some(ep) = first_new {
             // 追加后从新加入的第一集起播，不打断「刚点应用」的预期
             self.start_episode_at(&ep, 0.);
+            started = true;
         }
         self.save();
-        self.toast(format!("「{}」已排入 {added} 集", rule.name), cx);
+        let msg = if started {
+            format!("「{}」已排入 {added} 集，并从第一集开始播放", rule.name)
+        } else {
+            format!("「{}」已排入 {added} 集", rule.name)
+        };
+        self.toast(msg, cx);
         cx.notify();
     }
 
