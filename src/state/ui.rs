@@ -401,6 +401,8 @@ pub struct Ui {
     /// 队列页「个人电台」：标题行 + 当前选出的片段
     radio_label: String,
     radio_segs: Vec<mt_core::radio_edit::RadioSeg>,
+    /// 金句轮播图导出张数（3–5，默认 5）
+    carousel_n: usize,
     /// 全局统一确认框：清空/删除/移除等破坏性操作先落到这里，由 `confirm_layer` 渲染
     confirm: Option<ConfirmAction>,
 
@@ -690,6 +692,7 @@ impl Ui {
             group_draft: String::new(),
             radio_label: String::new(),
             radio_segs: Vec::new(),
+            carousel_n: 5,
             confirm: None,
 
             disc_sort: 0,
@@ -1998,6 +2001,15 @@ impl Ui {
 
     pub fn group_draft_mut(&mut self) -> &mut String {
         &mut self.group_draft
+    }
+
+    /// 金句轮播图导出张数（3–5）。
+    pub fn carousel_n(&self) -> usize {
+        self.carousel_n
+    }
+
+    pub fn carousel_n_mut(&mut self) -> &mut usize {
+        &mut self.carousel_n
     }
 
     /// 写入生成好的个人电台。

@@ -50,6 +50,20 @@ impl AppState {
                         .items_center()
                         .justify_end()
                         .gap(px(8.))
+                        // 导出 3–5 张可选：点小 chip 循环切换张数
+                        .child(
+                            div().flex().items_center().child(
+                                ui::chip(
+                                    self.rt.motion(),
+                                    p,
+                                    &format!("轮播图 {} 张", self.ui.carousel_n()),
+                                    false,
+                                )
+                                .id("carousel-n")
+                                .tooltip(ui::tip("点击切换导出张数：3 → 4 → 5 张"))
+                                .on_click(cx.listener(|this, _, _, cx| this.carousel_cycle_n(cx))),
+                            ),
+                        )
                         .child(
                             ui::pill_button(self.rt.motion(), p, "导出轮播图", false)
                                 .id("carousel-export")

@@ -6,6 +6,15 @@ use crate::app::*;
 use mt_core::carousel::{self, CarouselCard};
 
 impl AppState {
+    /// 循环切换轮播图导出张数：3 → 4 → 5 → 3。
+    pub fn carousel_cycle_n(&mut self, cx: &mut Context<Self>) {
+        let cur = self.ui.carousel_n().clamp(3, 5);
+        let next = if cur >= 5 { 3 } else { cur + 1 };
+        *self.ui.carousel_n_mut() = next;
+        self.toast(format!("轮播图导出张数：{next} 张"), cx);
+        cx.notify();
+    }
+
     /// 导出本集金句轮播图（先摘录，再按信息量从文字稿选句）。
     pub fn carousel_export(&mut self, cx: &mut Context<Self>) {
         let Some(ep) = self.current_episode().cloned() else {
@@ -30,7 +39,8 @@ impl AppState {
             .filter(|e| e.ep == ep.id)
             .map(|e| e.t as f64)
             .collect();
-        let cards = carousel::pick_cards(&cues, &ex_ts, 5);
+        let want = self.ui.carousel_n().clamp(3, 5);
+        let cards = carousel::pick_cards(&cues, &ex_ts, want);
         if cards.is_empty() {
             self.toast("这一集还没有可做卡片的句子：先加载文字稿或摘录几句。", cx);
             return;
@@ -47,6 +57,7 @@ impl AppState {
             })
             .collect();
         let dir = crate::app::dirs_export().join(format!("carousel-{safe}"));
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         let mut ok = 0usize;
         let mut first = String::new();
