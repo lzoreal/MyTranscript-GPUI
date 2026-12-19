@@ -539,6 +539,8 @@ impl Palette {
                 p.nav_muted = rgb(0x8d9a93);
                 p.nav_line = rgb(0x29332e);
                 p.dark = true;
+                // 真壳监控美学全站直角：`--r` 为 0，卡片/输入框/按钮/开关全都切齐边。
+                p.sharp = true;
             }
             // --bg:#070708 --accent:#fd5c47 纸白 + 丝印红
             Pack::FoliaPoster => {

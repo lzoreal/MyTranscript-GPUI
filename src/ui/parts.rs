@@ -131,12 +131,16 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         .h(px(36.))
         .px(px(14.))
         // 主题各自覆盖 `.btn` 圆角：apple / spotify 是 999px 胶囊，news / plate 是直角
-        .rounded(px(match p.kind {
-            crate::theme::Kind::Apple | crate::theme::Kind::Spotify => 999.,
-            crate::theme::Kind::News | crate::theme::Kind::Plate | crate::theme::Kind::Console => {
-                0.
+        .rounded(px(if p.sharp {
+            0.
+        } else {
+            match p.kind {
+                crate::theme::Kind::Apple | crate::theme::Kind::Spotify => 999.,
+                crate::theme::Kind::News
+                | crate::theme::Kind::Plate
+                | crate::theme::Kind::Console => 0.,
+                _ => 8.,
             }
-            _ => 8.,
         }))
         .border_1()
         .text_size(px(12.5))

@@ -65,7 +65,11 @@ pub fn has_cjk(s: &str) -> bool {
 /// 标题字体：衬线主题下 Georgia 没有汉字，会回退成系统无衬线（比真站粗一档）。
 /// 含汉字时改用宋体，拉丁仍交给 Georgia，等价于真站的 `Georgia, Songti SC` 回退链。
 pub fn head_font(p: &Palette, text: &str) -> &'static str {
+    // 主题包不走报纸/影集的宋体回退：监控美学标题是 Bahnschrift/雅黑粗体。
     if p.pack.poster() {
+        return p.font();
+    }
+    if p.pack == crate::theme::Pack::Surveillance {
         return p.font();
     }
     if matches!(

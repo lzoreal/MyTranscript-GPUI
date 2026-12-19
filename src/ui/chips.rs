@@ -4,6 +4,18 @@ use super::*;
 
 /// 按钮/芯片文字：console 主题是等宽 + 加字距的小标签（`.btn` 的 mono/uppercase 覆盖）。
 pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
+    if p.pack == crate::theme::Pack::Surveillance {
+        let has_cjk = !label.is_ascii();
+        return div()
+            .font_family("Consolas")
+            .text_size(px(11.))
+            .font_weight(gpui::FontWeight::NORMAL)
+            .child(if has_cjk {
+                label.to_string()
+            } else {
+                tracked(label)
+            });
+    }
     if p.kind == crate::theme::Kind::Console {
         // CSS `letter-spacing:.08em` 只对拉丁字母有明显字距；中文按钮不再逐字插 thin space，
         // 否则「＋ 通过 RSS 添加」会比真壳宽出一截。
@@ -87,10 +99,11 @@ pub fn mini_chip_on(
     label: &str,
     on: bool,
 ) -> gpui::Stateful<Div> {
-    let pill = matches!(
-        p.kind,
-        crate::theme::Kind::Prototype | crate::theme::Kind::Apple | crate::theme::Kind::Spotify
-    );
+    let pill = !p.sharp
+        && matches!(
+            p.kind,
+            crate::theme::Kind::Prototype | crate::theme::Kind::Apple | crate::theme::Kind::Spotify
+        );
     let h = match p.kind {
         crate::theme::Kind::Console | crate::theme::Kind::News | crate::theme::Kind::Plate => 26.,
         _ => 32.,
