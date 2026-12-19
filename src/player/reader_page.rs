@@ -459,9 +459,29 @@ impl AppState {
                     cx.notify();
                 });
             }
+            if self.rt.live_err() {
+                let msg = format!(
+                    "{}（点实时识别条上的「关闭」结束本次识别；模型未就绪请去 设置 → 模型管理）",
+                    self.rt.live_text()
+                );
+                column = column.child(
+                    div()
+                        .w_full()
+                        .mt(px(12.))
+                        .text_size(px(12.))
+                        .line_height(px(19.))
+                        .text_color(gpui::Rgba {
+                            r: 0.79,
+                            g: 0.39,
+                            b: 0.39,
+                            a: 1.,
+                        })
+                        .child(msg),
+                );
+            }
             if lines.is_empty() {
                 let msg = if self.rt.live_err() {
-                    self.rt.live_text().to_string()
+                    "本次会话没有识别出文字".to_string()
                 } else {
                     "实时识别中…".to_string()
                 };
@@ -469,9 +489,23 @@ impl AppState {
                     div()
                         .w_full()
                         .py(px(40.))
-                        .text_size(px(if poster { 15. } else { 16. }))
-                        .text_color(p.muted)
-                        .child(msg),
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .text_size(px(if poster { 15. } else { 16. }))
+                                .text_color(p.muted)
+                                .child(msg),
+                        )
+                        .when(!self.rt.live_err(), |d| {
+                            d.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(p.muted)
+                                    .child("每约 5 秒识别一批，第一行出来需要几秒；结果只保留在本次会话，不写回文字稿。"),
+                            )
+                        }),
                 );
             } else {
                 let n = lines.len();
