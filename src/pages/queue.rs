@@ -481,16 +481,27 @@ impl AppState {
                     .child(
                         ui::pill_button(self.rt.motion(), p, "生成今日", false)
                             .id("radio-day")
+                            .tooltip(ui::tip("从摘录本挑近 24 小时的片段，拼一期今日个人电台"))
                             .on_click(cx.listener(|this, _, _, cx| this.radio_build(1, cx))),
                     )
                     .child(
                         ui::pill_button(self.rt.motion(), p, "生成本周", false)
                             .id("radio-week")
+                            .tooltip(ui::tip("从摘录本挑近 7 天的片段，拼一期本周个人电台"))
                             .on_click(cx.listener(|this, _, _, cx| this.radio_build(7, cx))),
                     )
                     .children(playable.then(|| {
+                        ui::pill_button(self.rt.motion(), p, "导出混剪 m4a", true)
+                            .id("radio-export-mix")
+                            .tooltip(ui::tip(
+                                "用本机 ffmpeg 把各段裁出并拼成一个 m4a（需对应单集已下载到本机）",
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| this.radio_export_mix(cx)))
+                    }))
+                    .children(playable.then(|| {
                         ui::pill_button(self.rt.motion(), p, "清空", false)
                             .id("radio-clear")
+                            .tooltip(ui::tip("清空当前个人电台"))
                             .on_click(cx.listener(|this, _, _, cx| this.radio_clear(cx)))
                     })),
             )

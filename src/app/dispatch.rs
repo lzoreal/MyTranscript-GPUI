@@ -614,6 +614,19 @@ impl AppState {
                 self.video_ready(path, wav, base, cx);
                 true
             }
+            AppEvent::RadioMix(res) => {
+                match res {
+                    Ok(path) => {
+                        crate::log_info!("radio", "离线混剪已导出 → {path}");
+                        self.toast(format!("已导出离线混剪：{path}"), cx);
+                    }
+                    Err(e) => {
+                        crate::log_warn!("radio", "离线混剪失败：{e}");
+                        self.toast(format!("导出混剪失败：{e}"), cx);
+                    }
+                }
+                true
+            }
             AppEvent::Hotkey(a) => {
                 self.on_hotkey(a, cx);
                 true

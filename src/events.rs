@@ -166,6 +166,8 @@ pub enum AppEvent {
         ep: String,
         res: AppResult<Vec<mt_core::adscan::AdRange>>,
     },
+    /// 个人电台离线混剪导出（ffmpeg 拼接各段 → m4a，后台线程完成回传）。
+    RadioMix(Result<String, String>),
     /// 全局热键（`RegisterHotKey` 线程 → UI）。
     Hotkey(crate::hotkey::HotkeyAction),
     /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
@@ -209,6 +211,7 @@ impl AppEvent {
             Self::DlAsr { .. } => "dl-asr",
             Self::DlAsrProg { .. } => "dl-asr-prog",
             Self::AiAds { .. } => "ai-ads",
+            Self::RadioMix(_) => "radio-mix",
             Self::Hotkey(_) => "hotkey",
             Self::MediaButton(_) => "media-button",
         }
