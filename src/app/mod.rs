@@ -111,6 +111,7 @@ mod live;
 mod localfiles;
 mod marks;
 mod mcp;
+mod mindmap;
 mod models;
 mod persist;
 mod playback;

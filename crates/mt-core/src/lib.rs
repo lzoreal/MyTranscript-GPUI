@@ -23,6 +23,7 @@ pub mod hash;
 pub mod kb;
 pub mod llm;
 pub mod mcp;
+pub mod mindmap;
 pub mod models;
 pub mod practice;
 pub mod rules;

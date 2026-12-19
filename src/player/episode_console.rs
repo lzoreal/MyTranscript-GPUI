@@ -306,6 +306,11 @@ impl AppState {
         } else {
             None
         };
+        let mindmap = if same_as_current {
+            Some(self.mindmap_panel(p, cx))
+        } else {
+            None
+        };
 
         // 简介卡
         let desc = ep.desc.trim();
@@ -398,10 +403,12 @@ impl AppState {
                 .children(p20)
                 .children(ad_panel)
                 .children(ask)
+                .children(mindmap)
         } else {
             base.children(p20)
                 .children(ad_panel)
                 .children(ask)
+                .children(mindmap)
                 .child(intro)
         }
     }

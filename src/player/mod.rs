@@ -11,6 +11,7 @@ mod episode;
 mod episode_console;
 mod intensive;
 mod live;
+mod mindmap;
 mod overlay;
 mod p20panel;
 mod reader_full;
