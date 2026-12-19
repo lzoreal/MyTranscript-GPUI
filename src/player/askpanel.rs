@@ -98,6 +98,7 @@ impl AppState {
 
         let search_btn = ui::btn_ghost(self.rt.motion(), p, "ask-search", "检索原话")
             .id("ask-search")
+            .tooltip(ui::tip("不调用 AI，直接在文字稿里搜相关原话"))
             .on_click(cx.listener(|this, _, _, cx| this.ask_search(cx)));
         let ai_btn = ui::btn_ghost(
             self.rt.motion(),
@@ -106,6 +107,7 @@ impl AppState {
             if busy { "作答中…" } else { "AI 回答" },
         )
         .id("ask-ai")
+        .tooltip(ui::tip("检索相关原话后交给 AI 作答（Enter 直接提问）"))
         .when(busy, |d| d.opacity(0.55))
         .when(!busy, |d| {
             d.on_click(cx.listener(|this, _, _, cx| this.ask_ai(cx)))
@@ -184,7 +186,7 @@ impl AppState {
                             self.rt.motion(),
                             p,
                             "ask-goto-settings",
-                            "去「AI 学英语」设置",
+                            "去「AI 接口」设置",
                         )
                         .id("ask-goto-settings")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -335,6 +337,7 @@ impl AppState {
                     div().flex().justify_end().mt(px(4.)).child(
                         ui::pill_button(self.rt.motion(), p, "复制回答", false)
                             .id("ask-copy")
+                            .tooltip(ui::tip("把 AI 回答（含引用）复制到剪贴板"))
                             .on_click(cx.listener(|this, _, _, cx| this.ask_copy_answer(cx))),
                     ),
                 );

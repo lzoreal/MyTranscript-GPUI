@@ -80,7 +80,7 @@ impl AppState {
             return;
         }
         if !self.study_ready() {
-            self.toast("请先在「设置 → AI 学英语」填写 API Key 和模型。", cx);
+            self.toast("请先在「设置 → AI 接口」填写 API 地址、Key 和模型。", cx);
             return;
         }
         let duration = if ep.seconds > 0 {

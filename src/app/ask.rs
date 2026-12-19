@@ -280,10 +280,10 @@ impl AppState {
             if !self.study_ready() {
                 let model = self.study_model();
                 self.ui.ask_mut().answer = if model.is_empty() {
-                    "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。".to_string()
+                    "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。".to_string()
                 } else {
                     format!(
-                        "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。（当前模型：{model}）"
+                        "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。（当前模型：{model}）"
                     )
                 };
                 self.ui.ask_mut().error = Some("setup".into());
@@ -336,10 +336,10 @@ impl AppState {
         if !self.study_ready() {
             let model = self.study_model();
             self.ui.ask_mut().answer = if model.is_empty() {
-                "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。".to_string()
+                "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。".to_string()
             } else {
                 format!(
-                    "还没配置 AI。问答和「AI 学英语」共用同一份 API Key 与模型配置。（当前模型：{model}）"
+                    "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。（当前模型：{model}）"
                 )
             };
             self.ui.ask_mut().error = Some("setup".into());
