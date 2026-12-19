@@ -248,44 +248,4 @@ impl AppState {
         out.retain(|e| seen.insert(e.id.clone()));
         out
     }
-
-    /// 在线结果点「订阅」：先用搜索里的元信息立即建一档，再后台补齐最近单集。
-    pub fn subscribe_hit(
-        &mut self,
-        feed: String,
-        name: String,
-        art: String,
-        author: String,
-        cx: &mut Context<Self>,
-    ) {
-        let slug = format!("u:{}", crate::art::key_of(&feed));
-        if !self.library.custom().iter().any(|c| c.slug() == slug) {
-            self.library.custom_mut().insert(
-                0,
-                data::CustomShow {
-                    name: name.clone(),
-                    feed: feed.clone(),
-                    art,
-                    author,
-                    items: Vec::new(),
-                },
-            );
-        }
-        self.library.subscribed_mut().insert(slug);
-        self.sync_custom_episodes();
-        // 启动时按磁盘缓存重建「文字稿库」索引（与真壳 IndexedDB 的恢复语义一致）
-        *self.library.indexed_mut() = self
-            .library
-            .episodes()
-            .iter()
-            .filter(|e| crate::transcript::cached(e).is_some())
-            .map(|e| e.id.clone())
-            .collect();
-        self.save();
-        self.toast(format!("已订阅「{}」，正在补齐单集…", name), cx);
-        if !self.rt.pending_feeds().iter().any(|u| u == &feed) {
-            self.rt.pending_feeds_mut().push(feed);
-        }
-        self.pump_feed_queue(cx);
-    }
 }

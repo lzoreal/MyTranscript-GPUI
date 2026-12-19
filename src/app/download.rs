@@ -708,15 +708,6 @@ impl AppState {
         crate::transcript::fetch(&ep, self.rt.bus().sender());
         self.toast("正在补拉文字稿…", cx);
     }
-
-    /// 下载中那一行的进度百分比；总大小未知时返回 None（表里显示「准备中」）。
-    pub fn dl_pct(&self) -> Option<(f32, u64, u64)> {
-        let (_, got, total) = self.rt.dl_progress().as_ref()?;
-        if *total == 0 {
-            return None;
-        }
-        Some(((*got as f32 / *total as f32) * 100., *got, *total))
-    }
 }
 
 #[cfg(test)]

@@ -23,29 +23,6 @@ impl AppState {
         cx.notify();
     }
 
-    /// 主题轮换：先走完 6 套基础主题，再走 6 个主题包。
-    #[allow(dead_code)]
-    pub(crate) fn cycle_theme(&mut self) {
-        if self.prefs.pack() != crate::theme::Pack::None {
-            let i = crate::theme::Pack::PACKS
-                .iter()
-                .position(|p| *p == self.prefs.pack())
-                .unwrap_or(0);
-            if i + 1 >= crate::theme::Pack::PACKS.len() {
-                *self.prefs.pack_mut() = crate::theme::Pack::None;
-                *self.prefs.kind_mut() = crate::theme::Kind::Prototype;
-            } else {
-                *self.prefs.pack_mut() = crate::theme::Pack::PACKS[i + 1];
-            }
-            return;
-        }
-        *self.prefs.kind_mut() = self.prefs.kind().toggle();
-        if self.prefs.kind() == crate::theme::Kind::Prototype {
-            // 基础走完一圈，接着进主题包
-            *self.prefs.pack_mut() = crate::theme::Pack::PACKS[0];
-        }
-    }
-
     /// 工具抽屉「外观与主题」：真壳 `#themeBtn` 是在最近浅色/深色之间切换，不是跳设置页。
     pub(crate) fn toggle_light_dark(&mut self, cx: &mut Context<Self>) {
         let cur = (self.prefs.kind(), self.prefs.pack());

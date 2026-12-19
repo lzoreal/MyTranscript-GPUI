@@ -1,50 +1,6 @@
 use crate::app::*;
 use crate::data::clock;
 impl AppState {
-    /// 分享浮层三项：复制单集链接 / 导出双语文字稿（SRT）/ 分享当前句。
-    /// 都是真动作：剪贴板走 `cmd /C clip`，导出真写文件，当前句取 `doc.cues` 里正在播的那条。
-    pub fn share_action(&mut self, which: usize, cx: &mut gpui::Context<Self>) {
-        let Some(ep) = self.current_episode().cloned() else {
-            self.toast("还没有在播的单集", cx);
-            return;
-        };
-        match which {
-            0 => {
-                let url = format!("myt://episode/{}/{}", ep.slug, ep.id);
-                copy_to_clipboard(&url);
-                self.toast("单集链接已复制", cx);
-            }
-            1 => {
-                // 兼容旧入口：直接按默认 SRT 导出（新流程走 export_subtitle 三选一）
-                self.export_subtitle("srt", cx);
-            }
-            _ => {
-                let t = self.library.elapsed() as f64;
-                let cue = self
-                    .rt
-                    .doc()
-                    .as_ref()
-                    .and_then(|d| d.cues.iter().rev().find(|c| c.t <= t).cloned());
-                let text = match cue {
-                    Some(c) => format!(
-                        "{} @ {}\n{}\n{}",
-                        short(&ep.title, 40),
-                        clock(c.t as f32),
-                        c.en.trim(),
-                        c.zh.clone().unwrap_or_default().trim()
-                    ),
-                    None => format!(
-                        "{} @ {}",
-                        short(&ep.title, 40),
-                        clock(self.library.elapsed())
-                    ),
-                };
-                copy_to_clipboard(&text);
-                self.toast("当前句已复制（带时间戳）", cx);
-            }
-        }
-    }
-
     /// 真壳 `exportSubtitle(kind)`（06-catalog-feeds-search.js:421）：SRT / VTT / 纯文本三选一。
     /// `srt` 序号 + 逗号毫秒；`vtt` 前缀 `WEBVTT\n\n` + 点毫秒；`txt` cues 的 text(+zh) 用 `\n\n` 连接。
     pub fn export_subtitle(&mut self, kind: &str, cx: &mut gpui::Context<Self>) {

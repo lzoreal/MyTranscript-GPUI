@@ -289,28 +289,6 @@ impl AppState {
         cx.notify();
     }
 
-    /// 真壳 `#dockSleepBtn`：点一下就是**循环切换**睡眠档位，弹 toast，不开任何面板。
-    /// 顺序：关 → 30 分 → 60 分 → 本集结束 → 关。
-    pub fn sleep_cycle(&mut self, cx: &mut Context<Self>) {
-        if self.prefs.sleep_episode() || self.prefs.sleep_chapter() {
-            self.set_sleep(0, cx);
-            self.toast("已关闭睡眠定时。", cx);
-        } else if self.prefs.sleep_min() == 0 {
-            self.set_sleep(30, cx);
-            self.toast("已设置 30 分钟睡眠定时。", cx);
-        } else if self.prefs.sleep_min() <= 30 {
-            self.set_sleep(60, cx);
-            self.toast("已设置 60 分钟睡眠定时。", cx);
-        } else {
-            self.set_sleep(0, cx);
-            *self.prefs.sleep_episode_mut() = true;
-            self.save();
-            self.toast("本集结束后自动暂停。", cx);
-        }
-        self.save();
-        cx.notify();
-    }
-
     /// 睡眠定时：0 表示关（同时清掉「本集 / 本章」档）；到点自动暂停。
     pub fn set_sleep(&mut self, minutes: u32, cx: &mut Context<Self>) {
         *self.prefs.sleep_min_mut() = minutes;

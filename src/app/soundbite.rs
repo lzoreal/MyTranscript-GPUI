@@ -72,11 +72,6 @@ pub fn clock_label(sec: u32) -> String {
 }
 
 impl AppState {
-    /// 这一集已有几个片段（单集页按钮上要显示）。
-    pub fn bite_count(&self, ep: &str) -> usize {
-        self.library.bites().iter().filter(|b| b.ep == ep).count()
-    }
-
     /// 「✂ 片段」：按真壳 `cutNow` 的五条前置条件依次判定，然后真裁。
     pub fn bite_cut(&mut self, cx: &mut Context<Self>) {
         if !self.plugin_on("soundbite") {
