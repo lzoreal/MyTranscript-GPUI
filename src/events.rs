@@ -95,6 +95,11 @@ pub enum AppEvent {
         res: AppResult<mt_core::study_ai::Episode>,
     },
     StudyEpEnd,
+    /// 单集 AI 概览卡：`(缓存键 ov:<epId>, 结果)`。
+    Ov {
+        key: String,
+        res: AppResult<mt_core::overview::Overview>,
+    },
     StudyCh {
         key: String,
         done: usize,
@@ -187,6 +192,7 @@ impl AppEvent {
             Self::StudyAsk { .. } => "study-ask",
             Self::StudyEp { .. } => "study-ep",
             Self::StudyEpEnd => "study-ep-end",
+            Self::Ov { .. } => "ov",
             Self::StudyCh { .. } => "study-ch",
             Self::StudyChEnd => "study-ch-end",
             Self::StudyQ { .. } => "study-q",

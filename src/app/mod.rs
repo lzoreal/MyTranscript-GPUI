@@ -113,6 +113,7 @@ mod marks;
 mod mcp;
 mod mindmap;
 mod models;
+mod overview;
 mod persist;
 mod playback;
 mod playlists;

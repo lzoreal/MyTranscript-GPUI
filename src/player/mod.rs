@@ -13,6 +13,7 @@ mod intensive;
 mod live;
 mod mindmap;
 mod overlay;
+mod overview;
 mod p20panel;
 mod reader_full;
 mod reader_page;

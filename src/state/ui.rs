@@ -291,6 +291,15 @@ impl<T> AiList<T> {
     }
 }
 
+/// 单集页「AI 概览卡」的会话状态（缓存另存 study_store：`ov:<epId>`）。
+#[derive(Clone, Debug, Default)]
+pub struct OvCard {
+    pub key: String,
+    pub busy: bool,
+    pub error: Option<String>,
+    pub data: Option<mt_core::overview::Overview>,
+}
+
 /// AI 学英语里所有「需要打网络」的状态，集中一处，页面只读。
 #[derive(Clone, Debug, Default)]
 pub struct StudyAi {
@@ -376,6 +385,8 @@ pub struct Ui {
     type_note_kind: u8,
     /// 摘录本「清空」的确认态（真壳 `confirm()`，我们画一个浮层）
     excerpt_clear_ask: bool,
+    /// 单集页「AI 概览卡」会话状态
+    ov: OvCard,
     /// 全局统一确认框：清空/删除/移除等破坏性操作先落到这里，由 `confirm_layer` 渲染
     confirm: Option<ConfirmAction>,
 
@@ -655,6 +666,7 @@ impl Ui {
             type_note: "timings sidecar、实验包 JSON，或本地 .vtt；也可直接拖进正文。".to_string(),
             type_note_kind: 0,
             excerpt_clear_ask: false,
+            ov: OvCard::default(),
             confirm: None,
 
             disc_sort: 0,
@@ -1880,5 +1892,15 @@ impl Ui {
     }
     pub fn page_h_mut(&mut self) -> &mut f32 {
         &mut self.page_h
+    }
+
+    /// 单集页「AI 概览卡」会话状态（读）。
+    pub fn ov(&self) -> &OvCard {
+        &self.ov
+    }
+
+    /// 单集页「AI 概览卡」会话状态（写）。
+    pub fn ov_mut(&mut self) -> &mut OvCard {
+        &mut self.ov
     }
 }

@@ -358,6 +358,10 @@ impl AppState {
                 self.done(Task::StudyEp);
                 self.study_ep_end()
             }
+            AppEvent::Ov { key, res } => {
+                self.ov_done(key, res);
+                true
+            }
             AppEvent::StudyCh { key, done, res } => {
                 self.study_ch_chunk(key, done, res);
                 true

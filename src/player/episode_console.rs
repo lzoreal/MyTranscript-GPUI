@@ -311,6 +311,11 @@ impl AppState {
         } else {
             None
         };
+        let overview = if same_as_current {
+            Some(self.overview_panel(p, cx))
+        } else {
+            None
+        };
 
         // 简介卡
         let desc = ep.desc.trim();
@@ -403,11 +408,13 @@ impl AppState {
                 .children(p20)
                 .children(ad_panel)
                 .children(ask)
+                .children(overview)
                 .children(mindmap)
         } else {
             base.children(p20)
                 .children(ad_panel)
                 .children(ask)
+                .children(overview)
                 .children(mindmap)
                 .child(intro)
         }
