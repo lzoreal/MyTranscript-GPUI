@@ -1,6 +1,5 @@
 use crate::app::*;
 use crate::theme::Palette;
-use crate::ui::{self};
 use gpui::{Div, div, px};
 impl AppState {
     /// 顶栏主题弹层里直接选一套主题（真壳 `setTheme`：基础主题写 kind，主题包写 pack）。
@@ -125,15 +124,12 @@ impl AppState {
             .child(glow(b, 1200., 1150., 380.))
     }
 
-    /// 监控美学的显像管叠层：扫描线 + 荫罩绿调 + 刷新亮带 + 四角机位框 + OSD。
-    /// 真站靠 ::before/::after + repeating-linear-gradient + filter；gpui 只能落成实图层，
-    /// 扫描线是一列 1px 高的横条（每 4px 一条）。
-    pub(crate) fn crt_layer(&self, p: &Palette) -> Div {
+    /// 监控美学的全屏叠层：严格对齐真壳 `surveillance.css` 的 `body::before`：
+    /// 3px 周期的 1px 白色 5% 扫描线 + 四周暗角（中心清晰、边缘压黑）。
+    /// 真壳普通页面没有四角机位框/OSD/边缘色散/玻壳，那些只属于 `.wallpaper` CRT。
+    pub(crate) fn crt_layer(&self, _p: &Palette) -> Div {
         use gpui::{linear_color_stop, linear_gradient};
-        // 刷新带：一条 120px 高的亮带，位置随播放秒数推进
-        let phase = (self.library.elapsed() * 0.16) % 1.25;
-        let band_top = (phase - 0.1) * 1000.;
-
+        let line = gpui::rgba(0xffffff0d);
         let mut scan = div()
             .absolute()
             .top_0()
@@ -141,35 +137,10 @@ impl AppState {
             .right_0()
             .flex()
             .flex_col();
-        for _ in 0..300 {
-            scan = scan.child(
-                div()
-                    .h(px(1.))
-                    .w_full()
-                    .flex_none()
-                    .bg(crate::theme::tokens::black_40()),
-            );
-            scan = scan.child(div().h(px(3.)).w_full().flex_none());
+        for _ in 0..340 {
+            scan = scan.child(div().h(px(1.)).w_full().flex_none().bg(line));
+            scan = scan.child(div().h(px(2.)).w_full().flex_none());
         }
-
-        let bracket = |top: bool, left: bool| {
-            let b = div()
-                .absolute()
-                .w(px(26.))
-                .h(px(26.))
-                .border_color(crate::theme::tokens::crt_bracket());
-            let b = if top {
-                b.top(px(10.)).border_t_1()
-            } else {
-                b.bottom(px(10.)).border_b_1()
-            };
-            if left {
-                b.left(px(10.)).border_l_1()
-            } else {
-                b.right(px(10.)).border_r_1()
-            }
-        };
-
         div()
             .absolute()
             .top_0()
@@ -177,41 +148,19 @@ impl AppState {
             .size_full()
             .overflow_hidden()
             .child(scan)
-            // 荫罩：老显像管的绿磷光底
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .bg(crate::theme::tokens::crt_phosphor()),
-            )
-            // 刷新亮带
-            .child(
-                div()
-                    .absolute()
-                    .top(px(band_top))
-                    .left_0()
-                    .right_0()
-                    .h(px(120.))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(crate::theme::tokens::crt_band_start(), 0.),
-                        linear_color_stop(crate::theme::tokens::crt_band(), 1.),
-                    )),
-            )
-            // 上下暗角
+            // 暗角近似（真壳 radial-gradient 中心 52% 透明、外沿 55% 黑）：
+            // 四条边各贴一层向内衰减的黑色渐变，四角叠加更暗。
             .child(
                 div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(150.))
+                    .h(px(190.))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(crate::theme::tokens::black_60(), 0.),
-                        linear_color_stop(crate::theme::tokens::clear(), 1.),
+                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )
             .child(
@@ -220,46 +169,24 @@ impl AppState {
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .h(px(170.))
+                    .h(px(210.))
                     .bg(linear_gradient(
                         0.,
-                        linear_color_stop(crate::theme::tokens::black_70(), 0.),
-                        linear_color_stop(crate::theme::tokens::clear(), 1.),
+                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )
-            // 曲面：内圈一道亮边 + 一道暗边，模拟玻壳的厚度与反光
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .size_full()
-                    .rounded(px(22.))
-                    .border_1()
-                    .border_color(crate::theme::tokens::crt_bezel_hi()),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(3.))
-                    .left(px(3.))
-                    .size_full()
-                    .rounded(px(20.))
-                    .border_1()
-                    .border_color(crate::theme::tokens::black_18()),
-            )
-            // 边缘色散：左右各一条红/青边
             .child(
                 div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .bottom_0()
-                    .w(px(60.))
+                    .w(px(230.))
                     .bg(linear_gradient(
-                        0.,
-                        linear_color_stop(crate::theme::tokens::crt_fringe_red(), 0.),
-                        linear_color_stop(crate::theme::tokens::clear(), 1.),
+                        90.,
+                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )
             .child(
@@ -268,52 +195,15 @@ impl AppState {
                     .top_0()
                     .right_0()
                     .bottom_0()
-                    .w(px(60.))
+                    .w(px(230.))
                     .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(crate::theme::tokens::crt_fringe_cyan(), 0.),
-                        linear_color_stop(crate::theme::tokens::clear(), 1.),
+                        270.,
+                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
-            )
-            .child(bracket(true, true))
-            .child(bracket(true, false))
-            .child(bracket(false, true))
-            .child(bracket(false, false))
-            // OSD：机位与时钟
-            .child(
-                div()
-                    .absolute()
-                    .bottom(px(14.))
-                    .left(px(236.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(10.))
-                    .font_family("Consolas")
-                    .text_color(p.muted)
-                    .child(
-                        div()
-                            .size(px(6.))
-                            .rounded_full()
-                            .bg(if self.library.playing() {
-                                p.accent
-                            } else {
-                                p.dim
-                            }),
-                    )
-                    .child(ui::tracked(if self.library.playing() {
-                        "REC"
-                    } else {
-                        "PAUSE"
-                    }))
-                    .child(ui::tracked("CAM 01 · 前台"))
-                    .child(div().text_color(p.dim).child(format!(
-                        "{} · {}",
-                        clock_short(self.library.elapsed()),
-                        p.pack.label()
-                    ))),
             )
     }
+
     pub fn palette(&self) -> Palette {
         let mut p = self.prefs.kind().palette().with_pack(self.prefs.pack());
         // 自定义主题 CSS 里的 `--变量: #hex` 覆盖到色板上（官方也靠 CSS 变量换肤）

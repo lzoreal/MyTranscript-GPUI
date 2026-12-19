@@ -169,28 +169,6 @@ pub fn glass_alt_a() -> Rgba {
 pub fn glass_alt_b() -> Rgba {
     rgba(0x9fd8ff33)
 }
-pub fn crt_bracket() -> Rgba {
-    rgba(0x9fb3a85c)
-}
-pub fn crt_phosphor() -> Rgba {
-    rgba(0x3f7f5f0a)
-}
-pub fn crt_band_start() -> Rgba {
-    rgba(0xd5ddd800)
-}
-pub fn crt_band() -> Rgba {
-    rgba(0xd5ddd814)
-}
-pub fn crt_bezel_hi() -> Rgba {
-    rgba(0xc8d6cd0f)
-}
-pub fn crt_fringe_red() -> Rgba {
-    rgba(0xff3b3014)
-}
-pub fn crt_fringe_cyan() -> Rgba {
-    rgba(0x6fe0ff12)
-}
-
 // —— 播控台 / 影集强调色的淡底（真壳按主题的 rgba 常量）——
 pub fn console_accent_06() -> Rgba {
     rgba(0xd8a33c0f)
