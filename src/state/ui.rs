@@ -387,6 +387,8 @@ pub struct Ui {
     excerpt_clear_ask: bool,
     /// 单集页「AI 概览卡」会话状态
     ov: OvCard,
+    /// 阅读页「按说话人浏览」选中的说话人 id（None = 全部）
+    speaker_filter: Option<u16>,
     /// 全局统一确认框：清空/删除/移除等破坏性操作先落到这里，由 `confirm_layer` 渲染
     confirm: Option<ConfirmAction>,
 
@@ -667,6 +669,7 @@ impl Ui {
             type_note_kind: 0,
             excerpt_clear_ask: false,
             ov: OvCard::default(),
+            speaker_filter: None,
             confirm: None,
 
             disc_sort: 0,
@@ -1902,5 +1905,14 @@ impl Ui {
     /// 单集页「AI 概览卡」会话状态（写）。
     pub fn ov_mut(&mut self) -> &mut OvCard {
         &mut self.ov
+    }
+
+    /// 阅读页「按说话人浏览」当前筛选（None = 全部）。
+    pub fn speaker_filter(&self) -> Option<u16> {
+        self.speaker_filter
+    }
+
+    pub fn speaker_filter_mut(&mut self) -> &mut Option<u16> {
+        &mut self.speaker_filter
     }
 }

@@ -326,6 +326,7 @@ mod tests {
             en: en.into(),
             zh: zh.map(|s| s.to_string()),
             words: Vec::new(),
+            speaker: None,
         }
     }
 

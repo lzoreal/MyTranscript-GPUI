@@ -876,6 +876,7 @@ impl AppState {
                         en: l.text.clone(),
                         zh: None,
                         words: transcript::build_timed_words(&l.text, start, end),
+                        speaker: None,
                     }
                 })
                 .collect()

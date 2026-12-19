@@ -22,6 +22,7 @@ mod reader_top;
 mod sheet;
 mod sheet_arms_a;
 mod sheet_arms_b;
+mod speakers;
 mod studysheet;
 mod typesheet;
 mod vrows;

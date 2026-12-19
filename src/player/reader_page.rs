@@ -544,8 +544,14 @@ impl AppState {
                 .take(last.saturating_sub(first))
             {
                 let is_active = Some(i) == active;
+                if let Some(f) = self.ui.speaker_filter()
+                    && c.speaker != Some(f)
+                {
+                    continue;
+                }
                 let start = c.t as f32;
                 let stamp = clock(start);
+                let spk = self.speaker_label_of(c.speaker);
                 let frac = if is_active {
                     let next = cues.get(i + 1).map(|c| c.t as f32).unwrap_or(duration);
                     ((self.library.elapsed() - start) / (next - start).max(1.)).clamp(0., 1.)
@@ -651,6 +657,7 @@ impl AppState {
                                     div()
                                         .w(px(54.))
                                         .flex_shrink_0()
+                                        .flex_col()
                                         .pt(px(7.))
                                         .text_size(px(9.5))
                                         .text_color(if is_active {
@@ -658,7 +665,16 @@ impl AppState {
                                         } else {
                                             p.muted
                                         })
-                                        .child(stamp.to_string()),
+                                        .child(stamp.to_string())
+                                        .when_some(spk, |d, nm| {
+                                            d.child(
+                                                div()
+                                                    .font_family("Segoe UI")
+                                                    .text_size(px(8.5))
+                                                    .text_color(p.dim)
+                                                    .child(nm),
+                                            )
+                                        }),
                                 )
                                 .child(
                                     div()
@@ -831,6 +847,9 @@ impl AppState {
                     .px(px(22.))
                     .child(bar),
             );
+        }
+        if let Some(sb) = self.speaker_bar(p, cx) {
+            page = page.child(sb);
         }
         page.child(
             div()

@@ -28,6 +28,7 @@ pub mod models;
 pub mod overview;
 pub mod practice;
 pub mod rules;
+pub mod speaker;
 pub mod store;
 pub mod study;
 pub mod study_ai;

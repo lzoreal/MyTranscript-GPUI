@@ -257,11 +257,16 @@ impl AppState {
                     en: s.text.clone(),
                     zh: None,
                     words: transcript::build_timed_words(&s.text, s.t, end),
+                    speaker: None,
                 }
             })
             .collect();
         crate::asr::store_cached(id, &segs);
-        let doc = transcript::Doc { cues, audio_secs };
+        let doc = transcript::Doc {
+            cues,
+            audio_secs,
+            ..Default::default()
+        };
         crate::transcript::store_doc(id, &doc);
         let is_current = self.current_episode().map(|e| e.id == id).unwrap_or(false);
         if is_current {

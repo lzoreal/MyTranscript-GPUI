@@ -351,6 +351,11 @@ impl AppState {
                 .take(last.saturating_sub(first))
             {
                 let is_active = Some(i) == active;
+                let spk = self.speaker_label_of(c.speaker);
+                let spk_dim = self
+                    .ui
+                    .speaker_filter()
+                    .is_some_and(|f| c.speaker != Some(f));
                 let start = c.t as f32;
                 let stamp = clock(start);
                 // 没有词级时间戳时按空格切（真壳同样兜底），借一个局部向量，不 clone 整集
@@ -417,6 +422,7 @@ impl AppState {
                         .id(("rdx-cue", i))
                         .relative()
                         .when(self.ui.intensive_blind(), |d| d.opacity(0.16))
+                        .when(spk_dim, |d| d.opacity(0.22))
                         .w(px(760.))
                         .flex_none()
                         .when(find_cur == Some(i), |d| {
@@ -472,13 +478,24 @@ impl AppState {
                             div()
                                 .w(px(65.))
                                 .flex_none()
+                                .flex_col()
                                 .pt(px(5.))
                                 .font_family("Consolas")
                                 .text_size(px(11.))
                                 .line_height(px(15.4))
                                 // 真壳 `.cue.active .stamp{color:var(--accent2)}`
                                 .text_color(if is_active { p.status() } else { p.dim })
-                                .child(stamp),
+                                .child(stamp)
+                                .when_some(spk, |d, nm| {
+                                    d.child(
+                                        div()
+                                            .font_family("Segoe UI")
+                                            .line_height(px(12.))
+                                            .text_size(px(8.5))
+                                            .text_color(p.dim)
+                                            .child(nm),
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -1023,6 +1040,9 @@ impl AppState {
         let scroller = column.child(div().h(px(if immersive { 24. } else { 96. })).flex_none());
         // console：`.transcript::before/::after` 两条 1px 竖线固定在版心两侧（中点 ±380）
         let mut body = div().relative().flex_1().min_h_0().flex().flex_col();
+        if let Some(sb) = self.speaker_bar(p, cx) {
+            body = body.child(sb);
+        }
         if console_skin && !immersive {
             let edge = ((width - 760.) / 2.).max(24.);
             body = body

@@ -23,12 +23,32 @@ pub struct Cue {
     pub en: String,
     pub zh: Option<String>,
     pub words: Vec<Word>,
+    /// 说话人 id（显式元数据：VTT `<v 名字>` / JSON `speaker`；缺失时由启发式推测）。
+    pub speaker: Option<u16>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Doc {
     pub cues: Vec<Cue>,
     pub audio_secs: f64,
+    /// 按 id 升序的说话人名单（`按说话人浏览` 的 chips 用）。
+    pub speakers: Vec<mt_core::speaker::SpeakerInfo>,
+    /// true = 稿子没有任何说话人元数据，id 全是启发式推测。
+    pub speaker_inferred: bool,
+}
+
+/// 给整集填 `Cue.speaker` 并汇总说话人名单。
+fn assign_speakers(
+    cues: &mut [Cue],
+    labels: Vec<Option<String>>,
+) -> (Vec<mt_core::speaker::SpeakerInfo>, bool) {
+    let times: Vec<(f64, f64)> = cues.iter().map(|c| (c.t, c.end)).collect();
+    let texts: Vec<String> = cues.iter().map(|c| c.en.clone()).collect();
+    let m = mt_core::speaker::resolve(&labels, &times, &texts);
+    for (c, id) in cues.iter_mut().zip(m.ids) {
+        c.speaker = id;
+    }
+    (m.speakers, m.inferred)
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -60,6 +80,7 @@ fn parse(raw: &str) -> Option<Doc> {
         .and_then(|x| x.as_f64())
         .unwrap_or(0.);
     let mut cues = Vec::new();
+    let mut labels: Vec<Option<String>> = Vec::new();
     // 每句的段尾（秒）：只用来给句尾的零时长词簇定上界（`end` 是毫秒，`endTime` 是秒）。
     let mut ends: Vec<f64> = Vec::new();
     for seg in v.get("segments")?.as_array()? {
@@ -98,6 +119,7 @@ fn parse(raw: &str) -> Option<Doc> {
         if en.is_empty() {
             continue;
         }
+        labels.push(mt_core::speaker::json_speaker(seg));
         let mut words = Vec::new();
         if let Some(ws) = seg.get("words").and_then(|w| w.as_array()) {
             for w in ws {
@@ -126,6 +148,7 @@ fn parse(raw: &str) -> Option<Doc> {
             en,
             zh,
             words,
+            speaker: None,
         });
         ends.push(end);
     }
@@ -134,7 +157,13 @@ fn parse(raw: &str) -> Option<Doc> {
     } else {
         normalize_words(&mut cues, &ends);
         fill_missing_word_timings(&mut cues, &ends);
-        Some(Doc { cues, audio_secs })
+        let (speakers, speaker_inferred) = assign_speakers(&mut cues, labels);
+        Some(Doc {
+            cues,
+            audio_secs,
+            speakers,
+            speaker_inferred,
+        })
     }
 }
 
@@ -330,6 +359,7 @@ pub fn parse_vtt(raw: &str) -> Vec<Cue> {
     let text = raw.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = text.lines().collect();
     let mut cues: Vec<Cue> = Vec::new();
+    let mut labels: Vec<Option<String>> = Vec::new();
     let mut i = 0usize;
     while i < lines.len() {
         let trimmed = lines[i].trim();
@@ -351,7 +381,11 @@ pub fn parse_vtt(raw: &str) -> Vec<Cue> {
         let end = vtt_time(parts.next().unwrap_or(""));
         i += 1;
         let mut body: Vec<String> = Vec::new();
+        let mut voice: Option<String> = None;
         while i < lines.len() && !lines[i].trim().is_empty() && !lines[i].contains("-->") {
+            if voice.is_none() {
+                voice = mt_core::speaker::vtt_voice_name(lines[i]);
+            }
             let l = strip_vtt_tags(lines[i]);
             if !l.is_empty() {
                 body.push(l);
@@ -389,11 +423,14 @@ pub fn parse_vtt(raw: &str) -> Vec<Cue> {
             en,
             zh,
             words: Vec::new(),
+            speaker: None,
         });
+        labels.push(voice);
     }
     let ends: Vec<f64> = cues.iter().map(|c| c.end).collect();
     normalize_words(&mut cues, &ends);
     fill_missing_word_timings(&mut cues, &ends);
+    let (_speakers, _inferred) = assign_speakers(&mut cues, labels);
     cues
 }
 
@@ -455,7 +492,11 @@ fn import_vtt_text(raw: &str, base: Option<&Doc>) -> Result<Doc, String> {
         return Ok(out);
     }
     let audio_secs = base.map(|b| b.audio_secs).unwrap_or(0.);
-    Ok(Doc { cues, audio_secs })
+    Ok(Doc {
+        cues,
+        audio_secs,
+        ..Default::default()
+    })
 }
 
 /// 实验数据导入（真壳 `importExperimentFile` / `applyExperiment` / `applyVttExperiment`）：
@@ -742,8 +783,10 @@ mod tests {
                 en: "Hello world.".into(),
                 zh: None,
                 words: Vec::new(),
+                speaker: None,
             }],
             audio_secs: 10.,
+            ..Default::default()
         };
         let zh_only = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n你好世界。";
         assert!(import_experiment(zh_only, "zh.vtt", None).is_err());
