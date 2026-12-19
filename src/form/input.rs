@@ -3,6 +3,7 @@
 //! 只负责「长什么样 + 命中怎么落点」，文本状态在 `form` 上层、几何换算在 `form::geom`。
 
 use super::*;
+use gpui::prelude::FluentBuilder;
 
 impl AppState {
     /// 单行 / 多行输入框。外观对齐官方 `.input`：
@@ -257,7 +258,14 @@ impl AppState {
         } else {
             7.
         };
-        let wrap = (width.unwrap_or(1154.) - pad_x * 2.).max(24.);
+        let wrap = if f.tall() {
+            (width.unwrap_or(1154.) - pad_x * 2.).max(24.)
+        } else {
+            // 单行输入框永不折行：排版宽度给足，超出框宽的内容交给横向滚动/裁切。
+            100_000.
+        };
+        // 单行框的 field_scroll 是横向偏移（多行框仍是纵向偏移）。
+        let line_scroll = if f.tall() { 0. } else { self.ui.field_scroll() };
         let family: &'static str = if f.tall() && !note {
             "Consolas"
         } else {
@@ -273,13 +281,13 @@ impl AppState {
         type HitFn = dyn Fn(&Window, Point<Pixels>, Bounds<Pixels>) -> usize;
         let hit: Rc<HitFn> = {
             let value = value.clone();
-            let scroll = if f.tall() { self.ui.field_scroll() } else { 0. };
+            let vscroll = if f.tall() { self.ui.field_scroll() } else { 0. };
             Rc::new(
                 move |window: &Window, at: Point<Pixels>, bounds: Bounds<Pixels>| -> usize {
                     let g = Geom::build(window, &value, family, ink, wrap);
                     let local = Point {
-                        x: at.x - bounds.left() - px(pad_x),
-                        y: at.y - bounds.top() - px(pad_y) + px(scroll),
+                        x: at.x - bounds.left() - px(pad_x) + px(line_scroll),
+                        y: at.y - bounds.top() - px(pad_y) + px(vscroll),
                     };
                     let byte = g.index_at(local);
                     value[..byte.min(value.len())]
@@ -324,7 +332,7 @@ impl AppState {
             .child(
                 div()
                     .absolute()
-                    .left(px(pad_x))
+                    .left(px(pad_x - line_scroll))
                     .top(px(
                         pad_y - if f.tall() { self.ui.field_scroll() } else { 0. }
                     ))
@@ -333,6 +341,7 @@ impl AppState {
                     .line_height(px(LH))
                     .font_family(family)
                     .text_color(text_color)
+                    .when(!f.tall(), |d| d.whitespace_nowrap())
                     .child(shown),
             )
             .child({
@@ -356,16 +365,18 @@ impl AppState {
                                 *this.ui.field_family_mut() = family;
                             }
                         });
-                        let (scroll, boxed) = {
+                        let (scroll, boxed, sel_now) = {
                             let e = entity.read(cx);
                             (
                                 e.ui.field_scroll(),
                                 (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
+                                e.ui.field_sel(),
                             )
                         };
                         entity.update(cx, |this, _| *this.ui.field_box_mut() = Some(boxed));
+                        let focused_now = entity.read(cx).ui.field_focus() == Some(f);
                         // 首帧（或外部改了选区/文本）时把滚动补算一次；变了就再画一帧
-                        if f.tall() && entity.read(cx).ui.field_focus() == Some(f) {
+                        if f.tall() && focused_now {
                             entity.update(cx, |this, cx2| {
                                 let before = this.ui.field_scroll();
                                 this.sync_field_scroll(window);
@@ -374,7 +385,40 @@ impl AppState {
                                 }
                             });
                         }
-                        let scroll = if f.tall() { scroll } else { 0. };
+                        let scroll = if f.tall() {
+                            entity.read(cx).ui.field_scroll()
+                        } else if value.is_empty() || !focused_now {
+                            // 单行框失焦/空值时回到行首
+                            if scroll.abs() > 0.5 {
+                                entity.update(cx, |this, cx2| {
+                                    *this.ui.field_scroll_mut() = 0.;
+                                    cx2.notify();
+                                });
+                            }
+                            0.
+                        } else {
+                            // 单行框横向滚动：让光标始终留在可视区内，长 URL / Key 不再折行被裁掉
+                            let g_line = Geom::build(window, &value, family, ink, wrap);
+                            let caret_x = g_line.pos_of(byte_at(&value, sel_now.1)).x.as_f32();
+                            let vis = (bounds.size.width.as_f32() - pad_x * 2.).max(24.);
+                            let content_w = g_line.pos_of(value.len()).x.as_f32();
+                            let max_sc = (content_w - vis + 2.).max(0.);
+                            let mut sx = scroll.clamp(0., max_sc);
+                            if caret_x - sx > vis - 2. {
+                                sx = caret_x - (vis - 2.);
+                            }
+                            if caret_x - sx < 0. {
+                                sx = caret_x;
+                            }
+                            let sx = sx.clamp(0., max_sc);
+                            if (sx - scroll).abs() > 0.5 {
+                                entity.update(cx, |this, cx2| {
+                                    *this.ui.field_scroll_mut() = sx;
+                                    cx2.notify();
+                                });
+                            }
+                            sx
+                        };
                         let on = entity.read(cx).ui.field_focus() == Some(f);
                         if on {
                             // 焦点必须落在本元素上，否则 `handle_input` 不注册、字符/IME 全丢。
@@ -422,8 +466,11 @@ impl AppState {
                             return;
                         }
                         let g = Geom::build(window, &value, family, ink, wrap);
-                        let origin =
-                            point(bounds.left() + px(pad_x), bounds.top() + px(pad_y - scroll));
+                        let xscroll = if f.tall() { 0. } else { scroll };
+                        let origin = point(
+                            bounds.left() + px(pad_x - xscroll),
+                            bounds.top() + px(pad_y - if f.tall() { scroll } else { 0. }),
+                        );
                         // 选区：按视觉行分段画，跨行也对
                         if field_sel.0 != field_sel.1 {
                             let a = byte_at(&value, field_sel.0.min(field_sel.1));
