@@ -1243,6 +1243,7 @@ impl AppState {
                     div()
                         .id("poster-seek")
                         .relative()
+                        .tooltip(ui::tip("点击或拖动跳转进度"))
                         .flex_1()
                         .h(px(18.))
                         .flex()

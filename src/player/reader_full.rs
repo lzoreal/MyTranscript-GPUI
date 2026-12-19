@@ -674,6 +674,9 @@ impl AppState {
                         div()
                             .id("rdk-seek")
                             .relative()
+                            .tooltip(ui::tip(
+                                "点击或拖动跳转进度（波形竖条=响度 · 竖线=章节 · 红段=广告）",
+                            ))
                             .flex_1()
                             .h(px(22.))
                             .flex()
@@ -940,6 +943,7 @@ impl AppState {
                             !self.prefs.word_mode(),
                         )
                         .id("rdx-chip-word")
+                        .tooltip(ui::tip("切换字幕显示：逐句 / 逐词高亮"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.prefs.word_mode_mut() = !this.prefs.word_mode();
                             this.save();
@@ -947,24 +951,20 @@ impl AppState {
                         })),
                     )
                     .child(
-                        chip(
-                            format!(
-                                "{}×",
-                                if (self.prefs.speed() - self.prefs.speed().round()).abs() < 0.01 {
-                                    format!("{}", self.prefs.speed().round() as i32)
-                                } else {
-                                    format!("{}", self.prefs.speed())
-                                }
-                            ),
-                            false,
-                        )
-                        .id("rdx-chip-speed")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            // 档位见 `crate::app::SPEED_RATES`（0.5–3×），点一下顺延一格
-                            *this.prefs.speed_mut() = crate::app::next_speed(this.prefs.speed());
-                            this.save();
-                            cx.notify();
-                        })),
+                        chip(crate::app::speed_label(self.prefs.speed()), false)
+                            .id("rdx-chip-speed")
+                            .tooltip(ui::tip("点击切换播放倍速（0.5×–3×，保音高）"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                // 档位见 `crate::app::SPEED_RATES`（0.5–3×），点一下顺延一格
+                                let next = crate::app::next_speed(this.prefs.speed());
+                                *this.prefs.speed_mut() = next;
+                                this.save();
+                                this.toast(
+                                    format!("播放速度：{}", crate::app::speed_label(next)),
+                                    cx,
+                                );
+                                cx.notify();
+                            })),
                     )
                     .child(
                         chip(
@@ -978,6 +978,7 @@ impl AppState {
                             self.prefs.bilingual(),
                         )
                         .id("rdx-chip-lang")
+                        .tooltip(ui::tip("点击切换字幕语言：中文 → EN → 双语"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.prefs.bilingual_mut() = !this.prefs.bilingual();
                             this.save();
@@ -989,6 +990,7 @@ impl AppState {
                         div()
                             .id("rdx-clip")
                             .relative()
+                            .tooltip(ui::tip("把当前高亮句收进摘录本（可用来生成个人电台）"))
                             .h(px(30.))
                             .px(px(14.))
                             .flex()
