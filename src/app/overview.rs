@@ -73,7 +73,7 @@ impl AppState {
             *self.ui.ov_mut() = OvCard {
                 key,
                 busy: false,
-                error: Some("请先在「设置 → AI 学英语」填写 API Key 和模型。".to_string()),
+                error: Some("setup".to_string()),
                 data: None,
             };
             cx.notify();
@@ -96,11 +96,13 @@ impl AppState {
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
+        // 重新生成时保留旧卡，边看旧概览边等新结果（失败也不至于空白）。
+        let keep = self.ov_cached(&key);
         *self.ui.ov_mut() = OvCard {
             key: key.clone(),
             busy: true,
             error: None,
-            data: None,
+            data: keep,
         };
         crate::task::spawn("ov-card", move || {
             let system = overview::overview_system(&lang);
@@ -111,6 +113,36 @@ impl AppState {
             let _ = tx.send(crate::events::AppEvent::Ov { key, res });
         });
         cx.notify();
+    }
+
+    /// 取消正在进行的概览生成：丢掉本次请求的状态，迟到的结果因 key 不匹配被忽略。
+    pub fn ov_cancel(&mut self, cx: &mut Context<Self>) {
+        if !self.ui.ov().busy {
+            return;
+        }
+        *self.ui.ov_mut() = OvCard::default();
+        self.toast("已取消生成概览", cx);
+        cx.notify();
+    }
+
+    /// 把当前概览复制为 Markdown（有缓存卡也可直接复制）。
+    pub fn ov_copy_md(&mut self, cx: &mut Context<Self>) {
+        let card = self.ov_current();
+        let Some(data) = card.data.as_ref() else {
+            self.toast("还没有概览可复制：先生成一次概览", cx);
+            return;
+        };
+        let title = self
+            .current_episode()
+            .map(|e| e.title.clone())
+            .unwrap_or_default();
+        let md = overview::to_markdown(&title, data);
+        if md.trim().is_empty() {
+            self.toast("概览是空的，没有可复制的内容", cx);
+            return;
+        }
+        crate::app::copy_to_clipboard(&md);
+        self.toast("已复制概览 Markdown 到剪贴板", cx);
     }
 
     /// 概览结果回流：只接受当前 key 的结果；成功即写缓存并落盘。
@@ -129,7 +161,7 @@ impl AppState {
                     saved = Some(data);
                 }
                 Err(e) => {
-                    card.data = None;
+                    // 保留旧卡（重新生成失败时不清空已有概览）。
                     card.error = Some(e.to_string());
                 }
             }

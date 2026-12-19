@@ -752,6 +752,37 @@ pub fn reorder<T>(items: &mut Vec<T>, current: &mut usize, from: usize, to: usiz
 
 pub(crate) fn copy_to_clipboard(text: &str) {
     use std::io::Write;
+    // clip.exe 走控制台代码页，直接喂 UTF-8 中文会乱码：先写 UTF-8 临时文件，
+    // 让 PowerShell 按 UTF-8 读出来再 Set-Clipboard（整段 Unicode 安全）。
+    let tmp = std::env::temp_dir().join(format!("myt-clip-{}.txt", std::process::id()));
+    if text.is_ascii() {
+        // 纯 ASCII（分享链接等）走原来的 clip 快路径，不拉 PowerShell。
+        if let Ok(mut child) = std::process::Command::new("cmd")
+            .args(["/C", "clip"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            let _ = child.wait();
+        }
+        return;
+    }
+    if std::fs::write(&tmp, text).is_ok() {
+        let p = tmp.to_string_lossy().replace('\'', "''");
+        let script = format!("Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 '{p}')");
+        let ok = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        let _ = std::fs::remove_file(&tmp);
+        if ok {
+            return;
+        }
+    }
+    // 兜底：仍然尝试 clip（至少 ASCII 部分可用）。
     if let Ok(mut child) = std::process::Command::new("cmd")
         .args(["/C", "clip"])
         .stdin(std::process::Stdio::piped())

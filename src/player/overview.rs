@@ -16,64 +16,80 @@ impl AppState {
         let mentions = self.ov_mentions();
         let regenerating = card.data.is_some();
 
-        let head = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .mb(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .id("ov-panel")
-                            .text_size(px(13.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(p.ink)
-                            .child("AI 概览卡"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child("一句话 · 带时间戳要点 · 提及"),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        ui::pill_button(self.rt.motion(), p, "导出轮播图", false)
-                            .id("carousel-export")
-                            .on_click(cx.listener(|this, _, _, cx| this.carousel_export(cx))),
-                    )
-                    .child(
-                        ui::pill_button(self.rt.motion(), p, "＋ 记此刻", false)
-                            .id("qnote-add")
-                            .on_click(cx.listener(|this, _, _, cx| this.quick_note_now(cx))),
-                    )
-                    .children(has_doc.then(|| {
-                        ui::pill_button(
-                            self.rt.motion(),
-                            p,
-                            if regenerating {
-                                "重新生成"
-                            } else {
-                                "生成概览"
-                            },
-                            regenerating,
+        let head =
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .mb(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .id("ov-panel")
+                                .text_size(px(13.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(p.ink)
+                                .child("AI 概览卡"),
                         )
-                        .id("ov-gen")
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.ov_generate(regenerating, cx)),
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(p.muted)
+                                .child("一句话 · 带时间戳要点 · 提及"),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "导出轮播图", false)
+                                .id("carousel-export")
+                                .on_click(cx.listener(|this, _, _, cx| this.carousel_export(cx))),
                         )
-                    })),
-            );
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "＋ 记此刻", false)
+                                .id("qnote-add")
+                                .on_click(cx.listener(|this, _, _, cx| this.quick_note_now(cx))),
+                        )
+                        .children(card.data.is_some().then(|| {
+                            ui::pill_button(self.rt.motion(), p, "复制 Markdown", false)
+                                .id("ov-copy")
+                                .on_click(cx.listener(|this, _, _, cx| this.ov_copy_md(cx)))
+                        }))
+                        .children(if card.busy {
+                            Some(
+                                ui::pill_button(self.rt.motion(), p, "取消", false)
+                                    .id("ov-cancel")
+                                    .on_click(cx.listener(|this, _, _, cx| this.ov_cancel(cx))),
+                            )
+                        } else {
+                            has_doc.then(|| {
+                                ui::pill_button(
+                                    self.rt.motion(),
+                                    p,
+                                    if regenerating {
+                                        "重新生成"
+                                    } else {
+                                        "生成概览"
+                                    },
+                                    regenerating,
+                                )
+                                .id("ov-gen")
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| this.ov_generate(regenerating, cx),
+                                ))
+                            })
+                        }),
+                );
 
         let mut body = div().flex().flex_col().gap(px(8.));
         if card.busy {
@@ -85,12 +101,33 @@ impl AppState {
             );
         }
         if let Some(err) = card.error.as_ref() {
-            body = body.child(
-                div()
-                    .text_size(px(11.5))
-                    .text_color(p.accent)
-                    .child(format!("概览生成失败：{}", short(err, 120))),
-            );
+            if err == "setup" {
+                body = body
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child("还没配置模型：请先在「设置 → AI 接口」填写 API 地址、Key 和模型，再回来生成概览。"),
+                    )
+                    .child(
+                        div().flex().child(
+                            ui::btn_ghost(self.rt.motion(), p, "ov-goto-settings", "去「AI 接口」设置")
+                                .id("ov-goto-settings")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    *this.ui.page_mut() = crate::app::Page::Settings;
+                                    *this.ui.set_sec_mut() = 4;
+                                    cx.notify();
+                                })),
+                        ),
+                    );
+            } else {
+                body = body.child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(p.accent)
+                        .child(format!("概览生成失败：{}", short(err, 120))),
+                );
+            }
         }
         if let Some(data) = card.data.as_ref() {
             if !data.one_line.trim().is_empty() {
@@ -140,7 +177,7 @@ impl AppState {
                 );
             }
         }
-        if card.data.is_none() && !card.busy && card.error.is_none() {
+        if card.data.is_none() && !card.busy && card.error.as_deref() != Some("setup") {
             body = body.child(div().text_size(px(11.5)).text_color(p.muted).child(
                 if has_doc {
                     "点「生成概览」，用当前模型把整集压成一句话 + 3–5 条带时间戳的要点；也可以先「＋ 记此刻」。"

@@ -340,9 +340,85 @@ pub fn extract_mentions(text: &str) -> Vec<Mention> {
     out
 }
 
+/// 把概览卡导出为 Markdown：标题 + 引用块一句话 + 带 `[mm:ss]` 的要点 + 提及行。
+pub fn to_markdown(title: &str, ov: &Overview) -> String {
+    let mut s = String::new();
+    let t = title.trim();
+    if !t.is_empty() {
+        s.push_str(&format!("## {t}\n\n"));
+    }
+    let one = ov.one_line.trim();
+    if !one.is_empty() {
+        s.push_str(&format!("> {one}\n\n"));
+    }
+    let mut any_point = false;
+    for p in &ov.points {
+        let text = p.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        any_point = true;
+        s.push_str(&format!("- [{}] {}\n", crate::ask::clock_label(p.at), text));
+    }
+    if any_point {
+        s.push('\n');
+    }
+    let mentions: Vec<String> = ov
+        .mentions
+        .iter()
+        .filter(|m| !m.name.trim().is_empty())
+        .map(|m| {
+            let kind = m.kind.trim();
+            if kind.is_empty() {
+                m.name.trim().to_string()
+            } else {
+                format!("{kind} · {}", m.name.trim())
+            }
+        })
+        .collect();
+    if !mentions.is_empty() {
+        s.push_str(&format!("提及：{}\n", mentions.join("、")));
+    }
+    s.trim_end().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markdown_has_title_quote_points_and_mentions() {
+        let ov = Overview {
+            one_line: "一句话".into(),
+            points: vec![
+                OvPoint {
+                    at: 65.0,
+                    text: "要点一".into(),
+                },
+                OvPoint {
+                    at: 0.0,
+                    text: "  ".into(),
+                },
+            ],
+            mentions: vec![
+                Mention {
+                    kind: "书".into(),
+                    name: "设计心理学".into(),
+                },
+                Mention {
+                    kind: String::new(),
+                    name: "tokio".into(),
+                },
+            ],
+        };
+        let md = to_markdown("第 1 期", &ov);
+        assert!(md.starts_with("## 第 1 期\n\n> 一句话\n\n"));
+        assert!(md.contains("- [1:05] 要点一"));
+        assert!(!md.contains("- [0:00]"));
+        assert!(md.contains("提及：书 · 设计心理学、tokio"));
+        assert!(!md.ends_with('\n'));
+        assert_eq!(to_markdown("", &Overview::default()), "");
+    }
 
     #[test]
     fn parse_json_with_fence_and_time_shapes() {
