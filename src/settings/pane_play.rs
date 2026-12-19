@@ -22,8 +22,7 @@ impl AppState {
         if subs_on {
             out = out.child(self.pick_row(p, Pick::Lang, cx));
             out = out.child(self.pick_row(p, Pick::Advance, cx));
-            let single = self.prefs.single_stream();
-            out = out.child(self.toggle_row(p, Togg::SingleStream, single, cx));
+            out = out.child(self.toggle_row_disabled(p, Togg::SingleStream, true));
         }
         out = out.child(self.pick_row(p, Pick::QueueOrder, cx));
         out = out.child(self.pick_row(p, Pick::VolCap, cx));

@@ -295,7 +295,10 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
             "响度均衡（实验）",
             "用动态压缩压低忽大忽小；仅本地/离线音频，跨域音频不启用",
         ),
-        Togg::SingleStream => ("单流播放", "播放和识别共用同一份音频字节；视频集只下音轨"),
+        Togg::SingleStream => (
+            "单流播放",
+            "GPUI 壳固定为单流：播放与实时识别共用同一份解码音频，无需切换",
+        ),
         Togg::Bilingual => ("双语对照", "中文行来自词级稿的 zh 字段"),
         Togg::Subtitles => ("实时字幕", "播放器的逐词滚动条"),
         Togg::Translate => (
