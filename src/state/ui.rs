@@ -389,6 +389,9 @@ pub struct Ui {
     ov: OvCard,
     /// 阅读页「按说话人浏览」选中的说话人 id（None = 全部）
     speaker_filter: Option<u16>,
+    /// 阅读页说话人改名：正在编辑的 (单集 id, 说话人 id) 与输入草稿
+    spk_edit: Option<(String, u16)>,
+    spk_draft: String,
     /// 队列页「个人电台」：标题行 + 当前选出的片段
     radio_label: String,
     radio_segs: Vec<mt_core::radio_edit::RadioSeg>,
@@ -673,6 +676,8 @@ impl Ui {
             excerpt_clear_ask: false,
             ov: OvCard::default(),
             speaker_filter: None,
+            spk_edit: None,
+            spk_draft: String::new(),
             radio_label: String::new(),
             radio_segs: Vec::new(),
             confirm: None,
@@ -1929,6 +1934,24 @@ impl Ui {
     /// 队列页「个人电台」片段列表。
     pub fn radio_segs(&self) -> &Vec<mt_core::radio_edit::RadioSeg> {
         &self.radio_segs
+    }
+
+    /// 阅读页说话人改名：正在编辑的 (单集 id, 说话人 id)。
+    pub fn spk_edit(&self) -> &Option<(String, u16)> {
+        &self.spk_edit
+    }
+
+    pub fn spk_edit_mut(&mut self) -> &mut Option<(String, u16)> {
+        &mut self.spk_edit
+    }
+
+    /// 阅读页说话人改名：输入草稿。
+    pub fn spk_draft(&self) -> &String {
+        &self.spk_draft
+    }
+
+    pub fn spk_draft_mut(&mut self) -> &mut String {
+        &mut self.spk_draft
     }
 
     /// 写入生成好的个人电台。

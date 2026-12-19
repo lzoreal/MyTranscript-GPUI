@@ -135,6 +135,9 @@ pub struct Saved {
     /// 手动修正的广告区间（按单集 id）：`AdEdit{ added, hidden }`，缺省空表
     #[serde(default)]
     pub ad_edits: HashMap<String, AdEdit>,
+    /// 阅读页说话人自定义改名：`"<epId>:<speakerId>"` → 显示名；缺省空表
+    #[serde(default)]
+    pub speaker_names: HashMap<String, String>,
     #[serde(default)]
     pub mode: usize,
     #[serde(default)]
@@ -392,6 +395,7 @@ impl Default for Saved {
             global_hotkeys: true,
             preserve_pitch: true,
             ad_edits: HashMap::new(),
+            speaker_names: HashMap::new(),
             mode: 0,
             station: None,
             auto_next: true,

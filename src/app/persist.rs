@@ -29,6 +29,7 @@ impl AppState {
             .map(|(k, v)| (k.clone(), v.clone().normalized()))
             .collect();
         *self.library.ad_edits_mut() = saved.ad_edits.clone();
+        *self.library.speaker_names_mut() = saved.speaker_names.clone();
         self.prefs = Prefs::from_saved(&saved);
         // 设置页「减弱动效」随存档回灌（与环境变量取或），必须在首帧渲染前落进 motion 的进程级状态。
         crate::motion::set_reduced_motion(self.prefs.reduced_motion());
@@ -196,6 +197,7 @@ impl AppState {
             subscribed: self.library.subscribed().iter().cloned().collect(),
             show_prefs: self.library.show_prefs().clone(),
             ad_edits: self.library.ad_edits().clone(),
+            speaker_names: self.library.speaker_names().clone(),
             downloaded: self.library.downloaded().iter().cloned().collect(),
             queue: self.library.queue().iter().map(|e| e.id.clone()).collect(),
             // 和 `video_pos` 同一套规矩：在**上一份档**的基础上只改这一集，

@@ -31,6 +31,22 @@ pub struct SpeakerMap {
     pub inferred: bool,
 }
 
+/// 说话人改名表的键：`"<epId>:<speakerId>"`。
+pub fn override_key(ep_id: &str, id: u16) -> String {
+    format!("{ep_id}:{id}")
+}
+
+/// 说话人的显示名：用户改过名就用自定义名（裁到 24 字），否则回落到稿子里的原名。
+pub fn display_name(custom: &HashMap<String, String>, ep_id: &str, sp: &SpeakerInfo) -> String {
+    if let Some(name) = custom.get(&override_key(ep_id, sp.id)) {
+        let n: String = name.trim().chars().take(24).collect();
+        if !n.is_empty() {
+            return n;
+        }
+    }
+    sp.name.clone()
+}
+
 /// 从 VTT 行里取 `<v 名字>` / `<v.class 名字>` 的名字（不含尖括号与 class）。
 pub fn vtt_voice_name(line: &str) -> Option<String> {
     let i = line.find("<v")?;
@@ -251,6 +267,24 @@ mod tests {
         assert!(m.inferred);
         assert_eq!(m.speakers.len(), 1);
         assert_eq!(m.ids, vec![Some(0), Some(0), Some(0)]);
+    }
+
+    #[test]
+    fn custom_display_name_overrides_and_trims() {
+        let mut custom = HashMap::new();
+        let sp = SpeakerInfo {
+            id: 1,
+            name: "说话人 2".into(),
+            count: 3,
+            first_t: 0.,
+            secs: 1.,
+        };
+        assert_eq!(display_name(&custom, "ep1", &sp), "说话人 2");
+        custom.insert(override_key("ep1", 1), " 主持人 小明 ".into());
+        assert_eq!(display_name(&custom, "ep1", &sp), "主持人 小明");
+        assert_eq!(display_name(&custom, "ep2", &sp), "说话人 2");
+        custom.insert(override_key("ep1", 1), "   ".into());
+        assert_eq!(display_name(&custom, "ep1", &sp), "说话人 2");
     }
 
     #[test]

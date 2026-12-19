@@ -60,6 +60,8 @@ pub struct Library {
     show_prefs: HashMap<String, crate::store::ShowPref>,
     /// 手动修正的广告区间（按单集 id）：`AdEdit{ added, hidden }`
     ad_edits: HashMap<String, crate::store::AdEdit>,
+    /// 阅读页说话人自定义改名：`"<epId>:<speakerId>"` → 显示名
+    speaker_names: HashMap<String, String>,
 
     // —— 电台 ——
     radio_rows: Vec<crate::feed::Station>,
@@ -131,6 +133,7 @@ impl Default for Library {
             show_desc: false,
             show_prefs: HashMap::new(),
             ad_edits: HashMap::new(),
+            speaker_names: HashMap::new(),
             radio_rows: Vec::new(),
             radio_key: String::new(),
             radio_q: String::new(),
@@ -365,6 +368,12 @@ impl Library {
     }
     pub fn ad_edits_mut(&mut self) -> &mut HashMap<String, crate::store::AdEdit> {
         &mut self.ad_edits
+    }
+    pub fn speaker_names(&self) -> &HashMap<String, String> {
+        &self.speaker_names
+    }
+    pub fn speaker_names_mut(&mut self) -> &mut HashMap<String, String> {
+        &mut self.speaker_names
     }
     pub fn show_prefs_mut(&mut self) -> &mut HashMap<String, crate::store::ShowPref> {
         &mut self.show_prefs
