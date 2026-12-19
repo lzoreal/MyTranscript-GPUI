@@ -103,6 +103,8 @@ pub struct Runtime {
     /// 本次实时识别会话累计产出的行（不写回原文字稿，停下即清空，与真壳一致）。
     live_lines: Vec<LiveLine>,
     live_progress: f32,
+    /// 实时识别当前已跑到播放头前面多少秒（用于「已提前 N 秒」与进度条）
+    live_ahead: f32,
     live_seq: u64,
     live_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// 精听刚才浮层
@@ -252,6 +254,7 @@ impl Runtime {
             live_text: String::new(),
             live_lines: Vec::new(),
             live_progress: 0.,
+            live_ahead: 0.,
             live_seq: 0,
             live_cancel: None,
             clip_now: None,
@@ -524,6 +527,12 @@ impl Runtime {
     }
     pub fn live_progress_mut(&mut self) -> &mut f32 {
         &mut self.live_progress
+    }
+    pub fn live_ahead(&self) -> f32 {
+        self.live_ahead
+    }
+    pub fn live_ahead_mut(&mut self) -> &mut f32 {
+        &mut self.live_ahead
     }
     pub fn live_seq(&self) -> u64 {
         self.live_seq

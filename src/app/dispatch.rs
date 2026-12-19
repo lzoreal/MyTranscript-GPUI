@@ -278,7 +278,13 @@ impl AppState {
                 }
                 true
             }
-            AppEvent::LiveAsr { ep, seq, res } => {
+            AppEvent::LiveAsr {
+                ep,
+                seq,
+                at,
+                ahead,
+                res,
+            } => {
                 // 旧会话/换集后的迟到结果丢弃
                 if !self.rt.live_on()
                     || self.rt.live_seq() != seq
@@ -289,15 +295,19 @@ impl AppState {
                 match res {
                     Ok(text) => {
                         *self.rt.live_err_mut() = false;
-                        *self.rt.live_progress_mut() = 0.8;
+                        let lead = self.prefs.advance_secs();
+                        *self.rt.live_ahead_mut() = ahead.max(0.);
+                        // 进度条口径对齐真壳：提前量 > 0 时按 已提前 / 提前量 填充，0 时满格
+                        *self.rt.live_progress_mut() = live::live_pct(ahead, lead);
                         if !text.trim().is_empty() {
                             *self.rt.live_text_mut() = text.clone();
-                            self.live_append_line(&text);
+                            self.live_append_line_at(at, &text);
                         }
                     }
                     Err(e) => {
                         *self.rt.live_err_mut() = true;
                         *self.rt.live_progress_mut() = 0.;
+                        *self.rt.live_ahead_mut() = 0.;
                         *self.rt.live_text_mut() = format!("实时识别不可用：{e}");
                     }
                 }

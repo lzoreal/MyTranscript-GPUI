@@ -70,6 +70,10 @@ pub enum AppEvent {
     LiveAsr {
         ep: String,
         seq: u64,
+        /// 这段识别结果对应的正片起始秒（提前识别时落在播放头之后）
+        at: f32,
+        /// 识别完成时领先播放头的秒数
+        ahead: f32,
         res: AppResult<String>,
     },
     VidAsr {

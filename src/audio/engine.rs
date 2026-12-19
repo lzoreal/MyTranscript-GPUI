@@ -13,6 +13,8 @@ enum Cmd {
     Pause,
     Resume,
     Seek(u64),
+    /// 实时识别开启时把当前预解码缓冲灌进抽头（补上开 tap 前已解码的那几秒）
+    TapSeed,
     Stop,
     Volume(u32),
 }
@@ -41,6 +43,7 @@ impl Audio {
             err: Mutex::new(None),
             title: Mutex::new(None),
             tap_on: AtomicBool::new(false),
+            tap_lead_ms: AtomicU64::new(0),
             tap: Mutex::new(TapBuf::default()),
         });
         let (tx, rx) = mpsc::channel::<Cmd>();
@@ -110,7 +113,29 @@ impl Audio {
     }
     /// 实时识别：开/关解码 PCM 采样。
     pub fn live_tap(&self, on: bool) {
+        if !on {
+            self.shared.tap_lead(0);
+        }
         self.shared.tap_enable(on);
+        if on {
+            // 让音频线程把已预解码在 pending 里的那几秒也灌进抽头，避免开头漏一截
+            let _ = self.tx.send(Cmd::TapSeed);
+        }
+    }
+    /// 实时字幕提前量（秒）：让解码线程预解码到播放头之后这么多秒。
+    pub fn live_lead(&self, secs: u32) {
+        self.shared.tap_lead(secs);
+    }
+    /// 当前播放位置 / 总长度（毫秒）。
+    pub fn pos_ms(&self) -> u64 {
+        self.shared.pos_ms.load(Ordering::Relaxed)
+    }
+    pub fn len_ms(&self) -> u64 {
+        self.shared.len_ms.load(Ordering::Relaxed)
+    }
+    /// 取走一段 16k 单声道 PCM 缓冲及其内容时间。
+    pub fn live_take(&self) -> TapTake {
+        self.shared.tap_take_data()
     }
     /// 当前波形快照（每 50ms 一格 RMS，0..1；随解码进度增长）。
     pub fn wave(&self) -> Arc<Vec<f32>> {
@@ -122,7 +147,7 @@ impl Audio {
     }
     /// 取走一段 16k 单声道 PCM 缓冲（持续累加后清空）。
     pub fn live_pcm(&self) -> Vec<i16> {
-        self.shared.tap_take()
+        self.shared.tap_take_data().pcm
     }
 }
 
@@ -195,6 +220,11 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
                             shared.playing.store(true, Ordering::Relaxed);
                             shared.loading.store(false, Ordering::Relaxed);
                             cur = Some(sess);
+                            if let Some(s) = cur.as_mut()
+                                && shared.tap_on.load(Ordering::Relaxed)
+                            {
+                                s.seed_tap(&shared);
+                            }
                             wall_from = Some(std::time::Instant::now());
                         }
                         Err(e) => {
@@ -235,7 +265,17 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
                         shared.pos_ms.store(*ms, Ordering::Relaxed);
                         let paused = shared.paused.load(Ordering::Relaxed);
                         s.seek(*ms, paused);
+                        if shared.tap_on.load(Ordering::Relaxed) {
+                            shared.tap_reset();
+                        }
                         wall_from = Some(std::time::Instant::now());
+                    }
+                }
+                Cmd::TapSeed => {
+                    if shared.tap_on.load(Ordering::Relaxed)
+                        && let Some(s) = cur.as_mut()
+                    {
+                        s.seed_tap(&shared);
                     }
                 }
                 Cmd::Stop => {

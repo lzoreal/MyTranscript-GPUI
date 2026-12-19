@@ -1,9 +1,9 @@
 //! 实时识别（真壳 `#liveBtn` / `#liveBar` 的 GPUI 落地）。
 //!
 //! 真壳在 WebView 里用 WASM 流式解码播放音频；GPUI 壳直接复用播放引擎解码出的 PCM
-//! （`audio::Shared::tap_push` → 16k 单声道），后台线程每攒够 ~5 秒就交给本机
-//! faster-whisper 跑一遍，把最新一句写回 `#liveBar`。开关只控制这次会话，
-//! 不再拿「实时识别」按钮去切换 `liveAsr` 模块开关。
+//! （`audio::Shared::tap_push` → 16k 单声道）。设置「实时字幕提前量」> 0 时，解码线程
+//! 预解码到播放头之后 N 秒，识别线程按 5 秒一批从播放位置往后追，跑到播放前面；
+//! 提前量 0 时只识别已经播到的部分。每批结果带上自己的正片起始时间写回 `#liveBar`。
 
 use crate::app::*;
 use crate::theme::Palette;
@@ -14,8 +14,6 @@ use std::time::Duration;
 
 /// 每次送进 whisper 的采样数：16k × 5s。
 const CHUNK: usize = 16_000 * 5;
-/// 上限 10 秒，网络抖动攒多了也只送最近 10 秒。
-const MAX_CHUNK: usize = 16_000 * 10;
 
 impl AppState {
     /// 抽屉里的「实时识别」按钮：开 → 起会话；开过再点 → 停。
@@ -60,19 +58,37 @@ impl AppState {
         *self.rt.live_err_mut() = false;
         *self.rt.live_text_mut() = "实时识别中…".into();
         self.rt.live_lines_mut().clear();
-        *self.rt.live_progress_mut() = 0.35;
+        let lead_secs = self.prefs.advance_secs().min(600);
+        *self.rt.live_ahead_mut() = 0.;
+        *self.rt.live_progress_mut() = if lead_secs > 0 { 0. } else { 1. };
         let audio = self.rt.audio().clone();
+        audio.live_lead(lead_secs);
         audio.live_tap(true);
         let tx = self.rt.bus().sender();
         let ep_id = ep.id.clone();
+        let lead = lead_secs as f32;
         crate::task::spawn("live-asr", move || {
-            live_worker(seq, ep_id, eng, model, audio, cancel, tx)
+            live_worker(LiveJob {
+                seq,
+                ep: ep_id,
+                eng,
+                model,
+                audio,
+                cancel,
+                tx,
+                lead,
+            })
         });
+        let lead_txt = if lead_secs > 0 {
+            format!("提前 {lead_secs} 秒预识别")
+        } else {
+            "跟随播放".to_string()
+        };
         self.toast(
             if was_paused {
-                "已开始播放并开启实时识别：每 ~5 秒识别一批，只显示本次结果"
+                format!("已开始播放并开启实时识别：{lead_txt}，只显示本次结果")
             } else {
-                "实时识别已开启：每 ~5 秒识别一批，只显示本次结果，不写回文字稿"
+                format!("实时识别已开启：{lead_txt}，只显示本次结果，不写回文字稿")
             },
             cx,
         );
@@ -109,12 +125,12 @@ impl AppState {
         self.rt.live_text_mut().clear();
         self.rt.live_lines_mut().clear();
         *self.rt.live_progress_mut() = 0.;
+        *self.rt.live_ahead_mut() = 0.;
     }
 
     /// 收到实时识别结果：追加到本次会话的字幕行（不写回原文字稿）。
-    /// whisper 是按 ~5 秒批次识别的，行的起点用「当前播放位置 - 5s」近似。
-    pub fn live_append_line(&mut self, text: &str) {
-        let at = (self.library.elapsed() - 5.0).max(0.);
+    /// `at` 是这段识别的正片起始秒（提前量 > 0 时在播放头之后）。
+    pub fn live_append_line_at(&mut self, at: f32, text: &str) {
         live_push_line(self.rt.live_lines_mut(), at, text);
     }
 
@@ -133,7 +149,9 @@ impl AppState {
         }
         let err = self.rt.live_err();
         let txt = self.rt.live_text().to_string();
-        let pct = self.rt.live_progress().clamp(0., 1.);
+        let lead = self.prefs.advance_secs();
+        let ahead = self.rt.live_ahead().max(0.);
+        let pct = if err { 0. } else { live_pct(ahead, lead) };
         let dot_color = if err {
             gpui::Rgba {
                 r: 0.788,
@@ -198,6 +216,21 @@ impl AppState {
                     .text_color(p.muted)
                     .child(txt),
             )
+            .children((!err && lead > 0).then(|| {
+                div()
+                    .id("live-ahead")
+                    .tooltip(crate::ui::tip(
+                        "识别进度已跑到播放前面多少秒（设置 → 实时字幕提前量）",
+                    ))
+                    .flex_none()
+                    .px(px(5.))
+                    .py(px(1.))
+                    .rounded(px(4.))
+                    .text_size(px(10.))
+                    .font_family("Consolas")
+                    .text_color(p.status())
+                    .child(format!("已提前 {} 秒", ahead.round() as i32))
+            }))
             .children((!err).then_some(copy))
             .child(stop);
         let meter = div()
@@ -260,7 +293,8 @@ pub(crate) fn live_push_line(
     true
 }
 
-fn live_worker(
+/// 一次实时识别会话的参数（避免线程入口一长串位置参数）。
+struct LiveJob {
     seq: u64,
     ep: String,
     eng: Arc<crate::asr::Engine>,
@@ -268,7 +302,20 @@ fn live_worker(
     audio: crate::audio::Audio,
     cancel: Arc<AtomicBool>,
     tx: std::sync::mpsc::Sender<crate::events::AppEvent>,
-) {
+    lead: f32,
+}
+
+fn live_worker(job: LiveJob) {
+    let LiveJob {
+        seq,
+        ep,
+        eng,
+        model,
+        audio,
+        cancel,
+        tx,
+        lead,
+    } = job;
     let dir = crate::store::dir().join("asr");
     let _ = std::fs::create_dir_all(&dir);
     let mut stream = match crate::asr::LiveAsr::open(&eng, &model, "en") {
@@ -277,71 +324,153 @@ fn live_worker(
             let _ = tx.send(crate::events::AppEvent::LiveAsr {
                 ep,
                 seq,
+                at: 0.,
+                ahead: 0.,
                 res: Err(e),
             });
             return;
         }
     };
-    let mut pending: Vec<i16> = Vec::new();
+    // 本地已解出的 PCM 队列（16k 单声道）与队列首采样对应的正片时间
+    let mut pcm: Vec<i16> = Vec::new();
+    let mut pcm_t0: f32 = 0.;
+    let mut have_t0 = false;
+    let mut tap_gen: Option<u64> = None;
     let mut idx: u64 = 0;
+    let mut last_beat = std::time::Instant::now() - Duration::from_secs(1);
     loop {
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        pending.extend(audio.live_pcm());
-        if pending.len() < CHUNK {
-            std::thread::sleep(Duration::from_millis(250));
-            continue;
+        let pos = audio.pos_ms() as f32 / 1000.;
+        let dur = audio.len_ms() as f32 / 1000.;
+        let td = audio.live_take();
+        if tap_gen != Some(td.axis) {
+            // 时间轴换代（刚开启 / 拖动 / 换集）：旧缓冲作废
+            pcm.clear();
+            have_t0 = false;
+            tap_gen = Some(td.axis);
         }
-        if pending.len() > MAX_CHUNK {
-            let cut = pending.len() - MAX_CHUNK;
-            pending.drain(..cut);
-        }
-        let batch: Vec<i16> = std::mem::take(&mut pending);
-        // 静音不送模型（whisper 对纯静音容易幻觉出固定句子）
-        let rms = (batch.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>()
-            / batch.len().max(1) as f64)
-            .sqrt();
-        crate::log_debug!("live", "batch {} samples rms={:.0}", batch.len(), rms);
-        if rms < 150. {
-            continue;
-        }
-        idx += 1;
-        let path = dir.join(format!("live-{seq}-{idx}.wav"));
-        let res = (|| -> crate::error::AppResult<String> {
-            std::fs::write(&path, crate::asr::wav_bytes_16k(&batch)).map_err(|e| e.to_string())?;
-            stream.run(&path)
-        })();
-        let _ = std::fs::remove_file(&path);
-        crate::log_debug!("live", "transcribe ok={}", res.is_ok());
-        if cancel.load(Ordering::Relaxed) {
-            break;
-        }
-        match res {
-            Ok(text) => {
-                if !text.is_empty() {
-                    let _ = tx.send(crate::events::AppEvent::LiveAsr {
-                        ep: ep.clone(),
-                        seq,
-                        res: Ok(text),
-                    });
+        if !td.pcm.is_empty() {
+            if !have_t0 {
+                pcm_t0 = td.start_s;
+                have_t0 = true;
+            } else {
+                let expect = pcm_t0 + pcm.len() as f32 / 16_000.;
+                if (td.start_s - expect).abs() > 1.0 {
+                    // 时间不连续（理论上 seek 已换代，这里兜底）：以新段重锚
+                    pcm.clear();
+                    pcm_t0 = td.start_s;
                 }
             }
-            Err(e) => {
+            pcm.extend_from_slice(&td.pcm);
+        }
+        // 要识别到的正片时间：提前量 > 0 时跑到播放头之后 lead 秒；0 时只跟到播放头
+        let mut target = if lead > 0.05 { pos + lead } else { pos };
+        if dur > 0. {
+            target = target.min(dur);
+        }
+        let mut did_work = false;
+        while pcm.len() >= CHUNK {
+            let end_t = pcm_t0 + CHUNK as f32 / 16_000.;
+            if end_t > target + 0.35 {
+                break;
+            }
+            // 模型太慢、这段已经远落在播放头后面：整段跳过，优先追上播放位置
+            if lead > 0.05 && end_t < pos - 12. {
+                pcm.drain(..CHUNK);
+                pcm_t0 = end_t;
+                did_work = true;
+                continue;
+            }
+            let batch: Vec<i16> = pcm.drain(..CHUNK).collect();
+            let at = pcm_t0;
+            let ahead = (end_t - pos).max(0.);
+            pcm_t0 = end_t;
+            have_t0 = true;
+            did_work = true;
+            // 静音不送模型（whisper 对纯静音容易幻觉出固定句子），但仍上报进度
+            let rms = (batch.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>()
+                / batch.len().max(1) as f64)
+                .sqrt();
+            crate::log_debug!("live", "batch {} samples rms={:.0}", batch.len(), rms);
+            if rms < 150. {
                 let _ = tx.send(crate::events::AppEvent::LiveAsr {
                     ep: ep.clone(),
                     seq,
-                    res: Err(e),
+                    at,
+                    ahead,
+                    res: Ok(String::new()),
                 });
+                last_beat = std::time::Instant::now();
+                continue;
+            }
+            idx += 1;
+            let path = dir.join(format!("live-{seq}-{idx}.wav"));
+            let res = (|| -> crate::error::AppResult<String> {
+                std::fs::write(&path, crate::asr::wav_bytes_16k(&batch))
+                    .map_err(|e| e.to_string())?;
+                stream.run(&path)
+            })();
+            let _ = std::fs::remove_file(&path);
+            crate::log_debug!("live", "transcribe ok={}", res.is_ok());
+            if cancel.load(Ordering::Relaxed) {
                 break;
             }
+            match res {
+                Ok(text) => {
+                    let _ = tx.send(crate::events::AppEvent::LiveAsr {
+                        ep: ep.clone(),
+                        seq,
+                        at,
+                        ahead,
+                        res: Ok(text),
+                    });
+                    last_beat = std::time::Instant::now();
+                }
+                Err(e) => {
+                    let _ = tx.send(crate::events::AppEvent::LiveAsr {
+                        ep: ep.clone(),
+                        seq,
+                        at,
+                        ahead,
+                        res: Err(e),
+                    });
+                    break;
+                }
+            }
         }
+        if !did_work {
+            // 没活干时每 ~400ms 报一次领先秒数，进度条随播放位置连续回落
+            if last_beat.elapsed() >= Duration::from_millis(400) {
+                let done_t = if have_t0 { pcm_t0 } else { pos };
+                let ahead = (done_t - pos).max(0.);
+                let _ = tx.send(crate::events::AppEvent::LiveAsr {
+                    ep: ep.clone(),
+                    seq,
+                    at: done_t,
+                    ahead,
+                    res: Ok(String::new()),
+                });
+                last_beat = std::time::Instant::now();
+            }
+            std::thread::sleep(Duration::from_millis(120));
+        }
+    }
+}
+
+/// 进度条口径（对齐真壳 `liveUpdateMeter`）：提前量 0 时满格，否则 已提前 / 提前量。
+pub(crate) fn live_pct(ahead: f32, lead: u32) -> f32 {
+    if lead == 0 {
+        1.
+    } else {
+        (ahead.max(0.) / lead as f32).clamp(0., 1.)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::live_push_line;
+    use super::{live_pct, live_push_line};
     use crate::state::runtime::LiveLine;
 
     #[test]
@@ -360,5 +489,22 @@ mod tests {
         }
         assert_eq!(v.len(), 240);
         assert_eq!(v.last().unwrap().text, "line 299");
+    }
+
+    #[test]
+    fn live_pct_follows_lead_ratio() {
+        assert_eq!(live_pct(0., 0), 1.);
+        assert_eq!(live_pct(0., 60), 0.);
+        assert!((live_pct(15., 60) - 0.25).abs() < 1e-6);
+        assert_eq!(live_pct(90., 60), 1.);
+        assert_eq!(live_pct(-5., 60), 0.);
+    }
+
+    #[test]
+    fn live_push_line_keeps_ahead_timestamp() {
+        let mut v: Vec<LiveLine> = Vec::new();
+        assert!(live_push_line(&mut v, 65.5, "future line"));
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].at, 65.5);
     }
 }

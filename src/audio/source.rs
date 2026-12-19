@@ -674,6 +674,8 @@ pub struct Shared {
     pub title: Mutex<Option<String>>,
     /// 实时识别采样开关与 16k 单声道缓冲。
     pub tap_on: AtomicBool,
+    /// 实时字幕提前量（毫秒）：实时识别开启时，解码线程预解码到播放头之后这么多秒。
+    pub tap_lead_ms: AtomicU64,
     pub tap: Mutex<TapBuf>,
 }
 
@@ -686,6 +688,17 @@ pub struct TapBuf {
     rate: u32,
     acc: u32,
     pub buf: Vec<i16>,
+    /// `buf[0]` 对应的正片内容时间（毫秒）；空缓冲时为 None。
+    head_ms: Option<f64>,
+    /// 内容时间轴代际：seek/重开时 +1，识别线程据此丢掉旧缓冲。
+    axis: u64,
+}
+
+/// 识别线程一次取走的抽头数据：PCM、首采样内容时间（秒）与时间轴代际。
+pub struct TapTake {
+    pub pcm: Vec<i16>,
+    pub start_s: f32,
+    pub axis: u64,
 }
 
 impl Shared {
@@ -725,15 +738,31 @@ impl Shared {
     /// 开/关采样。开启时清空旧缓冲（换集/重新开启不混入上一段）。
     pub fn tap_enable(&self, on: bool) {
         self.tap_on.store(on, Ordering::Relaxed);
-        if on && let Ok(mut t) = self.tap.lock() {
-            t.rate = 0;
-            t.acc = 0;
-            t.buf.clear();
+        if on {
+            self.tap_reset();
         }
     }
 
-    /// 解码线程调用：源采样率/声道 → 16k 单声道 PCM，攒够 30s 丢最旧。
-    pub fn tap_push(&self, samples: &[i16], channels: usize, rate: u32) {
+    /// 内容时间轴跳转（拖动/换集/重开）：清空抽头并把代际 +1。
+    pub fn tap_reset(&self) {
+        if let Ok(mut t) = self.tap.lock() {
+            t.rate = 0;
+            t.acc = 0;
+            t.buf.clear();
+            t.head_ms = None;
+            t.axis = t.axis.wrapping_add(1);
+        }
+    }
+
+    /// 实时字幕提前量（秒）：0 表示只跟随播放（不额外预解码）。
+    pub fn tap_lead(&self, secs: u32) {
+        self.tap_lead_ms
+            .store(secs.min(600) as u64 * 1000, Ordering::Relaxed);
+    }
+
+    /// 解码线程调用：源采样率/声道 → 16k 单声道 PCM。
+    /// `at_ms` 是 `samples[0]` 在正片内容时间轴上的毫秒位置。
+    pub fn tap_push(&self, samples: &[i16], channels: usize, rate: u32, at_ms: f64) {
         if rate == 0 {
             return;
         }
@@ -743,6 +772,9 @@ impl Shared {
         if t.rate != rate {
             t.rate = rate;
             t.acc = 0;
+        }
+        if t.buf.is_empty() {
+            t.head_ms = Some(at_ms);
         }
         let ch = channels.max(1);
         for frame in samples.chunks_exact(ch) {
@@ -756,18 +788,90 @@ impl Shared {
                 t.buf.push((sum / ch as i32) as i16);
             }
         }
-        const CAP: usize = TAP_RATE as usize * 30;
+        // 提前量最大 600 秒；给识别线程留 20 秒余量，超出才丢最旧
+        const CAP: usize = TAP_RATE as usize * 620;
         if t.buf.len() > CAP {
             let cut = t.buf.len() - CAP;
             t.buf.drain(..cut);
+            if let Some(h) = t.head_ms.as_mut() {
+                *h += cut as f64 * 1000.0 / TAP_RATE as f64;
+            }
         }
     }
 
     /// 后台识别线程取走当前缓冲（取后清空，持续累加下一段）。
-    pub fn tap_take(&self) -> Vec<i16> {
+    pub fn tap_take_data(&self) -> TapTake {
         self.tap
             .lock()
-            .map(|mut t| std::mem::take(&mut t.buf))
-            .unwrap_or_default()
+            .map(|mut t| {
+                let pcm = std::mem::take(&mut t.buf);
+                let start_s = (t.head_ms.unwrap_or(0.) / 1000.) as f32;
+                t.head_ms = None;
+                TapTake {
+                    pcm,
+                    start_s,
+                    axis: t.axis,
+                }
+            })
+            .unwrap_or(TapTake {
+                pcm: Vec::new(),
+                start_s: 0.,
+                axis: 0,
+            })
+    }
+}
+
+#[cfg(test)]
+mod tap_tests {
+    use super::{Shared, TAP_RATE};
+    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
+
+    fn shared() -> Shared {
+        Shared {
+            pos_ms: AtomicU64::new(0),
+            len_ms: AtomicU64::new(0),
+            playing: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
+            loading: AtomicBool::new(false),
+            volume: AtomicU32::new(1000),
+            speed: AtomicU32::new(1000),
+            preserve: AtomicBool::new(true),
+            eq: AtomicU32::new(0),
+            wave: std::sync::Mutex::new(std::sync::Arc::new(Vec::new())),
+            wave_gen: AtomicU64::new(0),
+            err: std::sync::Mutex::new(None),
+            title: std::sync::Mutex::new(None),
+            tap_on: AtomicBool::new(false),
+            tap_lead_ms: AtomicU64::new(0),
+            tap: std::sync::Mutex::new(super::TapBuf::default()),
+        }
+    }
+
+    #[test]
+    fn tap_carries_content_time_and_generation() {
+        let s = shared();
+        s.tap_enable(true);
+        // 16k 源：一秒采样 = 16000 个 i16 帧，内容时间从 12.5s 起
+        let one_sec = vec![100i16; TAP_RATE as usize];
+        s.tap_push(&one_sec, 1, TAP_RATE, 12_500.);
+        let d = s.tap_take_data();
+        assert_eq!(d.pcm.len(), TAP_RATE as usize);
+        assert!((d.start_s - 12.5).abs() < 1e-3);
+        // 连续第二段：清空后重新起头，时间由推送方给出
+        s.tap_push(&one_sec, 1, TAP_RATE, 13_500.);
+        let d2 = s.tap_take_data();
+        assert!((d2.start_s - 13.5).abs() < 1e-3);
+        assert_eq!(d2.axis, d.axis);
+        // seek 重置：缓冲清空且代际 +1
+        s.tap_reset();
+        let d3 = s.tap_take_data();
+        assert!(d3.pcm.is_empty());
+        assert_ne!(d3.axis, d2.axis);
+        // 提前量写入限幅
+        s.tap_lead(9999);
+        assert_eq!(
+            s.tap_lead_ms.load(std::sync::atomic::Ordering::Relaxed),
+            600_000
+        );
     }
 }

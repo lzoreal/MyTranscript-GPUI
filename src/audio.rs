@@ -69,6 +69,9 @@ struct Session {
     wave: wave::WaveBuf,
     /// 上次发布波形后又新落了几格（攒够 ≈1 秒再换 Arc）。
     wave_new: u32,
+    /// 当前解码段的起点（毫秒）与该段累计已解码帧数：给实时识别抽头标内容时间。
+    base_ms: u64,
+    decoded_frames: u64,
     finished: bool,
     seekable: bool,
     packets: u64,
@@ -203,6 +206,8 @@ impl Session {
             eq: eq::Eq::new(),
             wave: wave::WaveBuf::new(rate, channels),
             wave_new: 0,
+            base_ms: 0,
+            decoded_frames: 0,
             finished: false,
             seekable,
             packets: 0,
@@ -416,6 +421,8 @@ impl Session {
         self.phase = 0.;
         self.wsola.reset();
         self.eq.reset();
+        self.base_ms = base;
+        self.decoded_frames = 0;
         // 波形按内容帧位置写回对应格（向后 seek 覆盖，向前 seek 留空）
         self.wave.seek(base.saturating_mul(self.rate as u64) / 1000);
         self.wave_new = 0;
@@ -451,13 +458,32 @@ impl Session {
         (self.pending.len() / ch).saturating_sub(self.phase as usize)
     }
 
+    /// 开 tap 之前已预解码在 `pending` 里的音频，按内容时间原地灌进抽头。
+    fn seed_tap(&mut self, shared: &Shared) {
+        let ch = self.channels.max(1);
+        let frames = self.pending.len() / ch;
+        let skip = (self.phase as usize).min(frames);
+        if skip >= frames {
+            return;
+        }
+        let left = frames - skip;
+        let end_ms = self.base_ms as f64 + self.decoded_frames as f64 * 1000.0 / self.rate as f64;
+        let at_ms = (end_ms - left as f64 * 1000.0 / self.rate as f64).max(0.);
+        let raw = self.pending[skip * ch..].to_vec();
+        shared.tap_push(&raw, ch, self.rate, at_ms);
+    }
+
     /// 解码一包并追加到 PCM 预解码缓存；顺带把原始采样送给实时字幕的 tap。
     /// 返回 false 表示流已经到结尾。
     fn append_decoded(&mut self, shared: &Shared) -> bool {
         match self.next_samples() {
             Some(raw) => {
+                let frames = raw.len() / self.channels.max(1);
+                let at_ms =
+                    self.base_ms as f64 + self.decoded_frames as f64 * 1000.0 / self.rate as f64;
+                self.decoded_frames += frames as u64;
                 if shared.tap_on.load(Ordering::Relaxed) {
-                    shared.tap_push(&raw, self.channels, self.rate);
+                    shared.tap_push(&raw, self.channels, self.rate, at_ms);
                 }
                 // 波形：按 50ms 一格攒峰值，攒够 20 格（≈1s）发一次新快照
                 let n = self.wave.push(&raw);
@@ -483,10 +509,28 @@ impl Session {
     }
 
     /// 把内存里的预解码 PCM 保持在 `PCM_AHEAD_SECS` 的储备（抗网络抖动靠它，不靠塞满声卡队列）。
+    /// 实时识别开启且设置了提前量时，目标储备扩到「提前量 + 正常缓冲」，
+    /// 但每次调用最多多解 2 秒，避免开播/拖动瞬间把音频线程堵住。
     fn decode_ahead(&mut self, shared: &Shared) {
-        let target = (self.rate as f64 * PCM_AHEAD_SECS as f64) as usize;
+        let mut secs = PCM_AHEAD_SECS;
+        if shared.tap_on.load(Ordering::Relaxed) {
+            let lead = shared.tap_lead_ms.load(Ordering::Relaxed) as f32 / 1000.;
+            if lead > 0. {
+                secs = secs.max(lead.clamp(0., 600.) + PCM_AHEAD_SECS);
+            }
+        }
+        let target = (self.rate as f64 * secs as f64) as usize;
+        let budget_frames = if secs > PCM_AHEAD_SECS + 0.1 {
+            (self.rate as usize * 2).max(1) as u64
+        } else {
+            u64::MAX
+        };
+        let start_frames = self.decoded_frames;
         while self.backlog_frames() < target && !self.finished {
             if !self.append_decoded(shared) {
+                break;
+            }
+            if self.decoded_frames.saturating_sub(start_frames) >= budget_frames {
                 break;
             }
         }
