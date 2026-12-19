@@ -28,6 +28,7 @@ pub mod mindmap;
 pub mod models;
 pub mod overview;
 pub mod practice;
+pub mod radio_edit;
 pub mod rules;
 pub mod speaker;
 pub mod store;

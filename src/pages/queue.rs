@@ -341,6 +341,80 @@ impl AppState {
             ),
         );
 
+        // —— 个人电台：从近 24 小时 / 7 天摘录挑 6–10 段拼一期，点条目直跳台 ——
+        let radio_box = {
+            let segs = self.ui.radio_segs().clone();
+            let label = self.ui.radio_label().clone();
+            let mut rr = div().flex().flex_col();
+            if segs.is_empty() {
+                rr = rr.child(
+                    div()
+                        .py(px(12.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child("从近 24 小时 / 7 天的摘录里挑 6–10 段拼成一期个人电台：先摘几句金句，再点下面按钮生成。"),
+                );
+            }
+            for (i, s) in segs.iter().enumerate() {
+                let text = short(&format!("{} · {}", s.show, s.text), 78);
+                let stamp = crate::data::clock(s.t as f32);
+                let hkey = format!("radio-seg-{i}");
+                let hkey2 = hkey.clone();
+                rr = rr.child(
+                    div()
+                        .id(("radio-seg", i))
+                        .flex()
+                        .items_baseline()
+                        .gap(px(10.))
+                        .py(px(8.))
+                        .when(i > 0, |d| d.border_t_1().border_color(p.line))
+                        .cursor_pointer()
+                        .text_color(self.rt.motion().hover_color(hkey.as_str(), p.ink, p.accent))
+                        .child(self.rt.motion().hover_probe(hkey2.clone(), hkey2))
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family("Consolas")
+                                .text_size(px(10.5))
+                                .text_color(p.accent)
+                                .child(stamp),
+                        )
+                        .child(div().text_size(px(12.)).child(text))
+                        .on_click(cx.listener(move |this, _, _, cx| this.radio_seg_play(i, cx))),
+                );
+            }
+            let playable = !segs.is_empty();
+            card_shell(p, "个人电台", &label).child(rr).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .pt(px(10.))
+                    .border_t_1()
+                    .border_color(p.line)
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "▶ 播放电台", true)
+                            .id("radio-play")
+                            .when(!playable, |d| d.opacity(0.45))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.ui.radio_segs().is_empty() {
+                                    this.radio_seg_play(0, cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "生成今日", false)
+                            .id("radio-day")
+                            .on_click(cx.listener(|this, _, _, cx| this.radio_build(1, cx))),
+                    )
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "生成本周", false)
+                            .id("radio-week")
+                            .on_click(cx.listener(|this, _, _, cx| this.radio_build(7, cx))),
+                    ),
+            )
+        };
+
         let list = if queue.is_empty() && (p.kind == crate::theme::Kind::Console || p.pack.poster())
         {
             // 统一走公共空态（海报墙为无外层卡片的 `.empty-line`，面板底 + 细边）。
@@ -396,6 +470,7 @@ impl AppState {
             })
             .child(head)
             .child(rules_box)
+            .child(radio_box)
             .child(list);
         if p.kind == crate::theme::Kind::Console || p.pack.poster() {
             page

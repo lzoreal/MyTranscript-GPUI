@@ -389,6 +389,9 @@ pub struct Ui {
     ov: OvCard,
     /// 阅读页「按说话人浏览」选中的说话人 id（None = 全部）
     speaker_filter: Option<u16>,
+    /// 队列页「个人电台」：标题行 + 当前选出的片段
+    radio_label: String,
+    radio_segs: Vec<mt_core::radio_edit::RadioSeg>,
     /// 全局统一确认框：清空/删除/移除等破坏性操作先落到这里，由 `confirm_layer` 渲染
     confirm: Option<ConfirmAction>,
 
@@ -670,6 +673,8 @@ impl Ui {
             excerpt_clear_ask: false,
             ov: OvCard::default(),
             speaker_filter: None,
+            radio_label: String::new(),
+            radio_segs: Vec::new(),
             confirm: None,
 
             disc_sort: 0,
@@ -1914,5 +1919,21 @@ impl Ui {
 
     pub fn speaker_filter_mut(&mut self) -> &mut Option<u16> {
         &mut self.speaker_filter
+    }
+
+    /// 队列页「个人电台」标题。
+    pub fn radio_label(&self) -> &String {
+        &self.radio_label
+    }
+
+    /// 队列页「个人电台」片段列表。
+    pub fn radio_segs(&self) -> &Vec<mt_core::radio_edit::RadioSeg> {
+        &self.radio_segs
+    }
+
+    /// 写入生成好的个人电台。
+    pub(crate) fn set_radio(&mut self, label: String, segs: Vec<mt_core::radio_edit::RadioSeg>) {
+        self.radio_label = label;
+        self.radio_segs = segs;
     }
 }

@@ -118,6 +118,7 @@ mod overview;
 mod persist;
 mod playback;
 mod playlists;
+mod radio_edit;
 mod render;
 mod rules;
 mod share;

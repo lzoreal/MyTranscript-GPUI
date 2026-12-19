@@ -6,7 +6,7 @@ use crate::data::Episode;
 use crate::store::{EXCERPT_MAX, Excerpt};
 
 impl AppState {
-    fn find_ep_any(&self, id: &str) -> Option<Episode> {
+    pub(crate) fn find_ep_any(&self, id: &str) -> Option<Episode> {
         self.library
             .episodes()
             .iter()
