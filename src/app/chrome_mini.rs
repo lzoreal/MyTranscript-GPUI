@@ -261,7 +261,11 @@ impl AppState {
                         .items_center()
                         .gap(px(16.))
                         .w_full()
-                        .max_w(px(1160.))
+                        .max_w(px(if self.ui.page() == crate::app::Page::Reader {
+                            880.
+                        } else {
+                            1160.
+                        }))
                         .px(px(18.))
                         .py(px(10.))
                         .border_1()
@@ -388,7 +392,11 @@ impl AppState {
                         .child(
                             div()
                                 .flex_none()
-                                .w(px(520.))
+                                .w(px(if self.ui.page() == crate::app::Page::Reader {
+                                    360.
+                                } else {
+                                    520.
+                                }))
                                 .min_w(px(180.))
                                 .flex()
                                 .flex_col()

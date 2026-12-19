@@ -2,6 +2,7 @@
 //! 左侧 220px 剧集栏、右侧 250px 笔记栏，top 0 → bottom 136px，底色 #0a0a0c，
 //! 用 260ms ease-out 从两侧滑入；展开时正文与顶栏让出对应宽度。
 use crate::app::{AppState, Page, Sheet};
+use crate::theme::Palette;
 use crate::ui;
 use gpui::prelude::*;
 use gpui::{Animation, AnimationExt, AnyElement, Context, FontWeight, div, px, rgb, rgba};
@@ -11,12 +12,11 @@ const SERIES_W: f32 = 220.;
 const NOTES_W: f32 = 250.;
 const RAIL_BG: u32 = 0x0a0a0c;
 const LINE: u32 = 0xffffff0e;
-const INK: u32 = 0xf7f4ee;
-const MUTED: u32 = 0xf7f4ee99;
 
 impl AppState {
     fn rail_header(
         &self,
+        p: &Palette,
         rail_w: f32,
         kicker: &'static str,
         title: String,
@@ -24,8 +24,10 @@ impl AppState {
         cx: &mut Context<Self>,
         close: fn(&mut Self),
     ) -> gpui::Div {
+        let surv = p.pack == crate::theme::Pack::Surveillance;
         let inner_w = rail_w - 32.;
         let text_w = inner_w - 26. - 10.;
+        let edge = if surv { p.line } else { rgba(0xffffff1a) };
         div()
             .flex()
             .w(px(inner_w))
@@ -35,7 +37,7 @@ impl AppState {
             .pb(px(14.))
             .mb(px(10.))
             .border_b_1()
-            .border_color(rgba(0xffffff1a))
+            .border_color(edge)
             .child(
                 div()
                     .flex()
@@ -45,18 +47,19 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(px(10.5))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgba(0xf7f4ee73))
+                            .text_color(if surv { p.accent } else { rgba(0xf7f4ee73) })
                             .child(ui::tracked(kicker)),
                     )
                     .child(
                         div()
-                            .mt(px(5.))
-                            .text_size(px(15.))
+                            .mt(px(7.))
+                            .font_family(if surv { p.font() } else { "Segoe UI" })
+                            .text_size(px(if surv { 16. } else { 15. }))
                             .font_weight(FontWeight::BOLD)
-                            .line_height(px(19.))
-                            .text_color(rgb(INK))
+                            .line_height(px(20.))
+                            .text_color(p.ink)
                             .line_clamp(2)
                             .child(title),
                     ),
@@ -69,11 +72,16 @@ impl AppState {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(999.))
+                    .rounded(if surv { px(0.) } else { px(999.) })
+                    .border_1()
+                    .border_color(if surv { p.line } else { rgba(0x00000000) })
                     .text_size(px(12.))
-                    .text_color(rgba(MUTED))
+                    .text_color(p.muted)
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgba(0xffffff0f)).text_color(rgb(0xfd5c47)))
+                    .hover(|s| {
+                        s.bg(if surv { p.wash() } else { rgba(0xffffff0f) })
+                            .text_color(p.accent)
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         close(this);
                         cx.notify();
@@ -83,8 +91,15 @@ impl AppState {
     }
 
     /// 左侧剧集栏：当前节目的剧集列表（最多 60 条，当前集靠前时补齐）。
-    pub(crate) fn poster_series_rail(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.ui.reader_series_open();
+    pub(crate) fn poster_series_rail(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let surv = p.pack == crate::theme::Pack::Surveillance;
+        let open = self.ui.reader_series_open() || (surv && self.ui.reader_series_anim() == 0);
+        let (line, muted, accent, ink) = (
+            if surv { p.line } else { rgba(LINE) },
+            p.muted,
+            p.accent,
+            p.ink,
+        );
         let eps = self.library.episodes().clone();
         let cur = self.current_episode().cloned();
         let total = eps.len();
@@ -94,6 +109,7 @@ impl AppState {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "当前节目".into());
         let header = self.rail_header(
+            p,
             SERIES_W,
             "SERIES",
             title,
@@ -133,7 +149,7 @@ impl AppState {
                     div()
                         .pt(px(14.))
                         .text_size(px(13.))
-                        .text_color(rgba(MUTED))
+                        .text_color(muted)
                         .child("这档节目还没有可显示的剧集。"),
                 );
             }
@@ -151,10 +167,12 @@ impl AppState {
                         .gap(px(4.))
                         .py(px(10.))
                         .border_b_1()
-                        .border_color(rgba(LINE))
-                        .text_color(if on { rgb(0xfd5c47) } else { rgba(MUTED) })
+                        .border_color(line)
+                        .text_color(if on { accent } else { muted })
                         .cursor_pointer()
-                        .hover(|s| s.bg(rgba(0xffffff0f)).text_color(rgb(0xfd5c47)))
+                        .hover(move |s| {
+                            s.bg(gpui::Hsla::from(ink).opacity(0.06)).text_color(accent)
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(pos) =
                                 this.library.episodes().iter().position(|e| e.id == id)
@@ -170,7 +188,7 @@ impl AppState {
                                 .font_family("Consolas")
                                 .text_size(px(11.))
                                 .line_height(px(16.5))
-                                .text_color(if on { rgb(0xfd5c47) } else { rgba(MUTED) })
+                                .text_color(if on { accent } else { muted })
                                 .child(num),
                         )
                         .child(
@@ -193,7 +211,7 @@ impl AppState {
                 div()
                     .pt(px(14.))
                     .text_size(px(13.))
-                    .text_color(rgba(MUTED))
+                    .text_color(muted)
                     .child("还没有打开单集。"),
             );
         }
@@ -201,7 +219,7 @@ impl AppState {
             .id("poster-series-rail")
             .absolute()
             .top(px(0.))
-            .bottom(px(RAIL_BOTTOM))
+            .bottom(px(if surv { 104. } else { RAIL_BOTTOM }))
             .w(px(SERIES_W))
             .flex()
             .flex_col()
@@ -209,9 +227,9 @@ impl AppState {
             .px(px(16.))
             .pt(px(70.))
             .pb(px(22.))
-            .bg(rgb(RAIL_BG))
+            .bg(if surv { p.nav } else { rgb(RAIL_BG) })
             .border_r_1()
-            .border_color(rgba(LINE))
+            .border_color(line)
             .occlude()
             .child(
                 div()
@@ -225,8 +243,12 @@ impl AppState {
             );
         let rev = self.ui.reader_series_anim();
         if rev == 0 {
-            // 首次进入阅读页：静态收起在屏幕外，不能播一遍滑出动画。
-            rail.left(px(-SERIES_W)).into_any_element()
+            // 首次进入阅读页：静态收起在屏幕外，不能播一遍滑出动画；监控美学默认展开双栏。
+            if surv && open {
+                rail.left(px(0.)).into_any_element()
+            } else {
+                rail.left(px(-SERIES_W)).into_any_element()
+            }
         } else {
             rail.with_animation(
                 ("poster-series-rail-anim", rev),
@@ -245,8 +267,17 @@ impl AppState {
     }
 
     /// 右侧笔记栏：当前单集卡 + 快捷动作 + 本集笔记。
-    pub(crate) fn poster_notes_rail(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.ui.reader_notes_open();
+    pub(crate) fn poster_notes_rail(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let surv = p.pack == crate::theme::Pack::Surveillance;
+        let open = self.ui.reader_notes_open() || (surv && self.ui.reader_notes_anim() == 0);
+        let (line, edge, muted, accent, ink, r_small) = (
+            if surv { p.line } else { rgba(LINE) },
+            if surv { p.line } else { rgba(0xffffff1a) },
+            p.muted,
+            p.accent,
+            p.ink,
+            if surv { px(0.) } else { px(2.) },
+        );
         let cur = self.current_episode().cloned();
         let notes: Vec<_> = cur
             .as_ref()
@@ -261,6 +292,7 @@ impl AppState {
             })
             .unwrap_or_default();
         let header = self.rail_header(
+            p,
             NOTES_W,
             "MARGIN NOTES",
             "本集".into(),
@@ -292,7 +324,7 @@ impl AppState {
                     .gap(px(12.))
                     .pb(px(14.))
                     .border_b_1()
-                    .border_color(rgba(0xffffff1a))
+                    .border_color(edge)
                     .child(ui::cover(
                         self.rt.art(),
                         ui::initial_of(show),
@@ -310,7 +342,7 @@ impl AppState {
                                 div()
                                     .text_size(px(13.5))
                                     .line_height(px(19.))
-                                    .text_color(rgb(INK))
+                                    .text_color(ink)
                                     .line_clamp(3)
                                     .child(if ep.title.is_empty() {
                                         "(无标题)".to_string()
@@ -324,7 +356,7 @@ impl AppState {
                                     .font_family("Consolas")
                                     .text_size(px(11.))
                                     .line_height(px(16.))
-                                    .text_color(rgba(MUTED))
+                                    .text_color(muted)
                                     .line_clamp(2)
                                     .child(format!("{} · {}", show, ep.date)),
                             ),
@@ -341,16 +373,12 @@ impl AppState {
                     .py(px(8.))
                     .px(px(6.))
                     .border_1()
-                    .border_color(rgba(0xffffff1a))
-                    .rounded(px(2.))
+                    .border_color(edge)
+                    .rounded(r_small)
                     .text_size(px(11.))
-                    .text_color(rgba(MUTED))
+                    .text_color(muted)
                     .cursor_pointer()
-                    .hover(|s| {
-                        s.border_color(rgb(0xfd5c47))
-                            .text_color(rgb(0xfd5c47))
-                            .bg(rgba(0xffffff0f))
-                    })
+                    .hover(move |s| s.border_color(accent).text_color(accent).bg(p.wash()))
                     .child(label)
             };
             let mut grid = div().flex().flex_wrap().gap(px(4.)).mt(px(12.)).mb(px(16.));
@@ -394,7 +422,7 @@ impl AppState {
                     .font_family("Consolas")
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(rgba(MUTED))
+                    .text_color(muted)
                     .child(ui::tracked("本集笔记"))
                     .child(format!("{}", notes.len())),
             );
@@ -404,7 +432,7 @@ impl AppState {
                         .pt(px(14.))
                         .text_size(px(13.))
                         .line_height(px(22.))
-                        .text_color(rgba(MUTED))
+                        .text_color(muted)
                         .child("还没有这集的笔记。点上面的“记笔记”或在下方正文里选中一句。"),
                 );
             }
@@ -414,12 +442,12 @@ impl AppState {
                         .id(("poster-rail-note", i))
                         .py(px(9.))
                         .border_b_1()
-                        .border_color(rgba(LINE))
+                        .border_color(line)
                         .child(
                             div()
                                 .text_size(px(13.))
                                 .line_height(px(18.))
-                                .text_color(rgb(INK))
+                                .text_color(ink)
                                 .child(if n.title.is_empty() {
                                     "笔记".into()
                                 } else {
@@ -432,7 +460,7 @@ impl AppState {
                                 .font_family("Consolas")
                                 .text_size(px(11.))
                                 .line_height(px(16.5))
-                                .text_color(rgba(MUTED))
+                                .text_color(muted)
                                 .line_clamp(3)
                                 .child({
                                     let mut s: String = n.body.chars().take(120).collect();
@@ -453,7 +481,7 @@ impl AppState {
                     .pt(px(14.))
                     .text_size(px(13.))
                     .line_height(px(22.))
-                    .text_color(rgba(MUTED))
+                    .text_color(muted)
                     .child("打开一集后，这里会显示封面、笔记和快捷阅读操作。"),
             );
         }
@@ -461,7 +489,7 @@ impl AppState {
             .id("poster-notes-rail")
             .absolute()
             .top(px(0.))
-            .bottom(px(RAIL_BOTTOM))
+            .bottom(px(if surv { 104. } else { RAIL_BOTTOM }))
             .w(px(NOTES_W))
             .flex()
             .flex_col()
@@ -469,9 +497,9 @@ impl AppState {
             .px(px(16.))
             .pt(px(70.))
             .pb(px(22.))
-            .bg(rgb(RAIL_BG))
+            .bg(if surv { p.nav } else { rgb(RAIL_BG) })
             .border_l_1()
-            .border_color(rgba(LINE))
+            .border_color(line)
             .occlude()
             .child(
                 div()
@@ -485,7 +513,11 @@ impl AppState {
             );
         let rev = self.ui.reader_notes_anim();
         if rev == 0 {
-            rail.right(px(-NOTES_W)).into_any_element()
+            if surv && open {
+                rail.right(px(0.)).into_any_element()
+            } else {
+                rail.right(px(-NOTES_W)).into_any_element()
+            }
         } else {
             rail.with_animation(
                 ("poster-notes-rail-anim", rev),

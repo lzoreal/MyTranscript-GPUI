@@ -613,8 +613,8 @@ impl Render for AppState {
                 // 精听四步浮层：挂在根层、顶栏下方，不跟着 #scroller 滚走；
                 // 先于左右侧栏挂载，侧栏打开时盖在它上面。
                 root = root.child(self.intensive_float_layer(&p, vw, cx));
-                root = root.child(self.poster_series_rail(cx));
-                root = root.child(self.poster_notes_rail(cx));
+                root = root.child(self.poster_series_rail(&p, cx));
+                root = root.child(self.poster_notes_rail(&p, cx));
             }
             if chrome_on {
                 root = root.child(self.poster_topbar(&p, window.is_maximized(), cx));
@@ -688,9 +688,15 @@ impl Render for AppState {
             return root;
         }
 
+        let surv_reader = p.pack == crate::theme::Pack::Surveillance
+            && self.ui.page() == Page::Reader
+            && !self.ui.player_open()
+            && !self.ui.immersive();
+        let surv_series_open = self.ui.reader_series_open() || self.ui.reader_series_anim() == 0;
+        let surv_notes_open = self.ui.reader_notes_open() || self.ui.reader_notes_anim() == 0;
         if top_shell {
             root = root.child(self.console_strip(&p, vw, cx));
-        } else if self.prefs.sidebar() {
+        } else if self.prefs.sidebar() && !surv_reader {
             let bar = self.sidebar(&p, cx);
             if p.pack.island() {
                 // 浮岛侧栏：外层留 12px 边，岛自己圆角
@@ -716,15 +722,6 @@ impl Render for AppState {
             root = root.child(self.crt_layer(&p));
         }
 
-        let body = self.page_body(&p, window, cx);
-        // 换页时整页淡入 + 上移 8px（180ms）。GPUI 的帧由动画驱动，帧率只在这段窗口内抬升；
-        // 静置时时钟不再无脑 10Hz 重绘（见 app/video.rs start_clock）。
-        // page_body 是 AnyElement（没有样式方法），所以外面包一层同宽的 div 做动画载体。
-        let body = div().w_full().min_w_0().child(body).with_animation(
-            ("page-in", self.ui.page_gen()),
-            Animation::new(crate::motion::anim_dur(180)).with_easing(gpui::ease_out_quint()),
-            |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
-        );
         let mut main = div()
             .flex()
             .flex_col()
@@ -732,39 +729,69 @@ impl Render for AppState {
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
-            .child(self.topbar(&p, window, cx))
-            .child(
-                div()
-                    .id("scroller")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(self.ui.scroll())
-                    .flex()
-                    .flex_col()
-                    .items_stretch()
-                    .child(
-                        div()
-                            .h(px(if self.prefs.kind() == Kind::Console {
-                                0.
-                            } else {
-                                30.
-                            }))
-                            .flex_none(),
-                    )
-                    .child(div().flex().w_full().min_w_0().flex_none().child(body))
-                    // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
-                    .when(self.prefs.kind() == Kind::Console, |d| d.pb(px(0.))),
+            .when(surv_reader && surv_series_open, |d| d.pl(px(220.)))
+            .when(surv_reader && surv_notes_open, |d| d.pr(px(250.)))
+            .when(!surv_reader, |d| d.child(self.topbar(&p, window, cx)));
+        let surv_reader_el = if surv_reader {
+            Some(self.reader_full(&p, window, cx))
+        } else {
+            None
+        };
+        if surv_reader_el.is_none() {
+            let body = self.page_body(&p, window, cx);
+            // 换页时整页淡入 + 上移 8px（180ms）。GPUI 的帧由动画驱动，帧率只在这段窗口内抬升；
+            // 静置时时钟不再无脑 10Hz 重绘（见 app/video.rs start_clock）。
+            // page_body 是 AnyElement（没有样式方法），所以外面包一层同宽的 div 做动画载体。
+            let body = div().w_full().min_w_0().child(body).with_animation(
+                ("page-in", self.ui.page_gen()),
+                Animation::new(crate::motion::anim_dur(180)).with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t).relative().top(px(8.0 * (1.0 - t))),
             );
+            let scroller = div()
+                .id("scroller")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(self.ui.scroll())
+                .flex()
+                .flex_col()
+                .items_stretch()
+                .child(
+                    div()
+                        .h(px(if self.prefs.kind() == Kind::Console {
+                            0.
+                        } else {
+                            30.
+                        }))
+                        .flex_none(),
+                )
+                .child(div().flex().w_full().min_w_0().flex_none().child(body))
+                // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
+                .when(self.prefs.kind() == Kind::Console, |d| d.pb(px(0.)));
+            main = main.child(scroller);
+        } else if let Some(el) = surv_reader_el {
+            main = main.child(el);
+        }
         if !self.ui.player_open() && !self.ui.immersive() && self.ui.page() != Page::Reader {
             main = main.child(self.mini_player(&p, cx));
         }
-        if self.ui.page() == Page::Reader && !self.ui.player_open() && !self.ui.immersive() {
+        if self.ui.page() == Page::Reader
+            && !self.ui.player_open()
+            && !self.ui.immersive()
+            && !surv_reader
+        {
             let left = if self.prefs.sidebar() { 220. } else { 0. };
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
+        if surv_reader {
+            main = main.child(self.mini_player(&p, cx));
+        }
         root = root.child(main);
+        if surv_reader {
+            root = root.child(self.poster_series_rail(&p, cx));
+            root = root.child(self.poster_notes_rail(&p, cx));
+        }
         if self.ui.theme_pop_open() {
             root = root.child(self.theme_picker_layer(&p, vw, cx));
         }

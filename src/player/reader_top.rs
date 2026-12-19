@@ -6,6 +6,99 @@ use crate::theme::Palette;
 use gpui::{Context, Div, div, px};
 impl AppState {
     pub(crate) fn reader_full_top(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        if p.pack == crate::theme::Pack::Surveillance {
+            let series_open = self.ui.reader_series_open() || self.ui.reader_series_anim() == 0;
+            let notes_open = self.ui.reader_notes_open() || self.ui.reader_notes_anim() == 0;
+            let show = self
+                .current_episode()
+                .map(|e| e.show.clone())
+                .unwrap_or_default();
+            let back = div()
+                .id("rdx-back")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(32.))
+                .px(px(12.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(p.line)
+                .font_family("Consolas")
+                .text_size(px(11.))
+                .text_color(p.muted)
+                .cursor_pointer()
+                .hover(|s| s.border_color(p.accent).text_color(p.accent))
+                .child("←")
+                .child("主页")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.page_mut() = Page::Home;
+                    cx.notify();
+                }));
+            let tab = |id: &'static str, label: &'static str, on: bool| {
+                div()
+                    .id(id)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(32.))
+                    .px(px(18.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if on { p.accent } else { p.line })
+                    .bg(if on {
+                        p.accent.opacity(0.08)
+                    } else {
+                        gpui::rgba(0x00000000)
+                    })
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(if on { p.accent } else { p.muted })
+                    .cursor_pointer()
+                    .child(label)
+            };
+            let series_btn = tab("rdx-tab-series", "剧集", series_open).on_click(cx.listener(
+                |this, _, _, cx| {
+                    let open = this.ui.reader_series_open() || this.ui.reader_series_anim() == 0;
+                    *this.ui.reader_series_open_mut() = !open;
+                    *this.ui.reader_series_anim_mut() += 1;
+                    cx.notify();
+                },
+            ));
+            let notes_btn =
+                tab("rdx-tab-notes", "笔记", notes_open).on_click(cx.listener(|this, _, _, cx| {
+                    let open = this.ui.reader_notes_open() || this.ui.reader_notes_anim() == 0;
+                    *this.ui.reader_notes_open_mut() = !open;
+                    *this.ui.reader_notes_anim_mut() += 1;
+                    cx.notify();
+                }));
+            return div()
+                .h(px(52.))
+                .flex_none()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(px(16.))
+                .bg(gpui::rgba(0x0a0e0cff))
+                .border_b_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(back)
+                        .child(series_btn)
+                        .child(notes_btn),
+                )
+                .child(
+                    div()
+                        .font_family("Consolas")
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .child(show.to_lowercase()),
+                );
+        }
         // ---- 顶部阅读器条（console：真壳 `.reader-top-actions` 后段覆盖） ----
         // 紧贴 62px 通道条：`html[data-theme="console"] .reader-top-actions` 高 52
         // 为背景 panel、下边框 line2；所有按钮高 26、直角、line2 描边、等宽 11px。

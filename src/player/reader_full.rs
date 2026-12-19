@@ -1170,7 +1170,7 @@ impl AppState {
                         .bg(p.line2),
                 );
         }
-        let intensive = if immersive {
+        let intensive = if immersive || p.pack == crate::theme::Pack::Surveillance {
             None
         } else {
             self.intensive_bar(p, 760., cx)
@@ -1220,7 +1220,7 @@ impl AppState {
                     .child(pill),
             );
         }
-        if !immersive {
+        if !immersive && p.pack != crate::theme::Pack::Surveillance {
             root_div = root_div.child(dock);
         }
         root_div
