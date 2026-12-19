@@ -38,7 +38,8 @@ impl AppState {
         self.toast("已复制思维导图 Markdown 大纲", cx);
     }
 
-    /// 导出当前集思维导图为 SVG（写到工作目录 `out/mindmap-<集id>.svg`）。
+    /// 导出当前集思维导图为 SVG（写到统一导出目录 `%LOCALAPPDATA%\myt-gpui\export\mindmap-<集id>.svg`；
+    /// 不依赖进程当前工作目录，从快捷方式/任意目录启动都落在同一处，和字幕/金句卡导出同目录）。
     pub fn mindmap_export(&mut self, cx: &mut Context<Self>) {
         let map = self.mindmap_data();
         if map.branches.is_empty() {
@@ -59,9 +60,7 @@ impl AppState {
                 }
             })
             .collect();
-        let dir = std::env::current_dir()
-            .unwrap_or_else(|_| std::path::PathBuf::from("."))
-            .join("out");
+        let dir = crate::app::dirs_export();
         if let Err(e) = std::fs::create_dir_all(&dir) {
             self.toast(format!("建导出目录失败：{e}"), cx);
             return;

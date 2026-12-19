@@ -1,5 +1,6 @@
 //! 金句轮播图导出：把本集摘录 + 文字稿里挑出的 3–5 句金句画成 1080×1350 PNG，
-//! 落到 `out/carousel-<集id>/01.png ..`（复用 `sharecard` 的金句卡光栅化）。
+//! 落到统一导出目录 `%LOCALAPPDATA%\myt-gpui\export\carousel-<集id>\01.png ..`
+//! （与字幕/金句卡导出同目录，复用 `sharecard` 的金句卡光栅化）。
 
 use crate::app::*;
 use mt_core::carousel::{self, CarouselCard};
@@ -45,7 +46,8 @@ impl AppState {
                 }
             })
             .collect();
-        let dir = std::path::PathBuf::from("out").join(format!("carousel-{safe}"));
+        let dir = crate::app::dirs_export().join(format!("carousel-{safe}"));
+        let _ = std::fs::create_dir_all(&dir);
         let mut ok = 0usize;
         let mut first = String::new();
         let mut fail: Option<String> = None;
