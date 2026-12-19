@@ -51,10 +51,177 @@ pub fn load() -> Option<Saved> {
 
 /// 读档：先按版本迁移，再反序列化。
 /// 解析失败**不静默丢掉用户数据**，而是把原文件改名成 `state.json.bad-<时间戳>` 留证。
+/// 机密字段（AI Key / 翻译 Key）在磁盘上的加密前缀。
+/// 形如 `dpapi:v1:<hex>`，由 Windows DPAPI（当前登录用户作用域）保护；
+/// 内存里的 `Saved` / `Prefs` 仍是明文，只在落盘/读盘边界加解密。
+pub(crate) const SECRET_PREFIX: &str = "dpapi:v1:";
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        s.push(HEX[(b >> 4) as usize] as char);
+        s.push(HEX[(b & 0xf) as usize] as char);
+    }
+    s
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(s.len() / 2);
+    let bytes = s.as_bytes();
+    let nib = |c: u8| -> Option<u8> {
+        match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            b'A'..=b'F' => Some(c - b'A' + 10),
+            _ => None,
+        }
+    };
+    for pair in bytes.as_chunks::<2>().0 {
+        out.push((nib(pair[0])? << 4) | nib(pair[1])?);
+    }
+    Some(out)
+}
+
+#[cfg(windows)]
+fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Security::Cryptography::{
+        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData,
+    };
+    use windows::core::PCWSTR;
+    let desc: Vec<u16> = "myt-gpui secret\0".encode_utf16().collect();
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: input points to a live slice; output is an empty out-param the API fills with a
+    // LocalAlloc buffer; we immediately copy it out and free it with LocalFree.
+    unsafe {
+        CryptProtectData(
+            &input,
+            PCWSTR(desc.as_ptr()),
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+        .map_err(|e| format!("CryptProtectData: {e}"))?;
+        let out = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(output.pbData.cast())));
+        Ok(out)
+    }
+}
+
+#[cfg(windows)]
+fn dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Security::Cryptography::{
+        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptUnprotectData,
+    };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: input points to a live slice; output is an empty out-param the API fills with a
+    // LocalAlloc buffer; we immediately copy it out and free it with LocalFree.
+    unsafe {
+        CryptUnprotectData(
+            &input,
+            None,
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+        .map_err(|e| format!("CryptUnprotectData: {e}"))?;
+        let out = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(output.pbData.cast())));
+        Ok(out)
+    }
+}
+
+/// 把明文机密封进 `dpapi:v1:<hex>`；空串保持空串（未配置）。
+pub(crate) fn seal_secret(plain: &str) -> crate::error::AppResult<String> {
+    if plain.is_empty() || plain.starts_with(SECRET_PREFIX) {
+        return Ok(plain.to_string());
+    }
+    #[cfg(windows)]
+    {
+        let blob = dpapi_protect(plain.as_bytes()).map_err(crate::error::AppError::other)?;
+        Ok(format!("{SECRET_PREFIX}{}", hex_encode(&blob)))
+    }
+    #[cfg(not(windows))]
+    {
+        // 非 Windows 构建不落盘机密（避免悄悄存明文）；内存态仍可用。
+        Ok(String::new())
+    }
+}
+
+/// 解开磁盘上的机密；空串/非加密历史明文原样返回（并在 `load_from` 里自动迁移加密）。
+pub(crate) fn open_secret(stored: &str) -> crate::error::AppResult<String> {
+    if stored.is_empty() || !stored.starts_with(SECRET_PREFIX) {
+        return Ok(stored.to_string());
+    }
+    #[cfg(windows)]
+    {
+        let body = &stored[SECRET_PREFIX.len()..];
+        let blob = hex_decode(body).ok_or_else(|| crate::error::AppError::other("密钥编码损坏"))?;
+        let plain = dpapi_unprotect(&blob).map_err(crate::error::AppError::other)?;
+        String::from_utf8(plain).map_err(|_| crate::error::AppError::other("密钥不是合法文本"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = stored;
+        Err(crate::error::AppError::other(
+            "非 Windows 环境无法解密 DPAPI 密钥",
+        ))
+    }
+}
+
+/// 读档：先按版本迁移，再反序列化。
+/// 解析失败**不静默丢掉用户数据**，而是把原文件改名成 `state.json.bad-<时间戳>` 留证。
 pub fn load_from(p: &std::path::Path) -> Option<Saved> {
     let raw = fs::read_to_string(p).ok()?;
     match parse(&raw) {
-        Ok(v) => Some(v),
+        Ok(mut v) => {
+            // 机密字段：磁盘密文 → 内存明文；旧版明文存档顺手迁移成密文并清掉旧备份。
+            let mut legacy_plain = false;
+            for (slot, name) in [(&mut v.ai_key, "ai_key"), (&mut v.tr_key, "tr_key")] {
+                if slot.is_empty() {
+                    continue;
+                }
+                if slot.starts_with(SECRET_PREFIX) {
+                    match open_secret(slot) {
+                        Ok(plain) => *slot = plain,
+                        Err(e) => {
+                            crate::log_warn!(
+                                "store",
+                                "{name} 解密失败（可能换了 Windows 用户/机器），已忽略：{e}"
+                            );
+                            *slot = String::new();
+                        }
+                    }
+                } else {
+                    legacy_plain = true;
+                }
+            }
+            if legacy_plain && cfg!(windows) {
+                let dir = p.parent().unwrap_or_else(|| Path::new("."));
+                match save_at(dir, &v) {
+                    Ok(()) => crate::log_info!("store", "已把旧版明文密钥迁移为 DPAPI 密文"),
+                    Err(e) => crate::log_warn!("store", "明文密钥迁移加密失败：{e}"),
+                }
+            }
+            Some(v)
+        }
         Err(e) => {
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -204,15 +371,17 @@ pub fn save(v: &Saved) -> crate::error::AppResult<()> {
 /// 显式指定目录原子写档（写线程 / 单测用，不依赖全局路径）。
 pub fn save_at(dir: &Path, v: &Saved) -> crate::error::AppResult<()> {
     let _ = fs::create_dir_all(dir);
-    let raw = serde_json::to_string_pretty(v)?;
+    // 落盘前把 AI / 翻译密钥用当前 Windows 用户的 DPAPI 加密，state.json 里不再留明文。
+    let mut disk = v.clone();
+    disk.ai_key = seal_secret(&disk.ai_key)?;
+    disk.tr_key = seal_secret(&disk.tr_key)?;
+    let raw = serde_json::to_string_pretty(&disk)?;
     let p = dir.join("state.json");
     let tmp = p.with_extension("json.tmp");
-    fs::write(&tmp, raw)?;
-    // 覆盖前留一份上一版，坏档也能回退
-    if p.exists() {
-        fs::copy(&p, p.with_extension("json.bak"))?;
-    }
-    fs::rename(&tmp, p)?;
+    fs::write(&tmp, &raw)?;
+    fs::rename(&tmp, &p)?;
+    // 备份也写加密后的最新版本：绝不能在 .bak 里留下旧版明文密钥。
+    let _ = fs::write(p.with_extension("json.bak"), &raw);
     Ok(())
 }
 
@@ -221,6 +390,65 @@ mod tests {
     use super::*;
 
     /// 坏档：返回 None，并把原文留成 .bad-<ts>，而不是直接覆盖丢掉。
+    #[test]
+    fn secrets_are_encrypted_at_rest_and_roundtrip() {
+        let dir = std::env::temp_dir().join(format!(
+            "myt-secret-test-{}-{}",
+            std::process::id(),
+            now_stamp()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let p = dir.join("state.json");
+        let s = Saved {
+            ai_key: "sk-plaintext-secret-123456".into(),
+            tr_key: "tr-plaintext-secret-abcdef".into(),
+            ..Default::default()
+        };
+        save_at(&dir, &s).unwrap();
+        let raw = fs::read_to_string(&p).unwrap();
+        assert!(!raw.contains("sk-plaintext-secret-123456"));
+        assert!(!raw.contains("tr-plaintext-secret-abcdef"));
+        assert!(raw.contains(SECRET_PREFIX));
+        if cfg!(windows) {
+            let bak = fs::read_to_string(p.with_extension("json.bak")).unwrap();
+            assert!(!bak.contains("sk-plaintext-secret-123456"));
+            assert!(!bak.contains("tr-plaintext-secret-abcdef"));
+            let back = load_from(&p).unwrap();
+            assert_eq!(back.ai_key, "sk-plaintext-secret-123456");
+            assert_eq!(back.tr_key, "tr-plaintext-secret-abcdef");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_plaintext_secret_is_migrated_on_load() {
+        let dir = std::env::temp_dir().join(format!(
+            "myt-secret-migrate-{}-{}",
+            std::process::id(),
+            now_stamp()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("state.json");
+        let s = Saved {
+            ai_key: "sk-old-plaintext-key".into(),
+            ..Default::default()
+        };
+        let legacy = serde_json::to_string_pretty(&s).unwrap();
+        fs::write(&p, &legacy).unwrap();
+        fs::write(p.with_extension("json.bak"), &legacy).unwrap();
+        let back = load_from(&p).unwrap();
+        assert_eq!(back.ai_key, "sk-old-plaintext-key");
+        if cfg!(windows) {
+            let raw = fs::read_to_string(&p).unwrap();
+            let bak = fs::read_to_string(p.with_extension("json.bak")).unwrap();
+            assert!(!raw.contains("sk-old-plaintext-key"), "落盘应已迁移为密文");
+            assert!(raw.contains(SECRET_PREFIX));
+            assert!(!bak.contains("sk-old-plaintext-key"), "旧备份不能留明文");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn broken_doc_is_quarantined() {
         let dir = std::env::temp_dir().join(format!("myt-store-test-{}", std::process::id()));
