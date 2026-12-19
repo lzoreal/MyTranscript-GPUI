@@ -8,8 +8,8 @@ use crate::theme::Palette;
 use crate::ui;
 use gpui::{
     Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton,
-    TimedTransformation, Transformation, div, linear_color_stop, linear_gradient, point, px,
-    relative, rgb, rgba,
+    TimedTransformation, Transformation, Window, div, linear_color_stop, linear_gradient, point,
+    px, relative, rgb, rgba,
 };
 
 const MONO: &str = crate::pages::MONO;
@@ -523,14 +523,19 @@ impl AppState {
     /// - 离开后延迟 100ms 再收起（从药丸移到展开条、或手滑出 1px 不会误收）；
     /// - 收起 180ms 淡出期间重新进入：不换动画代次，沿同一段进度反向展开；
     /// - 每次进入/离开递增 `poster_dock_hover_seq`，让尚未到点的旧定时器自动作废。
-    fn poster_dock_hover_change(&mut self, on: bool, cx: &mut Context<Self>) {
+    /// - 放大卡 peek 打开时药丸仍可见：悬停药丸先收起 peek，再照常展开底栏，
+    ///   避免「鼠标压在药丸上却没有任何反应」。
+    fn poster_dock_hover_change(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         const EXPAND_DELAY_MS: u64 = 20;
         const COLLAPSE_DELAY_MS: u64 = 100;
         const FADE_MS: u64 = 200;
         *self.ui.poster_dock_hover_seq_mut() += 1;
         let seq = self.ui.poster_dock_hover_seq();
         if on {
-            if self.ui.poster_peek().is_some() || self.ui.poster_dock_open() {
+            if self.ui.poster_peek().is_some() {
+                self.poster_peek_collapse(window, cx);
+            }
+            if self.ui.poster_dock_open() {
                 return;
             }
             if self.ui.poster_dock_shown() {
@@ -587,13 +592,6 @@ impl AppState {
             });
         })
         .detach();
-    }
-
-    /// dock 展开时占掉的高度（含 20px 底距）。AES-10：墙面在 dock 展开时把这一条
-    /// 让成暗房底，墙底瓦片的标题不再被展开条压住。
-    pub(crate) fn poster_dock_reserved_h(&self) -> f32 {
-        let has_ep = self.current_episode().is_some() || self.library.live();
-        (if has_ep { 104. } else { 50. }) + 20.
     }
 
     /// 底部播放器（folia-poster）：阅读态 580px；普通页有封面固定 700px 常开；
@@ -802,8 +800,8 @@ impl AppState {
                         .id("poster-pill")
                         // `.occlude()` 会截住指针，父级悬停区收不到 over/out；药丸自身
                         // 也要挂同一套意图状态机，否则鼠标压在药丸上反而不展开。
-                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                            this.poster_dock_hover_change(*on, cx);
+                        .on_hover(cx.listener(|this, on: &bool, window, cx| {
+                            this.poster_dock_hover_change(*on, window, cx);
                         }))
                         .w(px(if slim_pill {
                             slim_w
@@ -1032,8 +1030,8 @@ impl AppState {
                         .relative()
                         .w(px(pill_w))
                         .h(px(56. + 16.))
-                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                            this.poster_dock_hover_change(*on, cx);
+                        .on_hover(cx.listener(|this, on: &bool, window, cx| {
+                            this.poster_dock_hover_change(*on, window, cx);
                         }))
                         .child(child),
                 )
@@ -1652,8 +1650,8 @@ impl AppState {
                     // 真壳 dock 是覆盖页面的实体层：整块拦截点击，不能漏给下面的逐句。
                     .occlude()
                     // 展开条同样会截住父级悬停区，自身挂监听才能“鼠标停在展开条上不收起”。
-                    .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                        this.poster_dock_hover_change(*on, cx);
+                    .on_hover(cx.listener(|this, on: &bool, window, cx| {
+                        this.poster_dock_hover_change(*on, window, cx);
                     }))
                     .child(dock);
                 if ep.is_some() || live {
@@ -1735,8 +1733,8 @@ impl AppState {
             .relative()
             .w(px(w))
             .h(px(dock_visual_h + 20.))
-            .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                this.poster_dock_hover_change(*on, cx);
+            .on_hover(cx.listener(|this, on: &bool, window, cx| {
+                this.poster_dock_hover_change(*on, window, cx);
             }));
         if let Some(pill_el) = pill_layer {
             zone = zone.child(pill_el);
