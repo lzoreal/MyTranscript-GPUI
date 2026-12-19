@@ -21,6 +21,7 @@ impl AppState {
         if self.library.live() {
             return self.live_overlay(p, cx);
         }
+        let surv = p.pack == crate::theme::Pack::Surveillance;
         let duration = ep.seconds.max(1) as f32;
         let ratio = (self.library.elapsed() / duration).clamp(0., 1.);
         let _fav = self.library.favorites().contains(&ep.id);
@@ -51,14 +52,18 @@ impl AppState {
             if k == 0 && ratio > 0.0005 {
                 a = a.max(0.55);
             }
-            let fill = crate::motion::tween(p.line2.into(), p.ink.into(), a);
+            let fill = if surv {
+                crate::motion::tween(p.line2.into(), p.accent.into(), a)
+            } else {
+                crate::motion::tween(p.line2.into(), p.ink.into(), a)
+            };
             segments = segments.child(
                 div()
                     .id(("seg", k as usize))
                     .flex_1()
                     .h(px(3.))
-                    .when(k == 0, |el| el.rounded_l(px(2.)))
-                    .when(k == 19, |el| el.rounded_r(px(2.)))
+                    .when(k == 0 && !surv, |el| el.rounded_l(px(2.)))
+                    .when(k == 19 && !surv, |el| el.rounded_r(px(2.)))
                     .bg(fill)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -108,7 +113,9 @@ impl AppState {
                 )),
             )
             .child({
-                let (btn_bg, btn_fg) = if p.kind == crate::theme::Kind::Console {
+                let (btn_bg, btn_fg) = if surv {
+                    (p.accent, gpui::rgba(0xffffffff))
+                } else if p.kind == crate::theme::Kind::Console {
                     (p.accent, p.bg)
                 } else {
                     (p.ink, p.bg)
@@ -278,11 +285,13 @@ impl AppState {
             .flex_col()
             .bg(if p.kind == crate::theme::Kind::Console {
                 crate::theme::tokens::tab_dark()
+            } else if surv {
+                gpui::rgba(0x0a0e0cff)
             } else {
                 p.bg
             })
-            .border_t_1()
-            .border_color(p.hair())
+            .when(surv, |d| d.border_1().border_color(gpui::rgba(0x334039ff)))
+            .when(!surv, |d| d.border_t_1().border_color(p.hair()))
             .child(
                 div()
                     .flex()
@@ -333,8 +342,8 @@ impl AppState {
                             .min_w_0()
                             .child(
                                 div()
-                                    .font_family("Segoe UI")
-                                    .text_size(px(15.))
+                                    .font_family(if surv { p.font() } else { "Segoe UI" })
+                                    .text_size(px(if surv { 13.5 } else { 15. }))
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .child(ep.title.clone()),
                             )
@@ -348,11 +357,15 @@ impl AppState {
                                             .flex()
                                             .items_center()
                                             .gap(px(8.))
-                                            .child(ui::tracked(&format!(
-                                                "{} · {}",
-                                                ep.show.to_uppercase(),
-                                                ep.date
-                                            )))
+                                            .child(if surv {
+                                                div().child(format!("{} · {}", ep.show, ep.date))
+                                            } else {
+                                                div().child(ui::tracked(&format!(
+                                                    "{} · {}",
+                                                    ep.show.to_uppercase(),
+                                                    ep.date
+                                                )))
+                                            })
                                             .child(
                                                 div()
                                                     .text_size(px(9.5))
@@ -463,7 +476,18 @@ impl AppState {
         if let Some(hero) = hero {
             root = root.child(hero);
         }
-        root.child(div().flex_1()).child(dock).child(
+        let dock_wrap = if surv {
+            div()
+                .w_full()
+                .flex()
+                .justify_center()
+                .px(px(20.))
+                .pb(px(12.))
+                .child(div().w_full().max_w(px(880.)).child(dock))
+        } else {
+            dock
+        };
+        root.child(div().flex_1()).child(dock_wrap).child(
             div()
                 .id("pv-close")
                 .absolute()
@@ -478,6 +502,11 @@ impl AppState {
                 .border_1()
                 .border_color(p.line)
                 .bg(p.overlay_bg())
+                .when(surv, |d| {
+                    d.rounded(px(0.))
+                        .bg(gpui::rgba(0x0a0e0cff))
+                        .border_color(gpui::rgba(0x334039ff))
+                })
                 .text_size(px(12.))
                 .text_color(p.ink)
                 .cursor_pointer()
