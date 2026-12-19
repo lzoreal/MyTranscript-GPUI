@@ -254,6 +254,30 @@ impl Render for AppState {
                         if !ev.keystroke.modifiers.shift && this.ui.field_marked().is_none() {
                             this.ask_ai(cx);
                         }
+                    } else if matches!(
+                        this.ui.field_focus(),
+                        Some(crate::form::Field::RuleName) | Some(crate::form::Field::GroupName)
+                    ) {
+                        match ev.keystroke.key.as_str() {
+                            "enter"
+                                if !ev.keystroke.modifiers.shift
+                                    && this.ui.field_marked().is_none() =>
+                            {
+                                if this.ui.field_focus() == Some(crate::form::Field::RuleName) {
+                                    this.rule_rename_commit(cx);
+                                } else {
+                                    this.group_rename_commit(cx);
+                                }
+                            }
+                            "escape" => {
+                                if this.ui.field_focus() == Some(crate::form::Field::RuleName) {
+                                    this.rule_rename_cancel(cx);
+                                } else {
+                                    this.group_rename_cancel(cx);
+                                }
+                            }
+                            _ => {}
+                        }
                     } else if this.ui.field_focus() == Some(crate::form::Field::RadioQ)
                         && ev.keystroke.key.as_str() == "enter"
                     {

@@ -82,6 +82,10 @@ pub enum Field {
     ModQ,
     /// 阅读页说话人自定义改名的输入框
     SpeakerRename,
+    /// 智能规则改名输入框
+    RuleName,
+    /// 播客库节目分组改名输入框
+    GroupName,
 }
 
 impl Field {
@@ -120,6 +124,8 @@ impl Field {
             Field::HistQ => "hist_q",
             Field::ModQ => "mod_q",
             Field::SpeakerRename => "spk_name",
+            Field::RuleName => "rule_name",
+            Field::GroupName => "group_name",
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -157,6 +163,8 @@ impl Field {
             Field::HistQ => "在历史中搜索标题或节目…",
             Field::ModQ => "搜索模块名或说明…",
             Field::SpeakerRename => "例如：主持人 小明",
+            Field::RuleName => "例如：通勤精选",
+            Field::GroupName => "例如：必听节目",
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -178,6 +186,8 @@ impl Field {
                 | Field::HistQ
                 | Field::ModQ
                 | Field::SpeakerRename
+                | Field::RuleName
+                | Field::GroupName
         )
     }
 
@@ -227,6 +237,8 @@ impl Field {
             Field::HistQ,
             Field::ModQ,
             Field::SpeakerRename,
+            Field::RuleName,
+            Field::GroupName,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -290,6 +302,8 @@ impl AppState {
             Field::HistQ => self.ui.hist_q(),
             Field::ModQ => self.ui.mod_q(),
             Field::SpeakerRename => self.ui.spk_draft(),
+            Field::RuleName => self.ui.rule_draft(),
+            Field::GroupName => self.ui.group_draft(),
         }
     }
 
@@ -328,6 +342,8 @@ impl AppState {
             Field::HistQ => self.ui.hist_q_mut(),
             Field::ModQ => self.ui.mod_q_mut(),
             Field::SpeakerRename => self.ui.spk_draft_mut(),
+            Field::RuleName => self.ui.rule_draft_mut(),
+            Field::GroupName => self.ui.group_draft_mut(),
         }
     }
 

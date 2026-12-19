@@ -87,6 +87,7 @@ impl AppState {
         // 节目分组筛选条：全部 / 各分组（可删）/ 当前列表成组
         let groups = self.library.show_groups().clone();
         let active_id = active_grp.as_ref().map(|g| g.id);
+        let group_edit = *self.ui.group_edit();
         let mut gbar = div().flex().items_center().gap(px(8.)).flex_wrap();
         gbar = gbar.child(
             ui::chip(self.rt.motion(), p, "全部节目", active_id.is_none())
@@ -110,6 +111,19 @@ impl AppState {
                     )
                     .child(
                         div()
+                            .id(("grp-edit", gid as usize))
+                            .px(px(4.))
+                            .cursor_pointer()
+                            .text_size(px(10.))
+                            .text_color(p.dim)
+                            .child("✎")
+                            .tooltip(ui::tip("重命名分组"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.group_begin_rename(gid, window, cx)
+                            })),
+                    )
+                    .child(
+                        div()
                             .id(("grp-del", gid as usize))
                             .px(px(4.))
                             .cursor_pointer()
@@ -118,6 +132,35 @@ impl AppState {
                             .child("✕")
                             .tooltip(ui::tip("删除分组"))
                             .on_click(cx.listener(move |this, _, _, cx| this.group_del(gid, cx))),
+                    ),
+            );
+        }
+        if let Some(gid) = group_edit
+            && groups.iter().any(|g| g.id == gid)
+        {
+            gbar = gbar.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(self.input_row(
+                        p,
+                        crate::form::Field::GroupName,
+                        "分组名",
+                        "例如：必听节目",
+                        200.,
+                        cx,
+                    ))
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "保存", true)
+                            .id("grp-name-save")
+                            .on_click(cx.listener(|this, _, _, cx| this.group_rename_commit(cx))),
+                    )
+                    .child(
+                        ui::pill_button(self.rt.motion(), p, "取消", false)
+                            .id("grp-name-cancel")
+                            .on_click(cx.listener(|this, _, _, cx| this.group_rename_cancel(cx))),
                     ),
             );
         }

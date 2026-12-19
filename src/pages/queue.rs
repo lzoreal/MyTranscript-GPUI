@@ -190,6 +190,7 @@ impl AppState {
         }
         // 智能规则：按条件自动挑单集入队 / 作为顺序队列播完后的自动续播来源
         let rules = self.library.rules().clone();
+        let rule_edit = *self.ui.rule_edit();
         let mut rrows = div().flex().flex_col();
         for (i, r) in rules.iter().enumerate() {
             let hits = self.rule_hit_ids(r).len();
@@ -250,6 +251,22 @@ impl AppState {
                             )
                             .child(
                                 div()
+                                    .id(("r-rename", i))
+                                    .size(px(26.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(p.r(4.))
+                                    .cursor_pointer()
+                                    .text_color(p.dim)
+                                    .child("✎")
+                                    .tooltip(ui::tip("重命名规则"))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.rule_begin_rename(i, window, cx)
+                                    })),
+                            )
+                            .child(
+                                div()
                                     .id(("r-del", i))
                                     .size(px(26.))
                                     .flex()
@@ -265,6 +282,35 @@ impl AppState {
                                     ),
                             ),
                     )
+                    .children((rule_edit == Some(i)).then(|| {
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(self.input_row(
+                                p,
+                                crate::form::Field::RuleName,
+                                "规则名",
+                                "例如：通勤精选",
+                                220.,
+                                cx,
+                            ))
+                            .child(
+                                ui::pill_button(self.rt.motion(), p, "保存", true)
+                                    .id(("r-name-save", i))
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.rule_rename_commit(cx)),
+                                    ),
+                            )
+                            .child(
+                                ui::pill_button(self.rt.motion(), p, "取消", false)
+                                    .id(("r-name-cancel", i))
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.rule_rename_cancel(cx)),
+                                    ),
+                            )
+                    }))
                     .child(
                         div()
                             .flex()

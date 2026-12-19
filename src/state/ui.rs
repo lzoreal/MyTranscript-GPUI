@@ -392,6 +392,12 @@ pub struct Ui {
     /// 阅读页说话人改名：正在编辑的 (单集 id, 说话人 id) 与输入草稿
     spk_edit: Option<(String, u16)>,
     spk_draft: String,
+    /// 智能规则改名：正在编辑的规则下标与输入草稿
+    rule_edit: Option<usize>,
+    rule_draft: String,
+    /// 节目分组改名：正在编辑的分组 id 与输入草稿
+    group_edit: Option<u32>,
+    group_draft: String,
     /// 队列页「个人电台」：标题行 + 当前选出的片段
     radio_label: String,
     radio_segs: Vec<mt_core::radio_edit::RadioSeg>,
@@ -678,6 +684,10 @@ impl Ui {
             speaker_filter: None,
             spk_edit: None,
             spk_draft: String::new(),
+            rule_edit: None,
+            rule_draft: String::new(),
+            group_edit: None,
+            group_draft: String::new(),
             radio_label: String::new(),
             radio_segs: Vec::new(),
             confirm: None,
@@ -1952,6 +1962,42 @@ impl Ui {
 
     pub fn spk_draft_mut(&mut self) -> &mut String {
         &mut self.spk_draft
+    }
+
+    /// 智能规则改名：正在编辑的规则下标。
+    pub fn rule_edit(&self) -> &Option<usize> {
+        &self.rule_edit
+    }
+
+    pub fn rule_edit_mut(&mut self) -> &mut Option<usize> {
+        &mut self.rule_edit
+    }
+
+    /// 智能规则改名：输入草稿。
+    pub fn rule_draft(&self) -> &String {
+        &self.rule_draft
+    }
+
+    pub fn rule_draft_mut(&mut self) -> &mut String {
+        &mut self.rule_draft
+    }
+
+    /// 节目分组改名：正在编辑的分组 id。
+    pub fn group_edit(&self) -> &Option<u32> {
+        &self.group_edit
+    }
+
+    pub fn group_edit_mut(&mut self) -> &mut Option<u32> {
+        &mut self.group_edit
+    }
+
+    /// 节目分组改名：输入草稿。
+    pub fn group_draft(&self) -> &String {
+        &self.group_draft
+    }
+
+    pub fn group_draft_mut(&mut self) -> &mut String {
+        &mut self.group_draft
     }
 
     /// 写入生成好的个人电台。

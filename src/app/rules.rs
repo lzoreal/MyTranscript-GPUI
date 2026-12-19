@@ -61,6 +61,64 @@ impl AppState {
         cx.notify();
     }
 
+    /// 点规则名旁的 ✎：打开改名输入行，草稿预填当前规则名并聚焦输入框。
+    pub fn rule_begin_rename(
+        &mut self,
+        i: usize,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(name) = self.library.rules().get(i).map(|r| r.name.clone()) else {
+            return;
+        };
+        *self.ui.group_edit_mut() = None;
+        *self.ui.rule_edit_mut() = Some(i);
+        *self.ui.rule_draft_mut() = name.chars().take(24).collect();
+        *self.ui.field_focus_mut() = Some(crate::form::Field::RuleName);
+        let handle = self.ui.field_handle().clone();
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    /// 「保存」规则新名字（最长 24 字，空名不允许）。
+    pub fn rule_rename_commit(&mut self, cx: &mut Context<Self>) {
+        let Some(i) = *self.ui.rule_edit() else {
+            return;
+        };
+        let name: String = self.ui.rule_draft().trim().chars().take(24).collect();
+        if name.is_empty() {
+            self.toast("规则名不能为空", cx);
+            cx.notify();
+            return;
+        }
+        let old = self
+            .library
+            .rules()
+            .get(i)
+            .map(|r| r.name.clone())
+            .unwrap_or_default();
+        if let Some(r) = self.library.rules_mut().get_mut(i) {
+            r.name = name.clone();
+        }
+        self.save();
+        *self.ui.rule_edit_mut() = None;
+        self.ui.rule_draft_mut().clear();
+        *self.ui.field_focus_mut() = None;
+        if old == name {
+            self.toast(format!("规则名仍为「{name}」"), cx);
+        } else {
+            self.toast(format!("已把「{old}」改名为「{name}」"), cx);
+        }
+        cx.notify();
+    }
+
+    pub fn rule_rename_cancel(&mut self, cx: &mut Context<Self>) {
+        *self.ui.rule_edit_mut() = None;
+        self.ui.rule_draft_mut().clear();
+        *self.ui.field_focus_mut() = None;
+        cx.notify();
+    }
+
     pub fn rule_del(&mut self, i: usize, cx: &mut Context<Self>) {
         if i < self.library.rules().len() {
             let r = self.library.rules_mut().remove(i);
@@ -232,7 +290,84 @@ impl AppState {
         cx.notify();
     }
 
+    /// 点分组旁 ✎：打开分组改名输入行，草稿预填当前分组名并聚焦输入框。
+    pub fn group_begin_rename(
+        &mut self,
+        id: u32,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(name) = self
+            .library
+            .show_groups()
+            .iter()
+            .find(|g| g.id == id)
+            .map(|g| g.name.clone())
+        else {
+            return;
+        };
+        *self.ui.rule_edit_mut() = None;
+        *self.ui.group_edit_mut() = Some(id);
+        *self.ui.group_draft_mut() = name.chars().take(24).collect();
+        *self.ui.field_focus_mut() = Some(crate::form::Field::GroupName);
+        let handle = self.ui.field_handle().clone();
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    /// 「保存」分组新名字（最长 24 字，空名不允许）。
+    pub fn group_rename_commit(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = *self.ui.group_edit() else {
+            return;
+        };
+        let name: String = self.ui.group_draft().trim().chars().take(24).collect();
+        if name.is_empty() {
+            self.toast("分组名不能为空", cx);
+            cx.notify();
+            return;
+        }
+        let old = self
+            .library
+            .show_groups()
+            .iter()
+            .find(|g| g.id == id)
+            .map(|g| g.name.clone())
+            .unwrap_or_default();
+        if let Some(g) = self
+            .library
+            .show_groups_mut()
+            .iter_mut()
+            .find(|g| g.id == id)
+        {
+            g.name = name.clone();
+        }
+        self.save();
+        *self.ui.group_edit_mut() = None;
+        self.ui.group_draft_mut().clear();
+        *self.ui.field_focus_mut() = None;
+        if old == name {
+            self.toast(format!("分组名仍为「{name}」"), cx);
+        } else {
+            self.toast(format!("已把「{old}」改名为「{name}」"), cx);
+        }
+        cx.notify();
+    }
+
+    pub fn group_rename_cancel(&mut self, cx: &mut Context<Self>) {
+        *self.ui.group_edit_mut() = None;
+        self.ui.group_draft_mut().clear();
+        *self.ui.field_focus_mut() = None;
+        cx.notify();
+    }
+
     pub fn group_del(&mut self, id: u32, cx: &mut Context<Self>) {
+        if self.ui.group_edit() == &Some(id) {
+            *self.ui.group_edit_mut() = None;
+            self.ui.group_draft_mut().clear();
+            if self.ui.field_focus() == Some(crate::form::Field::GroupName) {
+                *self.ui.field_focus_mut() = None;
+            }
+        }
         self.library.show_groups_mut().retain(|g| g.id != id);
         if self.library.group_filter() == Some(id) {
             *self.library.group_filter_mut() = None;
