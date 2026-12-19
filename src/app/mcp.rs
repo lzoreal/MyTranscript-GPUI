@@ -5,6 +5,48 @@ use crate::app::*;
 use crate::data::Episode;
 use crate::store::{EXCERPT_MAX, Excerpt};
 
+/// 从 outbox JSONL 里解析出来的一条动作。纯解析，便于单测。
+#[derive(Debug, PartialEq)]
+enum OutboxAction {
+    PlayEpisode(String),
+    AddExcerpt {
+        episode: String,
+        at: f32,
+        text: String,
+    },
+    Unknown(String),
+}
+
+/// 逐行解析 outbox；空白行与坏 JSON 直接跳过，缺字段走默认值（与线上行为一致）。
+fn parse_outbox(raw: &str) -> Vec<OutboxAction> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let ep_id = v.get("episode").and_then(|x| x.as_str()).unwrap_or("");
+        let action = v.get("action").and_then(|x| x.as_str()).unwrap_or("");
+        match action {
+            "play_episode" => out.push(OutboxAction::PlayEpisode(ep_id.to_string())),
+            "add_excerpt" => out.push(OutboxAction::AddExcerpt {
+                episode: ep_id.to_string(),
+                at: v.get("at").and_then(|x| x.as_f64()).unwrap_or(0.) as f32,
+                text: v
+                    .get("text")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            }),
+            other => out.push(OutboxAction::Unknown(if other.is_empty() {
+                "（缺少 action）".to_string()
+            } else {
+                other.to_string()
+            })),
+        }
+    }
+    out
+}
+
 impl AppState {
     pub(crate) fn find_ep_any(&self, id: &str) -> Option<Episode> {
         self.library
@@ -99,40 +141,32 @@ impl AppState {
         let mut dirty = false;
         let mut missing: Option<String> = None;
         let mut unknown: Option<String> = None;
-        for line in raw.lines() {
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
-                continue;
-            };
-            let ep_id = v.get("episode").and_then(|x| x.as_str()).unwrap_or("");
-            let action = v.get("action").and_then(|x| x.as_str()).unwrap_or("");
-            if matches!(action, "play_episode" | "add_excerpt") && self.find_ep_any(ep_id).is_none()
-            {
-                missing = Some(ep_id.to_string());
-                continue;
-            }
-            match action {
-                "play_episode" => {
-                    if let Some(ep) = self.find_ep_any(ep_id) {
+        for act in parse_outbox(&raw) {
+            match act {
+                OutboxAction::PlayEpisode(ep_id) => {
+                    if self.find_ep_any(&ep_id).is_none() {
+                        missing = Some(ep_id);
+                        continue;
+                    }
+                    if let Some(ep) = self.find_ep_any(&ep_id) {
                         self.start_episode_at(&ep, 0.);
                         self.toast(format!("MCP：播放「{}」", short(&ep.title, 18)), cx);
                         dirty = true;
                     }
                 }
-                "add_excerpt" => {
-                    let at = v.get("at").and_then(|x| x.as_f64()).unwrap_or(0.) as f32;
-                    let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
-                    if self.mcp_add_excerpt(ep_id, at, text) {
+                OutboxAction::AddExcerpt { episode, at, text } => {
+                    if self.find_ep_any(&episode).is_none() {
+                        missing = Some(episode);
+                        continue;
+                    }
+                    if self.mcp_add_excerpt(&episode, at, &text) {
                         let n = self.library.excerpts().len();
                         self.toast(format!("MCP：已收进摘录本 · 共 {n} 条"), cx);
                         dirty = true;
                     }
                 }
-                other => {
-                    unknown = Some(if other.is_empty() {
-                        "（缺少 action）".to_string()
-                    } else {
-                        other.to_string()
-                    });
+                OutboxAction::Unknown(action) => {
+                    unknown = Some(action);
                 }
             }
         }
@@ -146,5 +180,65 @@ impl AppState {
             self.toast(format!("MCP：不支持的动作「{action}」，已忽略。"), cx);
         }
         dirty
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_outbox_keeps_order_and_skips_garbage() {
+        let raw = concat!(
+            "\n",
+            "not json\n",
+            r#"{"action":"play_episode","episode":"ep-1"}"#,
+            "\n",
+            r#"{"action":"add_excerpt","episode":"ep-2","at":12.5,"text":"重点"}"#,
+            "\n",
+            r#"{"action":"bogus","episode":"ep-3"}"#,
+            "\n",
+        );
+        assert_eq!(
+            parse_outbox(raw),
+            vec![
+                OutboxAction::PlayEpisode("ep-1".into()),
+                OutboxAction::AddExcerpt {
+                    episode: "ep-2".into(),
+                    at: 12.5,
+                    text: "重点".into(),
+                },
+                OutboxAction::Unknown("bogus".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_outbox_defaults_and_missing_action() {
+        let raw = concat!(
+            r#"{"action":"add_excerpt","episode":"ep-1"}"#,
+            "\n",
+            r#"{"episode":"ep-2"}"#,
+            "\n",
+            r#"{"action":"play_episode"}"#,
+        );
+        assert_eq!(
+            parse_outbox(raw),
+            vec![
+                OutboxAction::AddExcerpt {
+                    episode: "ep-1".into(),
+                    at: 0.,
+                    text: String::new(),
+                },
+                OutboxAction::Unknown("（缺少 action）".into()),
+                OutboxAction::PlayEpisode(String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_outbox_empty_input() {
+        assert!(parse_outbox("").is_empty());
+        assert!(parse_outbox("\n\n").is_empty());
     }
 }
