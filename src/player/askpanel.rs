@@ -90,7 +90,7 @@ impl AppState {
                     .text_size(px(11.))
                     .text_color(p.muted)
                     .child(match scope {
-                        0 => "检索 + AI 作答 · 复用「AI 学英语」的 Key",
+                        0 => "检索 + AI 作答 · 复用「设置 → AI 接口」的 Key",
                         1 => "在本节目所有已加载文字稿的单集里检索 + AI 作答",
                         _ => "在全部已索引文字稿里检索 + AI 作答",
                     }),
