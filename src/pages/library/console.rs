@@ -279,21 +279,16 @@ impl AppState {
                     )
                     .child(div().flex().items_center().gap(px(4.)).child(
                         div().flex().items_center().gap(px(4.)).children([
-                            ui::chip(self.rt.motion(), p, "双语词级文字稿", false),
-                            ui::chip(
-                                self.rt.motion(),
+                            ui::badge(p, "双语词级文字稿"),
+                            ui::badge(
                                 p,
                                 &format!(
-                                                "文字稿 {}/{} 集 · {}%",
-                                                show.transcripts,
-                                                show.episodes,
-                                                (show.transcripts as f32
-                                                    / show.episodes.max(1) as f32
-                                                    * 100.)
-                                                    .round()
-                                                    as u32
-                                            ),
-                                false,
+                                    "文字稿 {}/{} 集 · {}%",
+                                    show.transcripts,
+                                    show.episodes,
+                                    (show.transcripts as f32 / show.episodes.max(1) as f32 * 100.)
+                                        .round() as u32
+                                ),
                             ),
                         ]),
                     ))

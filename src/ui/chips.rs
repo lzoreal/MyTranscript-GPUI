@@ -22,6 +22,24 @@ pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
     }
 }
 
+/// 只展示信息、不可点的徽标：与未选中的 chip 同外观，但不带手型光标与 hover 渐变，
+/// 避免用户误以为能点。节目详情里「双语词级文字稿 / 文字稿 N/M 集」这类统计标签用它。
+pub fn badge(p: &Palette, label: &str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .h(px(28.))
+        .px(px(11.))
+        .rounded(if p.sharp { px(0.) } else { px(999.) })
+        .border_1()
+        .border_color(p.line)
+        .bg(p.panel)
+        .text_size(px(11.5))
+        .text_color(p.muted)
+        .child(label_node(p, label))
+}
+
 pub fn chip(motion: &crate::motion::Motion, p: &Palette, label: &str, active: bool) -> Div {
     let base = div()
         .flex()
