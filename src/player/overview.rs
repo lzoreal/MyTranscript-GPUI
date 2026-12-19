@@ -67,22 +67,26 @@ impl AppState {
                         .child(
                             ui::pill_button(self.rt.motion(), p, "导出轮播图", false)
                                 .id("carousel-export")
+                                .tooltip(ui::tip("导出竖屏金句轮播图（PNG）到导出目录"))
                                 .on_click(cx.listener(|this, _, _, cx| this.carousel_export(cx))),
                         )
                         .child(
                             ui::pill_button(self.rt.motion(), p, "＋ 记此刻", false)
                                 .id("qnote-add")
+                                .tooltip(ui::tip("把当前播放位置的句子记进笔记（边听边记）"))
                                 .on_click(cx.listener(|this, _, _, cx| this.quick_note_now(cx))),
                         )
                         .children(card.data.is_some().then(|| {
                             ui::pill_button(self.rt.motion(), p, "复制 Markdown", false)
                                 .id("ov-copy")
+                                .tooltip(ui::tip("把概览卡复制为带时间戳的 Markdown"))
                                 .on_click(cx.listener(|this, _, _, cx| this.ov_copy_md(cx)))
                         }))
                         .children(if card.busy {
                             Some(
                                 ui::pill_button(self.rt.motion(), p, "取消", false)
                                     .id("ov-cancel")
+                                    .tooltip(ui::tip("停止本次生成，保留上一版概览"))
                                     .on_click(cx.listener(|this, _, _, cx| this.ov_cancel(cx))),
                             )
                         } else {
@@ -98,6 +102,9 @@ impl AppState {
                                     regenerating,
                                 )
                                 .id("ov-gen")
+                                .tooltip(ui::tip(
+                                    "调用已配置的 AI 读本集文字稿，生成一句话 + 要点 + 提及",
+                                ))
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| this.ov_generate(regenerating, cx),
                                 ))
