@@ -1254,15 +1254,43 @@ impl AppState {
                             MouseButton::Left,
                             cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                                 if !this.library.live() {
+                                    let b = this.ui.seek_track().bounds();
+                                    let bw = f32::from(b.size.width);
+                                    if bw >= 1. {
+                                        let f = ((f32::from(ev.position.x)
+                                            - f32::from(b.origin.x))
+                                            / bw)
+                                            .clamp(0., 1.);
+                                        *this.ui.seek_hover_mut() = Some(f);
+                                    }
                                     this.scrub_from_x(f32::from(ev.position.x));
                                     cx.notify();
                                 }
                             }),
                         )
                         .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
-                            if ev.pressed_button == Some(MouseButton::Left) && !this.library.live()
-                            {
+                            if this.library.live() {
+                                return;
+                            }
+                            // 悬停/拖动都把鼠标 x 换成分数，画上方的时间气泡
+                            let b = this.ui.seek_track().bounds();
+                            let bw = f32::from(b.size.width);
+                            let hf = (bw >= 1.).then(|| {
+                                ((f32::from(ev.position.x) - f32::from(b.origin.x)) / bw)
+                                    .clamp(0., 1.)
+                            });
+                            if hf.is_some() && this.ui.seek_hover() != hf {
+                                *this.ui.seek_hover_mut() = hf;
+                                cx.notify();
+                            }
+                            if ev.pressed_button == Some(MouseButton::Left) {
                                 this.scrub_from_x(f32::from(ev.position.x));
+                                cx.notify();
+                            }
+                        }))
+                        .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                            if !on && this.ui.seek_hover().is_some() {
+                                *this.ui.seek_hover_mut() = None;
                                 cx.notify();
                             }
                         }))
@@ -1273,6 +1301,43 @@ impl AppState {
                                 cx.notify();
                             }),
                         )
+                        .children(self.ui.seek_hover().and_then(|hf| {
+                            let total_s = total as f32;
+                            if total_s <= 0. {
+                                return None;
+                            }
+                            let at = hf * total_s;
+                            let in_ad =
+                                self.ad_ranges().iter().any(|r| at >= r.start && at < r.end);
+                            let x = hf.clamp(0.04, 0.96);
+                            let line: gpui::Hsla = p.line.into();
+                            let ink: gpui::Hsla = p.ink.into();
+                            let ad_c: gpui::Hsla = gpui::rgba(0xf5c04ed9).into();
+                            Some(
+                                div()
+                                    .absolute()
+                                    .left(gpui::relative(x))
+                                    .ml(px(-32.))
+                                    .top(px(-28.))
+                                    .h(px(20.))
+                                    .px(px(7.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(5.))
+                                    .border_1()
+                                    .border_color(if in_ad { ad_c } else { line })
+                                    .bg(p.panel)
+                                    .font_family(MONO)
+                                    .text_size(px(10.))
+                                    .text_color(if in_ad { ad_c } else { ink })
+                                    .child(if in_ad {
+                                        format!("{} · 广告", dock_mmss(at))
+                                    } else {
+                                        dock_mmss(at)
+                                    }),
+                            )
+                        }))
                         .child({
                             // 波形进度条：解码过的段落画 50ms 峰值竖条 + 章节刻度 + 广告警示段；
                             // 还没解出波形（刚起播/电台）时退回原来的细线进度条。
