@@ -149,11 +149,6 @@ impl FeedService {
         });
     }
 
-    /// 「刷新」：清掉缓存强制重拉（分类 0 = 总榜）。
-    pub fn force_top(&self, genre: u32) {
-        self.force_top_in("cn", genre);
-    }
-
     pub fn force_top_in(&self, region: &str, genre: u32) {
         if let Ok(mut g) = self.top.lock() {
             *g = None;
@@ -180,11 +175,6 @@ impl FeedService {
         self.radio_err.lock().map(|e| e.clone()).unwrap_or_default()
     }
 
-    pub fn ensure_radio(&self) {
-        self.ensure_radio_key("top", &feed::radio_top_url());
-    }
-
-    /// 按 key 缓存电台目录；同一 key 正在拉 / 已成功 / 已失败都不重复发起。
     pub fn ensure_radio_key(&self, key: &str, url: &str) {
         if key.is_empty() || url.is_empty() {
             return;

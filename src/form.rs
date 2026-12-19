@@ -381,9 +381,4 @@ impl AppState {
         }
         *self.ui.field_scroll_mut() = sc.clamp(0., max);
     }
-
-    /// 阅读面板里的滑杆已经用过；这里给文本域提供右上角的小计数。
-    pub fn field_counter(&self, f: Field) -> usize {
-        self.field_value(f).chars().count()
-    }
 }

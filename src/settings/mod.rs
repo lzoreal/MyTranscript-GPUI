@@ -441,31 +441,6 @@ pub(crate) fn dir_size(p: &std::path::Path) -> u64 {
     n
 }
 
-/// 列出模型目录里的真实模型（跳过隐藏目录与空目录）。
-pub fn model_dirs() -> Vec<(String, u64)> {
-    let root = model_root();
-    let Ok(rd) = std::fs::read_dir(&root) else {
-        return vec![];
-    };
-    let mut v: Vec<(String, u64)> = rd
-        .flatten()
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') {
-                return None;
-            }
-            let size = dir_size(&e.path());
-            if size == 0 {
-                return None;
-            }
-            Some((name, size))
-        })
-        .collect();
-    v.sort_by(|a, b| a.0.cmp(&b.0));
-    v
-}
-
 #[cfg(test)]
 mod opml_tests {
     use super::{canonical_module, opml_outlines, xml_escape};

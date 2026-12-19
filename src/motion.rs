@@ -475,11 +475,6 @@ pub fn eid(prefix: &str, key: &str) -> gpui::ElementId {
     gpui::ElementId::Name(format!("{prefix}-{key}").into())
 }
 
-/// 把 `color` 按弹簧值 0..1 叠成一层背景 alpha（用于「无底色 → hover 洗底」的过渡）。
-pub fn fade_bg(color: Hsla, v: f32) -> Hsla {
-    color.opacity(color.a * v)
-}
-
 /// 颜色线性插值（h 走最短弧），用于「常态色 → hover 色」的过渡；v=1 必须等于目标色，
 /// 否则动画结束态与无动画时像素不一致，叠图门禁会漂。
 pub fn tween(from: Hsla, to: Hsla, v: f32) -> Hsla {

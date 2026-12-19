@@ -564,10 +564,6 @@ pub fn import_experiment(raw: &str, file_name: &str, base: Option<&Doc>) -> Resu
     Err("找不到 segments 或 vtt 字段".into())
 }
 
-pub fn has_cache(ep: &Episode) -> bool {
-    cache_path(&ep.id).exists()
-}
-
 /// 缓存里有没有一份**可解析且非空**的文字稿。
 /// 只看文件存在会把截断/空稿当成已有稿，导致离线流程跳过补拉或转写。
 pub fn has_valid_cache(id: &str) -> bool {

@@ -58,14 +58,6 @@ impl AppState {
         )
     }
 
-    /// 撑满剩余宽度的输入框：真壳里「本集问答」的 `.ask-input` 是 `flex:1`，
-    /// 按钮紧随其后，所以宽度由外层容器决定（`wrap` 只用于长文本换行估算）。
-    pub fn input_row_grow(&mut self, p: &Palette, f: Field, cx: &mut Context<Self>) -> Div {
-        self.input_row_full(
-            p, f, None, None, None, None, None, false, false, false, false, cx,
-        )
-    }
-
     /// 只返回输入框本体（用于「输入框 + 按钮」同排的控件）。
     #[allow(clippy::too_many_arguments)]
     pub fn input_box_only(

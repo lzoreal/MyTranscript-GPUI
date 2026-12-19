@@ -38,9 +38,6 @@ impl AppError {
     pub fn ai(msg: impl Into<String>) -> Self {
         Self::Ai(msg.into())
     }
-    pub fn not_found(msg: impl Into<String>) -> Self {
-        Self::NotFound(msg.into())
-    }
     pub fn other(msg: impl Into<String>) -> Self {
         Self::Other(msg.into())
     }

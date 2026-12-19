@@ -95,23 +95,6 @@ fn push(c: Cmd) {
     }
 }
 
-/// 打开迷你窗（已开就只激活，不叠第二个 —— 真壳 `get_webview_window("mini")` 语义）。
-/// 必须从 AsyncApp 打开：`App::open_window` 本身是异步任务，同步入口里拿不到它。
-pub fn open_sync(
-    cx: &mut App,
-    x: f32,
-    y: f32,
-    art: crate::art::Art,
-    motion: crate::motion::Motion,
-) {
-    if OPEN.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    let opts = options(x, y);
-    cx.open_window(opts, |_w, cx| cx.new(|cx| Mini::new(cx, art, motion)))
-        .detach();
-}
-
 fn options(x: f32, y: f32) -> WindowOptions {
     let bounds = WindowBounds::Windowed(gpui::Bounds {
         origin: point(px(x), px(y)),

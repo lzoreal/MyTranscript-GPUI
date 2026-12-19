@@ -149,10 +149,6 @@ impl Audio {
     pub fn wave_gen(&self) -> u64 {
         self.shared.wave_gen.load(Ordering::Relaxed)
     }
-    /// 取走一段 16k 单声道 PCM 缓冲（持续累加后清空）。
-    pub fn live_pcm(&self) -> Vec<i16> {
-        self.shared.tap_take_data().pcm
-    }
 }
 
 impl Default for Audio {

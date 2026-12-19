@@ -58,11 +58,6 @@ pub fn radio_search_url(q: &str) -> String {
     format!("{RADIO_BASE}/search?name={enc}&limit=24")
 }
 
-/// 真壳「精选」列表同样来自网络；这里用 radio-browser 的 topclick 榜（公开、免 key）。
-pub fn fetch_radio() -> Vec<Station> {
-    fetch_radio_url(&radio_top_url())
-}
-
 /// 任意 radio-browser 列表地址 → Station 列表（同步）。
 pub fn fetch_radio_url(url: &str) -> Vec<Station> {
     let agent = ureq::AgentBuilder::new()
