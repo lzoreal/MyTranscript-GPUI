@@ -497,10 +497,19 @@ impl AppState {
             )
             .items_start(),
         );
+        let mcp_ready = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("mcp.exe").exists()))
+            .unwrap_or(false);
+        let mcp_sub = if mcp_ready {
+            "一键复制 stdio 配置（指向同目录 mcp.exe）；外部 AI 客户端可检索文字稿与笔记，并投递摘录 / 点播单集（应用需保持运行）".to_string()
+        } else {
+            "同目录未找到 mcp.exe（请先 cargo build --bin mcp）；外部 AI 客户端可检索文字稿与笔记，并投递摘录 / 点播单集".to_string()
+        };
         out = out.child(row(
             p,
             "本地 MCP · AI 客户端接入",
-            "一键复制 stdio 配置（指向同目录 mcp.exe）；外部 AI 客户端可检索文字稿与笔记，并投递摘录 / 点播单集（应用需保持运行）",
+            &mcp_sub,
             div()
                 .id("data-mcp-config")
                 .flex_none()
@@ -512,11 +521,7 @@ impl AppState {
                 .text_size(px(11.5))
                 .cursor_pointer()
                 .relative()
-                .child(
-                    self.rt
-                        .motion()
-                        .hover_probe("set-MCP 配置", "set-MCP 配置"),
-                )
+                .child(self.rt.motion().hover_probe("set-MCP 配置", "set-MCP 配置"))
                 .child("复制配置")
                 .on_click(cx.listener(|this, _, _, cx| {
                     let mcp = std::env::current_exe()
