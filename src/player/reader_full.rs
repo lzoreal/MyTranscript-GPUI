@@ -344,6 +344,11 @@ impl AppState {
             let cues = self.cues_ref();
             let word_mode = self.prefs.word_mode();
             let pending = self.prefs.reader_pending() / 100.;
+            // 旧筛选只认当前稿子里真实存在的说话人，避免换集后把整页压暗
+            let spk_filter: Option<u16> = self
+                .ui
+                .speaker_filter()
+                .filter(|id| cues.iter().any(|c| c.speaker == Some(*id)));
             for (i, c) in cues
                 .iter()
                 .enumerate()
@@ -352,10 +357,7 @@ impl AppState {
             {
                 let is_active = Some(i) == active;
                 let spk = self.speaker_label_of(c.speaker);
-                let spk_dim = self
-                    .ui
-                    .speaker_filter()
-                    .is_some_and(|f| c.speaker != Some(f));
+                let spk_dim = spk_filter.is_some_and(|f| c.speaker != Some(f));
                 let start = c.t as f32;
                 let stamp = clock(start);
                 // 没有词级时间戳时按空格切（真壳同样兜底），借一个局部向量，不 clone 整集

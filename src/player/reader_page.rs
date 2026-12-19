@@ -18,6 +18,14 @@ impl AppState {
         // 借用稿子（不 clone）：这页也是每帧过一遍全部句子。
         // 先只借一下句数：下面要动 `ui`，长借会把 `&mut` 挡死。
         let total = self.cues_ref().len();
+        // 「按说话人浏览」筛选：只认当前稿子里真实存在的说话人，换集后旧筛选自动失效
+        // （真正切集时 play_current 还会清空它）。
+        let spk_filter: Option<u16> = self.ui.speaker_filter().filter(|id| {
+            self.rt
+                .doc()
+                .as_ref()
+                .is_some_and(|d| d.speakers.iter().any(|s| s.id == *id))
+        });
         // 当前句只按真实播放位置定位（真壳 `locateCue(t)`）：`实时字幕提前量`
         // 是实时识别让识别跑到播放前面的秒数，不参与普通文字稿的逐句/逐词高亮；
         // 之前把 lead 加到高亮时间上，设为 1 分钟时当前句会抢先 1 分钟、当前词永远对不上音频。
@@ -79,7 +87,7 @@ impl AppState {
         // 上一帧摆出来的行，这一帧从 `reader_col` 记下的子节点几何回填实测行高。
         // 首个子节点是顶部占位，所以第 j 行的子节点下标是 j + 1。
         let (prev_from, prev_to) = self.ui.reader_page_span();
-        if prev_to > prev_from {
+        if prev_to > prev_from && spk_filter.is_none() {
             let col = self.ui.reader_col();
             let got: Vec<(usize, f32)> = (prev_from..prev_to)
                 .filter_map(|i| {
@@ -199,7 +207,7 @@ impl AppState {
             );
             let mut f = 0usize;
             let mut l = total;
-            if known && vp_h > 40. {
+            if known && vp_h > 40. && spk_filter.is_none() {
                 let (lo, hi) = (band.0 - PAD, band.1 + PAD);
                 let (mut ff, mut ll) = (total, 0usize);
                 let mut y = 0.;
@@ -266,7 +274,13 @@ impl AppState {
             }
             (f, l, head_h, tail_h)
         };
-        *self.ui.reader_page_span_mut() = (first, last);
+        // 按说话人筛选时走全量渲染（跳过的行会让虚拟化的子节点下标与实测行高错位），
+        // 这时也不回填行高（span 记为 0），清掉筛选后的下一帧重新开始量。
+        *self.ui.reader_page_span_mut() = if spk_filter.is_some() {
+            (0, 0)
+        } else {
+            (first, last)
+        };
 
         let icon_btn = |icon: &'static str, tip: &'static str| {
             let mut b = div()
@@ -544,7 +558,7 @@ impl AppState {
                 .take(last.saturating_sub(first))
             {
                 let is_active = Some(i) == active;
-                if let Some(f) = self.ui.speaker_filter()
+                if let Some(f) = spk_filter
                     && c.speaker != Some(f)
                 {
                     continue;

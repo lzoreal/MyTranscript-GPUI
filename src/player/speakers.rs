@@ -178,6 +178,7 @@ impl AppState {
                 )
                 .child(self.rt.motion().hover_probe(key2.clone(), key2))
                 .child("✎")
+                .tooltip(ui::tip(&format!("给「说话人 {}」改名", id + 1)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.speaker_begin_rename(id, window, cx)
                 })),

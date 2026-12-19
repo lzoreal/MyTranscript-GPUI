@@ -81,6 +81,9 @@ impl AppState {
         if self.ui.ask().ep != ep.id {
             self.ui.ask_mut().reset_for(&ep.id);
             self.ui.ask_input_mut().clear();
+            // 换集同时清掉阅读页「按说话人浏览」筛选，避免上一集的筛选串到新的一集
+            *self.ui.speaker_filter_mut() = None;
+            *self.ui.reader_page_span_mut() = (0, 0);
         }
         // 换集/重开流：实时识别采样对应的是旧音频，直接停掉会话
         self.live_stop_silent();
