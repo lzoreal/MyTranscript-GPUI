@@ -44,11 +44,15 @@ impl AppState {
                     .child(
                         ui::pill_button(self.rt.motion(), p, "复制大纲", false)
                             .id("mindmap-copy")
+                            .tooltip(ui::tip(
+                                "把导图复制为 Markdown 大纲（可粘进 Obsidian / 笔记）",
+                            ))
                             .on_click(cx.listener(|this, _, _, cx| this.mindmap_copy_md(cx))),
                     )
                     .child(
                         ui::pill_button(self.rt.motion(), p, "导出 SVG", false)
                             .id("mindmap-export")
+                            .tooltip(ui::tip("导出矢量 SVG 到导出目录"))
                             .on_click(cx.listener(|this, _, _, cx| this.mindmap_export(cx))),
                     ),
             );
@@ -83,8 +87,17 @@ impl AppState {
                     .child("这一集还没有章节或文字稿，暂时画不出导图。"),
             );
         }
+        // 播放位置所在的分支/关键句加亮，边听边看时知道自己在导图的哪一段。
+        let now = self.library.elapsed();
+        let active_b = map.branches.iter().rposition(|b| b.t as f32 <= now);
         for (i, b) in map.branches.iter().enumerate() {
             let bt = b.t as f32;
+            let on_b = active_b == Some(i);
+            let active_c = if on_b {
+                b.children.iter().rposition(|c| c.t <= now as f64)
+            } else {
+                None
+            };
             let mut block = div()
                 .flex()
                 .flex_col()
@@ -92,7 +105,7 @@ impl AppState {
                 .pl(px(12.))
                 .ml(px(8.))
                 .border_l_1()
-                .border_color(p.line)
+                .border_color(if on_b { p.accent } else { p.line })
                 .py(px(4.))
                 .child(
                     div()
@@ -101,16 +114,25 @@ impl AppState {
                         .items_center()
                         .gap(px(8.))
                         .cursor_pointer()
-                        .text_color(self.rt.motion().hover_color(
-                            format!("mm-b-{i}"),
-                            p.ink,
-                            p.accent,
-                        ))
+                        .text_color(if on_b {
+                            p.accent.into()
+                        } else {
+                            self.rt
+                                .motion()
+                                .hover_color(format!("mm-b-{i}"), p.ink, p.accent)
+                        })
                         .child(
                             self.rt
                                 .motion()
                                 .hover_probe(format!("mm-b-{i}"), format!("mm-b-{i}")),
                         )
+                        .children(on_b.then(|| {
+                            div()
+                                .flex_none()
+                                .text_size(px(9.))
+                                .text_color(p.accent)
+                                .child("▶")
+                        }))
                         .child(
                             div()
                                 .flex_none()
@@ -124,6 +146,7 @@ impl AppState {
                 );
             for (k, c) in b.children.iter().enumerate() {
                 let ct = c.t;
+                let on_c = active_c == Some(k);
                 block = block.child(
                     div()
                         .id(format!("mm-c-{i}-{k}"))
@@ -132,11 +155,13 @@ impl AppState {
                         .gap(px(8.))
                         .pl(px(72.))
                         .cursor_pointer()
-                        .text_color(self.rt.motion().hover_color(
-                            format!("mm-c-{i}-{k}"),
-                            p.muted,
-                            p.accent,
-                        ))
+                        .text_color(if on_c {
+                            p.accent.into()
+                        } else {
+                            self.rt
+                                .motion()
+                                .hover_color(format!("mm-c-{i}-{k}"), p.muted, p.accent)
+                        })
                         .child(
                             self.rt
                                 .motion()
