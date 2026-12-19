@@ -6,6 +6,8 @@
 //!
 //! 不用找窗口：`hWnd = null` 时消息投到本线程队列，线程自己的 `GetMessageW` 就能收到。
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
 use crate::events::AppEvent;
@@ -72,15 +74,17 @@ pub const GLOBAL_HOTKEYS: [(&str, &str); 6] = [
 mod win {
     use super::*;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, VK_LEFT, VK_RIGHT, VK_SPACE,
+        MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_LEFT,
+        VK_RIGHT, VK_SPACE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetMessageW, KillTimer, MSG, SetTimer, WM_HOTKEY, WM_TIMER,
     };
 
     /// 线程定时器 id 仅作命名；`SetTimer(hWnd=NULL)` 实际返回系统分配的 id，要用返回值比对。
-    const RETRY_TIMER_ID: usize = 0x4D54;
-    const RETRY_MS: u32 = 3_000;
+    const TIMER_ID: usize = 0x4D54;
+    /// 定时检查开关与重试被占用的热键（响应「全局热键」开关的关闭/开启）。
+    const CHECK_MS: u32 = 500;
 
     /// `(id, 修饰键, 虚拟键)`。字母键直接用大写 ASCII 码当虚拟键码。
     const BINDS: [(i32, u32, u32); 6] = [
@@ -100,35 +104,65 @@ mod win {
         (6, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'H' as u32),
     ];
 
-    pub fn spawn(tx: Sender<AppEvent>) {
-        crate::task::spawn("hotkey-run", move || {
-            // 首次注册失败的热键（被别的程序占用）：留下来由线程定时器重试。
-            let mut pending: Vec<(i32, u32, u32)> = Vec::new();
-            for (id, modifiers, vk) in BINDS {
-                // SAFETY: hWnd 传空表示「线程级热键」，消息进本线程队列；BINDS 全是常量。
-                let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) };
-                if ok == 0 {
-                    let err = std::io::Error::last_os_error().to_string();
-                    crate::log_warn!(
-                        "hotkey",
-                        "注册全局热键失败（id={id}，可能被其他程序占用）：{err}"
-                    );
-                    pending.push((id, modifiers, vk));
-                    let _ = tx.send(AppEvent::HotkeyFail { id, err });
-                }
+    /// 按开关状态对齐系统注册：开——补齐未注册的并自动重试被占用的；
+    /// 关——释放全部已注册热键，把快捷键还给其他程序并清空失败状态。
+    fn reconcile(
+        want: bool,
+        registered: &mut Vec<(i32, u32, u32)>,
+        failed: &mut Vec<i32>,
+        tx: &Sender<AppEvent>,
+    ) {
+        if !want {
+            for (id, _, _) in registered.drain(..) {
+                // SAFETY: 与 RegisterHotKey 同一线程、同一 id（hWnd 为空表示线程级热键）。
+                unsafe { UnregisterHotKey(std::ptr::null_mut(), id) };
             }
-            // hWnd=NULL 时 SetTimer 返回系统分配的定时器 id（可能不等于传入值），
-            // 之后 WM_TIMER.wParam / KillTimer 都用这个返回值。
-            let retry_tid = if pending.is_empty() {
-                0
-            } else {
-                // SAFETY: hWnd 为空创建线程定时器，WM_TIMER 会投到本线程队列（GetMessageW 收）。
-                unsafe { SetTimer(std::ptr::null_mut(), RETRY_TIMER_ID, RETRY_MS, None) }
-            };
-            if retry_tid == 0 && !pending.is_empty() {
+            failed.clear();
+            return;
+        }
+        for (id, modifiers, vk) in BINDS {
+            if registered.iter().any(|r| r.0 == id) {
+                continue;
+            }
+            // SAFETY: hWnd 传空表示「线程级热键」，消息进本线程队列；BINDS 全是常量。
+            let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) };
+            if ok != 0 {
+                registered.push((id, modifiers, vk));
+                if let Some(pos) = failed.iter().position(|&x| x == id) {
+                    failed.remove(pos);
+                    crate::log_info!("hotkey", "全局热键已重新注册成功（id={id}）");
+                    let _ = tx.send(AppEvent::HotkeyOk { id });
+                }
+            } else if !failed.contains(&id) {
+                let err = std::io::Error::last_os_error().to_string();
                 crate::log_warn!(
                     "hotkey",
-                    "热键重试定时器创建失败，被占用的热键需重启应用再试"
+                    "注册全局热键失败（id={id}，可能被其他程序占用）：{err}"
+                );
+                failed.push(id);
+                let _ = tx.send(AppEvent::HotkeyFail { id, err });
+            }
+        }
+    }
+
+    pub fn spawn(tx: Sender<AppEvent>, enabled: Arc<AtomicBool>) {
+        crate::task::spawn("hotkey-run", move || {
+            let mut registered: Vec<(i32, u32, u32)> = Vec::new();
+            let mut failed: Vec<i32> = Vec::new();
+            reconcile(
+                enabled.load(Ordering::Relaxed),
+                &mut registered,
+                &mut failed,
+                &tx,
+            );
+            // hWnd=NULL 时 SetTimer 返回系统分配的定时器 id（可能不等于传入值），
+            // 之后 WM_TIMER.wParam / KillTimer 都用这个返回值。
+            // SAFETY: hWnd 为空创建线程定时器，WM_TIMER 会投到本线程队列（GetMessageW 收）。
+            let tid = unsafe { SetTimer(std::ptr::null_mut(), TIMER_ID, CHECK_MS, None) };
+            if tid == 0 {
+                crate::log_warn!(
+                    "hotkey",
+                    "热键状态定时器创建失败，开关切换与被占用的热键将不会自动同步"
                 );
             }
             loop {
@@ -146,26 +180,13 @@ mod win {
                 if rc <= 0 {
                     break;
                 }
-                if msg.message == WM_TIMER && retry_tid != 0 && msg.wParam == retry_tid {
-                    let mut i = 0;
-                    while i < pending.len() {
-                        let (id, modifiers, vk) = pending[i];
-                        // SAFETY: 与首次注册同一线程/同一组常量，仅重试此前失败的那一项。
-                        let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) };
-                        if ok != 0 {
-                            pending.remove(i);
-                            crate::log_info!("hotkey", "全局热键已重新注册成功（id={id}）");
-                            if tx.send(AppEvent::HotkeyOk { id }).is_err() {
-                                return;
-                            }
-                        } else {
-                            i += 1;
-                        }
-                    }
-                    if pending.is_empty() {
-                        // SAFETY: 本线程创建的定时器，全部恢复后停掉省唤醒。
-                        unsafe { KillTimer(std::ptr::null_mut(), retry_tid) };
-                    }
+                if msg.message == WM_TIMER && tid != 0 && msg.wParam == tid {
+                    reconcile(
+                        enabled.load(Ordering::Relaxed),
+                        &mut registered,
+                        &mut failed,
+                        &tx,
+                    );
                     continue;
                 }
                 if msg.message == WM_HOTKEY
@@ -177,16 +198,21 @@ mod win {
                     }
                 }
             }
+            if tid != 0 {
+                // SAFETY: 本线程创建的定时器，线程退出前清理。
+                unsafe { KillTimer(std::ptr::null_mut(), tid) };
+            }
         });
     }
 }
 
 /// 启动全局热键监听线程（非 Windows 平台为空操作）。
-pub fn spawn(tx: Sender<AppEvent>) {
+/// `enabled` 是总开关的实时状态：关闭时线程会释放已占用的系统热键，再打开时重新注册。
+pub fn spawn(tx: Sender<AppEvent>, enabled: Arc<AtomicBool>) {
     #[cfg(windows)]
-    win::spawn(tx);
+    win::spawn(tx, enabled);
     #[cfg(not(windows))]
-    let _ = tx;
+    let _ = (tx, enabled);
 }
 
 #[cfg(test)]

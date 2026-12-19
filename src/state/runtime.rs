@@ -215,6 +215,8 @@ pub struct Runtime {
     smtc_last: Option<crate::smtc::SmtcState>,
     /// 注册失败的全局热键（`HotkeyAction as usize` 下标）：设置页「快捷键」区据此提示冲突
     hotkey_failed: Vec<usize>,
+    /// 「全局热键与系统媒体控制」总开关的实时状态（热键线程每 500ms 对齐注册/释放）
+    hotkey_on: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Runtime {
@@ -316,6 +318,7 @@ impl Runtime {
             ch_ad_at: None,
             mcp_at: None,
             hotkey_failed: Vec::new(),
+            hotkey_on: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             ad_skipped: None,
             last_save: Instant::now(),
             keys_ready: false,
@@ -898,6 +901,9 @@ impl Runtime {
     }
     pub fn hotkey_failed_mut(&mut self) -> &mut Vec<usize> {
         &mut self.hotkey_failed
+    }
+    pub fn hotkey_on(&self) -> &Arc<std::sync::atomic::AtomicBool> {
+        &self.hotkey_on
     }
     pub fn ad_skipped(&self) -> Option<(f32, f32)> {
         self.ad_skipped

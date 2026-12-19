@@ -18,7 +18,10 @@ impl AppState {
             return;
         }
         let tx = self.rt.bus().sender();
-        crate::hotkey::spawn(tx.clone());
+        self.rt
+            .hotkey_on()
+            .store(self.prefs.global_hotkeys(), Ordering::Relaxed);
+        crate::hotkey::spawn(tx.clone(), self.rt.hotkey_on().clone());
         if let Some(hwnd) = crate::smtc::hwnd()
             && let Some(tx) = crate::smtc::spawn(hwnd, tx)
         {

@@ -290,11 +290,18 @@ impl AppState {
             Togg::GlobalHotkeys => {
                 let on = !self.prefs.global_hotkeys();
                 *self.prefs.global_hotkeys_mut() = on;
+                // 热键线程按实时开关对齐注册：关闭时释放系统热键，开启时重新注册。
+                self.rt
+                    .hotkey_on()
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+                if !on {
+                    self.rt.hotkey_failed_mut().clear();
+                }
                 self.toast(
                     if on {
-                        "已开启全局热键与系统媒体控制。"
+                        "已开启全局热键与系统媒体控制，正在注册系统热键。"
                     } else {
-                        "已关闭全局热键与系统媒体控制。"
+                        "已关闭全局热键与系统媒体控制，已释放系统热键。"
                     },
                     cx,
                 );
