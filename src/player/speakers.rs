@@ -76,6 +76,11 @@ impl AppState {
         let mut col = div().w_full().flex().flex_col().child(row);
         if let Some(id) = editing {
             let skey = format!("spk-rename-tag-{id}");
+            let cur_name = speakers
+                .iter()
+                .find(|s| s.id == id)
+                .map(|s| short(&self.speaker_name(s), 12).to_string())
+                .unwrap_or_else(|| format!("说话人 {}", id + 1));
             let editor = div()
                 .flex()
                 .flex_wrap()
@@ -87,7 +92,7 @@ impl AppState {
                     div()
                         .text_size(px(10.5))
                         .text_color(p.dim)
-                        .child(format!("给「说话人 {}」改名", id + 1)),
+                        .child(format!("给「{cur_name}」改名（Enter 保存 · Esc 取消）")),
                 )
                 .child(self.input_row(
                     p,
@@ -126,6 +131,8 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> Div {
         let key = id.map(|x| x as usize + 1).unwrap_or(0);
+        let hkey = format!("spk-chip-{key}");
+        let hkey2 = hkey.clone();
         div().child(
             div()
                 .id(("spk-chip", key))
@@ -138,7 +145,12 @@ impl AppState {
                 .border_color(if active { p.accent } else { p.line })
                 .cursor_pointer()
                 .text_size(px(10.5))
-                .text_color(if active { p.accent } else { p.muted })
+                .text_color(if active {
+                    p.accent.into()
+                } else {
+                    self.rt.motion().hover_color(hkey.as_str(), p.muted, p.ink)
+                })
+                .child(self.rt.motion().hover_probe(hkey2.clone(), hkey2))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.speaker_pick(id, cx))),
         )

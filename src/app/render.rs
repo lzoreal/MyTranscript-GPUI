@@ -236,6 +236,17 @@ impl Render for AppState {
                             "escape" => this.find_close(cx),
                             _ => {}
                         }
+                    } else if this.ui.field_focus() == Some(crate::form::Field::SpeakerRename) {
+                        match ev.keystroke.key.as_str() {
+                            "enter"
+                                if !ev.keystroke.modifiers.shift
+                                    && this.ui.field_marked().is_none() =>
+                            {
+                                this.speaker_rename_commit(cx);
+                            }
+                            "escape" => this.speaker_rename_cancel(cx),
+                            _ => {}
+                        }
                     } else if this.ui.field_focus() == Some(crate::form::Field::RadioQ)
                         && ev.keystroke.key.as_str() == "enter"
                     {
