@@ -27,18 +27,29 @@ pub use mt_core::study::{STATUS_IGNORED, STATUS_KNOWN, STATUS_LEARNING, Stats, S
 pub fn dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let p = if let Some(d) = crate::probe::var_os("MYT_STATE_DIR") {
-            PathBuf::from(d)
-        } else {
-            std::env::var("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| std::env::temp_dir())
-                .join("myt-gpui")
-        };
+        let p = resolve_dir(
+            crate::probe::var_os("MYT_STATE_DIR"),
+            std::env::var_os("LOCALAPPDATA"),
+        );
         let _ = fs::create_dir_all(&p);
         p
     })
     .clone()
+}
+
+/// 解析存档目录：空的 `MYT_STATE_DIR`（脚本里 `$env:MYT_STATE_DIR=''` 很常见）
+/// 不能当成相对路径 `""`，否则所有存档/缓存会写进当前工作目录；这里回退默认目录。
+fn resolve_dir(state: Option<std::ffi::OsString>, local: Option<std::ffi::OsString>) -> PathBuf {
+    if let Some(d) = state
+        && !d.is_empty()
+    {
+        return PathBuf::from(d);
+    }
+    local
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("myt-gpui")
 }
 
 pub fn path() -> PathBuf {
@@ -447,6 +458,22 @@ mod tests {
             assert!(!bak.contains("sk-old-plaintext-key"), "旧备份不能留明文");
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_state_dir_env_falls_back_to_default() {
+        assert_eq!(
+            resolve_dir(Some("".into()), Some("C:/LocalApp".into())),
+            PathBuf::from("C:/LocalApp").join("myt-gpui")
+        );
+        assert_eq!(
+            resolve_dir(Some("C:/custom".into()), Some("C:/LocalApp".into())),
+            PathBuf::from("C:/custom")
+        );
+        assert_eq!(
+            resolve_dir(None, Some("".into())),
+            std::env::temp_dir().join("myt-gpui")
+        );
     }
 
     #[test]
