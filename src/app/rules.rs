@@ -89,32 +89,55 @@ impl AppState {
     }
 
     pub fn rule_cycle_days(&mut self, i: usize, cx: &mut Context<Self>) {
-        if let Some(r) = self.library.rules_mut().get_mut(i) {
-            r.cycle_days();
-            self.save();
-            cx.notify();
-        }
+        let Some(r) = self.library.rules_mut().get_mut(i) else {
+            return;
+        };
+        r.cycle_days();
+        let val = if r.days == 0 {
+            "不限".to_string()
+        } else {
+            format!("近 {} 天", r.days)
+        };
+        let msg = format!("「{}」时间范围：{val}", r.name);
+        self.save();
+        self.toast(msg, cx);
+        cx.notify();
     }
     pub fn rule_cycle_len(&mut self, i: usize, cx: &mut Context<Self>) {
-        if let Some(r) = self.library.rules_mut().get_mut(i) {
-            r.cycle_len();
-            self.save();
-            cx.notify();
-        }
+        let Some(r) = self.library.rules_mut().get_mut(i) else {
+            return;
+        };
+        r.cycle_len();
+        let val = match (r.min_min, r.max_min) {
+            (0, 0) => "不限".to_string(),
+            (0, mx) => format!("≤{mx} 分钟"),
+            (mn, 0) => format!("≥{mn} 分钟"),
+            (mn, mx) => format!("{mn}–{mx} 分钟"),
+        };
+        let msg = format!("「{}」时长：{val}", r.name);
+        self.save();
+        self.toast(msg, cx);
+        cx.notify();
     }
     pub fn rule_cycle_status(&mut self, i: usize, cx: &mut Context<Self>) {
-        if let Some(r) = self.library.rules_mut().get_mut(i) {
-            r.status = r.status.next();
-            self.save();
-            cx.notify();
-        }
+        let Some(r) = self.library.rules_mut().get_mut(i) else {
+            return;
+        };
+        r.status = r.status.next();
+        let msg = format!("「{}」收听状态：{}", r.name, r.status.label());
+        self.save();
+        self.toast(msg, cx);
+        cx.notify();
     }
     pub fn rule_cycle_sort(&mut self, i: usize, cx: &mut Context<Self>) {
-        if let Some(r) = self.library.rules_mut().get_mut(i) {
-            r.sort = r.sort.next();
-            self.save();
-            cx.notify();
-        }
+        let Some(r) = self.library.rules_mut().get_mut(i) else {
+            return;
+        };
+        r.sort = r.sort.next();
+        let msg = format!("「{}」排序：{}", r.name, r.sort.label());
+        self.save();
+        self.toast(msg, cx);
+        cx.notify();
     }
 
     /// 把规则命中的新单集追加进队列；队列原本为空则直接开播第一集，否则提示追加了几集。

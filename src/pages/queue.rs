@@ -209,111 +209,123 @@ impl AppState {
             } else {
                 "自动续播"
             };
-            rrows =
-                rrows.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .py(px(10.))
-                        .when(i > 0, |d| d.border_t_1().border_color(p.line))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .gap(px(2.))
-                                        .child(
-                                            div()
-                                                .text_size(px(12.5))
-                                                .text_color(p.ink)
-                                                .child(format!("{} · 命中 {} 集", r.name, hits)),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_size(px(10.5))
-                                                .text_color(p.muted)
-                                                .child(r.summary()),
-                                        ),
-                                )
-                                .child(
-                                    ui::pill_button(self.rt.motion(), p, "排入队列", true)
-                                        .id(("r-apply", i))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.rule_apply(i, cx)
-                                        })),
-                                )
-                                .child(
-                                    div()
-                                        .id(("r-del", i))
-                                        .size(px(26.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(p.r(4.))
-                                        .cursor_pointer()
-                                        .text_color(p.dim)
-                                        .child("✕")
-                                        .tooltip(ui::tip("删除规则"))
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| this.rule_del(i, cx)),
-                                        ),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .flex_wrap()
-                                .child(
-                                    ui::chip(self.rt.motion(), p, &days_label, r.days > 0)
-                                        .id(("r-days", i))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.rule_cycle_days(i, cx)
-                                        })),
-                                )
-                                .child(
-                                    ui::chip(self.rt.motion(), p, &len_label, r.max_min > 0)
-                                        .id(("r-len", i))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.rule_cycle_len(i, cx)
-                                        })),
-                                )
-                                .child(
-                                    ui::chip(
-                                        self.rt.motion(),
-                                        p,
-                                        r.status.label(),
-                                        r.status != crate::store::RuleStatus::Any,
+            rrows = rrows.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .py(px(10.))
+                    .when(i > 0, |d| d.border_t_1().border_color(p.line))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(2.))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.5))
+                                            .text_color(p.ink)
+                                            .child(format!("{} · 命中 {} 集", r.name, hits)),
                                     )
-                                    .id(("r-status", i))
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| this.rule_cycle_status(i, cx),
-                                    )),
+                                    .child(
+                                        div()
+                                            .text_size(px(10.5))
+                                            .text_color(p.muted)
+                                            .child(r.summary()),
+                                    ),
+                            )
+                            .child(
+                                ui::pill_button(self.rt.motion(), p, "排入队列", true)
+                                    .id(("r-apply", i))
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| this.rule_apply(i, cx)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id(("r-del", i))
+                                    .size(px(26.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(p.r(4.))
+                                    .cursor_pointer()
+                                    .text_color(p.dim)
+                                    .child("✕")
+                                    .tooltip(ui::tip("删除规则"))
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| this.rule_del(i, cx)),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .flex_wrap()
+                            .child(
+                                ui::chip(self.rt.motion(), p, &days_label, r.days > 0)
+                                    .id(("r-days", i))
+                                    .tooltip(ui::tip(
+                                        "点击切换时间范围：不限 → 近 7 天 → 近 30 天 → 近 90 天",
+                                    ))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.rule_cycle_days(i, cx)
+                                    })),
+                            )
+                            .child(
+                                ui::chip(self.rt.motion(), p, &len_label, r.max_min > 0)
+                                    .id(("r-len", i))
+                                    .tooltip(ui::tip(
+                                        "点击切换时长：不限 → 20 分钟内 → 20–60 分钟 → 60 分钟以上",
+                                    ))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.rule_cycle_len(i, cx)
+                                    })),
+                            )
+                            .child(
+                                ui::chip(
+                                    self.rt.motion(),
+                                    p,
+                                    r.status.label(),
+                                    r.status != crate::store::RuleStatus::Any,
                                 )
-                                .child(
-                                    ui::chip(self.rt.motion(), p, r.sort.label(), false)
-                                        .id(("r-sort", i))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.rule_cycle_sort(i, cx)
-                                        })),
-                                )
-                                .child(
-                                    ui::chip(self.rt.motion(), p, auto_label, r.auto_next)
-                                        .id(("r-auto", i))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.rule_toggle_auto(i, cx)
-                                        })),
+                                .id(("r-status", i))
+                                .tooltip(ui::tip("点击切换收听状态：不限 → 未听 → 在听 → 已听"))
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.rule_cycle_status(i, cx)
+                                    }),
                                 ),
-                        ),
-                );
+                            )
+                            .child(
+                                ui::chip(self.rt.motion(), p, r.sort.label(), false)
+                                    .id(("r-sort", i))
+                                    .tooltip(ui::tip(
+                                        "点击切换排序：最新 → 最早 → 短集优先 → 长集优先",
+                                    ))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.rule_cycle_sort(i, cx)
+                                    })),
+                            )
+                            .child(
+                                ui::chip(self.rt.motion(), p, auto_label, r.auto_next)
+                                    .id(("r-auto", i))
+                                    .tooltip(ui::tip("开启后：队列播完自动用这条规则命中续播"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.rule_toggle_auto(i, cx)
+                                    })),
+                            ),
+                    ),
+            );
         }
         if rules.is_empty() {
             rrows = rrows.child(
