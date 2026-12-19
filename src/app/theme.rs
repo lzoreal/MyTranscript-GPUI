@@ -156,10 +156,10 @@ impl AppState {
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(190.))
+                    .h(px(110.))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
                         linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )
@@ -169,10 +169,10 @@ impl AppState {
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .h(px(210.))
+                    .h(px(120.))
                     .bg(linear_gradient(
                         0.,
-                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
                         linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )
@@ -182,10 +182,10 @@ impl AppState {
                     .top_0()
                     .left_0()
                     .bottom_0()
-                    .w(px(230.))
+                    .w(px(120.))
                     .bg(linear_gradient(
                         90.,
-                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
                         linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )
@@ -195,10 +195,10 @@ impl AppState {
                     .top_0()
                     .right_0()
                     .bottom_0()
-                    .w(px(230.))
+                    .w(px(120.))
                     .bg(linear_gradient(
                         270.,
-                        linear_color_stop(gpui::rgba(0x0000008c), 0.),
+                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
                         linear_color_stop(gpui::rgba(0x00000000), 1.),
                     )),
             )

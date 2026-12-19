@@ -14,19 +14,30 @@ impl AppState {
     ) -> AnyElement {
         let active = self.nav_active(&page);
         // `.nav button.active`：默认 accent 24% 洗底 + 左 2px accent 竖条；apple / spotify 各自覆盖
-        let (act_bg, act_fg, act_ico) = match p.kind {
-            crate::theme::Kind::Apple => (
-                crate::theme::tokens::apple_nav_bg(),
-                crate::theme::tokens::apple_accent(),
-                crate::theme::tokens::apple_accent(),
-            ),
-            crate::theme::Kind::Spotify => (
-                crate::theme::tokens::spotify_nav_bg(),
+        // 监控美学真壳 `.nav button.active`：16% 红底 + 1px 红框 + 3px 红竖条，
+        // 文字和图标都切成纯白（其它主题沿用各自配色）。
+        let surv = p.pack == crate::theme::Pack::Surveillance;
+        let (act_bg, act_fg, act_ico) = if surv {
+            (
+                p.accent.opacity(0.16),
                 crate::theme::tokens::white_solid(),
-                p.accent,
-            ),
-            crate::theme::Kind::News => (p.ink.opacity(0.06), p.ink, p.accent_ink),
-            _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
+                crate::theme::tokens::white_solid(),
+            )
+        } else {
+            match p.kind {
+                crate::theme::Kind::Apple => (
+                    crate::theme::tokens::apple_nav_bg(),
+                    crate::theme::tokens::apple_accent(),
+                    crate::theme::tokens::apple_accent(),
+                ),
+                crate::theme::Kind::Spotify => (
+                    crate::theme::tokens::spotify_nav_bg(),
+                    crate::theme::tokens::white_solid(),
+                    p.accent,
+                ),
+                crate::theme::Kind::News => (p.ink.opacity(0.06), p.ink, p.accent_ink),
+                _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
+            }
         };
         let radius = if p.sharp { px(0.) } else { px(6.) };
         let hover_v = self.rt.motion().hover_target(label);
@@ -47,14 +58,29 @@ impl AppState {
             .cursor_pointer()
             .text_size(px(12.5))
             .when(active, |el| {
-                el.border_l_1()
-                    .border_color(if p.kind == crate::theme::Kind::News {
-                        p.status()
-                    } else {
-                        p.accent
-                    })
-                    .pl(px(11.))
-                    .text_color(act_fg)
+                if surv {
+                    el.border_1().border_color(p.accent).text_color(act_fg)
+                } else {
+                    el.border_l_1()
+                        .border_color(if p.kind == crate::theme::Kind::News {
+                            p.status()
+                        } else {
+                            p.accent
+                        })
+                        .pl(px(11.))
+                        .text_color(act_fg)
+                }
+            })
+            .when(active && surv, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .bottom_0()
+                        .w(px(3.))
+                        .bg(p.accent),
+                )
             })
             .when(!active, |el| el.text_color(p.muted))
             // 悬停洗底：弹簧 0→1 渐变（`.hover()` 是瞬时样式，没有过渡）
@@ -118,42 +144,86 @@ impl AppState {
                 .child(title)
         };
 
-        let brand = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .px(px(10.))
-            .pb(px(24.))
-            .child(
-                div()
-                    .size(px(38.))
-                    .rounded(p.r(8.))
-                    .bg(p.panel)
-                    .border_1()
-                    .border_color(p.ink)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icons::icon("panel", 19., p.ink)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(19.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("MyTranscript"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .text_size(px(9.5))
-                            .text_color(p.muted)
-                            .child(ui::tracked("Listen · Read")),
-                    ),
-            );
+        let surv = p.pack == crate::theme::Pack::Surveillance;
+        let brand = if surv {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .px(px(6.))
+                .pb(px(16.))
+                .mb(px(12.))
+                .border_b_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .size(px(44.))
+                        .rounded(px(10.))
+                        .bg(p.accent)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("waves", 23., p.on_accent)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .font_family("Consolas")
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(p.ink)
+                                .child(ui::tracked("MYTRANSCRIPT")),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .font_family("Consolas")
+                                .text_size(px(9.))
+                                .text_color(p.muted)
+                                .child(ui::tracked("LISTEN · READ")),
+                        ),
+                )
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .px(px(10.))
+                .pb(px(24.))
+                .child(
+                    div()
+                        .size(px(38.))
+                        .rounded(p.r(8.))
+                        .bg(p.panel)
+                        .border_1()
+                        .border_color(p.ink)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("panel", 19., p.ink)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .text_size(px(19.))
+                                .font_weight(FontWeight::BOLD)
+                                .child("MyTranscript"),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .text_size(px(9.5))
+                                .text_color(p.muted)
+                                .child(ui::tracked("Listen · Read")),
+                        ),
+                )
+        };
 
         // 侧栏顺序与显隐：设置页「侧边栏」面板改 `sidebar_order` / `nav_hidden`，
         // 模块开关关掉的入口这里直接不画。
@@ -216,10 +286,27 @@ impl AppState {
                     )
             })
             .when(!island, |d| {
-                d.bg(p.panel).border_r_1().border_color(p.hair())
+                if surv {
+                    d.relative()
+                        .border_r_1()
+                        .border_color(p.line)
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(gpui::rgba(0x0d1210ff), 0.),
+                            linear_color_stop(gpui::rgba(0x080c0aff), 1.),
+                        ))
+                } else {
+                    d.bg(p.panel).border_r_1().border_color(p.hair())
+                }
             })
-            .px(px(if island { 10. } else { 14. }))
-            .pt(px(22.))
+            .px(px(if island {
+                10.
+            } else if surv {
+                12.
+            } else {
+                14.
+            }))
+            .pt(px(if surv { 18. } else { 22. }))
             .pb(px(18.))
             .child(brand)
             .child(section("工作台"))
@@ -237,33 +324,53 @@ impl AppState {
             )
             .child(div().flex_1())
             .child(
-                div().mt(px(12.)).px(px(8.)).child(
+                div().mt(px(12.)).px(px(if surv { 0. } else { 8. })).child(
                     div()
                         .id("add-rss")
                         .relative()
                         .w_full()
                         .py(px(9.))
                         .border_1()
-                        .border_color(p.ink)
+                        .border_color(if surv { p.accent } else { p.ink })
+                        .when(surv, |d| d.bg(p.accent))
                         .flex()
                         .items_center()
                         .justify_center()
                         .gap(px(6.))
-                        .text_size(px(12.))
+                        .text_size(px(if surv { 11. } else { 12. }))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(self.rt.motion().hover_color("add-rss", p.ink, p.bg))
+                        .when(surv, |d| d.font_family("Consolas"))
+                        .text_color(if surv {
+                            gpui::Hsla::from(p.on_accent)
+                        } else {
+                            self.rt.motion().hover_color("add-rss", p.ink, p.bg)
+                        })
                         .cursor_pointer()
                         .child(self.rt.motion().hover_wash(
                             "add-rss",
-                            gpui::Hsla::from(p.ink),
+                            if surv {
+                                gpui::hsla(0., 0., 1., 0.18)
+                            } else {
+                                gpui::Hsla::from(p.ink)
+                            },
                             px(0.),
                         ))
                         .child(icons::icon(
                             "plus",
                             13.,
-                            gpui::Rgba::from(self.rt.motion().hover_color("add-rss", p.ink, p.bg)),
+                            if surv {
+                                p.on_accent
+                            } else {
+                                gpui::Rgba::from(
+                                    self.rt.motion().hover_color("add-rss", p.ink, p.bg),
+                                )
+                            },
                         ))
-                        .child("添加 RSS")
+                        .child(if surv {
+                            "添加 RSS".to_string()
+                        } else {
+                            "添加 RSS".to_string()
+                        })
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(Sheet::AddRss);
                             cx.notify();

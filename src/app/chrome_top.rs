@@ -44,6 +44,7 @@ impl AppState {
             Page::Reader => "阅读".into(),
         };
 
+        let surv = p.pack == crate::theme::Pack::Surveillance;
         // 真壳 `.icon-btn`：常规 36×36 / 圆角 8 / panel 底 / line 描边；
         // 播控台覆写为 26×26 / 直角 / 透明底 / line2 描边。悬停描边与图标颜色都走
         // Motion 渐变（不再瞬间跳色），且按钮完整落在顶栏边框内。
@@ -52,7 +53,7 @@ impl AppState {
             let size = if console_style { 26. } else { 36. };
             let radius = if console_style || p.sharp { 0. } else { 8. };
             let line = if console_style { p.line2 } else { p.line };
-            let bg = if console_style { p.bg } else { p.panel };
+            let bg = if console_style || surv { p.bg } else { p.panel };
             let to_border = if console_style {
                 gpui::Hsla::from(p.accent_ink)
             } else {
@@ -286,10 +287,18 @@ impl AppState {
                 44.
             } else if p.pack.island() {
                 54.
+            } else if surv {
+                50.
             } else {
                 70.
             }))
-            .px(px(if console { 22. } else { 28. }))
+            .px(px(if console {
+                22.
+            } else if surv {
+                14.
+            } else {
+                28.
+            }))
             .when(p.pack.island(), |d| {
                 d.relative()
                     .mx(px(12.))
@@ -307,13 +316,17 @@ impl AppState {
                     )
             })
             .when(!p.pack.island(), |d| d.border_b_1())
-            .border_color(match p.kind {
-                // news `.topbar` 是 1px ink；plate/console 用 line2；其余 line
-                crate::theme::Kind::News => p.ink,
-                crate::theme::Kind::Plate | crate::theme::Kind::Console => p.line2,
-                _ => p.line,
+            .border_color(if surv {
+                p.line
+            } else {
+                match p.kind {
+                    // news `.topbar` 是 1px ink；plate/console 用 line2；其余 line
+                    crate::theme::Kind::News => p.ink,
+                    crate::theme::Kind::Plate | crate::theme::Kind::Console => p.line2,
+                    _ => p.line,
+                }
             })
-            .bg(p.bg)
+            .bg(if surv { gpui::rgba(0x0a0e0cff) } else { p.bg })
             .child(
                 div()
                     .id("tb-panel")
@@ -341,14 +354,18 @@ impl AppState {
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(title),
                             )
-                            .child(div().text_size(px(10.5)).text_color(p.muted).child(format!(
-                                "· {}",
-                                if self.prefs.pack() == crate::theme::Pack::None {
-                                    self.prefs.kind().label()
-                                } else {
-                                    self.prefs.pack().label()
-                                }
-                            ))),
+                            .when(!surv, |d| {
+                                d.child(div().text_size(px(10.5)).text_color(p.muted).child(
+                                    format!(
+                                        "· {}",
+                                        if self.prefs.pack() == crate::theme::Pack::None {
+                                            self.prefs.kind().label()
+                                        } else {
+                                            self.prefs.pack().label()
+                                        }
+                                    ),
+                                ))
+                            }),
                     ),
             )
             .child(
@@ -358,6 +375,36 @@ impl AppState {
                     .gap(px(8.))
                     // 真壳 `.topbar .search-global{display:none}`：顶栏不放搜索图标；
                     // 只保留主题选择与设置两颗 36px 方按钮（没有账号头像）。
+                    // 监控美学顶栏：非首页显示真壳的搜索输入条（275×34 方框 + 提示词）。
+                    .when(surv && self.ui.page() != Page::Home, |d| {
+                        d.child(
+                            div()
+                                .id("tb-surv-search")
+                                .w(px(300.))
+                                .h(px(34.))
+                                .mr(px(6.))
+                                .rounded(px(0.))
+                                .border_1()
+                                .border_color(p.line)
+                                .bg(p.panel)
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .px(px(10.))
+                                .cursor_pointer()
+                                .child(icons::icon("search", 13., p.muted))
+                                .child(
+                                    div()
+                                        .text_size(px(11.5))
+                                        .text_color(p.muted)
+                                        .child("搜索我的播客、单集…"),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    *this.ui.page_mut() = Page::Search;
+                                    cx.notify();
+                                })),
+                        )
+                    })
                     .child(
                         div()
                             .id("tb-theme")
