@@ -48,6 +48,11 @@ impl AppState {
                     .items_center()
                     .gap(px(8.))
                     .child(
+                        ui::pill_button(self.rt.motion(), p, "导出轮播图", false)
+                            .id("carousel-export")
+                            .on_click(cx.listener(|this, _, _, cx| this.carousel_export(cx))),
+                    )
+                    .child(
                         ui::pill_button(self.rt.motion(), p, "＋ 记此刻", false)
                             .id("qnote-add")
                             .on_click(cx.listener(|this, _, _, cx| this.quick_note_now(cx))),

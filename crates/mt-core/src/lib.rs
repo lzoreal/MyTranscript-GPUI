@@ -15,6 +15,7 @@
 pub mod adscan;
 pub mod ai_extra;
 pub mod ask;
+pub mod carousel;
 pub mod catalog;
 pub mod chapters;
 pub mod crossask;

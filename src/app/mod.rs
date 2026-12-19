@@ -90,6 +90,7 @@ mod ai;
 pub(crate) mod ask;
 mod auto_subs;
 mod boot;
+mod carousel;
 mod chapters;
 mod chrome_bar;
 mod chrome_idle;
