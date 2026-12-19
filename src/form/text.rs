@@ -130,6 +130,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn secret_mask_is_equal_length_and_never_contains_plaintext() {
+        let key = "sk-abc123-SECRET";
+        let m = mask_secret(key);
+        assert_eq!(m.chars().count(), key.chars().count());
+        assert!(!m.contains("SECRET"));
+        assert_eq!(mask_secret(""), "");
+        assert!(Field::AiKey.secret());
+        assert!(Field::TrKey.secret());
+        assert!(!Field::AiBase.secret());
+    }
+
+    #[test]
     fn utf16_offsets_land_on_char_boundaries() {
         assert_eq!(utf16_len("abc"), 3);
         assert_eq!(utf16_len("中文"), 2);

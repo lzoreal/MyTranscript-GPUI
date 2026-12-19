@@ -11,7 +11,11 @@ impl EntityInputHandler for AppState {
         _cx: &mut Context<Self>,
     ) -> Option<String> {
         let f = self.ui.field_focus()?;
-        let s = self.field_value(f).clone();
+        let s = if f.secret() {
+            mask_secret(self.field_value(f))
+        } else {
+            self.field_value(f).clone()
+        };
         let a = byte_at(&s, range_utf16.start);
         let b = byte_at(&s, range_utf16.end.max(range_utf16.start));
         Some(s[a..b].to_string())
@@ -55,12 +59,17 @@ impl EntityInputHandler for AppState {
         let Some(f) = self.ui.field_focus() else {
             return;
         };
+        let logged_text = if f.secret() {
+            "<redacted>".to_string()
+        } else {
+            format!("{text:?}")
+        };
         crate::log_debug!(
             "form",
-            "ime replace focus={:?} range={:?} text={:?}",
+            "ime replace focus={:?} range={:?} text={}",
             f.key(),
             range_utf16,
-            text
+            logged_text
         );
         let cur = self.field_value(f).clone();
         let range = range_utf16.map(|r| (r.start, r.end));
@@ -131,8 +140,16 @@ impl EntityInputHandler for AppState {
     ) -> Option<Bounds<Pixels>> {
         let f = self.ui.field_focus()?;
         let (x, y, w, _h) = self.ui.field_rect()?;
-        let value = self.field_value(f).clone();
-        let wrap = (w - 18.).max(24.);
+        let value = if f.secret() {
+            mask_secret(self.field_value(f))
+        } else {
+            self.field_value(f).clone()
+        };
+        let wrap = if f.tall() {
+            (w - 18.).max(24.)
+        } else {
+            100_000.
+        };
         let g = Geom::build(window, &value, self.ui.field_family(), gpui::black(), wrap);
         let pad_y = if f.tall() { 8. } else { 7. };
         let scroll = if f.tall() { self.ui.field_scroll() } else { 0. };

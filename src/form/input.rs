@@ -217,10 +217,17 @@ impl AppState {
         let value = self.field_value(f).clone();
         let _sel = self.ui.field_sel();
         let empty = value.is_empty();
+        // 密码字段：只把等长掩码交给排版/绘制/命中测试，明文永远不进界面。
+        let secret = f.secret();
+        let disp: String = if secret && !empty {
+            mask_secret(&value)
+        } else {
+            value.clone()
+        };
         let shown = if empty {
             ph.unwrap_or_else(|| f.placeholder().to_string())
         } else {
-            value.clone()
+            disp.clone()
         };
         let text_color = if empty { p.dim } else { p.ink };
         let handle = self.ui.field_handle().clone();
@@ -281,19 +288,26 @@ impl AppState {
         type HitFn = dyn Fn(&Window, Point<Pixels>, Bounds<Pixels>) -> usize;
         let hit: Rc<HitFn> = {
             let value = value.clone();
+            let disp = disp.clone();
             let vscroll = if f.tall() { self.ui.field_scroll() } else { 0. };
             Rc::new(
                 move |window: &Window, at: Point<Pixels>, bounds: Bounds<Pixels>| -> usize {
-                    let g = Geom::build(window, &value, family, ink, wrap);
+                    let g = Geom::build(window, &disp, family, ink, wrap);
                     let local = Point {
                         x: at.x - bounds.left() - px(pad_x) + px(line_scroll),
                         y: at.y - bounds.top() - px(pad_y) + px(vscroll),
                     };
                     let byte = g.index_at(local);
-                    value[..byte.min(value.len())]
-                        .chars()
-                        .map(|c| c.len_utf16())
-                        .sum()
+                    if secret {
+                        // 掩码与明文字符数相同：按字符数映射回原串的 UTF-16 选区坐标
+                        let chars = disp[..byte.min(disp.len())].chars().count();
+                        value.chars().take(chars).map(|c| c.len_utf16()).sum()
+                    } else {
+                        value[..byte.min(value.len())]
+                            .chars()
+                            .map(|c| c.len_utf16())
+                            .sum()
+                    }
                 },
             )
         };
@@ -346,7 +360,7 @@ impl AppState {
             )
             .child({
                 let geom_paint = geom.clone();
-                let value = value.clone();
+                let value = disp.clone();
                 let handle = handle.clone();
                 let entity = entity.clone();
                 canvas(

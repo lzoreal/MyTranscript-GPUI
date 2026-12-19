@@ -191,6 +191,10 @@ impl Field {
         )
     }
 
+    /// 密码类字段：界面只画掩码，永不回显明文，也禁止选中/查看原值。
+    pub fn secret(self) -> bool {
+        matches!(self, Field::AiKey | Field::TrKey)
+    }
     fn tall(self) -> bool {
         matches!(
             self,
@@ -247,6 +251,11 @@ impl Field {
 
 pub fn utf16_len(s: &str) -> usize {
     s.chars().map(|c| c.len_utf16()).sum()
+}
+
+/// 机密字段的界面掩码：与原文等字符数的圆点，明文永不出现在界面/剪贴板/日志里。
+pub(crate) fn mask_secret(s: &str) -> String {
+    "•".repeat(s.chars().count())
 }
 
 /// UTF-16 下标 → 字节下标（越界收敛到末尾）。

@@ -74,7 +74,7 @@ impl AppState {
             p,
             crate::form::Field::AiKey,
             "API Key",
-            "只保存在本机，不会写进日志",
+            "只保存在本机，已用当前 Windows 用户加密（DPAPI），界面掩码不可查看",
             "sk-...",
             174.,
             cx,
@@ -228,7 +228,7 @@ impl AppState {
 
         out.child(note(
             p,
-            "输入即保存，无需额外提交；改完可点「测试连接」确认接口可用。按需调用，不分析就不消耗 token；Key 与地址存在本机 state.json，不进日志、不随主题导出。",
+            "输入即保存，无需额外提交；改完可点「测试连接」确认接口可用。按需调用，不分析就不消耗 token；API Key 在界面只显示掩码、以当前 Windows 用户 DPAPI 加密存进本机 state.json（换用户/换机无法解密），不进日志、不随主题导出；接口地址仍为明文。",
         ))
     }
 
