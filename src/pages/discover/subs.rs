@@ -75,16 +75,22 @@ impl AppState {
                 cx.listener(|_, _, _, cx| cx.stop_propagation()),
             )
             .child(
-                menu_btn("精听刚才 15 秒").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.subs_more_open_mut() = false;
-                    this.clip_now_click(15, cx);
-                })),
+                menu_btn("精听刚才 15 秒")
+                    .tooltip(ui::tip(
+                        "截取当前播放点前 15 秒音频，用本机模型做一遍即时精听，不写回文字稿",
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.subs_more_open_mut() = false;
+                        this.clip_now_click(15, cx);
+                    })),
             )
             .child(
-                menu_btn("导出当前字幕").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.subs_more_open_mut() = false;
-                    this.export_subtitle("txt", cx);
-                })),
+                menu_btn("导出当前字幕")
+                    .tooltip(ui::tip("把当前文字稿导出为同目录下的 .txt 字幕文件"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.subs_more_open_mut() = false;
+                        this.export_subtitle("txt", cx);
+                    })),
             )
             .when(crate::wasapi::available(), |d| {
                 d.child(
@@ -93,16 +99,23 @@ impl AppState {
                     } else {
                         "开始桌面字幕"
                     })
+                    .tooltip(ui::tip(
+                        "采集系统/应用声音，在桌面底部悬浮实时英文字幕（仅 Windows）",
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         *this.ui.subs_more_open_mut() = false;
                         this.caption_toggle(cx);
                     })),
                 )
-                .child(menu_btn("选择应用").on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.subs_more_open_mut() = false;
-                    *this.ui.subs_pick_open_mut() = !this.ui.subs_pick_open();
-                    this.caption_refresh_apps(cx);
-                })))
+                .child(
+                    menu_btn("选择应用")
+                        .tooltip(ui::tip("选择只采集哪个应用的声音；不选则混录整个系统输出"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            *this.ui.subs_more_open_mut() = false;
+                            *this.ui.subs_pick_open_mut() = !this.ui.subs_pick_open();
+                            this.caption_refresh_apps(cx);
+                        })),
+                )
             });
 
         let actions = div()
@@ -146,6 +159,15 @@ impl AppState {
                 .on_click(cx.listener(|this, _, _, cx| {
                     *this.prefs.bilingual_mut() = !this.prefs.bilingual();
                     this.save();
+                    let on = this.prefs.bilingual();
+                    this.toast(
+                        if on {
+                            "已切换为中英双语字幕"
+                        } else {
+                            "已切换为纯英文字幕"
+                        },
+                        cx,
+                    );
                     cx.notify();
                 })),
             )

@@ -261,6 +261,17 @@ impl AppState {
             crate::floatwin::caption::open(cx, px_x, px_y);
         })
         .detach();
+        let who = match pid {
+            Some(p) => self
+                .rt
+                .caption_apps()
+                .iter()
+                .find(|a| a.pid == p)
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| format!("应用 {p}")),
+            None => "整个系统混音".to_string(),
+        };
+        self.toast(format!("桌面字幕已开启 · 采集：{who}"), cx);
         cx.notify();
     }
 
@@ -299,6 +310,7 @@ impl AppState {
             cx.update(crate::floatwin::caption::close);
         })
         .detach();
+        self.toast("已停止桌面字幕", cx);
         cx.notify();
     }
 
