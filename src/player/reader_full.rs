@@ -710,7 +710,7 @@ impl AppState {
                             .id("rdk-seek")
                             .relative()
                             .tooltip(ui::tip(
-                                "点击或拖动跳转进度（波形竖条=响度 · 竖线=章节 · 红段=广告）",
+                                "点击或拖动跳转进度（波形竖条=响度 · 竖线=章节 · 黄段=广告）",
                             ))
                             .flex_1()
                             .h(px(22.))
@@ -752,7 +752,8 @@ impl AppState {
                                 }
                             }))
                             .on_hover(cx.listener(|this, on: &bool, _, cx| {
-                                if !on && this.ui.seek_hover().is_some() {
+                                // 拖动中即使指针划出进度条，也保留气泡跟随（松手后移出再清）。
+                                if !on && !this.ui.scrubbing() && this.ui.seek_hover().is_some() {
                                     *this.ui.seek_hover_mut() = None;
                                     cx.notify();
                                 }
@@ -826,6 +827,17 @@ impl AppState {
                                 let at = hf * duration;
                                 let in_ad =
                                     self.ad_ranges().iter().any(|r| at >= r.start && at < r.end);
+                                let label = if in_ad {
+                                    format!("{} · 广告", clock(at))
+                                } else {
+                                    clock(at)
+                                };
+                                // 按文字实宽（中文约 10px / ASCII 约 6.2px + 左右内边距）居中到光标正上方
+                                let est = label
+                                    .chars()
+                                    .map(|c| if c.is_ascii() { 6.2 } else { 10. })
+                                    .sum::<f32>()
+                                    + 13.;
                                 let x = hf.clamp(0.05, 0.95);
                                 let line: gpui::Hsla = p.line.into();
                                 let ink: gpui::Hsla = p.ink.into();
@@ -833,7 +845,7 @@ impl AppState {
                                 div()
                                     .absolute()
                                     .left(gpui::relative(x))
-                                    .ml(px(-30.))
+                                    .ml(px(-est / 2.))
                                     .top(px(-25.))
                                     .h(px(19.))
                                     .px(px(6.))
@@ -847,11 +859,7 @@ impl AppState {
                                     .font_family("Consolas")
                                     .text_size(px(10.))
                                     .text_color(if in_ad { ad_c } else { ink })
-                                    .child(if in_ad {
-                                        format!("{} · 广告", clock(at))
-                                    } else {
-                                        clock(at)
-                                    })
+                                    .child(label)
                             })),
                     )
                     .child(
