@@ -686,13 +686,39 @@ impl AppState {
                             .on_mouse_down(
                                 gpui::MouseButton::Left,
                                 cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                    let b = this.ui.seek_track().bounds();
+                                    let bw = f32::from(b.size.width);
+                                    if bw >= 1. {
+                                        let f = ((f32::from(ev.position.x)
+                                            - f32::from(b.origin.x))
+                                            / bw)
+                                            .clamp(0., 1.);
+                                        *this.ui.seek_hover_mut() = Some(f);
+                                    }
                                     this.scrub_from_x(f32::from(ev.position.x));
                                     cx.notify();
                                 }),
                             )
                             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
+                                // 悬停就把鼠标位置换成分数，画上面的时间气泡
+                                let b = this.ui.seek_track().bounds();
+                                let bw = f32::from(b.size.width);
+                                let hf = (bw >= 1.).then(|| {
+                                    ((f32::from(ev.position.x) - f32::from(b.origin.x)) / bw)
+                                        .clamp(0., 1.)
+                                });
+                                if hf.is_some() && this.ui.seek_hover() != hf {
+                                    *this.ui.seek_hover_mut() = hf;
+                                    cx.notify();
+                                }
                                 if ev.pressed_button == Some(gpui::MouseButton::Left) {
                                     this.scrub_from_x(f32::from(ev.position.x));
+                                    cx.notify();
+                                }
+                            }))
+                            .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                                if !on && this.ui.seek_hover().is_some() {
+                                    *this.ui.seek_hover_mut() = None;
                                     cx.notify();
                                 }
                             }))
@@ -759,7 +785,39 @@ impl AppState {
                                         })
                                         .into_any_element()
                                 }
-                            }),
+                            })
+                            // 悬停时间气泡：跟着鼠标位置显示时间；落在广告段里用广告色并标「广告」
+                            .children(self.ui.seek_hover().map(|hf| {
+                                let at = hf * duration;
+                                let in_ad =
+                                    self.ad_ranges().iter().any(|r| at >= r.start && at < r.end);
+                                let x = hf.clamp(0.05, 0.95);
+                                let line: gpui::Hsla = p.line.into();
+                                let ink: gpui::Hsla = p.ink.into();
+                                let ad_c: gpui::Hsla = gpui::rgba(0xf5c04ed9).into();
+                                div()
+                                    .absolute()
+                                    .left(gpui::relative(x))
+                                    .ml(px(-30.))
+                                    .top(px(-25.))
+                                    .h(px(19.))
+                                    .px(px(6.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(if in_ad { ad_c } else { line })
+                                    .bg(p.panel)
+                                    .font_family("Consolas")
+                                    .text_size(px(10.))
+                                    .text_color(if in_ad { ad_c } else { ink })
+                                    .child(if in_ad {
+                                        format!("{} · 广告", clock(at))
+                                    } else {
+                                        clock(at)
+                                    })
+                            })),
                     )
                     .child(
                         div()

@@ -631,6 +631,8 @@ pub struct Ui {
     scrub: Option<std::time::Instant>,
     /// 底部进度条的几何（只用来量，不滚）：拖动时把鼠标 x 换算成 0..1
     seek_track: ScrollHandle,
+    /// 鼠标悬停在底部进度条上的位置（0..1）：画「悬停时间气泡」用，移出即清空
+    seek_hover: Option<f32>,
     win_box: (f32, f32, f32, f32),
     narrow: bool,
     content_w: f32,
@@ -831,6 +833,7 @@ impl Ui {
             live_rows_seen: 0,
             scrub: None,
             seek_track: ScrollHandle::new(),
+            seek_hover: None,
             win_box: (0., 0., crate::layout::WIN_W, crate::layout::WIN_H),
             narrow: false,
             content_w: crate::layout::CONTENT_W,
@@ -1813,6 +1816,12 @@ impl Ui {
     }
     pub fn seek_track(&self) -> &ScrollHandle {
         &self.seek_track
+    }
+    pub fn seek_hover(&self) -> Option<f32> {
+        self.seek_hover
+    }
+    pub fn seek_hover_mut(&mut self) -> &mut Option<f32> {
+        &mut self.seek_hover
     }
     pub fn reader_anchor_mut(&mut self) -> &mut Option<usize> {
         &mut self.reader_anchor
