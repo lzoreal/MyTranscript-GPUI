@@ -89,7 +89,11 @@ impl AppState {
             .w(px(320.))
             .h(px(44.))
             .px(px(14.))
-            .rounded_full()
+            .rounded(if p.pack == crate::theme::Pack::Surveillance {
+                px(0.)
+            } else {
+                px(999.)
+            })
             .border_1()
             .border_color(
                 if self.ui.field_focus() == Some(crate::form::Field::RadioQ) {
