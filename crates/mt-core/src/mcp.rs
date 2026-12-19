@@ -21,6 +21,20 @@ use crate::models::Episode;
 /// MCP 协议版本（与主流客户端协商的稳定版）。
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
 
+/// 生成可直接粘贴进主流 MCP 客户端（Claude Desktop / Cursor / Cherry Studio 等）
+/// 的 stdio 配置片段：`command` 指向本机 `mcp.exe`，反斜杠由 serde_json 正确转义。
+pub fn client_config(command: &str) -> String {
+    let cfg = json!({
+        "mcpServers": {
+            "mytranscript": {
+                "command": command,
+                "args": []
+            }
+        }
+    });
+    serde_json::to_string_pretty(&cfg).unwrap_or_default()
+}
+
 /// 后端能力：宿主（stdio bin / 测试）实现这些方法。
 pub trait McpBackend {
     fn list_subscriptions(&self) -> Value;
@@ -451,5 +465,17 @@ mod tests {
         assert_eq!(one[0]["episode"], "b");
         assert_eq!(one[0]["clock"], "0:20");
         assert_eq!(one[0]["show"], "乙");
+    }
+
+    #[test]
+    fn client_config_escapes_windows_command_path() {
+        let cfg = client_config(r"D:\gpui-target\debug\mcp.exe");
+        assert!(cfg.contains(r#""command": "D:\\gpui-target\\debug\\mcp.exe""#));
+        let v: Value = serde_json::from_str(&cfg).unwrap();
+        assert_eq!(
+            v["mcpServers"]["mytranscript"]["command"],
+            r"D:\gpui-target\debug\mcp.exe"
+        );
+        assert_eq!(v["mcpServers"]["mytranscript"]["args"], json!([]));
     }
 }

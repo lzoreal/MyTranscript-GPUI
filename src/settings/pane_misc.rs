@@ -499,6 +499,47 @@ impl AppState {
         );
         out = out.child(row(
             p,
+            "本地 MCP · AI 客户端接入",
+            "一键复制 stdio 配置（指向同目录 mcp.exe）；外部 AI 客户端可检索文字稿与笔记，并投递摘录 / 点播单集（应用需保持运行）",
+            div()
+                .id("data-mcp-config")
+                .flex_none()
+                .px(px(12.))
+                .py(px(7.))
+                .rounded(p.r(6.))
+                .border_1()
+                .border_color(self.rt.motion().hover_color("set-MCP 配置", p.line, p.ink))
+                .text_size(px(11.5))
+                .cursor_pointer()
+                .relative()
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_probe("set-MCP 配置", "set-MCP 配置"),
+                )
+                .child("复制配置")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let mcp = std::env::current_exe()
+                        .ok()
+                        .and_then(|p| p.parent().map(|d| d.join("mcp.exe")));
+                    let Some(path) = mcp else {
+                        this.toast("找不到当前程序目录，无法定位 mcp.exe。", cx);
+                        return;
+                    };
+                    if !path.exists() {
+                        this.toast(
+                            format!("未找到 {}；请先构建 mcp 可执行文件。", path.display()),
+                            cx,
+                        );
+                        return;
+                    }
+                    let cfg = mt_core::mcp::client_config(&path.to_string_lossy());
+                    crate::app::copy_to_clipboard(&cfg);
+                    this.toast("已复制 MCP 客户端配置。", cx);
+                })),
+        ));
+        out = out.child(row(
+            p,
             "清除本地数据",
             "只影响本机这份数据，不会动站点上的内容",
             div()
