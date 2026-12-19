@@ -368,9 +368,7 @@ pub struct Ui {
     set_sec: usize,
     toast: Option<String>,
     toast_hide_at: Option<std::time::Instant>,
-    /// 提示条上的「撤销」动作；与 undo_gen 配对，避免旧定时器清掉新动作
     undo: Option<UndoAction>,
-    undo_gen: u64,
     /// 收藏页搜索词与排序（0 = 最近收藏/默认，1 = 按节目名，2 = 按时长）
     fav_q: String,
     fav_sort: u8,
@@ -429,7 +427,6 @@ pub struct Ui {
     radio_tab: u8,
     search_tab: u8,
     query: String,
-    t_first: bool,
 
     // —— 输入与焦点 ——
     field_focus: Option<Field>,
@@ -676,7 +673,6 @@ impl Ui {
             toast: None,
             toast_hide_at: None,
             undo: None,
-            undo_gen: 0,
             fav_q: String::new(),
             fav_sort: 0,
             hist_q: String::new(),
@@ -714,7 +710,6 @@ impl Ui {
             radio_tab: 0,
             search_tab: 0,
             query: String::new(),
-            t_first: false,
 
             field_focus: None,
             field_focus_last: None,
@@ -1008,17 +1003,11 @@ impl Ui {
     pub fn undo(&self) -> Option<&UndoAction> {
         self.undo.as_ref()
     }
-    pub fn set_undo(&mut self, action: Option<UndoAction>) -> u64 {
-        self.undo_gen = self.undo_gen.wrapping_add(1);
+    pub fn set_undo(&mut self, action: Option<UndoAction>) {
         self.undo = action;
-        self.undo_gen
     }
     pub fn take_undo(&mut self) -> Option<UndoAction> {
-        self.undo_gen = self.undo_gen.wrapping_add(1);
         self.undo.take()
-    }
-    pub fn undo_gen(&self) -> u64 {
-        self.undo_gen
     }
     pub fn fav_q(&self) -> &String {
         &self.fav_q
@@ -1169,12 +1158,6 @@ impl Ui {
     }
     pub fn query_mut(&mut self) -> &mut String {
         &mut self.query
-    }
-    pub fn t_first(&self) -> bool {
-        self.t_first
-    }
-    pub fn t_first_mut(&mut self) -> &mut bool {
-        &mut self.t_first
     }
     pub fn field_focus(&self) -> Option<Field> {
         self.field_focus

@@ -272,7 +272,7 @@ impl AppState {
         action: crate::state::ui::UndoAction,
         cx: &mut Context<Self>,
     ) {
-        let _ug = self.ui.set_undo(Some(action));
+        self.ui.set_undo(Some(action));
         self.show_toast(msg.into(), 6000, cx);
     }
 
