@@ -330,6 +330,9 @@ impl AppState {
             .child(
                 div()
                     .id("tool-live")
+                    .tooltip(ui::tip(
+                        "本机实时识别当前播放：每约 5 秒识别一批，只在本次会话显示，不写回文字稿；再点停止",
+                    ))
                     .flex()
                     .items_center()
                     .gap(px(8.))

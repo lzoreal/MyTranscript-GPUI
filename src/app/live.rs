@@ -46,6 +46,12 @@ impl AppState {
             _ => "small.en",
         }
         .to_string();
+        let was_paused = !self.library.playing();
+        if was_paused {
+            // 先起播再开采样：暂停时音频引擎不出 PCM，实时识别会一直停在「识别中…」。
+            // 若这集还没起过播放，play_current 会清一次 live 会话（此时尚未开启，无副作用）。
+            self.set_playing(true);
+        }
         let seq = self.rt.live_seq() + 1;
         *self.rt.live_seq_mut() = seq;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -62,7 +68,31 @@ impl AppState {
         crate::task::spawn("live-asr", move || {
             live_worker(seq, ep_id, eng, model, audio, cancel, tx)
         });
+        self.toast(
+            if was_paused {
+                "已开始播放并开启实时识别：每 ~5 秒识别一批，只显示本次结果"
+            } else {
+                "实时识别已开启：每 ~5 秒识别一批，只显示本次结果，不写回文字稿"
+            },
+            cx,
+        );
         cx.notify();
+    }
+
+    /// 实时识别条上的「复制」：把本次会话识别出的全部行（带时间戳）写进剪贴板。
+    pub fn live_copy(&mut self, cx: &mut Context<Self>) {
+        let lines = self.rt.live_lines().to_vec();
+        if lines.is_empty() {
+            self.toast("还没有识别出文字，等几秒再复制", cx);
+            return;
+        }
+        let text = lines
+            .iter()
+            .map(|l| format!("[{}] {}", crate::data::clock(l.at), l.text.trim()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        crate::app::copy_to_clipboard(&text);
+        self.toast(format!("已复制 {} 行实时识别文本", lines.len()), cx);
     }
 
     /// 不通知 UI 的停止（换集 `play_current` 里调用）。
@@ -116,6 +146,7 @@ impl AppState {
         };
         let stop = div()
             .id("live-stop")
+            .tooltip(crate::ui::tip("停止本次实时识别并恢复原文字稿"))
             .px(px(6.))
             .py(px(2.))
             .text_size(px(10.5))
@@ -128,6 +159,21 @@ impl AppState {
             )
             .on_click(cx.listener(|this, _, _, cx| this.live_stop(cx)))
             .child(if err { "关闭" } else { "停止" });
+        let copy = div()
+            .id("live-copy")
+            .tooltip(crate::ui::tip("复制本次实时识别的全部行（带时间戳）"))
+            .px(px(6.))
+            .py(px(2.))
+            .text_size(px(10.5))
+            .font_family("Consolas")
+            .text_color(p.muted)
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.live_copy(cx)))
+            .child("复制");
         let row = div()
             .flex()
             .items_center()
@@ -152,6 +198,7 @@ impl AppState {
                     .text_color(p.muted)
                     .child(txt),
             )
+            .children((!err).then_some(copy))
             .child(stop);
         let meter = div()
             .w_full()
