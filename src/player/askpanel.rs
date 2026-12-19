@@ -132,6 +132,11 @@ impl AppState {
                     .map(|(i, label)| {
                         ui::chip(self.rt.motion(), p, label, scope as usize == i)
                             .id(("ask-scope", i))
+                            .tooltip(ui::tip(match i {
+                                0 => "只检索当前这一集的文字稿",
+                                1 => "检索同一节目里所有已加载文字稿的单集",
+                                _ => "检索本地全部已索引文字稿的单集，引用会带节目名",
+                            }))
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.ask_set_scope(i as u8, cx)),
                             )
@@ -325,6 +330,15 @@ impl AppState {
                 }
             }
             panel = panel.child(body);
+            if error.as_deref() != Some("setup") {
+                panel = panel.child(
+                    div().flex().justify_end().mt(px(4.)).child(
+                        ui::pill_button(self.rt.motion(), p, "复制回答", false)
+                            .id("ask-copy")
+                            .on_click(cx.listener(|this, _, _, cx| this.ask_copy_answer(cx))),
+                    ),
+                );
+            }
         }
 
         // —— 命中行 ——

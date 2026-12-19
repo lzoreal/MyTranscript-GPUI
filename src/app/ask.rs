@@ -328,7 +328,8 @@ impl AppState {
             self.ui.ask_mut().answer =
                 "还没有可检索的跨集文字稿。先把节目里的单集打开一遍（加载/索引文字稿）再来问。"
                     .to_string();
-            self.ui.ask_mut().error = Some("setup".into());
+            // 不是「没配置 AI」：不要落到带「去 AI 学英语设置」按钮的 setup 分支
+            self.ui.ask_mut().error = Some("nocorpus".into());
             cx.notify();
             return;
         }
@@ -394,6 +395,17 @@ impl AppState {
             }
         }
         true
+    }
+
+    /// 把当前回答复制到剪贴板（跨集引用保持原文 `[节目名 m:ss]`）。
+    pub fn ask_copy_answer(&mut self, cx: &mut Context<Self>) {
+        let a = self.ui.ask().answer.trim().to_string();
+        if a.is_empty() {
+            self.toast("还没有可复制的回答", cx);
+            return;
+        }
+        crate::app::copy_to_clipboard(&a);
+        self.toast("已复制回答到剪贴板", cx);
     }
 
     /// 点命中行 / 引用：seek 到时间点（真壳 `jumpTo`：`max(0, at - 0.4)`）。

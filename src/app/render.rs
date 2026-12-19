@@ -247,6 +247,13 @@ impl Render for AppState {
                             "escape" => this.speaker_rename_cancel(cx),
                             _ => {}
                         }
+                    } else if this.ui.field_focus() == Some(crate::form::Field::AskQ)
+                        && ev.keystroke.key.as_str() == "enter"
+                    {
+                        // 问答框里按 Enter = 直接让 AI 作答（空问题内部会 toast 提示）
+                        if !ev.keystroke.modifiers.shift && this.ui.field_marked().is_none() {
+                            this.ask_ai(cx);
+                        }
                     } else if this.ui.field_focus() == Some(crate::form::Field::RadioQ)
                         && ev.keystroke.key.as_str() == "enter"
                     {
