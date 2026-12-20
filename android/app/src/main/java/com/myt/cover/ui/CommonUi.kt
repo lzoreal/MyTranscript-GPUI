@@ -2,6 +2,12 @@ package com.myt.cover.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.os.Build
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +56,24 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** 按压提亮（对齐原型 `.is-press { filter: brightness(1.14) }`，Android 12+ 走 RenderEffect 颜色矩阵）。 */
+@Composable
+private fun rememberPressBrightnessEffect(pressed: Boolean): ComposeRenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    val brightness by animateFloatAsState(
+        targetValue = if (pressed) 1.14f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "pressBrightness",
+    )
+    if (brightness <= 1.001f) return null
+    return remember(brightness) {
+        val matrix = ColorMatrix().apply { setScale(brightness, brightness, brightness, 1f) }
+        AndroidRenderEffect
+            .createColorFilterEffect(ColorMatrixColorFilter(matrix))
+            .asComposeRenderEffect()
+    }
+}
+
 /** 无涟漪点击（玻璃界面上系统 ripple 会破坏质感，同时保留无障碍 role）。 */
 @Composable
 fun Modifier.cleanClick(
@@ -65,9 +89,11 @@ fun Modifier.cleanClick(
         animationSpec = tween(durationMillis = 90),
         label = "pressScale",
     )
+    val bright = rememberPressBrightnessEffect(pressed)
     return this.graphicsLayer {
         scaleX = scale
         scaleY = scale
+        renderEffect = bright
     }.clickable(
         interactionSource = source,
         indication = null,
@@ -94,9 +120,11 @@ fun Modifier.cleanCombinedClick(
         animationSpec = tween(durationMillis = 90),
         label = "pressScale",
     )
+    val bright = rememberPressBrightnessEffect(pressed)
     return this.graphicsLayer {
         scaleX = scale
         scaleY = scale
+        renderEffect = bright
     }.combinedClickable(
         interactionSource = source,
         indication = null,
