@@ -166,7 +166,8 @@ impl AppState {
             panel = panel.child(block);
         }
 
-        Some(
+        let card = super::island_glass(
+            p,
             div()
                 .flex()
                 .flex_col()
@@ -177,9 +178,9 @@ impl AppState {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(p.line)
-                .bg(p.card_overlay_bg())
-                .child(panel),
-        )
+                .bg(p.card_overlay_bg()),
+        );
+        Some(card.child(panel))
     }
 
     /// 「复制直链」：与片段库同一条剪贴板通道。

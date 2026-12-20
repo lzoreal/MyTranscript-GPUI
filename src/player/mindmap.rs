@@ -190,6 +190,7 @@ impl AppState {
                 .border_color(p.line)
                 .rounded(p.r(12.))
                 .bg(p.card_overlay_bg());
+            panel = super::island_glass(p, panel);
         }
         panel.child(head).child(body)
     }

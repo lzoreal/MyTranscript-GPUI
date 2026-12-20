@@ -154,6 +154,7 @@ impl AppState {
                 .border_color(p.line)
                 .rounded(p.r(12.))
                 .bg(p.card_overlay_bg());
+            panel = super::island_glass(p, panel);
         }
         let mut panel = panel.child(head).child(scope_bar).child(box_row);
 

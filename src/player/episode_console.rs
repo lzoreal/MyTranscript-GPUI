@@ -308,6 +308,16 @@ impl AppState {
                     gpui::linear_color_stop(gpui::rgba(0xb6c5ffe6), 1.),
                 ))
             })
+            .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
+                // 真壳 LG `.detail-hero`：accent 12%→28% 混 panel 的玻璃渐变 + 14% 白描边。
+                d.rounded(px(8.))
+                    .border_color(gpui::rgba(0xffffff24))
+                    .bg(gpui::linear_gradient(
+                        115.,
+                        gpui::linear_color_stop(gpui::rgba(0x2f3c55e6), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x5a6985e6), 1.),
+                    ))
+            })
             .when(mt, |d| {
                 d.p(px(24.))
                     .rounded(px(2.))
@@ -431,7 +441,8 @@ impl AppState {
                     .bg(gpui::rgba(0x00000000))
                     .border_color(gpui::rgba(0x00000000))
                     .rounded(px(0.))
-            });
+            })
+            .when(p.pack.island(), |d| super::island_glass(p, d));
         if mt {
             intro = intro.child(
                 div()

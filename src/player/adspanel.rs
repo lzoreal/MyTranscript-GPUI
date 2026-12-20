@@ -298,6 +298,7 @@ impl AppState {
                 .border_1()
                 .border_color(p.line)
                 .bg(p.card_overlay_bg());
+            panel = super::island_glass(p, panel);
         }
         let mut panel = panel.child(head).child(body).child(mark_bar);
         if let Some(err) = ai_err {
