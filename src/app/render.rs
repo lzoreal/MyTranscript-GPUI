@@ -756,17 +756,18 @@ impl Render for AppState {
         }
 
         // reader 是 `.app` 之外的整屏层（真壳 base.html 533 行起）：
-        // 监控主题的阅读页始终整屏；其余非 console/非海报主题在 player-open 时
-        // 进入同一套整屏阅读器（顶栏让位、左右 rail、880 胶囊 dock）。
-        let generic_play_reader = self.ui.page() == Page::Reader
-            && self.ui.player_open()
+        // 真壳 body:not(.player-open) .reader 直接 display:none，
+        // 所以 desktop 的「打开播放页」等价于 Page::Reader 本身就是整屏阅读器：
+        // console 走自己的通道条分支；海报墙走满幅阅读器；其余主题统一走这里
+        // （顶栏让位、左右 rail、880 居中 dock）。
+        let generic_full_reader = self.ui.page() == Page::Reader
             && !self.ui.immersive()
             && p.kind != Kind::Console
             && !p.pack.poster();
         let surv_reader = (p.pack == crate::theme::Pack::Surveillance
             && self.ui.page() == Page::Reader
             && !self.ui.immersive())
-            || generic_play_reader;
+            || generic_full_reader;
         let surv_series_open =
             self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
         let surv_notes_open =
@@ -870,9 +871,6 @@ impl Render for AppState {
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
-        if surv_reader && !self.ui.player_open() {
-            main = main.child(self.mini_player(&p, cx));
-        }
         root = root.child(main);
         if surv_reader {
             root = root.child(self.poster_series_rail(&p, vw, cx));
@@ -888,7 +886,8 @@ impl Render for AppState {
             root = root.child(clip);
         }
 
-        if self.ui.player_open() {
+        // 整屏阅读器的底 dock 由 player_overlay 提供；没有当前集时不叠，露出读者的空态。
+        if self.ui.player_open() || (surv_reader && self.current_episode().is_some()) {
             // 注意：这里不能写 `.relative()` —— 覆盖层自己是 `.absolute().top_0().left_0().size_full()`，
             // 在动画闭包里再 `.relative()` 会把定位改回相对定位，变成流内元素把整页挤成 0 宽
             // （默认主题一开播放器就白屏的元凶）。`.top()` 直接作用在绝对定位层上即可。
