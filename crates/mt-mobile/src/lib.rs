@@ -8,7 +8,9 @@
 //! （JNI 桥在 `mt-mobile-jni`）。所有函数可在宿主 `cargo test -p mt-mobile` 直接跑。
 
 pub mod adscan;
+pub mod opml;
 pub mod reader;
+pub mod rules;
 pub mod search;
 pub mod study;
 pub mod transcript;
@@ -22,6 +24,6 @@ pub fn build_info() -> serde_json::Value {
         "abi": ABI,
         "crate": env!("CARGO_PKG_VERSION"),
         "storeSchema": mt_core::SCHEMA,
-        "modules": ["transcript", "search", "study", "reader", "adscan"],
+        "modules": ["transcript", "search", "study", "reader", "adscan", "rules", "opml"],
     })
 }

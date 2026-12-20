@@ -8,12 +8,13 @@
 //! 只做 Android 上用得到的 cdylib：宿主 `cargo check -p mt-mobile-jni` 也能编译（Windows 上就是
 //! 一个普通 dll），真正交叉编译见 `tools/build-mobile-core.ps1`。
 
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock};
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jfloat, jint, jlong, jstring};
+use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring};
 use mt_core::adscan::AdRange;
 use serde::Serialize;
 
@@ -309,5 +310,175 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAdScanApplyEdits<'
             serde_json::from_str(&hidden_json).map_err(|e| format!("hidden JSON: {e}"))?;
         let added = parse_ranges_arg(&added_json)?;
         Ok(mt_mobile::adscan::edit(auto, &hidden, &added))
+    })
+}
+
+// ---------------------------------------------------------------- 播放 / 统计规则（mt-mobile::rules）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePlaybackRepeatTick<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    has_loop: jboolean,
+    start_sec: jdouble,
+    end_sec: jdouble,
+    left: jint,
+    elapsed_sec: jdouble,
+) -> jstring {
+    guard(&mut env, "tick", move || {
+        let loop_ = if has_loop != 0 {
+            Some(mt_mobile::rules::RepeatLoop {
+                start_sec,
+                end_sec,
+                left,
+            })
+        } else {
+            None
+        };
+        Ok(mt_mobile::rules::repeat_tick(loop_, elapsed_sec))
+    })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EpisodesGroup {
+    show_id: String,
+    episodes: Vec<mt_mobile::rules::EpisodeDuration>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePlaybackAutoNext<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    episodes_json: JString<'local>,
+    current_id: JString<'local>,
+    auto_next: jboolean,
+    sleep_at_end: jboolean,
+) -> jstring {
+    let episodes_json = match read_jstring(&mut env, &episodes_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let current_id = match read_jstring(&mut env, &current_id) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "index", move || {
+        let eps: Vec<mt_mobile::rules::EpisodeRef> =
+            serde_json::from_str(&episodes_json).map_err(|e| format!("episodes JSON: {e}"))?;
+        // -1 表示没有下一集（与「内核不可用返回 ok:false」区分开）
+        Ok(
+            mt_mobile::rules::auto_next_index(&eps, &current_id, auto_next != 0, sleep_at_end != 0)
+                .map_or(-1i64, |i| i as i64),
+        )
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePlaybackStartPosition<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    saved_ms: jlong,
+    duration_ms: jlong,
+    from_beginning: jboolean,
+    skip_intro: jboolean,
+    intro_ms: jlong,
+) -> jstring {
+    guard(&mut env, "ms", move || {
+        Ok(mt_mobile::rules::start_position_ms(
+            saved_ms,
+            duration_ms,
+            from_beginning != 0,
+            skip_intro != 0,
+            intro_ms,
+        ))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeStatsSummarize<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    shows_json: JString<'local>,
+    episodes_json: JString<'local>,
+    progress_json: JString<'local>,
+) -> jstring {
+    let shows_json = match read_jstring(&mut env, &shows_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let episodes_json = match read_jstring(&mut env, &episodes_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let progress_json = match read_jstring(&mut env, &progress_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "summary", move || {
+        let shows: Vec<mt_mobile::rules::ShowRef> =
+            serde_json::from_str(&shows_json).map_err(|e| format!("shows JSON: {e}"))?;
+        let groups: Vec<EpisodesGroup> =
+            serde_json::from_str(&episodes_json).map_err(|e| format!("episodes JSON: {e}"))?;
+        let progress: HashMap<String, i64> =
+            serde_json::from_str(&progress_json).map_err(|e| format!("progress JSON: {e}"))?;
+        let episodes_by_show: Vec<(String, Vec<mt_mobile::rules::EpisodeDuration>)> = groups
+            .into_iter()
+            .map(|g| (g.show_id, g.episodes))
+            .collect();
+        let progress_pairs: Vec<(String, i64)> = progress.into_iter().collect();
+        Ok(mt_mobile::rules::summarize(
+            &shows,
+            &episodes_by_show,
+            &progress_pairs,
+        ))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeStatsFormatListened<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    total_ms: jlong,
+) -> jstring {
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::rules::format_listened(total_ms))
+    })
+}
+
+// ---------------------------------------------------------------- OPML（mt-mobile::opml）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeOpmlParse<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    xml: JString<'local>,
+) -> jstring {
+    let xml = match read_jstring(&mut env, &xml) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "feeds", move || mt_mobile::opml::parse(&xml))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeOpmlBuild<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    title: JString<'local>,
+    feeds_json: JString<'local>,
+) -> jstring {
+    let title = match read_jstring(&mut env, &title) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let feeds_json = match read_jstring(&mut env, &feeds_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "xml", move || {
+        let feeds: Vec<mt_mobile::opml::OpmlFeed> =
+            serde_json::from_str(&feeds_json).map_err(|e| format!("feeds JSON: {e}"))?;
+        Ok(mt_mobile::opml::build(&title, &feeds))
     })
 }
