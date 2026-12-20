@@ -665,7 +665,7 @@ impl AppState {
                             } else if lg {
                                 gpui::rgb(0x06101c)
                             } else if light {
-                                gpui::Rgba::from(p.ink)
+                                p.ink
                             } else {
                                 gpui::Rgba::from(
                                     self.rt.motion().hover_color("add-rss", p.ink, p.bg),
