@@ -144,7 +144,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                     val screen = vm.screen
                     when (screen) {
                         Screen.Wall -> WallScreen(vm)
-                        is Screen.ShowDetail -> ShowScreen(vm, screen.showId)
+                        is Screen.ShowDetail -> ShowScreen(vm, screen.showId, onSearch = { searchOpen = true })
                         is Screen.EpisodeDetail -> EpisodeScreen(vm, screen.episodeId)
                         is Screen.Reader -> ReaderScreen(vm, screen.episodeId)
                         Screen.Settings -> SettingsScreen(vm)

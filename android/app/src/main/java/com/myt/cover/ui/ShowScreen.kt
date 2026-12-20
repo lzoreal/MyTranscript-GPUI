@@ -48,7 +48,7 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 
 @Composable
-fun ShowScreen(vm: AppViewModel, showId: String) {
+fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
     val show = vm.show(showId) ?: return
     val context = LocalContext.current
     var tab by rememberSaveable(showId) { mutableStateOf("new") }
@@ -59,6 +59,7 @@ fun ShowScreen(vm: AppViewModel, showId: String) {
         "old" -> all.reversed()
         "unheard" -> all.filter { vm.progressFraction(it) < 0.999f }
         "finished" -> all.filter { vm.progressFraction(it) >= 0.999f }
+        "offline" -> all.filter { vm.isDownloaded(it.id) }
         else -> all
     }
 
@@ -230,6 +231,7 @@ fun ShowScreen(vm: AppViewModel, showId: String) {
                                 "old" to "最早",
                                 "unheard" to "未听",
                                 "finished" to "已听完",
+                                "offline" to "已下载",
                             ).forEach { (key, label) ->
                                 FilterChip(
                                     text = label,
@@ -238,6 +240,14 @@ fun ShowScreen(vm: AppViewModel, showId: String) {
                                     height = 32.dp,
                                 )
                             }
+                            CircleButton(
+                                icon = MpIconKind.Search,
+                                contentDescription = "搜索节目与单集",
+                                onClick = onSearch,
+                                size = 32.dp,
+                                iconSize = 15.dp,
+                                background = Tokens.A10,
+                            )
                         }
                     }
 
@@ -247,6 +257,7 @@ fun ShowScreen(vm: AppViewModel, showId: String) {
                                 when (tab) {
                                     "unheard" -> "没有未听完的单集。"
                                     "finished" -> "还没有听完的单集。"
+                                    "offline" -> "还没有下载这一集的音频。"
                                     else -> "这个节目还没有单集。"
                                 }
                             )

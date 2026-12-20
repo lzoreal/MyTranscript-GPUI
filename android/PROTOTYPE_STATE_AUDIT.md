@@ -230,3 +230,9 @@
 ## 收尾记录（2026-12-21 · 十三）
 
 - **修正错误提示中的「代理与镜像」入口路径**：`data/AiGemini.kt`、`data/WebDav.kt` 的网络异常文案与 `ui/SettingsScreen.kt` 的 Gemini 提示、WebDAV 当前配置说明此前写成「设置 → 数据管理 → 代理与镜像」或省略中间层，实际入口在「设置 → 订阅与 RSS → 代理与镜像」；统一改为完整路径，避免用户在错误分组里找不到入口。同步在 `scripts/settings-data.ps1` 的 WebDAV 面板断言里加入 `*订阅与 RSS → 代理与镜像*`，并在模拟器实际打开 Gemini 面板与 WebDAV 面板确认新文案显示正确。回归 `:app:testDebugUnitTest :app:assembleDebug` 通过（166 项 / 30 suites / failures=0），`settings-data.ps1` `pass=37 fail=0`。
+
+## 收尾记录（2026-12-21 · 十四）
+
+- **节目详情补齐「已下载」筛选与搜索入口**：对照原型 `showScreen`，`ShowScreen` 原本只有 最新/最早/未听/已听完 四个筛选，缺少原型明确给出的「已下载」和搜索按钮。`ShowScreen` 新增 `onSearch` 参数并接入 `MainActivity` 的全局 `SearchOverlay`；筛选行新增「已下载」（`vm.isDownloaded`）与搜索圆钮（`contentDescription="搜索节目与单集"`），已下载空态提示「还没有下载这一集的音频。」。新增 `scripts/show-filters.ps1` 8 项断言：筛选芯片齐全、搜索入口存在、已下载空态且不显示未下载单集、经 `run-as` 预置 `files/downloads/seed.audio` + `.audio.id` 后重启只显示对应已下载单集、搜索按钮打开搜索页且有关闭入口；实测 `pass=8 fail=0`。
+- **测试脚本修复通知权限弹窗误报**：`state-matrix.ps1`、`press-regression.ps1`、`listening-mode.ps1`、`remote-cover.ps1`、`perf-gfxinfo.ps1` 未在启动前授予 `POST_NOTIFICATIONS`，在 `pm clear` 之后首次启动会被系统通知权限弹窗挡住，导致 `state-matrix.ps1` 大面积误报失败。五个脚本统一在启动前 `pm grant $Package android.permission.POST_NOTIFICATIONS`；在 `pm clear` 后的干净状态复跑 `state-matrix.ps1` `pass=20 fail=0`。
+- 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过（166 项 / 30 suites / failures=0），`show-filters.ps1` 8/8，`state-matrix.ps1` 20/20；测试后 `pm clear` 清理应用数据。
