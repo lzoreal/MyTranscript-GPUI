@@ -11,6 +11,76 @@ use gpui::{
 };
 
 impl AppState {
+    /// 真壳 `makeCtl()` 追加的 `.win-ctl`：迷你窗 / 最小化 / 最大化·还原 / 关闭。
+    /// `bordered` 对应 `.win-ctl-app`（app 顶栏右侧隔一条竖线），阅读器顶栏则无边框。
+    pub(crate) fn win_ctl_app(
+        &self,
+        p: &Palette,
+        ids: (&'static str, &'static str, &'static str, &'static str),
+        bordered: bool,
+        window: &gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let motion = self.rt.motion();
+        let btn = |id: &'static str, icon: &'static str, size: f32, close: bool| {
+            let wash = if close {
+                gpui::Hsla::from(crate::theme::tokens::alert_red())
+            } else {
+                gpui::Hsla::from(p.wash())
+            };
+            div()
+                .id(id)
+                .relative()
+                .w(px(26.))
+                .h(px(30.))
+                .rounded(px(if p.sharp { 0. } else { 6. }))
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(motion.hover_wash(id, wash, px(0.)))
+                .child(icons::icon(icon, size, p.dim))
+        };
+        let (id_mini, id_min, id_max, id_close) = ids;
+        let mut box_ = div().flex().items_center().gap(px(2.));
+        if bordered {
+            box_ = box_
+                .ml(px(4.))
+                .pl(px(10.))
+                .h_full()
+                .border_l_1()
+                .border_color(p.line);
+        }
+        box_.child(
+            btn(id_mini, "win_mini", 13., false)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_float(cx))),
+        )
+        .child(
+            btn(id_min, "win_min", 12., false)
+                .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
+        )
+        .child(
+            btn(
+                id_max,
+                if window.is_maximized() {
+                    "win_restore"
+                } else {
+                    "win_max"
+                },
+                11.,
+                false,
+            )
+            .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
+        )
+        .child(
+            btn(id_close, "x", 12., true).on_click(cx.listener(|this, _, _, cx| {
+                this.flush_store();
+                cx.quit();
+            })),
+        )
+    }
+
     pub(crate) fn topbar(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let title: String = match self.ui.page() {
             Page::Home => "首页".into(),
@@ -530,7 +600,14 @@ impl AppState {
                                 this.go(Page::Settings, cx);
                             }))
                             .child(icon_button("tb-settings-i", "settings", false)),
-                    ),
+                    )
+                    .child(self.win_ctl_app(
+                        p,
+                        ("tb-win-mini", "tb-win-min", "tb-win-max", "tb-win-close"),
+                        true,
+                        window,
+                        cx,
+                    )),
             )
     }
 

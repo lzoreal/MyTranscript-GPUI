@@ -105,15 +105,33 @@ impl AppState {
                         .child(series_btn)
                         .child(notes_btn),
                 )
-                .when(vw > 1320. && !show.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .text_color(p.accent2)
-                            .child(ui::tracked(&show.to_lowercase())),
-                    )
-                });
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .when(vw > 1320. && !show.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .font_family("Consolas")
+                                    .text_size(px(11.))
+                                    .text_color(p.accent2)
+                                    .child(ui::tracked(&show.to_lowercase())),
+                            )
+                        })
+                        .child(self.win_ctl_app(
+                            p,
+                            (
+                                "rdx-win-mini",
+                                "rdx-win-min",
+                                "rdx-win-max",
+                                "rdx-win-close",
+                            ),
+                            false,
+                            window,
+                            cx,
+                        )),
+                );
         }
         if p.pack == crate::theme::Pack::Surveillance {
             let vw = f32::from(window.viewport_size().width);
@@ -219,15 +237,33 @@ impl AppState {
                         .child(series_btn)
                         .child(notes_btn),
                 )
-                .when(vw > 1320., |d| {
-                    d.child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child(show.to_lowercase()),
-                    )
-                });
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .when(vw > 1320., |d| {
+                            d.child(
+                                div()
+                                    .font_family("Consolas")
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .child(show.to_lowercase()),
+                            )
+                        })
+                        .child(self.win_ctl_app(
+                            p,
+                            (
+                                "rdx-win-mini",
+                                "rdx-win-min",
+                                "rdx-win-max",
+                                "rdx-win-close",
+                            ),
+                            false,
+                            window,
+                            cx,
+                        )),
+                );
         }
         // ---- 顶部阅读器条（console：真壳 `.reader-top-actions` 后段覆盖） ----
         // 紧贴 62px 通道条：`html[data-theme="console"] .reader-top-actions` 高 52
@@ -408,8 +444,23 @@ impl AppState {
                             },
                         )),
                     )
-                    .child(winbtn("rdx-min", "win_min", 12., 40.))
-                    .child(winbtn("rdx-max", "win_max", 11., 40.))
+                    .child(
+                        winbtn("rdx-min", "win_min", 12., 40.)
+                            .on_click(cx.listener(|_, _, window, _| window.minimize_window())),
+                    )
+                    .child(
+                        winbtn(
+                            "rdx-max",
+                            if window.is_maximized() {
+                                "win_restore"
+                            } else {
+                                "win_max"
+                            },
+                            11.,
+                            40.,
+                        )
+                        .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
+                    )
                     .child(
                         div()
                             .id("rdx-close")
