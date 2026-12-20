@@ -270,17 +270,25 @@ impl AppState {
                 .border_color(gpui::rgb(0x2a2c2e))
                 .child(
                     div()
-                        .size(px(36.))
-                        .rounded(px(4.))
+                        .size(px(38.))
+                        .rounded(px(8.))
+                        // 真壳 `.brand-mark`：140° accent2→accent，圆角 8，24px 对话气泡图标。
                         .bg(linear_gradient(
-                            145.,
-                            linear_color_stop(gpui::rgb(0xb7f22f), 0.),
-                            linear_color_stop(gpui::rgb(0xd6ff6a), 1.),
+                            140.,
+                            linear_color_stop(p.accent2, 0.),
+                            linear_color_stop(p.accent, 1.),
                         ))
+                        .shadow(vec![gpui::BoxShadow {
+                            color: p.accent.opacity(0.7).into(),
+                            blur_radius: px(22.),
+                            spread_radius: px(-12.),
+                            inset: false,
+                            offset: gpui::point(px(0.), px(10.)),
+                        }])
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon("chart", 19., gpui::rgb(0x0a0b0c))),
+                        .child(icons::icon("brand", 24., p.on_accent)),
                 )
                 .child(
                     div()
@@ -315,17 +323,24 @@ impl AppState {
                 .border_color(gpui::rgb(0xe3e2db))
                 .child(
                     div()
-                        .size(px(34.))
-                        .rounded(px(6.))
+                        .size(px(38.))
+                        .rounded(px(8.))
                         .bg(linear_gradient(
-                            135.,
-                            linear_color_stop(gpui::rgb(0x3a0808), 0.),
-                            linear_color_stop(gpui::rgb(0xd40c00), 1.),
+                            140.,
+                            linear_color_stop(p.accent2, 0.),
+                            linear_color_stop(p.accent, 1.),
                         ))
+                        .shadow(vec![gpui::BoxShadow {
+                            color: p.accent.opacity(0.7).into(),
+                            blur_radius: px(22.),
+                            spread_radius: px(-12.),
+                            inset: false,
+                            offset: gpui::point(px(0.), px(10.)),
+                        }])
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon("panel", 18., gpui::rgb(0xffffffff))),
+                        .child(icons::icon("brand", 24., p.on_accent)),
                 )
                 .child(
                     div()
@@ -359,13 +374,24 @@ impl AppState {
                 .border_color(p.line)
                 .child(
                     div()
-                        .size(px(44.))
-                        .rounded(px(10.))
-                        .bg(p.accent)
+                        .size(px(38.))
+                        .rounded(px(8.))
+                        .bg(linear_gradient(
+                            140.,
+                            linear_color_stop(p.accent2, 0.),
+                            linear_color_stop(p.accent, 1.),
+                        ))
+                        .shadow(vec![gpui::BoxShadow {
+                            color: p.accent.opacity(0.7).into(),
+                            blur_radius: px(22.),
+                            spread_radius: px(-12.),
+                            inset: false,
+                            offset: gpui::point(px(0.), px(10.)),
+                        }])
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon("waves", 23., p.on_accent)),
+                        .child(icons::icon("brand", 24., p.on_accent)),
                 )
                 .child(
                     div()
@@ -389,55 +415,155 @@ impl AppState {
                         ),
                 )
         } else {
-            let mark_bg: gpui::Background = if light {
-                // 真壳 glass2 品牌标：紫→蓝渐变圆角方，白色面板图标。
-                linear_gradient(
-                    135.,
-                    linear_color_stop(gpui::rgb(0x8b6cff), 0.),
-                    linear_color_stop(gpui::rgb(0x3d7bff), 1.),
-                )
-            } else if island {
-                linear_gradient(
-                    145.,
-                    linear_color_stop(gpui::rgba(0xffffffeb), 0.),
-                    linear_color_stop(gpui::rgba(0x9bd0ffd9), 1.),
-                )
-            } else {
-                gpui::Background::from(p.panel)
+            let drop_shadow = |color: gpui::Rgba, blur: f32, spread: f32, y: f32| {
+                vec![gpui::BoxShadow {
+                    color: color.into(),
+                    blur_radius: px(blur),
+                    spread_radius: px(spread),
+                    inset: false,
+                    offset: gpui::point(px(0.), px(y)),
+                }]
             };
+            // 真壳 `.brand-mark` 底座：38×38 / radius 8 / 140° accent2→accent / 24px 气泡声纹图标；
+            // 只有 apple、spotify、news、plate、console 与液态玻璃各自覆盖尺寸或底色。
+            let (mk_size, mk_round, mk_bg, mk_fg, mk_icon, mk_border, mk_shadow) =
+                if p.pack.poster() {
+                    (
+                        34.,
+                        999.,
+                        gpui::Background::from(gpui::rgba(0xffffff0f)),
+                        p.ink,
+                        16.,
+                        Some(gpui::rgba(0xffffff1a)),
+                        Vec::new(),
+                    )
+                } else if light {
+                    // glass2 只改外壳与页面卡片，品牌标沿用底座 formula：粉 accent2 → 蓝 accent。
+                    (
+                        38.,
+                        8.,
+                        linear_gradient(
+                            140.,
+                            linear_color_stop(p.accent2, 0.),
+                            linear_color_stop(p.accent, 1.),
+                        ),
+                        p.on_accent,
+                        24.,
+                        None,
+                        drop_shadow(gpui::rgba(0x3356ffb3), 22., -12., 10.),
+                    )
+                } else if island {
+                    // 液态玻璃 `.brand-mark`：40 / radius 14 / 白→青蓝淡紫渐变，24px 图标。
+                    (
+                        40.,
+                        14.,
+                        linear_gradient(
+                            145.,
+                            linear_color_stop(gpui::rgba(0xffffffeb), 0.),
+                            linear_color_stop(gpui::rgba(0x9bd0ffd9), 1.),
+                        ),
+                        gpui::rgba(0x06101cff),
+                        24.,
+                        None,
+                        Vec::new(),
+                    )
+                } else {
+                    match p.kind {
+                        crate::theme::Kind::Apple => (
+                            38.,
+                            8.,
+                            linear_gradient(
+                                145.,
+                                linear_color_stop(gpui::rgb(0x9b4bd6), 0.),
+                                linear_color_stop(gpui::rgb(0x7d2bbd), 1.),
+                            ),
+                            gpui::rgb(0xffffffff),
+                            24.,
+                            None,
+                            drop_shadow(gpui::rgba(0x7d2bbd73), 24., -12., 10.),
+                        ),
+                        crate::theme::Kind::Spotify => (
+                            38.,
+                            19.,
+                            gpui::Background::from(gpui::rgb(0x1db954)),
+                            gpui::rgb(0x000000),
+                            24.,
+                            None,
+                            drop_shadow(gpui::rgba(0x1db954a6), 24., -10., 8.),
+                        ),
+                        crate::theme::Kind::News => (
+                            30.,
+                            0.,
+                            gpui::Background::from(gpui::rgba(0x00000000)),
+                            p.ink,
+                            15.,
+                            Some(p.ink),
+                            Vec::new(),
+                        ),
+                        crate::theme::Kind::Plate => (
+                            30.,
+                            0.,
+                            gpui::Background::from(gpui::rgba(0x00000000)),
+                            p.accent_ink,
+                            15.,
+                            Some(p.line),
+                            Vec::new(),
+                        ),
+                        crate::theme::Kind::Console => (
+                            26.,
+                            0.,
+                            gpui::Background::from(gpui::rgba(0x00000000)),
+                            p.accent_ink,
+                            14.,
+                            Some(p.line),
+                            Vec::new(),
+                        ),
+                        crate::theme::Kind::Prototype => (
+                            38.,
+                            8.,
+                            linear_gradient(
+                                140.,
+                                linear_color_stop(p.accent2, 0.),
+                                linear_color_stop(p.accent, 1.),
+                            ),
+                            p.on_accent,
+                            24.,
+                            None,
+                            drop_shadow(p.accent.opacity(0.7), 22., -12., 10.),
+                        ),
+                    }
+                };
             div()
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .px(px(if island { 6. } else { 10. }))
-                .pb(px(if island { 18. } else { 24. }))
+                .px(px(if light {
+                    8.
+                } else if island {
+                    6.
+                } else {
+                    10.
+                }))
+                .pb(px(if light {
+                    22.
+                } else if island {
+                    10.
+                } else {
+                    26.
+                }))
                 .child(
                     div()
-                        .size(px(if island { 40. } else { 38. }))
-                        .rounded(if island { px(14.) } else { p.r(8.) })
-                        .bg(mark_bg)
-                        .border_1()
-                        .border_color(if light {
-                            gpui::rgba(0xffffff8c)
-                        } else if island {
-                            gpui::rgba(0xffffff66)
-                        } else {
-                            p.ink
+                        .size(px(mk_size))
+                        .rounded(px(mk_round))
+                        .bg(mk_bg)
+                        .when(mk_border.is_some(), |d| {
+                            d.border_1().border_color(mk_border.unwrap_or(p.ink))
                         })
+                        .shadow(mk_shadow)
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon(
-                            "panel",
-                            if island { 20. } else { 19. },
-                            if light {
-                                gpui::rgb(0xffffffff)
-                            } else if island {
-                                gpui::rgba(0x06101cff)
-                            } else {
-                                p.ink
-                            },
-                        )),
+                        .child(icons::icon("brand", mk_icon, mk_fg)),
                 )
                 .child(
                     div()

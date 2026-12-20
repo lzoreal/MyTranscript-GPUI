@@ -23,6 +23,8 @@ pub const NOTE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 pub const HEADPHONES: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 13.8v-1.8a8.2 8.2 0 0 1 16.4 0v1.8"/><path d="M3.7 13.2h3.2v6.2h-1.4a1.8 1.8 0 0 1-1.8-1.8zM20.3 13.2h-3.2v6.2h1.4a1.8 1.8 0 0 0 1.8-1.8z" fill="currentColor" fill-opacity=".12" stroke="currentColor"/></svg>"#;
 pub const SETTINGS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.2h16M4 12h16M4 16.8h16"/><circle cx="9" cy="7.2" r="2.1" fill="currentColor" fill-opacity=".16" stroke="currentColor"/><circle cx="15.2" cy="12" r="2.1" fill="currentColor" fill-opacity=".16" stroke="currentColor"/><circle cx="8" cy="16.8" r="2.1" fill="currentColor" fill-opacity=".16" stroke="currentColor"/></svg>"#;
 pub const PANEL: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="1.5"/><path d="M9.2 4v16"/></svg>"#;
+/// 真壳 `.brand-mark svg`：带三根声纹的对话气泡（所有主题的品牌标共用同一几何）。
+pub const BRAND: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 4h11.6A2.2 2.2 0 0 1 20 6.2v7.9a2.2 2.2 0 0 1-2.2 2.2h-6.4l-4.9 3.5v-3.5H6.2A2.2 2.2 0 0 1 4 14.1V6.2A2.2 2.2 0 0 1 6.2 4z"/><path d="M8.4 8.2v3.6M12 6.8v6.4M15.6 8.2v3.6"/></svg>"#;
 pub const PLAY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.2v13.6L19.2 12z"/></svg>"#;
 pub const PAUSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/></svg>"#;
 pub const BACK15: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 12a8.2 8.2 0 1 0 2.7-6.1"/><path d="M3.8 4.2V9h4.8"/><path d="M9.6 14.6h2.2M9.8 10.2h2v1.4h-2"/></svg>"#;
@@ -97,6 +99,7 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         "headphones" => HEADPHONES,
         "settings" => SETTINGS,
         "panel" => PANEL,
+        "brand" => BRAND,
         "play" => PLAY,
         "pause" => PAUSE,
         "back15" => BACK15,
