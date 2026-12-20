@@ -172,4 +172,9 @@
   - 原型 `meScreen` 直接提供「浏览」（首页/播客库/发现）、「工具」（本地文件/收听模式）、「应用」（主题外观/设置/全部功能）三组行；Android 之前这些页面只能从「全部功能」绕行，`MeScreen` 上缺三组。
   - `Overlays.kt` 的 `MeScreen` 在资料与收藏单集行之后补 `MeSectionCard` 三张卡：浏览（`showCoverWall` / `selectLibraryView("grid")` / `openDiscover`）、工具（`openLocalFiles` / `openListening`）、应用（`openSettingsPane("theme")` / `openSettings`）；`MeLibraryRow` 的 `count` 改为可空，无计数的行不显示 0。保留原有快捷宫格、月卡、资料卡与订阅列表。
   - 验证：`state-matrix.ps1` 新增 `me-sections`（进入我的后上滑一次断言 浏览/首页/播客库/发现/工具/本地文件/收听模式/应用/主题外观/设置），扩到 20 项 `pass=20 fail=0`；`library-collections.ps1` 回归 `pass=7 fail=0`；截图 `out/mobile/me-sections.png`。
+- **封面自动取色优化（背景染色）**：
+  - 之前所有页面的背景渐变直接用静态 seed 色 `Show.c1/c2`，不会反映真实封面；本次新增纯算法 `data/CoverTint.kt` 从本机封面缩略图自动取色。
+  - 算法要点：sRGB→OKLab/OKLCH；过滤低彩度（C<0.042）、过暗/过亮像素；按 24 个 15° 色相桶累计 `亮度权重(中间调优先) × 彩度^1.8 × 肤色降权(32°–78° 且低彩度亮暖色×0.35)`，再做 ±1 邻桶平滑选主簇；副色簇与主色相距 35°–150° 且权重≥22% 时让底色向它偏移 60%（限幅 ±26°），否则按冷暖关系偏移 −12°/+10°；顶色目标 L 0.435±0.08（夹 0.385–0.49）、C 0.07–0.155，底色 L 顶色−0.16（夹 0.22–0.28）、C 顶色×0.62（夹 0.045–0.095）；OKLCH→sRGB 时彩度逐级 ×0.92 做 gamut 映射；顶色计算白字对比度，不足 4.5:1 每次 L−0.02 最多 10 次；灰阶或空输入返回 null。
+  - `CoverRepository.tint(id)` 用 `BitmapFactory.Options.inSampleSize=8` 解码封面缩略图并取像素，结果缓存在 `ConcurrentHashMap`；`TintBackground` 用 `produceState` 异步取色、首帧读 `peekTint` 避免回退闪烁，并用 `animateColorAsState(tween(380))` 平滑过渡。无本地资产封面的外链 RSS 节目回退现有 c1/c2。
+  - 测试与验收：`CoverTintTest` 5 项 JVM 单测（红封面取深红且对比度≥4.5/底色更暗/结果稳定、蓝封面保蓝色相、荧光黄被压暗、紫+青封面底部色相偏移、灰阶与空输入返回 null 并回退）；全工程 JVM 单测 138 项 / 26 suites / failures=0。MuMu 实机截图 `out/mobile/tint-show-hwmym.png`（蓝）、`tint-show-office.png`（深红；加肤色降权前为棕橙，降权后改取红衫）、`tint-show-casefile.png`（石板蓝灰）、`tint-library.png`；`state-matrix.ps1` 20/20、`empty-error-states.ps1` 6/6 通过。
 - **当前统计口径边界**：7 天柱按天保存总时长、按节目时长与逐集时长（`epms`；旧档缺少逐集数据时以 `show:<id>` 按节目兜底）；点柱后展示按真实时长倒序的当天逐集明细，可「收起」。逐集明细不单独保存标题快照，展示时按目录解析标题（目录没有时回退单集 id）；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。

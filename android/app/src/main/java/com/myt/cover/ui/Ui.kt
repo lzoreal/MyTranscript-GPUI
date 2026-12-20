@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -351,11 +353,19 @@ fun TintBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val style = LocalWallStyle.current
-    val baseTint = show?.c1Color ?: Tokens.DefaultTint
-    val baseDeep = show?.c2Color ?: Tokens.DefaultDeep
+    val repo = LocalCoverRepo.current
+    val fallbackTint = show?.c1Color ?: Tokens.DefaultTint
+    val fallbackDeep = show?.c2Color ?: Tokens.DefaultDeep
+    val extracted by produceState(initialValue = show?.let { repo.peekTint(it.id) }, key1 = show?.id) {
+        if (value == null && show != null) value = repo.tint(show.id)
+    }
+    val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
+    val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep
     val strength = style.strength.coerceIn(0.6f, 1.4f)
-    val tint = if (strength < 1f) lerp(baseTint, baseDeep, (1f - strength) * 0.7f) else baseTint
-    val deep = if (strength > 1f) lerp(baseDeep, baseTint, (strength - 1f) * 0.55f) else baseDeep
+    val rawTint = if (strength < 1f) lerp(baseTint, baseDeep, (1f - strength) * 0.7f) else baseTint
+    val rawDeep = if (strength > 1f) lerp(baseDeep, baseTint, (strength - 1f) * 0.55f) else baseDeep
+    val tint by animateColorAsState(rawTint, tween(380), label = "tintTop")
+    val deep by animateColorAsState(rawDeep, tween(380), label = "tintDeep")
     val brush = when (style.wallpaper) {
         "dusk" -> Brush.linearGradient(
             0f to lerp(tint, Color(0xFF20142E), 0.38f),
