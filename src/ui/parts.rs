@@ -2,6 +2,52 @@
 
 use super::*;
 
+/// GPUI 0.3 不支持 `background-clip: text`；把文字按字符拆开，按在整段中的位置
+/// 在给定色标（`(0..=1, 0xRRGGBB)`）间线性插值，逐字着色，视觉等价于横向渐变文字。
+pub fn text_gradient(
+    family: &str,
+    text: &str,
+    size: f32,
+    line_h: f32,
+    weight: FontWeight,
+    stops: &[(f32, u32)],
+) -> Div {
+    let chars: Vec<char> = text.chars().collect();
+    let n = chars.len().max(1) as f32;
+    let mut row = div()
+        .flex()
+        .items_center()
+        .font_family(family)
+        .text_size(px(size))
+        .line_height(px(line_h))
+        .font_weight(weight);
+    for (i, ch) in chars.iter().enumerate() {
+        let u = (i as f32 + 0.5) / n;
+        let mut color = stops.last().map(|s| s.1).unwrap_or(0xffffff);
+        for w in stops.windows(2) {
+            let (p0, c0) = w[0];
+            let (p1, c1) = w[1];
+            if u >= p0 && u <= p1 {
+                let t = if p1 > p0 { (u - p0) / (p1 - p0) } else { 0. };
+                let lerp = |a: u32, b: u32| -> u32 {
+                    (a as f32 + (b as f32 - a as f32) * t).round() as u32
+                };
+                let r = lerp((c0 >> 16) & 0xff, (c1 >> 16) & 0xff);
+                let g = lerp((c0 >> 8) & 0xff, (c1 >> 8) & 0xff);
+                let b = lerp(c0 & 0xff, c1 & 0xff);
+                color = (r << 16) | (g << 8) | b;
+            }
+        }
+        let display = if *ch == ' ' {
+            "\u{00a0}".to_string()
+        } else {
+            ch.to_string()
+        };
+        row = row.child(div().text_color(gpui::rgb(color)).child(display));
+    }
+    row
+}
+
 pub fn switch(p: &Palette, on: bool) -> Div {
     let knob = div()
         .size(px(14.))
@@ -228,17 +274,14 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .text_color(gpui::rgb(0x9db3d4))
                     .child(tracked(label)),
             )
-            .child(
-                div()
-                    .mt(px(10.))
-                    .mb(px(4.))
-                    .font_family(p.font())
-                    .text_size(px(30.))
-                    .line_height(px(34.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(gpui::rgb(0xe8f6ff))
-                    .child(value.to_string()),
-            )
+            .child(div().mt(px(10.)).mb(px(4.)).child(text_gradient(
+                p.font(),
+                value,
+                30.,
+                34.,
+                FontWeight::BOLD,
+                &[(0., 0xffffff), (0.55, 0xa8e6ff), (1., 0xcdbcff)],
+            )))
             .child(
                 div()
                     .text_size(px(11.))

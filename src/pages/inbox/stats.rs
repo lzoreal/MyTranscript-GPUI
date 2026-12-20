@@ -166,6 +166,8 @@ impl AppState {
             // 真壳 liquid-glass `#page-stats .page-head`：深色玻璃块（圆角 30、p26/28），
             // 34px 半粗白青标题，副标 56ch 内收。
             div()
+                .relative()
+                .overflow_hidden()
                 .mb(px(18.))
                 .px(px(28.))
                 .py(px(26.))
@@ -177,6 +179,9 @@ impl AppState {
                     gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
                     gpui::linear_color_stop(gpui::rgba(0x090f1b6b), 1.),
                 ))
+                // 真壳两团 radial：620×220 @ 8% -30% 青、560×200 @ 92% -40% 紫。
+                .child(radial_glow(gpui::rgba(0x8fe3ff3d), 620., 220., 89., -42.))
+                .child(radial_glow(gpui::rgba(0xc9b4ff38), 560., 200., 1022., -56.))
                 .flex()
                 .flex_col()
                 .child(
@@ -186,16 +191,14 @@ impl AppState {
                         .text_color(p.accent)
                         .child(ui::tracked("LISTENING STATS")),
                 )
-                .child(
-                    div()
-                        .mt(px(8.))
-                        .font_family(p.font())
-                        .text_size(px(34.))
-                        .line_height(px(38.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(gpui::rgb(0xeef7ff))
-                        .child("统计与年度回顾"),
-                )
+                .child(div().mt(px(8.)).child(ui::text_gradient(
+                    p.font(),
+                    "统计与年度回顾",
+                    34.,
+                    37.4,
+                    FontWeight::SEMIBOLD,
+                    &[(0., 0xffffff), (0.46, 0xbfe9ff), (1., 0xd9c9ff)],
+                )))
                 .child(
                     div()
                         .mt(px(8.))
@@ -967,4 +970,25 @@ impl AppState {
     }
 
     // —— 收藏 ——
+}
+
+/// GPUI 0.3 无径向渐变：用同心椭圆叠出线性 alpha 回落的径向光斑（同 `home/liquid.rs`）。
+fn radial_glow(color: gpui::Rgba, rx: f32, ry: f32, cx: f32, cy: f32) -> Div {
+    let n = 32usize;
+    let mut layer = div().absolute().top_0().left_0().size_full();
+    for i in (1..=n).rev() {
+        let t = i as f32 / n as f32;
+        let a = color.a / (n as f32 - color.a * (n - i) as f32);
+        layer = layer.child(
+            div()
+                .absolute()
+                .left(px(cx - rx * t))
+                .top(px(cy - ry * t))
+                .w(px(rx * t * 2.))
+                .h(px(ry * t * 2.))
+                .rounded_full()
+                .bg(gpui::Rgba { a, ..color }),
+        );
+    }
+    layer
 }
