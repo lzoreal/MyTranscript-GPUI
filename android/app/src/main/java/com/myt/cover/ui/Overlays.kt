@@ -820,12 +820,21 @@ private fun DockMenuRow(
 fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     val show = vm.currentShow()
     var query by remember { mutableStateOf("") }
+    var scope by remember { mutableStateOf("all") }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
     }
     val q = query.trim()
-    val showHits = if (q.isEmpty()) vm.shows else vm.shows.filter {
+    val searchTabs = listOf(
+        "all" to "全部",
+        "podcasts" to "节目",
+        "episodes" to "单集",
+        "transcripts" to "文字稿",
+        "library" to "文字稿库",
+    )
+    val tries = listOf("剧本", "排练", "地铁图", "记忆", "算法")
+    val showHits = if (q.isEmpty()) emptyList() else vm.shows.filter {
         it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
     }
     val episodeHits = if (q.isEmpty()) emptyList() else buildList {
@@ -835,13 +844,21 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
             }
         }
     }
+    val showsVisible = if (scope == "all" || scope == "podcasts") showHits else emptyList()
+    val episodesVisible = if (scope == "all" || scope == "episodes") episodeHits else emptyList()
+    fun runSearch(term: String) {
+        val t = term.trim()
+        if (t.isEmpty()) return
+        query = t
+        vm.recordSearch(t)
+    }
 
     TintBackground(show = show, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                    .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -867,7 +884,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("搜索节目、主播、单集", color = Tokens.T3, fontSize = 15.sp)
+                            Text("搜索节目、单集、文字稿", color = Tokens.T3, fontSize = 15.sp)
                         }
                         BasicTextField(
                             value = query,
@@ -884,63 +901,139 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
-                                .clip(CircleShape)
-                                .cleanClick { query = "" },
+                                .cleanClick { query = "" }
+                                .clip(CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
                         }
                     }
                 }
+                Text(
+                    text = "取消",
+                    color = Tokens.T2,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .cleanClick(onClick = onClose)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                searchTabs.forEach { (key, label) ->
+                    FilterChip(text = label, selected = scope == key, onClick = { scope = key })
+                }
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    bottom = if (vm.dockExpanded) 188.dp else 120.dp,
+                ),
             ) {
-                if (episodeHits.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "单集 · ${episodeHits.size}",
-                            color = Tokens.T3,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 6.dp),
-                        )
-                    }
-                    items(episodeHits, key = { "ep:${it.id}" }) { ep ->
-                        SearchEpisodeRow(vm, ep) {
-                            onClose()
-                            vm.openEpisode(ep.id)
+                if (q.isEmpty()) {
+                    item(key = "recent-label") { SearchSectionLabel("最近搜索") }
+                    if (vm.recentSearches.isEmpty()) {
+                        item(key = "recent-empty") {
+                            Text(
+                                text = "还没有搜索记录",
+                                color = Tokens.T3,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            )
+                        }
+                    } else {
+                        items(vm.recentSearches, key = { "recent:$it" }) { term ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .cleanClick { runSearch(term) }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                MpIcon(MpIconKind.Clock, Modifier.size(16.dp), Tokens.T3)
+                                Text(
+                                    text = term,
+                                    color = Tokens.T1,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .cleanClick { vm.removeRecentSearch(term) }
+                                        .clip(CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                                }
+                            }
                         }
                     }
-                }
-                if (showHits.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = if (q.isEmpty()) "全部节目" else "节目 · ${showHits.size}",
-                            color = Tokens.T3,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp),
-                        )
-                    }
-                    items(showHits, key = { "show:${it.id}" }) { s ->
-                        SearchShowRow(s) {
-                            onClose()
-                            vm.openShow(s.id)
+                    item(key = "tries-label") { SearchSectionLabel("试试搜索") }
+                    item(key = "tries-chips") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            tries.forEach { term ->
+                                FilterChip(text = term, selected = false, onClick = { runSearch(term) })
+                            }
                         }
                     }
-                }
-                if (showHits.isEmpty() && episodeHits.isEmpty()) {
-                    item {
-                        EmptyHint("没有找到与「$q」匹配的节目或单集。")
+                } else {
+                    if (showsVisible.isNotEmpty()) {
+                        item(key = "shows-label") { SearchSectionLabel("节目 · ${showsVisible.size}") }
+                        items(showsVisible, key = { "show:${it.id}" }) { s ->
+                            SearchShowRow(s) {
+                                onClose()
+                                vm.openShow(s.id)
+                            }
+                        }
+                    }
+                    if (episodesVisible.isNotEmpty()) {
+                        item(key = "eps-label") { SearchSectionLabel("单集 · ${episodesVisible.size}") }
+                        items(episodesVisible, key = { "ep:${it.id}" }) { ep ->
+                            SearchEpisodeRow(vm, ep) {
+                                onClose()
+                                vm.openEpisode(ep.id)
+                            }
+                        }
+                    }
+                    if (showsVisible.isEmpty() && episodesVisible.isEmpty()) {
+                        item(key = "empty") { EmptyHint("没有匹配「$q」的结果") }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SearchSectionLabel(text: String) {
+    Text(
+        text = text,
+        color = Tokens.T3,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.4.sp,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
+    )
 }
 
 @Composable

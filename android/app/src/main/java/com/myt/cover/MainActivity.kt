@@ -133,6 +133,9 @@ private fun AppRoot(vm: AppViewModel) {
                         Screen.Excerpts -> ExcerptsScreen(vm)
                     }
 
+                    if (searchOpen) {
+                        SearchOverlay(vm = vm, onClose = { searchOpen = false })
+                    }
                     if ((screen == Screen.Wall || screen == Screen.Radio) &&
                         !vm.isMeOpen && !vm.isPlayerOpen &&
                         !(screen == Screen.Radio && vm.radioSheetOpen) &&
@@ -146,9 +149,6 @@ private fun AppRoot(vm: AppViewModel) {
                                 onCloseSearch = { searchOpen = false },
                             )
                         }
-                    }
-                    if (searchOpen) {
-                        SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
                     if (vm.isMeOpen) {
                         MeScreen(

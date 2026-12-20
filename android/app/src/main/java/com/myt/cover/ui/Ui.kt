@@ -84,7 +84,7 @@ val LocalCoverRepo = staticCompositionLocalOf<CoverRepository> {
 enum class MpIconKind {
     Play, Pause, Back, ChevronDown, Close, Search, Sliders, Person, Grid,
     Share, Star, StarFilled, List, Check, Book, Speed, Sleep, SkipPrev, SkipNext,
-    Download, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic,
+    Download, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
 }
 
 @Composable
@@ -309,6 +309,11 @@ fun MpIcon(
                 drawCircle(tint, 8.6f * s, off(12f, 12f), style = Stroke(stroke))
                 line(12f, 11f, 12f, 16.5f)
                 drawCircle(tint, 1.1f * s, off(12f, 7.6f))
+            }
+            MpIconKind.Clock -> {
+                drawCircle(tint, 8.4f * s, off(12f, 12f), style = Stroke(stroke))
+                line(12f, 7.4f, 12f, 12f)
+                line(12f, 12f, 15.6f, 14.1f)
             }
             MpIconKind.Mic -> {
                 val capsule = Path().apply {

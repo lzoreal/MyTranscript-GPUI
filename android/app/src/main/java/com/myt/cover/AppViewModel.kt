@@ -128,6 +128,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var dockExpanded by mutableStateOf(false)
     /** 电台详情弹层打开时隐藏底栏，避免底栏浮在弹层之上。 */
     var radioSheetOpen by mutableStateOf(false)
+    /** 搜索页「最近搜索」（进程内状态，对齐原型 S.recent）。 */
+    var recentSearches by mutableStateOf(listOf("剧本", "排练", "地铁图"))
+        private set
     var wallSegment by mutableStateOf(WallSegment.Shows)
         private set
     var homeSignal by mutableIntStateOf(0)
@@ -443,6 +446,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun collapseDock() {
         dockExpanded = false
+    }
+
+    fun recordSearch(term: String) {
+        val t = term.trim()
+        if (t.isEmpty()) return
+        recentSearches = (listOf(t) + recentSearches.filter { it != t }).take(8)
+    }
+
+    fun removeRecentSearch(term: String) {
+        recentSearches = recentSearches.filter { it != term }
     }
 
     fun openMe() {
