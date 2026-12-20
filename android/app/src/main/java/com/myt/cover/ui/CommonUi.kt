@@ -287,6 +287,16 @@ fun GlassSheet(
                 .cleanClick(role = null, pressScale = 1f, onClick = onDismiss)
         )
         val topShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        val sheetFillBrush = remember {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f))
+            )
+        }
+        val sheetBorderBrush = remember {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -294,16 +304,10 @@ fun GlassSheet(
                 .heightIn(max = maxHeight * 0.86f)
                 .clip(topShape)
                 .background(Color(0xFB1A2229))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f))
-                    )
-                )
+                .background(sheetFillBrush)
                 .border(
                     width = 0.8.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
-                    ),
+                    brush = sheetBorderBrush,
                     shape = topShape,
                 )
                 .cleanClick(role = null, pressScale = 1f, onClick = {})
@@ -496,6 +500,8 @@ fun GlassNote(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+private val EqualizerHeights = floatArrayOf(0.45f, 1f, 0.65f)
+
 @Composable
 fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, barHeight: Dp = 12.dp) {
     Row(
@@ -503,8 +509,7 @@ fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, ba
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
-        val heights = listOf(0.45f, 1f, 0.65f)
-        heights.forEach { f ->
+        EqualizerHeights.forEach { f ->
             Box(
                 Modifier
                     .width(2.5.dp)

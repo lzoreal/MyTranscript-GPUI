@@ -366,7 +366,8 @@ fun TintBackground(
     val rawDeep = if (strength > 1f) lerp(baseDeep, baseTint, (strength - 1f) * 0.55f) else baseDeep
     val tint by animateColorAsState(rawTint, tween(380), label = "tintTop")
     val deep by animateColorAsState(rawDeep, tween(380), label = "tintDeep")
-    val brush = when (style.wallpaper) {
+    val brush = remember(style.wallpaper, tint, deep) {
+        when (style.wallpaper) {
         "dusk" -> Brush.linearGradient(
             0f to lerp(tint, Color(0xFF20142E), 0.38f),
             0.5f to lerp(tint, deep, 0.45f),
@@ -389,6 +390,7 @@ fun TintBackground(
             1f to deep,
         )
     }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -408,10 +410,18 @@ fun CoverImage(
     val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show), key1 = show.id, key2 = show.imageUrl) {
         if (value == null) value = repo.load(show)
     }
+    val placeholderBrush = remember(show.c1Color, show.c2Color) {
+        Brush.linearGradient(listOf(show.c1Color, show.c2Color))
+    }
+    val sheenBrush = remember {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.10f))
+        )
+    }
     Box(
         modifier = modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color))),
+            .background(placeholderBrush),
         contentAlignment = Alignment.Center,
     ) {
         val image = bitmap
@@ -425,11 +435,7 @@ fun CoverImage(
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.10f))
-                        )
-                    )
+                    .background(sheenBrush)
             )
         } else {
             Text(

@@ -94,8 +94,10 @@ private fun stationColor2(id: String): Color {
     return Color(STATION_PALETTE[idx].second)
 }
 
+private val StationWordSplit = Regex("\\s+")
+
 private fun stationMono(name: String): String {
-    val words = name.split(Regex("\\s+")).filter { it.isNotBlank() }
+    val words = name.split(StationWordSplit).filter { it.isNotBlank() }
     if (words.size >= 2) {
         return (words[0].take(1) + words[1].take(1)).uppercase()
     }
@@ -401,12 +403,22 @@ private fun RadioWallCell(
         WallRules.Density.Mid -> if (wide) 48.sp else 28.sp
         WallRules.Density.Big -> if (wide) 64.sp else 44.sp
     }
+    val stC1 = stationColor1(station.id)
+    val stC2 = stationColor2(station.id)
+    val stBrush = remember(stC1, stC2) { Brush.linearGradient(listOf(stC1, stC2)) }
+    val stFade = remember(density) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.50f to Color.Transparent,
+            1.0f to Color.Black.copy(alpha = if (density == WallRules.Density.Big) 0.72f else 0.58f),
+        )
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .cleanClick(pressScale = 0.985f, onClick = onOpen)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(stationColor1(station.id), stationColor2(station.id))))
+            .background(stBrush)
             .drawBehind {
                 val base = size.minDimension
                 val center = Offset(size.width * 0.82f, size.height * 1.18f)
@@ -443,13 +455,7 @@ private fun RadioWallCell(
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.50f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = if (density == WallRules.Density.Big) 0.72f else 0.58f),
-                        )
-                    )
+                    .background(stFade)
             )
         }
         if (isLive) {
@@ -539,11 +545,12 @@ private fun RadioWallCell(
 internal fun StationArt(station: RadioStation, size: Int) {
     val c1 = stationColor1(station.id)
     val c2 = stationColor2(station.id)
+    val artBrush = remember(c1, c2) { Brush.linearGradient(listOf(c1, c2)) }
     Box(
         modifier = Modifier
             .size(size.dp)
             .clip(RoundedCornerShape((size * 0.22f).dp))
-            .background(Brush.linearGradient(listOf(c1, c2)))
+            .background(artBrush)
             .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape((size * 0.22f).dp)),
         contentAlignment = Alignment.Center,
     ) {

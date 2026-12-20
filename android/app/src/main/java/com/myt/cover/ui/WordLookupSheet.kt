@@ -48,7 +48,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
     var aiLoading by remember(target.word) { mutableStateOf(false) }
     var aiError by remember(target.word) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val hint = VocabStore.fallbackMeaning(target.word)
+    val hint = remember(target.word) { VocabStore.fallbackMeaning(target.word) }
 
     GlassSheet(title = "查词", onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {

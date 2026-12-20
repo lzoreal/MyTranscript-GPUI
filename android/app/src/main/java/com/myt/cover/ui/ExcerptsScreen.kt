@@ -216,8 +216,11 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
         )
+        val sourceMeta = remember(item.title, item.showName) {
+            listOf(item.title, item.showName).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "未知单集" }
+        }
         Text(
-            text = listOf(item.title, item.showName).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "未知单集" },
+            text = sourceMeta,
             color = Tokens.T3,
             fontSize = 12.sp,
             maxLines = 1,

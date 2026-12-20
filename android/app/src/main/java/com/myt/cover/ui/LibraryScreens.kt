@@ -167,12 +167,15 @@ fun NotesScreen(vm: AppViewModel) {
     }
 }
 
+private val NoteDateFormatter: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.getDefault())
+
 @Composable
 private fun NoteCard(vm: AppViewModel, item: NoteItem) {
     val showName = vm.episode(item.episodeId)?.showId?.let { vm.show(it)?.name }
         ?: vm.show(item.episodeId.substringBefore(':'))?.name
         ?: ""
-    val date = SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(item.at))
+    val date = java.time.Instant.ofEpochMilli(item.at).atZone(java.time.ZoneId.systemDefault()).format(NoteDateFormatter)
     QuoteCard(
         quote = "“${item.title.trim()}”",
         line = item.body.trim().ifBlank { null },
