@@ -18,6 +18,7 @@ impl AppState {
         sub_label: &str,
         query_empty: bool,
     ) -> Div {
+        let light = p.pack == crate::theme::Pack::Glass2;
         let head = ui::page_head(
             p,
             "YOUR COLLECTION",
@@ -29,6 +30,7 @@ impl AppState {
                 .gap(px(8.))
                 .child(
                     ui::pill_button(self.rt.motion(), p, "选择导入内置源", false)
+                        .when(light, |d| d.rounded(px(999.)))
                         .id("lib-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(Sheet::Builtin);
@@ -37,16 +39,19 @@ impl AppState {
                 )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "OPML 导入", false)
+                        .when(light, |d| d.rounded(px(999.)))
                         .id("lib-opml-in")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_import(cx))),
                 )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "OPML 导出", false)
+                        .when(light, |d| d.rounded(px(999.)))
                         .id("lib-opml-out")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_export(cx))),
                 )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 添加播客", true)
+                        .when(light, |d| d.rounded(px(999.)))
                         .id("lib-add")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(Sheet::AddRss);
@@ -68,8 +73,18 @@ impl AppState {
             .mb(px(16.))
             .rounded(px(12.))
             .border_1()
-            .border_color(if focused { p.accent } else { rgba(0xffffff24) })
-            .bg(rgba(0x060a1466))
+            .border_color(if focused {
+                p.accent
+            } else if light {
+                gpui::rgba(0xffffffd9)
+            } else {
+                rgba(0xffffff24)
+            })
+            .bg(if light {
+                gpui::rgba(0xffffffb3)
+            } else {
+                rgba(0x060a1466)
+            })
             .cursor_text()
             .child(icons::icon("search", 14., p.muted))
             .child(field)
@@ -179,10 +194,22 @@ impl AppState {
                 .flex_col()
                 .w(px(card_w))
                 .p(px(12.))
-                .rounded(px(18.))
+                .rounded(if light { px(22.) } else { px(18.) })
                 .border_1()
-                .border_color(rgba(0xffffff1c))
-                .bg(rgba(0xffffff0d))
+                .border_color(if light {
+                    gpui::rgba(0xffffffcc)
+                } else {
+                    rgba(0xffffff1c)
+                })
+                .bg(if light {
+                    gpui::linear_gradient(
+                        160.,
+                        gpui::linear_color_stop(gpui::rgba(0xfffffff2), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0xffffff8c), 1.),
+                    )
+                } else {
+                    gpui::Background::from(rgba(0xffffff0d))
+                })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_show(&slug, cx);
@@ -250,8 +277,16 @@ impl AppState {
                                 .items_center()
                                 .rounded_full()
                                 .border_1()
-                                .border_color(rgba(0xffffff1f))
-                                .bg(rgba(0xffffff0a))
+                                .border_color(if light {
+                                    gpui::rgba(0xffffffcc)
+                                } else {
+                                    rgba(0xffffff1f)
+                                })
+                                .bg(if light {
+                                    gpui::rgba(0xffffff8c)
+                                } else {
+                                    rgba(0xffffff0a)
+                                })
                                 .text_size(px(10.5))
                                 .text_color(p.soft)
                                 .child("网页版仅音频"),
@@ -264,8 +299,16 @@ impl AppState {
                                 .items_center()
                                 .rounded_full()
                                 .border_1()
-                                .border_color(rgba(0xffffff1f))
-                                .bg(rgba(0xffffff0a))
+                                .border_color(if light {
+                                    gpui::rgba(0xffffffcc)
+                                } else {
+                                    rgba(0xffffff1f)
+                                })
+                                .bg(if light {
+                                    gpui::rgba(0xffffff8c)
+                                } else {
+                                    rgba(0xffffff0a)
+                                })
                                 .text_size(px(10.5))
                                 .text_color(p.soft)
                                 .child(format!("{} 集", show.episodes)),
@@ -298,8 +341,16 @@ impl AppState {
                                 .items_center()
                                 .rounded_full()
                                 .border_1()
-                                .border_color(rgba(0xffffff24))
-                                .bg(rgba(0xffffff0a))
+                                .border_color(if light {
+                                    gpui::rgba(0xffffffcc)
+                                } else {
+                                    rgba(0xffffff24)
+                                })
+                                .bg(if light {
+                                    gpui::rgba(0xffffff8c)
+                                } else {
+                                    rgba(0xffffff0a)
+                                })
                                 .text_size(px(11.))
                                 .text_color(p.soft)
                                 .child("管理中"),
@@ -312,10 +363,18 @@ impl AppState {
             div()
                 .mt(px(4.))
                 .p(px(16.))
-                .rounded(px(20.))
+                .rounded(if light { px(22.) } else { px(20.) })
                 .border_1()
-                .border_color(rgba(0xffffff1c))
-                .bg(rgba(0xffffff0d))
+                .border_color(if light {
+                    gpui::rgba(0xffffffc7)
+                } else {
+                    rgba(0xffffff1c)
+                })
+                .bg(if light {
+                    gpui::rgba(0xffffff59)
+                } else {
+                    rgba(0xffffff0d)
+                })
                 .flex()
                 .flex_col()
                 .child(searchbar)

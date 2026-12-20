@@ -398,29 +398,35 @@ impl AppState {
                     // 只保留主题选择与设置两颗 36px 方按钮（没有账号头像）。
                     // 监控美学顶栏：非首页显示真壳的搜索输入条（275×34 方框 + 提示词）。
                     .when(
-                        (surv || p.pack == crate::theme::Pack::LiquidGlass)
-                            && self.ui.page() != Page::Home,
+                        (surv || p.pack.island()) && self.ui.page() != Page::Home,
                         |d| {
                             let glass = p.pack == crate::theme::Pack::LiquidGlass;
+                            let g2 = p.pack == crate::theme::Pack::Glass2;
                             d.child(
                                 div()
-                                    .id(if glass {
+                                    .id(if g2 {
+                                        "tb-g2-search"
+                                    } else if glass {
                                         "tb-lg-search"
                                     } else {
                                         "tb-surv-search"
                                     })
-                                    .w(px(if glass { 275. } else { 300. }))
+                                    .w(px(if glass || g2 { 275. } else { 300. }))
                                     .h(px(34.))
                                     .mr(px(6.))
-                                    .rounded(px(if glass { 999. } else { 0. }))
+                                    .rounded(px(if glass || g2 { 999. } else { 0. }))
                                     .border_1()
                                     .border_color(if glass {
                                         gpui::rgba(0xffffff24)
+                                    } else if g2 {
+                                        gpui::rgba(0xffffffb8)
                                     } else {
                                         p.line
                                     })
                                     .bg(if glass {
                                         gpui::rgba(0x060a1466)
+                                    } else if g2 {
+                                        gpui::rgba(0xffffff8c)
                                     } else {
                                         p.panel
                                     })
