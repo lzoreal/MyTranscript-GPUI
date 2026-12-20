@@ -486,6 +486,7 @@ impl AppState {
                     .hover_color("mini-player", p.hair(), mini_border),
             )
             .cursor_pointer()
+            .active(|d| d.opacity(0.97))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.open_player(cx);
             }))
@@ -515,6 +516,8 @@ impl AppState {
             .flex()
             .items_center()
             .justify_center()
+            .cursor_pointer()
+            .active(|d| d.opacity(0.84))
             .child(self.rt.motion().hover_wash(
                 "mini-toggle",
                 gpui::Hsla::from(p.bg).opacity(0.14),
