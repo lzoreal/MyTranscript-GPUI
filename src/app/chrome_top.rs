@@ -45,22 +45,35 @@ impl AppState {
         };
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
         // 真壳 `.icon-btn`：常规 36×36 / 圆角 8 / panel 底 / line 描边；
         // 播控台覆写为 26×26 / 直角 / 透明底 / line2 描边。悬停描边与图标颜色都走
         // Motion 渐变（不再瞬间跳色），且按钮完整落在顶栏边框内。
         let icon_button = |id: &'static str, icon: &'static str, console_style: bool| {
             let motion = self.rt.motion();
             let size = if console_style { 26. } else { 36. };
-            let radius = if console_style || p.sharp {
+            let radius = if console_style || p.sharp || maxi {
                 0.
             } else if p.pack == crate::theme::Pack::Glass2 {
                 999.
             } else {
                 8.
             };
-            let line = if console_style { p.line2 } else { p.line };
-            let bg = if console_style || surv { p.bg } else { p.panel };
-            let to_border = if console_style {
+            let line = if maxi {
+                gpui::rgba(0x00000000)
+            } else if console_style {
+                p.line2
+            } else {
+                p.line
+            };
+            let bg = if console_style || surv || maxi {
+                p.bg
+            } else {
+                p.panel
+            };
+            let to_border = if maxi {
+                gpui::Hsla::from(gpui::rgba(0x00000000))
+            } else if console_style {
                 gpui::Hsla::from(p.accent_ink)
             } else {
                 gpui::Hsla::from(p.accent).opacity(0.45)
@@ -79,6 +92,9 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
+                .when(maxi, |d| {
+                    d.child(motion.hover_wash(id, gpui::Hsla::from(gpui::rgb(0xf1f0ea)), px(0.)))
+                })
                 .child(icons::icon(
                     icon,
                     if console_style { 14. } else { 16. },
@@ -289,7 +305,9 @@ impl AppState {
             .flex()
             .items_center()
             .justify_between()
-            .h(px(if console {
+            .h(px(if maxi {
+                76.
+            } else if console {
                 44.
             } else if p.pack.island() {
                 64.
@@ -298,7 +316,9 @@ impl AppState {
             } else {
                 70.
             }))
-            .px(px(if console {
+            .px(px(if maxi {
+                6.
+            } else if console {
                 22.
             } else if surv {
                 14.
@@ -326,7 +346,9 @@ impl AppState {
                     )
             })
             .when(!p.pack.island(), |d| d.border_b_1())
-            .border_color(if surv {
+            .border_color(if maxi {
+                gpui::rgb(0xe3e2db)
+            } else if surv {
                 p.line
             } else {
                 match p.kind {
@@ -336,7 +358,9 @@ impl AppState {
                     _ => p.line,
                 }
             })
-            .bg(if surv {
+            .bg(if maxi {
+                gpui::Background::from(gpui::rgba(0xfafaf7eb))
+            } else if surv {
                 gpui::Background::from(gpui::rgba(0x0a0e0cff))
             } else if p.pack == crate::theme::Pack::LiquidGlass {
                 // 真壳 liquid-glass `.topbar`：150° 白 15% → 白 4% → 深蓝 22% 的玻璃条
@@ -375,7 +399,7 @@ impl AppState {
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(title),
                             )
-                            .when(!surv && !p.pack.island(), |d| {
+                            .when(!surv && !p.pack.island() && !maxi, |d| {
                                 d.child(div().text_size(px(10.5)).text_color(p.muted).child(
                                     format!(
                                         "· {}",

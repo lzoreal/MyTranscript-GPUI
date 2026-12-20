@@ -19,7 +19,14 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let island = p.pack.island();
         let light = p.pack == crate::theme::Pack::Glass2;
-        let (act_bg, act_fg, act_ico) = if surv {
+        let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
+        let (act_bg, act_fg, act_ico) = if maxi {
+            (
+                gpui::rgba(0x00000000),
+                gpui::rgb(0x0b0b0c),
+                gpui::rgb(0xe10d00),
+            )
+        } else if surv {
             (
                 p.accent.opacity(0.16),
                 crate::theme::tokens::white_solid(),
@@ -55,7 +62,7 @@ impl AppState {
                 _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
             }
         };
-        let radius = if p.sharp {
+        let radius = if p.sharp || maxi {
             px(0.)
         } else if island {
             px(14.)
@@ -73,17 +80,26 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(12.))
-            .h(px(30.))
-            .mb(px(4.))
-            .px(px(12.))
+            .h(px(if maxi { 34. } else { 30. }))
+            .mb(px(if maxi { 2. } else { 4. }))
+            .px(px(if maxi { 6. } else { 12. }))
             .rounded(radius)
             .cursor_pointer()
-            .text_size(px(12.5))
+            .text_size(px(if maxi { 11. } else { 12.5 }))
+            .when(maxi, |el| {
+                el.text_color(p.dim)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .gap(px(10.))
+            })
             .when(active, |el| {
                 if surv {
                     el.border_1().border_color(p.accent).text_color(act_fg)
                 } else if light {
                     el.text_color(act_fg)
+                } else if maxi {
+                    el.text_color(act_fg)
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .pl(px(12.))
                 } else if island {
                     el.border_1()
                         .border_color(gpui::rgba(0x8fe3ff6b))
@@ -108,6 +124,17 @@ impl AppState {
                         .bottom_0()
                         .w(px(3.))
                         .bg(p.accent),
+                )
+            })
+            .when(active && maxi, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top(px(2.))
+                        .left_0()
+                        .bottom(px(2.))
+                        .w(px(2.))
+                        .bg(gpui::rgb(0xff3b2f)),
                 )
             })
             .when(!active, |el| el.text_color(p.muted))
@@ -149,12 +176,31 @@ impl AppState {
             }))
             // 按下反馈：GPUI 的 .active() 是即时样式（按下即深一档），作为点击确认
             .active(|s| s.bg(p.ink.opacity(0.04)))
-            .child(icons::icon(
-                icon,
-                16.,
-                if active { act_ico } else { p.muted },
-            ))
-            .child(label.to_string())
+            .when(maxi, |el| {
+                el.child(
+                    div()
+                        .size(px(24.))
+                        .rounded(px(5.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(if active {
+                            gpui::rgb(0xfbe4e1)
+                        } else {
+                            gpui::rgb(0xf0efe9)
+                        })
+                        .child(icons::icon(icon, 14., if active { act_ico } else { p.dim })),
+                )
+                .child(div().child(ui::tracked(label)))
+            })
+            .when(!maxi, |el| {
+                el.child(icons::icon(
+                    icon,
+                    16.,
+                    if active { act_ico } else { p.muted },
+                ))
+                .child(label.to_string())
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 let target = page;
                 this.go(target, cx);
@@ -175,7 +221,52 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let island = p.pack.island();
         let light = p.pack == crate::theme::Pack::Glass2;
-        let brand = if surv {
+        let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
+        let brand = if maxi {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .px(px(6.))
+                .pb(px(28.))
+                .mb(px(18.))
+                .border_b_1()
+                .border_color(gpui::rgb(0xe3e2db))
+                .child(
+                    div()
+                        .size(px(34.))
+                        .rounded(px(6.))
+                        .bg(linear_gradient(
+                            135.,
+                            linear_color_stop(gpui::rgb(0x3a0808), 0.),
+                            linear_color_stop(gpui::rgb(0xd40c00), 1.),
+                        ))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("panel", 18., gpui::rgb(0xffffffff))),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(p.ink)
+                                .child(ui::tracked("MYTRANSCRIPT")),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .font_family("Consolas")
+                                .text_size(px(9.))
+                                .text_color(p.muted)
+                                .child(ui::tracked("LISTEN · READ")),
+                        ),
+                )
+        } else if surv {
             div()
                 .flex()
                 .items_center()
@@ -378,18 +469,24 @@ impl AppState {
                             linear_color_stop(gpui::rgba(0x0d1210ff), 0.),
                             linear_color_stop(gpui::rgba(0x080c0aff), 1.),
                         ))
+                } else if maxi {
+                    d.bg(p.bg).border_r_1().border_color(gpui::rgb(0xe3e2db))
                 } else {
                     d.bg(p.panel).border_r_1().border_color(p.hair())
                 }
             })
-            .px(px(if light || surv {
+            .px(px(if maxi {
+                18.
+            } else if light || surv {
                 14.
             } else if island {
                 12.
             } else {
                 14.
             }))
-            .pt(px(if light {
+            .pt(px(if maxi {
+                28.
+            } else if light {
                 24.
             } else if island {
                 20.
