@@ -811,7 +811,13 @@ impl Render for AppState {
             && !self.ui.immersive()
             && !surv_reader
         {
-            let left = if self.prefs.sidebar() { 220. } else { 0. };
+            // 浮岛侧栏（液态玻璃 / 玻璃 2.0）是 14 外边 + 262 岛宽，底栏必须让出 276，
+            // 否则会压进侧栏底部按钮（添加 RSS 等）上沿 56px。
+            let left = if self.prefs.sidebar() {
+                if p.pack.island() { 276. } else { 220. }
+            } else {
+                0.
+            };
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
