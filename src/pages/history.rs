@@ -239,41 +239,48 @@ impl AppState {
             );
         }
         let has_any_hist = total_count > 0;
-        let list = if console && entries.is_empty() && !has_any_hist {
-            Self::con_empty(
-                p,
-                "还没有收听记录。去播客库挑一集开始听，进度会自动存在这里。",
-                Some(
-                    ui::pill_button(self.rt.motion(), p, "去播客库", false)
-                        .id("hist-go-lib")
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.go(crate::app::Page::Library, cx)),
-                        )
-                        .into_any_element(),
-                ),
-                210.,
-                0.,
-            )
-        } else if entries.is_empty() {
-            Self::con_empty(
-                p,
-                "没有匹配的历史记录。换个标题或节目名试试。",
-                Some(
-                    ui::pill_button(self.rt.motion(), p, "清除搜索", false)
-                        .id("hist-clear-q")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.ui.hist_q_mut().clear();
-                            *this.ui.field_focus_mut() = None;
-                            cx.notify();
-                        }))
-                        .into_any_element(),
-                ),
-                190.,
-                0.,
-            )
-        } else {
-            card_shell(p, "", "").child(list)
-        };
+        let list =
+            if entries.is_empty() && !has_any_hist {
+                if console {
+                    Self::con_empty(
+                        p,
+                        "还没有收听记录。去播客库挑一集开始听，进度会自动存在这里。",
+                        Some(
+                            ui::pill_button(self.rt.motion(), p, "去播客库", false)
+                                .id("hist-go-lib")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.go(crate::app::Page::Library, cx)
+                                }))
+                                .into_any_element(),
+                        ),
+                        210.,
+                        0.,
+                    )
+                } else {
+                    // 真壳 `renderHistory`：没有任何记录时是「还没有收听记录。」，
+                    // 不能误用有历史但筛选无结果的「换个关键词」文案。
+                    Self::con_empty(p, "还没有收听记录。", None, 190., 0.)
+                }
+            } else if entries.is_empty() {
+                Self::con_empty(
+                    p,
+                    "没有匹配的历史记录。换个标题或节目名试试。",
+                    Some(
+                        ui::pill_button(self.rt.motion(), p, "清除搜索", false)
+                            .id("hist-clear-q")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ui.hist_q_mut().clear();
+                                *this.ui.field_focus_mut() = None;
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                    ),
+                    190.,
+                    0.,
+                )
+            } else {
+                card_shell(p, "", "").child(list)
+            };
         let searchbar = if has_any_hist {
             Some(self.filter_bar(p, crate::form::Field::HistQ, cx))
         } else {
