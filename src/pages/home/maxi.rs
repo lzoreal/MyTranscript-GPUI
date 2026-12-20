@@ -53,7 +53,9 @@ impl AppState {
             .child(mast_head)
             .child(
                 div()
-                    .mt(px(14.))
+                    // 真壳 `.ledger-mast h1 { margin:4px 0 14px; font:800 clamp(52px,7.2vw,96px)/.94 }`。
+                    .mt(px(4.))
+                    .mb(px(14.))
                     .font_family("Segoe UI")
                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
                     .text_size(px(96.))
@@ -72,19 +74,18 @@ impl AppState {
             )
             .child(
                 div()
-                    .mt(px(14.))
+                    .mb(px(16.))
                     .max_w(px(360.))
                     .text_size(px(15.))
-                    .line_height(px(23.))
+                    .line_height(px(22.5))
                     .text_color(dim)
                     .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
             )
             .child(
                 div()
                     .id("maxi-home-search")
-                    .mt(px(24.))
                     .w(px(520.))
-                    .pb(px(12.))
+                    .py(px(8.))
                     .border_b_1()
                     .border_color(line)
                     .flex()
@@ -98,20 +99,20 @@ impl AppState {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(14.))
+                            .text_size(px(15.))
                             .text_color(dim)
                             .child("在播客和单集里搜索…"),
                     )
                     .child(
                         div()
-                            .size(px(42.))
+                            .size(px(36.))
                             .rounded_full()
                             .border_1()
                             .border_color(inline)
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(19.))
+                            .text_size(px(16.))
                             .text_color(inline)
                             .child("→"),
                     ),
@@ -120,14 +121,16 @@ impl AppState {
         let side_col = div()
             .flex()
             .flex_col()
-            .w(px(300.))
+            // 真壳 `.ledger-mast { grid-template-columns:minmax(0,1fr) 240px; gap:32px; align-items:end }`。
+            .w(px(240.))
             .flex_none()
             .pl(px(24.))
-            .mt(px(12.))
+            .pb(px(2.))
             .border_l_1()
             .border_color(line)
             .child(
                 div()
+                    .font_family("Consolas")
                     .text_size(px(11.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.accent)
@@ -136,24 +139,24 @@ impl AppState {
             .child(
                 div()
                     .mt(px(14.))
-                    .text_size(px(16.))
-                    .line_height(px(26.))
+                    .mb(px(20.))
+                    .text_size(px(15.))
+                    .line_height(px(27.))
                     .text_color(dim)
                     .child("从上次停下的地方继续。"),
             )
             .child(
                 div()
-                    .mt(px(30.))
                     .flex()
                     .items_end()
-                    .gap(px(8.))
+                    .gap(px(4.))
                     .child(div().text_size(px(11.)).text_color(dim).child("你的订阅"))
                     .child(
                         div()
                             .font_family("Segoe UI")
-                            .text_size(px(34.))
-                            .line_height(px(34.))
-                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_size(px(28.))
+                            .line_height(px(28.))
+                            .font_weight(gpui::FontWeight::NORMAL)
                             .text_color(p.accent)
                             .child(format!("{subscribed_n}")),
                     )
@@ -170,7 +173,7 @@ impl AppState {
             .border_color(line)
             .flex()
             .justify_between()
-            .items_start()
+            .items_end()
             .gap(px(32.))
             .child(title_col)
             .child(side_col);
@@ -204,37 +207,38 @@ impl AppState {
 
         let cover = div()
             .flex_none()
-            .w(px(186.))
-            .h(px(186.))
+            .w(px(180.))
+            .h(px(180.))
+            .rounded(px(2.))
             .overflow_hidden()
             .child(ui::cover(
                 self.rt.art(),
                 ui::initial_of(&show),
-                186.,
+                180.,
                 &slug,
                 0.,
             ));
 
         let play_btn = div()
-            .size(px(48.))
+            .size(px(44.))
             .rounded_full()
             .border_1()
             .border_color(inline)
             .flex()
             .items_center()
             .justify_center()
-            .child(icons::icon("play", 16., inline));
+            .child(icons::icon("play", 15., inline));
 
         let continue_card = div()
             .id("maxi-continue")
             .w_full()
+            // 真壳 `.ledger-home .continue`：透明无框底边分隔，180 封面 + 1fr + 52 播放列，gap24、py24。
             .flex()
             .items_center()
-            .border_1()
-            .border_color(gpui::rgb(0xeceae2))
-            .rounded(px(2.))
-            .bg(gpui::rgb(0xffffff))
-            .overflow_hidden()
+            .gap(px(24.))
+            .py(px(24.))
+            .border_b_1()
+            .border_color(line)
             .cursor_pointer()
             .child(cover)
             .child(
@@ -243,14 +247,12 @@ impl AppState {
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
-                    .px(px(26.))
-                    .py(px(22.))
                     .child(
                         div()
                             .font_family("Segoe UI")
                             .text_size(px(26.))
-                            .line_height(px(33.))
-                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .line_height(px(32.5))
+                            .font_weight(gpui::FontWeight::NORMAL)
                             .text_color(inline)
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -259,7 +261,7 @@ impl AppState {
                     )
                     .child(
                         div()
-                            .mt(px(6.))
+                            .mt(px(7.))
                             .text_size(px(12.5))
                             .text_color(dim)
                             .child(format!(
@@ -271,7 +273,14 @@ impl AppState {
                     )
                     .child(bar),
             )
-            .child(div().flex_none().pr(px(24.)).child(play_btn))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(52.))
+                    .flex()
+                    .justify_end()
+                    .child(play_btn),
+            )
             .on_click(cx.listener(|this, _, _, cx| {
                 let ep = this.current_episode().cloned();
                 if let Some(ep) = ep {
