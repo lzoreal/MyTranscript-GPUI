@@ -165,6 +165,35 @@ class ListenLogTest {
     }
 
     @Test
+    fun pruneDropsDaysAndOrphanHistoryOutsideRetentionWindow() {
+        val now = at("2026-12-20")
+        val dayMs = 24L * 60L * 60L * 1000L
+        val oldDate = LocalDate.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
+            .minusDays(ListenLog.RETENTION_DAYS + 5).toString()
+        val recentDate = LocalDate.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
+            .minusDays(10).toString()
+        var log = ListenLog()
+        log = play(log, "a", "old-ep", 5_000L, 5_000L, now = now - 2 * dayMs)
+        log = play(log, "a", "recent-ep", 6_000L, 6_000L, now = now - 10 * dayMs)
+        val daysWithOld = log.days + (oldDate to (log.days[recentDate] ?: error("missing recent day")))
+        val finishedWithOld = log.finished + ("old-fin" to now - (ListenLog.RETENTION_DAYS + 5) * dayMs)
+        val readWithOld = log.read + ("old-read" to now - (ListenLog.RETENTION_DAYS + 5) * dayMs)
+        val lastWithOld = log.last + ("old-ep" to log.last.getValue("old-ep").copy(atMs = now - (ListenLog.RETENTION_DAYS + 5) * dayMs))
+        val stale = log.copy(days = daysWithOld, last = lastWithOld, finished = finishedWithOld, read = readWithOld)
+
+        val pruned = stale.pruned(now, zone)
+
+        assertTrue(oldDate !in pruned.days)
+        assertTrue(recentDate in pruned.days)
+        assertTrue("old-ep" !in pruned.last)
+        assertTrue("recent-ep" in pruned.last)
+        assertTrue("old-fin" !in pruned.finished)
+        assertTrue("old-read" !in pruned.read)
+        // 已干净的日志再次 prune 返回原对象，不产生额外复制。
+        assertTrue(pruned.pruned(now, zone) === pruned)
+    }
+
+    @Test
     fun codecRoundTripsAndIgnoresCorruptData() {
         var log = ListenLog()
         log = play(log, "a", "e1", 12_345L, 12_345L, dur = 600_000L, now = at("2026-12-20"))

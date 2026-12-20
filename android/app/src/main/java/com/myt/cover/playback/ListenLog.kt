@@ -124,8 +124,26 @@ data class ListenLog(
     fun recordRead(episodeId: String, nowMs: Long): ListenLog =
         copy(read = read + (episodeId to nowMs))
 
+    /**
+     * 保留窗口：只留最近 [RETENTION_DAYS] 天（约 13 个月）的按天统计与听完/读过记录，
+     * 收听历史只留窗口内最近收听过的单集（清理孤儿 last）；无变化时返回原对象避免无谓复制。
+     */
+    fun pruned(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ListenLog {
+        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)
+        val cutoffDate = today.minusDays(RETENTION_DAYS).toString()
+        val cutoffMs = nowMs - RETENTION_DAYS * 24L * 60L * 60L * 1000L
+        val nextDays = days.filterKeys { it >= cutoffDate }
+        val nextLast = last.filterValues { it.atMs >= cutoffMs }
+        val nextFinished = finished.filterValues { it >= cutoffMs }
+        val nextRead = read.filterValues { it >= cutoffMs }
+        return if (nextDays.size == days.size && nextLast.size == last.size &&
+            nextFinished.size == finished.size && nextRead.size == read.size
+        ) this else copy(days = nextDays, last = nextLast, finished = nextFinished, read = nextRead)
+    }
+
     companion object {
         const val FINISH_MARGIN_MS = 15_000L
+        const val RETENTION_DAYS: Long = 400L
     }
 }
 

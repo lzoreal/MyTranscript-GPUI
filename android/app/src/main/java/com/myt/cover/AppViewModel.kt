@@ -510,6 +510,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastProgressSaveAt = 0L
     private var lastListenTickAt = 0L
     private var listenLogDirty = false
+    /** 收听日志按 1s 聚合再写入状态，减少 500ms tick 里整份 ListenLog 不可变 Map 的复制频率。 */
+    private var listenPendingMs = 0L
+    private var listenPendingShowId = ""
+    private var listenPendingShowName = ""
+    private var listenPendingEpId = ""
+    private var listenPendingEpTitle = ""
+    private var listenPendingPosMs = 0L
+    private var listenPendingDurMs = 0L
+    private var listenLogUiAt = 0L
+    private var listenPruneDay = ""
 
     private data class BootData(
         val aiApiKey: String?,
@@ -589,7 +599,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             radioFavorites = boot.radioFavorites
             asrModelReady = boot.asrModelReady
             asrModelSize = boot.asrModelSize
-            listenLog = boot.listenLog
+            listenLog = boot.listenLog.pruned(System.currentTimeMillis())
             backupCount = boot.backupCount
             installedPlugins = boot.installedPlugins
             localFiles = boot.localFiles
@@ -3898,7 +3908,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 真实播放时长按墙上每隔 500ms 的 tick 累计；只在已连接且正在播放时计数。 */
+    /** 真实播放时长按 500ms tick 累加到待写缓冲，每 1s 或切集/暂停时再贴回 ListenLog 状态。 */
     private fun tickListenLog() {
         val state = playbackState
         val now = SystemClock.elapsedRealtime()
@@ -3909,24 +3919,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             lastListenTickAt = now
             val duration = (state.durationMs.takeIf { it > 0L } ?: (ep.durationSec * 1000L)).coerceAtLeast(0L)
             val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
-            val showName = show(ep.showId)?.name ?: ""
-            listenLog = listenLog.recordPlay(
-                showId = ep.showId,
-                showName = showName,
-                episodeId = ep.id,
-                episodeTitle = ep.title,
-                deltaMs = delta,
-                positionMs = pos,
-                durationMs = duration,
-                nowMs = System.currentTimeMillis(),
-            )
-            listenLogDirty = true
+            if (listenPendingEpId.isNotEmpty() && listenPendingEpId != ep.id) {
+                flushListenLogPending(System.currentTimeMillis())
+            }
+            listenPendingMs += delta
+            listenPendingShowId = ep.showId
+            listenPendingShowName = show(ep.showId)?.name ?: ""
+            listenPendingEpId = ep.id
+            listenPendingEpTitle = ep.title
+            listenPendingPosMs = pos
+            listenPendingDurMs = duration
+            if (now - listenLogUiAt >= 1_000L || delta <= 0L) {
+                flushListenLogPending(System.currentTimeMillis())
+            }
         } else {
             lastListenTickAt = 0L
         }
     }
 
+    private fun flushListenLogPending(nowMs: Long) {
+        if (listenPendingEpId.isEmpty()) return
+        val wallNow = if (nowMs > 0L) nowMs else System.currentTimeMillis()
+        val dayKey = ListenLogRules.dateKey(wallNow)
+        if (dayKey != listenPruneDay) {
+            listenPruneDay = dayKey
+            val pruned = listenLog.pruned(wallNow)
+            if (pruned !== listenLog) listenLog = pruned
+        }
+        listenLog = listenLog.recordPlay(
+            showId = listenPendingShowId,
+            showName = listenPendingShowName,
+            episodeId = listenPendingEpId,
+            episodeTitle = listenPendingEpTitle,
+            deltaMs = listenPendingMs,
+            positionMs = listenPendingPosMs,
+            durationMs = listenPendingDurMs,
+            nowMs = wallNow,
+        )
+        if (listenPendingMs > 0L) listenLogDirty = true
+        listenPendingMs = 0L
+        listenLogUiAt = SystemClock.elapsedRealtime()
+    }
+
     private fun persistListenLog() {
+        flushListenLogPending(System.currentTimeMillis())
         if (!listenLogDirty) return
         listenLogDirty = false
         prefs.listenLogJson = ListenLogCodec.encode(listenLog)
@@ -4038,6 +4074,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.saveProgress(emptyMap())
         listenLog = ListenLog()
         listenLogDirty = false
+        listenPendingMs = 0L
+        listenPendingEpId = ""
+        listenLogUiAt = 0L
         prefs.listenLogJson = ""
         lastListenTickAt = 0L
         toast("已清除收听记录与统计")
