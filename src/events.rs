@@ -215,6 +215,11 @@ pub enum AppEvent {
         path: PathBuf,
         res: AppResult<()>,
     },
+    /// 知识库 Markdown 后台批量导出完成（`ok` 为实际写出的文件数）。
+    KbExport {
+        ok: usize,
+        root: PathBuf,
+    },
     /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。`seq` 是最新扫描代号，旧回包会被丢弃。
     MediaScan {
         seq: u64,
@@ -295,6 +300,7 @@ impl AppEvent {
             Self::OpmlImport(_) => "opml-import",
             Self::OpmlExport { .. } => "opml-export",
             Self::AnkiExport { .. } => "anki-export",
+            Self::KbExport { .. } => "kb-export",
             Self::MediaScan { .. } => "media-scan",
             Self::PostDownload { .. } => "post-download",
         }

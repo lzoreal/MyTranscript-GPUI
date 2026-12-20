@@ -818,6 +818,12 @@ impl AppState {
                 self.toast(&msg, cx);
                 true
             }
+            AppEvent::KbExport { ok, root } => {
+                let msg = format!("已导出 {ok} 个 Markdown 文件到 {}", root.display());
+                crate::log_info!("kb", "{msg}");
+                self.toast(msg, cx);
+                true
+            }
             AppEvent::MediaScan { seq, files } => {
                 // 旧扫描晚到会覆盖新结果（例如下载后立刻删除），按世代号丢弃。
                 match classify_scan_reply(

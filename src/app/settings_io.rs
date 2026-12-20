@@ -2,7 +2,7 @@
 
 use crate::app::*;
 use crate::events::AppEvent;
-use crate::settings::{opml_outlines, pick_file, save_file, xml_escape};
+use crate::settings::{opml_outlines, pick_dir, pick_file, save_file, xml_escape};
 use std::path::PathBuf;
 
 impl AppState {
@@ -149,6 +149,68 @@ impl AppState {
         let started = crate::task::spawn("anki-export", move || {
             let res = crate::store::write_text_file(&out, &body);
             let _ = tx.send(AppEvent::AnkiExport { n, path: out, res });
+        });
+        if !started {
+            self.toast("导出失败：后台线程启动失败", cx);
+        }
+    }
+
+    /// 知识库导出（Markdown / Obsidian 友好）：书签、摘录、笔记、生词本按节目 / 单集写成 .md，
+    /// 带音频时间戳回链与双链。验收注入：`MYT_KB_OUT=<目录>` 时不弹文件夹选择框。
+    pub fn kb_export(&mut self, cx: &mut Context<Self>) {
+        let dir = match crate::probe::var("MYT_KB_OUT") {
+            Some(p) => PathBuf::from(p),
+            None => {
+                let Some(d) = pick_dir("选择知识库导出文件夹") else {
+                    return;
+                };
+                d
+            }
+        };
+        let input = {
+            let mut seen = std::collections::HashSet::new();
+            let mut eps: Vec<mt_core::kb::KbEpisode> = Vec::new();
+            let cat = self.library.catalog();
+            for e in self.library.episodes().iter().chain(cat.episodes.iter()) {
+                if !seen.insert(e.id.clone()) {
+                    continue;
+                }
+                eps.push(mt_core::kb::KbEpisode {
+                    id: e.id.clone(),
+                    slug: e.slug.clone(),
+                    show: e.show.clone(),
+                    show_slug: e.slug.clone(),
+                    title: e.title.clone(),
+                    date: e.date.clone(),
+                    audio_url: e.audio_url.clone(),
+                });
+            }
+            mt_core::kb::KbInput {
+                root: "MyTranscript".into(),
+                now: crate::pages::cn_today(),
+                episodes: eps,
+                excerpts: self.library.excerpts().clone(),
+                bookmarks: self.library.bookmarks().clone(),
+                notes: self
+                    .library
+                    .notes()
+                    .iter()
+                    .map(|n| mt_core::kb::KbNote {
+                        title: n.title.clone(),
+                        body: n.body.clone(),
+                        show: n.show.clone(),
+                        at: n.at.clone(),
+                    })
+                    .collect(),
+                vocab: self.library.study().vocab.clone(),
+            }
+        };
+        let root = dir.join("MyTranscript");
+        let tx = self.rt.bus().sender();
+        let started = crate::task::spawn("kb-export", move || {
+            let files = mt_core::kb::build(&input);
+            let ok = crate::store::write_dir_files(&dir, &files);
+            let _ = tx.send(AppEvent::KbExport { ok, root });
         });
         if !started {
             self.toast("导出失败：后台线程启动失败", cx);
