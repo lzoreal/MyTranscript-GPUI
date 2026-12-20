@@ -56,8 +56,8 @@ impl AppState {
                     .mt(px(14.))
                     .font_family("Segoe UI")
                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                    .text_size(px(104.))
-                    .line_height(px(96.))
+                    .text_size(px(96.))
+                    .line_height(px(90.))
                     .text_color(inline)
                     .child("Listen."),
             )
@@ -65,17 +65,17 @@ impl AppState {
                 div()
                     .font_family("Segoe UI")
                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                    .text_size(px(104.))
-                    .line_height(px(96.))
+                    .text_size(px(96.))
+                    .line_height(px(90.))
                     .text_color(p.accent)
                     .child("Read."),
             )
             .child(
                 div()
                     .mt(px(14.))
-                    .max_w(px(430.))
+                    .max_w(px(360.))
                     .text_size(px(15.))
-                    .line_height(px(26.))
+                    .line_height(px(23.))
                     .text_color(dim)
                     .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
             )
@@ -162,8 +162,10 @@ impl AppState {
 
         let mast = div()
             .w_full()
-            .pt(px(38.))
-            .pb(px(34.))
+            // 真壳 `.ledger-mast { margin-top:24px; padding:40px 0 44px }`（页面另有 26px 顶距）。
+            .mt(px(24.))
+            .pt(px(40.))
+            .pb(px(44.))
             .border_b_1()
             .border_color(line)
             .flex()
@@ -283,21 +285,25 @@ impl AppState {
         let continue_head = div()
             .mt(px(26.))
             .mb(px(10.))
+            .pb(px(8.))
+            .border_b_1()
+            .border_color(line)
             .flex()
             .items_end()
             .justify_between()
             .child(
                 div()
                     .font_family("Segoe UI")
-                    .text_size(px(23.))
-                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_size(px(19.))
+                    .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(inline)
                     .child("继续收听"),
             )
             .child(
                 div()
+                    .font_family("Consolas")
                     .text_size(px(11.))
-                    .text_color(dim)
+                    .text_color(p.muted)
                     .child("上次停在这里"),
             );
 
