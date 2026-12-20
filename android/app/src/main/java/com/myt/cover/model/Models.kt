@@ -1,7 +1,9 @@
 package com.myt.cover.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
+@Immutable
 data class Show(
     val id: String,
     val slug: String?,
@@ -23,17 +25,20 @@ data class Show(
     val c2Color: Color get() = Color(c2)
 }
 
+@Immutable
 data class Chapter(
     val title: String,
     val startSec: Int,
 )
 
+@Immutable
 data class Person(
     val name: String,
     val role: String = "",
     val group: String = "",
 )
 
+@Immutable
 data class Alternate(
     val video: Boolean = false,
     val title: String = "",
@@ -42,6 +47,7 @@ data class Alternate(
     val uri: String = "",
 )
 
+@Immutable
 data class Episode(
     val id: String,
     val showId: String,
@@ -66,12 +72,14 @@ data class Episode(
     val playableUrl: String? get() = audioUrl?.takeIf { it.isNotBlank() } ?: videoUrl?.takeIf { it.isNotBlank() }
 }
 
+@Immutable
 data class WordTime(
     val text: String,
     val startSec: Double,
     val endSec: Double,
 )
 
+@Immutable
 data class TranscriptLine(
     val index: Int,
     val startSec: Double,
@@ -83,6 +91,7 @@ data class TranscriptLine(
 
 enum class TranscriptSource { LOCAL, REMOTE, SAMPLE, ASR }
 
+@Immutable
 data class TranscriptResult(
     val lines: List<TranscriptLine>,
     val source: TranscriptSource,
@@ -96,6 +105,7 @@ sealed interface TranscriptUiState {
     data class Error(val message: String) : TranscriptUiState
 }
 
+@Immutable
 data class AppData(
     val shows: List<Show>,
     val episodesByShow: Map<String, List<Episode>>,
