@@ -1640,11 +1640,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 保存 WebDAV 配置：地址只接受 http/https 目录，密码用 Keystore 加密，留空则保留已存密码。 */
+    /**
+     * 保存 WebDAV 配置：地址只接受 https 目录且禁止内嵌账号密码；密码用 Keystore 加密。
+     * 地址或用户名变更时必须重新输入密码，旧密码会立即清空，绝不复用到新主机。
+     */
     fun saveWebDavConfig(urlRaw: String, userRaw: String, passwordRaw: String): Boolean {
         val normalized = WebDavRules.normalizeBase(urlRaw)
         if (normalized == null) {
-            toast("WebDAV 地址无效：需要 http/https 目录且不能带查询参数")
+            toast("WebDAV 地址无效：需要 https 目录，不能内嵌账号密码或带查询参数")
+            return false
+        }
+        val newUser = userRaw.trim()
+        val endpointChanged = normalized != webDavUrl || newUser != webDavUser
+        if (passwordRaw.isEmpty() && endpointChanged && webDavHasPassword) {
+            runCatching { webDavSecretStore.clear() }
+            webDavPassword = ""
+            webDavHasPassword = false
+            toast("WebDAV 地址或用户名已变更，请重新输入应用密码后保存")
             return false
         }
         if (passwordRaw.isNotEmpty()) {
@@ -1656,7 +1668,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             webDavHasPassword = true
         }
         webDavUrl = normalized
-        webDavUser = userRaw.trim()
+        webDavUser = newUser
         prefs.webDavUrl = webDavUrl
         prefs.webDavUser = webDavUser
         syncMessage = null

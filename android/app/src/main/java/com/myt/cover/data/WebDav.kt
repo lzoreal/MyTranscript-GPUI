@@ -8,17 +8,24 @@ object WebDavRules {
     const val SYNC_FILE_NAME = "mytranscript-sync.json"
     const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
-    /** 规范化 WebDAV 目录地址：仅接受 http/https 且带主机名；去掉查询与片段，保证以 `/` 结尾。 */
+    /** 规范化 WebDAV 目录地址：仅接受 https 且带主机名，禁止 URL 内嵌账号/密码；去掉查询与片段，保证以 `/` 结尾。 */
     fun normalizeBase(raw: String): String? {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val parsed = runCatching { URL(text) }.getOrNull() ?: return null
-        if (parsed.protocol != "http" && parsed.protocol != "https") return null
+        if (parsed.protocol != "https") return null
         if (parsed.host.isNullOrBlank()) return null
+        if (!parsed.userInfo.isNullOrEmpty()) return null
         if (parsed.query != null || parsed.ref != null) return null
         return text.trimEnd('/') + "/"
     }
 
+    /** 界面展示用用户名脱敏：只保留首字符，其余隐藏。 */
+    fun maskUser(user: String): String {
+        val text = user.trim()
+        if (text.isEmpty()) return "（无）"
+        return if (text.length <= 2) "**" else "${text.first()}***"
+    }
     fun syncFileUrl(base: String): String {
         val normalized = normalizeBase(base) ?: error("WebDAV 地址无效")
         return normalized + SYNC_FILE_NAME

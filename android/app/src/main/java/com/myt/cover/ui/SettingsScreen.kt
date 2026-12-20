@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.GeminiProtocol
+import com.myt.cover.data.WebDavRules
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs
@@ -1066,7 +1067,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 }
                 Text(
-                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${vm.webDavUser.ifBlank { "（无）" }} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n密码用 Android Keystore 的 AES-256-GCM 加密后只存本机，界面不回显；请求经设置 → 订阅与 RSS → 代理与镜像的网络路由发送。",
+                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${WebDavRules.maskUser(vm.webDavUser)} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n仅支持 https 目录且地址内不能写账号密码；密码用 Android Keystore 的 AES-256-GCM 加密后只存本机，界面不回显；修改地址或用户名后需重新输入密码。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
