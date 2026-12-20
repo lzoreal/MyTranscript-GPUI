@@ -40,7 +40,7 @@ impl AppState {
             card = card
                 .border_1()
                 .border_color(p.surface_line())
-                .rounded(p.r(13.))
+                .rounded(p.card_r())
                 .bg(p.surface());
         }
         if items.is_empty() {
@@ -391,7 +391,7 @@ impl AppState {
                 list = list
                     .border_1()
                     .border_color(p.surface_line())
-                    .rounded(p.r(13.))
+                    .rounded(p.card_r())
                     .bg(p.surface());
             }
             for (i, ep) in favs.iter().enumerate() {
@@ -561,26 +561,13 @@ impl AppState {
             .gap(px(10.))
             // AES-01：海报墙「去容器」——快速记录表单不留外层卡，输入框自己就是控件。
             .when(!p.pack.poster(), |d| {
-                d.p(px(if p.pack.island() { 22. } else { 18. }))
+                d.p(px(18.))
                     .border_1()
                     .border_color(p.surface_line())
-                    .rounded(p.r(13.))
+                    .rounded(p.card_r())
                     .bg(p.surface())
             })
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .justify_between()
-                    .pb(px(3.))
-                    .child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child(ui::tracked("快速记录")),
-                    ),
-            )
+            .child(sub_title(p, "快速记录", ""))
             .child(title_field)
             .child(
                 div()
@@ -730,12 +717,19 @@ impl AppState {
         let notes_empty = self.library.notes().is_empty();
         let mut recent = div().flex().flex_col();
         // AES-01：海报墙「去容器」——最近笔记不留外层卡，行直接落在暗房底上。
-        if (!notes_empty || p.pack.island()) && !p.pack.poster() {
+        // 真壳 `html[data-theme] .card:has(.empty-line){background:transparent;padding:0}`：
+        // Island（Glass2 / LG）空态时外层 card 整体透明去内距，标题直接落在页面底上，下方 `.empty-line` 独占虚线框。
+        let wrap_card = if notes_empty {
+            !p.pack.island() && !p.pack.poster()
+        } else {
+            !p.pack.poster()
+        };
+        if wrap_card {
             recent = recent
                 .p(px(18.))
                 .border_1()
                 .border_color(p.surface_line())
-                .rounded(p.r(13.))
+                .rounded(p.card_r())
                 .bg(p.surface());
         }
         recent = recent.child(sub_title(
@@ -745,7 +739,13 @@ impl AppState {
         ));
         if notes_empty {
             recent = if p.pack.island() {
-                recent.child(Self::con_empty(p, "还没有笔记。", None, 260., 0.))
+                recent.child(div().mt(px(14.)).mb(px(14.)).child(Self::con_empty(
+                    p,
+                    "还没有笔记。",
+                    None,
+                    260.,
+                    0.,
+                )))
             } else {
                 recent.child(Self::con_empty(
                     p,

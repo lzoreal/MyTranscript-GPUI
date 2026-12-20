@@ -96,6 +96,38 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
         }
         return row;
     }
+    // 官方 `.section-title` 基础样式（Glass2 / LiquidGlass 继承）：
+    // `font:800 15px/1.3 var(--sans); margin:0 0 13px`，small 为 500 11px muted。
+    // 之前 island 落入 console 分支被压成 11px mono muted，卡片标题整体又小又灰。
+    if p.pack.island() {
+        let mut row = div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap(px(12.))
+            .mb(px(13.))
+            .child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(15.))
+                    .line_height(px(19.5))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.ink)
+                    .child(title.to_string()),
+            );
+        if !small.is_empty() {
+            row = row.child(
+                div()
+                    .font_family(p.font())
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.muted)
+                    .child(small.to_string()),
+            );
+        }
+        return row;
+    }
     // 官方 `.section-title`：console 为 11 mono muted 带字距、顶部 1px 分隔线 + padding-top 9 / mb 13；
     // 其它主题保持 11 小字无分隔线。
     if p.kind == Kind::Console {

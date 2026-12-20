@@ -60,6 +60,15 @@ impl Palette {
         }
     }
 
+    /// 真壳 `.card` 圆角：Glass2 22px、LiquidGlass 26px，其它主题沿用 13px。
+    pub fn card_r(&self) -> Pixels {
+        match self.pack {
+            Pack::Glass2 => px(22.),
+            Pack::LiquidGlass => px(26.),
+            _ => self.r(13.),
+        }
+    }
+
     /// 卡片内 hover / 次级表面（真壳 `--panel2`：白 7%）。
     pub fn surface_hover(&self) -> Rgba {
         if self.pack.poster() {

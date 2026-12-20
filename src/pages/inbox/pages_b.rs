@@ -86,7 +86,7 @@ impl AppState {
                 d.p(px(18.))
                     .border_1()
                     .border_color(p.surface_line())
-                    .rounded(p.r(13.))
+                    .rounded(p.card_r())
                     .bg(p.surface())
             });
         for (n, b) in items.iter().enumerate() {
