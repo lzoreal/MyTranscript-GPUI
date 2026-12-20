@@ -5,7 +5,7 @@
 //! `media/` 是唯一事实来源：`library.dl_files` 是它的扫描缓存（下载完成、删除、点刷新时重扫），
 //! 「下载管理」页与离线播放都读这里，不再依赖 `downloaded` 标记自说自话。
 
-use crate::app::soundbite::{bytes_label, media_dir, safe_id};
+use crate::app::soundbite::{bytes_label, legacy_safe_id, media_dir, safe_id};
 use crate::app::*;
 use crate::data::Episode;
 use crate::state::library::DlFile;
@@ -72,14 +72,17 @@ pub(crate) fn decide_post_download(
     }
 }
 
-/// 本机已落盘的这一集：`media/<safe id>.<ext>`。
+/// 本机已落盘的这一集：`media/<safe id>.<ext>`（优先新命名，兼容旧版净化名）。
 pub fn local_media(id: &str) -> Option<PathBuf> {
     let dir = media_dir();
-    let base = safe_id(id);
-    for ext in MEDIA_EXTS {
-        let p = dir.join(format!("{base}.{ext}"));
-        if p.exists() {
-            return Some(p);
+    let canonical = safe_id(id);
+    let legacy = legacy_safe_id(id);
+    for base in [&canonical, &legacy] {
+        for ext in MEDIA_EXTS {
+            let p = dir.join(format!("{base}.{ext}"));
+            if p.exists() {
+                return Some(p);
+            }
         }
     }
     None
@@ -90,17 +93,7 @@ fn transcript_size(id: &str) -> Option<u64> {
     if !crate::transcript::has_valid_cache(id) {
         return None;
     }
-    let safe: String = id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let p = crate::transcript::cache_dir().join(format!("{safe}.json"));
+    let p = crate::transcript::existing_cache_path(id);
     std::fs::metadata(p).ok().map(|m| m.len())
 }
 
@@ -139,7 +132,11 @@ impl AppState {
                 // 否则下载页永远认不出这一集属于哪个节目、点播放也找不到对应音频。
                 let id = known
                     .iter()
-                    .find(|x| safe_id(x) == stem)
+                    .find(|x| {
+                        let new = safe_id(x);
+                        let old = legacy_safe_id(x);
+                        new == stem || old == stem
+                    })
                     .cloned()
                     .unwrap_or(stem);
                 let Ok(meta) = e.metadata() else { continue };
@@ -256,6 +253,14 @@ impl AppState {
         if let Some(p) = local_media(id) {
             let _ = std::fs::remove_file(p);
         }
+        // 新名与旧名可能同时存在：删除时两套都清掉。
+        let canonical = safe_id(id);
+        let legacy = legacy_safe_id(id);
+        for base in [&canonical, &legacy] {
+            for ext in MEDIA_EXTS {
+                let _ = std::fs::remove_file(media_dir().join(format!("{base}.{ext}")));
+            }
+        }
         self.library.downloaded_mut().remove(id);
         self.rt.dl_tr_wait_mut().remove(id);
         self.rt.dl_asr_err_mut().remove(id);
@@ -269,7 +274,7 @@ impl AppState {
         {
             flag.store(true, Ordering::Relaxed);
         }
-        if crate::asr::cached_path(id).exists() {
+        if crate::asr::cache_exists(id) {
             crate::asr::clear_cached(id);
             crate::transcript::clear_cached(id);
             if self.rt.doc_for() == id {

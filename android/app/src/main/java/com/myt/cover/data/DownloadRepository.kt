@@ -72,9 +72,10 @@ class DownloadRepository(context: Context) {
     private val lock = Any()
 
     fun fileFor(episodeId: String): File {
-        val safe = episodeId.replace(Regex("[^A-Za-z0-9:_-]"), "_")
-        return File(dir, "$safe.audio")
+        return File(dir, "${SafeNames.stem(episodeId)}.audio")
     }
+
+    private fun idFileFor(audio: File): File = File(dir, audio.name + ".id")
 
     fun sizeOf(episodeId: String): Long = fileFor(episodeId).takeIf { it.isFile }?.length() ?: 0L
 
@@ -82,7 +83,15 @@ class DownloadRepository(context: Context) {
         val files = dir.listFiles() ?: return emptySet()
         return files.asSequence()
             .filter { it.isFile && it.name.endsWith(".audio") && it.length() > 0L }
-            .map { it.name.removeSuffix(".audio") }
+            .map { f ->
+                val side = idFileFor(f)
+                val stored = if (side.isFile) {
+                    runCatching { side.readText(Charsets.UTF_8).trim() }.getOrNull()
+                } else {
+                    null
+                }
+                stored?.takeIf { it.isNotEmpty() } ?: f.name.removeSuffix(".audio")
+            }
             .toSet()
     }
 
@@ -109,6 +118,7 @@ class DownloadRepository(context: Context) {
         synchronized(lock) {
             runCatching { if (target.exists()) target.delete() }
             runCatching { File(dir, target.name + ".part").delete() }
+            runCatching { idFileFor(target).delete() }
             val tasks = loadTasksLocked()
             val next = tasks.filterNot { it.episodeId == episodeId }
             if (next.size != tasks.size) saveTasksLocked(next)
@@ -145,6 +155,7 @@ class DownloadRepository(context: Context) {
             var existing = if (part.isFile) part.length() else 0L
             if (existing > 0L && existing >= target.length() && target.isFile && target.length() > 0L) {
                 // 目标文件已经完成（上次改名后没来得及清理 tasks.json）。
+                runCatching { idFileFor(target).writeText(task.episodeId, Charsets.UTF_8) }
                 synchronized(lock) { removeTaskLocked(task.episodeId) }
                 onProgress(1f)
                 return target
@@ -207,6 +218,7 @@ class DownloadRepository(context: Context) {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
+            runCatching { idFileFor(target).writeText(task.episodeId, Charsets.UTF_8) }
             synchronized(lock) { removeTaskLocked(task.episodeId) }
             onProgress(1f)
             return target

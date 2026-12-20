@@ -16,7 +16,7 @@ class TranscriptRepository(private val context: Context) {
     private val asrDir = File(context.filesDir, "transcripts_asr").apply { mkdirs() }
 
     private fun asrCacheFile(episodeId: String): File =
-        File(asrDir, "${safeName(episodeId)}.json")
+        File(asrDir, "${SafeNames.stem(episodeId)}.json")
 
     private fun readAsrCache(episodeId: String): TranscriptResult? {
         val file = asrCacheFile(episodeId)
@@ -46,7 +46,7 @@ class TranscriptRepository(private val context: Context) {
         if (!force) {
             memory[episode.id]?.let { return@withContext it }
         }
-        val cacheFile = File(cacheDir, "${safeName(episode.id)}.json")
+        val cacheFile = File(cacheDir, "${SafeNames.stem(episode.id)}.json")
 
         if (!episode.transcriptAsset.isNullOrBlank()) {
             val raw = runCatching {
@@ -143,5 +143,4 @@ class TranscriptRepository(private val context: Context) {
         }
     }
 
-    private fun safeName(id: String): String = id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
-}
+    }

@@ -25,23 +25,30 @@ pub fn cache_dir() -> PathBuf {
     dir
 }
 
-fn cache_path(id: &str) -> PathBuf {
-    let safe: String = id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    cache_dir().join(format!("{}.json", safe))
+pub fn cache_path(id: &str) -> PathBuf {
+    cache_dir().join(format!("{}.json", crate::app::soundbite::safe_id(id)))
+}
+
+fn legacy_cache_path(id: &str) -> PathBuf {
+    cache_dir().join(format!(
+        "{}.json",
+        crate::app::soundbite::legacy_safe_id(id)
+    ))
+}
+
+/// 读缓存时的实际路径：优先新命名，找不到再回退旧版净化名（历史缓存兼容）。
+pub fn existing_cache_path(id: &str) -> PathBuf {
+    let p = cache_path(id);
+    if p.exists() {
+        return p;
+    }
+    let old = legacy_cache_path(id);
+    if old != p && old.exists() { old } else { p }
 }
 
 /// 只按 id 读缓存（桌面壁纸进程同步字幕时用，不需要完整 Episode）。
 pub fn cached_by_id(id: &str) -> Option<Doc> {
-    let raw = fs::read_to_string(cache_path(id)).ok()?;
+    let raw = fs::read_to_string(existing_cache_path(id)).ok()?;
     parse(&raw)
 }
 
@@ -60,7 +67,20 @@ pub fn has_valid_cache(id: &str) -> bool {
 
 /// 删掉某集的文字稿缓存（删除本机转写派生稿、或由官方稿替换后的清理入口）。
 pub fn clear_cached(id: &str) {
-    let _ = fs::remove_file(cache_path(id));
+    let p = cache_path(id);
+    let _ = fs::remove_file(&p);
+    let old = legacy_cache_path(id);
+    if old != p {
+        let _ = fs::remove_file(old);
+    }
+}
+
+fn remove_legacy(id: &str) {
+    let p = cache_path(id);
+    let old = legacy_cache_path(id);
+    if old != p {
+        let _ = fs::remove_file(old);
+    }
 }
 
 /// 把本机 ASR 产出的文字稿按缓存 JSON 形状落盘（下载管理页「文字稿 N」与离线阅读都读它）。
@@ -94,8 +114,10 @@ pub fn store_doc(id: &str, doc: &Doc) {
         "audio_seconds": doc.audio_secs,
         "segments": segments,
     });
-    if let Ok(s) = serde_json::to_string(&body) {
-        let _ = fs::write(cache_path(id), s);
+    if let Ok(s) = serde_json::to_string(&body)
+        && fs::write(cache_path(id), s).is_ok()
+    {
+        remove_legacy(id);
     }
 }
 
@@ -128,7 +150,9 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
                     // 官方稿落地即撤掉本机 ASR 派生标记：并行的 ASR 若稍后回来，
                     // `apply_asr` 会看到「有官方稿、无 ASR 标记」并拒绝覆盖。
                     crate::asr::clear_cached(&ep_id);
-                    let _ = fs::write(&path, &body);
+                    if fs::write(&path, &body).is_ok() {
+                        remove_legacy(&ep_id);
+                    }
                 }
                 d
             }

@@ -187,13 +187,9 @@ pub fn analyze_url(url: &str, id: &str) -> crate::error::AppResult<Graph> {
 }
 
 pub fn cache_path(id: &str) -> PathBuf {
-    let safe: String = id
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
     crate::store::dir()
         .join("graph")
-        .join(format!("{safe}.json"))
+        .join(format!("{}.json", crate::app::soundbite::safe_id(id)))
 }
 
 pub fn load_cached(id: &str) -> Option<Graph> {

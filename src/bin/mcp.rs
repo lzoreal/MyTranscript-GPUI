@@ -11,7 +11,7 @@ use gpui_probe::transcript;
 use mt_core::mcp::{self, McpBackend};
 use mt_core::models::Episode;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -28,7 +28,12 @@ impl FsBackend {
     fn load() -> Self {
         let saved = store::load().unwrap_or_default();
         let cat = gpui_probe::data::load();
-        let episodes: Vec<Episode> = cat.episodes.clone();
+        let mut episodes: Vec<Episode> = cat.episodes.clone();
+        for show in &saved.custom {
+            episodes.extend(show.episodes());
+        }
+        let mut seen = HashSet::new();
+        episodes.retain(|e| seen.insert(e.id.clone()));
         let mut subs: Vec<(String, String)> = Vec::new();
         for slug in &saved.subscribed {
             let name = cat
@@ -43,29 +48,19 @@ impl FsBackend {
                 .unwrap_or_else(|| slug.clone());
             subs.push((slug.clone(), name));
         }
-        // 装载所有已缓存文字稿：transcripts/<id>.json
+        // 按单集真实 id 读缓存：文件名是安全化后的 stem，不能反推当 episode id。
         let mut transcripts: HashMap<String, Vec<(f64, f64, String, String)>> = HashMap::new();
-        let tdir = store::dir().join("transcripts");
-        if let Ok(rd) = std::fs::read_dir(&tdir) {
-            for ent in rd.flatten() {
-                let p = ent.path();
-                if p.extension().and_then(|x| x.to_str()) != Some("json") {
-                    continue;
-                }
-                let Some(id) = p.file_stem().and_then(|x| x.to_str()) else {
-                    continue;
-                };
-                if let Some(doc) = transcript::cached_by_id(id)
-                    && !doc.cues.is_empty()
-                {
-                    transcripts.insert(
-                        id.to_string(),
-                        doc.cues
-                            .iter()
-                            .map(|c| (c.t, c.t, c.en.clone(), c.zh.clone().unwrap_or_default()))
-                            .collect(),
-                    );
-                }
+        for ep in &episodes {
+            if let Some(doc) = transcript::cached(ep)
+                && !doc.cues.is_empty()
+            {
+                transcripts.insert(
+                    ep.id.clone(),
+                    doc.cues
+                        .iter()
+                        .map(|c| (c.t, c.t, c.en.clone(), c.zh.clone().unwrap_or_default()))
+                        .collect(),
+                );
             }
         }
         let outbox = store::dir().join("mcp-outbox.jsonl");

@@ -26,13 +26,8 @@ impl AppState {
         let back_exists = self.show_by_slug(&back_slug).is_some();
         let fav = self.library.favorites().contains(&ep.id);
         let played = self.is_played(&ep);
-        let safe = crate::app::soundbite::safe_id(&ep.id);
         let got = self.library.downloaded().contains(&ep.id)
-            || self
-                .library
-                .dl_files()
-                .iter()
-                .any(|f| f.id == ep.id || f.id == safe);
+            || self.library.dl_files().iter().any(|f| f.id == ep.id);
         let offline_tr = crate::transcript::has_valid_cache(&ep.id);
         let cap_on = self.module_on("transcript");
         let cues_n = self.cues_ref().len();
@@ -162,11 +157,7 @@ impl AppState {
                 .tooltip(crate::ui::tip("整集下载会同时保存文字稿"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.library.downloaded().contains(&ep_dl.id)
-                        || this
-                            .library
-                            .dl_files()
-                            .iter()
-                            .any(|f| f.id == crate::app::soundbite::safe_id(&ep_dl.id))
+                        || this.library.dl_files().iter().any(|f| f.id == ep_dl.id)
                     {
                         this.dl_remove(&ep_dl.id, cx);
                     } else {

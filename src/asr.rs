@@ -561,40 +561,76 @@ pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
         .and_then(|u| u.rsplit('.').next())
         .filter(|e| e.len() <= 4)
         .unwrap_or("mp3");
-    let safe: String = id
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .take(64)
-        .collect();
+    let safe = crate::app::soundbite::safe_id(id);
     let path = dir.join(format!("{safe}.{ext}"));
-    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 1024 {
-        return Ok(path);
+    let legacy = dir.join(format!(
+        "{}.{ext}",
+        crate::app::soundbite::legacy_safe_id(id)
+    ));
+    // 新名命中，或旧版缓存已可用，都直接复用。
+    for candidate in [&path, &legacy] {
+        if std::fs::metadata(candidate).map(|m| m.len()).unwrap_or(0) > 1024 {
+            return Ok(candidate.clone());
+        }
     }
     let resp = ureq::get(url)
         .timeout(std::time::Duration::from_secs(120))
         .call()
         .map_err(|e| format!("下载音频失败：{e}"))?;
-    let mut f = std::fs::File::create(&path).map_err(|e| e.to_string())?;
-    std::io::copy(&mut resp.into_reader(), &mut f).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension(format!("{ext}.tmp"));
+    let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let copied = std::io::copy(&mut resp.into_reader(), &mut f).map_err(|e| e.to_string())?;
+    drop(f);
+    if copied <= 1024 {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("下载音频失败：文件为空或过小".into());
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    if legacy != path {
+        let _ = std::fs::remove_file(&legacy);
+    }
     Ok(path)
 }
 
 /// 转写产物缓存（同一集不重复跑）。
 pub fn cached_path(id: &str) -> PathBuf {
-    let safe: String = id
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .take(64)
-        .collect();
-    crate::store::dir().join("asr").join(format!("{safe}.json"))
+    crate::store::dir()
+        .join("asr")
+        .join(format!("{}.json", crate::app::soundbite::safe_id(id)))
+}
+
+fn legacy_cached_path(id: &str) -> PathBuf {
+    crate::store::dir().join("asr").join(format!(
+        "{}.json",
+        crate::app::soundbite::legacy_safe_id(id)
+    ))
+}
+
+pub fn cache_exists(id: &str) -> bool {
+    let p = cached_path(id);
+    p.exists() || (legacy_cached_path(id).exists() && legacy_cached_path(id) != p)
 }
 
 pub fn clear_cached(id: &str) {
-    let _ = std::fs::remove_file(cached_path(id));
+    let p = cached_path(id);
+    let _ = std::fs::remove_file(&p);
+    let old = legacy_cached_path(id);
+    if old != p {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 pub fn load_cached(id: &str) -> Option<Vec<Seg>> {
-    let body = std::fs::read_to_string(cached_path(id)).ok()?;
+    let canonical = cached_path(id);
+    let legacy = legacy_cached_path(id);
+    let path = if canonical.exists() {
+        canonical
+    } else if legacy.exists() {
+        legacy
+    } else {
+        canonical
+    };
+    let body = std::fs::read_to_string(path).ok()?;
     let v: serde_json::Value = serde_json::from_str(&body).ok()?;
     let segs: Vec<Seg> = v
         .as_array()?

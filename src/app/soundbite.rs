@@ -24,7 +24,43 @@ pub fn media_dir() -> PathBuf {
     dir
 }
 
+fn id_hash(id: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in id.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// 稳定的单射文件名 stem：普通 id（纯 `[A-Za-z0-9_-]` 且不超长）原样保留，
+/// 其余 id 用「短安全前缀~64 位哈希」；`~` 不会出现在普通 id 里，避免两类名字相撞。
 pub(crate) fn safe_id(id: &str) -> String {
+    let simple = !id.is_empty()
+        && id.len() <= 80
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if simple {
+        return id.to_string();
+    }
+    let mut prefix = String::new();
+    for c in id.chars() {
+        if prefix.len() >= 24 {
+            break;
+        }
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+            prefix.push(c);
+        }
+    }
+    if prefix.is_empty() {
+        prefix.push_str("ep");
+    }
+    format!("{prefix}~{:016x}", id_hash(id))
+}
+
+/// 旧版「所有非法字符都换成 `_`」的命名，只用于回退读取历史缓存/已下载文件。
+pub(crate) fn legacy_safe_id(id: &str) -> String {
     id.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -39,11 +75,14 @@ pub(crate) fn safe_id(id: &str) -> String {
 /// 找这一集已经落到本机的那份音频（下载按钮写进来的）。找不到就是没下载。
 pub fn local_audio(ep: &crate::data::Episode) -> Option<PathBuf> {
     let dir = media_dir();
-    let base = safe_id(&ep.id);
-    for ext in ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"] {
-        let p = dir.join(format!("{base}.{ext}"));
-        if p.exists() {
-            return Some(p);
+    let canonical = safe_id(&ep.id);
+    let legacy = legacy_safe_id(&ep.id);
+    for base in [&canonical, &legacy] {
+        for ext in ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"] {
+            let p = dir.join(format!("{base}.{ext}"));
+            if p.exists() {
+                return Some(p);
+            }
         }
     }
     None
@@ -95,7 +134,7 @@ impl AppState {
         let dir = clips_dir();
         let out = dir.join(format!(
             "sbt-{}-{}.m4a",
-            safe_id(&ep.id).chars().take(16).collect::<String>(),
+            safe_id(&ep.id),
             crate::word::now_ms()
         ));
         let span = (end.saturating_sub(start)).max(1);
@@ -223,3 +262,23 @@ fn base36(mut n: u64) -> String {
 
 /// 片段库空态文案（真壳）：只对已下载到本机的单集生效。
 pub const BITES_EMPTY_HINT: &str = "片段只对已下载到本机的单集生效：远程单集先点「⤓ 整集下载」。";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_id_stays_injective_and_bounded_for_url_guids() {
+        assert_eq!(safe_id("guid-123_abc"), "guid-123_abc");
+        let a = safe_id("https://cdn.example/ep?id=1");
+        let b = safe_id("https://cdn.example/ep?id=2");
+        assert_ne!(a, b, "旧版会把两个 URL GUID 都净化成同一个名字");
+        assert!(a.len() <= 48);
+        assert!(!a.contains(['/', ':', '?', '#']));
+        assert!(a.contains('~'));
+        assert_ne!(safe_id(""), safe_id("a"));
+        // 普通 id 里不含 `~`，不会与哈希名撞类。
+        assert!(!safe_id("a_b-c").contains('~'));
+        assert!(!legacy_safe_id("https://x/1").is_empty());
+    }
+}
