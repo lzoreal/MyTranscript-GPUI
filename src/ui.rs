@@ -27,16 +27,17 @@ pub fn tracked(text: &str) -> String {
     let mut prev: Option<char> = None;
     for ch in text.chars() {
         if ch == ' ' {
-            // 英文标题的词间距不能缩水（「LOCAL AUDIO」不能变成连成一串）。
+            // 一个普通空格加一枚 thin space，既保留词间距，又不会在中点两侧
+            // 叠出三倍空白。
             out.push('\u{2009}');
             out.push(' ');
-            out.push('\u{2009}');
         } else {
             // 只有拉丁字母/数字之间需要字距；中文保持连写（否则「最近笔记」会变成
             // 「最 近 笔 记」，和真壳 section-title 差得很明显），标点前后也不插。
             if let Some(p) = prev
                 && p.is_ascii_alphanumeric()
                 && ch.is_ascii_alphanumeric()
+                && !(p.is_ascii_digit() && ch.is_ascii_digit())
             {
                 out.push('\u{2009}');
             }

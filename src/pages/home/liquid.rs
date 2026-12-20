@@ -485,15 +485,21 @@ impl AppState {
         let cont = if let Some(ep) = first {
             let id = ep.id.clone();
             let ratio = self.ratio(&ep).clamp(0., 1.);
-            let left = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
+            let heard = ratio * ep.seconds as f32;
             div()
                 .id("lg-home-continue")
-                .mt(px(if light { 18. } else { 14. }))
+                .mt(px(if light { 18. } else { 4. }))
                 .flex()
                 .items_center()
-                .gap(px(22.))
-                .p(px(if light { 20. } else { 16. }))
-                .rounded(px(if light { 22. } else { 20. }))
+                .gap(px(if light { 22. } else { 24. }))
+                .when(light, |d| d.p(px(20.)).rounded(px(22.)))
+                .when(!light, |d| {
+                    d.pt(px(16.))
+                        .pb(px(16.))
+                        .pl(px(16.))
+                        .pr(px(22.))
+                        .rounded(px(28.))
+                })
                 .border_1()
                 .border_color(if light {
                     gpui::rgba(0xffffffc7)
@@ -511,13 +517,18 @@ impl AppState {
                         this.play_episode(ep, cx);
                     }
                 }))
-                .child(div().rounded(px(14.)).overflow_hidden().child(ui::cover(
-                    self.rt.art(),
-                    ui::initial_of(&ep.show),
-                    if light { 176. } else { 132. },
-                    &ep.slug,
-                    0.,
-                )))
+                .child(
+                    div()
+                        .rounded(px(if light { 2. } else { 20. }))
+                        .overflow_hidden()
+                        .child(ui::cover(
+                            self.rt.art(),
+                            ui::initial_of(&ep.show),
+                            if light { 180. } else { 150. },
+                            &ep.slug,
+                            0.,
+                        )),
+                )
                 .child(
                     div()
                         .flex()
@@ -526,19 +537,12 @@ impl AppState {
                         .min_w(px(0.))
                         .child(
                             div()
-                                .text_size(px(10.5))
-                                .text_color(p.muted)
-                                .child(ui::tracked(&ep.show.to_uppercase())),
-                        )
-                        .child(
-                            div()
-                                .mt(px(6.))
                                 .font_family(p.font())
-                                .text_size(px(if light { 25. } else { 24. }))
+                                .text_size(px(if light { 25. } else { 26. }))
                                 .font_weight(if light {
                                     FontWeight::MEDIUM
                                 } else {
-                                    FontWeight::BOLD
+                                    FontWeight::SEMIBOLD
                                 })
                                 .text_color(p.ink)
                                 .overflow_hidden()
@@ -546,29 +550,26 @@ impl AppState {
                         )
                         .child(
                             div()
-                                .mt(px(6.))
-                                .text_size(px(11.5))
+                                .mt(px(if light { 6. } else { 7. }))
+                                .text_size(px(if light { 11.5 } else { 12.5 }))
                                 .text_color(p.muted)
-                                .child(format!("{} · {}", ep.show, ep.date)),
+                                .child(format!(
+                                    "{} · 已听 {} / {}",
+                                    ep.show,
+                                    fmt_dur(heard),
+                                    fmt_dur(ep.seconds as f32)
+                                )),
                         )
                         .child(
                             div()
-                                .mt(px(16.))
-                                .flex()
-                                .items_center()
-                                .gap(px(12.))
-                                .child(div().flex_1().child(ui::meter(p, ratio, 4.)))
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .text_color(p.muted)
-                                        .child(format!("还剩 {} 分钟", left)),
-                                ),
+                                .mt(px(if light { 16. } else { 13. }))
+                                .w_full()
+                                .child(ui::meter(p, ratio, 4.)),
                         ),
                 )
                 .child(
                     div()
-                        .size(px(50.))
+                        .size(px(if light { 46. } else { 50. }))
                         .rounded_full()
                         .when(light, |d| {
                             d.bg(gpui::rgba(0xffffffe6))
@@ -632,5 +633,16 @@ impl AppState {
                     ),
             )
             .child(cont)
+    }
+}
+
+/// 与真壳 `fmt()` 一致：不足一小时显示 `mm:ss`，超过才带小时。
+fn fmt_dur(secs: f32) -> String {
+    let s = secs.max(0.) as u32;
+    let (h, m, x) = (s / 3600, (s % 3600) / 60, s % 60);
+    if h > 0 {
+        format!("{}:{:02}:{:02}", h, m, x)
+    } else {
+        format!("{:02}:{:02}", m, x)
     }
 }
