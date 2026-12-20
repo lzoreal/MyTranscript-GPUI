@@ -1005,3 +1005,206 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeSyncMerge<'local>(
         Ok(mt_mobile::sync::merge(&local, &incoming))
     })
 }
+
+// ---------------------------------------------------------------- 播客 RSS（mt-mobile::podcast）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseFeed<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    xml: JString<'local>,
+    max_items: jint,
+) -> jstring {
+    let xml = match read_jstring(&mut env, &xml) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "feed", move || {
+        mt_mobile::podcast::parse_feed(&xml, i64::from(max_items))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParsePersons<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    block: JString<'local>,
+) -> jstring {
+    let block = match read_jstring(&mut env, &block) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "persons", move || {
+        Ok(mt_mobile::podcast::parse_persons(&block))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseAlternates<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    block: JString<'local>,
+) -> jstring {
+    let block = match read_jstring(&mut env, &block) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "alternates", move || {
+        Ok(mt_mobile::podcast::parse_alternates(&block))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseChaptersJson<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "chapters", move || {
+        Ok(mt_mobile::podcast::parse_chapters_json(&raw))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseInlineChapters<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    block: JString<'local>,
+) -> jstring {
+    let block = match read_jstring(&mut env, &block) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "chapters", move || {
+        Ok(mt_mobile::podcast::parse_inline_chapters(&block))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseTimecode<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "sec", move || {
+        Ok(mt_mobile::podcast::parse_timecode(&raw))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseDurationSeconds<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "sec", move || {
+        Ok(mt_mobile::podcast::parse_duration_seconds(&raw))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastParseDateMillis<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "ms", move || {
+        Ok(mt_mobile::podcast::parse_date_millis(&raw))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastRelativeDate(
+    mut env: JNIEnv<'_>,
+    _this: JClass<'_>,
+    epoch_ms: jlong,
+    now_ms: jlong,
+    offset_secs: jint,
+) -> jstring {
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::podcast::relative_date_label(
+            epoch_ms,
+            now_ms,
+            offset_secs,
+        ))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastStableHash<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    value: JString<'local>,
+    length: jint,
+) -> jstring {
+    let value = match read_jstring(&mut env, &value) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::podcast::stable_hash(&value, i64::from(length)))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastHostOf<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = match read_jstring(&mut env, &url) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::podcast::host_of(&url))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastStripHtml<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    value: JString<'local>,
+) -> jstring {
+    let value = match read_jstring(&mut env, &value) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::podcast::strip_html(&value))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastDecodeEntities<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    value: JString<'local>,
+) -> jstring {
+    let value = match read_jstring(&mut env, &value) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::podcast::decode_entities(&value))
+    })
+}

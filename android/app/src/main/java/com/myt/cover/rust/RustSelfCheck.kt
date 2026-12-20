@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.myt.cover.data.OpmlCodec
 import com.myt.cover.data.OpmlFeed
+import com.myt.cover.data.PodcastRss
 import com.myt.cover.data.SyncCodec
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
@@ -30,6 +31,7 @@ import com.myt.cover.reader.StudyCards
 import com.myt.cover.reader.TranscriptSearch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.ZoneId
 
 /**
  * 调试包启动时的「共享 Rust 内核 ↔ Kotlin 回退」一致性自检。
@@ -413,6 +415,160 @@ object RustSelfCheck {
         val rMerge = RustCore.syncMerge(localSnap, incomingSnap)
         check("sync:merge", rMerge == kMerge, "kotlin=$kMerge rust=$rMerge")
         check("sync:decode-foreign", RustCore.syncDecode("""{"app":"OtherApp","version":1}""") == null)
+
+        // 7a4) 播客 RSS（mt-mobile::podcast）
+        val pXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:psc="http://podlove.org/simple-chapters">
+              <channel>
+                <title>Test &amp; Show</title>
+                <link>https://example.com/</link>
+                <description><![CDATA[<p>A show about <b>tests</b>.</p>]]></description>
+                <itunes:image href="https://example.com/cover.jpg" />
+                <item>
+                  <title>Episode One &amp; More</title>
+                  <guid isPermaLink="false">42492acb-9cf3-4f53-ae8d-b52337b60148</guid>
+                  <pubDate>Fri, 02 Jan 2026 10:30:00 GMT</pubDate>
+                  <itunes:duration>01:02:03</itunes:duration>
+                  <description><![CDATA[Hello<br/>world &amp; friends]]></description>
+                  <enclosure url="https://cdn.example.com/ep1.mp3?token=1" type="audio/mpeg" length="12345" />
+                  <podcast:transcript url="https://example.com/ep1.vtt" type="text/vtt" />
+                  <podcast:transcript url="https://example.com/ep1.json" type="application/json" />
+                  <podcast:chapters url="https://example.com/ep1/chapters.json" type="application/json+chapters" />
+                  <psc:chapter start="00:00:00" title="Intro" />
+                  <psc:chapter start="00:12:30" title="Deep Dive" />
+                  <podcast:person role="host" group="cast" name="Alice" />
+                  <podcast:person role="guest" group="cast">Bob &amp; Co</podcast:person>
+                  <podcast:person role="guest" name="" />
+                  <podcast:alternateEnclosure type="video/mp4" title="HD Video" length="10485760">
+                    <podcast:source uri="https://cdn.example.com/v.mp4" />
+                  </podcast:alternateEnclosure>
+                  <podcast:alternateEnclosure type="audio/mpeg" length="2048">
+                    <podcast:source uri="https://cdn.example.com/low.mp3" />
+                  </podcast:alternateEnclosure>
+                  <podcast:alternateEnclosure type="audio/mpeg"><podcast:source uri="" /></podcast:alternateEnclosure>
+                  <podcast:alternateEnclosure type="audio/mpeg" title="No Source" />
+                </item>
+                <item>
+                  <title>Episode Two</title>
+                  <guid>ep-2</guid>
+                  <pubDate>2026-01-02T10:30:00Z</pubDate>
+                  <enclosure url="https://cdn.example.com/ep2_hd.mp4" type="video/mp4" length="99999" />
+                  <itunes:duration>42:10</itunes:duration>
+                </item>
+                <item><title>No Enclosure</title><guid>ep-3</guid></item>
+              </channel>
+            </rss>
+        """.trimIndent()
+        val kFeed = PodcastRss.parseFeedKotlin(pXml, 300)
+        val rFeed = RustCore.podcastParseFeed(pXml, 300)
+        check("podcast:feed", rFeed == kFeed, "kotlin=${kFeed.items.size} rust=${rFeed?.items?.size}")
+        check("podcast:feed-max1", RustCore.podcastParseFeed(pXml, 1) == PodcastRss.parseFeedKotlin(pXml, 1))
+        val kFeed0 = PodcastRss.parseFeedKotlin(pXml, 0)
+        check("podcast:feed-max0", RustCore.podcastParseFeed(pXml, 0) == kFeed0)
+        val chRaw = """{"version":"1.2.0","chapters":[{"startTime":90.5,"title":"Second"},{"startTime":"00:00:10","title":"First"},{"startTime":"00:05:00","title":"Third"},{"startTime":90.5,"title":"Second"},{"title":"Missing Start"},{"start":"1:00","name":"B"}]}"""
+        for (raw in listOf(
+            "",
+            "not json",
+            chRaw,
+            """[{"start": 5, "name": "A"}, {"start": "1:00", "title": "B"}]""",
+            """{"chapters":[{"startTime":-5,"title":"neg"},{"time":"00:00:07","title":"<b>Seven</b>"}]}""",
+        )) {
+            val k = PodcastRss.parseChaptersJsonKotlin(raw)
+            val r = RustCore.podcastParseChaptersJson(raw)
+            check("podcast:chapters:${raw.take(10)}", r == k, "kotlin=$k rust=$r")
+        }
+        val inline = """<psc:chapter start="00:02:00" title="Later" /><psc:chapter start="00:00:05" title="Start" /><psc:chapter start="00:02:00" title="Later" /><podcast:chapter startTime="00:03:00" title="Third (x)" />"""
+        check("podcast:inline", RustCore.podcastParseInlineChapters(inline) == PodcastRss.parseInlineChaptersKotlin(inline), "rust=${RustCore.podcastParseInlineChapters(inline)}")
+        check("podcast:inline-none", RustCore.podcastParseInlineChapters("<description>no chapters</description>") == PodcastRss.parseInlineChaptersKotlin("<description>no chapters</description>"))
+        for (b in listOf("<item><title>x</title></item>", pXml)) {
+            check("podcast:persons:${b.take(8)}", RustCore.podcastParsePersons(b) == PodcastRss.parsePersonsKotlin(b))
+            check("podcast:alternates:${b.take(8)}", RustCore.podcastParseAlternates(b) == PodcastRss.parseAlternatesKotlin(b))
+        }
+        for (tc in listOf("01:02:03", "1:30.5", "75", "abc", "", " 2 : 05 ", "1:2:3:4", "NaN")) {
+            val k = PodcastRss.parseTimecodeKotlin(tc)
+            val r = RustCore.podcastParseTimecode(tc)?.let { if (it.isPresent) it.asDouble else null }
+            check("podcast:timecode:$tc", r == k, "kotlin=$k rust=$r")
+        }
+        for (dur in listOf("01:00:00", "3:05", "480", "", "about 12 min", "1:02:03:04", "  90 ")) {
+            val k = PodcastRss.parseDurationSecondsKotlin(dur)
+            val r = RustCore.podcastParseDurationSeconds(dur)
+            check("podcast:duration:$dur", r == k, "kotlin=$k rust=$r")
+        }
+        for (d in listOf(
+            "Fri, 02 Jan 2026 10:30:00 GMT",
+            "Fri, 02 Jan 2026 02:30:00 PST",
+            "Fri, 2 Jan 2026 10:30:00 +0800",
+            "2026-01-02T10:30:00Z",
+            "2026-01-02T10:30:00.123Z",
+            "not a date",
+            "",
+            "Fri, 02 Jan 2026 10:30:00 CST",
+            "Mon, 02 Jan 2026 10:30:00 GMT",
+            "Fri, 02 Jan 2026 10:30:00 Z",
+            "fri, 02 jan 2026 10:30:00 GMT",
+            "Fri, 02 Jan 2026 24:00:00 GMT",
+            "Fri, 02 Jan 2026 10:30:60 GMT",
+            "Fri, 02 Jan 2026 10:30:00 +1900",
+            "Fri, 02 Jan 2026 10:30:00 -0000",
+            "Fri, 31 Feb 2026 10:30:00 GMT",
+        )) {
+            val k = PodcastRss.parseDateMillisKotlin(d)
+            val r = RustCore.podcastParseDateMillis(d)?.let { if (it.isPresent) it.asLong else null }
+            check("podcast:date:${d.take(12)}", r == k, "kotlin=$k rust=$r")
+        }
+        val zone = ZoneId.of("Asia/Shanghai")
+        val nowMs = 1_767_340_800_000L
+        for (epoch in listOf(
+            nowMs - 10 * 60_000L,
+            nowMs - 3 * 3_600_000L,
+            nowMs - 30 * 3_600_000L,
+            nowMs - 3 * 86_400_000L,
+            nowMs - 15 * 86_400_000L,
+            nowMs - 40 * 86_400_000L,
+            nowMs + 86_400_000L,
+            0L,
+        )) {
+            val k = PodcastRss.relativeDateLabelKotlin(epoch, nowMs, zone)
+            val r = PodcastRss.relativeDateLabel(epoch, nowMs, zone)
+            check("podcast:rel:$epoch", r == k, "kotlin=$k rust=$r")
+        }
+        for (len in listOf(10, 12, 20, 2, 64)) {
+            val k = PodcastRss.stableHashKotlin("https://example.com/feed.xml?a=1", len)
+            val r = RustCore.podcastStableHash("https://example.com/feed.xml?a=1", len)
+            check("podcast:hash:$len", r == k, "kotlin=$k rust=$r")
+        }
+        for (u in listOf(
+            "https://www.example.com:8443/feed.xml",
+            "http://example.com/rss",
+            "https://user@sub.example.com/a?b#c",
+            "not a url",
+            "example.com/feed.xml",
+            "",
+            "https://[::1]:8080/x",
+        )) {
+            val k = PodcastRss.hostOfKotlin(u)
+            val r = RustCore.podcastHostOf(u)
+            check("podcast:host:${u.take(16)}", r == k, "kotlin=$k rust=$r")
+        }
+        for (h in listOf(
+            "",
+            "  ",
+            "Hello<br/>world &amp; friends",
+            "<p>One.</p><p>Two!</p>Three",
+            "<ul><li>a</li><li>b</li></ul>",
+            "A &#x1F600; &#65; &amp;lt; &hellip; &mdash; &copy; &unknown;",
+            "one.Two!Three?Four",
+            "trailing space   ",
+            "&#xZZ; &#; &#999999999;",
+        )) {
+            val ks = PodcastRss.stripHtmlKotlin(h)
+            val rs = RustCore.podcastStripHtml(h)
+            check("podcast:strip:${h.take(8)}", rs == ks, "kotlin=$ks rust=$rs")
+            val ke = PodcastRss.decodeEntitiesKotlin(h)
+            val re = RustCore.podcastDecodeEntities(h)
+            check("podcast:entities:${h.take(8)}", re == ke, "kotlin=$ke rust=$re")
+        }
 
         // 7) OPML（mt-mobile::opml）
         val opmlXml = """

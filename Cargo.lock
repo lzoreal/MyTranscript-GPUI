@@ -2888,6 +2888,7 @@ name = "mt-mobile"
 version = "0.1.0"
 dependencies = [
  "mt-core",
+ "regex",
  "serde",
  "serde_json",
 ]

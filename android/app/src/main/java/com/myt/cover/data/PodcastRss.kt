@@ -3,6 +3,7 @@ package com.myt.cover.data
 import com.myt.cover.model.Alternate
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Person
+import com.myt.cover.rust.RustCore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -66,12 +67,64 @@ object PodcastRss {
     private val attrCache = ConcurrentHashMap<String, Regex>()
     private val tagCache = ConcurrentHashMap<String, Regex>()
 
+    // ---------- 共享 Rust 内核门面（mt_mobile::podcast；不可用 / 失败时回退 *Kotlin） ----------
+
     fun parseFeed(xml: String, maxItems: Int = 300): RssFeed {
+        RustCore.podcastParseFeed(xml, maxItems)?.let { return it }
+        return parseFeedKotlin(xml, maxItems)
+    }
+
+    fun parsePersons(block: String): List<Person> =
+        RustCore.podcastParsePersons(block) ?: parsePersonsKotlin(block)
+
+    fun parseAlternates(block: String): List<Alternate> =
+        RustCore.podcastParseAlternates(block) ?: parseAlternatesKotlin(block)
+
+    fun parseChaptersJson(raw: String): List<Chapter> =
+        RustCore.podcastParseChaptersJson(raw) ?: parseChaptersJsonKotlin(raw)
+
+    fun parseInlineChapters(block: String): List<Chapter> =
+        RustCore.podcastParseInlineChapters(block) ?: parseInlineChaptersKotlin(block)
+
+    fun parseTimecode(raw: String): Double? {
+        val r = RustCore.podcastParseTimecode(raw)
+        if (r != null) return if (r.isPresent) r.asDouble else null
+        return parseTimecodeKotlin(raw)
+    }
+
+    fun parseDurationSeconds(raw: String): Int =
+        RustCore.podcastParseDurationSeconds(raw) ?: parseDurationSecondsKotlin(raw)
+
+    fun parseDateMillis(raw: String): Long? {
+        val r = RustCore.podcastParseDateMillis(raw)
+        if (r != null) return if (r.isPresent) r.asLong else null
+        return parseDateMillisKotlin(raw)
+    }
+
+    fun relativeDateLabel(epochMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val offset = zone.rules.getOffset(Instant.ofEpochMilli(epochMillis)).totalSeconds
+        RustCore.podcastRelativeDate(epochMillis, nowMillis, offset)?.let { return it }
+        return relativeDateLabelKotlin(epochMillis, nowMillis, zone)
+    }
+
+    fun stableHash(value: String, length: Int = 12): String =
+        RustCore.podcastStableHash(value, length) ?: stableHashKotlin(value, length)
+
+    fun hostOf(url: String): String =
+        RustCore.podcastHostOf(url) ?: hostOfKotlin(url)
+
+    fun stripHtml(value: String): String =
+        RustCore.podcastStripHtml(value) ?: stripHtmlKotlin(value)
+
+    fun decodeEntities(value: String): String =
+        RustCore.podcastDecodeEntities(value) ?: decodeEntitiesKotlin(value)
+
+    fun parseFeedKotlin(xml: String, maxItems: Int = 300): RssFeed {
         require(xml.isNotBlank()) { "RSS 内容为空" }
         val firstItem = itemRegex.find(xml)
         val head = if (firstItem != null) xml.substring(0, firstItem.range.first) else xml
         val channelTitle = tagValue(head, "title").orEmpty().trim()
-        val channelDescription = stripHtml(
+        val channelDescription = stripHtmlKotlin(
             tagValue(head, "description") ?: tagValue(head, "itunes:summary") ?: tagValue(head, "content:encoded").orEmpty()
         )
         val channelLink = tagValue(head, "link").orEmpty().trim()
@@ -80,13 +133,13 @@ object PodcastRss {
             ?: Regex("(?is)<image\\b[^>]*>.*?<url>(.*?)</url>", RegexOption.DOT_MATCHES_ALL)
                 .find(head)?.groupValues?.get(1)
             ?: ""
-        val image = decodeEntities(channelImage.trim())
+        val image = decodeEntitiesKotlin(channelImage.trim())
 
         val items = ArrayList<RssItem>()
         if (firstItem != null) {
             var match: MatchResult? = firstItem
             while (match != null && items.size < maxItems.coerceAtLeast(1)) {
-                parseItem(match.groupValues[1], image)?.let { items.add(it) }
+                parseItemKotlin(match.groupValues[1], image)?.let { items.add(it) }
                 match = itemRegex.find(xml, match.range.last + 1)
             }
         }
@@ -99,14 +152,14 @@ object PodcastRss {
         )
     }
 
-    private fun parseItem(block: String, channelImage: String): RssItem? {
-        val title = stripHtml(tagValue(block, "title") ?: tagValue(block, "itunes:title").orEmpty()).ifBlank { "未命名单集" }
+    private fun parseItemKotlin(block: String, channelImage: String): RssItem? {
+        val title = stripHtmlKotlin(tagValue(block, "title") ?: tagValue(block, "itunes:title").orEmpty()).ifBlank { "未命名单集" }
         val guid = tagValue(block, "guid")?.ifBlank { null }
             ?: tagValue(block, "link")?.ifBlank { null }
             ?: title
         val pubRaw = tagValue(block, "pubDate") ?: tagValue(block, "published") ?: tagValue(block, "updated")
         val pubMillis = pubRaw?.let(::parseDateMillis)
-        val duration = parseDurationSeconds(
+        val duration = parseDurationSecondsKotlin(
             tagValue(block, "itunes:duration") ?: tagValue(block, "podcast:duration") ?: ""
         )
         var audioUrl: String? = null
@@ -145,7 +198,7 @@ object PodcastRss {
         val chaptersUrl = chaptersTagRegex.find(block)?.let { m ->
             attr(m.groupValues[1], attrUrlRegex)?.takeIf { it.startsWith("http") }
         }
-        val inlineChapters = parseInlineChapters(block)
+        val inlineChapters = parseInlineChaptersKotlin(block)
         val itemImage = Regex("(?is)<itunes:image\\b[^>]*?\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
             .find(block)?.let { it.groups[1]?.value ?: it.groups[2]?.value }
             ?.let(::decodeEntities)?.trim().orEmpty()
@@ -157,19 +210,19 @@ object PodcastRss {
             audioUrl = audioUrl ?: videoUrl,
             videoUrl = videoUrl,
             videoMime = videoMime,
-            description = stripHtml(rawDescription),
+            description = stripHtmlKotlin(rawDescription),
             link = tagValue(block, "link").orEmpty().trim(),
             transcriptUrl = transcriptUrl,
             chapters = inlineChapters,
             chaptersUrl = chaptersUrl,
             imageUrl = itemImage.ifBlank { channelImage },
-            persons = parsePersons(block),
-            alternates = parseAlternates(block),
+            persons = parsePersonsKotlin(block),
+            alternates = parseAlternatesKotlin(block),
         )
     }
 
     /** `<podcast:person role="host" group="cast" name="...">`：自闭合与成对标签都认，成对且无 name 属性时取标签内文本。 */
-    fun parsePersons(block: String): List<Person> {
+    fun parsePersonsKotlin(block: String): List<Person> {
         if (!block.contains("podcast:person", ignoreCase = true)) return emptyList()
         val out = ArrayList<Person>()
         personTagRegex.findAll(block).forEach { m ->
@@ -178,7 +231,7 @@ object PodcastRss {
             val body = if (selfClosing) null else m.groups[3]?.value
             var name = attrValue(attrs, "name").orEmpty().trim()
             if (name.isEmpty() && body != null) {
-                name = decodeEntities(stripHtml(body)).trim()
+                name = decodeEntitiesKotlin(stripHtmlKotlin(body)).trim()
             }
             if (name.isNotEmpty()) {
                 out.add(
@@ -194,7 +247,7 @@ object PodcastRss {
     }
 
     /** `<podcast:alternateEnclosure type title length><podcast:source uri="..."/></...>`：没有 source uri 的丢弃。 */
-    fun parseAlternates(block: String): List<Alternate> {
+    fun parseAlternatesKotlin(block: String): List<Alternate> {
         if (!block.contains("podcast:alternateEnclosure", ignoreCase = true)) return emptyList()
         val out = ArrayList<Alternate>()
         alternateTagRegex.findAll(block).forEach { m ->
@@ -222,7 +275,7 @@ object PodcastRss {
     }
 
     /** Podcast Namespace JSON Chapters（version 1.x）：chapters[].startTime 为秒，兼容 HH:MM:SS 字符串。 */
-    fun parseChaptersJson(raw: String): List<Chapter> {
+    fun parseChaptersJsonKotlin(raw: String): List<Chapter> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return emptyList()
         val array: JSONArray = runCatching {
@@ -245,7 +298,7 @@ object PodcastRss {
     }
 
     /** 内联 Podlove Simple Chapters（psc:chapter start="00:12:30" title="..."）。 */
-    fun parseInlineChapters(block: String): List<Chapter> {
+    fun parseInlineChaptersKotlin(block: String): List<Chapter> {
         if (!block.contains("chapter", ignoreCase = true)) return emptyList()
         val result = ArrayList<Chapter>()
         inlineChapterRegex.findAll(block).forEach { m ->
@@ -253,8 +306,8 @@ object PodcastRss {
             val titleRaw = attr(attrs, attrTitleRegex)?.trim().orEmpty()
             if (titleRaw.isEmpty()) return@forEach
             val startRaw = attr(attrs, attrStartRegex) ?: return@forEach
-            val start = parseTimecode(startRaw) ?: return@forEach
-            if (start >= 0.0) result.add(Chapter(stripHtml(titleRaw), start.toInt()))
+            val start = parseTimecodeKotlin(startRaw) ?: return@forEach
+            if (start >= 0.0) result.add(Chapter(stripHtmlKotlin(titleRaw), start.toInt()))
         }
         return normalizeChapters(result)
     }
@@ -265,11 +318,11 @@ object PodcastRss {
         return sorted.filter { seen.add("${it.startSec}|${it.title.lowercase(Locale.US)}") }
     }
 
-    fun parseTimecode(raw: String): Double? {
+    fun parseTimecodeKotlin(raw: String): Double? {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val parts = text.split(':')
-        return try {
+        val value = try {
             when (parts.size) {
                 1 -> parts[0].toDoubleOrNull()
                 2 -> parts[0].toDouble() * 60.0 + parts[1].toDouble()
@@ -279,19 +332,20 @@ object PodcastRss {
         } catch (_: NumberFormatException) {
             null
         }
+        return value?.takeIf { it.isFinite() }
     }
 
     private fun parseStartValue(value: Any?): Double? = when (value) {
         null -> null
         is Number -> value.toDouble()
-        is String -> value.trim().toDoubleOrNull() ?: parseTimecode(value)
+        is String -> value.trim().toDoubleOrNull() ?: parseTimecodeKotlin(value)
         else -> null
     }
 
-    fun parseDurationSeconds(raw: String): Int {
+    fun parseDurationSecondsKotlin(raw: String): Int {
         val text = raw.trim()
         if (text.isEmpty()) return 0
-        val tc = parseTimecode(text)
+        val tc = parseTimecodeKotlin(text)
         return if (tc != null && tc.isFinite() && tc > 0.0) {
             tc.toInt()
         } else {
@@ -300,7 +354,7 @@ object PodcastRss {
     }
 
     /** 播客 pubDate 常见 RFC 1123（GMT / +0000 / PST 等）；统一成毫秒时间戳。 */
-    fun parseDateMillis(raw: String): Long? {
+    fun parseDateMillisKotlin(raw: String): Long? {
         val cleaned = raw.trim().replace(Regex("\\s+"), " ")
         if (cleaned.isEmpty()) return null
         val zoneMap = mapOf(
@@ -323,7 +377,7 @@ object PodcastRss {
             .getOrNull()
     }
 
-    fun relativeDateLabel(epochMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun relativeDateLabelKotlin(epochMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val date = Instant.ofEpochMilli(epochMillis)
         val base = Instant.ofEpochMilli(nowMillis)
         val d = Duration.between(date, base)
@@ -343,31 +397,31 @@ object PodcastRss {
         }
     }
 
-    fun stableHash(value: String, length: Int = 12): String {
+    fun stableHashKotlin(value: String, length: Int = 12): String {
         val digest = MessageDigest.getInstance("SHA-1").digest(value.toByteArray(Charsets.UTF_8))
         val hex = digest.joinToString("") { "%02x".format(it) }
         return hex.take(length.coerceIn(4, hex.length))
     }
 
-    fun hostOf(url: String): String {
+    fun hostOfKotlin(url: String): String {
         val host = runCatching { URI(url.trim()).host }.getOrNull()
         return host?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: url
     }
 
-    fun stripHtml(value: String): String {
+    fun stripHtmlKotlin(value: String): String {
         if (value.isBlank()) return ""
         var text = value
             .replace(Regex("(?i)<br\\s*/?>"), " ")
             .replace(Regex("(?i)</p\\s*>"), " ")
             .replace(Regex("(?i)<li\\b[^>]*>"), " · ")
             .replace(Regex("(?s)<[^>]+>"), " ")
-        text = decodeEntities(text)
+        text = decodeEntitiesKotlin(text)
         text = text.replace(Regex("([.!?])(?=[A-Z])"), "$1 ")
         text = text.replace(Regex("\\s+([.,!?;:])"), "$1")
         return text.replace(Regex("\\s+"), " ").trim()
     }
 
-    fun decodeEntities(value: String): String {
+    fun decodeEntitiesKotlin(value: String): String {
         if (!value.contains('&')) return value
         var text = value
             .replace(Regex("&#x([0-9a-fA-F]+);")) { m ->
@@ -401,7 +455,7 @@ object PodcastRss {
         if (text.startsWith("<![CDATA[") && text.endsWith("]]>")) {
             text = text.substring(9, text.length - 3).trim()
         }
-        return decodeEntities(text)
+        return decodeEntitiesKotlin(text)
     }
 
     private fun attr(source: String, regex: Regex): String? {

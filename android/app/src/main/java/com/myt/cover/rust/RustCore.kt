@@ -2,9 +2,14 @@ package com.myt.cover.rust
 
 import android.util.Log
 import com.myt.cover.data.OpmlFeed
+import com.myt.cover.data.RssFeed
+import com.myt.cover.data.RssItem
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.model.Alternate
+import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
+import com.myt.cover.model.Person
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.WordTime
@@ -23,6 +28,7 @@ import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.SkipLevel
 import java.util.OptionalDouble
 import java.util.OptionalInt
+import java.util.OptionalLong
 import com.myt.cover.reader.ReaderTextMetrics
 import com.myt.cover.reader.SearchField
 import org.json.JSONArray
@@ -121,6 +127,19 @@ object RustCore {
     private external fun nativeSyncEncode(snapshotJson: String): String
     private external fun nativeSyncDecode(raw: String): String
     private external fun nativeSyncMerge(localJson: String, incomingJson: String): String
+    private external fun nativePodcastParseFeed(xml: String, maxItems: Int): String
+    private external fun nativePodcastParsePersons(block: String): String
+    private external fun nativePodcastParseAlternates(block: String): String
+    private external fun nativePodcastParseChaptersJson(raw: String): String
+    private external fun nativePodcastParseInlineChapters(block: String): String
+    private external fun nativePodcastParseTimecode(raw: String): String
+    private external fun nativePodcastParseDurationSeconds(raw: String): String
+    private external fun nativePodcastParseDateMillis(raw: String): String
+    private external fun nativePodcastRelativeDate(epochMs: Long, nowMs: Long, offsetSecs: Int): String
+    private external fun nativePodcastStableHash(value: String, length: Int): String
+    private external fun nativePodcastHostOf(url: String): String
+    private external fun nativePodcastStripHtml(value: String): String
+    private external fun nativePodcastDecodeEntities(value: String): String
 
     // ------------------------------------------------------------ 文字稿
 
@@ -1028,6 +1047,185 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             nativeSyncMerge(encodeSyncSnapshotWire(local), encodeSyncSnapshotWire(incoming))
         }.getOrNull()
         return envelope(rawJson, "snapshot") { root -> decodeSyncSnapshot(root) }
+    }
+
+    // ------------------------------------------------------------ 播客 RSS（mt-mobile::podcast）
+
+private fun nullableString(o: JSONObject, key: String): String? =
+        if (!o.has(key) || o.isNull(key)) null else o.optString(key)
+
+    private fun decodeChaptersWithApi(arr: JSONArray?): List<Chapter> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Chapter>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(Chapter(o.optString("title"), o.optInt("startSec", 0)))
+        }
+        return out
+    }
+
+    private fun decodePersonsWithApi(arr: JSONArray?): List<Person> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Person>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(Person(o.optString("name"), o.optString("role"), o.optString("group")))
+        }
+        return out
+    }
+
+    private fun decodeAlternatesWithApi(arr: JSONArray?): List<Alternate> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Alternate>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                Alternate(
+                    video = o.optBoolean("video", false),
+                    title = o.optString("title"),
+                    kind = o.optString("kind"),
+                    bytes = o.optLong("bytes", 0L),
+                    uri = o.optString("uri"),
+                )
+            )
+        }
+        return out
+    }
+
+    private fun decodeRssFeed(root: JSONObject): RssFeed? {
+        val o = root.optJSONObject("feed") ?: return null
+        val itemsArr = o.optJSONArray("items") ?: JSONArray()
+        val items = ArrayList<RssItem>(itemsArr.length())
+        for (i in 0 until itemsArr.length()) {
+            val it = itemsArr.optJSONObject(i) ?: continue
+            val pub = if (!it.has("pubDateMillis") || it.isNull("pubDateMillis")) null else it.optLong("pubDateMillis", 0L)
+            items.add(
+                RssItem(
+                    guid = it.optString("guid"),
+                    title = it.optString("title"),
+                    pubDateMillis = pub,
+                    durationSec = it.optInt("durationSec", 0),
+                    audioUrl = nullableString(it, "audioUrl"),
+                    videoUrl = nullableString(it, "videoUrl"),
+                    videoMime = nullableString(it, "videoMime"),
+                    description = it.optString("description"),
+                    link = it.optString("link"),
+                    transcriptUrl = nullableString(it, "transcriptUrl"),
+                    chapters = decodeChaptersWithApi(it.optJSONArray("chapters")),
+                    chaptersUrl = nullableString(it, "chaptersUrl"),
+                    imageUrl = it.optString("imageUrl"),
+                    persons = decodePersonsWithApi(it.optJSONArray("persons")),
+                    alternates = decodeAlternatesWithApi(it.optJSONArray("alternates")),
+                )
+            )
+        }
+        return RssFeed(
+            title = o.optString("title"),
+            description = o.optString("description"),
+            link = o.optString("link"),
+            imageUrl = o.optString("imageUrl"),
+            items = items,
+        )
+    }
+
+    fun podcastParseFeed(xml: String, maxItems: Int): RssFeed? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseFeed(xml, maxItems) }.getOrNull()
+        return envelope(rawJson, "feed") { root -> decodeRssFeed(root) }
+    }
+
+    fun podcastParsePersons(block: String): List<Person>? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParsePersons(block) }.getOrNull()
+        return envelope(rawJson, "persons") { root -> decodePersonsWithApi(root.optJSONArray("persons")) }
+    }
+
+    fun podcastParseAlternates(block: String): List<Alternate>? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseAlternates(block) }.getOrNull()
+        return envelope(rawJson, "alternates") { root -> decodeAlternatesWithApi(root.optJSONArray("alternates")) }
+    }
+
+    fun podcastParseChaptersJson(raw: String): List<Chapter>? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseChaptersJson(raw) }.getOrNull()
+        return envelope(rawJson, "chapters") { root -> decodeChaptersWithApi(root.optJSONArray("chapters")) }
+    }
+
+    fun podcastParseInlineChapters(block: String): List<Chapter>? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseInlineChapters(block) }.getOrNull()
+        return envelope(rawJson, "chapters") { root -> decodeChaptersWithApi(root.optJSONArray("chapters")) }
+    }
+
+    /** 返回 null 表示内核不可用；`OptionalDouble.empty()` 表示不是合法时间码。 */
+    fun podcastParseTimecode(raw: String): OptionalDouble? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseTimecode(raw) }.getOrNull()
+        return envelope(rawJson, "sec") { root ->
+            if (!root.has("sec")) null
+            else if (root.isNull("sec")) OptionalDouble.empty()
+            else OptionalDouble.of(root.optDouble("sec", 0.0))
+        }
+    }
+
+    fun podcastParseDurationSeconds(raw: String): Int? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseDurationSeconds(raw) }.getOrNull()
+        return envelope(rawJson, "sec") { root ->
+            if (!root.has("sec")) null else root.optInt("sec", 0)
+        }
+    }
+
+    /** 返回 null 表示内核不可用；`OptionalLong.empty()` 表示解析失败。 */
+    fun podcastParseDateMillis(raw: String): OptionalLong? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastParseDateMillis(raw) }.getOrNull()
+        return envelope(rawJson, "ms") { root ->
+            if (!root.has("ms")) null
+            else if (root.isNull("ms")) OptionalLong.empty()
+            else OptionalLong.of(root.optLong("ms", 0L))
+        }
+    }
+
+    fun podcastRelativeDate(epochMs: Long, nowMs: Long, offsetSecs: Int): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastRelativeDate(epochMs, nowMs, offsetSecs) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    fun podcastStableHash(value: String, length: Int): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastStableHash(value, length) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    fun podcastHostOf(url: String): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastHostOf(url) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    fun podcastStripHtml(value: String): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastStripHtml(value) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    fun podcastDecodeEntities(value: String): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativePodcastDecodeEntities(value) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
     }
 
     // ------------------------------------------------------------ 编码 / 解码
