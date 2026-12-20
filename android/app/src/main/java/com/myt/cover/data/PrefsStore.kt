@@ -187,6 +187,11 @@ class PrefsStore(context: Context) {
         get() = sp.getString("listen_log", "") ?: ""
         set(value) = sp.edit().putString("listen_log", value).apply()
 
+    /** 本地导入音频列表 JSON（对应原型 S.locals）。 */
+    var localFilesJson: String
+        get() = sp.getString("local_files", "[]") ?: "[]"
+        set(value) = sp.edit().putString("local_files", value).apply()
+
     /** 本集笔记（精听复述保存）JSON。 */
     var notesJson: String
         get() = sp.getString("notes", "[]") ?: "[]"

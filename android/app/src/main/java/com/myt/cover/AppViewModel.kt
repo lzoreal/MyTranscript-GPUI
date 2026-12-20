@@ -1,6 +1,8 @@
 package com.myt.cover
 
+import android.provider.OpenableColumns
 import android.app.Application
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -20,8 +22,12 @@ import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DownloadRepository
 import com.myt.cover.data.DownloadTask
+import com.myt.cover.data.AsrTranscriptCodec
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.LibraryRules
+import com.myt.cover.data.LocalAudio
+import com.myt.cover.data.LocalFilesCodec
+import com.myt.cover.data.LocalFilesRules
 import com.myt.cover.data.NetMode
 import com.myt.cover.data.NetRoute
 import com.myt.cover.data.NetRouteRules
@@ -265,6 +271,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var asrModelJob: Job? = null
     private var asrJob: Job? = null
+
+    // ---------- 本地文件（对应原型 localScreen） ----------
+    var localFiles by mutableStateOf<List<LocalAudio>>(emptyList())
+        private set
+    var localBatchRunning by mutableStateOf(false)
+        private set
+    var localBatchFraction by mutableStateOf<Float?>(null)
+        private set
+    var localBatchStage by mutableStateOf("")
+        private set
+    var localActiveId by mutableStateOf<String?>(null)
+        private set
+    private var localBatchJob: Job? = null
     var radioStations by mutableStateOf<List<RadioStation>>(emptyList())
         private set
     var radioLoading by mutableStateOf(false)
@@ -390,6 +409,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         asrModelReady = asrRepository.isModelReady()
         asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
         listenLog = ListenLogCodec.decode(prefs.listenLogJson)
+        localFiles = LocalFilesCodec.decode(prefs.localFilesJson).filter { File(it.audioPath).isFile }
+        if (localFiles.size != LocalFilesCodec.decode(prefs.localFilesJson).size) {
+            prefs.localFilesJson = LocalFilesCodec.encode(localFiles)
+        }
         externalFeedUrls = prefs.externalFeeds
         chartFeedUrls.putAll(prefs.chartFeedMap)
         externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
@@ -646,6 +669,150 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openFavorites() = navigate(Screen.Favorites)
     fun openBookmarks() = navigate(Screen.Bookmarks)
     fun openNotes() = navigate(Screen.Notes)
+    fun openLocalFiles() = navigate(Screen.LocalFiles)
+
+    private fun persistLocalFiles() {
+        prefs.localFilesJson = LocalFilesCodec.encode(localFiles)
+    }
+
+    /** 通过系统文件选择器导入音频：复制到应用私有目录，读真实时长并落盘。 */
+    fun importLocalAudio(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val added = ArrayList<LocalAudio>()
+            var firstError: String? = null
+            withContext(Dispatchers.IO) {
+                val dir = File(app.filesDir, "local_audio").apply { mkdirs() }
+                val resolver = app.contentResolver
+                for (uri in uris) {
+                    var dest: File? = null
+                    try {
+                        var rawName = "未命名音频"
+                        runCatching {
+                            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                                if (c.moveToFirst()) {
+                                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                    if (idx >= 0) rawName = c.getString(idx) ?: rawName
+                                }
+                            }
+                        }
+                        val name = LocalFilesRules.normalizeName(rawName)
+                        val known = (localFiles.map { it.id } + added.map { it.id }).toSet()
+                        val id = LocalFilesRules.nextId(known, System.currentTimeMillis())
+                        val file = File(dir, id + "." + LocalFilesRules.extensionOf(name))
+                        dest = file
+                        resolver.openInputStream(uri)?.use { input ->
+                            file.outputStream().use { out -> input.copyTo(out) }
+                        } ?: throw IllegalStateException("无法读取所选文件")
+                        var duration = 0L
+                        val mmr = MediaMetadataRetriever()
+                        try {
+                            mmr.setDataSource(file.absolutePath)
+                            duration = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        } catch (_: Throwable) {
+                        } finally {
+                            runCatching { mmr.release() }
+                        }
+                        added.add(LocalAudio(id, name, file.absolutePath, duration, false, "", System.currentTimeMillis()))
+                    } catch (t: Throwable) {
+                        if (dest != null) runCatching { dest.delete() }
+                        if (firstError == null) firstError = t.message ?: t.javaClass.simpleName
+                    }
+                }
+            }
+            if (added.isNotEmpty()) {
+                localFiles = localFiles + added
+                persistLocalFiles()
+                toast("已导入 ${added.size} 个本地文件")
+            }
+            if (firstError != null) toast("导入失败：$firstError")
+        }
+    }
+
+    fun removeLocalAudio(id: String) {
+        val item = localFiles.firstOrNull { it.id == id } ?: return
+        localFiles = localFiles - item
+        runCatching { File(item.audioPath).delete() }
+        if (item.transcriptPath.isNotBlank()) runCatching { File(item.transcriptPath).delete() }
+        persistLocalFiles()
+        toast("已移除本地文件")
+    }
+
+    /** 批量离线转写：逐条读取本机音频，真实 Vosk 转写后把文字稿落到 local_transcripts。 */
+    fun transcribeLocalFiles() {
+        if (localBatchRunning || asrJob?.isActive == true) {
+            toast("正在转写中，请稍候…")
+            return
+        }
+        if (!asrModelReady) {
+            toast("请先下载离线语音模型（约 42 MB），可在 设置 → 本地模型 下载")
+            return
+        }
+        val pending = LocalFilesRules.pending(localFiles) { File(it.audioPath).isFile }
+        if (pending.isEmpty()) {
+            toast(if (localFiles.isEmpty()) "还没有导入本地文件" else "本地文件都已转写")
+            return
+        }
+        localBatchRunning = true
+        localBatchFraction = 0f
+        localBatchStage = "准备转写 ${pending.size} 个本地文件…"
+        localBatchJob = viewModelScope.launch {
+            var completed = 0
+            var failure: String? = null
+            try {
+                val app = getApplication<Application>()
+                for (item in pending) {
+                    if (localBatchRunning) localActiveId = item.id
+                    localBatchFraction = 0f
+                    localBatchStage = "${item.name} · 准备本地转写…"
+                    val result = runInterruptible(Dispatchers.IO) {
+                        asrRepository.transcribe(File(item.audioPath)) { progress ->
+                            mainHandler.post {
+                                if (localBatchRunning) {
+                                    localBatchFraction = progress.fraction.coerceIn(0f, 1f)
+                                    localBatchStage = "${item.name} · ${progress.stage}"
+                                }
+                            }
+                        }
+                    }
+                    val txDir = File(app.filesDir, "local_transcripts").apply { mkdirs() }
+                    val txFile = File(txDir, "${item.id}.json")
+                    txFile.writeText(AsrTranscriptCodec.encode(result))
+                    localFiles = localFiles.map {
+                        if (it.id == item.id) it.copy(done = true, transcriptPath = txFile.absolutePath) else it
+                    }
+                    persistLocalFiles()
+                    completed += 1
+                }
+                toast("本地转写完成：$completed 个文件")
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                failure = t.message ?: t.javaClass.simpleName
+                toast(
+                    if (completed > 0) "已转写 $completed 个，下一个失败：$failure"
+                    else "本地转写失败：$failure"
+                )
+            } finally {
+                localBatchJob = null
+                localBatchRunning = false
+                localActiveId = null
+                localBatchFraction = null
+                localBatchStage = ""
+            }
+        }
+    }
+
+    fun cancelLocalTranscribe() {
+        localBatchJob?.cancel()
+        localBatchJob = null
+        localBatchRunning = false
+        localActiveId = null
+        localBatchFraction = null
+        localBatchStage = ""
+        toast("已取消本地转写")
+    }
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
     fun player(): androidx.media3.common.Player? = playback.player()
@@ -2870,6 +3037,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         transcriptJob?.cancel()
         askJob?.cancel()
+        localBatchJob?.cancel()
         runCatching { updateProgressFromPlayback(save = true) }
         runCatching { persistListenLog() }
         playback.release()

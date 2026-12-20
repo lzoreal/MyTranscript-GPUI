@@ -121,6 +121,7 @@ sealed interface Screen {
     data object Favorites : Screen
     data object Bookmarks : Screen
     data object Notes : Screen
+    data object LocalFiles : Screen
     data object Discover : Screen
 }
 

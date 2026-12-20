@@ -51,6 +51,7 @@ import com.myt.cover.ui.ExcerptsScreen
 import com.myt.cover.ui.HistoryScreen
 import com.myt.cover.ui.InboxScreen
 import com.myt.cover.ui.LocalCoverRepo
+import com.myt.cover.ui.LocalFilesScreen
 import com.myt.cover.ui.LocalWallStyle
 import com.myt.cover.ui.MeScreen
 import com.myt.cover.ui.PlayerScreen
@@ -154,6 +155,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                         Screen.Favorites -> FavoritesScreen(vm)
                         Screen.Bookmarks -> BookmarksScreen(vm)
                         Screen.Notes -> NotesScreen(vm)
+                        Screen.LocalFiles -> LocalFilesScreen(vm)
                         Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
                     }
 
