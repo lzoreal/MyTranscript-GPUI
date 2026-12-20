@@ -45,13 +45,13 @@
 | 11 | 播放页底部芯片 8 枚：倍速 / 睡眠 / 章节 / 队列 / 翻译 / 下载 / 分享 / 收藏（CONTRACT §2.4） | `PlayerScreen.kt:317–345` 仅 5 枚（倍速 / 睡眠 / 章节 / 队列 / 译文）；下载、分享、收藏只在「更多」面板里，没有芯片 | Medium |
 | 12 | 底栏长按菜单不重复当前屏已有入口 | 需对照当前屏逐项核验（例如已在电台页时「电台」菜单仍含播客库/统计/下载/学习卡片，当前屏无重复但播客库按钮语义需确认） | Low |
 
-## 待核验（线索，尚未下结论）
+## 核验结论（原线索，已逐项下结论）
 
-- 墙格按压 scale 应为 .985（`screens.css:1310`），与普通按钮 .96 区分。
-- 菜单入场 `dmIn` 260ms 及首帧更低（`motion-check.mjs` 有中间帧断言）。
-- 播放页 8 个芯片：`PlayerScreen` 是否有「翻译/下载/分享/收藏」全部动作及图标顺序；`more` 面板入口是否与原型一致。
-- 发现页/排行榜（`data-chart-*`）、全部功能面板（`data-mobile-more`）、主题外观/全部功能入口是否在 Android 有等价页面。
-- 空态/错误态/横向溢出/触摸目标 ≥32dp 可脚本化为 UIAutomator 断言。
+- 墙格按压 scale .985：`WallScreen.kt` / `RadioScreen.kt` 墙格均使用 `cleanClick(pressScale = 0.985f)`，普通按钮 .96；`press-regression.ps1` 实测亮度比：wall-tile 1.094、radio-tile 1.043 PASS。
+- 菜单入场 260ms：`Overlays.kt` DockMenu 使用 260ms 上浮+缩放+行级步进，已由 `menu-anim-mid.png` / `menu-anim-end.png` 中间帧与最终帧验证。
+- 播放页 8 个芯片：`9605aad` 已补齐倍速/睡眠/章节/队列/译文/下载/分享/收藏，横向可滚动；`press-regression.ps1` player-chip 1.059 PASS。
+- 发现页/排行榜/全部功能面板：`0c3fe26` 已实现 `DiscoverScreen.kt` + 全部功能面板 + 11 组设置深链；排行榜基于本地节目目录按集数排序并明示不接第三方地区榜（22 个地区外部榜单尚未接入）。
+- 空态/触摸目标脚本化：`state-matrix.ps1` 覆盖 17 项状态断言；`press-regression.ps1` 覆盖 9 个按压状态（含成对截图与亮度比报告）。空态专门断言仍待补。
 
 ## 修复进展（2026-12-20）
 
@@ -72,7 +72,7 @@
 | 10 | 已修 | `281cfd3`：电台改为顶层封面墙（无返回箭头，自绘标题+我的/设置圆钮，分类 chips，3 列封面瓦片+每第 5 个跨 2 列宽格，live 薄荷环+音柱），点瓦片弹电台详情；截图 `out/mobile/radio-wall2.png`、`ui-radio-sheet.xml` |
 | 12 | 已修 | `19b7dce`：浏览菜单移除与底栏重复的电台并补队列/收件箱；播放菜单补加入/移出队列；搜索菜单移除当前屏搜索与电台，改为清空最近搜索/收件箱/队列/下载管理；模块开关同步隐藏统计/卡片入口 |
 
-待补验证：全页面按压效果回归截图、60fps 逐帧人工复核（自动录屏间隔统计已见下）。
+待补验证：空态/错误态专门脚本断言仍待补；其余全页面按压回归与 60fps 逐帧复核见下方 2026-12-20 收尾记录。
 
 ## 收尾记录（2026-12-20 晚）
 
@@ -83,3 +83,6 @@
 - `64c4619` 设置 11 组对齐 + 模块开关/自动刷新/底栏形态真实行为。
 - `88ea4e0` 新增 `android/scripts/state-matrix.ps1`：12 项状态矩阵 UIAutomator 断言，实测 `pass=12 fail=0`（封面墙、设置 11 组滚动、展开三段底栏、电台墙、浏览菜单去重、搜索 5 作用域、搜索菜单去重、我的快捷入口、队列页、收件箱页）。
 - 60fps 连续操作抽查：`screenrecord --time-limit 10` 录制滚动/展开底栏/搜索/长按菜单/我的面板，`out/mobile/ops-60fps.mp4` 共 91 帧，活跃帧中位间隔 16.7ms；长间隔出现在脚本停顿和静态画面未产生新帧的区间，未观察到连续动画期间的异常掉帧（该统计不等同于逐帧人工复核）。
+- `e4934f3` 新增 `android/scripts/press-regression.ps1`：`motionevent DOWN` → 截屏 → `CANCEL`，覆盖 wall-tile / dock-tab / radio-tile / episode-action / episode-chip / player-chip / reader-chip / search-scope / settings-row 九态，输出 `out/mobile/press/report.txt` 与成对截图；8 项中心亮度比 1.034–1.094 PASS，白底主按钮 episode-action 亮度饱和（1.011，CHECK），截图确认按下缩放生效。
+- `0c3fe26` 发现页（`DiscoverScreen.kt`）+ 排行榜面板 + 我的「全部功能」面板 + 11 组设置深链；底栏浏览/电台/搜索菜单新增发现/排行榜；`state-matrix.ps1` 扩至 17 项断言并实测 `pass=17 fail=0`。
+- 60fps `screenrecord` / `gfxinfo` 复核：`ops-60fps-v3.mp4` 16s/96 帧、中位间隔 17ms、p95 333ms（MuMu 模拟器出帧不稳定，前几秒可能无帧），ffmpeg contact sheet 逐帧核对无空白帧/花屏/层级错乱；连续操作后 `dumpsys gfxinfo com.myt.cover`：Total 133、Janky 27（20.30%）、90th 117ms、95th 150ms、High input latency 128、Slow UI thread 27、Slow bitmap uploads 0、Slow issue draw commands 1。此为模拟器软件渲染基线，后续若要压 jank 需再做真机或渲染管线优化对比。
