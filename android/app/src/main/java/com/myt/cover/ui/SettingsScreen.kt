@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -116,7 +117,15 @@ fun SettingsScreen(vm: AppViewModel) {
         }
     }
     // 11 组顺序、名称对齐 cover-tint-2026 原型 SET_PANES / PANE_ORDER。
-    val rows = listOf(
+    val rows = remember(
+        vm.speed, sleepText, vm.skipIntro, vm.bilingual, vm.readerFontSp,
+        vm.wallpaper, vm.tintStrength, vm.dockExpanded, vm.moduleTranscript, vm.moduleNotes,
+        vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.asrModelReady, vm.asrModelSize,
+        vm.refreshHours, vm.autoInbox, vm.subscriptions.size, vm.externalFeedUrls.size,
+        vm.aiConfigured, vm.aiKeyMask, vm.autoBackup, vm.syncEnabled, vm.webDavLabel, vm.webDavConfigured,
+        vm.pluginSummary(),
+    ) {
+        listOf(
         SettingRow(
             "play",
             MpIconKind.Play,
@@ -184,6 +193,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "0.1.0 MVP",
         ),
     )
+    }
     val q = query.trim()
     val filtered = if (q.isEmpty()) rows else rows.filter {
         it.name.contains(q, true) || it.value.contains(q, true)
@@ -239,8 +249,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         EmptyHint("没有匹配「$q」的设置项。")
                     }
                 }
-                items(filtered.size) { index ->
-                    val row = filtered[index]
+                items(filtered, key = { it.key }) { row ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
