@@ -288,6 +288,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var asrModelSize by mutableStateOf(0L)
         private set
+    var asrModelDeleting by mutableStateOf(false)
+        private set
     var asrEpisodeId by mutableStateOf<String?>(null)
         private set
     var asrFraction by mutableStateOf<Float?>(null)
@@ -297,6 +299,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var asrError by mutableStateOf<String?>(null)
         private set
     private var asrModelJob: Job? = null
+    private var asrModelDeleteJob: Job? = null
     private var asrJob: Job? = null
 
     // ---------- 本地文件（对应原型 localScreen） ----------
@@ -1301,8 +1304,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 downloadedIds = downloadRepo.listIds()
                 downloadProgress = downloadProgress - episodeId
-                toast("已下载：${task.title}")
-            } catch (c: CancellationException) {
                 downloadProgress = downloadProgress - episodeId
                 throw c
             } catch (t: Throwable) {
@@ -2276,6 +2277,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteAsrModel() {
+        if (asrModelDeleteJob?.isActive == true) {
+            toast("正在删除离线语音模型，请稍候…")
+            return
+        }
         if (asrModelJob?.isActive == true) {
             toast("模型正在下载中，请先取消")
             return
@@ -2284,12 +2289,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("正在离线转写中，请先取消转写")
             return
         }
-        asrRepository.deleteModel()
-        asrModelReady = false
-        asrModelSize = 0L
-        asrModelError = null
-        prefs.asrModelConfirmed = false
-        toast("已删除离线语音模型")
+        asrModelDeleting = true
+        asrModelDeleteJob = viewModelScope.launch {
+            try {
+                // 模型目录约 42MB、上千个小文件，递归删除必须离开主线程。
+                withContext(Dispatchers.IO) { asrRepository.deleteModel() }
+                asrModelReady = false
+                asrModelSize = 0L
+                asrModelError = null
+                prefs.asrModelConfirmed = false
+                toast("已删除离线语音模型")
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                asrModelError = t.message ?: t.javaClass.simpleName
+                toast("删除模型失败：${t.message ?: t.javaClass.simpleName}")
+            } finally {
+                asrModelDeleting = false
+                asrModelDeleteJob = null
+            }
+        }
     }
 
     fun isTranscribing(episodeId: String): Boolean =

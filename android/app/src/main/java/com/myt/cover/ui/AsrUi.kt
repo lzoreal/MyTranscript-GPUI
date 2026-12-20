@@ -60,6 +60,7 @@ fun AsrPanel(
     val modelReady = vm.asrModelReady
     val modelFraction = vm.asrModelFraction
     val modelError = vm.asrModelError
+    val deletingModel = vm.asrModelDeleting
     val downModel = modelFraction != null
 
     Column(
@@ -147,8 +148,9 @@ fun AsrPanel(
                 )
                 if (showDeleteModel) {
                     PrimaryPill(
-                        text = "删除模型",
+                        text = if (deletingModel) "删除中…" else "删除模型",
                         primary = false,
+                        enabled = !deletingModel,
                         height = 32.dp,
                         fontSize = 12.sp,
                         onClick = { vm.deleteAsrModel() },
