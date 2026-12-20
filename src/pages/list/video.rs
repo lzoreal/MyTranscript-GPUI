@@ -33,6 +33,48 @@ impl AppState {
 
         // 海报墙真壳空态仍是 `.card.card-pad` 里 150 高的深色块，但不要把假 `<video>`
         // 播放/音量/全屏控件画成可点——那只像坏掉的播放器。改成明确的空态说明 + 导入 CTA。
+        // 非海报墙主题无视频时：给一个与主题一致的玻璃空态卡（原来直接落黑色 `<video>` 框，
+        // 浅色主题下白字白底不可见，页尾还铺出整宽蓝色 CTA 压到播放药丸）。
+        if !p.pack.poster() && self.video_current().is_none() {
+            let body = card_shell(p, "", "")
+                .w_full()
+                .min_h(px(220.))
+                .items_center()
+                .justify_center()
+                .gap(px(10.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(44.))
+                        .rounded_full()
+                        .bg(p.panel)
+                        .border_1()
+                        .border_color(p.line)
+                        .child(icons::icon("play", 16., p.muted)),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.ink)
+                        .child("还没有可播放的视频"),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .child("从本机选择视频导入，或先在「本地文件」里放入视频文件。"),
+                )
+                .child(
+                    ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
+                        .id("video-import")
+                        .on_click(cx.listener(|this, _, _, cx| this.video_import(cx))),
+                );
+            return div().flex().flex_col().pb(px(46.)).child(head).child(body);
+        }
+
         if p.pack.poster() && self.video_current().is_none() {
             let body = div()
                 .id("video-import-frame")
