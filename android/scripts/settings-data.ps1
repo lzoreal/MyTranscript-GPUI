@@ -305,6 +305,17 @@ try {
     Expect-True "wipe-all-clears-plugin-files" ([string]::IsNullOrWhiteSpace($pluginAfter)) "files/plugins=[$pluginAfter]"
     $t = Wait-Pattern "播客" 10
     Expect "wipe-all-relaunches-to-fresh-wall" @("播客") $t
+
+    # 8. 关于：开源许可与项目主页入口（对齐原型）
+    $t = Open-Settings
+    $t = Find-And-ScrollSettings "关于" 6
+    Expect-True "about-row-visible" (@($t | Where-Object { $_ -eq "关于" }).Count -gt 0) "设置页未找到关于行"
+    Tap-Text "关于"
+    $t = Wait-Pattern "关于 MyTranscript" 6
+    Expect "about-sheet-license-and-homepage" @("关于 MyTranscript", "开源许可", "MIT", "项目主页", "github.com/lzoreal/MyTranscript", "在浏览器打开") $t
+    Tap-Text "开源许可"
+    $t = Wait-Pattern "本项目" 6
+    Expect "licenses-sheet-opened" @("开源许可", "本项目", "MIT License*", "第三方依赖", "*Vosk*") $t
     & $AdbBin -s $Serial exec-out screencap -p > (Join-Path $outDir "settings-wipe-done.png")
 } finally {
     if (-not $KeepData) { Clean-App }

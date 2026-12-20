@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,6 +63,7 @@ private data class SettingRow(
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val show = vm.currentShow()
+    val uriHandler = LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -1342,7 +1344,43 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
                 )
             }
+            "licenses" -> GlassSheet(title = "开源许可", onDismiss = { sheet = null }) {
+                SheetSectionLabel("本项目")
+                Text(
+                    text = "MIT License\n\nCopyright (c) 2026 MyTranscript\n\n特此授予任何获得本软件及相关文档文件副本的人免费使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，不受限制，包括但不限于使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，但须遵守以下条件：上述版权声明和本许可声明应包含在本软件的所有副本或实质部分中。\n\n本软件按“原样”提供，不附带任何明示或暗示的担保，包括但不限于适销性、特定用途适用性和非侵权性的担保。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
+                SheetSectionLabel("第三方依赖")
+                Text(
+                    text = "· Kotlin / kotlinx.coroutines（Apache-2.0）\n" +
+                        "· Jetpack Compose / AndroidX / Material 3（Apache-2.0）\n" +
+                        "· AndroidX Media3 / ExoPlayer（Apache-2.0）\n" +
+                        "· Vosk Android 离线语音识别（Apache-2.0）\n" +
+                        "· org.json（JSON-java 许可）\n\n" +
+                        "各组件版权归其作者所有；完整许可文本见对应依赖仓库与打包元数据。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
+            }
             "about" -> GlassSheet(title = "关于 MyTranscript", onDismiss = { sheet = null }) {
+                SheetRow(
+                    label = "开源许可",
+                    supporting = "MIT License · 2026；第三方依赖（Kotlin / Coroutines / Jetpack Compose / Media3 / Vosk 等）版权与许可归各自作者所有",
+                    value = "MIT",
+                ) { sheet = "licenses" }
+                SheetRow(
+                    label = "项目主页",
+                    supporting = "github.com/lzoreal/MyTranscript",
+                    value = "在浏览器打开",
+                ) {
+                    runCatching { uriHandler.openUri("https://github.com/lzoreal/MyTranscript") }
+                        .onFailure { vm.toast("无法打开浏览器：${it.message ?: "未找到可用的浏览器"}") }
+                }
                 Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
                     Text(
                         text = "MyTranscript Cover MVP",
