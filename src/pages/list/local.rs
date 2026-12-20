@@ -114,17 +114,18 @@ impl AppState {
                 "用本机 Whisper 逐个转写列表里还没有文字稿的本地文件；已有稿的自动跳过，结果存本机缓存",
             ))
             .relative()
-            .h(px(30.))
+            // 真壳 `.mini-btn`：32 高、横内距 10、透明描边、12.5px 字。
+            .h(px(32.))
             .px(px(10.))
             .flex()
             .items_center()
             .justify_center()
             .gap(px(4.))
             .border_1()
-            .border_color(p.line)
+            .border_color(p.line.opacity(0.))
             .rounded(p.r(8.))
             .font_family(p.font())
-            .text_size(px(11.))
+            .text_size(px(12.5))
             .text_color(batch_col)
             .cursor_pointer()
             .overflow_hidden()
@@ -141,6 +142,7 @@ impl AppState {
             .child(div().flex().ml_auto().child(batch_btn));
         let mut list = div().flex().flex_col().child(filter_row);
 
+        let file_count = files.len();
         for (i, (path, size)) in files.into_iter().enumerate() {
             let it = crate::local::item(&path, size);
             let row_key = format!("lf-row-{i}");
@@ -199,8 +201,7 @@ impl AppState {
                 .gap(px(12.))
                 .py(if p.sharp { px(8.) } else { px(12.) })
                 .when(!p.sharp, |d| d.min_h(px(64.)))
-                .border_b_1()
-                .border_color(p.line)
+                .when(i + 1 < file_count, |d| d.border_b_1().border_color(p.line))
                 .cursor_pointer()
                 .overflow_hidden()
                 .child(self.rt.motion().hover_wash(
@@ -272,17 +273,13 @@ impl AppState {
             // 点击 ✕ 不应顺带打开文件：事件在子元素处理，gpui 不向上冒泡到 on_click。
             list = list.child(row);
         }
-        div()
-            .mt(px(20.))
+        let mut body = div().mt(px(20.));
+        if !p.pack.poster() {
             // AES-01：海报墙「去容器」——本地文件列表不留外层卡，行直接落在暗房底上。
-            .when(!p.pack.poster(), |d| {
-                d.p(px(18.))
-                    .border_1()
-                    .border_color(p.surface_line())
-                    .rounded(p.r(10.))
-                    .bg(p.surface())
-            })
-            .child(list)
+            // 浮岛主题走统一 card_shell（Glass2 22 / LiquidGlass 26 圆角 + 渐变玻璃）。
+            body = card_shell(p, "", "");
+        }
+        body.child(list)
     }
 }
 
