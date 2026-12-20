@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 仅 debug 构建允许回环地址明文 HTTP，用于本机 mock WebDAV 同步验收；release 保持 usesCleartextTraffic=false。 -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>
