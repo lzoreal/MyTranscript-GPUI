@@ -3,7 +3,7 @@
 use super::*;
 use crate::data::Episode;
 use crate::icons;
-use crate::state::ui::SEARCH_TAB_LIBRARY;
+use crate::state::ui::SearchTab;
 
 impl AppState {
     pub(in crate::pages) fn search_console(
@@ -13,7 +13,7 @@ impl AppState {
     ) -> Div {
         let query = self.ui.query().clone();
         let q = query.to_lowercase();
-        let tab = self.ui.search_tab() as usize;
+        let tab = self.ui.search_tab();
         let poster = p.pack.poster();
         let head = ui::page_head(
             p,
@@ -67,7 +67,7 @@ impl AppState {
         let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("sq-go")
             .on_click(cx.listener(|this, _, _, cx| {
-                *this.ui.search_tab_mut() = 0;
+                this.ui.set_search_tab(SearchTab::All);
                 cx.notify();
             }));
 
@@ -110,17 +110,27 @@ impl AppState {
                 .child(go)
         };
 
-        let names: &[&str] = if poster {
-            &["全部", "我的播客", "单集"]
+        let names: &[(&str, SearchTab)] = if poster {
+            &[
+                ("全部", SearchTab::All),
+                ("我的播客", SearchTab::Shows),
+                ("单集", SearchTab::Episodes),
+            ]
         } else {
-            &["全部", "我的播客", "单集", "当前文字稿", "文字稿库"]
+            &[
+                ("全部", SearchTab::All),
+                ("我的播客", SearchTab::Shows),
+                ("单集", SearchTab::Episodes),
+                ("当前文字稿", SearchTab::CurrentDoc),
+                ("文字稿库", SearchTab::Library),
+            ]
         };
         let mut tabs = div().flex().items_center().gap(px(22.)).mt(px(16.));
         if poster {
             tabs = tabs.h(px(32.4));
         }
-        for (i, n) in names.iter().enumerate() {
-            let on = i == tab;
+        for (i, &(n, target)) in names.iter().enumerate() {
+            let on = target == tab;
             let tab_el = div()
                 .id(("sq-tab", i))
                 .h(px(if poster { 32.4 } else { 30. }))
@@ -138,7 +148,7 @@ impl AppState {
                 })
                 .child(n.to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    *this.ui.search_tab_mut() = i as u8;
+                    this.ui.set_search_tab(target);
                     cx.notify();
                 }));
             tabs = tabs.child(tab_el);
@@ -208,10 +218,16 @@ impl AppState {
             .text_color(p.dim)
             .child("索引保存在本机 IndexedDB，不上传；打开过的单集也会自动索引。");
 
-        // 结果：tab 0/2 查单集，tab 1 查节目
+        // 结果：全部/单集/文字稿库查单集，全部/我的播客/当前文字稿查节目
         let mut body = div().flex().flex_col();
-        let want_ep = tab == 0 || tab == 2 || tab == SEARCH_TAB_LIBRARY as usize;
-        let want_show = tab == 0 || tab == 1 || tab == 3;
+        let want_ep = matches!(
+            tab,
+            SearchTab::All | SearchTab::Episodes | SearchTab::Library
+        );
+        let want_show = matches!(
+            tab,
+            SearchTab::All | SearchTab::Shows | SearchTab::CurrentDoc
+        );
         let mut rows: Vec<Episode> = Vec::new();
         if want_ep {
             rows = self
@@ -219,20 +235,22 @@ impl AppState {
                 .episodes()
                 .iter()
                 .filter(|e| {
-                    // tab 3 = 当前文字稿；SEARCH_TAB_LIBRARY = 文字稿库（只查索引里有的）
-                    if tab == 3 {
-                        return &e.id == self.rt.doc_for()
-                            && (q.is_empty() || doc_has(self.rt.doc().as_ref(), &q));
-                    }
-                    if tab == SEARCH_TAB_LIBRARY as usize {
-                        let cached = self.rt.search_docs().get(&e.id);
-                        return self.library.indexed().contains(&e.id)
-                            && (q.is_empty()
-                                || e.title.to_lowercase().contains(&q)
-                                || e.show.to_lowercase().contains(&q)
-                                || cached
-                                    .map(|d| doc_has(Some(d.as_ref()), &q))
-                                    .unwrap_or(false));
+                    match tab {
+                        SearchTab::CurrentDoc => {
+                            return &e.id == self.rt.doc_for()
+                                && (q.is_empty() || doc_has(self.rt.doc().as_ref(), &q));
+                        }
+                        SearchTab::Library => {
+                            let cached = self.rt.search_docs().get(&e.id);
+                            return self.library.indexed().contains(&e.id)
+                                && (q.is_empty()
+                                    || e.title.to_lowercase().contains(&q)
+                                    || e.show.to_lowercase().contains(&q)
+                                    || cached
+                                        .map(|d| doc_has(Some(d.as_ref()), &q))
+                                        .unwrap_or(false));
+                        }
+                        _ => {}
                     }
                     q.is_empty()
                         || e.title.to_lowercase().contains(&q)

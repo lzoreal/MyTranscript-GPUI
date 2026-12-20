@@ -8,8 +8,15 @@ use gpui::{FocusHandle, ScrollHandle};
 use crate::app::{Page, Sheet};
 use crate::form::Field;
 
-/// 搜索页「文字稿库」页签编号（检索台与 tick 预取共用）。
-pub(crate) const SEARCH_TAB_LIBRARY: u8 = 4;
+/// 搜索页签。属于会话 UI，不落盘。
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SearchTab {
+    All,
+    Shows,
+    Episodes,
+    CurrentDoc,
+    Library,
+}
 
 /// 需要用户确认的破坏性操作。只存参数，真正执行在 `app/confirm.rs`。
 #[derive(Clone, PartialEq, Debug)]
@@ -430,7 +437,7 @@ pub struct Ui {
     /// 广告区间「手动标记」进行中：`(单集 id, 起点秒)`；None = 没在标
     ad_mark: Option<(String, f32)>,
     radio_tab: u8,
-    search_tab: u8,
+    search_tab: SearchTab,
     query: String,
 
     // —— 输入与焦点 ——
@@ -714,7 +721,7 @@ impl Ui {
             find_at: 0,
             ad_mark: None,
             radio_tab: 0,
-            search_tab: 0,
+            search_tab: SearchTab::All,
             query: String::new(),
 
             field_focus: None,
@@ -1159,11 +1166,11 @@ impl Ui {
     pub fn radio_tab_mut(&mut self) -> &mut u8 {
         &mut self.radio_tab
     }
-    pub fn search_tab(&self) -> u8 {
+    pub(crate) fn search_tab(&self) -> SearchTab {
         self.search_tab
     }
-    pub fn search_tab_mut(&mut self) -> &mut u8 {
-        &mut self.search_tab
+    pub(crate) fn set_search_tab(&mut self, tab: SearchTab) {
+        self.search_tab = tab;
     }
     pub fn query(&self) -> &String {
         &self.query
