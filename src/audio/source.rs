@@ -262,6 +262,10 @@ struct Prefetch {
     stop: AtomicBool,
 }
 
+/// 同一个预取源最多同时保留几条拉流线程：一次 seek 换代只会把旧线程标记为过期，
+/// 它可能还卡在阻塞读里；不限并发时连续拖动会一路新建线程/连接。
+const MAX_FETCH: usize = 2;
+
 struct PreBuf {
     /// `data` 第一个字节在文件里的绝对偏移
     start: u64,
@@ -270,6 +274,8 @@ struct PreBuf {
     err: Option<String>,
     /// 每 seek 一次 +1：拉流线程发现换代就丢掉手头这块、从新起点重来
     epoch: u64,
+    /// 正在为哪些代跑着拉流线程（长度不超过 `MAX_FETCH`）
+    running: Vec<u64>,
 }
 
 impl Prefetch {
@@ -286,25 +292,39 @@ impl Prefetch {
         m.start + m.data.len() as u64
     }
 
-    /// 控制器：看到换代就给这一代支一条拉流线程，**自己不等老的**。
+    /// 控制器：为「最新一代」支一条拉流线程，但并发线程数封顶 `MAX_FETCH`。
     ///
-    /// 以前是一条线程串行发请求，seek 之后新位置的请求得排在旧位置那条后面
-    /// （广告链上一次请求能挂十几秒），实测拖一下进度条要哑十几秒才出声。
-    /// 现在每一代各拉各的：旧的发现 `epoch` 变了就丢掉手上那块退出。
+    /// 以前每次 seek 换代都无条件新开线程，旧的阻塞读最长要挂 30–45s；连续拖动会攒出
+    /// 一串线程和连接。现在最多同时两条：最新一代优先拿空位，旧线程退出后立刻补位。
     fn pump(self: Arc<Self>) {
-        let mut epoch = u64::MAX;
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return;
             }
-            let cur = self.lock().epoch;
-            if cur != epoch {
-                epoch = cur;
+            let spawn = {
+                let mut m = self.lock();
+                let cur = m.epoch;
+                let need = !m.running.contains(&cur)
+                    && m.running.len() < MAX_FETCH
+                    && !m.eof
+                    && m.err.is_none();
+                if need {
+                    m.running.push(cur);
+                    Some(cur)
+                } else {
+                    None
+                }
+            };
+            if let Some(era) = spawn {
                 let me = self.clone();
-                crate::task::spawn("audio-fetch", move || me.fetch(epoch));
-                continue;
+                crate::task::spawn("audio-fetch", move || {
+                    me.fetch(era);
+                    let mut m = me.lock();
+                    m.running.retain(|&x| x != era);
+                    me.cv.notify_all();
+                });
             }
-            // 等「消费了」或「换代了」：300ms 兜底，免得 notify 丢了就永远睡着
+            // 等「消费了 / 换代了 / 某条拉流线程退出了」；300ms 兜底
             let m = self.lock();
             let _ = self.cv.wait_timeout(m, Duration::from_millis(300));
         }
@@ -316,7 +336,7 @@ impl Prefetch {
     /// 每块都要重新握手 + 1–2 秒 TTFB；按 42s 一块算，一次 TTFB 就够把 3.7s 的
     /// 设备缓冲播空 —— 听感就是「开播几秒后必卡一下」。改成 `bytes=N-` 一条长连接
     /// 连续读，吞吐就是这条连接的真实速度，缓冲满了就不读（TCP 背压），不浪费流量。
-    fn fetch(self: Arc<Self>, era: u64) {
+    fn fetch(&self, era: u64) {
         // 一条线程一个 Agent：连接池、代理设置都在这里复用
         let agent = agent();
         loop {
@@ -430,6 +450,7 @@ impl HttpSource {
                 eof: total.is_some_and(|t| got >= t),
                 err: None,
                 epoch: 0,
+                running: Vec::new(),
             }),
             cv: Condvar::new(),
             url: effective,
@@ -520,6 +541,7 @@ impl HttpSource {
                 eof: false,
                 err: None,
                 epoch: 0,
+                running: Vec::new(),
             }),
             cv: Condvar::new(),
             url: effective,
@@ -856,7 +878,7 @@ impl Shared {
 
 #[cfg(test)]
 mod tap_tests {
-    use super::{Shared, TAP_RATE, cors_proxy_url};
+    use super::{MAX_FETCH, PreBuf, Prefetch, Shared, TAP_RATE, cors_proxy_url};
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 
     fn shared() -> Shared {
@@ -912,6 +934,88 @@ mod tap_tests {
         assert_eq!(s.tap_lead_secs(), 45);
         s.tap_lead(0);
         assert_eq!(s.tap_lead_secs(), 0);
+    }
+
+    /// 连续 seek 换代时拉流线程数必须封顶，且旧线程退出后能补上最新一代。
+    #[test]
+    fn prefetch_bounds_workers_across_rapid_seeks() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::Arc;
+        use std::sync::atomic::Ordering;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv_stop = Arc::new(AtomicBool::new(false));
+        let srv_stop2 = srv_stop.clone();
+        let srv = std::thread::spawn(move || {
+            listener.set_nonblocking(true).ok();
+            let mut handlers = Vec::new();
+            while !srv_stop2.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut s, _)) => {
+                        handlers.push(std::thread::spawn(move || {
+                            let mut buf = [0u8; 1024];
+                            let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(200)));
+                            let _ = s.read(&mut buf);
+                            std::thread::sleep(std::time::Duration::from_millis(400));
+                            let head = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-1023/2048\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n";
+                            let _ = s.write_all(head.as_bytes());
+                            let _ = s.write_all(&vec![0u8; 1024]);
+                        }));
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+            for h in handlers {
+                let _ = h.join();
+            }
+        });
+
+        let pre = Arc::new(Prefetch {
+            m: std::sync::Mutex::new(PreBuf {
+                start: 0,
+                data: std::collections::VecDeque::new(),
+                eof: false,
+                err: None,
+                epoch: 0,
+                running: Vec::new(),
+            }),
+            cv: std::sync::Condvar::new(),
+            url: format!("http://{addr}/a.mp3"),
+            stop: AtomicBool::new(false),
+        });
+        let p = pre.clone();
+        crate::task::spawn("audio-prefetch-test", move || p.pump());
+
+        let mut peak = 0usize;
+        for _ in 0..20 {
+            {
+                let mut m = pre.lock();
+                m.epoch += 1;
+                pre.cv.notify_all();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            peak = peak.max(pre.lock().running.len());
+        }
+        assert!(
+            peak <= MAX_FETCH,
+            "rapid seeks spawned {peak} concurrent fetch workers (cap {MAX_FETCH})"
+        );
+
+        // 停泵后，已经在飞的旧请求最多 400ms 返回并退出，不会长期占线程表。
+        pre.stop.store(true, Ordering::Relaxed);
+        pre.cv.notify_all();
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        assert!(
+            pre.lock().running.is_empty(),
+            "fetch workers should exit after response returns"
+        );
+        srv_stop.store(true, Ordering::Relaxed);
+        let _ = srv.join();
     }
 
     #[test]
