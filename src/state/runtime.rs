@@ -94,6 +94,8 @@ pub struct Runtime {
     ai_models_status: Option<(String, bool)>,
     tr_status: Option<(String, bool)>,
     tr_inflight: HashSet<String>,
+    /// 自动翻译失败后的退避表：原文 → (连续失败次数, 允许再次尝试的时刻)
+    tr_failed: HashMap<String, (u32, Instant)>,
     tr_last_prime: Instant,
     tr_autotest: bool,
     asr_autotest: bool,
@@ -253,6 +255,7 @@ impl Runtime {
             ai_models_status: None,
             tr_status: None,
             tr_inflight: HashSet::new(),
+            tr_failed: HashMap::new(),
             tr_last_prime: Instant::now(),
             tr_autotest: false,
             asr_autotest: false,
@@ -486,6 +489,12 @@ impl Runtime {
     }
     pub fn tr_inflight_mut(&mut self) -> &mut HashSet<String> {
         &mut self.tr_inflight
+    }
+    pub fn tr_failed(&self) -> &HashMap<String, (u32, Instant)> {
+        &self.tr_failed
+    }
+    pub fn tr_failed_mut(&mut self) -> &mut HashMap<String, (u32, Instant)> {
+        &mut self.tr_failed
     }
     pub fn tr_last_prime(&self) -> Instant {
         self.tr_last_prime

@@ -339,14 +339,20 @@ impl AppState {
             cx.notify();
         }
         let mut want: Vec<String> = Vec::new();
+        let now = std::time::Instant::now();
         while i < doc.cues.len() && want.len() < 4 {
             let c = &doc.cues[i];
             let text = c.en.trim();
             let missing = c.zh.as_deref().map(|z| z.trim().is_empty()).unwrap_or(true);
+            let backing_off = self
+                .rt
+                .tr_failed()
+                .get(text)
+                .is_some_and(|(_, until)| now < *until);
             if !text.is_empty()
                 && missing
                 && !self.rt.tr_inflight().contains(text)
-                && !self.rt.tr_inflight().iter().any(|t| t == text)
+                && !backing_off
                 && self.rt.tr_cache().cached(text).is_none()
             {
                 want.push(text.to_string());
@@ -363,6 +369,7 @@ impl AppState {
         let cache = self.rt.tr_cache().clone();
         self.claim(crate::events::Task::TrPrime);
         crate::task::spawn("tr-prime", move || {
+            let attempted = want.clone();
             let mut pairs = Vec::new();
             for text in want {
                 if let Ok(out) =
@@ -374,7 +381,7 @@ impl AppState {
                     pairs.push((text, zh));
                 }
             }
-            let _ = tx.send(crate::events::AppEvent::TrPrime(pairs));
+            let _ = tx.send(crate::events::AppEvent::TrPrime { attempted, pairs });
         });
         cx.notify();
     }

@@ -160,11 +160,36 @@ impl AppState {
                 });
                 true
             }
-            AppEvent::TrPrime(pairs) => {
+            AppEvent::TrPrime { attempted, pairs } => {
                 self.done(Task::TrPrime);
                 let mut dirty = false;
+                let ok_texts: std::collections::HashSet<&str> =
+                    pairs.iter().map(|(t, _)| t.as_str()).collect();
+                // 在飞标记必须按「本次尝试的全部原文」清理：失败/空译文不清理会让这些句子
+                // 永远留在 tr_inflight 里，之后再也不重试。
+                let now = std::time::Instant::now();
+                for text in &attempted {
+                    self.rt.tr_inflight_mut().remove(text);
+                    if ok_texts.contains(text.as_str()) {
+                        self.rt.tr_failed_mut().remove(text);
+                    } else {
+                        let fails = self
+                            .rt
+                            .tr_failed()
+                            .get(text)
+                            .map(|(n, _)| n.saturating_add(1))
+                            .unwrap_or(1);
+                        let secs = 15u64.saturating_mul(1u64 << (fails.min(4) - 1)).min(240);
+                        self.rt.tr_failed_mut().insert(
+                            text.clone(),
+                            (fails, now + std::time::Duration::from_secs(secs)),
+                        );
+                    }
+                }
+                if self.rt.tr_failed().len() > 512 {
+                    self.rt.tr_failed_mut().retain(|_, (_, until)| *until > now);
+                }
                 for (text, zh) in pairs {
-                    self.rt.tr_inflight_mut().remove(&text);
                     let mut n = 0;
                     if let Some(doc) = self.rt.doc_mut().as_mut() {
                         for c in doc.cues.iter_mut() {

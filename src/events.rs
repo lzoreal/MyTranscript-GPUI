@@ -46,7 +46,10 @@ pub enum AppEvent {
     AiProbe(String),
     AiModels(AppResult<Vec<(String, String)>>),
     TrProbe(AppResult<String>),
-    TrPrime(Vec<(String, String)>),
+    TrPrime {
+        attempted: Vec<String>,
+        pairs: Vec<(String, String)>,
+    },
     Asr {
         ep: String,
         res: AppResult<Vec<Seg>>,
@@ -210,7 +213,7 @@ impl AppEvent {
             Self::AiProbe(_) => "ai-probe",
             Self::AiModels(_) => "ai-models",
             Self::TrProbe(_) => "tr-probe",
-            Self::TrPrime(_) => "tr-prime",
+            Self::TrPrime { .. } => "tr-prime",
             Self::Asr { .. } => "asr",
             Self::ClipNow { .. } => "clip-now",
             Self::Caption { .. } => "caption",
