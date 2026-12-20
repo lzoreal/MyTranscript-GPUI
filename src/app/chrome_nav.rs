@@ -488,7 +488,11 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .w(px(if island { 262. } else { 220. }))
+            .w(px(if island {
+                262.
+            } else {
+                crate::layout::SIDEBAR_W
+            }))
             .h_full()
             .flex_shrink_0()
             .when(island, |d| {
@@ -542,6 +546,7 @@ impl AppState {
             })
             .when(!island, |d| {
                 if surv {
+                    // 真壳 surveillance `.sidebar{padding:18px 12px;border-right:1px solid #29332e}`
                     d.relative()
                         .border_r_1()
                         .border_color(p.line)
@@ -560,9 +565,9 @@ impl AppState {
             })
             .px(px(if maxi {
                 18.
-            } else if mono {
+            } else if mono || surv {
                 12.
-            } else if light || surv {
+            } else if light {
                 14.
             } else if island {
                 12.

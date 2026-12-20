@@ -606,6 +606,8 @@ impl AppState {
             .flex()
             .flex_col()
             .w_full()
+            .max_w(px(if light { 1120. } else { 1240. }))
+            .mx_auto()
             .mt(px(26.))
             .child(hero)
             .when(!light && !self.ui.guide_hidden(), |d| d.child(guide))

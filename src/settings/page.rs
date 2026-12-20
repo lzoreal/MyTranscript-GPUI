@@ -237,7 +237,15 @@ impl AppState {
             .flex()
             .flex_col()
             // 官方 console：`.page{padding:26px 26px 46px}`；海报墙外层已给 26/3.2vw/78
-            .px(px(if poster { 0. } else { 26. }))
+            // console 的 `.main` 无内距，保留页面自带 26px（真壳 `.page{padding:26px 26px 46px}`）；
+            // 其余主题的左右内距已由 page_body 按 `.main` gutter 统一提供，海报墙满幅。
+            .px(px(if poster {
+                0.
+            } else if p.kind == crate::theme::Kind::Console {
+                26.
+            } else {
+                0.
+            }))
             .pt(px(if poster { 0. } else { 26. }))
             .pb(px(if poster { 0. } else { 46. }))
             .child(head)

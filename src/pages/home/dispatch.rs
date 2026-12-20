@@ -925,6 +925,11 @@ impl AppState {
         div()
             .flex()
             .flex_col()
+            .w_full()
+            // 真壳 `.ledger-home{max-width:1120px;margin:0 auto}`：监控首页内容居中定宽，
+            // 不是贴着侧栏左对齐（否则 1440 下左挤 0 边、右侧空一大块）。
+            .max_w(px(1120.))
+            .mx_auto()
             .child(mast)
             .child(cont_block)
             .child(recent)

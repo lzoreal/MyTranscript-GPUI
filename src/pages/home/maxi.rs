@@ -306,6 +306,7 @@ impl AppState {
             .flex_col()
             .w_full()
             .max_w(px(1180.))
+            .mx_auto()
             .px(px(30.))
             .pb(px(130.))
             .child(mast)

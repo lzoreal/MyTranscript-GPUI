@@ -440,7 +440,10 @@ impl AppState {
             .flex()
             .flex_col()
             .w_full()
-            .px(px(20.))
+            // 真壳 `.ledger-home{max-width:1120px;margin:0 auto}`；左右 20px 已由 page_body 的
+            // `.main` gutter 提供，这里不再重复加内距。
+            .max_w(px(1120.))
+            .mx_auto()
             .pb(px(130.))
             .child(div().mt(px(16.)).child(mast))
             .child(section_head("继续收听", "上次停在这里".into()))

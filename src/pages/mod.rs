@@ -198,11 +198,16 @@ impl AppState {
             let side0 = if p.kind == crate::theme::Kind::Console {
                 rail0
             } else if self.prefs.sidebar() {
-                rail0.max(220.)
+                rail0.max(crate::layout::SIDEBAR_W)
             } else {
                 0.
             };
-            let avail0 = (window.viewport_size().width.as_f32() - side0 - 52.).max(320.);
+            let pad0 = if p.pack.poster() || p.kind == crate::theme::Kind::Console {
+                52.
+            } else {
+                crate::layout::main_gutter(p.pack) * 2.
+            };
+            let avail0 = (window.viewport_size().width.as_f32() - side0 - pad0).max(320.);
             *self.ui.narrow_mut() = avail0 < 680.;
             *self.ui.content_w_mut() = avail0;
         }
@@ -231,78 +236,60 @@ impl AppState {
             Page::Episode => self.page_episode(p, cx).into_any_element(),
             Page::Reader => self.page_reader(p, window, cx).into_any_element(),
         };
-        // 报纸 / 影集 / 播控台是宽版式，内容区跟着放宽；海报墙要更宽
-        // 官方 console：`html[data-theme="console"] .page{padding:26px 26px 46px}` 且 max-width 被放开，
-        // 正文直接铺满整幅（1440 下从 26 到 1414），不是居中的定宽栏。
-        // 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）会从整幅里吃掉一条竖带，
-        // 页面宽度必须扣掉它，否则窄窗下三列版式会被窗口右缘裁掉。
-        let rail = if p.pack.island() {
-            crate::layout::RAIL_W
-        } else {
-            0.
-        };
-        let poster = p.pack.poster();
+        // 真壳外壳：`.app{grid-template-columns:238px minmax(0,1fr)}` + `.main{padding:0 G px ...}`
+        // + `.page{max-width:1480px;margin:0 auto}`。页面容器宽度 = 侧栏右侧剩余可用宽度、
+        // 封顶 1480 + 两侧 main 内距，再在剩余空间里居中（不能左对齐定宽，否则宽窗右侧大片空白、
+        // 左侧又贴着侧栏）。
+        // 官方 console：`.main` 无内距、`.page{padding:26px 26px 46px}`，交由各页自己画内距。
+        // 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）仍从整幅里吃掉 RAIL_W 竖带。
+        let pack = p.pack;
+        let poster = pack.poster();
+        let island = pack.island();
+        let console = p.kind == crate::theme::Kind::Console;
         let page_now = self.ui.page();
         let vw0 = window.viewport_size().width.as_f32();
-        let width = if poster {
-            // 真壳 `.page{max-width:none}`：海报墙主题内容就是整幅视口
-            vw0.max(crate::layout::MIN_COL_W)
-        } else if p.kind == crate::theme::Kind::Console
-            || (p.pack.island() && !self.prefs.sidebar())
-        {
-            // 真壳 console 的 `.page` 自带 26 内距、宽度就是整幅；外层再减 52 会变成双重内缩
-            (window.viewport_size().width.as_f32() - rail).max(crate::layout::MIN_COL_W)
-        } else if p.pack.island() {
-            // 玻璃包 `.main{max-width:none;padding:0 26px}`：正文跟着整幅铺开，
-            // 不能再套 1032 定宽稿（那样 1440 下播客库只剩 2 列）。
-            (vw0 - rail).max(crate::layout::MIN_COL_W)
-        } else if p.pack.poster() {
-            (crate::layout::PAGE_NEWS_W - rail).max(crate::layout::MIN_COL_W)
-        } else {
-            (crate::layout::design_w(p.kind).unwrap_or(crate::layout::PAGE_DEFAULT_W) - rail)
-                .max(crate::layout::MIN_COL_W)
-        };
-        // 设计稿宽度是 1120/1440 下的目标值；窗口更窄时必须让位，否则整栏会被窗口右缘裁掉。
-        // 左侧栏是浮在内容上的：非播控台的版式要把它整条宽度让出来。
+        let rail = if island { crate::layout::RAIL_W } else { 0. };
+        let gutter = crate::layout::main_gutter(pack);
         let side = if poster {
             0.
-        } else if p.kind == crate::theme::Kind::Console {
+        } else if console {
             rail
         } else if self.prefs.sidebar() {
             rail.max(crate::layout::SIDEBAR_W)
         } else {
             0.
         };
-        // 播控台/设置页自己在页面里画 26 内距（真壳 `.page{padding:26px}`），这里不能再扣 52，
-        // 否则内容宽会少一整条（1120 下 1068 → 1016，电台四列会掉成三列）。
-        let own_pad = poster
-            || p.pack.island()
-            || p.kind == crate::theme::Kind::Console
-            || self.ui.page() == Page::Settings;
-        let avail = crate::layout::avail_w(window.viewport_size().width.as_f32(), side, own_pad);
-        let width = width.min(avail);
-        *self.ui.page_w_mut() = width;
+        let width = if poster {
+            // 真壳 `.page{max-width:none}`：海报墙主题内容就是整幅视口
+            vw0.max(crate::layout::MIN_COL_W)
+        } else if console {
+            // 真壳 console：`.main{padding:0}`、`.page{padding:26px 26px 46px}`，正文铺满整幅
+            (vw0 - side).max(crate::layout::MIN_COL_W)
+        } else {
+            crate::layout::page_w(vw0, side, gutter, crate::layout::PAGE_MAX_W)
+        };
+        let pad_x = if poster || console { 0. } else { gutter };
+        *self.ui.page_w_mut() = (width - pad_x * 2.).max(crate::layout::MIN_COL_W);
         *self.ui.page_h_mut() = window.viewport_size().height.as_f32().max(200.);
         if crate::probe::on("MYT_GEO") {
             crate::log_debug!(
                 "geo",
-                "vw={:.0} side={:.0} own_pad={} avail={:.0} width={:.0}",
-                window.viewport_size().width.as_f32(),
+                "vw={:.0} side={:.0} gutter={:.0} page_w={:.0} content_w={:.0}",
+                vw0,
                 side,
-                own_pad,
-                avail,
-                width
+                pad_x,
+                width,
+                (width - pad_x * 2.).max(0.)
             );
         }
         div()
             .w_full()
             .max_w(px(width))
+            .mx_auto()
             .flex()
             .flex_col()
-            // 真壳玻璃包 `.main{padding:0 26px}`：除设置页自己带页内距外，统一在版心两侧留 26。
-            .when(p.pack.island() && page_now != Page::Settings, |d| {
-                d.px(px(crate::layout::PAGE_PAD))
-            })
+            // 真壳 `.main` 左右内距（基础 32 / 液态玻璃 26 / 单色·监控 20）
+            .when(pad_x > 0., |d| d.px(px(pad_x)))
             .when(
                 poster && page_now != Page::Home && page_now != Page::Reader,
                 |d| {

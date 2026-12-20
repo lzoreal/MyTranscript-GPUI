@@ -757,14 +757,15 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            // 官方 console：`.page{padding:26px 26px 46px}`
-            .px(px(if surv {
-                20.
-            } else if p.pack.poster() {
-                0.
-            } else {
-                26.
-            }))
+            // console：`.page{padding:26px 26px 46px}` 自己画内距；其余主题的左右内距由
+            // page_body 按 `.main` gutter 统一提供（mono-tech / surveillance 已是 20）。
+            .px(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
             .pt(px(if surv || p.pack.poster() { 0. } else { 26. }))
             .pb(px(46.))
             .child(head)
