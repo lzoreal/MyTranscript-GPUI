@@ -18,6 +18,16 @@ const LOOP_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24
 const RADIO_BASE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="10" r="2.1"/></svg>"#;
 const RADIO_HI: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>"#;
 
+/// 真壳 `.card.card-pad` 的主题内距：基础 18，`minimal-maxi` 覆盖为 30×28，
+/// `mono-tech` / `surveillance` 覆盖为 14×16。
+pub(super) fn card_pad_x(p: &Palette) -> f32 {
+    match p.pack {
+        crate::theme::Pack::MinimalMaxi => 28.,
+        crate::theme::Pack::MonoTech | crate::theme::Pack::Surveillance => 16.,
+        _ => 18.,
+    }
+}
+
 pub(super) fn big_card(p: &Palette) -> Div {
     let d = div().flex().flex_col();
     if p.pack.poster() {
@@ -25,7 +35,17 @@ pub(super) fn big_card(p: &Palette) -> Div {
         // 靠 sechead 的字重与留白分层（调用方已有 15px 间距，这里补到 26）。
         d.pb(px(11.))
     } else {
-        d.p(px(18.)).border_1().border_color(p.line).bg(p.panel)
+        let pad_x = card_pad_x(p);
+        let pad_y = match p.pack {
+            crate::theme::Pack::MinimalMaxi => 30.,
+            crate::theme::Pack::MonoTech | crate::theme::Pack::Surveillance => 14.,
+            _ => 18.,
+        };
+        d.px(px(pad_x))
+            .py(px(pad_y))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel)
     }
 }
 
@@ -34,7 +54,17 @@ pub(super) fn indep_card(p: &Palette) -> Div {
     if p.pack.poster() {
         d.pb(px(11.))
     } else {
-        d.p(px(18.)).border_1().border_color(p.line).bg(p.panel)
+        let pad_x = card_pad_x(p);
+        let pad_y = match p.pack {
+            crate::theme::Pack::MinimalMaxi => 30.,
+            crate::theme::Pack::MonoTech | crate::theme::Pack::Surveillance => 14.,
+            _ => 18.,
+        };
+        d.px(px(pad_x))
+            .py(px(pad_y))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel)
     }
 }
 

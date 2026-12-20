@@ -8,8 +8,8 @@ use crate::ui::{self};
 use gpui::{Div, FontWeight, div, px};
 
 use super::modes_parts::{
-    big_card, indep_card, poster_art_stage, poster_empty, poster_mode_disc, poster_radio_dot,
-    preview, sechead,
+    big_card, card_pad_x, indep_card, poster_art_stage, poster_empty, poster_mode_disc,
+    poster_radio_dot, preview, sechead,
 };
 
 impl AppState {
@@ -52,6 +52,9 @@ impl AppState {
             ),
         ];
         let mut cards = div().flex().gap(px(12.));
+        // 真壳 `.listen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}`：
+        // 「播完之后」3 张卡也按两列铺（不足一行留空），不能硬编码 509 导致右侧空一截。
+        let col_w = ((self.ui.content_w() - card_pad_x(p) * 2. - 12.) / 2.).max(160.);
         for (i, (label, car, desc, scene)) in appearance.into_iter().enumerate() {
             let on = (self.prefs.mode() == 1) == car;
             if poster {
@@ -170,19 +173,21 @@ impl AppState {
                     .p(px(16.))
                     .flex_1()
                     .min_w(px(0.))
-                    .rounded(p.r(13.))
+                    // 真壳 `.listen-card{border-radius:13px}` 不随主题直角化。
+                    .rounded(px(13.))
                     .border_1()
                     .border_color(if on { p.accent_ink } else { p.line })
-                    .bg(if on {
-                        if p.pack.poster() {
-                            p.accent.opacity(0.09)
-                        } else {
-                            crate::theme::tokens::console_accent_09()
-                        }
-                    } else {
-                        p.panel
-                    })
+                    // `.listen-card.selected{background:color-mix(accent 9%,panel)}`：
+                    // 各主题跟自己的 accent 混，console 的金色只属于 console。
+                    .bg(if on { p.accent.opacity(0.09) } else { p.panel })
                     .cursor_pointer()
+                    // DOM 顺序 `listen-ico → strong → small → em`：巨型预览图标在上，
+                    // 名称/说明/场景在下，与真壳一致。
+                    .child(preview(
+                        p,
+                        if car { "drive" } else { "doc" },
+                        if poster { 288.1 } else { 475. },
+                    ))
                     .child(
                         div()
                             .text_size(px(13.5))
@@ -200,17 +205,11 @@ impl AppState {
                     )
                     .child(
                         div()
-                            .mb(px(8.))
                             .text_size(px(11.))
                             .line_height(px(15.4))
                             .text_color(p.accent_ink)
                             .child(scene),
                     )
-                    .child(preview(
-                        p,
-                        if car { "drive" } else { "doc" },
-                        if poster { 288.1 } else { 475. },
-                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *this.prefs.mode_mut() = if car { 1 } else { 0 };
                         this.save();
@@ -338,19 +337,11 @@ impl AppState {
                     .gap(px(4.))
                     .p(px(16.))
                     .when(poster, |d| d.flex_1().min_w(px(0.)))
-                    .when(!poster, |d| d.w(px(509.)))
-                    .rounded(p.r(13.))
+                    .when(!poster, |d| d.w(px(col_w)))
+                    .rounded(px(13.))
                     .border_1()
                     .border_color(if on { p.accent_ink } else { p.line })
-                    .bg(if on {
-                        if p.pack.poster() {
-                            p.accent.opacity(0.09)
-                        } else {
-                            crate::theme::tokens::console_accent_09()
-                        }
-                    } else {
-                        p.panel
-                    })
+                    .bg(if on { p.accent.opacity(0.09) } else { p.panel })
                     .cursor_pointer()
                     .child(preview(p, icon, if poster { 288.1 } else { 475. }))
                     .child(
@@ -997,8 +988,20 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(if p.pack.poster() { 0. } else { 26. }))
+            .px(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
+            .pt(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
             // 海报墙底栏常驻窗口底部：页尾留出安全区，最后一行能滚到药丸上方。
             .pb(px(if poster { 132. } else { 46. }))
             .child(head)
