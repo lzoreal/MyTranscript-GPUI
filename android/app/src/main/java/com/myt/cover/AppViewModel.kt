@@ -268,6 +268,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var downloadedIds by mutableStateOf(emptySet<String>())
         private set
+    /** 已下载单集的字节数快照（随 downloadedIds 在 IO 线程一起预计算），UI 读取不再触盘 stat。 */
+    var downloadedSizes by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
     var downloadProgress by mutableStateOf<Map<String, Float>>(emptyMap())
         private set
     private val downloadJobs = HashMap<String, Job>()
@@ -508,7 +511,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) }
         aiConfigured = aiApiKey != null
         aiKeyMask = AiKeyRules.mask(aiApiKey)
-        downloadedIds = downloadRepo.listIds()
+        viewModelScope.launch { applyDownloadedSnapshot(loadDownloadedSnapshot()) }
         radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList())
         asrModelReady = asrRepository.isModelReady()
         asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
@@ -624,7 +627,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 数据访问 ----------
-    val shows: List<Show> get() = data?.shows.orEmpty() + externalShows
+    private var showsCacheData: AppData? = null
+    private var showsCacheExternal: List<Show>? = null
+    private var showsCache: List<Show> = emptyList()
+
+    /** 内置目录 + 外部源合并列表；按底层状态引用缓存，状态未变时反复读取不再每次拼新 List。 */
+    val shows: List<Show>
+        get() {
+            val d = data
+            val ext = externalShows
+            if (d === showsCacheData && ext === showsCacheExternal) return showsCache
+            val merged = if (ext.isEmpty()) d?.shows.orEmpty() else d?.shows.orEmpty() + ext
+            showsCacheData = d
+            showsCacheExternal = ext
+            showsCache = merged
+            return merged
+        }
 
     fun show(id: String): Show? =
         data?.showsById?.get(id) ?: externalShows.firstOrNull { it.id == id }
@@ -1055,6 +1073,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         navigate(Screen.EpisodeDetail(episodeId))
     }
 
+    /** 从播放器/底栏播放菜单跳到当前节目详情页，并关闭播放器浮层。 */
+    fun openShowAndClosePlayer(showId: String) {
+        isPlayerOpen = false
+        navigate(Screen.ShowDetail(showId))
+    }
+
     fun playAndOpenPlayer(episode: Episode) {
         if (playbackState.currentMediaId != episode.id) {
             playEpisode(episode)
@@ -1261,7 +1285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
     fun localDownloadFile(episodeId: String): java.io.File? {
         val file = downloadRepo.fileFor(episodeId)
-        return if (isDownloaded(episodeId) && file.isFile && file.length() > 0L) file else null
+        return if (isDownloaded(episodeId) && (downloadedSizes[episodeId] ?: 0L) > 0L) file else null
     }
 
     fun hasLocalAudio(episodeId: String): Boolean = localDownloadFile(episodeId) != null
@@ -1323,11 +1347,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun downloadFraction(episodeId: String): Float? = downloadProgress[episodeId]
 
-    fun downloadedBytes(episodeId: String): Long = downloadRepo.sizeOf(episodeId)
+    fun downloadedBytes(episodeId: String): Long = downloadedSizes[episodeId] ?: 0L
 
-    fun downloadedTotalBytes(): Long = downloadedIds.sumOf { downloadRepo.sizeOf(it) }
+    fun downloadedTotalBytes(): Long = downloadedSizes.values.sum()
 
     fun pendingDownloadCount(): Int = runCatching { downloadRepo.listTasks().size }.getOrDefault(0)
+
+    private fun applyDownloadedSnapshot(snapshot: Pair<Set<String>, Map<String, Long>>) {
+        downloadedSizes = snapshot.second
+        downloadedIds = snapshot.first
+    }
+
+    private fun loadDownloadedSnapshot(): Pair<Set<String>, Map<String, Long>> {
+        val ids = downloadRepo.listIds()
+        return ids to ids.associateWith { downloadRepo.sizeOf(it) }
+    }
+
+    private suspend fun loadDownloadedSnapshotAsync(): Pair<Set<String>, Map<String, Long>> =
+        withContext(Dispatchers.IO) { loadDownloadedSnapshot() }
 
     fun startDownload(episode: Episode) {
         if (!episode.hasAudio) {
@@ -1372,7 +1409,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                downloadedIds = downloadRepo.listIds()
+                applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
                 downloadProgress = downloadProgress - episodeId
                 // 对齐原型「下载的单集会连文字稿一起存下来，离线也能读」：
                 // 下载完成后顺带把在线文字稿落盘到 files/transcripts；内置/离线 ASR 稿本就可离线读取。
@@ -1396,8 +1433,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 启动时（以及外部 RSS 加载完成后）恢复 tasks.json 里未完成的任务，自动续传 .part。 */
-    private fun resumePendingDownloads() {
-        val tasks = runCatching { downloadRepo.pendingTasks() }.getOrDefault(emptyList())
+    private suspend fun resumePendingDownloads() {
+        val tasks = withContext(Dispatchers.IO) {
+            runCatching { downloadRepo.pendingTasks() }.getOrDefault(emptyList())
+        }
         for (task in tasks) {
             if (task.episodeId in resumedTaskIds) continue
             val ep = episode(task.episodeId) ?: continue
@@ -1407,36 +1446,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("继续未完成的下载：${task.title}")
             startDownloadInternal(task.episodeId, task)
         }
-        runCatching { downloadRepo.deleteOrphanParts() }
+        withContext(Dispatchers.IO) { runCatching { downloadRepo.deleteOrphanParts() } }
     }
 
     fun cancelDownload(episodeId: String) {
         downloadJobs.remove(episodeId)?.cancel()
         downloadProgress = downloadProgress - episodeId
-        downloadRepo.delete(episodeId)
-        downloadedIds = downloadRepo.listIds()
         resumedTaskIds.remove(episodeId)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { downloadRepo.delete(episodeId) }
+            applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
+        }
         toast("已取消下载")
     }
 
     fun deleteDownload(episodeId: String) {
         downloadJobs.remove(episodeId)?.cancel()
         downloadProgress = downloadProgress - episodeId
-        downloadRepo.delete(episodeId)
-        downloadedIds = downloadRepo.listIds()
         resumedTaskIds.remove(episodeId)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { downloadRepo.delete(episodeId) }
+            applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
+        }
         toast("已删除下载")
     }
 
     fun clearDownloads() {
         val active = downloadJobs.keys.toList()
         active.forEach { downloadJobs.remove(it)?.cancel() }
-        val pending = runCatching { downloadRepo.listTasks().map { it.episodeId } }.getOrDefault(emptyList())
-        (downloadedIds + active + pending).distinct().forEach { downloadRepo.delete(it) }
+        val idsToDelete = downloadedIds + active
         downloadProgress = emptyMap()
-        downloadedIds = downloadRepo.listIds()
         resumedTaskIds.clear()
-        toast("已删除全部下载")
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val pending = runCatching { downloadRepo.listTasks().map { it.episodeId } }.getOrDefault(emptyList())
+                (idsToDelete + pending).distinct().forEach { downloadRepo.delete(it) }
+            }
+            applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
+            toast("已删除全部下载")
+        }
     }
 
     // ---------- 电台（直播流） ----------
