@@ -32,6 +32,13 @@ pub enum DlMsg {
     Err(String),
 }
 
+/// 跨集检索 / AI 问答两种后台命中回流共用 `AskLibHits`，用类型区分语义。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskLibMode {
+    Search,
+    Ai,
+}
+
 /// 后台任务回传的全部消息。
 pub enum AppEvent {
     /// 文字稿：`ep` 是发起时的单集 id，用来丢掉换集之后迟到的结果
@@ -203,7 +210,7 @@ pub enum AppEvent {
     AskLibHits {
         ep: String,
         req: u64,
-        ai: bool,
+        mode: AskLibMode,
         hits: Vec<mt_core::crossask::LibHit>,
         corpus_n: usize,
     },

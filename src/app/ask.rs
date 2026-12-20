@@ -245,7 +245,7 @@ impl AppState {
                 let _ = tx.send(crate::events::AppEvent::AskLibHits {
                     ep: cur_id,
                     req,
-                    ai: false,
+                    mode: crate::events::AskLibMode::Search,
                     hits,
                     corpus_n: corpus.len(),
                 });
@@ -263,7 +263,7 @@ impl AppState {
         &mut self,
         ep: String,
         req: u64,
-        ai: bool,
+        mode: crate::events::AskLibMode,
         hits: Vec<LibHit>,
         corpus_n: usize,
         cx: &mut Context<Self>,
@@ -271,7 +271,7 @@ impl AppState {
         if self.ui.ask().ep != ep || self.ui.ask().lib_seq != req {
             return false;
         }
-        if !ai {
+        if mode == crate::events::AskLibMode::Search {
             self.ui.ask_mut().searched = true;
             self.ui.ask_mut().lib_hits = hits;
             self.ui.ask_mut().hits.clear();
@@ -438,7 +438,7 @@ impl AppState {
                 let _ = tx.send(crate::events::AppEvent::AskLibHits {
                     ep: cur_id,
                     req,
-                    ai: true,
+                    mode: crate::events::AskLibMode::Ai,
                     hits: Vec::new(),
                     corpus_n: corpus.len(),
                 });
@@ -449,7 +449,7 @@ impl AppState {
                 let _ = tx.send(crate::events::AppEvent::AskLibHits {
                     ep: cur_id,
                     req,
-                    ai: true,
+                    mode: crate::events::AskLibMode::Ai,
                     hits,
                     corpus_n: corpus.len(),
                 });
@@ -459,7 +459,7 @@ impl AppState {
             let _ = tx.send(crate::events::AppEvent::AskLibHits {
                 ep: cur_id,
                 req,
-                ai: true,
+                mode: crate::events::AskLibMode::Ai,
                 hits: hits.clone(),
                 corpus_n: corpus.len(),
             });

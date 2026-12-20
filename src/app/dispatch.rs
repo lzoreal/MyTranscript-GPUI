@@ -513,10 +513,10 @@ impl AppState {
             AppEvent::AskLibHits {
                 ep,
                 req,
-                ai,
+                mode,
                 hits,
                 corpus_n,
-            } => self.ask_lib_hits(ep, req, ai, hits, corpus_n, cx),
+            } => self.ask_lib_hits(ep, req, mode, hits, corpus_n, cx),
             AppEvent::SearchDocs { items } => {
                 self.on_search_docs(items);
                 true
