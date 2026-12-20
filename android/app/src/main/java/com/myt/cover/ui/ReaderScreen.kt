@@ -100,6 +100,14 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             listState.animateScrollToItem((currentLineIndex - 1).coerceAtLeast(0))
         }
     }
+    LaunchedEffect(vm.readerJumpSignal, lines) {
+        val target = vm.readerJumpTargetSec ?: return@LaunchedEffect
+        if (lines.isNotEmpty()) {
+            val idx = findLineIndex(lines, target)
+            if (idx >= 0) listState.scrollToItem((idx - 1).coerceAtLeast(0))
+            vm.consumeReaderJump()
+        }
+    }
     val hits = remember(lines, searchQuery) { TranscriptSearch.find(lines, searchQuery) }
     val activeHitIndex = if (hits.isEmpty()) 0 else hitIndex.coerceIn(0, hits.lastIndex)
     val activeHit = hits.getOrNull(activeHitIndex)

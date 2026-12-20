@@ -40,7 +40,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.myt.cover.model.Screen
 import com.myt.cover.ui.AppDock
+import com.myt.cover.ui.BookmarksScreen
 import com.myt.cover.ui.DiscoverScreen
+import com.myt.cover.ui.FavoritesScreen
+import com.myt.cover.ui.NotesScreen
 import com.myt.cover.ui.DownloadsScreen
 import com.myt.cover.ui.EmptyHint
 import com.myt.cover.ui.EpisodeScreen
@@ -148,6 +151,9 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                 Screen.Queue -> QueueScreen(vm)
                         Screen.Inbox -> InboxScreen(vm)
                         Screen.History -> HistoryScreen(vm)
+                        Screen.Favorites -> FavoritesScreen(vm)
+                        Screen.Bookmarks -> BookmarksScreen(vm)
+                        Screen.Notes -> NotesScreen(vm)
                         Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
                     }
 

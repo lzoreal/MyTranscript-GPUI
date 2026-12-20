@@ -1333,6 +1333,37 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
                     }
                 }
+                item(key = "me-library") {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
+                    ) {
+                        Text(
+                            text = "资料",
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp),
+                        )
+                        MeLibraryRow(MpIconKind.Star, "收藏", vm.favorites.size) {
+                            onClose()
+                            vm.openFavorites()
+                        }
+                        MeLibraryRow(MpIconKind.Book, "书签", vm.bookmarks.size) {
+                            onClose()
+                            vm.openBookmarks()
+                        }
+                        MeLibraryRow(MpIconKind.Info, "笔记", vm.notes.size) {
+                            onClose()
+                            vm.openNotes()
+                        }
+                    }
+                }
                 if (favoriteEpisodes.isNotEmpty()) {
                     item { SectionLabel("收藏单集 · ${favoriteEpisodes.size}") }
                     items(favoriteEpisodes, key = { "fav:${it.id}" }) { ep ->
@@ -1433,6 +1464,9 @@ private fun AllFunctionsSheet(
             add(AllFuncItem("收件箱", MpIconKind.Info) { leaveMe(); vm.openInbox() })
             add(AllFuncItem("播放队列", MpIconKind.List) { leaveMe(); vm.openQueue() })
             add(AllFuncItem("摘录与笔记", MpIconKind.Book) { leaveMe(); vm.openExcerpts() })
+            add(AllFuncItem("收藏单集", MpIconKind.Star) { leaveMe(); vm.openFavorites() })
+            add(AllFuncItem("书签", MpIconKind.Book) { leaveMe(); vm.openBookmarks() })
+            add(AllFuncItem("笔记", MpIconKind.Info) { leaveMe(); vm.openNotes() })
             if (vm.moduleStats) add(AllFuncItem("统计与回顾", MpIconKind.Chart) { leaveMe(); vm.openStats() })
             if (vm.pluginCardsEnabled) add(AllFuncItem("学习卡片", MpIconKind.Plug) { leaveMe(); vm.openPluginCards() })
         }
@@ -1543,6 +1577,23 @@ private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Mo
         MpIcon(icon, Modifier.size(14.dp), Tokens.Accent)
         Spacer(Modifier.width(5.dp))
         Text(text = label, color = Tokens.T1, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun MeLibraryRow(icon: MpIconKind, label: String, count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        MpIcon(icon, Modifier.size(17.dp), Tokens.T1)
+        Text(label, color = Tokens.T1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("$count", color = Tokens.T3, fontSize = 12.sp)
+        MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotateChevron(), Tokens.T3)
     }
 }
 

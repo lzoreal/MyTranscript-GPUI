@@ -118,6 +118,9 @@ sealed interface Screen {
     data object Queue : Screen
     data object Inbox : Screen
     data object History : Screen
+    data object Favorites : Screen
+    data object Bookmarks : Screen
+    data object Notes : Screen
     data object Discover : Screen
 }
 

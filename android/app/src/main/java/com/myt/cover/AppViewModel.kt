@@ -343,6 +343,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var intensiveScrollSignal by mutableIntStateOf(0)
         private set
+    /** 书签 / 笔记跳回阅读页时的目标秒数；ReaderScreen 消费后清空。 */
+    var readerJumpTargetSec by mutableStateOf<Double?>(null)
+        private set
+    var readerJumpSignal by mutableIntStateOf(0)
+        private set
 
     var repeatLoop by mutableStateOf<PlaybackRules.RepeatLoop?>(null)
         private set
@@ -638,6 +643,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openQueue() = navigate(Screen.Queue)
     fun openInbox() = navigate(Screen.Inbox)
     fun openHistory() = navigate(Screen.History)
+    fun openFavorites() = navigate(Screen.Favorites)
+    fun openBookmarks() = navigate(Screen.Bookmarks)
+    fun openNotes() = navigate(Screen.Notes)
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
     fun player(): androidx.media3.common.Player? = playback.player()
@@ -689,6 +697,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openReader(episodeId: String) {
+        openReaderInternal(episodeId, null)
+    }
+
+    /** 从书签 / 笔记回到对应单集的阅读页；有秒数时滚到那一句。 */
+    fun openReaderAt(episodeId: String, startSec: Double?) {
+        openReaderInternal(episodeId, startSec)
+    }
+
+    private fun openReaderInternal(episodeId: String, startSec: Double?) {
         if (!moduleTranscript) {
             toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
             return
@@ -698,6 +715,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         listenLog = listenLog.recordRead(episodeId, System.currentTimeMillis())
         listenLogDirty = true
         persistListenLog()
+        if (startSec != null) {
+            readerJumpTargetSec = startSec
+            readerJumpSignal += 1
+        }
+    }
+
+    fun consumeReaderJump() {
+        readerJumpTargetSec = null
     }
 
     /** 打开详情页/播放器时跳到单集详情。 */
