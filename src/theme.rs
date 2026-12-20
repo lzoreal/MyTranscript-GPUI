@@ -522,6 +522,7 @@ impl Palette {
                 p.nav_muted = rgb(0x9a9a9a);
                 p.nav_line = rgb(0x2a2c2e);
                 p.dark = true;
+                p.sharp = true;
             }
             // --bg:#0a0d0c --accent:#ff3b30，机房绿灰 + REC 红
             Pack::Surveillance => {

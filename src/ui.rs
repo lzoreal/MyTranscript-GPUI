@@ -358,6 +358,52 @@ pub fn page_head(
             )
             .child(right);
     }
+    // 技术单色（Mono Tech）：lime 等宽大写眉标 + 38px 等宽大写白标题 + 11.5px 等宽副标，无分隔线。
+    if p.pack == crate::theme::Pack::MonoTech {
+        return div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap(px(16.))
+            .pt(px(18.))
+            .pb(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .flex_shrink_1()
+                    .min_w(px(0.))
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(tracked(&kicker.to_uppercase())),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .font_family("Consolas")
+                            .text_size(px(38.))
+                            .line_height(px(44.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.bright)
+                            .child(title.to_uppercase()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .font_family("Consolas")
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child(sub.to_string()),
+                    ),
+            )
+            .child(right);
+    }
     if p.pack.island() {
         return div()
             .flex()

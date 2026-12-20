@@ -76,6 +76,9 @@ impl AppState {
         if p.pack == crate::theme::Pack::MinimalMaxi {
             return self.library_maxi(p, cx, &shows, subs, &query_raw);
         }
+        if p.pack == crate::theme::Pack::MonoTech {
+            return self.library_mono(p, cx, &shows, subs, &query_raw);
+        }
 
         let tabs = div().flex().items_center().gap(px(8.)).children(
             ["全部", "节目", "单集", "文字稿库"]

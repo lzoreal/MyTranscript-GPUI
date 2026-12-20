@@ -6,6 +6,7 @@ mod console;
 mod liquid;
 mod maxi;
 mod misc;
+mod mono;
 mod page;
 mod rows;
 mod show_a;
