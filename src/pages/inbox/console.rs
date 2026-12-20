@@ -331,7 +331,13 @@ impl AppState {
                 sorts = sorts.child(
                     ui::chip(self.rt.motion(), p, label, on)
                         .id(("fav-sort", v as usize))
-                        .h(px(30.))
+                        .when(p.pack.island(), |d| {
+                            d.h(px(32.))
+                                .px(px(13.))
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::MEDIUM)
+                        })
+                        .when(!p.pack.island(), |d| d.h(px(30.)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             *this.ui.fav_sort_mut() = v;
                             cx.notify();

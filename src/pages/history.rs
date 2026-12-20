@@ -153,11 +153,18 @@ impl AppState {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .gap(px(5.))
-                            .rounded(p.r(if console { 8. } else { 4. }))
+                            .gap(px(if p.pack.island() { 6. } else { 5. }))
+                            .rounded(p.r(if console && !p.pack.island() {
+                                8.
+                            } else if p.pack.island() {
+                                999.
+                            } else {
+                                4.
+                            }))
+                            .when(p.pack.island(), |d| d.h(px(30.)).px(px(8.)))
                             .border_1()
                             .border_color(p.line)
-                            .when(!console, |d| d.border_0())
+                            .when(!console || p.pack.island(), |d| d.border_0())
                             .relative()
                             .cursor_pointer()
                             .child(self.rt.motion().hover_wash(
@@ -166,11 +173,27 @@ impl AppState {
                                 px(if console { 8. } else { 999. }),
                             ))
                             .child(icons::icon("play", 11., p.muted))
-                            .child(if *pos >= 1. {
-                                div().text_size(px(11.)).text_color(p.muted).child("继续")
-                            } else {
-                                div().text_size(px(11.)).text_color(p.muted).child("播放")
-                            })
+                            .child(
+                                div()
+                                    .text_size(px(if p.pack.island() { 12. } else { 11. }))
+                                    .font_weight(if p.pack.island() {
+                                        FontWeight::MEDIUM
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(p.muted)
+                                    .child(if p.pack.island() {
+                                        if *pos >= 1. {
+                                            "继\u{2009}续"
+                                        } else {
+                                            "播\u{2009}放"
+                                        }
+                                    } else if *pos >= 1. {
+                                        "继续"
+                                    } else {
+                                        "播放"
+                                    }),
+                            )
                             .tooltip(ui::tip(if *pos >= 1. {
                                 "从上次位置继续播放"
                             } else {

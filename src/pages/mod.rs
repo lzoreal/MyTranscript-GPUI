@@ -73,18 +73,34 @@ impl AppState {
     ) -> Div {
         let focused = self.ui.field_focus() == Some(field);
         let has_value = !self.field_value(field).is_empty();
+        let island = p.pack.island();
+        let (h, px_) = if island { (36., 12.) } else { (34., 11.) };
         let inner = self.input_row_bare_grow(p, field, 32., cx);
         div()
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(px(34.))
-            .px(px(11.))
+            .h(px(h))
+            .px(px(px_))
             .mb(px(12.))
             .border_1()
-            .border_color(if focused { p.accent } else { p.line })
-            .rounded(p.r(8.))
-            .bg(p.panel)
+            .when(island, |d| {
+                // Glass2 / LiquidGlass 全站控件是胶囊 + 玻璃底：页内搜索也走顶栏搜索胶囊的语言，
+                // 不再落 8px 直角灰条。
+                let (edge, fill) = if p.pack == crate::theme::Pack::Glass2 {
+                    (gpui::rgba(0xffffffb8), gpui::rgba(0xffffff8c))
+                } else {
+                    (gpui::rgba(0xffffff24), gpui::rgba(0x060a1466))
+                };
+                d.rounded(px(999.))
+                    .border_color(if focused { p.accent } else { edge })
+                    .bg(fill)
+            })
+            .when(!island, |d| {
+                d.rounded(p.r(8.))
+                    .border_color(if focused { p.accent } else { p.line })
+                    .bg(p.panel)
+            })
             .cursor_text()
             .child(crate::icons::icon("search", 13., p.muted))
             .child(inner)
@@ -97,7 +113,8 @@ impl AppState {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(p.r(4.))
+                        .when(island, |d| d.rounded(px(999.)))
+                        .when(!island, |d| d.rounded(p.r(4.)))
                         .cursor_pointer()
                         .hover(|s| s.bg(p.wash()))
                         .tooltip(crate::ui::tip("清空搜索"))

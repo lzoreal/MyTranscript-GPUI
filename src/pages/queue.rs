@@ -403,7 +403,9 @@ impl AppState {
         );
 
         // —— 个人电台：从近 24 小时 / 7 天摘录挑 6–10 段拼一期，点条目直跳台 ——
-        let radio_box = {
+        let radio_box = div()
+            .when(p.pack.island(), |d| d.mt(px(14.)))
+            .child({
             let segs = self.ui.radio_segs().clone();
             let label = self.ui.radio_label().clone();
             let mut rr = div().flex().flex_col();
@@ -508,7 +510,7 @@ impl AppState {
                             .on_click(cx.listener(|this, _, _, cx| this.radio_clear(cx)))
                     })),
             )
-        };
+            });
 
         let list = if queue.is_empty() && (p.kind == crate::theme::Kind::Console || p.pack.poster())
         {
@@ -531,7 +533,12 @@ impl AppState {
                 empty
             }
         } else {
-            card_shell(p, "", "").child(list)
+            let body = card_shell(p, "", "").child(list);
+            if p.pack.island() {
+                div().mt(px(14.)).child(body)
+            } else {
+                body
+            }
         };
 
         let footer = div()
