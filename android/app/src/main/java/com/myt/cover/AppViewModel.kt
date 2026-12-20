@@ -50,6 +50,11 @@ import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptUiState
 import com.myt.cover.model.WallSegment
 import com.myt.cover.playback.PlaybackController
+import com.myt.cover.playback.LastPlayed
+import com.myt.cover.playback.ListenLog
+import com.myt.cover.playback.ListenLogCodec
+import com.myt.cover.playback.ListenLogRules
+import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.PlaybackUiState
@@ -180,6 +185,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var playbackState by mutableStateOf(PlaybackUiState())
         private set
     var progress by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+    /** 本机收听日志：按天累计真实播放时长、收听历史、听完/读过文字稿记录。 */
+    var listenLog by mutableStateOf(ListenLog())
         private set
 
     var speed by mutableStateOf(prefs.speed)
@@ -365,6 +373,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastShownError: String? = null
     private var lastProgressUiAt = 0L
     private var lastProgressSaveAt = 0L
+    private var lastListenTickAt = 0L
+    private var listenLogDirty = false
 
     init {
         NetRoute.apply(prefs.netMode, prefs.mirrorBase)
@@ -374,6 +384,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList())
         asrModelReady = asrRepository.isModelReady()
         asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
+        listenLog = ListenLogCodec.decode(prefs.listenLogJson)
         externalFeedUrls = prefs.externalFeeds
         chartFeedUrls.putAll(prefs.chartFeedMap)
         externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
@@ -389,6 +400,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 delay(500)
                 playback.refresh()
+                tickListenLog()
                 tickProgress()
                 tickFloatingSubtitle()
                 tickRepeatLoop()
@@ -625,6 +637,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openExcerpts() = navigate(Screen.Excerpts)
     fun openQueue() = navigate(Screen.Queue)
     fun openInbox() = navigate(Screen.Inbox)
+    fun openHistory() = navigate(Screen.History)
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
     fun player(): androidx.media3.common.Player? = playback.player()
@@ -682,6 +695,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         navigate(Screen.Reader(episodeId))
         ensureTranscript(episodeId)
+        listenLog = listenLog.recordRead(episodeId, System.currentTimeMillis())
+        listenLogDirty = true
+        persistListenLog()
     }
 
     /** 打开详情页/播放器时跳到单集详情。 */
@@ -1100,6 +1116,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 收听统计 ----------
     fun listeningSummary(): ListeningSummary =
         StatsRules.summarize(shows, data?.episodesByShow.orEmpty(), progress)
+
+    /** 本月/本周收听概览（我的月卡与统计页共用同一口径）。 */
+    fun listenOverview(): ListenOverview = ListenLogRules.overview(
+        log = listenLog,
+        nowMs = System.currentTimeMillis(),
+        showNames = shows.associate { it.id to it.name },
+    )
+
+    /** 收听历史：按最近收听时间倒序。 */
+    fun listenHistory(): List<LastPlayed> = ListenLogRules.history(listenLog)
 
     // ---------- 数据导出 / 导入（本地账号同步） ----------
     private fun currentSyncSnapshot(): SyncSnapshot = SyncSnapshot(
@@ -2671,6 +2697,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 真实播放时长按墙上每隔 500ms 的 tick 累计；只在已连接且正在播放时计数。 */
+    private fun tickListenLog() {
+        val state = playbackState
+        val now = SystemClock.elapsedRealtime()
+        val id = state.currentMediaId
+        val ep = id?.let { episode(it) }
+        if (state.connected && state.isPlaying && !state.ended && ep != null) {
+            val delta = if (lastListenTickAt > 0L) (now - lastListenTickAt).coerceIn(0L, 1_200L) else 0L
+            lastListenTickAt = now
+            val duration = (state.durationMs.takeIf { it > 0L } ?: (ep.durationSec * 1000L)).coerceAtLeast(0L)
+            val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
+            val showName = show(ep.showId)?.name ?: ""
+            listenLog = listenLog.recordPlay(
+                showId = ep.showId,
+                showName = showName,
+                episodeId = ep.id,
+                episodeTitle = ep.title,
+                deltaMs = delta,
+                positionMs = pos,
+                durationMs = duration,
+                nowMs = System.currentTimeMillis(),
+            )
+            listenLogDirty = true
+        } else {
+            lastListenTickAt = 0L
+        }
+    }
+
+    private fun persistListenLog() {
+        if (!listenLogDirty) return
+        listenLogDirty = false
+        prefs.listenLogJson = ListenLogCodec.encode(listenLog)
+    }
+
     // ---------- 进度持久化 ----------
     private fun tickProgress() {
         val state = playbackState
@@ -2706,7 +2766,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if ((progress[id] ?: -1L) != pos) {
                 progress = progress + (id to pos)
             }
-            if (save) prefs.saveProgress(progress)
+            if (save) {
+                prefs.saveProgress(progress)
+                persistListenLog()
+            }
         }
     }
 
@@ -2757,6 +2820,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playback.stopAndClear()
         progress = emptyMap()
         prefs.saveProgress(emptyMap())
+        listenLog = ListenLog()
+        listenLogDirty = false
+        prefs.listenLogJson = ""
+        lastListenTickAt = 0L
         toast("已清空收听进度")
     }
 
@@ -2779,6 +2846,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         transcriptJob?.cancel()
         askJob?.cancel()
         runCatching { updateProgressFromPlayback(save = true) }
+        runCatching { persistListenLog() }
         playback.release()
         super.onCleared()
     }

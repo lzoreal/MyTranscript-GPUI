@@ -117,6 +117,7 @@ sealed interface Screen {
     data object Excerpts : Screen
     data object Queue : Screen
     data object Inbox : Screen
+    data object History : Screen
     data object Discover : Screen
 }
 

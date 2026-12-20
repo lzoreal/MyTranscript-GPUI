@@ -78,7 +78,7 @@ Adb shell input keyevent 4; Start-Sleep -Milliseconds 500
 
 # 3. 全部功能 → 摘录与笔记空态
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
-Adb shell input tap 540 860; Start-Sleep -Milliseconds 600
+Click-Text "全部功能"; Start-Sleep -Milliseconds 700
 Click-Text "摘录与笔记"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "excerpts-empty" @("摘录本 · 0/*","还没有摘录*") $t
@@ -86,7 +86,7 @@ Adb shell input keyevent 4; Start-Sleep -Milliseconds 500
 
 # 4. 全部功能 → 下载管理空态
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
-Adb shell input tap 540 860; Start-Sleep -Milliseconds 600
+Click-Text "全部功能"; Start-Sleep -Milliseconds 700
 Click-Text "下载管理"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "downloads-empty" @("下载","还没有下载*") $t

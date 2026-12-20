@@ -182,6 +182,11 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("intensive_collapsed", true)
         set(value) = sp.edit().putBoolean("intensive_collapsed", value).apply()
 
+    /** 收听日志：按天累计时长、收听历史、听完与读过文字稿时间（JSON）。 */
+    var listenLogJson: String
+        get() = sp.getString("listen_log", "") ?: ""
+        set(value) = sp.edit().putString("listen_log", value).apply()
+
     /** 本集笔记（精听复述保存）JSON。 */
     var notesJson: String
         get() = sp.getString("notes", "[]") ?: "[]"

@@ -35,6 +35,18 @@ function Expect([string]$name, [string[]]$texts, [string[]]$all, [string[]]$abse
         Write-Host "FAIL  $name  missing=[$($missing -join ', ')] unexpected=[$($unexpected -join ', ')]"
     }
 }
+function Tap-Text([string]$label) {
+    Adb shell uiautomator dump /sdcard/matrix-ui.xml
+    & $AdbBin -s $Serial pull /sdcard/matrix-ui.xml $ui | Out-Null
+    [xml]$xml = Get-Content -Raw -Encoding UTF8 -LiteralPath $ui
+    $node = $xml.SelectNodes('//node[@text]') | Where-Object { $_.text -eq $label } | Select-Object -First 1
+    if ($null -eq $node) { throw "node not found: $label" }
+    if ($node.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
+        $x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2)
+        $y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2)
+        Adb shell input tap $x $y
+    } else { throw "bad bounds: $($node.bounds)" }
+}
 function Wait-Text([string]$pattern, [int]$seconds = 12) {
     $until = (Get-Date).AddSeconds($seconds)
     do {
@@ -103,12 +115,12 @@ Start-Sleep -Seconds 6
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
 $t = Dump-Text
 Expect "me-quick-links" @("下载","电台","摘录","队列","收件箱") $t
-Adb shell input tap 832 668; Start-Sleep -Milliseconds 600
+Tap-Text "队列"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "queue-screen" @("队列") $t
 Adb shell input keyevent 4; Start-Sleep -Milliseconds 400
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
-Adb shell input tap 982 668; Start-Sleep -Milliseconds 600
+Tap-Text "收件箱"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "inbox-screen" @("收件箱") $t
 
@@ -117,7 +129,7 @@ Adb shell am force-stop $Package
 Adb shell am start -n "$Package/.MainActivity" | Out-Null
 Start-Sleep -Seconds 6
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
-Adb shell input tap 540 860; Start-Sleep -Milliseconds 600
+Tap-Text "全部功能"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "all-functions-sheet" @("全部功能","快捷","浏览","收听","资料与工具") $t
 Adb shell input tap 669 940; Start-Sleep -Milliseconds 900
@@ -137,7 +149,7 @@ Adb shell am force-stop $Package
 Adb shell am start -n "$Package/.MainActivity" | Out-Null
 Start-Sleep -Seconds 6
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
-Adb shell input tap 540 860; Start-Sleep -Milliseconds 600
+Tap-Text "全部功能"; Start-Sleep -Milliseconds 700
 Adb shell input swipe 540 1500 540 350 350; Start-Sleep -Milliseconds 500
 Adb shell input tap 918 1290; Start-Sleep -Milliseconds 700
 $t = Dump-Text

@@ -132,3 +132,15 @@
   - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 120 项 / 23 suites / failures=0；MuMu 实测 4 栏 Mid（2 宽格带台名）、6 栏 Tiny 铺满、2 栏 Big（两行台名 + 格式行），以及 `sendevent /dev/input/event4` 注入双指捏合使 `wall_cols` 由 2 落盘为 5 且锚点内容不跳回首页；播客墙实测 8 栏纯封面、2 栏 Big 编辑卡含最新集标题与时长。截图 `out/mobile/radio-wall-v2-4cols.png`、`radio-wall-v2-6cols-fixed.png`、`radio-wall-v2-2cols.png`、`radio-pinch-after.png`、`wall-podcast-8cols-density.png`、`wall-podcast-2cols-density.png`。
 - **最终回归**：`polish-menus=13/13`、`library-view=29/29`、`state-matrix=17/17`、`empty-error=6/6`、`press=9/9`（亮度比 1.03–1.13）、`floating-proxy=16/16`。运行 `press-regression.ps1` 前需 `pm grant com.myt.cover android.permission.POST_NOTIFICATIONS`（`pm clear` 会收回该运行时权限并弹系统通知授权框）。
 - **仍未完成**：真机 60fps 逐帧复核（无真机，MuMu 为软件渲染基线，封面墙 p50 113ms / janky 31.58%）；其余逐屏视觉/交互细节继续按双图六维巡检滚动处理；在线 LLM/Gemini、外部插件包加载、云同步仍为文档明确限制；电台 Big 档「正在播的那档」暂用频道 tags/固定文案，`RadioStation` 尚无真实节目单字段。
+
+## 收尾记录（2026-12-20 晚 · 七）
+
+- **真实收听日志（`ListenLog`）与我的/历史/统计页对齐**：
+  - 原型 `meScreen` 的「本月收听」月卡（小时/分、7 天柱、听完的集/连续天数/读过文字稿）与 `historyScreen`（收听历史）在 Android 原先缺失，`statsScreen` 也只按每集当前进度估算累计值。
+  - 新增 `playback/ListenLog.kt`：`ListenDay(date,totalMs,showMs)` / `LastPlayed` / `ListenDayBar` / `ListenOverview` 不可变数据；`ListenLog.recordPlay` 按传入 now 落当天桶、按节目拆分真实播放毫秒并在进度进入最后 15 秒时记录听完时间（只记一次），`recordRead` 记录打开文字稿时间；`ListenLogRules` 提供最近 7 天柱（真实星期标签/今天标记）、连续天数（从今天或昨天倒推）、本月完听/读过数、本月节目榜（Top 5）与收听历史（倒序、过滤不足 5 秒）；`ListenLogCodec` JSON 编解码并容错坏档。`ListenLogTest.kt` 覆盖累计、跨月计数、周柱标签、连续天数、月榜、历史过滤、编解码坏档共 7 项 JVM 单测。
+  - `PrefsStore.listenLogJson` 持久化 `listen_log`；`AppViewModel.tickListenLog()` 在 500ms 循环里按 `SystemClock.elapsedRealtime()` 墙钟增量计入（只在 connected + isPlaying + 非直播单集时累计，上限 1.2s/次防切后台跳变），`persistListenLog()` 随进度保存（5 秒节流 / 暂停 / onCleared）落盘，清空收听进度时同步清空日志并重置 `lastListenTickAt`；`openReader()` 记录读过文字稿；新增 `listenOverview()`/`listenHistory()`/`openHistory()` 与 `Screen.History`。真实播放实测落盘 `{"days":{"2026-12-20":{"total":...,"shows":{"hwmym":...}}},"last":{...}}`。
+  - 我的页：快捷入口改为原型 4×2 宫格（收件箱/队列/历史/下载 | 统计/电台/卡片/摘录），带未读数/队列数/历史条数/已下载数徽标；当月真实播放时长 >0 时在统计概览下显示「本月收听」月卡（`MeMonthCard`，分钟四舍五入与 `StatsRules.formatListened` 同口径），无记录时保持原概览与空态不变。
+  - 新增 `ui/HistoryScreen.kt`：CrumbBar「收听历史」+ 复用封面/标题行，副标题 `节目 · 听到 mm:ss` 或 `已听完`，点击 `openEpisode`，空态说明；MainActivity 路由 `Screen.History`。
+  - `ui/StatsScreen.kt`：有本月真实数据时优先显示本月时长/听完/连续三格、「最近 7 天」可点柱状图（点柱标题栏显示 `N 日 · 总时长` 或 `没有收听`，选中柱用强调色）、「本月听最多的节目」榜；下方保留「累计收听（按当前进度估算）」与全部节目榜，底部说明两种口径；无本月数据时与旧版一致。
+  - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 127 项 / 24 suites / failures=0；新增 `android/scripts/listen-stats.ps1` 9 项断言（空态无月卡、历史空态、注入今日 45s+昨日 180s 日志后月卡 0 小时 4 分/连续 2/历史徽标 1、历史行与点行进单集、统计本月 4 分钟/7 天/点今天显示 1 分钟/点空日显示没有收听、重启后仍保留）`pass=9 fail=0`；`state-matrix.ps1`（队列/收件箱/全部功能改用文本节点动态定位）17/17、`empty-error-states.ps1`（全部功能动态定位）6/6、`library-view.ps1` 29/29、`polish-menus.ps1` 13/13 全部通过。截图 `out/mobile/me-grid-new.png`、`me-month-card.png`、`history-screen.png`、`stats-month-week.png`、`stats-day-selected.png`、`stats-day-empty.png`、`listen-player-10s.png`、`listen-player-retry.png`。
+- **当前统计口径边界**：7 天柱只保存每天总时长与按节目拆分（不含当天逐集明细），所以点柱显示当天合计/无收听而非按集列表；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。

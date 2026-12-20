@@ -778,7 +778,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("清理")
                 SheetRow(
                     label = "清空收听进度",
-                    supporting = "重置全部单集的收听进度与继续收听列表",
+                    supporting = "重置全部单集的收听进度、继续收听列表、收听历史与统计",
                 ) {
                     vm.clearProgress()
                     sheet = null

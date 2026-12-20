@@ -45,6 +45,7 @@ import com.myt.cover.ui.DownloadsScreen
 import com.myt.cover.ui.EmptyHint
 import com.myt.cover.ui.EpisodeScreen
 import com.myt.cover.ui.ExcerptsScreen
+import com.myt.cover.ui.HistoryScreen
 import com.myt.cover.ui.InboxScreen
 import com.myt.cover.ui.LocalCoverRepo
 import com.myt.cover.ui.LocalWallStyle
@@ -146,6 +147,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                         Screen.Excerpts -> ExcerptsScreen(vm)
                 Screen.Queue -> QueueScreen(vm)
                         Screen.Inbox -> InboxScreen(vm)
+                        Screen.History -> HistoryScreen(vm)
                         Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
                     }
 

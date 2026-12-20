@@ -1,0 +1,117 @@
+package com.myt.cover.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.playback.LastPlayed
+import com.myt.cover.playback.ListenLog
+
+/** 收听历史（对齐原型 historyScreen）：按最近收听时间倒序，显示听到位置或已听完。 */
+@Composable
+fun HistoryScreen(vm: AppViewModel) {
+    val entries = vm.listenHistory()
+    TintBackground(show = vm.currentShow()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            CrumbBar(title = "收听历史", onBack = { vm.handleBack() })
+            if (entries.isEmpty()) {
+                EmptyHint("还没有收听历史。播放任意单集超过 5 秒后会在这里出现。")
+                return@Column
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+            ) {
+                items(entries, key = { "history:${it.episodeId}" }) { entry ->
+                    HistoryRow(vm, entry) {
+                        vm.openEpisode(entry.episodeId)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit) {
+    val ep = vm.episode(entry.episodeId) ?: return
+    val show = vm.show(ep.showId)
+    val finished = entry.durationMs > 0L && entry.positionMs >= entry.durationMs - ListenLog.FINISH_MARGIN_MS
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (show != null) {
+            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        } else {
+            Column(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Tokens.A10),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("集", color = Tokens.T2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = ep.title,
+                color = Tokens.T1,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = buildString {
+                append(show?.name ?: entry.showName)
+                append(" · ")
+                append(if (finished) "已听完" else "听到 ${fmtHistoryClock(entry.positionMs)}")
+            }
+            Text(
+                text = sub,
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
+    }
+}
+
+private fun fmtHistoryClock(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "$h:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
+    else "$m:${s.toString().padStart(2, '0')}"
+}

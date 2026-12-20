@@ -13,25 +13,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.model.Show
+import com.myt.cover.playback.ListenDayBar
+import com.myt.cover.playback.ShowListening
 import com.myt.cover.playback.StatsRules
+import kotlin.math.roundToInt
 
 @Composable
 fun StatsScreen(vm: AppViewModel) {
     val summary = vm.listeningSummary()
+    val overview = vm.listenOverview()
     val showMap = vm.shows.associateBy { it.id }
+    var selectedDay by remember { mutableIntStateOf(-1) }
 
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -40,6 +52,93 @@ fun StatsScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 36.dp),
             ) {
+                if (overview.monthTotalMs > 0L) {
+                    item(key = "month-tiles") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val minutes = (overview.monthTotalMs / 60_000.0).roundToInt()
+                            val hours = overview.monthTotalMs / 3_600_000.0
+                            val (value, unit) = if (minutes >= 60) {
+                                val pretty = if (hours >= 10 || hours == hours.toLong().toDouble()) "${hours.toLong()}"
+                                else String.format(java.util.Locale.US, "%.1f", hours)
+                                pretty to "小时"
+                            } else {
+                                "$minutes" to "分钟"
+                            }
+                            StatTile(value, unit, "本月时长", Modifier.weight(1f))
+                            StatTile("${overview.monthFinished}", "集", "听完", Modifier.weight(1f))
+                            StatTile("${overview.streakDays}", "天", "连续", Modifier.weight(1f))
+                        }
+                    }
+                    item(key = "week-bars") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Tokens.A10)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "最近 7 天",
+                                    color = Tokens.T1,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val sel = overview.weekBars.getOrNull(selectedDay)
+                                Text(
+                                    text = when {
+                                        sel == null -> "点柱子看当天合计"
+                                        sel.totalMs > 0L -> "${sel.dayOfMonth} 日 · ${StatsRules.formatListened(sel.totalMs)}"
+                                        else -> "${sel.dayOfMonth} 日 · 没有收听"
+                                    },
+                                    color = Tokens.T3,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            WeekBarRow(
+                                bars = overview.weekBars,
+                                selected = selectedDay,
+                                onSelect = { selectedDay = if (selectedDay == it) -1 else it },
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
+                    }
+                    item(key = "month-top-title") {
+                        Text(
+                            text = "本月听最多的节目",
+                            color = Tokens.T1,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
+                        )
+                    }
+                    if (overview.topShows.isEmpty()) {
+                        item(key = "month-top-empty") { EmptyHint("本月还没有按节目汇总的收听时长。") }
+                    } else {
+                        items(overview.topShows.take(5), key = { "month-top:${it.showId}" }) { item ->
+                            val show = showMap[item.showId]
+                            if (show != null) {
+                                TopShowRow(show, item) { vm.openShow(show.id) }
+                            }
+                        }
+                    }
+                    item(key = "cumulative-title") {
+                        Text(
+                            text = "累计收听",
+                            color = Tokens.T1,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
+                        )
+                    }
+                }
                 item(key = "headline") {
                     Column(
                         modifier = Modifier
@@ -49,7 +148,13 @@ fun StatsScreen(vm: AppViewModel) {
                             .background(Tokens.A10)
                             .padding(horizontal = 18.dp, vertical = 18.dp),
                     ) {
-                        Text("累计收听", color = Tokens.T3, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+                        Text(
+                            text = if (overview.monthTotalMs > 0L) "按当前进度估算" else "累计收听",
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                        )
                         Text(
                             text = StatsRules.formatListened(summary.totalMs),
                             color = Tokens.T1,
@@ -86,51 +191,126 @@ fun StatsScreen(vm: AppViewModel) {
                     items(top, key = { "stat:${it.showId}" }) { item ->
                         val show = showMap[item.showId]
                         if (show != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .cleanClick {
-                                        vm.openShow(show.id)
-                                    }
-                                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = show.name,
-                                        color = Tokens.T1,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${StatsRules.formatListened(item.listenedMs)} · ${item.episodesListened} 集 · ${show.cat}",
-                                        color = Tokens.T3,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-                                Text(
-                                    text = "${(item.listenedMs / 60_000L).coerceAtLeast(1)} 分",
-                                    color = Tokens.Accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            TopShowRow(show, item) { vm.openShow(show.id) }
                         }
                     }
                 }
                 item(key = "note") {
                     Spacer(Modifier.height(10.dp))
-                    GlassNote("统计按本机保存的单集收听进度汇总：每集最多计到单集时长，超过 5 秒才计入「听过单集」。数据只存在本机，可随数据导出一并备份。")
+                    GlassNote("「本月收听 / 最近 7 天」按本机真实播放时间累计（暂停不计时）；下方「累计收听」按每集当前进度估算，每集最多计到单集时长。数据只存在本机，可随数据导出一并备份。")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatTile(value: String, unit: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Tokens.A10)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = Tokens.T1, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                unit,
+                color = Tokens.T2,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 2.dp, bottom = 3.dp),
+            )
+        }
+        Text(label, color = Tokens.T2, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun WeekBarRow(
+    bars: List<ListenDayBar>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val maxMs = bars.maxOfOrNull { it.totalMs }?.coerceAtLeast(1L) ?: 1L
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        bars.forEachIndexed { index, bar ->
+            val h = if (bar.totalMs <= 0L) 4.dp else (8f + (bar.totalMs.toFloat() / maxMs) * 44f).dp
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .cleanClick { onSelect(index) }
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.height(52.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(
+                        Modifier
+                            .width(18.dp)
+                            .height(h)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                when {
+                                    index == selected -> Tokens.Accent
+                                    bar.on -> Tokens.T1
+                                    else -> Color.White.copy(alpha = 0.22f)
+                                }
+                            )
+                    )
+                }
+                Text(
+                    text = bar.label,
+                    color = if (bar.today || index == selected) Tokens.T2 else Tokens.T3,
+                    fontSize = 10.sp,
+                    fontWeight = if (bar.today || index == selected) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopShowRow(show: Show, item: ShowListening, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = show.name,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${StatsRules.formatListened(item.listenedMs)} · ${show.cat}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text(
+            text = "${(item.listenedMs / 60_000L).coerceAtLeast(1)} 分",
+            color = Tokens.Accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
