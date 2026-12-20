@@ -87,6 +87,20 @@ private val DOCK_TABS = listOf(
     DockTab("search", "搜索", MpIconKind.Search),
 )
 
+private val DockPillFillBrush = Brush.verticalGradient(
+    listOf(Color(0xE01C242C), Color(0xD912181E))
+)
+private val DockPillBorderBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f))
+)
+private val DockTabFillBrush = Brush.verticalGradient(
+    listOf(Color(0xFA181F26), Color(0xF20E1419))
+)
+private val DockTabBorderBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+)
+private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp)
+
 @Composable
 fun AppDock(
     vm: AppViewModel,
@@ -339,16 +353,10 @@ private fun DockPill(
                 onLongClick = onLongClick,
             )
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xE01C242C), Color(0xD912181E))
-                )
-            )
+            .background(DockPillFillBrush)
             .border(
                 width = 0.8.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f))
-                ),
+                brush = DockPillBorderBrush,
                 shape = shape,
             )
             .semantics { contentDescription = "展开播放控制" }
@@ -489,16 +497,10 @@ private fun DockTabBar(
             .fillMaxWidth()
             .height(58.dp)
             .clip(barShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFA181F26), Color(0xF20E1419))
-                )
-            )
+            .background(DockTabFillBrush)
             .border(
                 width = 0.8.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
-                ),
+                brush = DockTabBorderBrush,
                 shape = barShape,
             )
             .padding(4.dp),
@@ -1000,7 +1002,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+                            textStyle = SearchInputTextStyle,
                             cursorBrush = SolidColor(Tokens.Accent),
                             modifier = Modifier
                                 .fillMaxWidth()

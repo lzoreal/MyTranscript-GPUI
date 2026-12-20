@@ -44,6 +44,10 @@ import androidx.media3.ui.PlayerView
 import com.myt.cover.AppViewModel
 import com.myt.cover.model.TranscriptUiState
 
+private val VideoProgressScrim = Brush.verticalGradient(
+    listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f))
+)
+
 @Composable
 fun VideoScreen(vm: AppViewModel, episodeId: String) {
     val ep = vm.episode(episodeId) ?: return
@@ -62,6 +66,13 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
     LaunchedEffect(episodeId) {
         vm.ensureTranscript(ep.id)
         if (ep.hasVideo) vm.playVideo(ep)
+    }
+
+    val fallbackGradient = remember(show.c2Color) {
+        Brush.linearGradient(listOf(show.c2Color, Color.Black.copy(alpha = 0.92f)))
+    }
+    val coverGradient = remember(show.c1Color, show.c2Color) {
+        Brush.linearGradient(listOf(show.c1Color, show.c2Color))
     }
 
     TintBackground(show = show) {
@@ -119,18 +130,14 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(show.c2Color, Color.Black.copy(alpha = 0.92f))
-                                    )
-                                ),
+                                .background(fallbackGradient),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(118.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color))),
+                                    .background(coverGradient),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CoverImage(
@@ -407,11 +414,7 @@ private fun BoxScope.VideoStageProgress(vm: AppViewModel, ep: com.myt.cover.mode
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f))
-                )
-            )
+            .background(VideoProgressScrim)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Box(

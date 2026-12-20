@@ -61,6 +61,11 @@ import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import kotlin.math.abs
 
+private val PlayerTopFadeBrush = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.18f),
+    1f to Color.Black.copy(alpha = 0.42f),
+)
+
 @Composable
 fun PlayerScreen(vm: AppViewModel) {
     val liveStation = vm.liveStation()
@@ -83,12 +88,7 @@ fun PlayerScreen(vm: AppViewModel) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.18f),
-                            1f to Color.Black.copy(alpha = 0.42f),
-                        )
-                    )
+                    .background(PlayerTopFadeBrush)
             )
             val artSize = 318.dp
                 .coerceAtMost(maxWidth - 48.dp)
@@ -767,22 +767,19 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val loading = isCurrent && state.isBuffering
     val fav = vm.isRadioFavorite(station.id)
     var sheet by remember(station.id) { mutableStateOf<String?>(null) }
-    val subtitle = listOf(station.country, station.city, station.tags)
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
-        .ifBlank { "网络电台 · 直播" }
+    val subtitle = remember(station.country, station.city, station.tags) {
+        listOf(station.country, station.city, station.tags)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+            .ifBlank { "网络电台 · 直播" }
+    }
 
     TintBackground(show = show) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.18f),
-                            1f to Color.Black.copy(alpha = 0.42f),
-                        )
-                    )
+                    .background(PlayerTopFadeBrush)
             )
             val artSize = 230
             Column(
