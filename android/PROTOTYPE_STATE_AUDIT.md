@@ -99,4 +99,4 @@
 
 - 订阅状态持久化：`ChartParsing.encodeFeedMap/decodeFeedMap` + `PrefsStore.chartFeedMap`（`chart_feeds`）保存 `appleId → 规范化 feedUrl`；`AppViewModel` 启动时载入映射，榜单订阅 lookup 后立即落盘。MuMu 实测：美国总榜第 1 行 The Daily 点击订阅 → 按钮变「已订阅」、`myt_cover_prefs.xml` 出现 `external_feeds` / `chart_feeds`；force-stop 重启（且模拟器冷重启后）再开排行榜仍显示「已订阅」。
 - 榜单离线缓存：新增纯逻辑 `ChartCache`（`chart-json` 原子写盘、网络失败/空响应回退缓存、坏缓存忽略），`ChartRepository` 接入 JSON 缓存与封面磁盘缓存（`chart-art`，上限 300 张按时间清理，内存 LRU 16MB）。`ChartParsingTest` 增至 7 项（缓存/映射编解码、离线回退/坏档），JVM 全部 104 项单测通过（failures=0）。MuMu 实测线上打开榜单后 `cache/chart-cache/chart-json/us-top.json` 与 `chart-art/*.img` 落盘；在系统快捷设置打开飞行模式后点「刷新」，等待后榜单仍显示 The Daily 及封面列表且无错误态，随后已关闭飞行模式恢复网络。
-- 最终回归：安装包含缓存/持久化的 APK 后 `state-matrix.ps1` 复跑 `pass=17 fail=0`；`empty-error`（6/6）与 `press`（9/9）在上一构建线复跑通过，本轮缓存/映射改动未触碰对应页面，未重复跑这两项。
+- 最终回归：安装包含缓存/持久化的 APK 后 `state-matrix.ps1` `pass=17 fail=0`、`empty-error-states.ps1` `pass=6 fail=0`、`press-regression.ps1` 9 项全部 PASS（亮度比 1.031–1.135）；`ChartParsingTest` 7 项、全工程 JVM 104 项单测 failures=0。
