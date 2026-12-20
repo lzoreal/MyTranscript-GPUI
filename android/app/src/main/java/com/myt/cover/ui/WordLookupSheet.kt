@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.reader.VocabStore
+import kotlinx.coroutines.launch
 
 /** 查词卡的目标：被点到的单词 + 所在句。 */
 data class WordTarget(
@@ -42,6 +45,9 @@ data class WordTarget(
 fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit) {
     val existing = vm.findVocab(target.word)
     var meaning by remember(target.word) { mutableStateOf(existing?.meaning.orEmpty()) }
+    var aiLoading by remember(target.word) { mutableStateOf(false) }
+    var aiError by remember(target.word) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val hint = VocabStore.fallbackMeaning(target.word)
 
     GlassSheet(title = "查词", onDismiss = onDismiss) {
@@ -94,6 +100,51 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PrimaryPill(
+                    text = if (aiLoading) "AI 释义中…" else "用 Gemini 释义",
+                    primary = false,
+                    height = 32.dp,
+                    fontSize = 12.sp,
+                    enabled = !aiLoading,
+                    onClick = {
+                        if (!aiLoading) {
+                            aiLoading = true
+                            aiError = null
+                            scope.launch {
+                                val result = vm.aiDefineWord(
+                                    word = target.word,
+                                    sentenceEn = target.sentenceEn,
+                                    sentenceZh = target.sentenceZh,
+                                )
+                                aiLoading = false
+                                result.onSuccess { meaning = it }
+                                    .onFailure { aiError = it.message ?: it.javaClass.simpleName }
+                            }
+                        }
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (!vm.aiConfigured) "需先在 设置 → AI 接口 配置 Gemini" else "结合原句给出词性与语境义，填入下方仍可修改",
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (aiError != null) {
+                Text(
+                    text = "AI 释义失败：$aiError",
+                    color = Tokens.T2,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             Text(
                 text = "释义 / 笔记",

@@ -45,6 +45,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
     val chaptersLoading = vm.chaptersLoading(ep.id)
     val chaptersChecked = vm.chaptersChecked(ep.id)
     val chapterError = vm.chapterError(ep.id)
+    val aiChaptersBusy = vm.aiChaptersBusy(ep.id)
+    val aiChapterError = vm.aiChapterError(ep.id)
     val activeChapter = if (isCurrent && ep.chapters.isNotEmpty()) {
         ep.chapters.indexOfLast { progressMs >= it.startSec * 1000L }.coerceAtLeast(0)
     } else -1
@@ -212,10 +214,13 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         letterSpacing = (-0.5).sp,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp),
                     )
+                    val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
                     Text(
                         text = when {
+                            aiChaptersBusy -> "Gemini 正在生成章节…"
                             chaptersLoading -> "正在从节目 RSS / Podcast Chapters 加载章节…"
-                            ep.chapters.isNotEmpty() -> "真实章节 · ${ep.chapters.size} 段 · 来源：${ep.chaptersOrigin.ifBlank { "RSS / Podcast Chapters" }}"
+                            ep.chapters.isNotEmpty() -> (if (aiOrigin) "AI 章节 · " else "真实章节 · ") +
+                                "${ep.chapters.size} 段 · 来源：${ep.chaptersOrigin.ifBlank { "RSS / Podcast Chapters" }}"
                             chaptersChecked -> ep.chaptersOrigin.ifBlank { "该集 RSS 未提供章节数据" }
                             else -> "尚未加载章节"
                         },
@@ -224,6 +229,10 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
                     )
+                    if (aiChapterError != null) {
+                        Spacer(Modifier.height(8.dp))
+                        GlassNote("AI 生成章节失败：$aiChapterError")
+                    }
                     if (chapterError != null) {
                         Spacer(Modifier.height(8.dp))
                         GlassNote("章节加载失败：$chapterError")
@@ -239,8 +248,15 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 fontSize = 12.sp,
                                 onClick = { vm.refreshChapters(ep.id) },
                             )
+                            PrimaryPill(
+                                text = if (aiChaptersBusy) "AI 生成中…" else "AI 生成章节",
+                                primary = false,
+                                height = 34.dp,
+                                fontSize = 12.sp,
+                                onClick = { vm.generateAiChapters(ep.id) },
+                            )
                         }
-                    } else if (!chaptersLoading && chaptersChecked && ep.chapters.isEmpty()) {
+                    } else if (!chaptersLoading && !aiChaptersBusy && chaptersChecked && ep.chapters.isEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -253,6 +269,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 color = Tokens.T2,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
                             )
                             PrimaryPill(
                                 text = "重新检查章节",
@@ -261,21 +278,36 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 fontSize = 12.sp,
                                 onClick = { vm.refreshChapters(ep.id) },
                             )
+                            PrimaryPill(
+                                text = "AI 生成章节",
+                                primary = false,
+                                height = 32.dp,
+                                fontSize = 12.sp,
+                                onClick = { vm.generateAiChapters(ep.id) },
+                            )
                         }
                     }
                     if (ep.chapters.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "点击章节跳到对应时间点；章节来自 RSS 真实数据",
+                                text = if (aiOrigin) "当前为 Gemini 生成章节，可随时恢复 RSS 章节" else "点击章节跳到对应时间点；章节来自 RSS 真实数据",
                                 color = Tokens.T3,
                                 fontSize = 11.sp,
                                 modifier = Modifier.weight(1f),
                             )
                             PrimaryPill(
-                                text = "刷新",
+                                text = if (aiChaptersBusy) "生成中…" else if (aiOrigin) "AI 重新生成" else "AI 生成",
+                                primary = false,
+                                height = 30.dp,
+                                fontSize = 11.sp,
+                                onClick = { vm.generateAiChapters(ep.id) },
+                            )
+                            PrimaryPill(
+                                text = if (aiOrigin) "恢复 RSS" else "刷新",
                                 primary = false,
                                 height = 30.dp,
                                 fontSize = 11.sp,

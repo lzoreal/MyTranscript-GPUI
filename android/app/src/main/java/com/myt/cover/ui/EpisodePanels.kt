@@ -85,13 +85,22 @@ private fun PanelHead(title: String, sub: String) {
 /**
  * 单集页顶部「广告区间」面板（对齐 gpui-probe `src/player/adspanel.rs`）：
  * 只有加载到文字稿才渲染；每段可「跳过」「听开头」「忽略」，支持手动标记与自动跳过开关。
- * 当前仅文本启发式扫描，没有接 AI。
+ * 文本启发式为底；配置 Gemini 后可做「AI 语义扫描」，结果合并进同一列表并标明 AI。
  */
 @Composable
 fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifier: Modifier = Modifier) {
     if (lines.isEmpty()) return
     val ranges = vm.adRangesForLines(lines, ep.id)
-    val sub = if (ranges.isEmpty()) "没找到明显的广告段" else "疑似 ${ranges.size} 段 · 文本启发式"
+    val aiCount = ranges.count { it.ai }
+    val aiBusy = vm.aiAdsBusy(ep.id)
+    val aiError = vm.aiAdsError(ep.id)
+    val aiHasResult = vm.aiAdRanges.containsKey(ep.id)
+    val sub = when {
+        aiBusy -> "Gemini 正在分析上下文…"
+        ranges.isEmpty() -> if (aiHasResult) "AI 已扫描 · 未发现广告段" else "没找到明显的广告段 · 文本启发式"
+        aiCount > 0 -> "疑似 ${ranges.size} 段 · 规则 + AI（$aiCount 段含 AI）"
+        else -> "疑似 ${ranges.size} 段 · 文本启发式"
+    }
     val hasAudio = ep.hasAudio
     PanelCard(modifier) {
         PanelHead(title = "广告区间", sub = sub)
@@ -118,9 +127,43 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
                 },
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrimaryPill(
+                text = when {
+                    aiBusy -> "AI 扫描中…"
+                    aiHasResult -> "AI 重新扫描"
+                    else -> "AI 语义扫描"
+                },
+                primary = false,
+                height = 30.dp,
+                fontSize = 11.sp,
+                enabled = !aiBusy,
+                onClick = { vm.scanAdsWithAi(ep.id) },
+            )
+            Text(
+                text = when {
+                    !vm.aiConfigured -> "需先在 设置 → AI 接口 配置 Gemini"
+                    aiBusy -> "只上传本集带时间戳文字稿，不上传音频"
+                    aiHasResult -> "已合并 AI 结果；可再次扫描覆盖"
+                    else -> "让 Gemini 结合上下文补找规则漏掉的广告/推广"
+                },
+                color = Tokens.T3,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (aiError != null) {
+            Spacer(Modifier.height(6.dp))
+            GlassNote("AI 扫描失败：$aiError")
+        }
         if (ranges.isEmpty()) {
             Text(
-                text = "文字稿里没有出现「sponsored by / 本节目由…赞助」这类明确句式。规则宁可漏，不误杀；也可以在播放时手动标记。",
+                text = "文字稿里没有出现「sponsored by / 本节目由…赞助」这类明确句式。规则宁可漏，不误杀；可点上方「AI 语义扫描」结合上下文补找，也可以在播放时手动标记。",
                 color = Tokens.T3,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -175,7 +218,7 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
             }
         }
         Text(
-            text = "文本规则：sponsored by / 本节目由…赞助 / 优惠码 等命中广告，subscribe / patreon / 周边 等命中自我推广，开场客套命中寒暄；自动跳过只在播放本集时生效。",
+            text = "文本规则：sponsored by / 本节目由…赞助 / 优惠码 等命中广告，subscribe / patreon / 周边 等命中自我推广，开场客套命中寒暄；AI 语义扫描结果合并到同一列表并标「AI」，同样可跳过或忽略；自动跳过只在播放本集时生效。",
             color = Tokens.T4,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -209,7 +252,7 @@ private fun AdRangeRow(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = AdScan.tagLabel(range.tagName()) + if (range.strong) " · 强" else "",
+                text = AdScan.tagLabel(range.tagName()) + (if (range.ai) " · AI" else "") + if (range.strong) " · 强" else "",
                 color = Tokens.Accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -269,8 +312,8 @@ private fun AdRangeRow(
 }
 
 /**
- * 单集页「本集问答」面板（对齐 gpui-probe `src/player/askpanel.rs` + `src/app/ask.rs` 的本地检索部分）。
- * 输入 350ms 防抖，只在本集文字稿里检索原话；没有配置 AI 接口，界面明确标注。
+ * 单集页「本集问答」面板（对齐 gpui-probe `src/player/askpanel.rs` + `src/app/ask.rs`）。
+ * 输入 350ms 防抖，本地检索命中原话；配置 Gemini 后可把命中片段交给模型生成带 [m:ss] 引用的回答。
  */
 @Composable
 fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifier: Modifier = Modifier) {
@@ -279,8 +322,12 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
     val query = if (vm.askEpisodeId == episodeId) vm.askQuery else ""
     val searched = vm.askEpisodeId == episodeId && vm.askSearched
     val hits = if (vm.askEpisodeId == episodeId) vm.askHits else emptyList()
+    val ai = vm.aiAnswer?.takeIf { it.episodeId == episodeId }
     PanelCard(modifier) {
-        PanelHead(title = "本集问答", sub = "本地检索原话；未配置 AI 接口")
+        PanelHead(
+            title = "本集问答",
+            sub = if (vm.aiConfigured) "本地检索原话 · Gemini 可生成回答" else "本地检索原话 · 未配置 AI 接口",
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -327,6 +374,105 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 onClick = { vm.askSearchNow(episodeId) },
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrimaryPill(
+                text = if (ai?.loading == true) "AI 回答中…" else "AI 回答",
+                primary = false,
+                height = 30.dp,
+                fontSize = 11.sp,
+                enabled = ai?.loading != true,
+                onClick = { vm.askAiNow(episodeId, lines) },
+            )
+            Text(
+                text = when {
+                    !vm.aiConfigured -> "需先在 设置 → AI 接口 配置 Gemini"
+                    lines.isEmpty() -> "等文字稿加载完成可用"
+                    query.isBlank() -> "先输入问题，再把命中片段交给 Gemini"
+                    else -> "只上传命中原话片段，回答会带 [m:ss] 引用"
+                },
+                color = Tokens.T3,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (ai != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Tokens.A06)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "AI 回答 · ${ai.question.take(28)}",
+                    color = Tokens.Accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                when {
+                    ai.loading -> Text(
+                        text = "Gemini 正在根据命中片段组织回答…",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    ai.error.isNotBlank() -> Text(
+                        text = "AI 回答失败：${ai.error}",
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    else -> {
+                        Text(
+                            text = ai.answer,
+                            color = Tokens.T1,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        val citations = EpisodeAsk.splitCitations(ai.answer)
+                            .mapNotNull { (label, sec) -> sec?.let { label to it } }
+                            .distinctBy { it.first }
+                            .take(6)
+                        if (citations.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "引用",
+                                    color = Tokens.T3,
+                                    fontSize = 11.sp,
+                                )
+                                citations.forEach { (label, sec) ->
+                                    PrimaryPill(
+                                        text = "跳到 $label",
+                                        primary = false,
+                                        height = 28.dp,
+                                        fontSize = 11.sp,
+                                        onClick = { vm.askJump(episodeId, sec) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         when {
             lines.isEmpty() -> {
                 Text(
@@ -339,7 +485,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
             }
             !searched -> {
                 Text(
-                    text = "不调用 AI：直接在本集文字稿里搜相关原话，点命中行跳到对应时间。",
+                    text = "本地检索不调用 AI：直接在本集文字稿里搜相关原话，点命中行跳到对应时间；配置 Gemini 后可点「AI 回答」生成带时间引用的回答。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -432,7 +578,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                     }
                 }
                 Text(
-                    text = "回答只基于本集文字稿里的原话片段；没有接 LLM，不会生成回答。",
+                    text = "本地命中行可点击跳转；「AI 回答」只基于上方命中的原话片段作答，不会用片段外的知识补全。",
                     color = Tokens.T4,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,

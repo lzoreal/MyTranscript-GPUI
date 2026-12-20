@@ -28,7 +28,7 @@ data class AskHit(
  * 「本集问答」本地检索纯逻辑（对齐 gpui-probe `mt_core::ask`）：
  * 检索原话的打分规则、上下文挑取、提示词拼装、时间点解析。
  * 优先走共享 Rust 内核（`mt_mobile::ask`），失败 / 内核不可用时回退 `*Kotlin`。
- * Android 当前未接 LLM，UI 只展示本地检索原话并明确标注。
+ * Android 已接入 Gemini：先用本地检索挑原话，再把 `<片段>` 与问题交给在线模型回答。
  */
 object EpisodeAsk {
 
@@ -38,7 +38,7 @@ object EpisodeAsk {
     /** 面板命中行展示上限（对齐真壳 ask_search 的 take(6)）。 */
     const val HIT_ROWS = 6
 
-    /** 真壳 `ASK_SYSTEM`（逐字，含换行）；当前 Android 未接 LLM，保留供提示词拼装与单测。 */
+    /** 真壳 `ASK_SYSTEM`（逐字，含换行）；送给 Gemini 作为系统指令。 */
     const val ASK_SYSTEM = "你是播客文字稿的问答助手。\n规则：\n1. 只使用用户给出的 <片段> 作答，不要用片段之外的知识补全。\n2. 每个结论后面标出来源时间点，格式必须是 [m:ss] 或 [h:mm:ss]。\n3. 片段里没有相关信息时，直接回答「这集里没提到」，不要猜。\n4. 中文作答，简洁，最多 5 句；不要复述问题。"
 
     private val zhNoise = listOf(
@@ -159,6 +159,9 @@ object EpisodeAsk {
         }
     }
 
+    fun pickContextLines(lines: List<TranscriptLine>, query: String, limit: Int = ASK_TOP): List<AskHit> =
+        pickContext(lines.map { AskCue(it.startSec, it.endSec, it.en, it.zh) }, query, limit)
+
     /** 真壳 `buildPrompt`。 */
     fun buildPrompt(question: String, hits: List<AskHit>): String =
         RustCore.askBuildPrompt(question, hits) ?: buildPromptKotlin(question, hits)
@@ -202,8 +205,7 @@ object EpisodeAsk {
     }
 
     /**
-     * 回答正文里的 `[m:ss]` / `[h:mm:ss]` 片段清单：返回 (纯文本段, 时间点) 交替序列。
-     * 当前未接 LLM，保留供解析引用与单测。
+     * 回答正文里的 `[m:ss]` / `[h:mm:ss]` 片段清单：返回 (纯文本段, 时间点) 交替序列，供 UI 渲染可点击引用。
      */
     fun splitCitations(answer: String): List<Pair<String, Double?>> =
         RustCore.askSplitCitations(answer) ?: splitCitationsKotlin(answer)

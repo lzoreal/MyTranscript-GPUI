@@ -167,6 +167,26 @@ class PrefsStore(context: Context) {
         get() = sp.getString("ad_edits", "") ?: ""
         set(value) = sp.edit().putString("ad_edits", value).apply()
 
+    /** Gemini API Key 密文（AES-GCM，IV+密文 Base64）；明文只进内存，不落盘。 */
+    var aiKeyCipher: String
+        get() = sp.getString("ai_key_cipher", "") ?: ""
+        set(value) = sp.edit().putString("ai_key_cipher", value).apply()
+
+    /** 当前选用的 Gemini 模型（如 gemini-2.5-flash）。 */
+    var aiModel: String
+        get() = sp.getString("ai_model", GeminiProtocol.DEFAULT_MODEL) ?: GeminiProtocol.DEFAULT_MODEL
+        set(value) = sp.edit().putString("ai_model", GeminiProtocol.normalizeModel(value)).apply()
+
+    /** AI 广告区间（按单集 id 落盘 JSON）。 */
+    var aiAdsJson: String
+        get() = sp.getString("ai_ads", "") ?: ""
+        set(value) = sp.edit().putString("ai_ads", value).apply()
+
+    /** AI 生成章节（按单集 id 落盘 JSON）。 */
+    var aiChaptersJson: String
+        get() = sp.getString("ai_chapters", "") ?: ""
+        set(value) = sp.edit().putString("ai_chapters", value).apply()
+
     /** 摘录本（最多 500 条）JSON。 */
     var excerptsJson: String
         get() = sp.getString("excerpts", "[]") ?: "[]"

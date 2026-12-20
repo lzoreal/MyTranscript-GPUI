@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,11 +40,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs
@@ -147,7 +151,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "study",
             MpIconKind.Sliders,
             "AI 接口",
-            "在线模型未配置 · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"}",
+            "在线模型 ${if (vm.aiConfigured) "Gemini ${vm.aiKeyMask}" else "未配置"} · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"}",
         ),
         SettingRow(
             "plugin",
@@ -396,7 +400,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     sheet = null
                 }
                 Text(
-                    text = "本地模型只存本机：当前仅包含 Vosk 英文语音转写模型（约 42 MB）。没有接入在线模型，也不生成伪模型项。",
+                    text = "本地模型只存本机：当前仅包含 Vosk 英文语音转写模型（约 42 MB）；在线 Gemini 在 设置 → AI 接口 单独配置。不生成伪模型项。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -455,10 +459,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("模型服务")
                 SheetRow(
                     label = "在线模型服务",
-                    supporting = "本版未接入 Gemini 等在线 LLM；本集问答只在本集文字稿里本地检索原话",
-                    value = "未配置",
+                    supporting = "Gemini 用于广告段语义扫描、AI 章节、本集问答与生词释义；密钥加密存本机、不可回看",
+                    value = if (vm.aiConfigured) "${vm.aiKeyMask} · ${vm.aiModel}" else "未配置",
                 ) {
-                    vm.toast("本版未接入在线模型服务")
+                    sheet = "ai"
                 }
                 SheetRow(
                     label = "缓存",
@@ -488,7 +492,117 @@ fun SettingsScreen(vm: AppViewModel) {
                     sheet = "plugin"
                 }
                 Text(
-                    text = "密钥只写本机、界面只显示末四位；本版没有在线模型密钥，所有 AI 接口项都是本地真实能力或明确标注未接入。",
+                    text = "密钥用 Android Keystore 的 AES-GCM 加密后只存本机，界面只显示末四位、不可查看；只有点击 AI 按钮时才会携带密钥请求 Gemini。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "ai" -> GlassSheet(title = "在线模型 · Gemini", onDismiss = { sheet = null }) {
+                var keyInput by remember { mutableStateOf("") }
+                Text(
+                    text = "支持 Google Gemini API：配置后可到单集页使用「AI 语义扫描」找广告段、「AI 生成章节」、本集问答「AI 回答」以及生词本「AI 释义」。密钥只经本机加密保存，界面永远只显示末四位。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+                SheetSectionLabel("API Key")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Tokens.A10)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (keyInput.isEmpty()) {
+                            Text("粘贴 Gemini API Key（输入时掩码）", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                        }
+                        BasicTextField(
+                            value = keyInput,
+                            onValueChange = { keyInput = it },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            cursorBrush = SolidColor(Tokens.Accent),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PrimaryPill(
+                        text = "保存",
+                        height = 32.dp,
+                        fontSize = 12.sp,
+                        onClick = {
+                            if (vm.saveAiKey(keyInput)) keyInput = ""
+                        },
+                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)) {
+                    Text(
+                        text = if (vm.aiConfigured) "${vm.aiKeyMask} · ${vm.aiModel}" else "未配置在线模型",
+                        color = if (vm.aiConfigured) Tokens.Accent else Tokens.T2,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "完整密钥不可查看；只在本机 Keystore 解密后随请求头发送，不写日志、不拼进 URL",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (vm.aiConfigured) {
+                    SheetRow(
+                        label = "清除密钥",
+                        supporting = "移除本机保存的 Gemini 密钥；已缓存的 AI 广告段与 AI 章节仍保留，可继续使用或手动清除",
+                        value = "清除",
+                    ) {
+                        vm.clearAiKey()
+                    }
+                }
+                SheetSectionLabel("模型")
+                GeminiProtocol.MODELS.forEach { model ->
+                    val selected = vm.aiModel == model
+                    SheetRow(
+                        label = model,
+                        supporting = when (model) {
+                            "gemini-2.5-flash" -> "默认：速度与质量平衡，适合广告扫描、章节和问答"
+                            "gemini-2.5-pro" -> "更强推理，适合长单集与复杂问题，耗时与额度消耗更高"
+                            else -> "轻量快速模型，作为兼容备选"
+                        },
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyAiModel(model)
+                    }
+                }
+                SheetSectionLabel("连接测试")
+                SheetRow(
+                    label = "测试连接",
+                    supporting = "向 Gemini 发送一次最小请求，验证密钥与当前模型是否可用；不会写入任何单集数据",
+                    value = if (vm.aiTesting) "测试中…" else "测试",
+                ) {
+                    vm.testAiConnection()
+                }
+                vm.aiTestMessage?.let { message ->
+                    Text(
+                        text = message,
+                        color = if (message.startsWith("连接成功")) Tokens.Accent else Tokens.T2,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                    )
+                }
+                Text(
+                    text = "提示：广告段与章节只在单集页点击「AI」按钮时才会上传该集带时间戳的文字稿；本集问答只上传本地检索命中的原话片段；生词释义只上传单词、原句与译文。未配置密钥时所有本地功能照常可用。若无法直连 Google，请到 设置 → 数据管理 → 代理与镜像 切换「走系统代理」或「自建镜像」后再点测试连接。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -714,7 +828,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("网络")
                 SheetRow(
                     label = "代理与镜像",
-                    supporting = "直连 / 走系统代理 / 自建镜像；影响抓取 RSS、榜单、电台目录、封面与在线文字稿",
+                    supporting = "直连 / 走系统代理 / 自建镜像；影响抓取 RSS、榜单、电台目录、封面、在线文字稿与 Gemini 请求",
                     value = vm.proxyLabel,
                 ) {
                     sheet = "proxy"
@@ -801,7 +915,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "proxy" -> GlassSheet(title = "代理与镜像", onDismiss = { sheet = null }) {
                 var mirrorInput by remember(vm.mirrorBase) { mutableStateOf(vm.mirrorBase) }
                 Text(
-                    text = "直连与系统代理影响抓取 RSS、Apple 榜单、电台目录、封面与在线文字稿（音频下载与离线模型仍走系统网络）；自建镜像会把原始远程地址改写到你的镜像网关。",
+                    text = "直连与系统代理影响抓取 RSS、Apple 榜单、电台目录、封面、在线文字稿与 Gemini 请求（音频下载与离线模型仍走系统网络）；自建镜像会把原始远程地址改写到你的镜像网关。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -938,7 +1052,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
                 Text(
-                    text = "广告区间由本机文字稿启发式扫描得出（对齐桌面端 adscan 口径），没有接 AI 语义识别，可能漏判或误判；可在单集页「广告区间」面板逐段核对、忽略或手动标记，单集页「跳过这段」可随时手动跳过。",
+                    text = "广告区间由本机文字稿启发式扫描得出（对齐桌面端 adscan 口径），可能漏判或误判；配置 Gemini 后可在单集页「广告区间」点「AI 语义扫描」补找漏判，并逐段核对、忽略或手动标记；单集页「跳过这段」可随时手动跳过。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -964,17 +1078,17 @@ fun SettingsScreen(vm: AppViewModel) {
                             "· 节目：内置 14 个 MyTranscript catalog 节目（各 20 集真实音频）+ The Pragmatic Engineer 示例单集（无在线音频）；另可添加外部 RSS 源（也支持 OPML 导入未匹配源），解析后并入封面墙、订阅与搜索\n" +
                             "· 封面：内置节目使用打包在离线 assets 的 15 张真实 400×400 封面图；外部源无封面时按源名生成渐变字母封面\n" +
                             "· 文字稿：内置 1 集真实双语稿；其余按 catalog / 外部 RSS 的 transcript 地址在线拉取并缓存；失败且无离线 ASR 结果时回退到明确标注的示例稿\n" +
-                            "· 章节：仅使用真实数据源（节目 RSS 的 psc:chapter 内联章节或 podcast:chapters 指向的 Podcast Chapters JSON）；没有章节数据时显示「无章节」，不再按单集时长均分假章节\n" +
+                            "· 章节：默认使用真实数据源（节目 RSS 的 psc:chapter 内联章节或 podcast:chapters 指向的 Podcast Chapters JSON），无数据时显示「无章节」；配置 Gemini 后可点「AI 生成章节」按带时间戳文字稿生成并缓存，随时可「恢复 RSS」\n" +
                             "· 下载：任务清单持久化到 tasks.json，.part 分片支持 HTTP Range（206）续传，进程被杀后重新打开自动继续未完成任务，显式取消或删除才清理\n" +
                             "· 视频：仅当 RSS 提供真实 video enclosure（如 TWiT 视频源）时在视频页用 Media3 PlayerView 播放真实视频流；没有视频源的单集明确显示「该单集 RSS 未提供视频流」，不合成画面\n" +
                             "· 离线 ASR：Vosk 英文小模型（首次联网下载约 42 MB 并解压到应用私有目录）；用 MediaExtractor + MediaCodec 把已下载音频解码为 16 kHz 单声道 PCM 后在本机识别，按句时间戳缓存并可在阅读页高亮\n" +
-                            "· 广告区间：按文字稿做启发式扫描（广告 / 自我推广 / 寒暄），单集页可逐段跳过、听开头前 1 秒、忽略、手动从当前时间标记；自动跳过仅在播放本集时按设置的级别生效\n" +
-                            "· 本集问答：在单集页/阅读页输入问题，350ms 防抖后只在本集文字稿里本地检索原话并高亮命中，点命中行跳到对应时间；没有接 LLM，不生成回答\n" +
+                            "· 广告区间：按文字稿做启发式扫描（广告 / 自我推广 / 寒暄），单集页可逐段跳过、听开头前 1 秒、忽略、手动从当前时间标记；配置 Gemini 后可「AI 语义扫描」补找漏判并合并进同一列表（标「AI」）；自动跳过仅在播放本集时按设置的级别生效\n" +
+                            "· 本集问答：在单集页/阅读页输入问题，350ms 防抖后只在本集文字稿里本地检索原话并高亮命中，点命中行跳到对应时间；配置 Gemini 后可点「AI 回答」，只把命中片段交给模型生成中文回答与可点击的 [m:ss] 引用\n" +
                             "· 摘录本：单集页/阅读页可「摘录当前句」（当前句及前后各一句），上限 500 条，可跳转、删除、确认清空并导出 JSON 文件\n" +
                             "· 精听四步与逐句复读：盲听（压暗文字稿）/ 看稿（滚到当前句）/ 跟读（连播当前句 3 遍）/ 复述（存为本集笔记），进度按集存本机；阅读页长按句子或点「复读当前句」连播 3 遍\n" +
                             "· Podcasting 2.0：RSS 提供 podcast:person 时显示「谁在这集里」，提供 podcast:alternateEnclosure 时显示「这一集的其他音源」并可复制直链；两者都没有时整块不渲染\n" +
-                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 悬浮字幕 / 代理与镜像 / 广告区间与自动跳过 / 本集问答本地检索 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON 文件式同步 / 壁纸与染色强度 / 收听统计\n" +
-                            "· 明确限制：账号同步仍无云端后端（仅本地 JSON 导出导入）；广告扫描是文本启发式、没有接 AI 语义识别，可能漏判或误判；本集问答仅本地检索原话，没有接 AI 接口也不生成答案；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 是否提供对应数据；摘录本、精听进度与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
+                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节与 AI 章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 悬浮字幕 / 代理与镜像 / 广告区间与自动跳过 / AI 广告段语义扫描 / 本集问答本地检索与 Gemini 回答 / 生词本与 Gemini 释义 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON 文件式同步 / 壁纸与染色强度 / 收听统计\n" +
+                            "· 明确限制：账号同步仍无云端后端（仅本地 JSON 导出导入）；文本广告规则与 AI 语义扫描都可能漏判或误判，AI 结果可逐段忽略或手动标记；Gemini 需要用户自备 API Key 且设备网络能访问 Google 接口（可切系统代理或自建镜像）；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 或 AI 返回；摘录本、精听进度、AI 结果与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
                         color = Tokens.T2,
                         fontSize = 13.sp,
                         lineHeight = 21.sp,

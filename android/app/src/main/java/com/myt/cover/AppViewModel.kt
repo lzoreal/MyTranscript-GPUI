@@ -17,6 +17,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myt.cover.data.CatalogRepository
+import com.myt.cover.data.AiAnswerState
+import com.myt.cover.data.AiChapterCodec
+import com.myt.cover.data.AiKeyRules
+import com.myt.cover.data.AiSecretStore
+import com.myt.cover.data.GeminiClient
+import com.myt.cover.data.GeminiException
+import com.myt.cover.data.GeminiPrompts
+import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
@@ -129,6 +137,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val radioRepository = RadioRepository()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val playback = PlaybackController(app) { state -> onPlaybackState(state) }
+    private val aiSecretStore = AiSecretStore(app)
+    private var aiApiKey: String? = null
+    private val gemini = GeminiClient { aiApiKey }
 
     private data class ChapterLoadState(
         val chapters: List<Chapter> = emptyList(),
@@ -350,6 +361,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var adMark by mutableStateOf<Pair<String, Float>?>(null)
         private set
+
+    // ---------- Gemini 在线能力（AI 广告语义扫描 / 章节 / 问答 / 生词释义） ----------
+    var aiModel by mutableStateOf(GeminiProtocol.normalizeModel(prefs.aiModel))
+        private set
+    var aiConfigured by mutableStateOf(false)
+        private set
+    /** 只展示「已配置 · …末四位」；完整密钥不进 UI/日志。 */
+    var aiKeyMask by mutableStateOf(AiKeyRules.mask(null))
+        private set
+    var aiTesting by mutableStateOf(false)
+        private set
+    var aiTestMessage by mutableStateOf<String?>(null)
+        private set
+    private var aiTestJob: Job? = null
+    var aiAdRanges by mutableStateOf(AdScan.decodeRanges(prefs.aiAdsJson))
+        private set
+    var aiAdBusyIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var aiAdErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    private val aiAdJobs = HashMap<String, Job>()
+    var aiChapters by mutableStateOf(AiChapterCodec.decode(prefs.aiChaptersJson))
+        private set
+    var aiChapterBusyIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var aiChapterErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    private val aiChapterJobs = HashMap<String, Job>()
+    var aiAnswer by mutableStateOf<AiAnswerState?>(null)
+        private set
+    private var aiAnswerJob: Job? = null
     private var lastSkippedAd: Pair<String, Pair<Float, Float>>? = null
     private var nextAdTickAt = 0L
 
@@ -405,6 +447,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         NetRoute.apply(prefs.netMode, prefs.mirrorBase)
         proxyMode = NetRoute.mode.key
         mirrorBase = prefs.mirrorBase.trim()
+        val storedAiKey = runCatching { aiSecretStore.load() }.getOrNull()
+        aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) }
+        aiConfigured = aiApiKey != null
+        aiKeyMask = AiKeyRules.mask(aiApiKey)
         downloadedIds = downloadRepo.listIds()
         radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList())
         asrModelReady = asrRepository.isModelReady()
@@ -492,11 +538,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun episode(id: String): Episode? {
         val base = episodeOrNull(id) ?: return null
-        val info = chapterStates[id] ?: return base
-        return base.copy(
-            chapters = info.chapters,
-            chaptersOrigin = info.origin.ifBlank { base.chaptersOrigin },
-        )
+        val info = chapterStates[id]
+        if (info != null) {
+            return base.copy(
+                chapters = info.chapters,
+                chaptersOrigin = info.origin.ifBlank { base.chaptersOrigin },
+            )
+        }
+        val ai = aiChapters[id]
+        if (!ai.isNullOrEmpty()) {
+            return base.copy(
+                chapters = ai,
+                chaptersOrigin = "Gemini 生成（AI 章节）",
+            )
+        }
+        return base
     }
 
     fun episodesOf(showId: String): List<Episode> =
@@ -1569,6 +1625,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshChapters(episodeId: String) {
         chapterJobs.remove(episodeId)?.cancel()
+        aiChapterJobs.remove(episodeId)?.cancel()
+        aiChapterBusyIds = aiChapterBusyIds - episodeId
+        aiChapterErrors = aiChapterErrors - episodeId
+        if (aiChapters.containsKey(episodeId)) {
+            val next = aiChapters - episodeId
+            aiChapters = next
+            prefs.aiChaptersJson = AiChapterCodec.encode(next)
+        }
         val base = baseEpisode(episodeId) ?: return
         chapterStates = chapterStates - episodeId
         val shown = show(base.showId)
@@ -1585,6 +1649,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val base = baseEpisode(episodeId) ?: return
         val state = chapterStates[episodeId]
         if (state?.checked == true || state?.loading == true) return
+        val savedAi = aiChapters[episodeId]
+        if (!savedAi.isNullOrEmpty()) {
+            chapterStates = chapterStates + (episodeId to ChapterLoadState(
+                chapters = savedAi,
+                origin = "Gemini 生成（AI 章节）",
+                checked = true,
+            ))
+            return
+        }
         if (base.chapters.isNotEmpty()) {
             chapterStates = chapterStates + (episodeId to ChapterLoadState(
                 chapters = base.chapters,
@@ -1652,6 +1725,234 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }
         chapterJobs[episodeId] = job
+    }
+
+    // ---------- Gemini：配置 / 连接测试 ----------
+    fun saveAiKey(raw: String): Boolean {
+        val key = AiKeyRules.normalize(raw)
+        if (key == null) {
+            toast("API Key 格式无效：不能含空格，长度需在 12–256 位之间")
+            return false
+        }
+        if (!aiSecretStore.save(key)) {
+            toast("保存失败：本机安全密钥库不可用")
+            return false
+        }
+        aiApiKey = key
+        aiConfigured = true
+        aiKeyMask = AiKeyRules.mask(key)
+        aiTestMessage = null
+        toast("已保存 Gemini API Key（界面只显示末四位）")
+        return true
+    }
+
+    fun clearAiKey() {
+        aiTestJob?.cancel()
+        aiTesting = false
+        aiTestMessage = null
+        aiSecretStore.clear()
+        aiApiKey = null
+        aiConfigured = false
+        aiKeyMask = AiKeyRules.mask(null)
+        toast("已清除 Gemini API Key")
+    }
+
+    fun applyAiModel(model: String) {
+        val next = GeminiProtocol.normalizeModel(model)
+        if (next == aiModel) return
+        aiModel = next
+        prefs.aiModel = next
+        aiTestMessage = null
+        toast("Gemini 模型已切换为 $next")
+    }
+
+    fun testAiConnection() {
+        if (!aiConfigured) {
+            toast("先保存 Gemini API Key")
+            return
+        }
+        if (aiTesting) return
+        aiTestJob?.cancel()
+        aiTesting = true
+        aiTestMessage = null
+        aiTestJob = viewModelScope.launch {
+            val result = runCatching {
+                gemini.generate(
+                    aiModel,
+                    GeminiPrompts.TEST_PROMPT,
+                    systemInstruction = GeminiPrompts.TEST_SYSTEM,
+                    connectTimeoutMs = 8_000,
+                    readTimeoutMs = 20_000,
+                )
+            }
+            aiTesting = false
+            result.onSuccess {
+                aiTestMessage = "连接成功 · $aiModel 可用"
+                toast("Gemini 连接成功")
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                val message = error.message ?: error.javaClass.simpleName
+                aiTestMessage = "连接失败：$message"
+                toast("Gemini 连接失败：$message")
+            }
+        }
+    }
+
+    // ---------- Gemini：广告段语义扫描 ----------
+    fun aiAdsBusy(episodeId: String): Boolean = episodeId in aiAdBusyIds
+    fun aiAdsError(episodeId: String): String? = aiAdErrors[episodeId]
+
+    fun scanAdsWithAi(episodeId: String) {
+        if (episodeId in aiAdBusyIds) return
+        if (!aiConfigured) {
+            toast("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+            return
+        }
+        val ep = episode(episodeId) ?: return
+        val lines = transcriptLinesFor(episodeId)
+        if (lines.isEmpty()) {
+            toast("文字稿还没加载完成，稍后再试")
+            return
+        }
+        aiAdErrors = aiAdErrors - episodeId
+        aiAdBusyIds = aiAdBusyIds + episodeId
+        aiAdJobs[episodeId] = viewModelScope.launch {
+            val result = runCatching {
+                gemini.generate(
+                    model = aiModel,
+                    prompt = GeminiPrompts.adScan(ep.title, ep.durationSec, lines),
+                    jsonMode = true,
+                )
+            }
+            aiAdBusyIds = aiAdBusyIds - episodeId
+            aiAdJobs.remove(episodeId)
+            result.onSuccess { raw ->
+                val ranges = GeminiProtocol.parseAdRanges(raw, ep.durationSec)
+                val next = if (ranges.isEmpty()) aiAdRanges - episodeId else aiAdRanges + (episodeId to ranges)
+                aiAdRanges = next
+                prefs.aiAdsJson = AdScan.encodeRanges(next)
+                aiAdErrors = aiAdErrors - episodeId
+                toast(if (ranges.isEmpty()) "AI 语义扫描完成：未发现广告区间" else "AI 已找出 ${ranges.size} 段广告/推广，可手动忽略")
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                val message = error.message ?: error.javaClass.simpleName
+                aiAdErrors = aiAdErrors + (episodeId to message)
+                toast("AI 扫描失败：$message")
+            }
+        }
+    }
+
+    // ---------- Gemini：章节生成 ----------
+    fun aiChaptersBusy(episodeId: String): Boolean = episodeId in aiChapterBusyIds
+    fun aiChapterError(episodeId: String): String? = aiChapterErrors[episodeId]
+
+    fun generateAiChapters(episodeId: String) {
+        if (episodeId in aiChapterBusyIds) return
+        if (!aiConfigured) {
+            toast("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+            return
+        }
+        val ep = episode(episodeId) ?: return
+        val lines = transcriptLinesFor(episodeId)
+        if (lines.isEmpty()) {
+            toast("文字稿还没加载完成，稍后再试")
+            return
+        }
+        chapterJobs.remove(episodeId)?.cancel()
+        aiChapterErrors = aiChapterErrors - episodeId
+        aiChapterBusyIds = aiChapterBusyIds + episodeId
+        aiChapterJobs[episodeId] = viewModelScope.launch {
+            val result = runCatching {
+                gemini.generate(
+                    model = aiModel,
+                    prompt = GeminiPrompts.chapters(ep.title, ep.durationSec, lines),
+                    jsonMode = true,
+                )
+            }
+            aiChapterBusyIds = aiChapterBusyIds - episodeId
+            aiChapterJobs.remove(episodeId)
+            result.onSuccess { raw ->
+                val chapters = GeminiProtocol.parseChapters(raw, ep.durationSec)
+                if (chapters.isEmpty()) {
+                    val message = "Gemini 未返回可用章节"
+                    aiChapterErrors = aiChapterErrors + (episodeId to message)
+                    toast("AI 生成章节失败：$message")
+                    return@onSuccess
+                }
+                val next = aiChapters + (episodeId to chapters)
+                aiChapters = next
+                prefs.aiChaptersJson = AiChapterCodec.encode(next)
+                chapterStates = chapterStates + (episodeId to ChapterLoadState(
+                    chapters = chapters,
+                    origin = "Gemini 生成（AI 章节）",
+                    checked = true,
+                ))
+                aiChapterErrors = aiChapterErrors - episodeId
+                toast("AI 已生成 ${chapters.size} 个章节")
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                val message = error.message ?: error.javaClass.simpleName
+                aiChapterErrors = aiChapterErrors + (episodeId to message)
+                toast("AI 生成章节失败：$message")
+            }
+        }
+    }
+
+    // ---------- Gemini：本集问答 / 生词释义 ----------
+    fun askAiNow(episodeId: String, lines: List<TranscriptLine> = transcriptLinesFor(episodeId)) {
+        if (!aiConfigured) {
+            toast("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+            return
+        }
+        val q = if (askEpisodeId == episodeId) askQuery.trim() else ""
+        if (q.isEmpty()) {
+            toast("先输入问题")
+            return
+        }
+        if (lines.isEmpty()) {
+            toast("这一集还没有可用文字稿，无法让 AI 回答")
+            return
+        }
+        val hits = EpisodeAsk.pickContextLines(lines, q, EpisodeAsk.ASK_TOP)
+        if (hits.isEmpty()) {
+            toast("文字稿里没有检索到相关原话，换个关键词再试")
+            return
+        }
+        aiAnswerJob?.cancel()
+        val origin = AiAnswerState(episodeId = episodeId, question = q, loading = true)
+        aiAnswer = origin
+        aiAnswerJob = viewModelScope.launch {
+            val result = runCatching {
+                gemini.generate(
+                    model = aiModel,
+                    prompt = EpisodeAsk.buildPrompt(q, hits),
+                    systemInstruction = EpisodeAsk.ASK_SYSTEM,
+                )
+            }
+            val current = aiAnswer
+            if (current == null || current.episodeId != episodeId || current.question != q) return@launch
+            result.onSuccess { raw ->
+                aiAnswer = current.copy(loading = false, answer = raw, error = "")
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                aiAnswer = current.copy(loading = false, error = error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** 生词释义：词 + 原句 + 译文交 Gemini，返回中文释义（含词性与语境义）。 */
+    suspend fun aiDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> {
+        if (!aiConfigured) {
+            return Result.failure(GeminiException("未配置 Gemini API Key，请到 设置 → AI 接口 配置"))
+        }
+        return runCatching {
+            val raw = gemini.generate(
+                model = aiModel,
+                prompt = GeminiPrompts.wordDefinition(word, sentenceEn, sentenceZh),
+                jsonMode = true,
+            )
+            GeminiProtocol.parseWordDefinition(raw) ?: throw GeminiException("Gemini 返回的释义无法解析")
+        }
     }
 
     private fun matchFeedItem(base: Episode, feed: RssFeed): RssItem? {
@@ -2209,7 +2510,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         edits: Map<String, AdEdit> = adEdits,
     ): List<AdRange> {
         if (lines.isEmpty()) return emptyList()
-        val auto = AdScan.analyzeLines(lines)
+        val base = AdScan.analyzeLines(lines)
+        val ai = aiAdRanges[episodeId].orEmpty()
+        val auto = if (ai.isNotEmpty()) AdScan.mergeAdRanges(base, ai) else base
         val edit = edits[episodeId]
         return if (edit != null && !edit.isEmpty()) AdScan.applyAdEdits(auto, edit.hidden, edit.added) else auto
     }
@@ -2366,14 +2669,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resetAsk(episodeId: String) {
         if (askEpisodeId == episodeId) return
         askJob?.cancel()
+        aiAnswerJob?.cancel()
         askSeq += 1
         askEpisodeId = episodeId
         askQuery = ""
         askHits = emptyList()
         askSearched = false
+        aiAnswer = null
     }
 
     fun onAskQueryChange(episodeId: String, query: String) {
+        aiAnswerJob?.cancel()
+        aiAnswer = null
         if (askEpisodeId != episodeId) {
             askEpisodeId = episodeId
             askHits = emptyList()
@@ -3052,6 +3359,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         transcriptJob?.cancel()
         askJob?.cancel()
+        aiAnswerJob?.cancel()
+        aiTestJob?.cancel()
+        aiAdJobs.values.forEach { it.cancel() }
+        aiChapterJobs.values.forEach { it.cancel() }
         localBatchJob?.cancel()
         runCatching { updateProgressFromPlayback(save = true) }
         runCatching { persistListenLog() }

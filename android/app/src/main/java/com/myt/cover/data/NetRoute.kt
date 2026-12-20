@@ -58,7 +58,7 @@ object NetRouteRules {
 }
 
 /**
- * 全应用统一网络路由出口：RSS、Apple 榜单、电台目录、封面、在线文字稿都经这里打开连接。
+ * 全应用统一网络路由出口：RSS、Apple 榜单、电台目录、封面、在线文字稿与 Gemini 请求都经这里打开连接。
  * - 直连：显式 `Proxy.NO_PROXY`，忽略系统 Wi-Fi/移动网络代理；
  * - 走系统代理：`openConnection()` 使用 Android 系统代理（如 Clash 的 HTTP 代理）；
  * - 自建镜像：把原始 URL 按 NetRouteRules 改写到镜像网关，再直连镜像。

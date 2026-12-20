@@ -230,7 +230,7 @@ object AdScan {
     /**
      * 合并启发式区间与 AI 语义区间：按起点排序，重叠或间隔 ≤ 1 秒的并成一段。
      * 合并后理由优先保留启发式命中的原句，没有才用 AI 给的理由；合并体里含 AI 段就记 `ai = true`。
-     * 当前 Android 版本未接 AI，此函数保留完整口径供未来接入与单测。
+     * Android 的 AI 语义扫描（Gemini）已接入，结果按单集缓存在 PrefsStore.aiAdsJson。
      */
     fun mergeAdRanges(base: List<AdRange>, ai: List<AdRange>): List<AdRange> =
         RustCore.adScanMerge(base, ai) ?: mergeAdRangesKotlin(base, ai)
@@ -297,6 +297,59 @@ object AdScan {
         return ranges.firstOrNull { r ->
             timeSec >= r.start && timeSec < r.end - 0.5f && skipAllowed(level, r.tagName())
         }
+    }
+
+    // ---------- AI 广告区间编解码（按单集 id 落盘，与手动修正分开存） ----------
+
+    fun encodeRanges(map: Map<String, List<AdRange>>): String {
+        val root = JSONObject()
+        map.forEach { (episodeId, ranges) ->
+            if (episodeId.isBlank() || ranges.isEmpty()) return@forEach
+            val arr = JSONArray()
+            ranges.forEach { r ->
+                arr.put(
+                    JSONObject()
+                        .put("start", r.start.toDouble())
+                        .put("end", r.end.toDouble())
+                        .put("why", r.why)
+                        .put("strong", r.strong)
+                        .put("ai", r.ai)
+                        .put("tag", r.tagName())
+                )
+            }
+            root.put(episodeId, arr)
+        }
+        return root.toString()
+    }
+
+    fun decodeRanges(raw: String?): Map<String, List<AdRange>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        val out = LinkedHashMap<String, List<AdRange>>()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            val arr = root.optJSONArray(id) ?: continue
+            val list = ArrayList<AdRange>()
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                val start = r.optDouble("start", Double.NaN)
+                val end = r.optDouble("end", Double.NaN)
+                if (start.isNaN() || end.isNaN() || !start.isFinite() || !end.isFinite()) continue
+                val s = max(start.coerceAtLeast(0.0), 0.0)
+                if (end - s < 1.0) continue
+                list += AdRange(
+                    start = s.toFloat(),
+                    end = end.toFloat(),
+                    why = r.optString("why", "AI 识别"),
+                    strong = r.optBoolean("strong", false),
+                    ai = r.optBoolean("ai", true),
+                    tag = r.optString("tag", TAG_AD).ifBlank { TAG_AD },
+                )
+            }
+            if (list.isNotEmpty()) out[id] = list.sortedBy { it.start }
+        }
+        return out
     }
 
     // ---------- 手动修正编解码（按单集 id 落盘） ----------
