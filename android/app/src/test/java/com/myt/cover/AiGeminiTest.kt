@@ -6,6 +6,7 @@ import com.myt.cover.data.GeminiClient
 import com.myt.cover.data.GeminiException
 import com.myt.cover.data.GeminiPrompts
 import com.myt.cover.data.GeminiProtocol
+import com.myt.cover.data.GeminiRetry
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.reader.AdRange
@@ -338,5 +339,25 @@ class AiGeminiTest {
         assertNotNull(error)
         assertTrue(error is GeminiException)
         assertTrue(error!!.message!!.contains("未配置 Gemini API Key"))
+    }
+
+    @Test
+    fun retryPolicyOnlyRetriesRateLimitAndServerErrors() {
+        assertTrue(GeminiRetry.shouldRetry(429))
+        assertTrue(GeminiRetry.shouldRetry(500))
+        assertTrue(GeminiRetry.shouldRetry(503))
+        assertFalse(GeminiRetry.shouldRetry(400))
+        assertFalse(GeminiRetry.shouldRetry(401))
+        assertFalse(GeminiRetry.shouldRetry(404))
+        assertEquals(1_000L, GeminiRetry.backoffMs(0))
+        assertEquals(2_000L, GeminiRetry.backoffMs(1))
+        assertEquals(4_000L, GeminiRetry.backoffMs(2))
+        assertEquals(10_000L, GeminiRetry.backoffMs(9))
+        assertEquals(3_000L, GeminiRetry.backoffMs(0, retryAfterSec = 3L))
+        assertEquals(500L, GeminiRetry.backoffMs(0, retryAfterSec = 0L).coerceAtMost(500L))
+        assertEquals(10_000L, GeminiRetry.backoffMs(0, retryAfterSec = 120L))
+        assertEquals(3L, GeminiRetry.parseRetryAfter(" 3 "))
+        assertEquals(null, GeminiRetry.parseRetryAfter(null))
+        assertEquals(null, GeminiRetry.parseRetryAfter("Wed, 21 Oct 2015 07:28:00 GMT"))
     }
 }

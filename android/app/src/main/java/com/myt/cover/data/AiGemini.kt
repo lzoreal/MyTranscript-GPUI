@@ -7,6 +7,7 @@ import com.myt.cover.reader.TAG_AD
 import com.myt.cover.reader.TAG_FILLER
 import com.myt.cover.reader.TAG_PROMO
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -302,6 +303,29 @@ ${if (sentenceZh.isNotBlank()) "参考译文：$sentenceZh" else ""}
     }
 }
 
+/** 429/5xx 的有限指数退避策略（纯逻辑，可单测）；不重试 4xx 鉴权/参数错误，避免无意义重放。 */
+object GeminiRetry {
+    const val MAX_RETRIES = 2
+    const val BASE_DELAY_MS = 1_000L
+    const val MAX_DELAY_MS = 10_000L
+
+    fun shouldRetry(code: Int): Boolean = code == 429 || code in 500..599
+
+    fun parseRetryAfter(header: String?): Long? {
+        val raw = header?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return raw.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    /** 第 attempt 次失败后的等待时间（attempt 从 0 起）：1s、2s；服务端给了 Retry-After 时优先采用并夹在 0.5–10s。 */
+    fun backoffMs(attempt: Int, retryAfterSec: Long? = null): Long {
+        if (retryAfterSec != null && retryAfterSec > 0L) {
+            return (retryAfterSec * 1000L).coerceIn(500L, MAX_DELAY_MS)
+        }
+        return (BASE_DELAY_MS shl attempt.coerceIn(0, 4)).coerceAtMost(MAX_DELAY_MS)
+    }
+}
+
 /** Gemini REST 调用；密钥只放在 x-goog-api-key 请求头，不进 URL、不进日志。 */
 class GeminiClient(private val keyProvider: () -> String?) {
     suspend fun generate(
@@ -315,48 +339,66 @@ class GeminiClient(private val keyProvider: () -> String?) {
         val key = keyProvider()?.trim().orEmpty()
         if (key.isEmpty()) throw GeminiException("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
         val body = GeminiProtocol.buildRequest(prompt, systemInstruction, jsonMode).toByteArray(Charsets.UTF_8)
-        val conn = try {
-            NetRoute.open(GeminiProtocol.endpoint(model), NetKind.API)
-        } catch (t: Throwable) {
-            throw GeminiException("Gemini 网络地址无效：${t.message ?: "未知错误"}")
-        }
-        try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = connectTimeoutMs
-            conn.readTimeout = readTimeoutMs
-            conn.doOutput = true
-            conn.instanceFollowRedirects = false
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            conn.setRequestProperty("x-goog-api-key", key)
-            conn.setFixedLengthStreamingMode(body.size)
-            conn.outputStream.use { it.write(body) }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val bytes = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val n = input.read(bytes)
-                    if (n < 0) break
-                    total += n
-                    if (total > MAX_RESPONSE_BYTES) throw GeminiException("Gemini 响应过大")
-                    out.write(bytes, 0, n)
+        var lastError: GeminiException? = null
+        for (attempt in 0..GeminiRetry.MAX_RETRIES) {
+            val conn = try {
+                NetRoute.open(GeminiProtocol.endpoint(model), NetKind.API)
+            } catch (t: Throwable) {
+                throw GeminiException("Gemini 网络地址无效：${t.message ?: "未知错误"}")
+            }
+            var retryDelayMs: Long? = null
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = connectTimeoutMs
+                conn.readTimeout = readTimeoutMs
+                conn.doOutput = true
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("x-goog-api-key", key)
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val bytes = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(bytes)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_RESPONSE_BYTES) throw GeminiException("Gemini 响应过大")
+                        out.write(bytes, 0, n)
+                    }
+                    out.toString("UTF-8")
+                }.orEmpty()
+                if (code !in 200..299) {
+                    val error = GeminiException(GeminiProtocol.errorMessage(code, text))
+                    if (GeminiRetry.shouldRetry(code) && attempt < GeminiRetry.MAX_RETRIES) {
+                        lastError = error
+                        retryDelayMs = GeminiRetry.backoffMs(
+                            attempt,
+                            GeminiRetry.parseRetryAfter(conn.getHeaderField("Retry-After")),
+                        )
+                    } else {
+                        throw error
+                    }
+                } else {
+                    return@withContext GeminiProtocol.parseResponseBody(text)
                 }
-                out.toString("UTF-8")
-            }.orEmpty()
-            if (code !in 200..299) throw GeminiException(GeminiProtocol.errorMessage(code, text))
-            GeminiProtocol.parseResponseBody(text)
-        } catch (e: GeminiException) {
-            throw e
-        } catch (t: Throwable) {
-            throw GeminiException(
-                "Gemini 网络请求失败（请检查网络，或在 设置 → 订阅与 RSS → 代理与镜像 切换网络路由）：" +
-                    (t.message ?: t.javaClass.simpleName)
-            )
-        } finally {
-            runCatching { conn.disconnect() }
+            } catch (e: GeminiException) {
+                throw e
+            } catch (t: Throwable) {
+                throw GeminiException(
+                    "Gemini 网络请求失败（请检查网络，或在 设置 → 订阅与 RSS → 代理与镜像 切换网络路由）：" +
+                        (t.message ?: t.javaClass.simpleName)
+                )
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+            retryDelayMs?.let { delay(it) }
         }
+        throw lastError ?: GeminiException("Gemini 请求失败")
     }
 
     companion object {
