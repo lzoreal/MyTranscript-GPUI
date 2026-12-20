@@ -825,15 +825,29 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.5))
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .whitespace_nowrap()
                                     .overflow_hidden()
+                                    .text_ellipsis()
                                     .child(short(&show.name, 26)),
                             )
                             .child(
                                 div()
-                                    .text_size(px(9.5))
+                                    .text_size(px(10.5))
                                     .text_color(p.muted)
-                                    .child(short(&show.categories.join(" / "), 34)),
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(short(
+                                        &show
+                                            .categories
+                                            .iter()
+                                            .map(|c| localize_category(c))
+                                            .collect::<Vec<_>>()
+                                            .join(" · "),
+                                        34,
+                                    )),
                             )
                             .child(
                                 div()
@@ -984,5 +998,73 @@ impl AppState {
             );
         }
         root
+    }
+}
+
+/// 本站目录的 Apple Podcasts 分类 → 中文展示（真壳目录卡是「艺术 · 设计 · 英语」）。
+fn localize_category(c: &str) -> &str {
+    match c.trim() {
+        "Arts" => "艺术",
+        "Design" => "设计",
+        "Technology" => "科技",
+        "True Crime" => "真实罪案",
+        "Society & Culture" => "社会与文化",
+        "Science" => "科学",
+        "Social Sciences" => "社会科学",
+        "Comedy" => "喜剧",
+        "TV & Film" => "影视",
+        "Film" => "影视",
+        "Film Reviews" => "影视评论",
+        "TV Reviews" => "影视评论",
+        "After Shows" => "节目后谈",
+        "Education" => "教育",
+        "Language Learning" => "语言学习",
+        "English" => "英语",
+        "Business" => "商业",
+        "Careers" => "职业",
+        "Entrepreneurship" => "创业",
+        "Investing" => "投资",
+        "Management" => "管理",
+        "Marketing" => "营销",
+        "Health & Fitness" => "健康与健身",
+        "Medicine" => "医学",
+        "Mental Health" => "心理健康",
+        "Nutrition" => "营养",
+        "Relationships" => "人际关系",
+        "Self-Improvement" => "自我提升",
+        "Kids & Family" => "儿童与家庭",
+        "Parenting" => "育儿",
+        "Leisure" => "休闲",
+        "Hobbies" => "爱好",
+        "Crafts" => "手作",
+        "Fashion & Beauty" => "时尚与美",
+        "Food" => "美食",
+        "Home & Garden" => "家居与园艺",
+        "Automotive" => "汽车",
+        "Aviation" => "航空",
+        "Music" => "音乐",
+        "News" => "新闻",
+        "History" => "历史",
+        "Philosophy" => "哲学",
+        "Religion & Spirituality" => "宗教与灵性",
+        "Sports" => "体育",
+        "Fiction" => "虚构",
+        "Drama" => "剧情",
+        "Books" => "图书",
+        "Documentary" => "纪录片",
+        "Performing Arts" => "表演艺术",
+        "Visual Arts" => "视觉艺术",
+        "Stand-Up" => "单口喜剧",
+        "Improv" => "即兴",
+        "Video Games" => "电子游戏",
+        "Nature" => "自然",
+        "Wilderness" => "荒野",
+        "Chemistry" => "化学",
+        "Physics" => "物理",
+        "Astronomy" => "天文学",
+        "Mathematics" => "数学",
+        "Life Sciences" => "生命科学",
+        "Earth Sciences" => "地球科学",
+        other => other,
     }
 }
