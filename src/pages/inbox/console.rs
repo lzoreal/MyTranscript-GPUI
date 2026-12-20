@@ -606,7 +606,7 @@ impl AppState {
                             } else {
                                 p.r(9.)
                             })
-                            .bg(if p.pack.island() {
+                            .bg(if p.pack == crate::theme::Pack::LiquidGlass {
                                 gpui::rgba(0xffffff0e)
                             } else if p.pack.poster() {
                                 p.panel
@@ -870,7 +870,8 @@ impl AppState {
                     .gap(px(if p.pack.island() { 17. } else { 16. }))
                     .child(
                         div()
-                            .w(px(if p.pack.island() { 575. } else { 551. }))
+                            .when(p.pack.island(), |d| d.w(gpui::relative(0.516)))
+                            .when(!p.pack.island(), |d| d.w(px(551.)))
                             .flex_none()
                             .child(form),
                     )

@@ -104,7 +104,11 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .text_size(px(14.))
-                        .text_color(gpui::rgba(0xffffffb0))
+                        .text_color(if p.pack == crate::theme::Pack::LiquidGlass {
+                            gpui::rgba(0xffffffb0)
+                        } else {
+                            p.muted
+                        })
                         .cursor_pointer()
                         .hover(|s| s.text_color(p.accent))
                         .tooltip(crate::ui::tip("取消收藏"))

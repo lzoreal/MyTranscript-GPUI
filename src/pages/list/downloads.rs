@@ -150,7 +150,7 @@ impl AppState {
             .when(!p.pack.poster(), |d| d.h(px(41.)))
             .pl(px(13.))
             .pr(px(6.))
-            .when(p.pack.island(), |d| {
+            .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
                 d.rounded_full()
                     .border_1()
                     .border_color(if focused {
@@ -159,6 +159,16 @@ impl AppState {
                         gpui::rgba(0xffffff20)
                     })
                     .bg(gpui::rgba(0x060b1566))
+            })
+            .when(p.pack == crate::theme::Pack::Glass2, |d| {
+                d.rounded(px(14.))
+                    .border_1()
+                    .border_color(if focused {
+                        p.accent
+                    } else {
+                        gpui::rgba(0xffffffcc)
+                    })
+                    .bg(gpui::rgba(0xffffffb8))
             })
             .when(!p.pack.island(), |d| {
                 d.rounded(px(11.))
@@ -176,7 +186,6 @@ impl AppState {
                         p.panel
                     })
             })
-            .when(p.pack.island() && focused, |d| d.border_color(p.accent))
             .cursor_text()
             .child(icons::icon("search", 14., p.dim))
             .child(field)
@@ -204,7 +213,7 @@ impl AppState {
                 .rounded(p.r(10.))
                 .bg(p.surface());
         }
-        if has_entries {
+        if has_entries || p.pack.island() {
             card = card.child(search);
         }
 
@@ -466,16 +475,7 @@ impl AppState {
                 "还没有下载到本机的单集。在单集页点「⤓ 整集下载」，离线后可在没有网络时播放。"
             };
             if p.pack.island() {
-                card = card.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .h(px(260.))
-                        .text_size(px(11.5))
-                        .text_color(p.muted)
-                        .child(empty_text),
-                );
+                card = card.child(Self::con_empty(p, empty_text, None, 260., 0.));
             } else if p.pack.poster() {
                 card = card.child(div().my(px(14.)).child(Self::con_empty(
                     p,

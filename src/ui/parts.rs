@@ -381,6 +381,9 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         .rounded(px(if p.pack == crate::theme::Pack::MinimalMaxi {
             // 真壳 minimal-maxi `.btn`：无衬线大写胶囊（border-radius 999px）。
             999.
+        } else if p.pack.island() {
+            // Glass2 / LiquidGlass `.btn` 统一胶囊圆角。
+            999.
         } else if p.sharp {
             0.
         } else {
@@ -459,6 +462,24 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
                 base.bg(ghost_bg)
                     .border_color(p.ink)
                     .text_color(p.ink)
+                    .child(label_node(p, label)),
+            )
+        } else if p.pack.island() {
+            // 真壳 `.btn`：Glass2 白玻璃实底 / LiquidGlass 白 7% 玻璃，胶囊、亮字。
+            let g2 = p.pack == crate::theme::Pack::Glass2;
+            let (bg, line, ink) = if g2 {
+                (
+                    gpui::rgba(0xffffff9e),
+                    gpui::rgba(0xffffffcc),
+                    gpui::rgb(0x16223a),
+                )
+            } else {
+                (gpui::rgba(0xffffff12), gpui::rgba(0xffffff29), p.ink)
+            };
+            motion.hover_fade(format!("pill-{label}"), line, hover_line, ink, ink)(
+                base.bg(bg)
+                    .border_color(line)
+                    .text_color(ink)
                     .child(label_node(p, label)),
             )
         } else {
