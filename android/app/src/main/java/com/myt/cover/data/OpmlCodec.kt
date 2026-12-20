@@ -2,8 +2,11 @@ package com.myt.cover.data
 
 import com.myt.cover.rust.RustCore
 import org.w3c.dom.Element
+import org.xml.sax.EntityResolver
 import org.xml.sax.InputSource
+import org.xml.sax.SAXException
 import java.io.StringReader
+import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
 data class OpmlFeed(
@@ -17,22 +20,47 @@ data class OpmlFeed(
  * 内核不可用 / 失败时回退 JDK/Android 自带的 DOM 解析器与字符串拼接实现。
  */
 object OpmlCodec {
+    internal const val MAX_OPML_CHARS = 2_000_000
+
+    private fun requireSize(xml: String) {
+        require(xml.isNotBlank()) { "OPML 文件为空" }
+        require(xml.length <= MAX_OPML_CHARS) { "OPML 文件过大（超过 $MAX_OPML_CHARS 字符）" }
+    }
 
     fun parse(xml: String): List<OpmlFeed> {
-        require(xml.isNotBlank()) { "OPML 文件为空" }
+        requireSize(xml)
         RustCore.opmlParse(xml)?.let { return it }
         return parseKotlin(xml)
     }
 
-    /** 纯 Kotlin/dom 解析（回退与自检参照）。 */
+    private fun requireFeature(factory: DocumentBuilderFactory, name: String, value: Boolean) {
+        try {
+            factory.setFeature(name, value)
+        } catch (t: Throwable) {
+            throw IllegalArgumentException("XML 解析器不支持安全特性 $name，已拒绝解析", t)
+        }
+    }
+
+    /** 纯 Kotlin/dom 解析（回退与自检参照）：DOCTYPE/外部实体/XInclude 全部 fail-closed。 */
     internal fun parseKotlin(xml: String): List<OpmlFeed> {
-        require(xml.isNotBlank()) { "OPML 文件为空" }
+        requireSize(xml)
         val factory = DocumentBuilderFactory.newInstance()
-        runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        factory.isNamespaceAware = false
+        factory.isValidating = false
         factory.isExpandEntityReferences = false
+        // 安全特性必须全部生效；任一不受支持就拒绝解析，不能静默回退到不安全默认值。
+        requireFeature(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        requireFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true)
+        requireFeature(factory, "http://xml.org/sax/features/external-general-entities", false)
+        requireFeature(factory, "http://xml.org/sax/features/external-parameter-entities", false)
+        requireFeature(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        try {
+            factory.isXIncludeAware = false
+        } catch (t: Throwable) {
+            throw IllegalArgumentException("XML 解析器不支持关闭 XInclude，已拒绝解析", t)
+        }
         val builder = factory.newDocumentBuilder()
+        builder.setEntityResolver(EntityResolver { _, _ -> throw SAXException("OPML 禁止解析外部实体") })
         val doc = builder.parse(InputSource(StringReader(xml)))
         val nodes = doc.getElementsByTagName("outline")
         val feeds = ArrayList<OpmlFeed>()
