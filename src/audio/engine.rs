@@ -76,11 +76,6 @@ impl Audio {
         source::proxy_setting(&self.proxy)
     }
 
-    /// 共享给其它服务（FeedService / Art）的代理句柄。
-    pub fn proxy_handle(&self) -> Proxy {
-        self.proxy.clone()
-    }
-
     /// 免费预热几集音频：后台解析重定向并把首块拉进缓存，切过去时直接出声。
     pub fn prefetch_urls(&self, urls: &[String]) {
         let list: Vec<String> = urls.iter().filter(|u| u.contains("://")).cloned().collect();

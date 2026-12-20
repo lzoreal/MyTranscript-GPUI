@@ -616,16 +616,16 @@ pub struct RankFeed {
 
 /// 用 Apple 旧版 RSS 榜单（响应约 0.4s）+ 一次批量 lookup 补全作者/分类/集数/feed。
 /// 新 Marketing Tools 接口在本网络下要 2s+ 且已不接受 genre 路径，作为回退保留。
-pub fn fetch_top(region: &str, genre: u32, _proxy: &str) -> RankFeed {
+pub fn fetch_top(region: &str, genre: u32, proxy: &str) -> RankFeed {
     let legacy = if genre > 0 {
         format!("https://itunes.apple.com/{region}/rss/toppodcasts/limit=50/genre={genre}/json")
     } else {
         format!("https://itunes.apple.com/{region}/rss/toppodcasts/limit=50/json")
     };
-    if let Some(body) = http_json(&legacy, 8) {
+    if let Some(body) = http_json(&legacy, 8, proxy) {
         let parsed = parse_legacy_top(&body);
         if !parsed.is_empty() {
-            let resolved = enrich_lookup(parsed, region, 8);
+            let resolved = enrich_lookup(parsed, region, 8, proxy);
             let unresolved = resolved
                 .iter()
                 .filter(|r| !r.feed.starts_with("http"))
@@ -644,19 +644,16 @@ pub fn fetch_top(region: &str, genre: u32, _proxy: &str) -> RankFeed {
             "https://rss.applemarketingtools.com/api/v2/{region}/podcasts/top/50/genre={genre}/podcasts.json"
         );
     }
-    let rows = http_json(&url, 20)
+    let rows = http_json(&url, 20, proxy)
         .map(|b| parse_marketing_top(&b))
         .unwrap_or_default();
     let unresolved = rows.iter().filter(|r| !r.feed.starts_with("http")).count();
     RankFeed { rows, unresolved }
 }
 
-fn http_json(url: &str, timeout_secs: u64) -> Option<String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(timeout_secs))
-        .user_agent("MyTranscript-GPUI/0.1")
-        .build();
-    let resp = agent.get(url).call().ok()?;
+/// 榜单 / lookup 的 JSON 请求：直连失败时按设置里的 CORS 代理模板重试一次。
+fn http_json(url: &str, timeout_secs: u64, proxy: &str) -> Option<String> {
+    let resp = feed_get(url, timeout_secs, "读榜单失败", proxy).ok()?;
     let mut body = String::new();
     use std::io::Read as _;
     resp.into_reader()
@@ -764,7 +761,12 @@ fn parse_marketing_top(body: &str) -> Vec<Rank> {
 }
 
 /// 用 `lookup?id=a,b,c&entity=podcast` 一次批量补齐 feedUrl / trackCount / 600 封面。
-fn enrich_lookup(parsed: Vec<(Rank, String)>, region: &str, timeout_secs: u64) -> Vec<Rank> {
+fn enrich_lookup(
+    parsed: Vec<(Rank, String)>,
+    region: &str,
+    timeout_secs: u64,
+    proxy: &str,
+) -> Vec<Rank> {
     let ids: Vec<String> = parsed
         .iter()
         .map(|(_, id)| id.clone())
@@ -779,6 +781,7 @@ fn enrich_lookup(parsed: Vec<(Rank, String)>, region: &str, timeout_secs: u64) -
                 ids.join(",")
             ),
             timeout_secs,
+            proxy,
         )
         && let Ok(v) = serde_json::from_str::<serde_json::Value>(&body)
         && let Some(arr) = v.get("results").and_then(|r| r.as_array())
