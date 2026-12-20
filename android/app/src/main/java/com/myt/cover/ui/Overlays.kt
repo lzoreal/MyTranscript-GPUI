@@ -133,6 +133,10 @@ fun AppDock(
                         menu = null
                         onOpenSearch()
                     },
+                    onCloseSearch = {
+                        menu = null
+                        onCloseSearch()
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -537,6 +541,7 @@ private fun DockMenu(
     liveStationId: String?,
     onClose: () -> Unit,
     onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
 ) {
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
@@ -629,9 +634,13 @@ private fun DockMenu(
                         onClose()
                         vm.openStats()
                     }
-                    DockMenuRow(index = rowIdx++,MpIconKind.Radio, "电台", "直播") {
+                    DockMenuRow(index = rowIdx++, MpIconKind.List, "队列", if (vm.queueIds.isNotEmpty()) "${vm.queueIds.size} 集" else null) {
                         onClose()
-                        vm.openRadio()
+                        vm.openQueue()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Info, "收件箱", if (vm.inboxItems().any { it.first.id !in vm.inboxReadIds }) "${vm.inboxItems().count { it.first.id !in vm.inboxReadIds }} 未读" else null) {
+                        onClose()
+                        vm.openInbox()
                     }
                     if (vm.pluginCardsEnabled) {
                         DockMenuRow(index = rowIdx++,MpIconKind.Plug, "学习卡片", "插件") {
@@ -688,6 +697,11 @@ private fun DockMenu(
                             vm.toggleFavorite(ep.id)
                             onClose()
                         }
+                        DockMenuRow(index = rowIdx++, MpIconKind.List, if (vm.isInQueue(ep.id)) "移出播放队列" else "加入播放队列", if (vm.isInQueue(ep.id)) "已在队列" else null) {
+                            if (vm.isInQueue(ep.id)) vm.removeFromQueue(ep.id) else vm.addToQueue(ep)
+                            vm.toast(if (vm.isInQueue(ep.id)) "已加入播放队列" else "已移出播放队列")
+                            onClose()
+                        }
                         DockMenuRow(index = rowIdx++,MpIconKind.Book, "看文字稿") {
                             onClose()
                             vm.openReader(ep.id)
@@ -736,26 +750,24 @@ private fun DockMenu(
                     }
                 }
                 else -> {
-                    DockMenuRow(index = rowIdx++,MpIconKind.Search, "搜索节目与单集") {
-                        onOpenSearch()
-                    }
-                    DockMenuRow(index = rowIdx++,MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
+                    DockMenuRow(index = rowIdx++, MpIconKind.Search, "清空最近搜索", if (vm.recentSearches.isEmpty()) null else "${vm.recentSearches.size} 条") {
+                        vm.clearRecentSearches()
                         onClose()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Info, "收件箱", if (vm.inboxItems().any { it.first.id !in vm.inboxReadIds }) "${vm.inboxItems().count { it.first.id !in vm.inboxReadIds }} 未读" else null) {
+                        onClose()
+                        onCloseSearch()
+                        vm.openInbox()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.List, "队列", if (vm.queueIds.isNotEmpty()) "${vm.queueIds.size} 集" else null) {
+                        onClose()
+                        onCloseSearch()
+                        vm.openQueue()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
+                        onClose()
+                        onCloseSearch()
                         vm.openDownloads()
-                    }
-                    DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计") {
-                        onClose()
-                        vm.openStats()
-                    }
-                    DockMenuRow(index = rowIdx++,MpIconKind.Radio, "电台", "直播") {
-                        onClose()
-                        vm.openRadio()
-                    }
-                    if (vm.pluginCardsEnabled) {
-                        DockMenuRow(index = rowIdx++,MpIconKind.Plug, "学习卡片", "插件") {
-                            onClose()
-                            vm.openPluginCards()
-                        }
                     }
                 }
             }

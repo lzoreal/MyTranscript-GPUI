@@ -476,6 +476,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recentSearches = recentSearches.filter { it != term }
     }
 
+    fun clearRecentSearches() {
+        val n = recentSearches.size
+        recentSearches = emptyList()
+        toast(if (n == 0) "最近搜索已经是空的" else "已清空 $n 条最近搜索")
+    }
+
     fun openMe() {
         isMeOpen = true
     }
