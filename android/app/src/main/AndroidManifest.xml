@@ -21,6 +21,8 @@
         android:theme="@style/Theme.Cover"
         android:usesCleartextTraffic="false">
 
+        <profileable android:shell="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
