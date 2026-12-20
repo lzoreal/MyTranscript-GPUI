@@ -133,13 +133,14 @@ fun WallScreen(vm: AppViewModel) {
 @Composable
 private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = Modifier) {
     val segment = vm.wallSegment
-    val unreadShows = vm.shows.count { it.unread > 0 }
-    val unreadEps = vm.shows.sumOf { it.unread }
+    val shows = remember(vm.data, vm.externalFeedStates) { vm.shows }
+    val unreadShows = remember(shows) { shows.count { it.unread > 0 } }
+    val unreadEps = remember(shows) { shows.sumOf { it.unread } }
     val newOn = segment == WallSegment.New
     val sub = when {
         unreadShows > 0 && newOn -> "只看有更新的 $unreadShows 个节目 · $unreadEps 集未听"
         unreadShows > 0 -> "$unreadEps 个新单集 · $unreadShows 个节目有更新"
-        else -> "${vm.shows.size} 个节目 · 双语文字稿"
+        else -> "${shows.size} 个节目 · 双语文字稿"
     }
     val segments = buildList {
         if (unreadShows > 0) add(WallSegment.New to "新 $unreadShows")
@@ -806,12 +807,16 @@ private fun vmLatestDurationLabel(show: Show): String? {
 
 @Composable
 private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
-    val entries = vm.progress.entries
-        .filter { it.value > 5_000L }
-        .mapNotNull { (id, pos) -> vm.episode(id)?.let { it to pos } }
-        .filter { (ep, pos) -> pos < ep.durationSec * 1000L - 30_000L }
-        .sortedByDescending { it.second }
-        .take(8)
+    val dataKey = vm.data
+    val feedKey = vm.externalFeedStates
+    val entries = remember(vm.progress, dataKey, feedKey) {
+        vm.progress.entries
+            .filter { it.value > 5_000L }
+            .mapNotNull { (id, pos) -> vm.episode(id)?.let { it to pos } }
+            .filter { (ep, pos) -> pos < ep.durationSec * 1000L - 30_000L }
+            .sortedByDescending { it.second }
+            .take(8)
+    }
     GlassSheet(title = "继续收听", onDismiss = onDismiss) {
         if (entries.isEmpty()) {
             EmptyHint("还没有未听完的单集。")
@@ -858,10 +863,15 @@ private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
 
 @Composable
 private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: Modifier = Modifier) {
-    val unreadShows = vm.shows.filter { it.unread > 0 }
+    val dataKey = vm.data
+    val feedKey = vm.externalFeedStates
+    val shows = remember(dataKey, feedKey) { vm.shows }
+    val unreadShows = remember(shows) { shows.filter { it.unread > 0 } }
     when (segment) {
         WallSegment.New -> {
-            val episodes = unreadShows.flatMap { show -> vm.episodesOf(show.id).take(show.unread) }
+            val episodes = remember(shows, unreadShows) {
+                unreadShows.flatMap { show -> vm.episodesOf(show.id).take(show.unread) }
+            }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
@@ -875,7 +885,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
             }
         }
         WallSegment.Episodes -> {
-            val episodes = vm.shows.flatMap { show -> vm.episodesOf(show.id).take(4) }
+            val episodes = remember(shows) { shows.flatMap { show -> vm.episodesOf(show.id).take(4) } }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
@@ -894,9 +904,9 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
                 contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
-                    ListHeader("全部节目 · ${vm.shows.size} 个")
+                    ListHeader("全部节目 · ${shows.size} 个")
                 }
-                items(vm.shows, key = { it.id }) { show ->
+                items(shows, key = { it.id }) { show ->
                     HostRow(vm, show)
                 }
             }
