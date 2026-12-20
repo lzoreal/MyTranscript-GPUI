@@ -17,18 +17,13 @@ impl AppState {
         let sub = self.bites_subtitle();
         let head = ui::page_head(p, "SOUNDBITE", "片段库", &sub, div());
 
-        let mut card = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            // AES-01：海报墙「去容器」——外层卡不留底/描边/圆角/内距，行直接落在暗房底上。
-            .when(!p.pack.poster(), |d| {
-                d.p(px(18.))
-                    .border_1()
-                    .border_color(p.surface_line())
-                    .rounded(p.card_r())
-                    .bg(p.surface())
-            });
+        // 真壳插件页宿主是 `.card.card-pad`；空态时 `.card:has(.empty-line)` 去掉外卡底/边/内距，
+        // 只保留虚线 `.empty-line`。非空才铺统一卡片材质（浮岛走玻璃渐变）。
+        let mut card = if items.is_empty() {
+            div().w_full().flex().flex_col()
+        } else {
+            crate::pages::common::card_shell(p, "", "").w_full()
+        };
 
         if items.is_empty() {
             let empty_text = format!("还没有片段。{}", crate::app::soundbite::BITES_EMPTY_HINT);

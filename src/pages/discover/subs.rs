@@ -426,20 +426,14 @@ impl AppState {
                 "字幕插件 · 播放器与桌面字幕统一入口",
                 div(),
             ))
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    // AES-01：海报墙「去容器」——字幕中心外层卡不留底/描边/圆角/内距。
-                    .when(!p.pack.poster(), |d| {
-                        d.p(px(18.))
-                            .border_1()
-                            .border_color(p.surface_line())
-                            .rounded(p.card_r())
-                            .bg(p.surface())
-                    })
-                    .child(inner),
-            )
+            .child({
+                // 真壳 `#pluginPageBody` 本身就是 `.card.card-pad`，内部再放插件自己的 `.subsx-card`。
+                let host = if p.pack.poster() {
+                    div().w_full().flex().flex_col()
+                } else {
+                    crate::pages::common::card_shell(p, "", "").w_full()
+                };
+                host.child(inner)
+            })
     }
 }
