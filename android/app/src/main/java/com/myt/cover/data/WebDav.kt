@@ -20,12 +20,24 @@ object WebDavRules {
         return text.trimEnd('/') + "/"
     }
 
+    /** 两个 URL 是否同源（scheme + host + 有效端口）；用于限制 WebDAV 重定向不跨主机外发凭据。 */
+    fun sameOrigin(a: String, b: String): Boolean {
+        val ua = runCatching { URL(a) }.getOrNull() ?: return false
+        val ub = runCatching { URL(b) }.getOrNull() ?: return false
+        if (!ua.protocol.equals(ub.protocol, ignoreCase = true)) return false
+        if (!ua.host.equals(ub.host, ignoreCase = true)) return false
+        val pa = if (ua.port > 0) ua.port else ua.defaultPort
+        val pb = if (ub.port > 0) ub.port else ub.defaultPort
+        return pa == pb
+    }
+
     /** 界面展示用用户名脱敏：只保留首字符，其余隐藏。 */
     fun maskUser(user: String): String {
         val text = user.trim()
         if (text.isEmpty()) return "（无）"
         return if (text.length <= 2) "**" else "${text.first()}***"
     }
+
     fun syncFileUrl(base: String): String {
         val normalized = normalizeBase(base) ?: error("WebDAV 地址无效")
         return normalized + SYNC_FILE_NAME
@@ -52,17 +64,8 @@ class WebDavClient(
     private val fileUrl = WebDavRules.syncFileUrl(baseUrl)
 
     fun get(): String? {
-        val conn = try {
-            NetRoute.open(fileUrl, NetKind.API)
-        } catch (e: Exception) {
-            throw WebDavException("WebDAV 地址无法打开：${e.message ?: e.javaClass.simpleName}")
-        }
+        val conn = openWithSafeRedirects("GET", null)
         try {
-            conn.requestMethod = "GET"
-            conn.connectTimeout = CONNECT_TIMEOUT_MS
-            conn.readTimeout = READ_TIMEOUT_MS
-            conn.instanceFollowRedirects = true
-            applyAuth(conn)
             val code = conn.responseCode
             if (code == 404) return null
             if (code == 401 || code == 403) throw WebDavException("WebDAV 认证失败（HTTP $code，请检查用户名与应用密码）")
@@ -83,21 +86,8 @@ class WebDavClient(
 
     fun put(json: String) {
         val bytes = json.toByteArray(Charsets.UTF_8)
-        val conn = try {
-            NetRoute.open(fileUrl, NetKind.API)
-        } catch (e: Exception) {
-            throw WebDavException("WebDAV 地址无法打开：${e.message ?: e.javaClass.simpleName}")
-        }
+        val conn = openWithSafeRedirects("PUT", bytes)
         try {
-            conn.requestMethod = "PUT"
-            conn.doOutput = true
-            conn.connectTimeout = CONNECT_TIMEOUT_MS
-            conn.readTimeout = READ_TIMEOUT_MS
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            applyAuth(conn)
-            conn.setFixedLengthStreamingMode(bytes.size)
-            conn.outputStream.use { it.write(bytes) }
             val code = conn.responseCode
             if (code == 401 || code == 403) throw WebDavException("WebDAV 认证失败（HTTP $code，请检查用户名与应用密码）")
             if (code !in 200..299) {
@@ -111,6 +101,67 @@ class WebDavClient(
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * 手动跟随重定向（关闭 HttpURLConnection 自动跟随）：最多 3 次，只允许同源（scheme + host + 有效端口），
+     * 跨源直接拒绝，Authorization 绝不转发到其他主机；上传不接受会改变方法的 301/302/303。
+     */
+    private fun openWithSafeRedirects(method: String, body: ByteArray?): java.net.HttpURLConnection {
+        var current = try {
+            URL(fileUrl)
+        } catch (_: Exception) {
+            throw WebDavException("WebDAV 地址无效：仅支持 https 且不能内嵌账号密码")
+        }
+        for (hop in 0..MAX_REDIRECTS) {
+            val conn = try {
+                NetRoute.open(current.toString(), NetKind.API)
+            } catch (e: Exception) {
+                throw WebDavException("WebDAV 地址无法打开：${e.message ?: e.javaClass.simpleName}")
+            }
+            var handedOff = false
+            try {
+                conn.requestMethod = method
+                conn.connectTimeout = CONNECT_TIMEOUT_MS
+                conn.readTimeout = READ_TIMEOUT_MS
+                conn.instanceFollowRedirects = false
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.setFixedLengthStreamingMode(body.size)
+                }
+                applyAuth(conn)
+                if (body != null) conn.outputStream.use { it.write(body) }
+                val code = conn.responseCode
+                if (code in REDIRECT_CODES) {
+                    if (method != "GET" && code in METHOD_CHANGING_REDIRECTS) {
+                        throw WebDavException("WebDAV 上传重定向被拒绝（HTTP $code 会改变请求方法）")
+                    }
+                    val location = conn.getHeaderField("Location")
+                    if (location.isNullOrBlank()) throw WebDavException("WebDAV 重定向缺少 Location")
+                    val next = try {
+                        URL(current, location)
+                    } catch (_: Exception) {
+                        null
+                    } ?: throw WebDavException("WebDAV 重定向地址无效")
+                    if (!WebDavRules.sameOrigin(current.toString(), next.toString())) {
+                        throw WebDavException("WebDAV 重定向被拒绝：不允许跨主机转发凭据")
+                    }
+                    if (hop >= MAX_REDIRECTS) throw WebDavException("WebDAV 重定向次数过多")
+                    current = next
+                    continue
+                }
+                handedOff = true
+                return conn
+            } catch (e: WebDavException) {
+                throw e
+            } catch (e: Exception) {
+                throw WebDavException("WebDAV 网络请求失败（请检查网络，或在 设置 → 订阅与 RSS → 代理与镜像 切换网络路由）：${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                if (!handedOff) conn.disconnect()
+            }
+        }
+        throw WebDavException("WebDAV 重定向次数过多")
     }
 
     private fun applyAuth(conn: java.net.HttpURLConnection) {
@@ -142,5 +193,8 @@ class WebDavClient(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 30_000
+        private const val MAX_REDIRECTS = 3
+        private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+        private val METHOD_CHANGING_REDIRECTS = setOf(301, 302, 303)
     }
 }

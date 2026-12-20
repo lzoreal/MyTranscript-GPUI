@@ -19,8 +19,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.net.InetAddress
-import java.net.ServerSocket
+import java.security.KeyStore
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.TrustManagerFactory
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
@@ -155,6 +162,9 @@ class DataManagementTest {
     @Test fun webDavRulesNormalizeAndValidate() {
         assertNull(WebDavRules.normalizeBase(""))
         assertNull(WebDavRules.normalizeBase("ftp://dav.example.com/x"))
+        assertNull(WebDavRules.normalizeBase("http://dav.example.com/x"))
+        assertNull(WebDavRules.normalizeBase("https://user:pass@dav.example.com/x"))
+        assertNull(WebDavRules.normalizeBase("https://user@dav.example.com/x"))
         assertNull(WebDavRules.normalizeBase("https://dav.example.com/x?token=1"))
         assertEquals("https://dav.example.com/dir/", WebDavRules.normalizeBase(" https://dav.example.com/dir "))
         assertEquals(
@@ -163,12 +173,53 @@ class DataManagementTest {
         )
         assertEquals("dav.example.com:8443", WebDavRules.hostLabel("https://dav.example.com:8443/dir"))
         assertEquals("", WebDavRules.hostLabel("bad"))
+        assertTrue(WebDavRules.sameOrigin("https://dav.example.com/a", "https://dav.example.com/b"))
+        assertTrue(WebDavRules.sameOrigin("https://dav.example.com:8443/a", "https://dav.example.com:8443/b"))
+        assertFalse(WebDavRules.sameOrigin("https://dav.example.com/a", "https://evil.example.com/b"))
+        assertFalse(WebDavRules.sameOrigin("https://dav.example.com/a", "http://dav.example.com/b"))
+        assertFalse(WebDavRules.sameOrigin("https://dav.example.com:8443/a", "https://dav.example.com:9443/b"))
+        assertEquals("（无）", WebDavRules.maskUser(" "))
+        assertEquals("u***", WebDavRules.maskUser("user@example.com"))
+        assertEquals("**", WebDavRules.maskUser("ab"))
     }
 
-    @Test fun webDavClientRoundTripAndAuthFailure() {
+    private fun createTestTls(): Triple<SSLContext, SSLContext, File> {
+        val ks = File.createTempFile("myt-webdav-test-", ".p12").apply { delete() }
+        val exe = File(System.getProperty("java.home"), "bin/keytool.exe")
+        val noExt = File(System.getProperty("java.home"), "bin/keytool")
+        val keytool = when {
+            exe.exists() -> exe.absolutePath
+            noExt.exists() -> noExt.absolutePath
+            else -> "keytool"
+        }
+        val proc = ProcessBuilder(
+            keytool, "-genkeypair", "-alias", "test", "-keyalg", "RSA", "-keysize", "2048",
+            "-dname", "CN=127.0.0.1", "-validity", "1", "-storetype", "PKCS12",
+            "-keystore", ks.absolutePath, "-storepass", "changeit", "-keypass", "changeit", "-noprompt",
+        ).redirectErrorStream(true).start()
+        val output = proc.inputStream.bufferedReader().use { it.readText() }
+        assertTrue("keytool 生成测试证书失败：$output", proc.waitFor() == 0)
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            FileInputStream(ks).use { load(it, "changeit".toCharArray()) }
+        }
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, "changeit".toCharArray())
+        }
+        val serverCtx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(keyStore) }
+        val clientCtx = SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
+        return Triple(serverCtx, clientCtx, ks)
+    }
+
+    @Test fun webDavClientRoundTripAuthAndSafeRedirects() {
         val stored = AtomicReference<String?>(null)
         val expectedAuth = "Basic " + java.util.Base64.getEncoder().encodeToString("user:pass".toByteArray())
-        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val (serverCtx, clientCtx, ksFile) = createTestTls()
+        val oldFactory = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val oldVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        HttpsURLConnection.setDefaultSSLSocketFactory(clientCtx.socketFactory)
+        HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        val server = serverCtx.serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         val worker = Thread {
             while (!server.isClosed) {
                 try {
@@ -192,21 +243,27 @@ class DataManagementTest {
                         }
                         val body = String(chars, 0, got)
                         val method = requestLine.substringBefore(' ')
+                        val target = requestLine.split(" ").getOrNull(1).orEmpty()
                         val authOk = headers["authorization"] == expectedAuth
-                        val (code, payload) = when {
-                            !authOk -> 401 to "unauthorized"
+                        val reply: Triple<Int, String, String> = when {
+                            !authOk -> Triple(401, "unauthorized", "")
+                            method == "GET" && target.startsWith("/dav/cross/") ->
+                                Triple(302, "", "Location: https://evil.example/steal\r\n")
+                            method == "GET" && target.startsWith("/dav/redirect/") ->
+                                Triple(302, "", "Location: /dav/mytranscript-sync.json\r\n")
                             method == "GET" -> {
                                 val cur = stored.get()
-                                if (cur == null) 404 to "missing" else 200 to cur
+                                if (cur == null) Triple(404, "missing", "") else Triple(200, cur, "")
                             }
                             method == "PUT" -> {
                                 stored.set(body)
-                                201 to ""
+                                Triple(201, "", "")
                             }
-                            else -> 405 to ""
+                            else -> Triple(405, "", "")
                         }
+                        val (code, payload, extra) = reply
                         val payloadBytes = payload.toByteArray(Charsets.UTF_8)
-                        val head = "HTTP/1.1 $code X\r\nContent-Length: ${payloadBytes.size}\r\nConnection: close\r\n\r\n"
+                        val head = "HTTP/1.1 $code X\r\n${extra}Content-Length: ${payloadBytes.size}\r\nConnection: close\r\n\r\n"
                         socket.getOutputStream().write(head.toByteArray() + payloadBytes)
                         socket.getOutputStream().flush()
                     }
@@ -217,7 +274,7 @@ class DataManagementTest {
         }.apply { isDaemon = true; start() }
         try {
             NetRoute.apply("direct", "")
-            val base = "http://127.0.0.1:${server.localPort}/dav/"
+            val base = "https://127.0.0.1:${server.localPort}/dav/"
             val client = WebDavClient(base, "user", "pass")
             assertNull(client.get())
             val payload = """{"app":"MyTranscript-Android","version":1,"progress":{"e1":42}}"""
@@ -228,9 +285,23 @@ class DataManagementTest {
             assertNotNull(err)
             assertTrue(err is WebDavException)
             assertTrue(err!!.message!!.contains("认证失败"))
+
+            // 同源重定向自动跟随且保留认证
+            val redirectBase = "https://127.0.0.1:${server.localPort}/dav/redirect/"
+            assertEquals(payload, WebDavClient(redirectBase, "user", "pass").get())
+
+            // 跨源重定向直接拒绝，不向新主机发送 Authorization
+            val crossBase = "https://127.0.0.1:${server.localPort}/dav/cross/"
+            val crossErr = runCatching { WebDavClient(crossBase, "user", "pass").get() }.exceptionOrNull()
+            assertNotNull(crossErr)
+            assertTrue(crossErr is WebDavException)
+            assertTrue(crossErr!!.message!!.contains("重定向被拒绝"))
         } finally {
             server.close()
             worker.join(1000)
+            HttpsURLConnection.setDefaultSSLSocketFactory(oldFactory)
+            HttpsURLConnection.setDefaultHostnameVerifier(oldVerifier)
+            ksFile.delete()
         }
     }
 }
