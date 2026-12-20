@@ -981,7 +981,7 @@ mod tests {
     }
 
     #[test]
-    fn atomic_writes_with_same_stem_do_not_collide_across_threads() {
+    fn atomic_writes_with_same_stem_keep_content_and_leave_no_tmp() {
         use std::sync::{Arc, Barrier};
 
         let dir = std::env::temp_dir().join(format!("myt-atomic-race-{}", std::process::id()));
@@ -1002,6 +1002,41 @@ mod tests {
             t.join().unwrap();
             assert_eq!(read_text_file(&opml).unwrap(), "opml-body");
             assert_eq!(read_text_file(&tsv).unwrap(), "tsv-body");
+        }
+        assert!(
+            fs::read_dir(&dir).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_writes_to_same_path_never_fail_or_mix_content() {
+        use std::sync::{Arc, Barrier};
+
+        let dir = std::env::temp_dir().join(format!("myt-atomic-samepath-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for round in 0..20 {
+            let target = dir.join(format!("ep{round}.json"));
+            let barrier = Arc::new(Barrier::new(2));
+            let (t_barrier, main_barrier) = (barrier.clone(), barrier);
+            let t_path = target.clone();
+            let t = std::thread::spawn(move || {
+                t_barrier.wait();
+                write_text_file(&t_path, "AAAA").unwrap();
+            });
+            main_barrier.wait();
+            write_text_file(&target, "BBBB").unwrap();
+            t.join().unwrap();
+            let got = read_text_file(&target).unwrap();
+            assert!(
+                got == "AAAA" || got == "BBBB",
+                "并发写同一路径后内容必须是某次完整写入，实际：{got:?}"
+            );
         }
         assert!(
             fs::read_dir(&dir).unwrap().all(|e| !e
