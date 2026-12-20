@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.RadioStation
+import com.myt.cover.model.Chapter
+import com.myt.cover.model.Episode
 import kotlin.math.abs
 
 @Composable
@@ -66,19 +71,8 @@ fun PlayerScreen(vm: AppViewModel) {
     val ep = vm.currentEpisode() ?: return
     val show = vm.show(ep.showId) ?: return
     val context = LocalContext.current
-    val state = vm.playbackState
     var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
-    var scrub by remember(ep.id) { mutableStateOf<Float?>(null) }
-
-    val duration = (if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
-    val livePos = vm.progressMs(ep)
-    val posMs = scrub?.let { (duration * it).toLong() } ?: livePos
-    val fraction = (posMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    val playing = state.isPlaying && state.currentMediaId == ep.id
-    val isCurrent = state.currentMediaId == ep.id
-    val loading = state.isBuffering && isCurrent
     val fav = vm.isFavorite(ep.id)
-    val activeChapter = if (ep.chapters.isEmpty()) -1 else ep.chapters.indexOfLast { posMs >= it.startSec * 1000L }.coerceAtLeast(0)
     val chaptersLoading = vm.chaptersLoading(ep.id)
     val chaptersChecked = vm.chaptersChecked(ep.id)
     val chapterError = vm.chapterError(ep.id)
@@ -179,69 +173,8 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                 }
 
-                if (isCurrent && state.error != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.32f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "播放失败：${state.error.take(72)}",
-                            color = Tokens.T1,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        PrimaryPill(
-                            text = "重试",
-                            onClick = { vm.retryPlayback() },
-                            primary = false,
-                            height = 28.dp,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    SeekBar(
-                        fraction = fraction,
-                        scrubbing = scrub != null,
-                        onScrub = { scrub = it },
-                        onCommit = { f ->
-                            scrub = null
-                            val target = (duration * f).toLong()
-                            if (isCurrent) {
-                                vm.seekTo(target)
-                            } else if (ep.hasAudio) {
-                                vm.playAndSeek(ep, target)
-                            } else {
-                                vm.toast("该集没有可播放的音频或视频地址")
-                            }
-                        },
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = if (loading && scrub == null) "缓冲中…" else formatClock(posMs / 1000L),
-                        color = Tokens.T2,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = formatRemaining(posMs, duration),
-                        color = Tokens.T2,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                    )
-                }
+                // 播放态 500ms tick 只下沉到进度/错误/播放键子组件，避免整页随 tick 重组。
+                PlayerTransport(vm, ep)
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp),
@@ -269,21 +202,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     ) {
                         Text("−${vm.seekBackSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(66.dp)
-                            .cleanClick { vm.togglePlay() }
-                            .clip(CircleShape)
-                            .background(Tokens.T1)
-                            .semantics { contentDescription = if (playing) "暂停" else "播放" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MpIcon(
-                            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                            modifier = Modifier.size(26.dp),
-                            tint = Tokens.Ink,
-                        )
-                    }
+                    PlayerPlayButton(vm, ep.id)
                     Box(
                         modifier = Modifier
                             .height(44.dp)
@@ -471,20 +390,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         }
                         else -> {
                             ep.chapters.forEachIndexed { index, ch ->
-                                SheetRow(
-                                    label = "${(index + 1).toString().padStart(2, '0')}  ${ch.title}",
-                                    value = formatClock(ch.startSec.toLong()),
-                                    selected = isCurrent && index == activeChapter,
-                                ) {
-                                    if (!ep.hasAudio) {
-                                        vm.toast("该集没有可播放的音频或视频地址")
-                                    } else if (isCurrent) {
-                                        vm.seekTo(ch.startSec * 1000L)
-                                    } else {
-                                        vm.playAndSeek(ep, ch.startSec * 1000L)
-                                    }
-                                    sheet = null
-                                }
+                                PlayerChapterRow(vm, ep, index, ch) { sheet = null }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
@@ -520,21 +426,25 @@ fun PlayerScreen(vm: AppViewModel) {
                         },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
                     )
-                    val queued = vm.queueIds.mapNotNull { vm.episode(it) }
+                    val queued = remember(vm.queueIds) { vm.queueIds.mapNotNull { vm.episode(it) } }
                     if (queued.isEmpty()) {
                         EmptyHint("队列是空的。在单集页点「加入队列」。")
                     } else {
-                        queued.forEach { item ->
-                            val itemShow = vm.show(item.showId)
-                            SheetRow(
-                                label = item.title,
-                                supporting = (itemShow?.name.orEmpty() + " · " + formatDurationLabel(item.durationSec)).trim(' ', '·'),
-                            ) {
-                                if (!item.hasAudio) {
-                                    vm.toast("该集没有可播放的音频或视频地址")
-                                } else {
-                                    vm.playEpisode(item)
-                                    sheet = null
+                        Box(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                            LazyColumn(Modifier.fillMaxWidth()) {
+                                items(queued, key = { it.id }) { item ->
+                                    val itemShow = vm.show(item.showId)
+                                    SheetRow(
+                                        label = item.title,
+                                        supporting = (itemShow?.name.orEmpty() + " · " + formatDurationLabel(item.durationSec)).trim(' ', '·'),
+                                    ) {
+                                        if (!item.hasAudio) {
+                                            vm.toast("该集没有可播放的音频或视频地址")
+                                        } else {
+                                            vm.playEpisode(item)
+                                            sheet = null
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -647,6 +557,138 @@ private fun PlayerChip(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
+    }
+}
+
+/** 仅该子树订阅播放态与进度；错误条、进度条、时间文本随 500ms tick 局部重组。 */
+@Composable
+private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
+    val state = vm.playbackState
+    var scrub by remember(ep.id) { mutableStateOf<Float?>(null) }
+    val duration = (if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
+    val livePos = vm.progressMs(ep)
+    val posMs = scrub?.let { (duration * it).toLong() } ?: livePos
+    val fraction = (posMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val isCurrent = state.currentMediaId == ep.id
+    val loading = state.isBuffering && isCurrent
+
+    if (isCurrent && state.error != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.Black.copy(alpha = 0.32f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "播放失败：${state.error.take(72)}",
+                color = Tokens.T1,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            PrimaryPill(
+                text = "重试",
+                onClick = { vm.retryPlayback() },
+                primary = false,
+                height = 28.dp,
+                fontSize = 12.sp,
+            )
+        }
+    }
+
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        SeekBar(
+            fraction = fraction,
+            scrubbing = scrub != null,
+            onScrub = { scrub = it },
+            onCommit = { f ->
+                scrub = null
+                val target = (duration * f).toLong()
+                if (isCurrent) {
+                    vm.seekTo(target)
+                } else if (ep.hasAudio) {
+                    vm.playAndSeek(ep, target)
+                } else {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                }
+            },
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = if (loading && scrub == null) "缓冲中…" else formatClock(posMs / 1000L),
+            color = Tokens.T2,
+            fontSize = 12.sp,
+            maxLines = 1,
+        )
+        Text(
+            text = formatRemaining(posMs, duration),
+            color = Tokens.T2,
+            fontSize = 12.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 播放/暂停按钮只订阅 isPlaying 与 currentMediaId。 */
+@Composable
+private fun PlayerPlayButton(vm: AppViewModel, episodeId: String) {
+    val state = vm.playbackState
+    val playing = state.isPlaying && state.currentMediaId == episodeId
+    Box(
+        modifier = Modifier
+            .size(66.dp)
+            .cleanClick { vm.togglePlay() }
+            .clip(CircleShape)
+            .background(Tokens.T1)
+            .semantics { contentDescription = if (playing) "暂停" else "播放" },
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(
+            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+            modifier = Modifier.size(26.dp),
+            tint = Tokens.Ink,
+        )
+    }
+}
+
+/** 章节行只在章节浮层打开时组合，独立订阅当前播放进度计算高亮。 */
+@Composable
+private fun PlayerChapterRow(
+    vm: AppViewModel,
+    ep: Episode,
+    index: Int,
+    ch: Chapter,
+    onClose: () -> Unit,
+) {
+    val state = vm.playbackState
+    val posMs = vm.progressMs(ep)
+    val isCurrent = state.currentMediaId == ep.id
+    val activeChapter = if (ep.chapters.isEmpty()) {
+        -1
+    } else {
+        ep.chapters.indexOfLast { posMs >= it.startSec * 1000L }.coerceAtLeast(0)
+    }
+    SheetRow(
+        label = "${(index + 1).toString().padStart(2, '0')}  ${ch.title}",
+        value = formatClock(ch.startSec.toLong()),
+        selected = isCurrent && index == activeChapter,
+    ) {
+        if (!ep.hasAudio) {
+            vm.toast("该集没有可播放的音频或视频地址")
+        } else if (isCurrent) {
+            vm.seekTo(ch.startSec * 1000L)
+        } else {
+            vm.playAndSeek(ep, ch.startSec * 1000L)
+        }
+        onClose()
     }
 }
 
