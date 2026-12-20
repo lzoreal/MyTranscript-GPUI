@@ -25,21 +25,26 @@ pub fn cache_dir() -> PathBuf {
     dir
 }
 
-pub fn cache_path(id: &str) -> PathBuf {
-    cache_dir().join(format!("{}.json", mt_core::hash::safe_id(id)))
+/// 同一集的新命名缓存与旧版净化名缓存路径。
+fn cache_paths(id: &str) -> [PathBuf; 2] {
+    let dir = cache_dir();
+    let names = mt_core::hash::SafeStem::new(id);
+    [
+        dir.join(format!("{}.json", names.canonical)),
+        dir.join(format!("{}.json", names.legacy)),
+    ]
 }
 
-fn legacy_cache_path(id: &str) -> PathBuf {
-    cache_dir().join(format!("{}.json", mt_core::hash::legacy_safe_id(id)))
+pub fn cache_path(id: &str) -> PathBuf {
+    cache_paths(id)[0].clone()
 }
 
 /// 读缓存时的实际路径：优先新命名，找不到再回退旧版净化名（历史缓存兼容）。
 pub fn existing_cache_path(id: &str) -> PathBuf {
-    let p = cache_path(id);
+    let [p, old] = cache_paths(id);
     if p.exists() {
         return p;
     }
-    let old = legacy_cache_path(id);
     if old != p && old.exists() { old } else { p }
 }
 
@@ -64,17 +69,13 @@ pub fn has_valid_cache(id: &str) -> bool {
 
 /// 删掉某集的文字稿缓存（删除本机转写派生稿、或由官方稿替换后的清理入口）。
 pub fn clear_cached(id: &str) {
-    let p = cache_path(id);
-    let _ = fs::remove_file(&p);
-    let old = legacy_cache_path(id);
-    if old != p {
-        let _ = fs::remove_file(old);
+    for p in cache_paths(id) {
+        let _ = fs::remove_file(&p);
     }
 }
 
 fn remove_legacy(id: &str) {
-    let p = cache_path(id);
-    let old = legacy_cache_path(id);
+    let [p, old] = cache_paths(id);
     if old != p {
         let _ = fs::remove_file(old);
     }

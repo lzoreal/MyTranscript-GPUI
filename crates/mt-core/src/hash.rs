@@ -40,6 +40,30 @@ pub fn safe_id(id: &str) -> String {
     format!("{prefix}~{:016x}", fnv1a64(id))
 }
 
+/// 同一单集的「新命名 + 旧版净化名」一对候选：统一封装，避免调用方成对传递两个字符串。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SafeStem {
+    pub canonical: String,
+    pub legacy: String,
+}
+
+impl SafeStem {
+    pub fn new(id: &str) -> Self {
+        Self {
+            canonical: safe_id(id),
+            legacy: legacy_safe_id(id),
+        }
+    }
+
+    pub fn candidates(&self) -> [&str; 2] {
+        [&self.canonical, &self.legacy]
+    }
+
+    pub fn matches(&self, stem: &str) -> bool {
+        self.canonical == stem || self.legacy == stem
+    }
+}
+
 /// 旧版「所有非法字符都换成 `_`」的命名，只用于回退读取历史缓存/已下载文件。
 pub fn legacy_safe_id(id: &str) -> String {
     id.chars()
@@ -76,5 +100,9 @@ mod tests {
         // 普通 id 里不含 `~`，不会与哈希名撞类。
         assert!(!safe_id("a_b-c").contains('~'));
         assert!(!legacy_safe_id("https://x/1").is_empty());
+        let names = super::SafeStem::new("https://cdn.example/ep?id=1");
+        let legacy = legacy_safe_id("https://cdn.example/ep?id=1");
+        assert!(names.matches(&a));
+        assert_eq!(names.candidates(), [a.as_str(), legacy.as_str()]);
     }
 }

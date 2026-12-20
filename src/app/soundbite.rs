@@ -8,7 +8,7 @@
 
 use crate::app::*;
 use crate::store::{BITE_MAX, Bite};
-use mt_core::hash::{legacy_safe_id, safe_id};
+use mt_core::hash::{SafeStem, safe_id};
 use std::path::PathBuf;
 
 /// 片段落在应用数据目录 `clips/` 下（真壳同口径）。
@@ -31,9 +31,8 @@ pub(crate) const MEDIA_EXTS: [&str; 7] = ["mp3", "m4a", "aac", "wav", "ogg", "op
 /// 找这一集已经落到本机的音频：`media/<safe id>.<ext>`（优先新命名，兼容旧版净化名）。
 pub(crate) fn find_local_media(id: &str) -> Option<PathBuf> {
     let dir = media_dir();
-    let canonical = safe_id(id);
-    let legacy = legacy_safe_id(id);
-    for base in [&canonical, &legacy] {
+    let names = SafeStem::new(id);
+    for base in names.candidates() {
         for ext in MEDIA_EXTS {
             let p = dir.join(format!("{base}.{ext}"));
             if p.exists() {

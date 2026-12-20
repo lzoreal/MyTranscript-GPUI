@@ -10,7 +10,7 @@ use crate::app::*;
 use crate::data::Episode;
 use crate::state::library::DlFile;
 use crate::state::ui::ConfirmAction;
-use mt_core::hash::{legacy_safe_id, safe_id};
+use mt_core::hash::{SafeStem, safe_id};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -115,11 +115,7 @@ fn scan_media(known: &[String]) -> Vec<DlFile> {
             // 否则下载页永远认不出这一集属于哪个节目、点播放也找不到对应音频。
             let id = known
                 .iter()
-                .find(|x| {
-                    let new = safe_id(x);
-                    let old = legacy_safe_id(x);
-                    new == stem || old == stem
-                })
+                .find(|x| SafeStem::new(x).matches(&stem))
                 .cloned()
                 .unwrap_or(stem);
             let Ok(meta) = e.metadata() else { continue };
@@ -261,9 +257,8 @@ impl AppState {
             let _ = std::fs::remove_file(p);
         }
         // 新名与旧名可能同时存在：删除时两套都清掉。
-        let canonical = safe_id(id);
-        let legacy = legacy_safe_id(id);
-        for base in [&canonical, &legacy] {
+        let names = SafeStem::new(id);
+        for base in names.candidates() {
             for ext in MEDIA_EXTS {
                 let _ = std::fs::remove_file(media_dir().join(format!("{base}.{ext}")));
             }

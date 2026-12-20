@@ -561,9 +561,9 @@ pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
         .and_then(|u| u.rsplit('.').next())
         .filter(|e| e.len() <= 4)
         .unwrap_or("mp3");
-    let safe = mt_core::hash::safe_id(id);
-    let path = dir.join(format!("{safe}.{ext}"));
-    let legacy = dir.join(format!("{}.{ext}", mt_core::hash::legacy_safe_id(id)));
+    let names = mt_core::hash::SafeStem::new(id);
+    let path = dir.join(format!("{}.{ext}", names.canonical));
+    let legacy = dir.join(format!("{}.{ext}", names.legacy));
     // 新名命中，或旧版缓存已可用，都直接复用。
     for candidate in [&path, &legacy] {
         if std::fs::metadata(candidate).map(|m| m.len()).unwrap_or(0) > 1024 {
@@ -589,36 +589,34 @@ pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
     Ok(path)
 }
 
-/// 转写产物缓存（同一集不重复跑）。
-pub fn cached_path(id: &str) -> PathBuf {
-    crate::store::dir()
-        .join("asr")
-        .join(format!("{}.json", mt_core::hash::safe_id(id)))
+/// 转写产物缓存路径（同一集的新命名与旧版净化名）。
+fn cache_paths(id: &str) -> [PathBuf; 2] {
+    let dir = crate::store::dir().join("asr");
+    let names = mt_core::hash::SafeStem::new(id);
+    [
+        dir.join(format!("{}.json", names.canonical)),
+        dir.join(format!("{}.json", names.legacy)),
+    ]
 }
 
-fn legacy_cached_path(id: &str) -> PathBuf {
-    crate::store::dir()
-        .join("asr")
-        .join(format!("{}.json", mt_core::hash::legacy_safe_id(id)))
+/// 转写产物缓存（同一集不重复跑）。
+pub fn cached_path(id: &str) -> PathBuf {
+    cache_paths(id)[0].clone()
 }
 
 pub fn cache_exists(id: &str) -> bool {
-    let p = cached_path(id);
-    p.exists() || (legacy_cached_path(id).exists() && legacy_cached_path(id) != p)
+    let [p, old] = cache_paths(id);
+    p.exists() || (old != p && old.exists())
 }
 
 pub fn clear_cached(id: &str) {
-    let p = cached_path(id);
-    let _ = std::fs::remove_file(&p);
-    let old = legacy_cached_path(id);
-    if old != p {
-        let _ = std::fs::remove_file(old);
+    for p in cache_paths(id) {
+        let _ = std::fs::remove_file(&p);
     }
 }
 
 pub fn load_cached(id: &str) -> Option<Vec<Seg>> {
-    let canonical = cached_path(id);
-    let legacy = legacy_cached_path(id);
+    let [canonical, legacy] = cache_paths(id);
     let path = if canonical.exists() {
         canonical
     } else if legacy.exists() {
