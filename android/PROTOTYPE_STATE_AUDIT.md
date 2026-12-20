@@ -94,3 +94,9 @@
 - 性能基线脚本：新增 `android/scripts/perf-gfxinfo.ps1`，分别重置并统计 `wall-scroll / search-open-close / dock-expand / settings-scroll` 的 frames / janky / 百分位 / inputLatency / slowUi / missedVsync / slowDraw，输出 `out/mobile/perf/gfxinfo-report.txt`。
 - 封面墙平移优化试验：`WallScreen` 可见范围改 `derivedStateOf` 格桶、格桶内单元格静态定位，整面墙平移只更新单层 `graphicsLayer` translation；`CommonUi` 按压缩放/提亮层改为仅在按下或动画未归位时挂载（未按下不常驻 RenderNode）。`press-regression.ps1` 复跑 9 项全部 PASS（1.031–1.135）；最新 perf：wall 19 帧 / janky 6（31.58%）/ p50 113ms / slowUi 6、search 23 帧 / 1（4.35%）、dock 21 帧 / 2（9.52%）、settings 128 帧 / 0（0.00%）。janky 帧较初测 8–11/19 下降，但 p50 仍 >100ms，判断瓶颈在 MuMu 软件渲染绘制整屏位图瓦片，真机 60fps 待实测。
 - 文档同步：本页与 `android/README.md` 上述条目更新；`state-matrix=17/17`、`empty-error=6/6`、`press=9/9` 全部在最终代码上复跑通过。
+
+## 收尾记录（2026-12-20 晚 · 三）
+
+- 订阅状态持久化：`ChartParsing.encodeFeedMap/decodeFeedMap` + `PrefsStore.chartFeedMap`（`chart_feeds`）保存 `appleId → 规范化 feedUrl`；`AppViewModel` 启动时载入映射，榜单订阅 lookup 后立即落盘。MuMu 实测：美国总榜第 1 行 The Daily 点击订阅 → 按钮变「已订阅」、`myt_cover_prefs.xml` 出现 `external_feeds` / `chart_feeds`；force-stop 重启（且模拟器冷重启后）再开排行榜仍显示「已订阅」。
+- 榜单离线缓存：新增纯逻辑 `ChartCache`（`chart-json` 原子写盘、网络失败/空响应回退缓存、坏缓存忽略），`ChartRepository` 接入 JSON 缓存与封面磁盘缓存（`chart-art`，上限 300 张按时间清理，内存 LRU 16MB）。`ChartParsingTest` 增至 7 项（缓存/映射编解码、离线回退/坏档），JVM 全部 104 项单测通过（failures=0）。MuMu 实测线上打开榜单后 `cache/chart-cache/chart-json/us-top.json` 与 `chart-art/*.img` 落盘；在系统快捷设置打开飞行模式后点「刷新」，等待后榜单仍显示 The Daily 及封面列表且无错误态，随后已关闭飞行模式恢复网络。
+- 最终回归：安装包含缓存/持久化的 APK 后 `state-matrix.ps1` 复跑 `pass=17 fail=0`；`empty-error`（6/6）与 `press`（9/9）在上一构建线复跑通过，本轮缓存/映射改动未触碰对应页面，未重复跑这两项。
