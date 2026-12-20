@@ -57,6 +57,7 @@ import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.reader.Intensive
+import com.myt.cover.reader.InboxStore
 import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PlayQueue
 import com.myt.cover.reader.ReaderStyle
@@ -241,6 +242,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var bookmarks by mutableStateOf(Bookmarks.decode(prefs.bookmarksJson))
         private set
     var queueIds by mutableStateOf(PlayQueue.decode(prefs.queueJson))
+        private set
+    var inboxReadIds by mutableStateOf(InboxStore.decode(prefs.inboxReadJson))
+        private set
+    var inboxRemovedIds by mutableStateOf(InboxStore.decode(prefs.inboxRemovedJson))
         private set
     var skipAds by mutableStateOf(prefs.skipAds)
         private set
@@ -437,6 +442,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun openExcerpts() = navigate(Screen.Excerpts)
     fun openQueue() = navigate(Screen.Queue)
+    fun openInbox() = navigate(Screen.Inbox)
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
     fun player(): androidx.media3.common.Player? = playback.player()
@@ -2070,6 +2076,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         queueIds = emptyList()
         prefs.queueJson = PlayQueue.encode(emptyList())
         toast("队列已清空")
+    }
+
+    // ---------- 收件箱（订阅节目的最新单集，已读/移除持久化） ----------
+
+    fun inboxItems(): List<Pair<Episode, Show>> {
+        val out = ArrayList<Pair<Episode, Show>>()
+        val seen = HashSet<String>()
+        for (showId in subscriptions) {
+            val show = show(showId) ?: continue
+            val latest = episodesOf(showId)
+                .firstOrNull { it.id !in inboxRemovedIds } ?: continue
+            if (seen.add(latest.id)) out += latest to show
+        }
+        return out.take(12)
+    }
+
+    fun markInboxRead(episodeId: String) {
+        if (episodeId in inboxReadIds) return
+        val next = inboxReadIds + episodeId
+        inboxReadIds = next
+        prefs.inboxReadJson = InboxStore.encode(next)
+    }
+
+    fun markInboxUnread(episodeId: String) {
+        val next = inboxReadIds - episodeId
+        inboxReadIds = next
+        prefs.inboxReadJson = InboxStore.encode(next)
+    }
+
+    fun removeFromInbox(episodeId: String) {
+        val next = inboxRemovedIds + episodeId
+        inboxRemovedIds = next
+        prefs.inboxRemovedJson = InboxStore.encode(next)
+        toast("已从收件箱移除")
     }
 
     private fun clearRepeat() {

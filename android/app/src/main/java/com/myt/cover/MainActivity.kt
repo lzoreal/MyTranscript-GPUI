@@ -44,6 +44,7 @@ import com.myt.cover.ui.DownloadsScreen
 import com.myt.cover.ui.EmptyHint
 import com.myt.cover.ui.EpisodeScreen
 import com.myt.cover.ui.ExcerptsScreen
+import com.myt.cover.ui.InboxScreen
 import com.myt.cover.ui.LocalCoverRepo
 import com.myt.cover.ui.LocalWallStyle
 import com.myt.cover.ui.MeScreen
@@ -133,6 +134,7 @@ private fun AppRoot(vm: AppViewModel) {
                         is Screen.Video -> VideoScreen(vm, screen.episodeId)
                         Screen.Excerpts -> ExcerptsScreen(vm)
                 Screen.Queue -> QueueScreen(vm)
+                Screen.Inbox -> InboxScreen(vm)
                     }
 
                     if (searchOpen) {

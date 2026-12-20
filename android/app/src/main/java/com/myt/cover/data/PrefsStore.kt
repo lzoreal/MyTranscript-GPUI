@@ -130,6 +130,16 @@ class PrefsStore(context: Context) {
         get() = sp.getString("play_queue", "[]") ?: "[]"
         set(value) = sp.edit().putString("play_queue", value).apply()
 
+    /** 收件箱已读单集 id JSON。 */
+    var inboxReadJson: String
+        get() = sp.getString("inbox_read", "[]") ?: "[]"
+        set(value) = sp.edit().putString("inbox_read", value).apply()
+
+    /** 收件箱已移除单集 id JSON。 */
+    var inboxRemovedJson: String
+        get() = sp.getString("inbox_removed", "[]") ?: "[]"
+        set(value) = sp.edit().putString("inbox_removed", value).apply()
+
     fun loadProgress(): MutableMap<String, Long> {
         val result = HashMap<String, Long>()
         val raw = sp.getString("progress", null) ?: return result

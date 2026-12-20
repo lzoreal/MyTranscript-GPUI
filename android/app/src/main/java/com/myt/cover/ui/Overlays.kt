@@ -1179,6 +1179,10 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             onClose()
                             vm.openQueue()
                         }
+                        MeQuickLink("收件箱", MpIconKind.Info, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openInbox()
+                        }
                     }
                 }
                 if (favoriteEpisodes.isNotEmpty()) {

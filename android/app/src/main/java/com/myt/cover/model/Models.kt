@@ -116,6 +116,7 @@ sealed interface Screen {
     data object Radio : Screen
     data object Excerpts : Screen
     data object Queue : Screen
+    data object Inbox : Screen
 }
 
 enum class WallSegment(val label: String) {
