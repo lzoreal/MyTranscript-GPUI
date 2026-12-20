@@ -115,6 +115,12 @@ Start-Sleep -Seconds 6
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
 $t = Dump-Text
 Expect "me-quick-links" @("下载","电台","摘录","队列","收件箱") $t
+Start-Sleep -Milliseconds 300
+# 原型「浏览 / 工具 / 应用」分组入口必须在「我的」页可达
+Adb shell input swipe 540 1500 540 500 350; Start-Sleep -Milliseconds 500
+$t = Dump-Text
+Expect "me-sections" @("浏览","首页","播客库","发现","工具","本地文件","收听模式","应用","主题外观","设置") $t
+for ($i = 0; $i -lt 2; $i++) { Adb shell input swipe 540 500 540 1500 300; Start-Sleep -Milliseconds 300 }
 Tap-Text "队列"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "queue-screen" @("队列") $t

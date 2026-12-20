@@ -168,4 +168,8 @@
   - 「资料与工具」顺序对齐为本地文件 → 下载管理 → 收听模式 → 设置；「正在播放」补齐「笔记」「分享当前单集」（用系统分享发送当前单集标题与节目名），保留视频播放。
   - 新增「插件」分组：内置插件（打开设置 → 插件 pane）、学习卡片页（`pluginCardsEnabled` 时）；底部新增「＋ 添加 RSS」按钮，点击关闭面板并打开添加订阅浮层。`AddFeedSheet` 从 `LibraryScreen` 上提到 `MainActivity` 全局渲染，避免从封面墙进入时为了显示浮层而把 `lib_view` 切到 grid；库内「＋」仍走同一浮层，封面墙/库视图不被改写。
   - 验证：`state-matrix.ps1` 由 17 项扩到 19 项（首屏校验新增 收听历史/收藏/本地文件/收听模式；新增滑动到底校验 内置插件/学习卡片页/＋ 添加 RSS；点击 ＋ 添加 RSS 后断言 添加订阅/订阅这个地址/从 OPML 导入），同时把模块开关深链从固定坐标改为按文本动态定位；`pass=19 fail=0`。回归 `library-view=29/29`、`local-files=8/8`、`listening-mode=3/3`、`empty-error-states=6/6`；JVM 单测 133 项 / 25 suites / failures=0。
+- **「我的」页分组入口补齐**：
+  - 原型 `meScreen` 直接提供「浏览」（首页/播客库/发现）、「工具」（本地文件/收听模式）、「应用」（主题外观/设置/全部功能）三组行；Android 之前这些页面只能从「全部功能」绕行，`MeScreen` 上缺三组。
+  - `Overlays.kt` 的 `MeScreen` 在资料与收藏单集行之后补 `MeSectionCard` 三张卡：浏览（`showCoverWall` / `selectLibraryView("grid")` / `openDiscover`）、工具（`openLocalFiles` / `openListening`）、应用（`openSettingsPane("theme")` / `openSettings`）；`MeLibraryRow` 的 `count` 改为可空，无计数的行不显示 0。保留原有快捷宫格、月卡、资料卡与订阅列表。
+  - 验证：`state-matrix.ps1` 新增 `me-sections`（进入我的后上滑一次断言 浏览/首页/播客库/发现/工具/本地文件/收听模式/应用/主题外观/设置），扩到 20 项 `pass=20 fail=0`；`library-collections.ps1` 回归 `pass=7 fail=0`；截图 `out/mobile/me-sections.png`。
 - **当前统计口径边界**：7 天柱按天保存总时长、按节目时长与逐集时长（`epms`；旧档缺少逐集数据时以 `show:<id>` 按节目兜底）；点柱后展示按真实时长倒序的当天逐集明细，可「收起」。逐集明细不单独保存标题快照，展示时按目录解析标题（目录没有时回退单集 id）；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。

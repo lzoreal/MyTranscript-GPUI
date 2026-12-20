@@ -1373,6 +1373,25 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         }
                     }
                 }
+                item(key = "me-browse") {
+                    MeSectionCard("浏览") {
+                        MeLibraryRow(MpIconKind.Grid, "首页") { onClose(); vm.showCoverWall() }
+                        MeLibraryRow(MpIconKind.List, "播客库") { onClose(); vm.selectLibraryView("grid") }
+                        MeLibraryRow(MpIconKind.Search, "发现") { onClose(); vm.openDiscover() }
+                    }
+                }
+                item(key = "me-tools") {
+                    MeSectionCard("工具") {
+                        MeLibraryRow(MpIconKind.Folder, "本地文件") { onClose(); vm.openLocalFiles() }
+                        MeLibraryRow(MpIconKind.Play, "收听模式") { onClose(); vm.openListening() }
+                    }
+                }
+                item(key = "me-app") {
+                    MeSectionCard("应用") {
+                        MeLibraryRow(MpIconKind.Sliders, "主题外观") { onClose(); vm.openSettingsPane("theme") }
+                        MeLibraryRow(MpIconKind.Sliders, "设置") { onClose(); vm.openSettings() }
+                    }
+                }
                 item {
                     SectionLabel("已订阅节目")
                 }
@@ -1616,7 +1635,29 @@ private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Mo
 }
 
 @Composable
-private fun MeLibraryRow(icon: MpIconKind, label: String, count: Int, onClick: () -> Unit) {
+private fun MeSectionCard(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Tokens.A10)
+            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
+    ) {
+        Text(
+            text = title,
+            color = Tokens.T3,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp,
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp),
+        )
+        content()
+    }
+}
+
+@Composable
+private fun MeLibraryRow(icon: MpIconKind, label: String, count: Int? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1627,7 +1668,7 @@ private fun MeLibraryRow(icon: MpIconKind, label: String, count: Int, onClick: (
     ) {
         MpIcon(icon, Modifier.size(17.dp), Tokens.T1)
         Text(label, color = Tokens.T1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("$count", color = Tokens.T3, fontSize = 12.sp)
+        if (count != null) Text("$count", color = Tokens.T3, fontSize = 12.sp)
         MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotateChevron(), Tokens.T3)
     }
 }
