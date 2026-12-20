@@ -15,24 +15,50 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
     // 列表行直接落在暗房底上，靠留白与字重分层（调用方自己加 mt 分隔）。
     if !p.pack.poster() {
         let surv = p.pack == crate::theme::Pack::Surveillance;
-        // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
-        card = card
-            .when(surv, |d| d.px(px(16.)).py(px(14.)))
-            .when(!surv, |d| d.p(px(18.)))
-            .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
-                px(2.)
-            } else if p.kind == Kind::Console {
-                px(0.)
-            } else {
-                p.r(8.)
-            })
-            .bg(if surv {
-                gpui::rgba(0x0e1311ff)
-            } else {
-                p.panel
-            })
-            .border_1()
-            .border_color(p.line);
+        if p.pack == crate::theme::Pack::Glass2 {
+            // 真壳 glass2 `.card`：白玻璃渐变（.56→.26）、白 72% 描边、22px 圆角、p18。
+            card = card
+                .p(px(18.))
+                .rounded(px(22.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffffb8))
+                .bg(gpui::linear_gradient(
+                    160.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                ));
+        } else if p.pack == crate::theme::Pack::LiquidGlass {
+            // 真壳 liquid-glass `.card`：白 10%→3%→深蓝 .22 渐变、白 14% 描边、26px 圆角、p18。
+            card = card
+                .p(px(18.))
+                .rounded(px(26.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffff24))
+                .bg(gpui::linear_gradient(
+                    155.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                ));
+        } else {
+            // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
+            card = card
+                .when(surv, |d| d.px(px(16.)).py(px(14.)))
+                .when(!surv, |d| d.p(px(18.)))
+                .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    px(2.)
+                } else if p.kind == Kind::Console {
+                    px(0.)
+                } else {
+                    p.r(8.)
+                })
+                .bg(if surv {
+                    gpui::rgba(0x0e1311ff)
+                } else {
+                    p.panel
+                })
+                .border_1()
+                .border_color(p.line);
+        }
     }
     if !title.is_empty() {
         card = card.child(sub_title(p, title, small));

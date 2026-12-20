@@ -51,7 +51,9 @@ impl AppState {
                 .items_center()
                 .gap(px(12.))
                 .min_h(px(64.))
-                .px(px(16.))
+                // Island 的外层 `.card.card-pad` 已给 18px 横向内距，行内不再横向加距。
+                .when(p.pack.island(), |d| d.px(px(0.)))
+                .when(!p.pack.island(), |d| d.px(px(16.)))
                 .py(px(12.))
                 .border_b_1()
                 .border_color(p.line2)

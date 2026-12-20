@@ -386,14 +386,20 @@ impl AppState {
             )
         } else {
             let mut list = div().flex().flex_col();
-            // AES-01：海报墙「去容器」——收藏列表行直接落在暗房底上。
-            if !p.pack.poster() {
-                list = list
-                    .border_1()
-                    .border_color(p.surface_line())
-                    .rounded(p.card_r())
-                    .bg(p.surface());
-            }
+            let mut list = if p.pack.island() {
+                // Island：真壳 `.card.card-pad`（p18 + 22/26 圆角 + 主题玻璃底）直接包住行。
+                card_shell(p, "", "").child(list)
+            } else {
+                // AES-01：海报墙「去容器」——收藏列表行直接落在暗房底上。
+                if !p.pack.poster() {
+                    list = list
+                        .border_1()
+                        .border_color(p.surface_line())
+                        .rounded(p.card_r())
+                        .bg(p.surface());
+                }
+                list
+            };
             for (i, ep) in favs.iter().enumerate() {
                 let _ = i;
                 list = list.child(self.episode_row_fav(p, ep, cx));
