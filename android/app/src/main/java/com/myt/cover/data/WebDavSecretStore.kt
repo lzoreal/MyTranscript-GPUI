@@ -56,8 +56,13 @@ class WebDavSecretStore(context: Context) {
         }.getOrNull()
     }
 
+    /** 清空密文与 Keystore 别名，避免残留密钥材料。 */
     fun clear() {
         prefs.webDavPasswordCipher = ""
+        runCatching {
+            val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+            if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS)
+        }
     }
 
     companion object {

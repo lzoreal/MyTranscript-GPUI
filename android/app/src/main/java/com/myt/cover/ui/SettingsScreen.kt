@@ -1123,14 +1123,14 @@ fun SettingsScreen(vm: AppViewModel) {
                     ) { confirm = "listen" }
                     SheetRow(
                         label = "清除全部数据",
-                        supporting = "先把当前偏好原文备份到 files/broken/prefs-bad-*.json，再清空偏好、密钥与本机文件，应用回到首次安装状态",
+                        supporting = "清空偏好（含 Keystore 密钥别名）、全部本机文件与缓存，不保留偏好副本，应用回到首次安装状态",
                         value = "需二次确认",
                     ) { confirm = "all" }
                 } else {
                     val all = confirm == "all"
                     GlassNote(
                         if (all) {
-                            "即将清空全部本地数据（偏好、Gemini 与 WebDAV 密钥、订阅与收藏、笔记书签、本地文件、下载、缓存与插件清单），并把当前偏好原文留存到 files/broken/；应用会立即重置重启。"
+                            "即将清空全部本地数据（偏好、Gemini 与 WebDAV 密钥及其 Keystore 别名、订阅与收藏、笔记书签、本地文件、下载、缓存与插件清单），不保留偏好副本；应用会立即重置重启。"
                         } else {
                             "即将清除全部收听进度、收听历史与统计；订阅、收藏、笔记、书签与下载文件不受影响。"
                         }

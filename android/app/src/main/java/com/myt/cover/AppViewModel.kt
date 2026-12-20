@@ -1742,8 +1742,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 清除全部本地数据：先把偏好 XML 原样拷到 files/broken/prefs-bad-<ts>.json 保留证据（不静默清空），
-     * 再清空偏好、密钥与私有目录文件，最后以 CLEAR_TASK 重新启动 MainActivity 回到首次安装状态。
+     * 清除全部本地数据（手动清除）：清空偏好、Keystore 密钥别名、全部私有目录与缓存，
+     * 不保留偏好副本（含历史 broken 隔离目录一并删除），最后以 CLEAR_TASK 重启 MainActivity 回到首次安装状态。
      */
     fun wipeAllLocalData() {
         syncJob?.cancel()
@@ -1757,18 +1757,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val app = getApplication<Application>()
                     val files = app.filesDir
-                    val broken = File(files, "broken").apply { mkdirs() }
-                    val prefsXml = File(app.applicationInfo.dataDir, "shared_prefs/myt_cover_prefs.xml")
-                    if (prefsXml.isFile) {
-                        val copy = File(broken, "prefs-bad-${System.currentTimeMillis()}.json")
-                        prefsXml.copyTo(copy, overwrite = true)
-                    }
                     prefs.clearAll()
                     runCatching { aiSecretStore.clear() }
                     runCatching { webDavSecretStore.clear() }
-                    files.listFiles()?.forEach { child ->
-                        if (child.name != "broken") runCatching { child.deleteRecursively() }
-                    }
+                    files.listFiles()?.forEach { child -> runCatching { child.deleteRecursively() } }
                     app.cacheDir.listFiles()?.forEach { child -> runCatching { child.deleteRecursively() } }
                 }.isSuccess
             }

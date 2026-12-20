@@ -112,7 +112,7 @@ class PrefsStore(context: Context) {
         get() = sp.getLong("last_sync_at", 0L)
         set(value) = sp.edit().putLong("last_sync_at", value).apply()
 
-    /** 清除全部偏好（先由调用方备份原 XML 到 files/broken/）。 */
+    /** 清除全部偏好（手动「清除全部数据」不保留副本）。 */
     fun clearAll() {
         sp.edit().clear().commit()
     }
