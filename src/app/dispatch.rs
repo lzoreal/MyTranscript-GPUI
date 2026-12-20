@@ -43,21 +43,31 @@ fn opml_import_error_toast(e: &AppError) -> String {
     format!("读不了文件：{}", io_error_text(e))
 }
 
-fn opml_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
+/// 导出事件共用结果文案：成功由调用方拼数量/路径，失败统一剥掉多余的 IO 分类前缀。
+fn export_result_toast(
+    res: &AppResult<()>,
+    fail_prefix: &str,
+    on_ok: impl FnOnce() -> String,
+) -> String {
     match res {
-        Ok(()) => format!("已导出 {n} 条订阅到 {}", path.display()),
-        Err(e) => format!("写不进去：{}", io_error_text(e)),
+        Ok(()) => on_ok(),
+        Err(e) => format!("{fail_prefix}：{}", io_error_text(e)),
     }
 }
 
+fn opml_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
+    export_result_toast(res, "写不进去", || {
+        format!("已导出 {n} 条订阅到 {}", path.display())
+    })
+}
+
 fn anki_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
-    match res {
-        Ok(()) => format!(
+    export_result_toast(res, "导出失败", || {
+        format!(
             "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
             path.display()
-        ),
-        Err(e) => format!("导出失败：{}", io_error_text(e)),
-    }
+        )
+    })
 }
 
 fn kb_export_toast(ok: usize, root: &Path) -> String {
