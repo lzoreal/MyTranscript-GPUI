@@ -279,6 +279,8 @@ impl AppState {
                     ),
             );
 
+        // 液态玻璃展开播放器：贴底 dock 用海军蓝玻璃渐变，接住侧栏/顶栏玻璃语言，
+        // 避免整条 p.bg 纯黑与页面脱节。
         let dock = div()
             .w_full()
             .flex()
@@ -290,8 +292,25 @@ impl AppState {
             } else {
                 p.bg
             })
+            .when(
+                !surv
+                    && p.kind != crate::theme::Kind::Console
+                    && p.pack == crate::theme::Pack::LiquidGlass,
+                |d| {
+                    d.bg(gpui::linear_gradient(
+                        165.,
+                        gpui::linear_color_stop(gpui::rgba(0x182640ff), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x070c17ff), 1.),
+                    ))
+                },
+            )
             .when(surv, |d| d.border_1().border_color(gpui::rgba(0x334039ff)))
-            .when(!surv, |d| d.border_t_1().border_color(p.hair()))
+            .when(!surv && p.pack == crate::theme::Pack::LiquidGlass, |d| {
+                d.border_t_1().border_color(gpui::rgba(0xffffff33))
+            })
+            .when(!surv && p.pack != crate::theme::Pack::LiquidGlass, |d| {
+                d.border_t_1().border_color(p.hair())
+            })
             .child(
                 div()
                     .flex()

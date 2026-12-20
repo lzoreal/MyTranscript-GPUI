@@ -364,6 +364,10 @@ impl Palette {
         if self.pack.poster() {
             return rgb(0x141417);
         }
+        if self.pack == Pack::LiquidGlass {
+            // 真壳液态玻璃浮层/阅读底栏：深海军蓝玻璃，而不是通用暖褐浮层底。
+            return rgba(0x0c1528ff);
+        }
         if self.panel.a >= 0.9 {
             self.panel
         } else if self.dark {
