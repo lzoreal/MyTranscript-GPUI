@@ -5,6 +5,7 @@ mod console;
 mod dispatch;
 mod liquid;
 mod maxi;
+mod mono;
 mod news;
 mod plate;
 pub(crate) mod poster;

@@ -15,6 +15,9 @@ impl AppState {
         if p.pack == crate::theme::Pack::MinimalMaxi {
             return self.home_maxi(p, cx);
         }
+        if p.pack == crate::theme::Pack::MonoTech {
+            return self.home_mono(p, cx);
+        }
         if p.pack == crate::theme::Pack::Surveillance {
             return self.home_surv(p, cx);
         }
