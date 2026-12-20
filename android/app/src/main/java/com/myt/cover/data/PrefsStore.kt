@@ -140,6 +140,11 @@ class PrefsStore(context: Context) {
         get() = sp.getString("inbox_removed", "[]") ?: "[]"
         set(value) = sp.edit().putString("inbox_removed", value).apply()
 
+    /** 生词本 JSON。 */
+    var vocabJson: String
+        get() = sp.getString("vocab", "[]") ?: "[]"
+        set(value) = sp.edit().putString("vocab", value).apply()
+
     fun loadProgress(): MutableMap<String, Long> {
         val result = HashMap<String, Long>()
         val raw = sp.getString("progress", null) ?: return result

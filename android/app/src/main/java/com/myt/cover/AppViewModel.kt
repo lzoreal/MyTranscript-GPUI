@@ -62,6 +62,8 @@ import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PlayQueue
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.VocabItem
+import com.myt.cover.reader.VocabStore
 import com.myt.cover.reader.TAG_AD
 import java.util.Locale
 import kotlin.math.abs
@@ -246,6 +248,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var inboxReadIds by mutableStateOf(InboxStore.decode(prefs.inboxReadJson))
         private set
     var inboxRemovedIds by mutableStateOf(InboxStore.decode(prefs.inboxRemovedJson))
+        private set
+    var vocab by mutableStateOf(VocabStore.decode(prefs.vocabJson))
         private set
     var skipAds by mutableStateOf(prefs.skipAds)
         private set
@@ -2110,6 +2114,76 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         inboxRemovedIds = next
         prefs.inboxRemovedJson = InboxStore.encode(next)
         toast("已从收件箱移除")
+    }
+    // ---------- 生词本（查词卡加入 / 编辑释义 / 已掌握 / 移除） ----------
+
+    fun findVocab(word: String): VocabItem? =
+        vocab.firstOrNull { VocabStore.keyOf(it.word) == VocabStore.keyOf(word) }
+
+    fun addOrUpdateVocab(
+        word: String,
+        meaning: String,
+        episodeId: String,
+        context: String,
+        startSec: Double,
+    ) {
+        val clean = word.trim()
+        if (clean.isEmpty()) return
+        val key = VocabStore.keyOf(clean)
+        val now = System.currentTimeMillis()
+        val trimmedMeaning = meaning.trim()
+        val existing = vocab.firstOrNull { VocabStore.keyOf(it.word) == key }
+        val next = if (existing != null) {
+            vocab.map {
+                if (VocabStore.keyOf(it.word) == key) {
+                    it.copy(
+                        word = clean,
+                        meaning = trimmedMeaning.ifBlank { it.meaning },
+                        episodeId = episodeId.ifBlank { it.episodeId },
+                        context = context.ifBlank { it.context },
+                        startSec = if (startSec >= 0.0) startSec else it.startSec,
+                    )
+                } else it
+            }
+        } else {
+            val item = VocabItem(
+                word = clean,
+                meaning = trimmedMeaning,
+                episodeId = episodeId,
+                context = context,
+                startSec = startSec,
+                known = false,
+                at = now,
+            )
+            listOf(item) + vocab
+        }
+        val capped = next.take(VocabStore.MAX)
+        vocab = capped
+        prefs.vocabJson = VocabStore.encode(capped)
+        toast(if (existing != null) "已更新「$clean」释义" else "已加入生词本 · 共 ${capped.size} 个")
+    }
+
+    fun toggleVocabKnown(word: String) {
+        val key = VocabStore.keyOf(word)
+        var changed: VocabItem? = null
+        val next = vocab.map {
+            if (VocabStore.keyOf(it.word) == key) {
+                it.copy(known = !it.known).also { updated -> changed = updated }
+            } else it
+        }
+        if (changed == null) return
+        vocab = next
+        prefs.vocabJson = VocabStore.encode(next)
+        toast(if (changed!!.known) "已标记为已掌握" else "改回学习中")
+    }
+
+    fun removeVocab(word: String) {
+        val key = VocabStore.keyOf(word)
+        val next = vocab.filterNot { VocabStore.keyOf(it.word) == key }
+        if (next.size == vocab.size) return
+        vocab = next
+        prefs.vocabJson = VocabStore.encode(next)
+        toast("已从生词本移除")
     }
 
     private fun clearRepeat() {

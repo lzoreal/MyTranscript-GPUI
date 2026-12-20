@@ -21,7 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,6 +85,8 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var adSheet by remember(episodeId) { mutableStateOf(false) }
     var lineTarget by remember(episodeId) { mutableStateOf<LineTarget?>(null) }
     var rdTab by remember(episodeId) { mutableStateOf("text") }
+    var wordLookupMode by remember(episodeId) { mutableStateOf(false) }
+    var wordTarget by remember(episodeId) { mutableStateOf<WordTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
@@ -376,6 +381,15 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     onClick = { vm.toggleIntensive(episodeId) },
                 )
                 FilterChip(
+                    text = if (wordLookupMode) "查词中 · 点单词" else "查词",
+                    selected = wordLookupMode,
+                    height = 30.dp,
+                    onClick = {
+                        wordLookupMode = !wordLookupMode
+                        if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
+                    },
+                )
+                FilterChip(
                     text = "摘录当前句",
                     selected = false,
                     height = 30.dp,
@@ -499,6 +513,8 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             onLineLongPress = { line ->
                                 lineTarget = LineTarget(ep.id, line.en, line.zh, line.startSec)
                             },
+                            wordLookupMode = wordLookupMode,
+                            onWordTap = { target -> wordTarget = target },
                             modifier = Modifier.weight(1f).then(
                                 if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
                             ),
@@ -553,6 +569,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         lineTarget?.let { target ->
             LineActionSheet(vm = vm, target = target, onDismiss = { lineTarget = null })
         }
+        wordTarget?.let { target ->
+            WordLookupSheet(vm = vm, target = target, onDismiss = { wordTarget = null })
+        }
     }
 }
 
@@ -583,8 +602,10 @@ private fun ReaderExtraPanel(
         return
     }
     if (tab == "vocab") {
-        EmptyHint("生词本还是空的。长按文字稿里的一句，可以复制到生词本或笔记。", modifier)
-        return
+        if (vm.vocab.isEmpty()) {
+            EmptyHint("生词本还是空的。点阅读页上方「查词」，再点任意英文单词加入生词本。", modifier)
+            return
+        }
     }
     if (tab == "series" && chapters.isEmpty()) {
         EmptyHint(
@@ -620,6 +641,21 @@ private fun ReaderExtraPanel(
                     onClick = { onSeek(b.startSec) },
                 )
             }
+        } else if (tab == "vocab") {
+            vm.vocab.sortedByDescending { it.at }.forEach { v ->
+                ReaderPanelRow(
+                    icon = MpIconKind.Book,
+                    title = v.word,
+                    subtitle = v.meaning.ifBlank { "还没写释义，点一下可切换已掌握 / 学习中" },
+                    detail = buildString {
+                        append(if (v.known) "已掌握" else "学习中")
+                        append(" · 点击切换状态")
+                        if (v.context.isNotBlank()) append("\n${v.context}")
+                    },
+                    onClick = { vm.toggleVocabKnown(v.word) },
+                    onRemove = { vm.removeVocab(v.word) },
+                )
+            }
         } else if (tab == "series") {
             chapters.forEach { c ->
                 ReaderPanelRow(
@@ -642,6 +678,7 @@ private fun ReaderPanelRow(
     subtitle: String,
     detail: String,
     onClick: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -687,10 +724,34 @@ private fun ReaderPanelRow(
                 text = detail,
                 color = Tokens.T3,
                 fontSize = 11.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        if (onRemove != null) {
+            Text(
+                text = "✕",
+                color = Tokens.T3,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .cleanClick(onClick = onRemove)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+            )
+        }
     }
+}
+
+private fun wordAt(text: String, offset: Int): String? {
+    if (text.isEmpty()) return null
+    var i = offset.coerceIn(0, text.length - 1)
+    if (!text[i].isLetter() && i > 0 && text[i - 1].isLetter()) i--
+    while (i >= 0 && !text[i].isLetter()) i--
+    if (i < 0) return null
+    var l = i
+    while (l > 0 && (text[l - 1].isLetter() || text[l - 1] == '\'' || text[l - 1] == '’')) l--
+    var r = i
+    while (r < text.length - 1 && (text[r + 1].isLetter() || text[r + 1] == '\'' || text[r + 1] == '’')) r++
+    return text.substring(l, r + 1).trim('\'', '’').takeIf { it.any { ch -> ch.isLetter() } }
 }
 
 private fun findLineIndex(lines: List<TranscriptLine>, tSec: Double): Int {
@@ -739,6 +800,8 @@ private fun TranscriptList(
     searchZh: Map<Int, List<IntRange>>,
     activeHit: SearchHit?,
     onLineLongPress: (TranscriptLine) -> Unit,
+    wordLookupMode: Boolean,
+    onWordTap: (WordTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = vm.playbackState
@@ -793,26 +856,52 @@ private fun TranscriptList(
                     applySearchHighlight(enRanges, activeEnRange)
                 }
             }
-            Column(
-                modifier = Modifier
+            var layout by remember(line.index) { mutableStateOf<TextLayoutResult?>(null) }
+            val seekHere: () -> Unit = {
+                if (!ep.hasAudio) {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                } else {
+                    val target = (line.startSec * 1000L).toLong()
+                    if (isCurrentEp) vm.seekTo(target) else vm.playAndSeek(ep, target)
+                }
+            }
+            val baseModifier = if (wordLookupMode) {
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(line.index, wordLookupMode) {
+                        detectTapGestures(
+                            onTap = { pos ->
+                                val idx = layout?.getOffsetForPosition(pos)
+                                val word = idx?.let { wordAt(text.text, it) }
+                                if (word != null) {
+                                    onWordTap(
+                                        WordTarget(
+                                            word = word,
+                                            episodeId = ep.id,
+                                            sentenceEn = line.en,
+                                            sentenceZh = line.zh,
+                                            startSec = line.startSec,
+                                        )
+                                    )
+                                }
+                            },
+                            onLongPress = { onLineLongPress(line) },
+                        )
+                    }
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .cleanCombinedClick(
-                        onClick = {
-                            if (!ep.hasAudio) {
-                                vm.toast("该集没有可播放的音频或视频地址")
-                            } else {
-                                val target = (line.startSec * 1000L).toLong()
-                                if (isCurrentEp) vm.seekTo(target) else vm.playAndSeek(ep, target)
-                            }
-                        },
-                        onLongClick = {
-                            onLineLongPress(line)
-                        },
+                        onClick = { seekHere() },
+                        onLongClick = { onLineLongPress(line) },
                     )
-                    .padding(vertical = 7.dp),
+            }
+            Column(
+                modifier = baseModifier.padding(vertical = 7.dp),
             ) {
                 Text(
                     text = text,
+                    onTextLayout = { layout = it },
                     color = lineColor,
                     fontSize = (if (isCur) metrics.currentEnSp else metrics.normalEnSp).sp,
                     fontWeight = FontWeight.Bold,
