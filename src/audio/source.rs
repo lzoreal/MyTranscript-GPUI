@@ -14,10 +14,15 @@ const AHEAD: usize = 8 << 20;
 /// 已消费这么多就回收缓冲前缀，别让内存一路涨到整集。
 const KEEP: usize = 1 << 20;
 
-/// 全局代理设置（设置页「CORS 代理 / 网络代理」那行写进来的）。
-static PROXY: Mutex<Option<String>> = Mutex::new(None);
+/// 代理设置句柄：由 `Audio` 实例创建并共享给预取/UrlCache/FeedService/Art，
+/// 不再使用模块级 `static PROXY`（测试可独立构造多套互不干扰的设置）。
+pub type Proxy = Arc<Mutex<Option<String>>>;
 
-pub fn set_proxy(s: &str) {
+pub fn new_proxy() -> Proxy {
+    Arc::new(Mutex::new(None))
+}
+
+pub fn set_proxy(proxy: &Proxy, s: &str) {
     let v = s.trim();
     let next = if v.is_empty() {
         None
@@ -25,15 +30,15 @@ pub fn set_proxy(s: &str) {
         Some(v.to_string())
     };
     // 中毒只说明别的线程崩过，设置本身照写，不要把 UI 线程也带走
-    match PROXY.lock() {
+    match proxy.lock() {
         Ok(mut slot) => *slot = next,
         Err(poisoned) => *poisoned.into_inner() = next,
     }
 }
 
 /// 当前代理设置原文（空串 = 未设置；普通代理地址；或含 `{url}` 的 CORS 模板）。
-pub fn proxy_setting() -> String {
-    PROXY
+pub fn proxy_setting(proxy: &Proxy) -> String {
+    proxy
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default()
@@ -59,7 +64,7 @@ pub fn cors_proxy_url(proxy: &str, target: &str) -> Option<String> {
     Some(proxy.replace("{url}", &enc))
 }
 
-fn agent() -> ureq::Agent {
+fn agent(proxy: &Proxy) -> ureq::Agent {
     let mut b = ureq::AgentBuilder::new()
         // 播客直链经常套「广告跟踪 → RSS 代理 → CDN」好几跳（实测有个订阅是 5 跳，
         // ureq 默认只跟 5 次，正好卡在最后一跳报 Too Many Redirects）
@@ -68,7 +73,7 @@ fn agent() -> ureq::Agent {
         // 1MB 的块在慢链路上要十几秒，读超时给宽一点；整次请求再兜个 45s
         .timeout_read(Duration::from_secs(30))
         .timeout(Duration::from_secs(45));
-    if let Some(p) = PROXY.lock().map(|g| g.clone()).unwrap_or_default()
+    if let Some(p) = proxy.lock().map(|g| g.clone()).unwrap_or_default()
         && let Ok(px) = ureq::Proxy::new(&p)
     {
         b = b.proxy(px);
@@ -99,6 +104,7 @@ pub struct UrlCache {
     /// 预热好的「原地址 → 重定向终点 + 首块字节 + 总长」：下一集起播不用再等重定向和首包。
     first: Mutex<std::collections::HashMap<String, WarmFirst>>,
     path: std::path::PathBuf,
+    proxy: Proxy,
 }
 
 /// 预热过的首块能用 20 分钟（签名 URL 通常至少 2 小时有效）。
@@ -110,7 +116,7 @@ const TTL: Duration = Duration::from_secs(2 * 60 * 60);
 
 impl UrlCache {
     /// 从存档目录读回上次的映射（坏档/没权限就当空表，绝不挡住播放）。
-    pub fn load() -> Self {
+    pub fn load(proxy: Proxy) -> Self {
         let path = crate::store::dir().join("cache").join("urls.json");
         let mut m = std::collections::HashMap::new();
         if let Ok(text) = std::fs::read_to_string(&path)
@@ -137,6 +143,7 @@ impl UrlCache {
             m: Mutex::new(m),
             first: Mutex::new(std::collections::HashMap::new()),
             path,
+            proxy,
         }
     }
 
@@ -191,8 +198,9 @@ impl UrlCache {
         }
         let cache = self.clone();
         let url = url.to_string();
+        let proxy = self.proxy.clone();
         crate::task::spawn("audio-warm", move || {
-            let agent = agent();
+            let agent = agent(&proxy);
             let range = format!("bytes=0-{}", FIRST - 1);
             let Ok(resp) = agent.get(&url).set("Range", &range).call() else {
                 return;
@@ -260,6 +268,7 @@ struct Prefetch {
     cv: Condvar,
     url: String,
     stop: AtomicBool,
+    proxy: Proxy,
 }
 
 /// 同一个预取源最多同时保留几条拉流线程：一次 seek 换代只会把旧线程标记为过期，
@@ -338,7 +347,7 @@ impl Prefetch {
     /// 连续读，吞吐就是这条连接的真实速度，缓冲满了就不读（TCP 背压），不浪费流量。
     fn fetch(&self, era: u64) {
         // 一条线程一个 Agent：连接池、代理设置都在这里复用
-        let agent = agent();
+        let agent = agent(&self.proxy);
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return;
@@ -439,7 +448,7 @@ pub struct HttpSource {
 
 impl HttpSource {
     /// 用预热缓存里的首块直接建源：下一集起播省掉重定向链和首次 Range 请求。
-    fn from_warm(effective: String, first: Vec<u8>, total: Option<u64>) -> Self {
+    fn from_warm(effective: String, first: Vec<u8>, total: Option<u64>, proxy: Proxy) -> Self {
         let total = total.filter(|t| *t > 0);
         let seekable = total.is_some();
         let got = first.len() as u64;
@@ -455,6 +464,7 @@ impl HttpSource {
             cv: Condvar::new(),
             url: effective,
             stop: AtomicBool::new(false),
+            proxy,
         });
         let pump = pre.clone();
         crate::task::spawn("audio-prefetch", move || pump.pump());
@@ -468,19 +478,25 @@ impl HttpSource {
         }
     }
 
-    pub fn open(url: &str, try_seek: bool, cache: Option<&UrlCache>) -> io::Result<Self> {
+    pub fn open(
+        url: &str,
+        try_seek: bool,
+        cache: Option<&UrlCache>,
+        proxy: &Proxy,
+    ) -> io::Result<Self> {
+        let proxy = proxy.clone();
         if try_seek
             && let Some((effective, first, total)) = cache.and_then(|c| c.get_first(url))
             && !first.is_empty()
         {
             crate::log_debug!("audio", "命中预热首块：{}", short_url(url));
-            let mut src = Self::from_warm(effective, first, total);
+            let mut src = Self::from_warm(effective, first, total, proxy);
             src.url = url.to_string();
             return Ok(src);
         }
         // 一次请求同时干三件事：试 Range、拿总长、拿首块。
         // 以前先发 `bytes=0-0` 再发首块，等于把这串广告重定向域走两遍（实测单趟 6–14s）。
-        let agent = agent();
+        let agent = agent(&proxy);
         let range = format!("bytes=0-{}", FIRST - 1);
         let fetch = |u: &str| {
             let req = if try_seek {
@@ -546,6 +562,7 @@ impl HttpSource {
             cv: Condvar::new(),
             url: effective,
             stop: AtomicBool::new(false),
+            proxy,
         });
         let pump = pre.clone();
         crate::task::spawn("audio-prefetch", move || pump.pump());
@@ -878,7 +895,10 @@ impl Shared {
 
 #[cfg(test)]
 mod tap_tests {
-    use super::{MAX_FETCH, PreBuf, Prefetch, Shared, TAP_RATE, cors_proxy_url};
+    use super::{
+        MAX_FETCH, PreBuf, Prefetch, Shared, TAP_RATE, cors_proxy_url, new_proxy, proxy_setting,
+        set_proxy,
+    };
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 
     fn shared() -> Shared {
@@ -987,6 +1007,7 @@ mod tap_tests {
             cv: std::sync::Condvar::new(),
             url: format!("http://{addr}/a.mp3"),
             stop: AtomicBool::new(false),
+            proxy: new_proxy(),
         });
         let p = pre.clone();
         crate::task::spawn("audio-prefetch-test", move || p.pump());
@@ -1016,6 +1037,18 @@ mod tap_tests {
         );
         srv_stop.store(true, Ordering::Relaxed);
         let _ = srv.join();
+    }
+
+    /// 代理设置挂在实例句柄上：两个独立句柄互不影响，不再是模块级静态量。
+    #[test]
+    fn proxy_handle_is_per_instance() {
+        let a = new_proxy();
+        let b = new_proxy();
+        set_proxy(&a, " http://127.0.0.1:7890 ");
+        assert_eq!(proxy_setting(&a), "http://127.0.0.1:7890");
+        assert_eq!(proxy_setting(&b), "");
+        set_proxy(&a, "  ");
+        assert_eq!(proxy_setting(&a), "");
     }
 
     #[test]

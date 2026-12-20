@@ -111,6 +111,7 @@ impl Session {
         url: &str,
         fallback_ms: u64,
         cache: Option<&UrlCache>,
+        proxy: &Proxy,
     ) -> crate::error::AppResult<Self> {
         let is_local = !url.contains("://");
         let (src, seekable): (Box<dyn MediaSource>, bool) = if is_local {
@@ -118,8 +119,8 @@ impl Session {
             let fs = FileSource::open(p).map_err(|e| format!("打不开媒体文件：{}", e))?;
             (Box::new(fs), true)
         } else {
-            let hs =
-                HttpSource::open(url, true, cache).map_err(|e| format!("打不开音频：{}", e))?;
+            let hs = HttpSource::open(url, true, cache, proxy)
+                .map_err(|e| format!("打不开音频：{}", e))?;
             let seekable = hs.seekable;
             (Box::new(hs), seekable)
         };

@@ -439,7 +439,12 @@ pub fn to_custom(feed_url: &str, parsed: ParsedFeed) -> CustomShow {
 }
 
 /// 拉 feed / 目录：先直连；失败且设置里写了含 `{url}` 的 CORS 代理模板时，改走代理重试一次。
-fn feed_get(url: &str, timeout_read_secs: u64, err_prefix: &str) -> Result<ureq::Response, String> {
+fn feed_get(
+    url: &str,
+    timeout_read_secs: u64,
+    err_prefix: &str,
+    proxy: &str,
+) -> Result<ureq::Response, String> {
     let make = |u: &str| -> Result<ureq::Response, String> {
         ureq::AgentBuilder::new()
             .redirects(10)
@@ -454,8 +459,7 @@ fn feed_get(url: &str, timeout_read_secs: u64, err_prefix: &str) -> Result<ureq:
     match make(url) {
         Ok(r) => Ok(r),
         Err(first) => {
-            let px = crate::audio::proxy_setting();
-            if let Some(mapped) = crate::audio::cors_proxy_url(&px, url) {
+            if let Some(mapped) = crate::audio::cors_proxy_url(proxy, url) {
                 make(&mapped)
                     .map_err(|e| format!("{err_prefix}：直连（{first}），CORS 代理（{e}）"))
             } else {
@@ -466,11 +470,11 @@ fn feed_get(url: &str, timeout_read_secs: u64, err_prefix: &str) -> Result<ureq:
 }
 
 /// 抓一个 feed 并解析（同步，调用点放在后台线程里）。
-pub fn fetch_feed(feed_url: &str) -> crate::error::AppResult<CustomShow> {
+pub fn fetch_feed(feed_url: &str, proxy: &str) -> crate::error::AppResult<CustomShow> {
     if !feed_url.starts_with("http") {
         return Err("地址要以 http(s) 开头".into());
     }
-    let resp = feed_get(feed_url, 20, "拉 feed 失败")?;
+    let resp = feed_get(feed_url, 20, "拉 feed 失败", proxy)?;
     // 大台的 feed 能到 20MB（The Daily 实测 20,866,547 字节），整份读完要半分钟以上。
     // 只读头部一段就够解析最近几十集，读满 cap 就停。
     const CAP: usize = 4 * 1024 * 1024;
@@ -507,11 +511,11 @@ pub fn fetch_feed(feed_url: &str) -> crate::error::AppResult<CustomShow> {
 
 /// 节目页「加载全部单集」：按真壳 `ensureShowFeed(force)` 读完整 feed（不截断 item）。
 /// 99% Invisible 约 3.7MB / 842 集；The Daily 约 21MB，上限提到 24MB 且读超时放宽到 40s。
-pub fn fetch_feed_all(feed_url: &str) -> crate::error::AppResult<CustomShow> {
+pub fn fetch_feed_all(feed_url: &str, proxy: &str) -> crate::error::AppResult<CustomShow> {
     if !feed_url.starts_with("http") {
         return Err("地址要以 http(s) 开头".into());
     }
-    let resp = feed_get(feed_url, 40, "拉 feed 失败")?;
+    let resp = feed_get(feed_url, 40, "拉 feed 失败", proxy)?;
     const CAP: usize = 24 * 1024 * 1024;
     let mut bytes: Vec<u8> = Vec::with_capacity(512 * 1024);
     {
@@ -544,7 +548,7 @@ pub fn fetch_feed_all(feed_url: &str) -> crate::error::AppResult<CustomShow> {
 }
 
 /// `https://itunes.apple.com/search?media=podcast&limit=12&term=…`
-pub fn itunes_search(term: &str) -> crate::error::AppResult<Vec<Hit>> {
+pub fn itunes_search(term: &str, proxy: &str) -> crate::error::AppResult<Vec<Hit>> {
     let term = term.trim();
     if term.is_empty() {
         return Err("先输入关键词".into());
@@ -553,7 +557,7 @@ pub fn itunes_search(term: &str) -> crate::error::AppResult<Vec<Hit>> {
         "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=12&term={}",
         urlencode(term)
     );
-    let resp = feed_get(&url, 18, "连不上目录")?;
+    let resp = feed_get(&url, 18, "连不上目录", proxy)?;
     let mut body = String::new();
     use std::io::Read as _;
     resp.into_reader()
@@ -624,7 +628,7 @@ pub struct RankFeed {
 
 /// 用 Apple 旧版 RSS 榜单（响应约 0.4s）+ 一次批量 lookup 补全作者/分类/集数/feed。
 /// 新 Marketing Tools 接口在本网络下要 2s+ 且已不接受 genre 路径，作为回退保留。
-pub fn fetch_top(region: &str, genre: u32) -> RankFeed {
+pub fn fetch_top(region: &str, genre: u32, _proxy: &str) -> RankFeed {
     let legacy = if genre > 0 {
         format!("https://itunes.apple.com/{region}/rss/toppodcasts/limit=50/genre={genre}/json")
     } else {

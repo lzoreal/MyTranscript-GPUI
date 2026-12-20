@@ -227,10 +227,13 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new() -> Self {
-        let art = crate::art::Art::new();
+        let proxy = crate::audio::new_proxy();
+        let audio = audio::Audio::with_proxy(proxy.clone());
+        let art = crate::art::Art::with_proxy(proxy.clone());
+        let feed = crate::services::feed::FeedService::new(art.clone(), proxy);
         Self {
-            audio: audio::Audio::new(),
-            feed: crate::services::feed::FeedService::new(art.clone()),
+            audio,
+            feed,
             art,
             motion: crate::motion::Motion::new(),
             tr_cache: crate::translate::TranslateCache::new(crate::store::dir()),

@@ -31,6 +31,8 @@ pub struct Art {
     /// 已尝试过远端抓取的 key（电台台标等），避免每帧重复排队。
     attempted: Arc<Mutex<HashSet<String>>>,
     version: Arc<AtomicUsize>,
+    /// 与 `Audio` 共享的代理设置句柄（Apple 目录镜像兜底走 CORS 模板）。
+    proxy: crate::audio::Proxy,
 }
 
 impl Default for Art {
@@ -41,6 +43,10 @@ impl Default for Art {
 
 impl Art {
     pub fn new() -> Self {
+        Self::with_proxy(crate::audio::new_proxy())
+    }
+
+    pub fn with_proxy(proxy: crate::audio::Proxy) -> Self {
         Self {
             map: Arc::new(Mutex::new(HashMap::new())),
             decoded: Arc::new(Mutex::new(HashMap::new())),
@@ -50,6 +56,7 @@ impl Art {
             shrinking: Arc::new(Mutex::new(HashSet::new())),
             attempted: Arc::new(Mutex::new(HashSet::new())),
             version: Arc::new(AtomicUsize::new(0)),
+            proxy,
         }
     }
 
@@ -306,6 +313,7 @@ impl Art {
         // 一个节目一个线程：慢图床（25s 超时）不会把后面的都堵住，也不会挡住镜像兜底。
         for (key, url, name) in todo {
             let this = self.clone();
+            let proxy = crate::audio::proxy_setting(&self.proxy);
             crate::task::spawn("art-prefetch", move || {
                 if this.path_of(&key).is_some() {
                     return;
@@ -325,7 +333,7 @@ impl Art {
                     .timeout(std::time::Duration::from_secs(20))
                     .user_agent("MyTranscript-GPUI/0.1")
                     .build();
-                if let Some(buf) = mirror_by_name(&agent, &name) {
+                if let Some(buf) = mirror_by_name(&agent, &name, &proxy) {
                     this.store(&key, &buf);
                 }
             });
@@ -469,12 +477,12 @@ fn norm(s: &str) -> String {
 
 /// 原图床在本机连不上时（实测 `storage.buzzsprout.com` / `pbcdn1.podbean.com` 全天超时），
 /// 按节目名去 Apple 目录找同名节目的 artwork（mzstatic 可直连），找到就缓存到同一个 key。
-fn mirror_by_name(agent: &ureq::Agent, name: &str) -> Option<Vec<u8>> {
+fn mirror_by_name(agent: &ureq::Agent, name: &str, proxy: &str) -> Option<Vec<u8>> {
     let want = norm(name);
     if want.is_empty() {
         return None;
     }
-    let hits = crate::feed::itunes_search(name).ok()?;
+    let hits = crate::feed::itunes_search(name, proxy).ok()?;
     // 先找名字完全一致的，再退一步找互相包含的（Apple 那边常带副标题）
     let pick = hits.iter().find(|h| norm(&h.name) == want).or_else(|| {
         hits.iter()

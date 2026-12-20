@@ -24,10 +24,16 @@ pub struct Audio {
     pub shared: Arc<Shared>,
     tx: mpsc::Sender<Cmd>,
     cache: Arc<UrlCache>,
+    proxy: Proxy,
 }
 
 impl Audio {
     pub fn new() -> Self {
+        Self::with_proxy(new_proxy())
+    }
+
+    /// 用调用方共享的代理句柄构造（`Runtime` 让 Audio / Art / FeedService 共用同一份设置）。
+    pub fn with_proxy(proxy: Proxy) -> Self {
         let shared = Arc::new(Shared {
             pos_ms: AtomicU64::new(0),
             len_ms: AtomicU64::new(0),
@@ -48,10 +54,31 @@ impl Audio {
         });
         let (tx, rx) = mpsc::channel::<Cmd>();
         let s = shared.clone();
-        let cache = Arc::new(UrlCache::load());
+        let cache = Arc::new(UrlCache::load(proxy.clone()));
         let run_cache = cache.clone();
-        crate::task::spawn("audio-run", move || run(s, rx, run_cache));
-        Self { shared, tx, cache }
+        let run_proxy = proxy.clone();
+        crate::task::spawn("audio-run", move || run(s, rx, run_cache, run_proxy));
+        Self {
+            shared,
+            tx,
+            cache,
+            proxy,
+        }
+    }
+
+    /// 设置页「网络代理 / CORS 模板」改动后立即生效（只改本实例，不再动模块级静态量）。
+    pub fn set_proxy(&self, s: &str) {
+        source::set_proxy(&self.proxy, s);
+    }
+
+    /// 当前代理设置原文，供 feed/封面等其它网络调用读取。
+    pub fn proxy_setting(&self) -> String {
+        source::proxy_setting(&self.proxy)
+    }
+
+    /// 共享给其它服务（FeedService / Art）的代理句柄。
+    pub fn proxy_handle(&self) -> Proxy {
+        self.proxy.clone()
     }
 
     /// 免费预热几集音频：后台解析重定向并把首块拉进缓存，切过去时直接出声。
@@ -157,7 +184,7 @@ impl Default for Audio {
     }
 }
 
-fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
+fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>, proxy: Proxy) {
     let mut cur: Option<Session> = None;
     // 起播墙钟：跟 `pos` 对齐就能看出「报的位置比听到的快多少」
     let mut wall_from: Option<std::time::Instant> = None;
@@ -193,13 +220,13 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>) {
                     shared.playing.store(false, Ordering::Relaxed);
                     drop(cur.take());
                     wall_from = None;
-                    let mut opened = Session::open(url, *fallback_ms, Some(&cache));
+                    let mut opened = Session::open(url, *fallback_ms, Some(&cache), &proxy);
                     let err_msg = opened.as_ref().err().map(|e| e.to_string());
                     if let Some(msg) = err_msg
                         && let Some(a) = alt.as_deref().filter(|a| !a.is_empty() && *a != url)
                     {
                         crate::log_debug!("audio", "本音源打不开（{}），改用备选音源：{}", msg, a);
-                        opened = match Session::open(a, *fallback_ms, Some(&cache)) {
+                        opened = match Session::open(a, *fallback_ms, Some(&cache), &proxy) {
                             Ok(s) => Ok(s),
                             Err(_) => Err(msg.into()),
                         };

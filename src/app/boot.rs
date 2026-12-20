@@ -21,7 +21,7 @@ impl AppState {
         if let Some(v) = crate::probe::var("MYT_PROXY") {
             let v = nl(v);
             *self.prefs.proxy_mut() = v.clone();
-            crate::audio::set_proxy(&v);
+            self.rt.audio().set_proxy(&v);
         }
         if let Some(v) = crate::probe::var("MYT_CSS") {
             *self.prefs.css_override_mut() = nl(v);

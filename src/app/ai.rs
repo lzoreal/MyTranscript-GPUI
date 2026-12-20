@@ -1,5 +1,4 @@
 use crate::app::*;
-use crate::audio;
 use crate::transcript;
 use gpui::Context;
 impl AppState {
@@ -7,7 +6,7 @@ impl AppState {
     pub fn after_field_edit(&mut self, f: crate::form::Field) {
         use crate::form::Field;
         if f == Field::Proxy {
-            audio::set_proxy(self.prefs.proxy())
+            self.rt.audio().set_proxy(self.prefs.proxy())
         }
         self.save();
     }

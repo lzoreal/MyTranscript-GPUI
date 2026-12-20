@@ -31,10 +31,12 @@ pub struct FeedService {
     search_busy: Arc<AtomicBool>,
     /// 封面缓存句柄（后台线程靠它补拉封面 / 戳版本）。
     art: crate::art::Art,
+    /// 与 `Audio` 共享的代理设置句柄（CORS 模板 / 普通代理）。
+    proxy: crate::audio::Proxy,
 }
 
 impl FeedService {
-    pub fn new(art: crate::art::Art) -> Self {
+    pub fn new(art: crate::art::Art, proxy: crate::audio::Proxy) -> Self {
         Self {
             top: Arc::new(Mutex::new(None)),
             top_loading: Arc::new(AtomicBool::new(false)),
@@ -53,6 +55,7 @@ impl FeedService {
             search_term: Arc::new(Mutex::new(String::new())),
             search_busy: Arc::new(AtomicBool::new(false)),
             art,
+            proxy,
         }
     }
 
@@ -109,8 +112,9 @@ impl FeedService {
         self.art.bump();
         let me = self.clone();
         let region = region.to_string();
+        let px = crate::audio::proxy_setting(&self.proxy);
         crate::task::spawn("feed-rank", move || {
-            let got = feed::fetch_top(&region, genre);
+            let got = feed::fetch_top(&region, genre, &px);
             if me.top_gen.load(Ordering::SeqCst) != serial {
                 return;
             }
@@ -301,8 +305,9 @@ impl FeedService {
             *g = None;
         }
         let me = self.clone();
+        let px = crate::audio::proxy_setting(&self.proxy);
         crate::task::spawn("feed-search", move || {
-            let rows: Vec<Rank> = match feed::itunes_search(&term) {
+            let rows: Vec<Rank> = match feed::itunes_search(&term, &px) {
                 Ok(hits) => hits
                     .into_iter()
                     .map(|h| Rank {

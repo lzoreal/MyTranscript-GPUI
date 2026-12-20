@@ -59,7 +59,7 @@ impl AppState {
         // 6h 内加载过的完整 feed 直接回灌会话单集表：重启后节目页不再重复拉一遍。
         *self.rt.show_feeds_mut() = store::show_feeds_load_fresh();
         self.sync_custom_episodes();
-        crate::audio::set_proxy(self.prefs.proxy());
+        self.rt.audio().set_proxy(self.prefs.proxy());
         // 存档存在就按存档恢复队列；空队列也是用户的明确状态（清空队列后重启
         // 不该被首启种子重新塞回 6 集），否则底栏的空闲态永远回不去。
         let q: Vec<Episode> = saved
