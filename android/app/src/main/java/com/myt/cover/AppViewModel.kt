@@ -610,7 +610,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     subscriptions = defaults
                     prefs.subscriptions = defaults
                 }
-                progress = prefs.loadProgress()
+                progress = withContext(Dispatchers.IO) { prefs.loadProgress() }
                 maybeAutoBackup()
                 val savedLast = prefs.lastEpisodeId?.takeIf { loaded.episodesById.containsKey(it) }
                 val defaultEp = savedLast?.let { loaded.episodesById[it] }
@@ -1727,12 +1727,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val today = BackupRules.dateKey(System.currentTimeMillis())
         if (!BackupRules.shouldRun(autoBackup, lastBackupDate, today)) return
         if (autoBackupJob?.isActive == true) return
-        val payload = exportDataJson()
         lastBackupDate = today
         prefs.lastBackupDate = today
         autoBackupJob = viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
+            // 快照序列化、写盘、裁剪旧备份与统计份数全部在 IO 线程完成。
+            val outcome = withContext(Dispatchers.IO) {
+                val ok = runCatching {
+                    val payload = exportDataJson()
                     val dir = backupsDir()
                     val tmp = File(dir, BackupRules.fileName(today) + ".tmp")
                     tmp.writeText(payload)
@@ -1740,8 +1741,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val names = dir.list()?.toList().orEmpty()
                     BackupRules.prune(names).forEach { runCatching { File(dir, it).delete() } }
                 }.isSuccess
+                ok to countBackups()
             }
-            backupCount = withContext(Dispatchers.IO) { countBackups() }
+            val ok = outcome.first
+            backupCount = outcome.second
             if (!ok) {
                 lastBackupDate = ""
                 prefs.lastBackupDate = ""
