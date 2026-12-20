@@ -1,6 +1,7 @@
 package com.myt.cover.rust
 
 import android.util.Log
+import com.myt.cover.BuildConfig
 import com.myt.cover.data.OpmlFeed
 import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
@@ -1347,8 +1348,9 @@ private fun nullableString(o: JSONObject, key: String): String? =
         return runCatching { block(root) }.getOrNull()
     }
 
-    /** JVM 单测里没有 Android 的 Log 实现，这里吞掉异常，保证回退路径可测。 */
+    /** 仅 debug 构建输出原生失败日志，release 不把错误细节写到 logcat。 */
     private fun log(msg: String) {
+        if (!BuildConfig.DEBUG) return
         runCatching { Log.i(TAG, msg) }
     }
 }
