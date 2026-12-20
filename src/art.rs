@@ -495,6 +495,32 @@ fn unescape(s: &str) -> String {
         .replace("&apos;", "'")
 }
 
+fn clip_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+/// 在原始字符串里按 ASCII 大小写不敏感地找标签，返回的索引始终与原文一致。
+fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
+    let hb = haystack.as_bytes();
+    let nb = needle.as_bytes();
+    if nb.is_empty() || nb.len() > hb.len() {
+        return None;
+    }
+    (0..=hb.len() - nb.len()).find(|&i| {
+        hb[i..i + nb.len()]
+            .iter()
+            .zip(nb)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b))
+    })
+}
+
 /// 从 feed XML 里捞 `<itunes:image href>` / `<image><url>`，给手填 RSS 用。
 pub fn artwork_in_feed(xml: &str) -> Option<String> {
     for pat in ["itunes:image href=\"", "itunes:image href='"] {
@@ -508,14 +534,13 @@ pub fn artwork_in_feed(xml: &str) -> Option<String> {
             }
         }
     }
-    let lower = xml.to_lowercase();
-    for (open, close) in [
+    for (open, _close) in [
         ("<image>", "</image>"),
         ("<itunes:image", "</itunes:image>"),
     ] {
-        if let Some(i) = lower.find(open) {
+        if let Some(i) = find_ascii_ci(xml, open) {
             let seg = &xml[i..];
-            let seg = &seg[..seg.len().min(1200)];
+            let seg = clip_utf8(seg, 1200);
             for tag in ["<url>", "<url><![CDATA["] {
                 if let Some(j) = seg.find(tag) {
                     let rest = &seg[j + tag.len()..];
@@ -530,7 +555,27 @@ pub fn artwork_in_feed(xml: &str) -> Option<String> {
                 }
             }
         }
-        let _ = close;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artwork_in_feed_clips_long_unicode_and_matches_ascii_case() {
+        // 1200 字节处落在汉字中间，旧实现会 panic。
+        let xml = format!("<image>{}", "汉".repeat(500));
+        assert_eq!(artwork_in_feed(&xml), None);
+        assert_eq!(
+            artwork_in_feed("<IMAGE><url>https://img.example/a.jpg</url></IMAGE>").as_deref(),
+            Some("https://img.example/a.jpg")
+        );
+        // 小写化会改变字节长度的字符不能把标签下标带偏。
+        assert_eq!(
+            artwork_in_feed("İ<image><url>https://img.example/b.jpg</url></image>").as_deref(),
+            Some("https://img.example/b.jpg")
+        );
+    }
 }

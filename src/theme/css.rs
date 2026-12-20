@@ -6,6 +6,9 @@ use super::*;
 pub(crate) fn css_color(v: &str) -> Option<gpui::Rgba> {
     let v = v.trim().trim_end_matches(';').trim();
     let hex = v.strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
     let h = |s: &str| u8::from_str_radix(s, 16).ok();
     match hex.len() {
         3 => {
@@ -28,5 +31,18 @@ pub(crate) fn css_color(v: &str) -> Option<gpui::Rgba> {
             Some(rgba(u32::from_be_bytes([r, g, b, a])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_ascii_hex_is_rejected_without_panicking() {
+        assert!(css_color("#你好").is_none());
+        assert!(css_color("#abc").is_some());
+        assert!(css_color("#7c5cff").is_some());
+        assert!(css_color("#7c5cff80").is_some());
     }
 }

@@ -139,7 +139,7 @@ pub fn episode_stem(ep: &KbEpisode) -> String {
     let date = if ep.date.trim().is_empty() {
         "无日期".to_string()
     } else {
-        ep.date[..ep.date.len().min(10)].to_string()
+        ep.date.chars().take(10).collect()
     };
     let title = file_stem(&ep.title, 56);
     format!("单集/{date}-{title}-{}", hash8(&ep.id))
@@ -672,6 +672,14 @@ mod tests {
         assert_eq!(a.matches('/').count(), 1);
         assert_eq!(clock_short(754.), "12:34");
         assert_eq!(clock_short(3723.), "1:02:03");
+    }
+
+    #[test]
+    fn episode_stem_handles_multibyte_dates() {
+        let mut e = ep("ep-cn", "中文日期");
+        e.date = "二〇二六年十一月十三日".into();
+        let stem = episode_stem(&e);
+        assert!(stem.starts_with("单集/二〇二六年十一月十三-"));
     }
 
     #[test]

@@ -2813,12 +2813,13 @@ fn stamp(sec: f64) -> String {
 }
 
 fn code_of(title: &str) -> Option<String> {
-    // 真壳 `title.match(/\bS\d+\s*E\d+\b/i)`
-    let up = title.to_uppercase();
-    let bytes = up.as_bytes();
+    // 真壳 `title.match(/\bS\d+\s*E\d+\b/i)`。直接在原文上做 ASCII 大小写不敏感匹配，
+    // 不用 to_uppercase() 的字节下标去切原串（某些 Unicode 字符大写后会变长）。
+    let bytes = title.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'S' && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric()) {
+        if bytes[i].eq_ignore_ascii_case(&b'S') && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+        {
             let mut j = i + 1;
             while j < bytes.len() && bytes[j].is_ascii_digit() {
                 j += 1;
@@ -2828,7 +2829,7 @@ fn code_of(title: &str) -> Option<String> {
                 while k < bytes.len() && bytes[k] == b' ' {
                     k += 1;
                 }
-                if k < bytes.len() && bytes[k] == b'E' {
+                if k < bytes.len() && bytes[k].eq_ignore_ascii_case(&b'E') {
                     let mut m = k + 1;
                     while m < bytes.len() && bytes[m].is_ascii_digit() {
                         m += 1;
@@ -3080,6 +3081,8 @@ mod tests {
         );
         assert_eq!(code_of("S2 E3: Pilot").as_deref(), Some("S2 E3"));
         assert_eq!(code_of("Episode 12").as_deref(), None);
+        assert_eq!(code_of("İstanbul s2e3 特辑").as_deref(), Some("S2E3"));
+        assert_eq!(code_of("中文标题 s2 e3").as_deref(), Some("S2 E3"));
         assert_eq!(stamp(0.), "00:00");
         assert_eq!(stamp(61.9), "01:01");
     }

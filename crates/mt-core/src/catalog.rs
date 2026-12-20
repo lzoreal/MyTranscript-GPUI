@@ -336,6 +336,7 @@ fn clean_name(raw: &str) -> String {
 pub fn short_date(raw: &str) -> String {
     // 支持 ISO（2026-11-13T08:00:00Z）与 RSS（Wed, 30 Sep 2026 20:00:00 +0100）
     if raw.len() >= 10
+        && raw.is_ascii()
         && raw.as_bytes()[4] == b'-'
         && let (Ok(m), Ok(d)) = (raw[5..7].parse::<u32>(), raw[8..10].parse::<u32>())
     {
@@ -371,6 +372,7 @@ fn month_of(token: &str) -> Option<u32> {
 /// 把日期统一成可排序的 (年, 月, 日)。
 pub fn stamp_of(raw: &str) -> (i32, u32, u32) {
     if raw.len() >= 10
+        && raw.is_ascii()
         && raw.as_bytes()[4] == b'-'
         && let (Ok(y), Ok(m), Ok(d)) = (
             raw[0..4].parse::<i32>(),
@@ -449,6 +451,13 @@ mod tests {
         assert_eq!(stamp_of("2026-11-13T08:00:00Z"), (2026, 11, 13));
         assert_eq!(stamp_of("Wed, 30 Sep 2026 20:00:00 +0100"), (2026, 9, 30));
         assert_eq!(stamp_of("nonsense"), (0, 0, 0));
+    }
+
+    #[test]
+    fn malformed_non_ascii_dates_do_not_panic() {
+        assert_eq!(short_date("二〇二六年十一月"), "二〇二六年十一月");
+        assert_eq!(stamp_of("二〇二六年十一月"), (0, 0, 0));
+        assert_eq!(stamp_of("2026年11月"), (0, 0, 0));
     }
 
     #[test]

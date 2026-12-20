@@ -95,10 +95,23 @@ fn duration_secs(s: &str) -> u32 {
     }
 }
 
+/// 按字节上限安全截断，绝不切进多字节字符中间。
+fn clip_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// 最近一条大致的日期文案（保留 feed 原文，界面按官方显示 `11月16日` 之类）。
 fn short_date(raw: &str) -> String {
     let raw = raw.trim();
     if raw.len() >= 10
+        && raw.is_ascii()
         && raw.as_bytes()[4] == b'-'
         && let (Ok(m), Ok(d)) = (raw[5..7].parse::<u32>(), raw[8..10].parse::<u32>())
     {
@@ -184,7 +197,7 @@ fn parse_feed_impl(xml: &str, feed_url: &str, limit: Option<usize>) -> ParsedFee
         if limit.is_some_and(|lim| items.len() >= lim) {
             break;
         }
-        let seg = &chunk[..chunk.len().min(20000)];
+        let seg = clip_utf8(chunk, 20000);
         let it_title = tag_text(seg, "title").unwrap_or_else(|| "未命名单集".into());
         let raw_date = tag_text(seg, "pubDate")
             .or_else(|| tag_text(seg, "updated"))
@@ -930,5 +943,19 @@ mod tests {
         assert!(p.items[2].video_url.is_empty());
         let eps = to_custom("https://x/feed.xml", p).episodes();
         assert_eq!(eps[0].video_url, "https://cdn.example/v.mp4");
+    }
+
+    #[test]
+    fn long_multibyte_item_clips_on_char_boundary() {
+        let mut xml = String::from(
+            "<rss><channel><title>中文节目</title><item><title>长文单集</title><enclosure url=\"https://cdn.example/a.mp3\"/><description>",
+        );
+        // 8000 个汉字 = 24000 字节，20000 字节处正好落在汉字中间。
+        xml.push_str(&"汉".repeat(8000));
+        xml.push_str("</description></item></channel></rss>");
+        let p = parse_feed(&xml, "https://x/feed.xml");
+        assert_eq!(p.items.len(), 1);
+        assert_eq!(p.items[0].date, "");
+        assert_eq!(p.items[0].audio, "https://cdn.example/a.mp3");
     }
 }
