@@ -807,6 +807,17 @@ impl AppState {
                 self.toast(&msg, cx);
                 true
             }
+            AppEvent::AnkiExport { n, path, res } => {
+                let msg = match res {
+                    Ok(()) => format!(
+                        "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
+                        path.display()
+                    ),
+                    Err(e) => format!("导出失败：{e}"),
+                };
+                self.toast(&msg, cx);
+                true
+            }
             AppEvent::MediaScan { seq, files } => {
                 // 旧扫描晚到会覆盖新结果（例如下载后立刻删除），按世代号丢弃。
                 match classify_scan_reply(

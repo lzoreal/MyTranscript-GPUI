@@ -209,6 +209,12 @@ pub enum AppEvent {
         path: PathBuf,
         res: AppResult<()>,
     },
+    /// 生词本 Anki TSV 后台写盘完成。
+    AnkiExport {
+        n: usize,
+        path: PathBuf,
+        res: AppResult<()>,
+    },
     /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。`seq` 是最新扫描代号，旧回包会被丢弃。
     MediaScan {
         seq: u64,
@@ -288,6 +294,7 @@ impl AppEvent {
             Self::DataExport(_) => "data-export",
             Self::OpmlImport(_) => "opml-import",
             Self::OpmlExport { .. } => "opml-export",
+            Self::AnkiExport { .. } => "anki-export",
             Self::MediaScan { .. } => "media-scan",
             Self::PostDownload { .. } => "post-download",
         }

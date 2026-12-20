@@ -130,4 +130,28 @@ impl AppState {
             self.toast("写不进去：后台线程启动失败", cx);
         }
     }
+
+    /// 生词本导出为 Anki 可导入的 TSV（Tab 分隔）。验收注入：`MYT_ANKI_OUT=<文件路径>`。
+    pub fn vocab_export_anki(&mut self, cx: &mut Context<Self>) {
+        let path = match crate::probe::var("MYT_ANKI_OUT") {
+            Some(p) => PathBuf::from(p),
+            None => {
+                let Some(p) = save_file("tsv", "myt-vocab.tsv", "导出生词本（Anki）") else {
+                    return;
+                };
+                p
+            }
+        };
+        let n = self.library.study().vocab.len();
+        let body = mt_core::kb::vocab_tsv(&self.library.study().vocab);
+        let out = path.clone();
+        let tx = self.rt.bus().sender();
+        let started = crate::task::spawn("anki-export", move || {
+            let res = crate::store::write_text_file(&out, &body);
+            let _ = tx.send(AppEvent::AnkiExport { n, path: out, res });
+        });
+        if !started {
+            self.toast("导出失败：后台线程启动失败", cx);
+        }
+    }
 }
