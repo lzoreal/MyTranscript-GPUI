@@ -73,8 +73,11 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "⇩ 选择导入内置源", custom)
+                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", custom)
                         .when(custom, |d| d.rounded(px(999.)))
+                        .when(p.pack == crate::theme::Pack::Glass2, |d| {
+                            d.font_weight(FontWeight::SEMIBOLD)
+                        })
                         .when(maxi, |d| {
                             d.bg(gpui::rgb(0x0b0b0c))
                                 .border_color(gpui::rgb(0x0b0b0c))
@@ -716,7 +719,8 @@ impl AppState {
                     .text_color(p.soft);
             }
             let d = d.child(div().child(label));
-            if poster {
+            // `.pod-filter select` 在真壳里是去掉原生箭头、也不额外画 chevron 的玻璃胶囊。
+            if poster || pstyle {
                 d
             } else {
                 d.child(icons::icon("chevron_down", 11., p.muted))
