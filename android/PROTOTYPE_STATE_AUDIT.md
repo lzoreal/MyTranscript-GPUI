@@ -50,8 +50,8 @@
 - 墙格按压 scale .985：`WallScreen.kt` / `RadioScreen.kt` 墙格均使用 `cleanClick(pressScale = 0.985f)`，普通按钮 .96；`press-regression.ps1` 实测亮度比：wall-tile 1.094、radio-tile 1.043 PASS。
 - 菜单入场 260ms：`Overlays.kt` DockMenu 使用 260ms 上浮+缩放+行级步进，已由 `menu-anim-mid.png` / `menu-anim-end.png` 中间帧与最终帧验证。
 - 播放页 8 个芯片：`9605aad` 已补齐倍速/睡眠/章节/队列/译文/下载/分享/收藏，横向可滚动；`press-regression.ps1` player-chip 1.059 PASS。
-- 发现页/排行榜/全部功能面板：`0c3fe26` 已实现 `DiscoverScreen.kt` + 全部功能面板 + 11 组设置深链；排行榜基于本地节目目录按集数排序并明示不接第三方地区榜（22 个地区外部榜单尚未接入）。
-- 空态/触摸目标脚本化：`state-matrix.ps1` 覆盖 17 项状态断言；`press-regression.ps1` 覆盖 9 个按压状态（含成对截图与亮度比报告）。空态专门断言仍待补。
+- 发现页/排行榜/全部功能面板：`0c3fe26` 已实现 `DiscoverScreen.kt` + 全部功能面板 + 11 组设置深链；后续已接入真实 Apple Podcasts 公开 RSS 榜（22 地区 / 11 分类，心理取 Health & Fitness 1512 并标注；lookup 取 feedUrl 后订阅，远端封面带 LRU 缓存），发现页本地目录榜保留为“按集数”横滑。
+- 空态/错误态与触摸目标脚本化：`state-matrix.ps1` 覆盖 17 项状态断言；`press-regression.ps1` 覆盖 9 个按压状态（含成对截图与亮度比报告）；`empty-error-states.ps1` 覆盖搜索无结果、队列/摘录/下载空态、Debug 强制错误页与重试恢复 6 项，实测 `pass=6 fail=0`。
 
 ## 修复进展（2026-12-20）
 
@@ -72,7 +72,7 @@
 | 10 | 已修 | `281cfd3`：电台改为顶层封面墙（无返回箭头，自绘标题+我的/设置圆钮，分类 chips，3 列封面瓦片+每第 5 个跨 2 列宽格，live 薄荷环+音柱），点瓦片弹电台详情；截图 `out/mobile/radio-wall2.png`、`ui-radio-sheet.xml` |
 | 12 | 已修 | `19b7dce`：浏览菜单移除与底栏重复的电台并补队列/收件箱；播放菜单补加入/移出队列；搜索菜单移除当前屏搜索与电台，改为清空最近搜索/收件箱/队列/下载管理；模块开关同步隐藏统计/卡片入口 |
 
-待补验证：空态/错误态专门脚本断言仍待补；其余全页面按压回归与 60fps 逐帧复核见下方 2026-12-20 收尾记录。
+待补验证：真机 60fps 逐帧复核（模拟器 gfxinfo 已建立基线）；其余全页面按压回归与 60fps 逐帧复核见下方 2026-12-20 收尾记录。
 
 ## 收尾记录（2026-12-20 晚）
 
@@ -86,3 +86,11 @@
 - `e4934f3` 新增 `android/scripts/press-regression.ps1`：`motionevent DOWN` → 截屏 → `CANCEL`，覆盖 wall-tile / dock-tab / radio-tile / episode-action / episode-chip / player-chip / reader-chip / search-scope / settings-row 九态，输出 `out/mobile/press/report.txt` 与成对截图；8 项中心亮度比 1.034–1.094 PASS，白底主按钮 episode-action 亮度饱和（1.011，CHECK），截图确认按下缩放生效。
 - `0c3fe26` 发现页（`DiscoverScreen.kt`）+ 排行榜面板 + 我的「全部功能」面板 + 11 组设置深链；底栏浏览/电台/搜索菜单新增发现/排行榜；`state-matrix.ps1` 扩至 17 项断言并实测 `pass=17 fail=0`。
 - 60fps `screenrecord` / `gfxinfo` 复核：`ops-60fps-v3.mp4` 16s/96 帧、中位间隔 17ms、p95 333ms（MuMu 模拟器出帧不稳定，前几秒可能无帧），ffmpeg contact sheet 逐帧核对无空白帧/花屏/层级错乱；连续操作后 `dumpsys gfxinfo com.myt.cover`：Total 133、Janky 27（20.30%）、90th 117ms、95th 150ms、High input latency 128、Slow UI thread 27、Slow bitmap uploads 0、Slow issue draw commands 1。此为模拟器软件渲染基线，后续若要压 jank 需再做真机或渲染管线优化对比。
+
+## 收尾记录（2026-12-20 晚 · 二）
+
+- Apple Podcasts 真实公开榜：新增 `data/ChartRepository.kt` 与 `ChartParsingTest.kt`（4 项 JVM 单测），22 地区 / 11 分类（科技 1318、设计 1402、心理→Health & Fitness 1512、历史 1487、犯罪 1488、商业 1321、科学 1533、音乐 1310、社会 1324、喜剧 1303），`ChartSheet` 自动加载、刷新、加载中/错误重试/空态、远端封面 `produceState` + LRU，订阅走 lookup `feedUrl` → 现有外部 RSS 订阅流水线；`state-matrix.ps1` 的 `discover-chart` 等待真实 `The Daily` 并断言入口/地区/分类，17 项实测 `pass=17 fail=0`。
+- 空态/错误态自动化：新增 `android/scripts/empty-error-states.ps1`，覆盖 `search-no-results / queue-empty / excerpts-empty / downloads-empty / error-screen / error-retry-recovers`；`AppViewModel.debugForceError` + Debug Intent extra 仅调试构建可用；实测 `pass=6 fail=0`。
+- 性能基线脚本：新增 `android/scripts/perf-gfxinfo.ps1`，分别重置并统计 `wall-scroll / search-open-close / dock-expand / settings-scroll` 的 frames / janky / 百分位 / inputLatency / slowUi / missedVsync / slowDraw，输出 `out/mobile/perf/gfxinfo-report.txt`。
+- 封面墙平移优化试验：`WallScreen` 可见范围改 `derivedStateOf` 格桶、格桶内单元格静态定位，整面墙平移只更新单层 `graphicsLayer` translation；`CommonUi` 按压缩放/提亮层改为仅在按下或动画未归位时挂载（未按下不常驻 RenderNode）。`press-regression.ps1` 复跑 9 项全部 PASS（1.031–1.135）；最新 perf：wall 19 帧 / janky 6（31.58%）/ p50 113ms / slowUi 6、search 23 帧 / 1（4.35%）、dock 21 帧 / 2（9.52%）、settings 128 帧 / 0（0.00%）。janky 帧较初测 8–11/19 下降，但 p50 仍 >100ms，判断瓶颈在 MuMu 软件渲染绘制整屏位图瓦片，真机 60fps 待实测。
+- 文档同步：本页与 `android/README.md` 上述条目更新；`state-matrix=17/17`、`empty-error=6/6`、`press=9/9` 全部在最终代码上复跑通过。
