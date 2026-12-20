@@ -45,6 +45,7 @@ function Measure-Scenario([string]$label, [scriptblock]$actions) {
 
 Set-Content -LiteralPath $report -Value "MyTranscript Android gfxinfo baseline $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') (MuMu 1080x1920)" -Encoding UTF8
 Adb shell am force-stop $Package
+Adb shell pm grant $Package android.permission.POST_NOTIFICATIONS
 Adb shell am start -n "$Package/.MainActivity"
 Start-Sleep -Seconds 7
 

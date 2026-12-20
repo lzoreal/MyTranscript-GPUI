@@ -31,6 +31,7 @@ function AdbText {
 }
 function Start-App {
     Adb shell am force-stop $Package
+    Adb shell pm grant $Package android.permission.POST_NOTIFICATIONS
     Adb shell am start -n "$Package/.MainActivity"
     Start-Sleep -Seconds 6
 }
