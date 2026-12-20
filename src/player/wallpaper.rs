@@ -238,6 +238,9 @@ struct Look {
     shade_bottom: Option<(Rgba, Rgba)>,
     panel_light: bool,
     poster_wall: bool,
+    /// MinimalMaxi 的壁纸排版：题签绝对左上、正文从 12vh 起、标题压左下，
+    /// 当前句前是 12px 红方块而不是竖线（真壳 minimal-maxi.css 210–226 行）。
+    maxi_wall: bool,
     tui: bool,
     kicker_dot: Dot,
     kicker_box: bool,
@@ -289,6 +292,7 @@ impl Look {
             shade_bottom: Some((rgba(0x080503c7), rgba(0x08050300))),
             panel_light: false,
             poster_wall: false,
+            maxi_wall: false,
             tui: false,
             kicker_dot: Dot::None,
             kicker_box: false,
@@ -616,6 +620,7 @@ impl Look {
                 l.shade_top = None;
                 l.shade_bottom = None;
                 l.panel_light = true;
+                l.maxi_wall = true;
                 l.kicker_dot = Dot::Square;
                 l.title_size = (15., 0.0115, 22.);
                 l.act_s = (26., 0.029, 54.);
@@ -1318,7 +1323,44 @@ impl AppState {
         } else {
             WpAlign::Left
         };
-        let act_fs = look.act_size(style.size, vw);
+        let mut act_fs = look.act_size(style.size, vw);
+        if look.maxi_wall {
+            // 真壳这句是 `font:700 var(--wp-active-size)/1.12` 不缩，但真实逐句稿偶尔
+            // 一句 30+ 词，1440×900 下会压到底部标题；仅在将要溢出时按行数估算收一档。
+            if let Some(cue) = win_cues.get(ci.saturating_sub(win_from)) {
+                let avail_w = (vw * 0.78).min(1200.) - clamp_v(22., 0.022, 40., vw);
+                // 正文从 12vh 起，下方要让出 9vh 的标题位与标题自身行高。
+                let avail_h = vh - vh * 0.12 - vh * 0.09 - title_size * 1.5 - 22.;
+                let chars = cue.en.trim().chars().count() as f32;
+                let zh_chars = cue
+                    .zh
+                    .as_deref()
+                    .map(|z| z.trim().chars().count() as f32)
+                    .unwrap_or(0.);
+                let zfs = clamp_v(15., 0.0135, 25., vw);
+                let mut fs = act_fs;
+                for _ in 0..4 {
+                    let cpl = (avail_w / (fs * 0.58)).max(1.);
+                    let lines = (chars / cpl).ceil().max(1.);
+                    let zh_lines = if zh_chars > 0. {
+                        (zh_chars / (avail_w / (zfs * 1.02)).max(1.)).ceil().max(1.)
+                    } else {
+                        0.
+                    };
+                    let total_h = lines * fs * 1.12
+                        + if zh_chars > 0. {
+                            clamp_v(16., 0.024, 30., vh) + zh_lines * zfs * 1.5
+                        } else {
+                            0.
+                        };
+                    if total_h <= avail_h {
+                        break;
+                    }
+                    fs = (fs * avail_h / total_h).max(38.);
+                }
+                act_fs = fs;
+            }
+        }
         let side_fs = look.side_size(style.size, vw);
         let text_align = match align {
             WpAlign::Center => gpui::TextAlign::Center,
@@ -1502,12 +1544,17 @@ impl AppState {
                 );
             layer = layer.child(content);
         } else {
-            let mut lines = div()
-                .flex()
-                .flex_col()
-                .w_full()
-                .justify_center()
-                .gap(px(clamp_v(4., 0.0075, 11., vh)));
+            let mut lines =
+                div()
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .justify_center()
+                    .gap(px(if look.maxi_wall {
+                        0.
+                    } else {
+                        clamp_v(4., 0.0075, 11., vh)
+                    }));
             if look.lines_plate {
                 lines = lines
                     .py(px(clamp_v(10., 0.014, 18., vh)))
@@ -1540,7 +1587,11 @@ impl AppState {
                         BarKind::None => 0.,
                         BarKind::Rule => {
                             if align == WpAlign::Left {
-                                clamp_v(16., 0.017, 30., vw)
+                                if look.maxi_wall {
+                                    clamp_v(22., 0.022, 40., vw)
+                                } else {
+                                    clamp_v(16., 0.017, 30., vw)
+                                }
                             } else {
                                 0.
                             }
@@ -1558,7 +1609,12 @@ impl AppState {
                                 .pl(px(clamp_v(34., 0.030, 52., vw)))
                         })
                         .when(!look.poster_wall, |d| {
-                            d.py(px(clamp_v(6., 0.010, 16., vh))).pl(px(pl))
+                            d.py(px(if look.maxi_wall {
+                                0.
+                            } else {
+                                clamp_v(6., 0.010, 16., vh)
+                            }))
+                            .pl(px(pl))
                         })
                         .text_align(text_align)
                         .when(align == WpAlign::Center, |d| d.items_center());
@@ -1655,16 +1711,28 @@ impl AppState {
                     if align != WpAlign::Center && align != WpAlign::Right {
                         match look.bar {
                             BarKind::Rule => {
-                                block = block.child(
-                                    div()
-                                        .absolute()
-                                        .left(px(0.))
-                                        .top(px(8.))
-                                        .bottom(px(8.))
-                                        .w(px(4.))
-                                        .rounded(px(8.))
-                                        .bg(look.accent),
-                                );
+                                if look.maxi_wall {
+                                    // 真壳 `.wp-cue.active::before`：12px 红方块停在句子上方 1.35em。
+                                    block = block.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(0.))
+                                            .top(px(-act_fs * 1.35))
+                                            .size(px(12.))
+                                            .bg(look.accent),
+                                    );
+                                } else {
+                                    block = block.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(0.))
+                                            .top(px(8.))
+                                            .bottom(px(8.))
+                                            .w(px(4.))
+                                            .rounded(px(8.))
+                                            .bg(look.accent),
+                                    );
+                                }
                             }
                             BarKind::Number => {
                                 block = block.child(
@@ -1724,7 +1792,8 @@ impl AppState {
                             .flex()
                             .flex_wrap()
                             .w_full()
-                            .gap(px(act_fs * 0.24))
+                            // 词间距用 margin-right：真壳只有字间空格，没有行间额外 gap，
+                            // 否则折行时 flex row-gap 会把 1.12 行高撑成 1.36。
                             .text_size(px(act_fs))
                             .line_height(px(act_fs * 1.12))
                             .font_weight(FontWeight::BOLD)
@@ -1739,7 +1808,9 @@ impl AppState {
                             } else {
                                 1.
                             };
-                            wrow = wrow.child(wp_word(w, st, level, act_fs, &look, false));
+                            wrow = wrow.child(
+                                wp_word(w, st, level, act_fs, &look, false).mr(px(act_fs * 0.24)),
+                            );
                         }
                         if look.tui {
                             // 真壳 mono-tech 当前句尾部：荧光绿块光标 █。
@@ -1756,7 +1827,11 @@ impl AppState {
                     if let Some(zh) = cue.zh.as_deref().map(str::trim).filter(|z| !z.is_empty()) {
                         block = block.child(
                             div()
-                                .mt(px(clamp_v(8., 0.012, 20., vh)))
+                                .mt(px(if look.maxi_wall {
+                                    clamp_v(16., 0.024, 30., vh)
+                                } else {
+                                    clamp_v(8., 0.012, 20., vh)
+                                }))
                                 .text_size(px(clamp_v(15., 0.0135, 25., vw)))
                                 .line_height(px(clamp_v(15., 0.0135, 25., vw) * 1.5))
                                 .text_color(look.zh)
@@ -1930,8 +2005,67 @@ impl AppState {
                         .child(right)
                 }
                 Arr::Footer => {
-                    // 展签 / 海报：题签左上、正文偏上、标题压底
-                    if look.poster_wall {
+                    // 极简放大：题签/标题绝对定位，正文从 12vh 起按 78vw（≤1200）宽排，
+                    // 不能走通用 Footer 的 48vw 居中，否则 5.4vw 大字会断 7 行、上下裁切。
+                    if look.maxi_wall {
+                        let pad_t = vh * 0.12;
+                        let pad_x = vw * 0.06;
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .size_full()
+                            // 真壳 `.wallpaper::before`：17vw 的 “№”水印压在右上，5% 墨色。
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right(px(vw * 0.04))
+                                    .top(px(vh * 0.09))
+                                    .font_family("Georgia")
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_size(px(vw * 0.17))
+                                    .line_height(px(vw * 0.17 * 0.82))
+                                    .text_color(rgba(0x0b0b0c0d))
+                                    .child("№"),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(pad_x))
+                                    .top(px(vh * 0.07))
+                                    .child(kicker_el(kicker_text.clone())),
+                            )
+                            .when(show_title, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(pad_x))
+                                        .bottom(px(vh * 0.09))
+                                        .max_w(px(vw * 0.52))
+                                        .child(title_el(&title)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .w(px((vw * 0.78).min(1200.)))
+                                    .pt(px(pad_t))
+                                    .pl(px(pad_x))
+                                    .child(lines),
+                            )
+                            // 真壳 `.wallpaper::after`：26px 内嵌 1px 墨线展框。
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(26.))
+                                    .left(px(26.))
+                                    .right(px(26.))
+                                    .bottom(px(26.))
+                                    .border_1()
+                                    .border_color(rgba(0x0b0b0c1f)),
+                            )
+                    } else if look.poster_wall {
                         let top = div()
                             .relative()
                             .flex()
@@ -2637,7 +2771,10 @@ fn wp_word(w: &Word, st: WState, level: f32, fs: f32, look: &Look, log: bool) ->
                     .right_0()
                     .bottom(px(bottom))
                     .h(px(h))
-                    .rounded(px(2.))
+                    .when(look.maxi_wall, |b| {
+                        b.rounded(px(0.)).bottom(px(fs * 0.06)).h(px(fs * 0.30))
+                    })
+                    .when(!look.maxi_wall, |b| b.rounded(px(2.)))
                     .bg(with_a(look.band, level))
             };
             d = d.child(band);
