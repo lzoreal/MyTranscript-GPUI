@@ -17,9 +17,17 @@ impl AppState {
         // 监控美学真壳 `.nav button.active`：16% 红底 + 1px 红框 + 3px 红竖条，
         // 文字和图标都切成纯白（其它主题沿用各自配色）。
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let island = p.pack.island();
         let (act_bg, act_fg, act_ico) = if surv {
             (
                 p.accent.opacity(0.16),
+                crate::theme::tokens::white_solid(),
+                crate::theme::tokens::white_solid(),
+            )
+        } else if island {
+            // 真壳液态玻璃 `.nav button.active`：120° 青 26%→紫 16% 渐变玻璃 + 青 42% 边。
+            (
+                p.accent.opacity(0.20),
                 crate::theme::tokens::white_solid(),
                 crate::theme::tokens::white_solid(),
             )
@@ -39,7 +47,13 @@ impl AppState {
                 _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
             }
         };
-        let radius = if p.sharp { px(0.) } else { px(6.) };
+        let radius = if p.sharp {
+            px(0.)
+        } else if island {
+            px(14.)
+        } else {
+            px(6.)
+        };
         let hover_v = self.rt.motion().hover_target(label);
         let act_v = if active { 1.0 } else { 0.0 };
         // 动效闭包必须 'static：颜色先拷成副本
@@ -60,6 +74,10 @@ impl AppState {
             .when(active, |el| {
                 if surv {
                     el.border_1().border_color(p.accent).text_color(act_fg)
+                } else if island {
+                    el.border_1()
+                        .border_color(gpui::rgba(0x8fe3ff6b))
+                        .text_color(act_fg)
                 } else {
                     el.border_l_1()
                         .border_color(if p.kind == crate::theme::Kind::News {
@@ -145,6 +163,7 @@ impl AppState {
         };
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let island = p.pack.island();
         let brand = if surv {
             div()
                 .flex()
@@ -187,23 +206,44 @@ impl AppState {
                         ),
                 )
         } else {
+            let mark_bg: gpui::Background = if island {
+                linear_gradient(
+                    145.,
+                    linear_color_stop(gpui::rgba(0xffffffeb), 0.),
+                    linear_color_stop(gpui::rgba(0x9bd0ffd9), 1.),
+                )
+            } else {
+                gpui::Background::from(p.panel)
+            };
             div()
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .px(px(10.))
-                .pb(px(24.))
+                .px(px(if island { 6. } else { 10. }))
+                .pb(px(if island { 18. } else { 24. }))
                 .child(
                     div()
-                        .size(px(38.))
-                        .rounded(p.r(8.))
-                        .bg(p.panel)
+                        .size(px(if island { 40. } else { 38. }))
+                        .rounded(if island { px(14.) } else { p.r(8.) })
+                        .bg(mark_bg)
                         .border_1()
-                        .border_color(p.ink)
+                        .border_color(if island {
+                            gpui::rgba(0xffffff66)
+                        } else {
+                            p.ink
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon("panel", 19., p.ink)),
+                        .child(icons::icon(
+                            "panel",
+                            if island { 20. } else { 19. },
+                            if island {
+                                gpui::rgba(0x06101cff)
+                            } else {
+                                p.ink
+                            },
+                        )),
                 )
                 .child(
                     div()
@@ -211,16 +251,24 @@ impl AppState {
                         .flex_col()
                         .child(
                             div()
-                                .text_size(px(19.))
+                                .text_size(px(if island { 20. } else { 19. }))
                                 .font_weight(FontWeight::BOLD)
                                 .child("MyTranscript"),
                         )
                         .child(
                             div()
                                 .mt(px(4.))
-                                .text_size(px(9.5))
-                                .text_color(p.muted)
-                                .child(ui::tracked("Listen · Read")),
+                                .text_size(px(if island { 8.5 } else { 9.5 }))
+                                .text_color(if island {
+                                    gpui::rgba(0x8fa8c8ff)
+                                } else {
+                                    p.muted
+                                })
+                                .child(if island {
+                                    ui::tracked("LISTEN · READ")
+                                } else {
+                                    ui::tracked("Listen · Read")
+                                }),
                         ),
                 )
         };
@@ -246,7 +294,6 @@ impl AppState {
             }
         }
 
-        let island = p.pack.island();
         use gpui::{linear_color_stop, linear_gradient};
         div()
             .flex()
@@ -310,14 +357,14 @@ impl AppState {
                     d.bg(p.panel).border_r_1().border_color(p.hair())
                 }
             })
-            .px(px(if island {
-                10.
+            .px(px(if island || surv { 12. } else { 14. }))
+            .pt(px(if island {
+                20.
             } else if surv {
-                12.
+                18.
             } else {
-                14.
+                22.
             }))
-            .pt(px(if surv { 18. } else { 22. }))
             .pb(px(18.))
             .child(brand)
             .child(section("工作台"))
