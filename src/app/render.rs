@@ -471,6 +471,43 @@ impl Render for AppState {
         if p.pack.island() {
             root = root.child(self.glass_backdrop(&p));
         }
+        if p.pack == crate::theme::Pack::MonoTech {
+            // 真壳 mono-tech `body`：28px 白 2.8% 方格纸底（横向 100%/28px、纵向 28px/100%）。
+            let mut grid = div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .overflow_hidden();
+            let line = gpui::rgba(0xffffff07);
+            let mut x = 0.;
+            while x < vw {
+                grid = grid.child(
+                    div()
+                        .absolute()
+                        .left(px(x))
+                        .top_0()
+                        .w(px(1.))
+                        .h_full()
+                        .bg(line),
+                );
+                x += 28.;
+            }
+            let mut y = 0.;
+            while y < vh {
+                grid = grid.child(
+                    div()
+                        .absolute()
+                        .top(px(y))
+                        .left_0()
+                        .h(px(1.))
+                        .w_full()
+                        .bg(line),
+                );
+                y += 28.;
+            }
+            root = root.child(grid);
+        }
         // 海报墙主题（ct-pack-folia-poster）：满幅内容 + 浮在左缘的图标栏 + 顶部居中搜索药丸
         // + 底部药丸 / 悬停展开 dock；没有常规 topbar、没有宽文字侧栏、没有流内 mini_player。
         if p.pack.poster() {
