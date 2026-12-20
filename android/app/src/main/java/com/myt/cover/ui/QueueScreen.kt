@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +38,12 @@ import com.myt.cover.AppViewModel
 fun QueueScreen(vm: AppViewModel) {
     val show = vm.currentShow()
     val currentEp = vm.currentEpisode()
-    val queued = vm.queueIds.mapNotNull { vm.episode(it) }
+    val queued = remember(vm.queueIds, vm.data, vm.externalFeedStates) {
+        vm.queueIds.mapNotNull { vm.episode(it) }
+    }
+    val playingCurrent by remember(vm, currentEp?.id) {
+        derivedStateOf { currentEp != null && vm.isEpisodePlaying(currentEp.id) }
+    }
     TintBackground(show = show) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "队列", onBack = { vm.handleBack() })
@@ -85,7 +93,7 @@ fun QueueScreen(vm: AppViewModel) {
                                 )
                             }
                             CircleButton(
-                                icon = if (vm.isEpisodePlaying(currentEp.id)) MpIconKind.Pause else MpIconKind.Play,
+                                icon = if (playingCurrent) MpIconKind.Pause else MpIconKind.Play,
                                 contentDescription = "继续播放",
                                 onClick = {
                                     if (currentEp.hasAudio) {

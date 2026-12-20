@@ -61,8 +61,12 @@ private val DISC_CHIPS = listOf("科技", "设计", "心理", "历史", "犯罪"
 fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
     val currentShow = vm.currentShow()
     var chip by remember { mutableStateOf<String?>(null) }
-    val all = vm.shows.filter { it.cat != "外部源" }.ifEmpty { vm.shows }
-    val filtered = if (chip == null) all else all.filter { it.cat == chip }
+    val dataKey = vm.data
+    val feedKey = vm.externalFeedStates
+    val all = remember(dataKey, feedKey) {
+        vm.shows.filter { it.cat != "外部源" }.ifEmpty { vm.shows }
+    }
+    val filtered = remember(all, chip) { if (chip == null) all else all.filter { it.cat == chip } }
     val chipPool = if (filtered.isNotEmpty()) filtered else all
     val ranked = remember(all) { all.sortedByDescending { vm.episodesOf(it.id).size }.take(8) }
     val topCats = remember(all) {

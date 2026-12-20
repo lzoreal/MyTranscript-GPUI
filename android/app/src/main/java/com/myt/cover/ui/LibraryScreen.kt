@@ -72,13 +72,15 @@ fun LibraryScreen(vm: AppViewModel) {
         listState.scrollToItem(0)
     }
     val currentShow = vm.currentShow()
-    val list = LibraryRules.apply(
-        shows = vm.shows,
-        subscribedIds = vm.subscriptions,
-        chip = vm.libraryChip,
-        query = vm.libraryQuery,
-        episodeCount = { id -> vm.episodesOf(id).size },
-    )
+    val list = remember(vm.data, vm.externalFeedStates, vm.subscriptions, vm.libraryChip, vm.libraryQuery) {
+        LibraryRules.apply(
+            shows = vm.shows,
+            subscribedIds = vm.subscriptions,
+            chip = vm.libraryChip,
+            query = vm.libraryQuery,
+            episodeCount = { id -> vm.episodesOf(id).size },
+        )
+    }
     val bottomPad = if (vm.dockExpanded) 176.dp else 120.dp
 
     TintBackground(show = currentShow) {

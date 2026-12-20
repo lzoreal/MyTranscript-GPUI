@@ -44,9 +44,9 @@ import kotlin.math.roundToInt
 
 @Composable
 fun StatsScreen(vm: AppViewModel) {
-    val summary = vm.listeningSummary()
-    val overview = vm.listenOverview()
-    val showMap = vm.shows.associateBy { it.id }
+    val summary = remember(vm.listenLog) { vm.listeningSummary() }
+    val overview = remember(vm.listenLog) { vm.listenOverview() }
+    val showMap = remember(vm.data, vm.externalFeedStates) { vm.shows.associateBy { it.id } }
     var selectedDay by remember { mutableIntStateOf(-1) }
 
     TintBackground(show = vm.currentShow()) {

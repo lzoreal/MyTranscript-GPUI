@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,8 +40,10 @@ import java.util.Locale
 /** 收藏单集（对齐原型 favoritesScreen）：单集行 + 取消收藏按钮，空态提示。 */
 @Composable
 fun FavoritesScreen(vm: AppViewModel) {
-    val items = vm.shows.flatMap { show ->
-        vm.episodesOf(show.id).filter { it.id in vm.favorites }.map { show to it }
+    val items = remember(vm.data, vm.externalFeedStates, vm.favorites) {
+        vm.shows.flatMap { show ->
+            vm.episodesOf(show.id).filter { it.id in vm.favorites }.map { show to it }
+        }
     }
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {

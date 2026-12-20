@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,8 +33,10 @@ import com.myt.cover.AppViewModel
  */
 @Composable
 fun InboxScreen(vm: AppViewModel) {
-    val items = vm.inboxItems()
-    val unreadCount = items.count { it.first.id !in vm.inboxReadIds }
+    val items = remember(vm.data, vm.externalFeedStates, vm.subscriptions, vm.inboxReadIds, vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly) {
+        vm.inboxItems()
+    }
+    val unreadCount = remember(items, vm.inboxReadIds) { items.count { it.first.id !in vm.inboxReadIds } }
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "收件箱", onBack = { vm.handleBack() })

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +31,7 @@ import com.myt.cover.playback.ListenLog
 /** 收听历史（对齐原型 historyScreen）：按最近收听时间倒序，显示听到位置或已听完。 */
 @Composable
 fun HistoryScreen(vm: AppViewModel) {
-    val entries = vm.listenHistory()
+    val entries = remember(vm.listenLog) { vm.listenHistory() }
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "收听历史", onBack = { vm.handleBack() })
