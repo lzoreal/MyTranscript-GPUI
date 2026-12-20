@@ -55,6 +55,7 @@ import com.myt.cover.model.TranscriptResult
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptUiState
 import com.myt.cover.model.WallSegment
+import com.myt.cover.playback.DayEpisodeUse
 import com.myt.cover.playback.PlaybackController
 import com.myt.cover.playback.LastPlayed
 import com.myt.cover.playback.ListenLog
@@ -1319,6 +1320,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 收听历史：按最近收听时间倒序。 */
     fun listenHistory(): List<LastPlayed> = ListenLogRules.history(listenLog)
+
+    /** 统计页点某天柱子后的逐集明细（真实播放毫秒）。 */
+    fun listenDayDetail(date: String): List<DayEpisodeUse> = ListenLogRules.dayDetails(listenLog, date)
+
+    fun listenDayEpisodeTitle(id: String): String {
+        if (id.startsWith("show:")) {
+            val sid = id.removePrefix("show:")
+            val name = show(sid)?.name ?: sid
+            return "$name（按节目汇总）"
+        }
+        return episode(id)?.title ?: id
+    }
 
     // ---------- 数据导出 / 导入（本地账号同步） ----------
     private fun currentSyncSnapshot(): SyncSnapshot = SyncSnapshot(

@@ -163,4 +163,4 @@
   - 原型 `meScreen` 工具区有 `listening` 入口，`listeningScreen` 只有一段说明「收听模式：只留播放键与进度，其余界面收起，适合走路或通勤时听。」与「回到播客」主按钮；Android 原先无此入口与页面。
   - 新增 `Screen.Listening`、`AppViewModel.openListening()`、`MainActivity` 路由；`AllFunctionsSheet` 工具组新增「收听模式」。`ui/ListeningScreen.kt` 复用 CrumbBar「收听模式」+ GlassNote 原文说明；为让说明中的「只留播放键与进度」真实可用，有当前单集时展示居中两行标题、节目名、细进度条、已播/剩余时间（等宽格式 mm:ss / h:mm:ss）与白色大播放/暂停按钮（`vm.togglePlay()`，contentDescription 随播放态切换）；无当前单集时显示「当前没有正在播放的单集…」空态。底部居中 PrimaryPill「回到播客」调 `vm.showCoverWall()` 回封面墙。
   - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 132 项 / 25 suites / failures=0；新增 `android/scripts/listening-mode.ps1` 3 项断言（从我的→全部功能→收听模式可见说明/当前单集标题/节目名/0:00/回到播客，点回到播客落回封面墙，返回后无收听模式残留）`pass=3 fail=0`；截图 `out/mobile/listening-mode.png`。
-- **当前统计口径边界**：7 天柱只保存每天总时长与按节目拆分（不含当天逐集明细），所以点柱显示当天合计/无收听而非按集列表；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。
+- **当前统计口径边界**：7 天柱按天保存总时长、按节目时长与逐集时长（`epms`；旧档缺少逐集数据时以 `show:<id>` 按节目兜底）；点柱后展示按真实时长倒序的当天逐集明细，可「收起」。逐集明细不单独保存标题快照，展示时按目录解析标题（目录没有时回退单集 id）；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。

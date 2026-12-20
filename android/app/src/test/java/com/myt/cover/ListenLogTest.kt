@@ -38,6 +38,23 @@ class ListenLogTest {
         assertEquals(50_000L, day.showMs["a"])
         assertEquals(10_000L, day.showMs["b"])
         assertEquals(setOf("e1", "e2"), day.episodes)
+        assertEquals(50_000L, day.episodeMs["e1"])
+        assertEquals(10_000L, day.episodeMs["e2"])
+    }
+
+    @Test
+    fun dayDetailsSortByRealEpisodeTimeAndLegacyFallsBackByShow() {
+        var log = ListenLog()
+        log = play(log, "a", "e1", 12_000L, 12_000L, now = at("2026-12-20"))
+        log = play(log, "a", "e2", 30_000L, 30_000L, now = at("2026-12-20", 11))
+        log = play(log, "b", "e2", 5_000L, 35_000L, now = at("2026-12-20", 12))
+        val details = ListenLogRules.dayDetails(log, "2026-12-20")
+        assertEquals(listOf("e2", "e1"), details.map { it.episodeId })
+        assertEquals(listOf(35_000L, 12_000L), details.map { it.totalMs })
+        assertTrue(ListenLogRules.dayDetails(log, "2026-12-19").isEmpty())
+        val legacy = ListenLogCodec.decode("""{"days":{"2026-10-05":{"total":90000,"shows":{"a":90000}}}}""")
+        val legacyDetails = ListenLogRules.dayDetails(legacy, "2026-10-05")
+        assertEquals(listOf("show:a" to 90_000L), legacyDetails.map { it.episodeId to it.totalMs })
     }
 
     @Test
@@ -70,6 +87,7 @@ class ListenLogTest {
     fun legacyDayWithoutEpisodeIdsFallsBackToShowCount() {
         val legacy = ListenLogCodec.decode("""{"days":{"2026-10-05":{"total":90000,"shows":{"a":90000}}}}""")
         assertEquals(emptySet<String>(), legacy.days["2026-10-05"]!!.episodes)
+        assertEquals(mapOf("show:a" to 90_000L), legacy.days["2026-10-05"]!!.episodeMs)
         val overview = ListenLogRules.overview(legacy, at("2026-12-20"), mapOf("a" to "Alpha"), zone)
         val oct = overview.yearMonths[9]
         assertEquals(90_000L, oct.totalMs)

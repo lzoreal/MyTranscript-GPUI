@@ -12,6 +12,13 @@ data class ListenDay(
     val totalMs: Long,
     val showMs: Map<String, Long>,
     val episodes: Set<String> = emptySet(),
+    val episodeMs: Map<String, Long> = emptyMap(),
+)
+
+/** 某天某一集的真实收听时长（旧日志缺逐集数据时以 `show:<id>` 按节目兜底）。 */
+data class DayEpisodeUse(
+    val episodeId: String,
+    val totalMs: Long,
 )
 
 /** 年度回顾里某个月的一张卡片。 */
@@ -80,13 +87,17 @@ data class ListenLog(
     ): ListenLog {
         val add = deltaMs.coerceAtLeast(0L)
         val dayKey = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone).toString()
-        val prevDay = days[dayKey] ?: ListenDay(dayKey, 0L, emptyMap(), emptySet())
+        val prevDay = days[dayKey] ?: ListenDay(dayKey, 0L, emptyMap(), emptySet(), emptyMap())
         val nextDay = if (add > 0L) {
             val nextShow = if (showId.isNotEmpty()) {
                 prevDay.showMs + (showId to ((prevDay.showMs[showId] ?: 0L) + add))
             } else prevDay.showMs
             val nextEpisodes = if (episodeId.isNotEmpty()) prevDay.episodes + episodeId else prevDay.episodes
-            prevDay.copy(totalMs = prevDay.totalMs + add, showMs = nextShow, episodes = nextEpisodes)
+            val prevEpMs = prevDay.episodeMs
+            val nextEpMs = if (episodeId.isNotEmpty()) {
+                prevEpMs + (episodeId to ((prevEpMs[episodeId] ?: 0L) + add))
+            } else prevEpMs
+            prevDay.copy(totalMs = prevDay.totalMs + add, showMs = nextShow, episodes = nextEpisodes, episodeMs = nextEpMs)
         } else prevDay
         val nextDays = if (add > 0L) days + (dayKey to nextDay) else days
         val prevLast = last[episodeId]
@@ -217,6 +228,13 @@ object ListenLogRules {
         )
     }
 
+    /** 点柱后的逐集明细：按当天真实收听毫秒倒序。 */
+    fun dayDetails(log: ListenLog, date: String): List<DayEpisodeUse> =
+        (log.days[date]?.episodeMs ?: emptyMap()).entries
+            .filter { it.value > 0L }
+            .sortedByDescending { it.value }
+            .map { DayEpisodeUse(it.key, it.value) }
+
     /** 收听历史：按最近收听时间倒序，只保留听过 5 秒以上的记录。 */
     fun history(log: ListenLog): List<LastPlayed> = log.last.values
         .filter { it.atMs > 0L && (it.positionMs >= MIN_HISTORY_MS || it.durationMs <= 0L) }
@@ -238,6 +256,11 @@ object ListenLogCodec {
             obj.put("shows", shows)
             if (day.episodes.isNotEmpty()) {
                 obj.put("eps", org.json.JSONArray(day.episodes.toList()))
+            }
+            if (day.episodeMs.isNotEmpty()) {
+                val epms = JSONObject()
+                day.episodeMs.forEach { (id, ms) -> epms.put(id, ms) }
+                obj.put("epms", epms)
             }
             days.put(date, obj)
         }
@@ -282,7 +305,18 @@ object ListenLogCodec {
                             if (id.isNotBlank()) eps.add(id)
                         }
                     }
-                    if (total > 0L) days[date] = ListenDay(date, total, shows, eps)
+                    val epms = HashMap<String, Long>()
+                    d.optJSONObject("epms")?.let { m ->
+                        m.keys().forEach { id ->
+                            val ms = m.optLong(id, 0L)
+                            if (ms > 0L) epms[id] = ms
+                        }
+                    }
+                    if (epms.isEmpty()) {
+                        // 旧档只有按节目时长：以 show:<id> 兜底展示，不伪造具体单集。
+                        shows.forEach { (showId, ms) -> epms["show:$showId"] = ms }
+                    }
+                    if (total > 0L) days[date] = ListenDay(date, total, shows, eps, epms)
                 }
             }
             val last = HashMap<String, LastPlayed>()

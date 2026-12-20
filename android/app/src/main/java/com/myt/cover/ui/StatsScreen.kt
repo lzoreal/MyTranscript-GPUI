@@ -110,6 +110,16 @@ fun StatsScreen(vm: AppViewModel) {
                                 onSelect = { selectedDay = if (selectedDay == it) -1 else it },
                                 modifier = Modifier.padding(top = 12.dp),
                             )
+                            val sel = overview.weekBars.getOrNull(selectedDay)
+                            if (sel != null) {
+                                DayDetailPanel(
+                                    vm = vm,
+                                    date = sel.date,
+                                    dayOfMonth = sel.dayOfMonth,
+                                    onCollapse = { selectedDay = -1 },
+                                    modifier = Modifier.padding(top = 10.dp),
+                                )
+                            }
                         }
                     }
                     item(key = "month-top-title") {
@@ -234,6 +244,71 @@ fun StatsScreen(vm: AppViewModel) {
                 item(key = "note") {
                     Spacer(Modifier.height(10.dp))
                     GlassNote("「本月收听 / 最近 7 天 / 年度回顾」按本机真实播放时间累计（暂停不计时）；下方「累计收听」按每集当前进度估算，每集最多计到单集时长。数据只存在本机，可随数据导出一并备份。")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayDetailPanel(
+    vm: AppViewModel,
+    date: String,
+    dayOfMonth: Int,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val details = vm.listenDayDetail(date)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tokens.A06)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "$dayOfMonth 日明细",
+                color = Tokens.T1,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "收起",
+                color = Tokens.Accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.cleanClick(onClick = onCollapse).padding(start = 8.dp),
+            )
+        }
+        if (details.isEmpty()) {
+            Text(
+                text = "这一天没有逐集明细。",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else {
+            details.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = vm.listenDayEpisodeTitle(item.episodeId),
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = StatsRules.formatListened(item.totalMs),
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }

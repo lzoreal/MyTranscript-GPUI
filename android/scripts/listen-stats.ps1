@@ -99,7 +99,7 @@ $prevMonth = $prevMonthDate.ToString("yyyy-MM")
 $prevDay = $prevMonth + "-05"
 $prevMonthLabel = "$($prevMonthDate.Month) 月"
 $curMonthLabel = "$($todayDate.Month) 月"
-$logJson = '{"days":{"' + $today + '":{"total":45000,"shows":{"hwmym":45000}},"' + $yday + '":{"total":180000,"shows":{"hwmym":180000}},"' + $prevDay + '":{"total":180000,"shows":{"hwmym":180000,"smartless":60000},"eps":["smartless:e1","smartless:e2"]}},"last":{' + '"' + $epId + '":{"title":"How We Met Under the Table | S4E6 \"Happily Ever After\"","showId":"hwmym","showName":"How We Made Your Mother","pos":45000,"dur":3030491,"at":' + $nowMs + '}},"finished":{},"read":{}}'
+$logJson = '{"days":{"' + $today + '":{"total":45000,"shows":{"hwmym":45000},"epms":{"' + $epId + '":45000}},"' + $yday + '":{"total":180000,"shows":{"hwmym":180000},"epms":{"' + $epId + '":180000}},"' + $prevDay + '":{"total":180000,"shows":{"hwmym":180000,"smartless":60000},"eps":["smartless:e1","smartless:e2"],"epms":{"smartless:e1":120000,"smartless:e2":60000}}},"last":{' + '"' + $epId + '":{"title":"How We Met Under the Table | S4E6 \"Happily Ever After\"","showId":"hwmym","showName":"How We Made Your Mother","pos":45000,"dur":3030491,"at":' + $nowMs + '}},"finished":{},"read":{}}'
 $progressJson = '{"' + $epId + '":45000}'
 $xml = Get-Content -Raw -Encoding UTF8 -LiteralPath $prefsTmp
 $xml = $xml -replace '</map>', ('    <string name="listen_log">' + [System.Security.SecurityElement]::Escape($logJson) + "</string>`n    <string name=`"progress`">" + [System.Security.SecurityElement]::Escape($progressJson) + "</string>`n</map>")
@@ -144,8 +144,11 @@ $todayLabel = $dowLabels[[int]$todayDate.DayOfWeek]
 Tap-Text $todayLabel
 Start-Sleep -Milliseconds 700
 $t = Dump-Text
-Expect "stats-day-today" @("$($todayDate.Day) 日 · 1 分钟") $t
+Expect "stats-day-today" @("$($todayDate.Day) 日 · 1 分钟", "$($todayDate.Day) 日明细", "How We Met Under the Table*", "1 分钟", "收起") $t
 Shot "stats-month-week.png"
+Tap-Text "收起"
+Start-Sleep -Milliseconds 500
+Expect "stats-day-collapsed" @("点柱子看当天合计") (Dump-Text) @("* 日明细")
 Tap-Text "一"
 Start-Sleep -Milliseconds 500
 # 周一不一定是昨天，按日期动态判断空/有数据
