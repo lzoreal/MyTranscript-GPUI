@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -70,6 +71,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     val show = vm.show(ep.showId)
     val state = vm.transcriptState
     LaunchedEffect(episodeId) { vm.ensureTranscript(episodeId) }
+    LaunchedEffect(episodeId) { vm.ensureChapters(episodeId) }
 
     var searchOpen by remember(episodeId) { mutableStateOf(false) }
     var searchQuery by remember(episodeId) { mutableStateOf("") }
@@ -79,6 +81,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var askSheet by remember(episodeId) { mutableStateOf(false) }
     var adSheet by remember(episodeId) { mutableStateOf(false) }
     var lineTarget by remember(episodeId) { mutableStateOf<LineTarget?>(null) }
+    var rdTab by remember(episodeId) { mutableStateOf("text") }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
@@ -198,6 +201,30 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     MpIcon(MpIconKind.Refresh, Modifier.size(18.dp), Tokens.T2)
                 }
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    "text" to "文字稿",
+                    "notes" to "笔记",
+                    "marks" to "书签",
+                    "vocab" to "生词",
+                    "series" to "章节",
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        text = label,
+                        selected = rdTab == key,
+                        height = 32.dp,
+                        onClick = { rdTab = key },
+                    )
+                }
+            }
+            if (rdTab == "text") {
             if (searchOpen) {
                 Row(
                     modifier = Modifier
@@ -479,6 +506,25 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     }
                 }
             }
+            } else {
+                ReaderExtraPanel(
+                    vm = vm,
+                    ep = ep,
+                    tab = rdTab,
+                    isCurrentEp = isCurrentEp,
+                    onSeek = { sec ->
+                        if (!ep.hasAudio) {
+                            vm.toast("该集没有可播放的音频或视频地址")
+                        } else {
+                            val target = (sec.coerceAtLeast(0.0) * 1000.0).toLong()
+                            if (isCurrentEp) vm.seekTo(target) else vm.playAndSeek(ep, target)
+                            rdTab = "text"
+                        }
+                    },
+                    onBackToText = { rdTab = "text" },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         }
         if (readerSheet) {
             GlassSheet(title = "阅读设置", onDismiss = { readerSheet = false }) {
@@ -506,6 +552,143 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         }
         lineTarget?.let { target ->
             LineActionSheet(vm = vm, target = target, onDismiss = { lineTarget = null })
+        }
+    }
+}
+
+private fun fmtSecLabel(sec: Double): String {
+    val total = sec.coerceAtLeast(0.0).toInt()
+    return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
+}
+
+@Composable
+private fun ReaderExtraPanel(
+    vm: AppViewModel,
+    ep: com.myt.cover.model.Episode,
+    tab: String,
+    isCurrentEp: Boolean,
+    onSeek: (Double) -> Unit,
+    onBackToText: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val episodeNotes = vm.notes.filter { it.episodeId == ep.id }
+    val marks = vm.bookmarks.filter { it.episodeId == ep.id }
+    val chapters = ep.chapters
+    if (tab == "notes" && episodeNotes.isEmpty()) {
+        EmptyHint("还没有这一集的笔记。长按文字稿里的一句，点「记一条笔记」。", modifier)
+        return
+    }
+    if (tab == "marks" && marks.isEmpty()) {
+        EmptyHint("还没有书签。长按文字稿里的一句，点「加为书签」。", modifier)
+        return
+    }
+    if (tab == "vocab") {
+        EmptyHint("生词本还是空的。长按文字稿里的一句，可以复制到生词本或笔记。", modifier)
+        return
+    }
+    if (tab == "series" && chapters.isEmpty()) {
+        EmptyHint(
+            if (vm.chaptersLoading(ep.id)) "正在加载章节…" else "这一集还没有章节信息。",
+            modifier,
+        )
+        return
+    }
+    val fmt = remember { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()) }
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (tab == "notes") {
+            episodeNotes.sortedByDescending { it.at }.forEach { note ->
+                ReaderPanelRow(
+                    icon = MpIconKind.Info,
+                    title = note.title.ifBlank { ep.title },
+                    subtitle = note.body,
+                    detail = fmt.format(java.util.Date(note.at)),
+                    onClick = onBackToText,
+                )
+            }
+        } else if (tab == "marks") {
+            marks.sortedBy { it.startSec }.forEach { b ->
+                ReaderPanelRow(
+                    icon = MpIconKind.Star,
+                    title = b.en.ifBlank { b.episodeTitle },
+                    subtitle = b.showName.ifBlank { ep.title },
+                    detail = fmtSecLabel(b.startSec),
+                    onClick = { onSeek(b.startSec) },
+                )
+            }
+        } else if (tab == "series") {
+            chapters.forEach { c ->
+                ReaderPanelRow(
+                    icon = MpIconKind.List,
+                    title = c.title,
+                    subtitle = "",
+                    detail = fmtSecLabel(c.startSec.toDouble()),
+                    onClick = { onSeek(c.startSec.toDouble()) },
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun ReaderPanelRow(
+    icon: MpIconKind,
+    title: String,
+    subtitle: String,
+    detail: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tokens.A06)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Tokens.A10),
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(icon, Modifier.size(17.dp), Tokens.Accent)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Tokens.T1,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            Text(
+                text = detail,
+                color = Tokens.T3,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
