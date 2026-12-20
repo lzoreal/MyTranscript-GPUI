@@ -1175,6 +1175,10 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             onClose()
                             vm.openExcerpts()
                         }
+                        MeQuickLink("队列", MpIconKind.List, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openQueue()
+                        }
                     }
                 }
                 if (favoriteEpisodes.isNotEmpty()) {

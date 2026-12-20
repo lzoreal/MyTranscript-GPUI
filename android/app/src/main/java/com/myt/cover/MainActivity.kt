@@ -50,6 +50,7 @@ import com.myt.cover.ui.MeScreen
 import com.myt.cover.ui.PlayerScreen
 import com.myt.cover.ui.PluginCardsScreen
 import com.myt.cover.ui.PrimaryPill
+import com.myt.cover.ui.QueueScreen
 import com.myt.cover.ui.RadioScreen
 import com.myt.cover.ui.ReaderScreen
 import com.myt.cover.ui.SearchOverlay
@@ -131,6 +132,7 @@ private fun AppRoot(vm: AppViewModel) {
                         Screen.PluginCards -> PluginCardsScreen(vm)
                         is Screen.Video -> VideoScreen(vm, screen.episodeId)
                         Screen.Excerpts -> ExcerptsScreen(vm)
+                Screen.Queue -> QueueScreen(vm)
                     }
 
                     if (searchOpen) {

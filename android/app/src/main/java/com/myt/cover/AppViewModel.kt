@@ -58,6 +58,7 @@ import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.PlayQueue
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.TAG_AD
@@ -238,6 +239,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var notes by mutableStateOf(Intensive.decodeNotes(prefs.notesJson))
         private set
     var bookmarks by mutableStateOf(Bookmarks.decode(prefs.bookmarksJson))
+        private set
+    var queueIds by mutableStateOf(PlayQueue.decode(prefs.queueJson))
         private set
     var skipAds by mutableStateOf(prefs.skipAds)
         private set
@@ -433,6 +436,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Radio
     }
     fun openExcerpts() = navigate(Screen.Excerpts)
+    fun openQueue() = navigate(Screen.Queue)
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
     fun player(): androidx.media3.common.Player? = playback.player()
@@ -2027,6 +2031,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         bookmarks = next
         prefs.bookmarksJson = Bookmarks.encode(next)
         toast("已移除书签")
+    }
+
+    // ---------- 播放队列（加入 / 移除 / 重排 / 持久化） ----------
+
+    fun isInQueue(episodeId: String): Boolean = episodeId in queueIds
+
+    fun addToQueue(episode: Episode) {
+        if (episode.id in queueIds) {
+            toast("已经在队列里")
+            return
+        }
+        val next = (queueIds + episode.id).takeLast(PlayQueue.MAX)
+        queueIds = next
+        prefs.queueJson = PlayQueue.encode(next)
+        toast("已加入队列 · 接下来 ${next.size} 集")
+    }
+
+    fun removeFromQueue(episodeId: String) {
+        val next = queueIds.filterNot { it == episodeId }
+        if (next.size == queueIds.size) return
+        queueIds = next
+        prefs.queueJson = PlayQueue.encode(next)
+        toast("已移出队列")
+    }
+
+    fun moveQueue(from: Int, to: Int) {
+        if (from !in queueIds.indices || to !in queueIds.indices || from == to) return
+        val next = queueIds.toMutableList()
+        val item = next.removeAt(from)
+        next.add(to, item)
+        queueIds = next
+        prefs.queueJson = PlayQueue.encode(next)
+    }
+
+    fun clearQueue() {
+        if (queueIds.isEmpty()) return
+        queueIds = emptyList()
+        prefs.queueJson = PlayQueue.encode(emptyList())
+        toast("队列已清空")
     }
 
     private fun clearRepeat() {

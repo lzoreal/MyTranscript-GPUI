@@ -508,25 +508,35 @@ fun PlayerScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                "queue" -> GlassSheet(title = "队列 · ${show.name}", onDismiss = { sheet = null }) {
-                    val queue = vm.episodesOf(show.id)
-                    Text(
-                        text = "共 ${queue.size} 集 · 点击切换，自动从上次位置继续",
-                        color = Tokens.T3,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 4.dp),
-                    )
-                    queue.forEach { item ->
-                        val current = state.currentMediaId == item.id
-                        SheetRow(
-                            label = item.title,
-                            supporting = "${item.dateLabel} · ${formatDurationLabel(item.durationSec)}" +
-                                if (!item.hasAudio) " · 无在线音频" else "",
-                            selected = current,
-                            value = if (current) "当前" else null,
-                        ) {
-                            vm.playEpisode(item)
+                "queue" -> GlassSheet(title = "队列 · 接下来 ${vm.queueIds.size} 集", onDismiss = { sheet = null }) {
+                    PrimaryPill(
+                        text = "管理队列（重排 / 移除）",
+                        primary = false,
+                        height = 40.dp,
+                        fontSize = 13.sp,
+                        onClick = {
                             sheet = null
+                            vm.openQueue()
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
+                    )
+                    val queued = vm.queueIds.mapNotNull { vm.episode(it) }
+                    if (queued.isEmpty()) {
+                        EmptyHint("队列是空的。在单集页点「加入队列」。")
+                    } else {
+                        queued.forEach { item ->
+                            val itemShow = vm.show(item.showId)
+                            SheetRow(
+                                label = item.title,
+                                supporting = (itemShow?.name.orEmpty() + " · " + formatDurationLabel(item.durationSec)).trim(' ', '·'),
+                            ) {
+                                if (!item.hasAudio) {
+                                    vm.toast("该集没有可播放的音频或视频地址")
+                                } else {
+                                    vm.playEpisode(item)
+                                    sheet = null
+                                }
+                            }
                         }
                     }
                 }
