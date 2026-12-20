@@ -745,6 +745,8 @@ impl AppState {
                         .min_w(px(0.))
                         .flex()
                         .flex_col()
+                        // 徽标 / 权限 / 授权状态都按内容收缩，不能被 flex_col 默认 stretch 拉成整行边框。
+                        .items_start()
                         .child(
                             div()
                                 .flex()
