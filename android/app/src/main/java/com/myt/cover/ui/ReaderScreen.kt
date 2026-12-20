@@ -40,6 +40,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,9 @@ import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ReaderScreen(vm: AppViewModel, episodeId: String) {
@@ -99,14 +103,20 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val exportScope = rememberCoroutineScope()
     val writeExport: (android.net.Uri?) -> Unit = { uri ->
         val pending = pendingExport
         if (uri != null && pending != null) {
-            val ok = runCatching {
-                val out = context.contentResolver.openOutputStream(uri) ?: error("无法打开目标文件")
-                out.use { it.write(pending.second.toByteArray(Charsets.UTF_8)) }
-            }.isSuccess
-            vm.toast(if (ok) "已导出 ${pending.first}" else "导出文字稿失败")
+            // SAF 打开目标文件与整段写盘放到 IO 线程，完成后再回主线程提示。
+            exportScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val out = context.contentResolver.openOutputStream(uri) ?: error("无法打开目标文件")
+                        out.use { it.write(pending.second.toByteArray(Charsets.UTF_8)) }
+                    }.isSuccess
+                }
+                vm.toast(if (ok) "已导出 ${pending.first}" else "导出文字稿失败")
+            }
         }
         pendingExport = null
     }
