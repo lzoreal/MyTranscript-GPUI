@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,12 +56,17 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
     var descExpanded by rememberSaveable(showId) { mutableStateOf(false) }
 
     val all = vm.episodesOf(showId)
-    val episodes = when (tab) {
-        "old" -> all.reversed()
-        "unheard" -> all.filter { vm.progressFraction(it) < 0.999f }
-        "finished" -> all.filter { vm.progressFraction(it) >= 0.999f }
-        "offline" -> all.filter { vm.isDownloaded(it.id) }
-        else -> all
+    // 过滤结果经 derivedStateOf 去重：播放进度 tick 未跨过听完阈值时不触发整页重组。
+    val episodes by remember(all, tab, vm) {
+        derivedStateOf {
+            when (tab) {
+                "old" -> all.reversed()
+                "unheard" -> all.filter { vm.progressFraction(it) < 0.999f }
+                "finished" -> all.filter { vm.progressFraction(it) >= 0.999f }
+                "offline" -> all.filter { vm.isDownloaded(it.id) }
+                else -> all
+            }
+        }
     }
 
     TintBackground(show = show) {
@@ -277,15 +283,29 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
 
 @Composable
 private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
-    val progressMs = vm.progressMs(episode)
-    val durationMs = episode.durationSec * 1000L
-    val fraction = if (durationMs > 0) (progressMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val finished = durationMs > 0 && progressMs >= durationMs - 15_000L
+    // 卡片主体只订阅派生布尔标志：仅当当前集/播放态/听完/进行中真正变化时才重组，
+    // 进度条宽度由 EpisodeCardProgress 单独随 tick 更新。
+    val flags by remember(episode.id, episode.durationSec, vm) {
+        derivedStateOf {
+            val state = vm.playbackState
+            val isCurrent = state.currentMediaId == episode.id
+            val progressMs = vm.progressMs(episode)
+            val durationMs = episode.durationSec * 1000L
+            val finished = durationMs > 0 && progressMs >= durationMs - 15_000L
+            EpisodeCardFlags(
+                isCurrent = isCurrent,
+                playing = isCurrent && state.isPlaying,
+                finished = finished,
+                partial = progressMs > 3_000L && !finished,
+            )
+        }
+    }
+    val isCurrent = flags.isCurrent
+    val playing = flags.playing
+    val finished = flags.finished
     val hasTranscript = !episode.transcriptAsset.isNullOrBlank() || !episode.transcriptUrl.isNullOrBlank()
-    val isCurrent = vm.playbackState.currentMediaId == episode.id
-    val playing = isCurrent && vm.playbackState.isPlaying
     val fav = vm.isFavorite(episode.id)
-    val partial = progressMs > 3_000L && !finished
+    val partial = flags.partial
     val shape = RoundedCornerShape(14.dp)
     val borderColor = if (isCurrent) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f)
 
@@ -330,16 +350,7 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
             modifier = Modifier.padding(top = 3.dp),
         )
         if (partial) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 7.dp)
-                    .height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(Tokens.A22)
-            ) {
-                EdgeProgress(fraction = fraction, color = Tokens.T1)
-            }
+            EpisodeCardProgress(vm, episode)
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -379,6 +390,30 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
                 )
             }
         }
+    }
+}
+
+private data class EpisodeCardFlags(
+    val isCurrent: Boolean,
+    val playing: Boolean,
+    val finished: Boolean,
+    val partial: Boolean,
+)
+
+@Composable
+private fun EpisodeCardProgress(vm: AppViewModel, episode: Episode) {
+    val progressMs = vm.progressMs(episode)
+    val durationMs = episode.durationSec * 1000L
+    val fraction = if (durationMs > 0) (progressMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 7.dp)
+            .height(2.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(Tokens.A22)
+    ) {
+        EdgeProgress(fraction = fraction, color = Tokens.T1)
     }
 }
 
