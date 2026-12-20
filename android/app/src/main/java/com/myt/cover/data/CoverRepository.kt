@@ -135,8 +135,24 @@ class CoverRepository(private val context: Context) {
         if (!show.external) return null
         val file = ensureRemoteCover(show) ?: return null
         return runCatching {
-            if (opts != null) BitmapFactory.decodeFile(file.absolutePath, opts) else BitmapFactory.decodeFile(file.absolutePath)
+            // 远程封面原图可能数千像素；按最长边 512 下采样解码，避免整张全分辨率位图常驻堆。
+            val opts = opts ?: sampledDecodeOptions(file, COVER_MAX_DECODE_EDGE)
+            BitmapFactory.decodeFile(file.absolutePath, opts)
         }.getOrNull()
+    }
+
+    private fun sampledDecodeOptions(file: File, maxEdge: Int): BitmapFactory.Options {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var sample = 1
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w > 0 && h > 0) {
+            while (w / sample > maxEdge || h / sample > maxEdge) sample *= 2
+        }
+        return BitmapFactory.Options().apply {
+            inSampleSize = sample
+        }
     }
 
     private fun remoteCoverFile(url: String): File? {
@@ -193,5 +209,6 @@ class CoverRepository(private val context: Context) {
     companion object {
         /** 远程封面单张上限，避免误抓大图或非图片响应。 */
         const val MAX_COVER_BYTES: Long = 8L * 1024 * 1024
+        private const val COVER_MAX_DECODE_EDGE = 512
     }
 }

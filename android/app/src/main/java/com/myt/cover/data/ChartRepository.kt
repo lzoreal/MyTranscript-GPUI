@@ -297,8 +297,24 @@ class ChartRepository(cacheRoot: File? = null) {
     }
 
     private fun decodeImage(bytes: ByteArray) = runCatching {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        // 榜单封面只用于列表缩略图：先读边界再按最长边 512 下采样，避免全分辨率 ARGB_8888 解码峰值。
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w > 0 && h > 0) {
+            while (w / sample > ART_MAX_DECODE_EDGE || h / sample > ART_MAX_DECODE_EDGE) sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }.getOrNull()
+
+    private companion object {
+        const val ART_MAX_DECODE_EDGE = 512
+    }
 
     private fun writeBytesAtomic(file: File, bytes: ByteArray) {
         runCatching {
