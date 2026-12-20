@@ -185,6 +185,15 @@ class OfflineAsrRepository(private val context: Context) {
 
     /** 下载并解压模型；已就绪且非强制时直接完成。进度 0..1，下载占 0..0.8，解压 0.8..1。 */
     fun downloadModel(force: Boolean = false, onProgress: (AsrProgress) -> Unit) {
+        modelLock.lockInterruptibly()
+        try {
+            downloadModelLocked(force, onProgress)
+        } finally {
+            modelLock.unlock()
+        }
+    }
+
+    private fun downloadModelLocked(force: Boolean, onProgress: (AsrProgress) -> Unit) {
         if (isModelReady() && !force) {
             onProgress(AsrProgress(1f, "模型已就绪"))
             return
@@ -233,6 +242,7 @@ class OfflineAsrRepository(private val context: Context) {
     }
 
     private fun downloadZip(onProgress: (AsrProgress) -> Unit) {
+        BackgroundResume.scheduleAsrModel(context)
         var conn: HttpURLConnection? = null
         try {
             var existing = if (partFile.isFile) partFile.length() else 0L
@@ -308,6 +318,9 @@ class OfflineAsrRepository(private val context: Context) {
             onProgress(AsrProgress(0.8f, "模型下载完成"))
         } finally {
             conn?.disconnect()
+            if (!isModelReady() && partFile.isFile) {
+                BackgroundResume.scheduleAsrModel(context)
+            }
         }
     }
 
@@ -617,6 +630,7 @@ class OfflineAsrRepository(private val context: Context) {
     }
 
     companion object {
+        private val modelLock = java.util.concurrent.locks.ReentrantLock()
         const val MODEL_URL = AsrModelPolicy.MODEL_URL
         const val MIN_MODEL_BYTES = AsrModelPolicy.MIN_MODEL_BYTES
         const val MAX_MODEL_BYTES = AsrModelPolicy.MAX_MODEL_BYTES

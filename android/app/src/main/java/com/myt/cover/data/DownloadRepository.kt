@@ -65,10 +65,11 @@ object DownloadTaskCodec {
  * - 任务清单保存在 files/downloads/tasks.json；进程被杀后重启可按 .part 长度发 Range 续传；
  * - 下载失败/中断保留 .part 与任务，显式取消或删除才清理。
  */
-class DownloadRepository(context: Context) {
+class DownloadRepository(private val context: Context) {
     private val dir: File = File(context.filesDir, "downloads").apply { mkdirs() }
     private val tasksFile: File = File(dir, "tasks.json")
     private val lock = Any()
+    private val episodeLocks = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
 
     fun fileFor(episodeId: String): File {
         return File(dir, "${SafeNames.stem(episodeId)}.audio")
@@ -143,12 +144,33 @@ class DownloadRepository(context: Context) {
      * 线程被中断时抛出 InterruptedException；网络异常时保留任务与 .part 供下次续传。
      */
     fun download(task: DownloadTask, onProgress: (Float) -> Unit): File {
+        val episodeLock = episodeLocks.computeIfAbsent(task.episodeId) {
+            java.util.concurrent.locks.ReentrantLock()
+        }
+        episodeLock.lockInterruptibly()
+        try {
+            val target = fileFor(task.episodeId)
+            if (target.isFile && target.length() > 0L) {
+                // 前台与 WorkManager 同时续传同一集时，后来者直接复用已完成文件。
+                runCatching { idFileFor(target).writeText(task.episodeId, Charsets.UTF_8) }
+                synchronized(lock) { removeTaskLocked(task.episodeId) }
+                onProgress(1f)
+                return target
+            }
+            return downloadLocked(task, onProgress)
+        } finally {
+            episodeLock.unlock()
+        }
+    }
+
+    private fun downloadLocked(task: DownloadTask, onProgress: (Float) -> Unit): File {
         val target = fileFor(task.episodeId)
         val part = File(dir, target.name + ".part")
         synchronized(lock) {
             val tasks = loadTasksLocked().filterNot { it.episodeId == task.episodeId }
             saveTasksLocked(tasks + task)
         }
+        BackgroundResume.scheduleDownloads(context)
         var conn: HttpURLConnection? = null
         try {
             var existing = if (part.isFile) part.length() else 0L

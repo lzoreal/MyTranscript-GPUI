@@ -100,6 +100,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.2.0")
     // 显式声明 profileinstaller，release 包安装随包下发的 baseline-prof.txt。
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     baselineProfile(project(":baselineprofile"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
