@@ -95,7 +95,7 @@ impl AppState {
         }
         .to_string();
         let tx = self.rt.bus().sender();
-        crate::task::spawn("local-asr", move || {
+        let ok = crate::task::spawn("local-asr", move || {
             for (i, (id, path)) in todo.into_iter().enumerate() {
                 let r =
                     crate::asr::transcribe(&eng, std::path::Path::new(&path), &model, "auto", 0.)
@@ -111,6 +111,11 @@ impl AppState {
                 });
             }
         });
+        if !ok {
+            self.toast("起后台预转写线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         self.claim(crate::events::Task::LocalAsr);
         *self.rt.local_asr_mut() = Some((0, total as u64));
         *self.rt.local_asr_fail_mut() = 0;

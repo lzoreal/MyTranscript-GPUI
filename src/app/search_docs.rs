@@ -24,11 +24,12 @@ impl AppState {
         if missing.is_empty() {
             return;
         }
+        let loading = missing.clone();
         for id in &missing {
             self.rt.search_docs_loading_mut().insert(id.clone());
         }
         let tx = self.rt.bus().sender();
-        crate::task::spawn("search-docs", move || {
+        let ok = crate::task::spawn("search-docs", move || {
             let mut items = Vec::with_capacity(missing.len());
             for id in missing {
                 let doc = crate::transcript::cached_by_id(&id);
@@ -36,6 +37,11 @@ impl AppState {
             }
             let _ = tx.send(AppEvent::SearchDocs { items });
         });
+        if !ok {
+            for id in &loading {
+                self.rt.search_docs_loading_mut().remove(id);
+            }
+        }
     }
 
     /// 后台读盘结果回填内存缓存（失败也记 attempted，避免每帧重复起任务）。

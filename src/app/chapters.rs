@@ -24,13 +24,15 @@ impl AppState {
         let tx = self.rt.bus().sender();
         let id = ep.id.clone();
         let url = url.to_string();
-        crate::task::spawn("chapters-url", move || {
+        let id_bg = id.clone();
+        let url_bg = url.clone();
+        let ok = crate::task::spawn("chapters-url", move || {
             let res = (|| -> Result<Vec<Chapter>, String> {
                 let agent = ureq::AgentBuilder::new()
                     .timeout(std::time::Duration::from_secs(15))
                     .user_agent("gpui-probe/0.1")
                     .build();
-                let resp = agent.get(&url).call().map_err(|e| e.to_string())?;
+                let resp = agent.get(&url_bg).call().map_err(|e| e.to_string())?;
                 let mut raw = String::new();
                 resp.into_reader()
                     .take(512 * 1024)
@@ -43,8 +45,15 @@ impl AppState {
                     Ok(list)
                 }
             })();
-            let _ = tx.send(crate::events::AppEvent::Chapters { ep: id, url, res });
+            let _ = tx.send(crate::events::AppEvent::Chapters {
+                ep: id_bg,
+                url: url_bg,
+                res,
+            });
         });
+        if !ok {
+            self.rt.fail_remote_chapters(&id, &url);
+        }
     }
 
     pub(crate) fn chapters_msg(

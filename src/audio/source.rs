@@ -326,12 +326,21 @@ impl Prefetch {
             };
             if let Some(era) = spawn {
                 let me = self.clone();
-                crate::task::spawn("audio-fetch", move || {
+                let ok = crate::task::spawn("audio-fetch", move || {
                     me.fetch(era);
                     let mut m = me.lock();
                     m.running.retain(|&x| x != era);
                     me.cv.notify_all();
                 });
+                if !ok {
+                    let mut m = self.lock();
+                    m.running.retain(|&x| x != era);
+                    if m.err.is_none() {
+                        m.err = Some("起后台拉流线程失败".into());
+                    }
+                    drop(m);
+                    self.cv.notify_all();
+                }
             }
             // 等「消费了 / 换代了 / 某条拉流线程退出了」；300ms 兜底
             let m = self.lock();

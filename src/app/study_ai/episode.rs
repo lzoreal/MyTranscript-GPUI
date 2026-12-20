@@ -206,15 +206,16 @@ impl AppState {
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyEp);
+        let key_bg = key.clone();
         self.ui.study_ai_mut().ep = AiEpisode {
-            key: key.clone(),
+            key: key_bg.clone(),
             busy: true,
             done: resume,
             total,
             error: None,
             data: kept,
         };
-        crate::task::spawn("study-ep", move || {
+        let ok = crate::task::spawn("study-ep", move || {
             // 结束事件走 RAII：正常收工、提前 return、panic 都会发出去
             let _end =
                 crate::events::StreamEnd::new(tx.clone(), crate::events::AppEvent::StudyEpEnd);
@@ -230,7 +231,7 @@ impl AppState {
                         // 主线程收到就写一次断点（崩溃/关窗最多重算最后一块）。
                         if tx
                             .send(crate::events::AppEvent::StudyEp {
-                                key: key.clone(),
+                                key: key_bg.clone(),
                                 done,
                                 res: Ok(acc.clone().finish()),
                             })
@@ -241,7 +242,7 @@ impl AppState {
                     }
                     Err(e) => {
                         let _ = tx.send(crate::events::AppEvent::StudyEp {
-                            key: key.clone(),
+                            key: key_bg.clone(),
                             done: done.saturating_sub(1),
                             res: Err(format!("第 {} 块失败：{e}", done).into()),
                         });
@@ -250,6 +251,15 @@ impl AppState {
                 }
             }
         });
+        if !ok {
+            self.done(crate::events::Task::StudyEp);
+            let ep_ui = &mut self.ui.study_ai_mut().ep;
+            if ep_ui.key == key {
+                ep_ui.busy = false;
+                ep_ui.error = Some("起后台线程失败，请重试".to_string());
+            }
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
     /// 「复制总结」：真壳 `studyCopyEpisode` → `studyEpisodeText` 的纯文本进剪贴板。

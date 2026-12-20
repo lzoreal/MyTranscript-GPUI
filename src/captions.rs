@@ -25,10 +25,10 @@ pub fn spawn(
     cancel: Arc<AtomicBool>,
     tx: mpsc::Sender<AppEvent>,
     seq: u64,
-) {
+) -> bool {
     crate::task::spawn("desktop-captions", move || {
         run(engine, &model, pid, cancel, tx, seq);
-    });
+    })
 }
 
 fn send(
@@ -87,7 +87,7 @@ fn run(
     let asr_model = model.to_string();
     let asr_seq = seq;
     let asr_last_text = last_text.clone();
-    crate::task::spawn("desktop-captions-asr", move || {
+    let ok = crate::task::spawn("desktop-captions-asr", move || {
         let mut live = match LiveAsr::open(&engine, &asr_model, "en") {
             Ok(l) => l,
             Err(e) => {
@@ -142,6 +142,19 @@ fn run(
             }
         }
     });
+    if !ok {
+        cancel.store(true, Ordering::Relaxed);
+        send(
+            &tx,
+            seq,
+            String::new(),
+            false,
+            true,
+            false,
+            Some("起后台识别线程失败，请重试".into()),
+        );
+        return;
+    }
 
     while !cancel.load(Ordering::Relaxed) {
         if let Err(e) = capture.pump(&mut pending) {

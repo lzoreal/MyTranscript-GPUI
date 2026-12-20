@@ -101,18 +101,31 @@ impl AppState {
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyCard);
+        let key_bg = key.clone();
         self.ui.study_ai_mut().card = AiCard {
             key: key.clone(),
             busy: true,
             error: None,
             data: None,
         };
-        crate::task::spawn("study-card", move || {
+        let ok = crate::task::spawn("study-card", move || {
             let system = study_ai::current_system(&lang);
             let user = study_ai::current_user(&target, &prev, &next, &show, &episode);
             let r = crate::ai::chat(&cfg, &system, &user).map(|raw| study_ai::parse_current(&raw));
-            let _ = tx.send(crate::events::AppEvent::StudyCard { key, res: r });
+            let _ = tx.send(crate::events::AppEvent::StudyCard {
+                key: key_bg,
+                res: r,
+            });
         });
+        if !ok {
+            self.done(crate::events::Task::StudyCard);
+            let card = &mut self.ui.study_ai_mut().card;
+            if card.key == key {
+                card.busy = false;
+                card.error = Some("起后台线程失败，请重试".to_string());
+            }
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 }

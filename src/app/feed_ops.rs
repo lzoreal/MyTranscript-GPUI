@@ -81,7 +81,7 @@ impl AppState {
         *self.rt.feed_waiting_mut() = Some(url.clone());
         let art = self.rt.art().clone();
         let proxy = self.rt.audio().proxy_setting();
-        crate::task::spawn("feed-refresh", move || {
+        let ok = crate::task::spawn("feed-refresh", move || {
             let out = crate::feed::fetch_feed(&url, &proxy);
             if let Ok(show) = &out
                 && !show.art.is_empty()
@@ -90,6 +90,11 @@ impl AppState {
             }
             let _ = tx.send(crate::events::AppEvent::Feed(out));
         });
+        if !ok {
+            self.done(crate::events::Task::Feed);
+            *self.rt.feed_waiting_mut() = None;
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -116,13 +121,22 @@ impl AppState {
         let tx = self.rt.bus().sender();
         let slug_own = slug.to_string();
         let proxy = self.rt.audio().proxy_setting();
-        crate::task::spawn("show-feed", move || {
+        let ok = crate::task::spawn("show-feed", move || {
             let out = crate::feed::fetch_feed_all(&feed_url, &proxy);
             let _ = tx.send(crate::events::AppEvent::ShowFeed {
                 slug: slug_own,
                 res: out,
             });
         });
+        if !ok {
+            self.rt.show_feed_loading_mut().remove(slug);
+            self.rt
+                .show_feed_errors_mut()
+                .insert(slug.to_string(), "起后台线程失败，请重试".to_string());
+            self.toast("起后台线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         self.toast("正在读取 feed，可能较慢…", cx);
         cx.notify();
     }

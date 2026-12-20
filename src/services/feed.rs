@@ -113,7 +113,7 @@ impl FeedService {
         let me = self.clone();
         let region = region.to_string();
         let px = crate::audio::proxy_setting(&self.proxy);
-        crate::task::spawn("feed-rank", move || {
+        let ok = crate::task::spawn("feed-rank", move || {
             let got = feed::fetch_top(&region, genre, &px);
             if me.top_gen.load(Ordering::SeqCst) != serial {
                 return;
@@ -151,6 +151,10 @@ impl FeedService {
                 art_me.art.bump();
             });
         });
+        if !ok {
+            self.top_loading.store(false, Ordering::SeqCst);
+            self.art.bump();
+        }
     }
 
     pub fn force_top_in(&self, region: &str, genre: u32) {
@@ -249,7 +253,7 @@ impl FeedService {
         let me = self.clone();
         let key = key.to_string();
         let url = url.to_string();
-        crate::task::spawn("feed-radio", move || {
+        let ok = crate::task::spawn("feed-radio", move || {
             let rows = feed::fetch_radio_url(&url);
             if me.radio_gen.load(Ordering::SeqCst) != serial {
                 return;
@@ -270,6 +274,13 @@ impl FeedService {
             me.radio_loading.store(false, Ordering::SeqCst);
             me.art.bump();
         });
+        if !ok {
+            self.radio_loading.store(false, Ordering::SeqCst);
+            if let Ok(mut e) = self.radio_err.lock() {
+                *e = "起后台线程失败，请重试".into();
+            }
+            self.art.bump();
+        }
     }
 
     // —— 全网搜索（Apple Podcasts 目录） ——
@@ -306,7 +317,7 @@ impl FeedService {
         }
         let me = self.clone();
         let px = crate::audio::proxy_setting(&self.proxy);
-        crate::task::spawn("feed-search", move || {
+        let ok = crate::task::spawn("feed-search", move || {
             let rows: Vec<Rank> = match feed::itunes_search(&term, &px) {
                 Ok(hits) => hits
                     .into_iter()
@@ -333,5 +344,9 @@ impl FeedService {
             me.search_busy.store(false, Ordering::Relaxed);
             me.art.bump();
         });
+        if !ok {
+            self.search_busy.store(false, Ordering::SeqCst);
+            self.art.bump();
+        }
     }
 }

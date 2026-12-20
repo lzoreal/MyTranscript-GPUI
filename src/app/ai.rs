@@ -16,13 +16,17 @@ impl AppState {
         let cfg = self.llm_config();
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::AiProbe);
-        crate::task::spawn("ai-probe", move || {
+        let ok = crate::task::spawn("ai-probe", move || {
             let msg = match crate::ai::test_connection(&cfg) {
                 Ok(ok) => ok,
                 Err(e) => format!("连接失败：{e}"),
             };
             let _ = tx.send(crate::events::AppEvent::AiProbe(msg));
         });
+        if !ok {
+            self.done(crate::events::Task::AiProbe);
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -35,9 +39,15 @@ impl AppState {
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::AiModels);
         *self.rt.ai_models_status_mut() = Some(("正在拉模型列表…".to_string(), false));
-        crate::task::spawn("ai-models", move || {
+        let ok = crate::task::spawn("ai-models", move || {
             let _ = tx.send(crate::events::AppEvent::AiModels(crate::ai::models(&cfg)));
         });
+        if !ok {
+            self.done(crate::events::Task::AiModels);
+            *self.rt.ai_models_status_mut() =
+                Some(("起后台线程失败，请稍后重试".to_string(), true));
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -71,11 +81,16 @@ impl AppState {
         let cache = self.rt.tr_cache().clone();
         self.claim(crate::events::Task::TrProbe);
         *self.rt.tr_status_mut() = Some(("正在翻译…".into(), false));
-        crate::task::spawn("tr-probe", move || {
+        let ok = crate::task::spawn("tr-probe", move || {
             let _ = tx.send(crate::events::AppEvent::TrProbe(crate::translate::probe(
                 &cfg, &cache,
             )));
         });
+        if !ok {
+            self.done(crate::events::Task::TrProbe);
+            *self.rt.tr_status_mut() = Some(("起后台线程失败，请稍后重试".into(), true));
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -119,7 +134,7 @@ impl AppState {
         *self.rt.graph_key_mut() = ep.id.clone();
         let id = ep.id.clone();
         let url = src;
-        crate::task::spawn("audiograph", move || {
+        let ok = crate::task::spawn("audiograph", move || {
             let r = (|| -> crate::error::AppResult<crate::audiograph::Graph> {
                 let g = if url.starts_with("http") {
                     crate::audiograph::analyze_url(&url, &id)?
@@ -131,6 +146,10 @@ impl AppState {
             })();
             let _ = tx.send(crate::events::AppEvent::Graph { ep: id, res: r });
         });
+        if !ok {
+            self.done(crate::events::Task::Graph);
+            self.rt.graph_key_mut().clear();
+        }
         cx.notify();
     }
 
@@ -206,7 +225,7 @@ impl AppState {
         let id = ep.id.clone();
         let url = ep.audio_url.clone();
         let dur_hint = ep.seconds as f64;
-        crate::task::spawn("asr-run", move || {
+        let ok = crate::task::spawn("asr-run", move || {
             let r = (|| -> crate::error::AppResult<Vec<crate::asr::Seg>> {
                 // 本机已下载过音频就优先用本地文件：断网也能转写，不重复拉一遍
                 let path = match crate::probe::var("MYT_SKIP_AUDIO") {
@@ -239,6 +258,15 @@ impl AppState {
             })();
             let _ = tx.send(crate::events::AppEvent::Asr { ep: id, res: r });
         });
+        if !ok {
+            self.done(crate::events::Task::Asr);
+            *self.rt.dl_asr_mut() = None;
+            *self.rt.dl_asr_batch_mut() = None;
+            *self.rt.dl_asr_cancel_mut() = None;
+            *self.rt.dl_asr_prog_mut() = None;
+            *self.rt.asr_status_mut() = Some(("起后台线程失败，请稍后重试".into(), true));
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -367,10 +395,11 @@ impl AppState {
         let tx = self.rt.bus().sender();
         let cache = self.rt.tr_cache().clone();
         self.claim(crate::events::Task::TrPrime);
-        crate::task::spawn("tr-prime", move || {
-            let attempted = want.clone();
+        let want_bg = want.clone();
+        let ok = crate::task::spawn("tr-prime", move || {
+            let attempted = want_bg.clone();
             let mut pairs = Vec::new();
-            for text in want {
+            for text in want_bg {
                 if let Ok(out) =
                     crate::translate::translate_batch(&cfg, std::slice::from_ref(&text), &cache)
                     && let Some(zh) = out.into_iter().next()
@@ -382,6 +411,12 @@ impl AppState {
             }
             let _ = tx.send(crate::events::AppEvent::TrPrime { attempted, pairs });
         });
+        if !ok {
+            self.done(crate::events::Task::TrPrime);
+            for text in &want {
+                self.rt.tr_inflight_mut().remove(text);
+            }
+        }
         cx.notify();
     }
 }

@@ -56,7 +56,7 @@ impl AppState {
             .unwrap_or_else(|| ep.audio_url.clone());
         let model = self.clip_model().to_string();
         let tx = self.rt.bus().sender();
-        crate::task::spawn("clip-now", move || {
+        let ok = crate::task::spawn("clip-now", move || {
             let dir = crate::store::dir().join("asr");
             let _ = std::fs::create_dir_all(&dir);
             let wav = dir.join(format!("clip-now-{seq}.wav"));
@@ -97,6 +97,13 @@ impl AppState {
             let _ = std::fs::remove_file(&wav);
             let _ = tx.send(crate::events::AppEvent::ClipNow { seq, res });
         });
+        if !ok
+            && let Some(c) = self.rt.clip_now_mut().as_mut()
+            && c.seq == seq
+        {
+            c.loading = false;
+            c.error = "起后台线程失败，请重试".to_string();
+        }
         cx.notify();
     }
 
@@ -251,7 +258,22 @@ impl AppState {
         }
         let model = self.clip_model().to_string();
         let tx = self.rt.bus().sender();
-        crate::captions::spawn(eng, model, pid, cancel, tx, seq);
+        let ok = crate::captions::spawn(eng, model, pid, cancel, tx, seq);
+        if !ok {
+            *self.rt.caption_cancel_mut() = None;
+            *self.rt.caption_pid_mut() = None;
+            {
+                let s = self.rt.caption_mut();
+                s.on = false;
+                s.listening = false;
+                s.silent = false;
+                s.text.clear();
+                s.error = "起后台字幕线程失败，请重试".to_string();
+            }
+            self.toast("起后台字幕线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         *self.ui.subs_pick_open_mut() = false;
         let (x, y, w, h) = self.ui.win_box();
         let px_x = (x + (w - 900.) / 2.).max(x + 8.);

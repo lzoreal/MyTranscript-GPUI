@@ -64,13 +64,18 @@ impl AppState {
         }
         self.claim(crate::events::Task::IndexScan);
         let tx = self.rt.bus().sender();
-        crate::task::spawn("index-scan", move || {
+        let ok = crate::task::spawn("index-scan", move || {
             let ids = eligible
                 .into_iter()
                 .filter(|id| crate::transcript::cached_by_id(id).is_some())
                 .collect();
             let _ = tx.send(crate::events::AppEvent::IndexScan { ids });
         });
+        if !ok {
+            self.done(crate::events::Task::IndexScan);
+            self.toast("起后台线程失败，请重试", cx);
+            return;
+        }
         self.toast("正在检查文字稿缓存…", cx);
     }
 }

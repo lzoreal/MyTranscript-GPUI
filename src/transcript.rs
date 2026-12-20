@@ -140,9 +140,9 @@ fn read_body_limited<R: std::io::Read>(r: R) -> Option<String> {
 /// 后台下载并解析，结果走 [`crate::events::AppEvent::Doc`]。
 ///
 /// 事件带单集 id：换集之后迟到的旧稿在分发处被丢掉（以前靠把接收端置 `None` 作废）。
-pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>) {
+pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>) -> bool {
     if ep.transcript_url.is_empty() {
-        return;
+        return false;
     }
     let ep_id = ep.id.clone();
     let url = ep.transcript_url.clone();
@@ -171,7 +171,7 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
             None => None,
         };
         let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
-    });
+    })
 }
 
 #[cfg(test)]

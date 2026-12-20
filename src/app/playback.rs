@@ -52,7 +52,9 @@ impl AppState {
             // 同一集已经在拉（boot 与 play_current 会连着调两次）就别重复开线程
             if self.rt.doc_fetch().as_deref() != Some(ep.id.as_str()) {
                 *self.rt.doc_fetch_mut() = Some(ep.id.clone());
-                transcript::fetch(ep, self.rt.bus().sender());
+                if !transcript::fetch(ep, self.rt.bus().sender()) {
+                    *self.rt.doc_fetch_mut() = None;
+                }
             }
         }
     }

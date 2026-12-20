@@ -150,10 +150,15 @@ impl AppState {
         *self.rt.vid_loading_mut() = true;
         let tx = self.rt.bus().sender();
         let p = path.clone();
-        crate::task::spawn("video-prepare", move || {
+        let ok = crate::task::spawn("video-prepare", move || {
             let wav = crate::video::prepare_audio(&p).map(|x| x.to_string_lossy().to_string());
             let _ = tx.send(crate::events::AppEvent::VideoReady { path: p, wav, base });
         });
+        if !ok {
+            *self.rt.vid_loading_mut() = false;
+            *self.rt.vid_err_mut() = Some("起后台线程失败，请重试".into());
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -282,7 +287,7 @@ impl AppState {
         .to_string();
         // 视频是现场音，语言交给模型自己判（真壳也是浏览器侧模型自适应）
         let lang = "auto".to_string();
-        crate::task::spawn("video-open", move || {
+        let ok = crate::task::spawn("video-open", move || {
             // 转写用抽出来的音轨（WAV），避免再依赖视频容器解码器
             let wav = crate::video::prepare_audio(&path);
             let target = wav.unwrap_or_else(|| std::path::PathBuf::from(path));
@@ -292,6 +297,10 @@ impl AppState {
                 res: r,
             });
         });
+        if !ok {
+            *self.rt.vid_asr_mut() = Some(("起后台线程失败，请重试".into(), true));
+            return;
+        }
         self.claim(crate::events::Task::VidAsr);
         *self.rt.vid_asr_mut() = Some(("正在用本机模型转写…（晚一两句出现）".into(), false));
     }

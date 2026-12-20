@@ -239,7 +239,7 @@ impl AppState {
             let cur_id = cur.id.clone();
             let q2 = q.clone();
             crate::log_debug!("ask", "跨集检索「{q}」已交给后台（范围={scope}）");
-            crate::task::spawn("ask-lib-search", move || {
+            let ok = crate::task::spawn("ask-lib-search", move || {
                 let corpus = build_cross_corpus(eps, &cur_id, cur_doc);
                 let hits = crossask::search_library(&corpus, &q2, 8);
                 let _ = tx.send(crate::events::AppEvent::AskLibHits {
@@ -250,6 +250,10 @@ impl AppState {
                     corpus_n: corpus.len(),
                 });
             });
+            if !ok {
+                self.ui.ask_mut().searched = true;
+                self.toast("后台检索启动失败，请重试", cx);
+            }
         }
         cx.notify();
     }
@@ -381,10 +385,16 @@ impl AppState {
             self.ui.ask_mut().answer = String::new();
             self.ui.ask_mut().error = None;
             crate::log_info!("ask", "问答「{q}」送 {} 段原话", hits.len());
-            crate::task::spawn("ask-run", move || {
+            let ok = crate::task::spawn("ask-run", move || {
                 let r = crate::ai::chat(&cfg, ask::ASK_SYSTEM, &prompt);
                 let _ = tx.send(crate::events::AppEvent::Ask(r));
             });
+            if !ok {
+                self.ui.ask_mut().busy = false;
+                self.ui.ask_mut().answer = "后台问答启动失败，请重试。".to_string();
+                self.ui.ask_mut().error = None;
+                self.toast("起后台线程失败，请重试", cx);
+            }
             cx.notify();
             return;
         }
@@ -422,7 +432,7 @@ impl AppState {
         let cur_id = cur.id.clone();
         let q2 = q.clone();
         crate::log_info!("ask", "跨集问答「{q}」已交给后台（范围={scope}）");
-        crate::task::spawn("ask-lib", move || {
+        let ok = crate::task::spawn("ask-lib", move || {
             let corpus = build_cross_corpus(eps, &cur_id, cur_doc);
             if !can_chat || corpus.is_empty() {
                 let _ = tx.send(crate::events::AppEvent::AskLibHits {
@@ -458,6 +468,12 @@ impl AppState {
                 let _ = tx.send(crate::events::AppEvent::Ask(r));
             }
         });
+        if !ok {
+            self.ui.ask_mut().busy = false;
+            self.ui.ask_mut().answer = "后台问答启动失败，请重试。".to_string();
+            self.ui.ask_mut().error = None;
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 

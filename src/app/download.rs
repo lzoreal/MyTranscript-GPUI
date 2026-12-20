@@ -189,7 +189,7 @@ impl AppState {
         ));
         let to = out.clone();
         let tmp = part.clone();
-        crate::task::spawn("download", move || {
+        let ok = crate::task::spawn("download", move || {
             let res = (|| -> crate::error::AppResult<u64> {
                 let resp = ureq::AgentBuilder::new()
                     .timeout(std::time::Duration::from_secs(120))
@@ -235,6 +235,11 @@ impl AppState {
             };
             let _ = tx.send(crate::events::AppEvent::Download { id, msg });
         });
+        if !ok {
+            self.toast("起后台下载线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         self.claim(crate::events::Task::Download);
         *self.rt.dl_progress_mut() = Some((ep.id.clone(), 0, 0));
         *self.rt.dl_err_mut() = None;
@@ -363,7 +368,11 @@ impl AppState {
                     return;
                 };
                 self.rt.dl_tr_wait_mut().insert(id.to_string(), true);
-                crate::transcript::fetch(&ep, self.rt.bus().sender());
+                if !crate::transcript::fetch(&ep, self.rt.bus().sender()) {
+                    self.rt.dl_tr_wait_mut().remove(id);
+                    self.toast_ms("起后台补拉文字稿线程失败，请稍后重试", 3200, cx);
+                    return;
+                }
                 crate::log_info!("download", "{id} 音频完成，自动补拉公开文字稿");
                 self.toast_ms("音频已下载，正在补拉文字稿…", 3200, cx);
             }
@@ -520,7 +529,7 @@ impl AppState {
         let id_s = id.to_string();
         let path = f.path.clone();
         let dur_hint = self.episode_seconds(id);
-        crate::task::spawn("dl-asr", move || {
+        let ok = crate::task::spawn("dl-asr", move || {
             let tx_cb = tx.clone();
             let id_cb = id_s.clone();
             let res = crate::asr::transcribe_ctl(
@@ -549,6 +558,17 @@ impl AppState {
                 finished: true,
             });
         });
+        if !ok {
+            self.done(crate::events::Task::Asr);
+            *self.rt.dl_asr_mut() = None;
+            *self.rt.dl_asr_batch_mut() = None;
+            *self.rt.dl_asr_cancel_mut() = None;
+            *self.rt.dl_asr_prog_mut() = None;
+            *self.rt.asr_status_mut() = Some(("起后台线程失败，请稍后重试".into(), true));
+            self.toast("起后台转写线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         self.toast("开始转写整集…", cx);
         cx.notify();
     }
@@ -635,7 +655,7 @@ impl AppState {
             format!("批量转写中… 0/{total}（CPU 跑，可能要几分钟）"),
             false,
         ));
-        crate::task::spawn("dl-asr-batch", move || {
+        let ok = crate::task::spawn("dl-asr-batch", move || {
             for (i, (id, path)) in pending.into_iter().enumerate() {
                 if cancel.load(Ordering::Relaxed) {
                     let _ = tx.send(crate::events::AppEvent::DlAsr {
@@ -688,6 +708,17 @@ impl AppState {
                 }
             }
         });
+        if !ok {
+            self.done(crate::events::Task::Asr);
+            *self.rt.dl_asr_mut() = None;
+            *self.rt.dl_asr_batch_mut() = None;
+            *self.rt.dl_asr_cancel_mut() = None;
+            *self.rt.dl_asr_prog_mut() = None;
+            *self.rt.asr_status_mut() = Some(("起后台线程失败，请稍后重试".into(), true));
+            self.toast("起后台转写线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         self.toast(format!("开始批量转写 · {total} 集"), cx);
         cx.notify();
     }
@@ -711,7 +742,11 @@ impl AppState {
             return;
         }
         self.rt.dl_tr_wait_mut().insert(id.to_string(), false);
-        crate::transcript::fetch(&ep, self.rt.bus().sender());
+        if !crate::transcript::fetch(&ep, self.rt.bus().sender()) {
+            self.rt.dl_tr_wait_mut().remove(id);
+            self.toast("起后台线程失败，请重试", cx);
+            return;
+        }
         self.toast("正在补拉文字稿…", cx);
     }
 }

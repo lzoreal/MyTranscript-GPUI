@@ -119,10 +119,13 @@ impl AppState {
         };
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
-        crate::task::spawn("word-lookup", move || {
+        let ok = crate::task::spawn("word-lookup", move || {
             let res = crate::word::smart_lookup(&word, &context, cfg.as_ref(), &lang);
             let _ = tx.send(crate::events::AppEvent::Word { word, res });
         });
+        if !ok && let Some(wp) = self.ui.word_mut().as_mut() {
+            wp.state = WordState::Failed("起后台线程失败，请重试".to_string());
+        }
         cx.notify();
     }
 

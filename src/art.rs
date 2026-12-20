@@ -74,7 +74,9 @@ impl Art {
         drop(set);
         let key = key.to_string();
         let this = self.clone();
-        crate::task::spawn("art-fetch", move || {
+        let key_bg = key.clone();
+        let ok = crate::task::spawn("art-fetch", move || {
+            let key = key_bg;
             if let Ok(bytes) = std::fs::read(&path)
                 && let Ok(img) = image::load_from_memory(&bytes)
             {
@@ -103,6 +105,9 @@ impl Art {
                 s.remove(&key);
             }
         });
+        if !ok && let Ok(mut s) = self.shrinking.lock() {
+            s.remove(&key);
+        }
     }
 
     /// 取封面位图：命中缓存直接返回，否则读盘解码一次并记住。
@@ -226,7 +231,9 @@ impl Art {
         let this = self.clone();
         let key = key.to_string();
         let url = url.to_string();
-        crate::task::spawn("art-hero", move || {
+        let key_bg = key.clone();
+        let ok = crate::task::spawn("art-hero", move || {
+            let key = key_bg;
             if hero_path(&key).exists() {
                 return;
             }
@@ -252,6 +259,9 @@ impl Art {
                 this.version.fetch_add(1, Ordering::Relaxed);
             }
         });
+        if !ok && let Ok(mut s) = self.hero_attempted.lock() {
+            s.remove(&key);
+        }
     }
 
     pub fn version(&self) -> usize {
@@ -314,7 +324,9 @@ impl Art {
         for (key, url, name) in todo {
             let this = self.clone();
             let proxy = crate::audio::proxy_setting(&self.proxy);
-            crate::task::spawn("art-prefetch", move || {
+            let key_bg = key.clone();
+            let ok = crate::task::spawn("art-prefetch", move || {
+                let key = key_bg;
                 if this.path_of(&key).is_some() {
                     return;
                 }
@@ -337,6 +349,9 @@ impl Art {
                     this.store(&key, &buf);
                 }
             });
+            if !ok && let Ok(mut s) = self.attempted.lock() {
+                s.remove(&key);
+            }
         }
     }
 
@@ -356,9 +371,13 @@ impl Art {
         let this = self.clone();
         let key = key.to_string();
         let url = url.to_string();
-        crate::task::spawn("art-remote", move || {
-            this.fetch_one(&key, &url);
+        let key_bg = key.clone();
+        let ok = crate::task::spawn("art-remote", move || {
+            this.fetch_one(&key_bg, &url);
         });
+        if !ok && let Ok(mut s) = self.attempted.lock() {
+            s.remove(&key);
+        }
     }
 
     /// 给「在线搜索结果 / 手填 RSS」用：先把图下载到本地，成功后注册到 key。

@@ -124,7 +124,7 @@ impl AppState {
         let tx = self.rt.bus().sender();
         let spec_id = spec.id.to_string();
         let cancel2 = cancel.clone();
-        crate::task::spawn("model-download", move || {
+        let ok = crate::task::spawn("model-download", move || {
             let res = models::download(&spec_id, cancel2, tx.clone());
             let msg = match res {
                 Ok(n) => DlMsg::Done(n),
@@ -132,6 +132,14 @@ impl AppState {
             };
             let _ = tx.send(crate::events::AppEvent::Model { id: spec_id, msg });
         });
+        if !ok {
+            let st = self.rt.models_mut();
+            st.dl = None;
+            st.cancel = None;
+            st.pending_pick = None;
+            self.toast("起后台下载线程失败，请重试", cx);
+            return;
+        }
         self.claim(crate::events::Task::Model);
         let name = spec.name;
         self.toast(format!("开始下载「{name}」模型…"), cx);

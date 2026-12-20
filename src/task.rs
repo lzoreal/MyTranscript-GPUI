@@ -13,13 +13,20 @@
 use std::thread;
 
 /// 起一个具名线程；`f` 立即在后台执行。
-pub fn spawn<F>(name: &str, f: F)
+///
+/// 返回是否创建成功：线程资源耗尽等极少数情况会返回 `false`。凡是先把 UI 标成
+/// `busy` / `loading` 再起线程的调用方，必须检查返回值并回滚在飞标记，否则按钮会
+/// 永久卡在转圈状态。
+pub fn spawn<F>(name: &str, f: F) -> bool
 where
     F: FnOnce() + Send + 'static,
 {
     match thread::Builder::new().name(name.to_string()).spawn(f) {
-        Ok(_) => {}
-        Err(e) => crate::log_warn!("task", "起线程 {name} 失败（{e}），该任务本帧不会跑"),
+        Ok(_) => true,
+        Err(e) => {
+            crate::log_warn!("task", "起线程 {name} 失败（{e}），该任务本帧不会跑");
+            false
+        }
     }
 }
 
@@ -30,9 +37,9 @@ mod tests {
     #[test]
     fn spawned_thread_carries_its_name() {
         let (tx, rx) = std::sync::mpsc::channel();
-        crate::task::spawn("unit-test-thread", move || {
+        assert!(crate::task::spawn("unit-test-thread", move || {
             let _ = tx.send(std::thread::current().name().map(str::to_string));
-        });
+        }));
         let got = rx
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("线程没在 5s 内跑到");

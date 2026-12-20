@@ -66,7 +66,7 @@ impl AppState {
         audio.live_tap(true);
         let tx = self.rt.bus().sender();
         let ep_id = ep.id.clone();
-        crate::task::spawn("live-asr", move || {
+        let ok = crate::task::spawn("live-asr", move || {
             live_worker(LiveJob {
                 seq,
                 ep: ep_id,
@@ -77,6 +77,17 @@ impl AppState {
                 tx,
             })
         });
+        if !ok {
+            self.live_stop_silent();
+            *self.rt.live_err_mut() = true;
+            *self.rt.live_text_mut() = "实时识别启动失败，请重试".into();
+            if was_paused {
+                self.set_playing(false);
+            }
+            self.toast("起后台识别线程失败，请重试", cx);
+            cx.notify();
+            return;
+        }
         let lead_txt = if lead_secs > 0 {
             format!("提前 {lead_secs} 秒预识别")
         } else {

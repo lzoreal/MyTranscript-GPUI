@@ -101,12 +101,17 @@ impl AppState {
             error: None,
             data: None,
         };
-        crate::task::spawn("ai-ads", move || {
+        let ok = crate::task::spawn("ai-ads", move || {
             let res = crate::ai::chat(&cfg, &system, &user).and_then(|raw| {
                 ai_extra::parse_ads(&raw, duration).map_err(crate::error::AppError::ai)
             });
             let _ = tx.send(crate::events::AppEvent::AiAds { ep: ep_id, res });
         });
+        if !ok {
+            self.ui.study_ai_mut().ads.busy = false;
+            self.ui.study_ai_mut().ads.error = Some("起后台线程失败，请重试".to_string());
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 

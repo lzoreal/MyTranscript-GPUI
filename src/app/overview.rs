@@ -96,6 +96,7 @@ impl AppState {
         let cfg = self.llm_config();
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
+        let key_bg = key.clone();
         // 重新生成时保留旧卡，边看旧概览边等新结果（失败也不至于空白）。
         let keep = self.ov_cached(&key);
         *self.ui.ov_mut() = OvCard {
@@ -104,14 +105,22 @@ impl AppState {
             error: None,
             data: keep,
         };
-        crate::task::spawn("ov-card", move || {
+        let ok = crate::task::spawn("ov-card", move || {
             let system = overview::overview_system(&lang);
             let user = overview::overview_user(&show, &title, &desc, &lines, duration);
             let res = crate::ai::chat(&cfg, &system, &user).and_then(|raw| {
                 overview::parse_overview(&raw).map_err(crate::error::AppError::other)
             });
-            let _ = tx.send(crate::events::AppEvent::Ov { key, res });
+            let _ = tx.send(crate::events::AppEvent::Ov { key: key_bg, res });
         });
+        if !ok {
+            let card = self.ui.ov_mut();
+            if card.key == key {
+                card.busy = false;
+                card.error = Some("起后台线程失败，请重试".to_string());
+            }
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 

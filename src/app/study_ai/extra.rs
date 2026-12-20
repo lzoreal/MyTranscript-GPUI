@@ -108,15 +108,16 @@ impl AppState {
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyCh);
+        let key_bg = key.clone();
         self.ui.study_ai_mut().chapters = crate::state::ui::AiList {
-            key: key.clone(),
+            key: key_bg.clone(),
             busy: true,
             done: 0,
             total,
             error: None,
             data: None,
         };
-        crate::task::spawn("study-ch", move || {
+        let ok = crate::task::spawn("study-ch", move || {
             let _end =
                 crate::events::StreamEnd::new(tx.clone(), crate::events::AppEvent::StudyChEnd);
             let system = study_ai::chapters_system(&lang);
@@ -129,7 +130,7 @@ impl AppState {
                         let snap = study_ai::merge_chapters(acc.clone(), 18);
                         if tx
                             .send(crate::events::AppEvent::StudyCh {
-                                key: key.clone(),
+                                key: key_bg.clone(),
                                 done: i + 1,
                                 res: Ok(snap),
                             })
@@ -140,7 +141,7 @@ impl AppState {
                     }
                     Err(e) => {
                         let _ = tx.send(crate::events::AppEvent::StudyCh {
-                            key: key.clone(),
+                            key: key_bg.clone(),
                             done: i,
                             res: Err(format!("第 {} 块失败：{e}", i + 1).into()),
                         });
@@ -149,6 +150,15 @@ impl AppState {
                 }
             }
         });
+        if !ok {
+            self.done(crate::events::Task::StudyCh);
+            let list = &mut self.ui.study_ai_mut().chapters;
+            if list.key == key {
+                list.busy = false;
+                list.error = Some("起后台线程失败，请重试".to_string());
+            }
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 
@@ -188,15 +198,16 @@ impl AppState {
         let lang = self.study_lang_name().to_string();
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyQ);
+        let key_bg = key.clone();
         self.ui.study_ai_mut().quotes = crate::state::ui::AiList {
-            key: key.clone(),
+            key: key_bg.clone(),
             busy: true,
             done: 0,
             total,
             error: None,
             data: None,
         };
-        crate::task::spawn("study-q", move || {
+        let ok = crate::task::spawn("study-q", move || {
             let _end =
                 crate::events::StreamEnd::new(tx.clone(), crate::events::AppEvent::StudyQEnd);
             let system = study_ai::quotes_system(&lang);
@@ -209,7 +220,7 @@ impl AppState {
                         let snap = study_ai::merge_quotes(acc.clone(), 8);
                         if tx
                             .send(crate::events::AppEvent::StudyQ {
-                                key: key.clone(),
+                                key: key_bg.clone(),
                                 done: i + 1,
                                 res: Ok(snap),
                             })
@@ -220,7 +231,7 @@ impl AppState {
                     }
                     Err(e) => {
                         let _ = tx.send(crate::events::AppEvent::StudyQ {
-                            key: key.clone(),
+                            key: key_bg.clone(),
                             done: i,
                             res: Err(format!("第 {} 块失败：{e}", i + 1).into()),
                         });
@@ -229,6 +240,15 @@ impl AppState {
                 }
             }
         });
+        if !ok {
+            self.done(crate::events::Task::StudyQ);
+            let list = &mut self.ui.study_ai_mut().quotes;
+            if list.key == key {
+                list.busy = false;
+                list.error = Some("起后台线程失败，请重试".to_string());
+            }
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 }

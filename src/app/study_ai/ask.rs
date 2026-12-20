@@ -111,10 +111,18 @@ impl AppState {
         self.study_persist_turn(idx);
         let tx = self.rt.bus().sender();
         self.claim(crate::events::Task::StudyAsk);
-        crate::task::spawn("study-ask", move || {
+        let ok = crate::task::spawn("study-ask", move || {
             let r = crate::ai::chat(&cfg, &system, &user).map(|raw| study_ai::parse_answer(&raw));
             let _ = tx.send(crate::events::AppEvent::StudyAsk { idx, res: r });
         });
+        if !ok {
+            self.done(crate::events::Task::StudyAsk);
+            if let Some(turn) = self.ui.study_ai_mut().ask.turns.get_mut(idx) {
+                turn.busy = false;
+                turn.a = "起后台线程失败，请重试".to_string();
+            }
+            self.toast("起后台线程失败，请重试", cx);
+        }
         cx.notify();
     }
 }
