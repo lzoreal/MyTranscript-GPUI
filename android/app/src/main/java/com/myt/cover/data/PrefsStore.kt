@@ -62,6 +62,40 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("plugin_cards", true)
         set(value) = sp.edit().putBoolean("plugin_cards", value).apply()
 
+    // 设置 → 模块开关：关闭后对应入口不渲染 / 打开时给出提示（真实模块门控）。
+    var moduleTranscript: Boolean
+        get() = sp.getBoolean("module_transcript", true)
+        set(value) = sp.edit().putBoolean("module_transcript", value).apply()
+
+    var moduleNotes: Boolean
+        get() = sp.getBoolean("module_notes", true)
+        set(value) = sp.edit().putBoolean("module_notes", value).apply()
+
+    var moduleStats: Boolean
+        get() = sp.getBoolean("module_stats", true)
+        set(value) = sp.edit().putBoolean("module_stats", value).apply()
+
+    // 设置 → 自动刷新：外部 RSS 刷新间隔（小时，0=手动）、收件箱范围、新单集自动下载。
+    var refreshHours: Int
+        get() = sp.getInt("refresh_hours", 6)
+        set(value) = sp.edit().putInt("refresh_hours", value).apply()
+
+    var lastRefreshAt: Long
+        get() = sp.getLong("last_refresh_at", 0L)
+        set(value) = sp.edit().putLong("last_refresh_at", value).apply()
+
+    var autoInbox: Boolean
+        get() = sp.getBoolean("auto_inbox", true)
+        set(value) = sp.edit().putBoolean("auto_inbox", value).apply()
+
+    var inboxSubsOnly: Boolean
+        get() = sp.getBoolean("inbox_subs_only", true)
+        set(value) = sp.edit().putBoolean("inbox_subs_only", value).apply()
+
+    var autoDownloadLatest: Boolean
+        get() = sp.getBoolean("auto_download_latest", false)
+        set(value) = sp.edit().putBoolean("auto_download_latest", value).apply()
+
     var lastEpisodeId: String?
         get() = sp.getString("last_episode", null)
         set(value) = sp.edit().putString("last_episode", value).apply()

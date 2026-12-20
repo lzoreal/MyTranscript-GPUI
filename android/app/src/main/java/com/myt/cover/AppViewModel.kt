@@ -231,6 +231,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var radioJob: Job? = null
     var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
         private set
+    var moduleTranscript by mutableStateOf(prefs.moduleTranscript)
+        private set
+    var moduleNotes by mutableStateOf(prefs.moduleNotes)
+        private set
+    var moduleStats by mutableStateOf(prefs.moduleStats)
+        private set
+    var refreshHours by mutableStateOf(prefs.refreshHours)
+        private set
+    var autoInbox by mutableStateOf(prefs.autoInbox)
+        private set
+    var inboxSubsOnly by mutableStateOf(prefs.inboxSubsOnly)
+        private set
+    var autoDownloadLatest by mutableStateOf(prefs.autoDownloadLatest)
+        private set
     var subscriptions by mutableStateOf(prefs.subscriptions)
         private set
     var favorites by mutableStateOf(prefs.favorites)
@@ -310,6 +324,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
         externalFeedUrls = prefs.externalFeeds
         externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
+        maybeAutoRefreshFeeds()
         playback.connect()
         reload()
         viewModelScope.launch {
@@ -433,7 +448,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openEpisode(episodeId: String) = navigate(Screen.EpisodeDetail(episodeId))
     fun openSettings() = navigate(Screen.Settings)
     fun openDownloads() = navigate(Screen.Downloads)
-    fun openStats() = navigate(Screen.Stats)
+    fun openStats() {
+        if (!moduleStats) {
+            toast("统计与回顾模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        navigate(Screen.Stats)
+    }
     fun openVideo(episodeId: String) = navigate(Screen.Video(episodeId))
     fun openPluginCards() = navigate(Screen.PluginCards)
     fun openRadio() = navigate(Screen.Radio)
@@ -498,6 +519,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openReader(episodeId: String) {
+        if (!moduleTranscript) {
+            toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
         navigate(Screen.Reader(episodeId))
         ensureTranscript(episodeId)
     }
@@ -1078,6 +1103,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     fetchedAt = entry.fetchedAt,
                 ))
                 if (notify) toast("已刷新：${show.name} · ${eps.size} 集")
+                if (autoDownloadLatest) {
+                    val latest = eps.firstOrNull()
+                    if (latest != null && !isDownloaded(latest.id) && downloadFraction(latest.id) == null) {
+                        startDownload(latest)
+                    }
+                }
                 resumePendingDownloads()
             }.onFailure { error ->
                 if (error is CancellationException) return@onFailure
@@ -1413,6 +1444,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pluginCardsEnabled = value
         prefs.pluginCardsEnabled = value
         toast(if (value) "已启用学习卡片插件" else "已停用学习卡片插件")
+    }
+
+    fun applyModuleTranscript(value: Boolean) {
+        moduleTranscript = value
+        prefs.moduleTranscript = value
+        toast(if (value) "文字稿与字幕已开启" else "文字稿与字幕已关闭，相关入口不再显示")
+    }
+
+    fun applyModuleNotes(value: Boolean) {
+        moduleNotes = value
+        prefs.moduleNotes = value
+        toast(if (value) "笔记与书签已开启" else "笔记与书签已关闭，句子长按卡不再显示记笔记/书签")
+    }
+
+    fun applyModuleStats(value: Boolean) {
+        moduleStats = value
+        prefs.moduleStats = value
+        toast(if (value) "统计与回顾已开启" else "统计与回顾已关闭，统计入口不再显示")
+    }
+
+    fun applyRefreshHours(hours: Int) {
+        refreshHours = hours
+        prefs.refreshHours = hours
+        toast(if (hours == 0) "已关闭定时刷新，仍可手动刷新全部订阅" else "外部 RSS 每 $hours 小时刷新一次")
+    }
+
+    fun applyAutoInbox(value: Boolean) {
+        autoInbox = value
+        prefs.autoInbox = value
+        toast(if (value) "新单集会自动进入收件箱" else "已关闭：收件箱不再自动收集新单集")
+    }
+
+    fun applyInboxSubsOnly(value: Boolean) {
+        inboxSubsOnly = value
+        prefs.inboxSubsOnly = value
+        toast(if (value) "收件箱只显示已订阅节目" else "收件箱显示全部节目的最新一集")
+    }
+
+    fun applyAutoDownloadLatest(value: Boolean) {
+        autoDownloadLatest = value
+        prefs.autoDownloadLatest = value
+        toast(if (value) "刷新到新单集时会自动下载最新一集" else "已关闭新单集自动下载")
+    }
+
+    /** 打开应用时按设置的间隔刷新外部 RSS；间隔为 0 或未到时间时什么也不做。 */
+    private fun maybeAutoRefreshFeeds() {
+        val hours = prefs.refreshHours
+        if (hours <= 0 || externalFeedUrls.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val last = prefs.lastRefreshAt
+        if (last > 0L && now - last < hours * 3600_000L) return
+        prefs.lastRefreshAt = now
+        externalFeedUrls.forEach { url -> loadExternalFeed(url, force = true, notify = false) }
+    }
+
+    /** 手动刷新全部外部 RSS；没有外部源时刷新当前内置节目目录提示。 */
+    fun refreshAllFeedsNow() {
+        if (externalFeedUrls.isEmpty()) {
+            toast("还没有外部 RSS 源；内置节目目录随应用打包，无需刷新")
+            return
+        }
+        prefs.lastRefreshAt = System.currentTimeMillis()
+        externalFeedUrls.forEach { url -> loadExternalFeed(url, force = true, notify = false) }
+        toast("正在刷新 ${externalFeedUrls.size} 个外部 RSS 源…")
     }
 
     // ---------- 外观 ----------
@@ -2091,11 +2186,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 收件箱（订阅节目的最新单集，已读/移除持久化） ----------
 
     fun inboxItems(): List<Pair<Episode, Show>> {
+        if (!autoInbox) return emptyList()
         val out = ArrayList<Pair<Episode, Show>>()
         val seen = HashSet<String>()
-        for (showId in subscriptions) {
-            val show = show(showId) ?: continue
-            val latest = episodesOf(showId)
+        val sourceShows = if (inboxSubsOnly) shows.filter { it.id in subscriptions } else shows
+        for (show in sourceShows) {
+            val latest = episodesOf(show.id)
                 .firstOrNull { it.id !in inboxRemovedIds } ?: continue
             if (seen.add(latest.id)) out += latest to show
         }

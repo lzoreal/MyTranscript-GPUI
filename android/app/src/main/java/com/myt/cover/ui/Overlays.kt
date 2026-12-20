@@ -630,9 +630,11 @@ private fun DockMenu(
                         onClose()
                         vm.openDownloads()
                     }
-                    DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
-                        onClose()
-                        vm.openStats()
+                    if (vm.moduleStats) {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
+                            onClose()
+                            vm.openStats()
+                        }
                     }
                     DockMenuRow(index = rowIdx++, MpIconKind.List, "队列", if (vm.queueIds.isNotEmpty()) "${vm.queueIds.size} 集" else null) {
                         onClose()
@@ -734,9 +736,11 @@ private fun DockMenu(
                         onClose()
                         vm.goHome()
                     }
-                    DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
-                        onClose()
-                        vm.openStats()
+                    if (vm.moduleStats) {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
+                            onClose()
+                            vm.openStats()
+                        }
                     }
                     DockMenuRow(index = rowIdx++,MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
                         onClose()
@@ -1171,17 +1175,21 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             onClose()
                             vm.openDownloads()
                         }
-                        MeQuickLink("统计", MpIconKind.Chart, Modifier.weight(1f)) {
-                            onClose()
-                            vm.openStats()
+                        if (vm.moduleStats) {
+                            MeQuickLink("统计", MpIconKind.Chart, Modifier.weight(1f)) {
+                                onClose()
+                                vm.openStats()
+                            }
                         }
                         MeQuickLink("电台", MpIconKind.Radio, Modifier.weight(1f)) {
                             onClose()
                             vm.openRadio()
                         }
-                        MeQuickLink("卡片", MpIconKind.Plug, Modifier.weight(1f)) {
-                            onClose()
-                            vm.openPluginCards()
+                        if (vm.pluginCardsEnabled) {
+                            MeQuickLink("卡片", MpIconKind.Plug, Modifier.weight(1f)) {
+                                onClose()
+                                vm.openPluginCards()
+                            }
                         }
                         MeQuickLink("摘录", MpIconKind.Book, Modifier.weight(1f)) {
                             onClose()

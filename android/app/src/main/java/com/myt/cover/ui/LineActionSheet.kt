@@ -104,29 +104,31 @@ fun LineActionSheet(vm: AppViewModel, target: LineTarget, onDismiss: () -> Unit)
                 vm.toast("已复制这一句")
                 onDismiss()
             }
-            LineActRow(MpIconKind.Info, "记一条笔记") {
-                val episode = ep
-                if (episode == null) {
-                    vm.toast("找不到这一集")
-                } else {
-                    vm.addLineNote(episode, target.en, target.zh)
+            if (vm.moduleNotes) {
+                LineActRow(MpIconKind.Info, "记一条笔记") {
+                    val episode = ep
+                    if (episode == null) {
+                        vm.toast("找不到这一集")
+                    } else {
+                        vm.addLineNote(episode, target.en, target.zh)
+                    }
+                    onDismiss()
                 }
-                onDismiss()
-            }
-            LineActRow(
-                icon = if (bookmarked) MpIconKind.StarFilled else MpIconKind.Star,
-                label = if (bookmarked) "已加为书签 · 点击移除" else "加为书签",
-                tint = if (bookmarked) Tokens.Accent else Tokens.T1,
-            ) {
-                val episode = ep
-                if (episode == null) {
-                    vm.toast("找不到这一集")
-                } else if (bookmarked) {
-                    vm.removeLineBookmark(target.episodeId, target.startSec)
-                } else {
-                    vm.addLineBookmark(episode, target.en, target.zh, target.startSec)
+                LineActRow(
+                    icon = if (bookmarked) MpIconKind.StarFilled else MpIconKind.Star,
+                    label = if (bookmarked) "已加为书签 · 点击移除" else "加为书签",
+                    tint = if (bookmarked) Tokens.Accent else Tokens.T1,
+                ) {
+                    val episode = ep
+                    if (episode == null) {
+                        vm.toast("找不到这一集")
+                    } else if (bookmarked) {
+                        vm.removeLineBookmark(target.episodeId, target.startSec)
+                    } else {
+                        vm.addLineBookmark(episode, target.en, target.zh, target.startSec)
+                    }
+                    onDismiss()
                 }
-                onDismiss()
             }
             LineActRow(MpIconKind.Play, "从这一句朗读") {
                 jump(play = true)

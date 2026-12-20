@@ -68,12 +68,13 @@ fun SettingsScreen(vm: AppViewModel) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.importOpmlFromUri(uri) }
     val sleepText = if (vm.sleepKey == "off") "关" else vm.sleepLabel
+    // 11 组顺序、名称对齐 cover-tint-2026 原型 SET_PANES / PANE_ORDER。
     val rows = listOf(
         SettingRow(
             "play",
             MpIconKind.Play,
             "播放",
-            "${formatSpeed(vm.speed)} · 睡眠$sleepText",
+            "${formatSpeed(vm.speed)} · 睡眠$sleepText · 跳过片头${if (vm.skipIntro) "开" else "关"}",
         ),
         SettingRow(
             "reader",
@@ -85,13 +86,25 @@ fun SettingsScreen(vm: AppViewModel) {
             "theme",
             MpIconKind.Sliders,
             "外观",
-            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)}",
+            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
         ),
         SettingRow(
-            "asr",
-            MpIconKind.Mic,
-            "离线语音转写",
-            if (vm.asrModelReady) "Vosk 英文模型已就绪 · ${formatBytes(vm.asrModelSize)}" else "Vosk 模型未下载 · 约 42 MB",
+            "modules",
+            MpIconKind.Book,
+            "模块开关",
+            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"}",
+        ),
+        SettingRow(
+            "models",
+            MpIconKind.Download,
+            "本地模型",
+            if (vm.asrModelReady) "Vosk 英文模型已就绪 · ${formatBytes(vm.asrModelSize)}" else "Vosk 英文模型未下载 · 约 42 MB",
+        ),
+        SettingRow(
+            "auto",
+            MpIconKind.Refresh,
+            "自动刷新",
+            "${if (vm.refreshHours > 0) "外部 RSS 每 ${vm.refreshHours} 小时" else "外部 RSS 仅手动刷新"} · 收件箱${if (vm.autoInbox) "开" else "关"}",
         ),
         SettingRow(
             "subs",
@@ -100,26 +113,26 @@ fun SettingsScreen(vm: AppViewModel) {
             "${vm.subscriptions.size} 个节目 · ${vm.externalFeedUrls.size} 个外部源",
         ),
         SettingRow(
-            "data",
-            MpIconKind.Download,
-            "数据管理",
-            "下载与续传 · 导出 / 导入 · 缓存",
+            "study",
+            MpIconKind.Sliders,
+            "AI 接口",
+            "在线模型未配置 · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"}",
         ),
         SettingRow(
             "plugin",
             MpIconKind.Plug,
             "插件",
-            if (vm.pluginCardsEnabled) "学习卡片 · 已启用" else "学习卡片 · 已停用",
+            "文字稿库 · 学习卡片${if (vm.pluginCardsEnabled) "已启用" else "已停用"}",
         ),
         SettingRow(
-            "ads",
-            MpIconKind.Info,
-            "广告区间跳过",
-            if (vm.skipAds) "自动跳过已开启 · ${vm.skipLevel.label}" else "自动跳过已关闭 · ${vm.skipLevel.label}",
+            "data",
+            MpIconKind.Folder,
+            "数据管理",
+            "下载与续传 · 导出 / 导入 · 缓存",
         ),
         SettingRow(
             "about",
-            MpIconKind.More,
+            MpIconKind.Info,
             "关于",
             "0.1.0 MVP",
         ),
@@ -278,6 +291,179 @@ fun SettingsScreen(vm: AppViewModel) {
                 ) {
                     sheet = "seek"
                 }
+                SheetSectionLabel("广告区间跳过")
+                SheetRow(
+                    label = "广告区间跳过",
+                    supporting = if (vm.skipAds) "自动跳过已开启 · ${vm.skipLevel.label}" else "自动跳过已关闭 · ${vm.skipLevel.label}",
+                    value = "管理",
+                ) {
+                    sheet = "ads"
+                }
+            }
+            "modules" -> GlassSheet(title = "模块开关", onDismiss = { sheet = null }) {
+                ToggleRow(
+                    label = "文字稿与字幕",
+                    supporting = "关闭后不显示看文字稿 / 读文字稿入口，直接打开时提示模块已关闭",
+                    checked = vm.moduleTranscript,
+                    onCheckedChange = { vm.applyModuleTranscript(it) },
+                )
+                ToggleRow(
+                    label = "笔记与书签",
+                    supporting = "关闭后句子长按卡只保留复制、朗读和跳转，不显示记笔记与加为书签",
+                    checked = vm.moduleNotes,
+                    onCheckedChange = { vm.applyModuleNotes(it) },
+                )
+                ToggleRow(
+                    label = "AI 学习卡片",
+                    supporting = "从当前单集文字稿挑 4 句生成学习卡片；关闭后入口不显示",
+                    checked = vm.pluginCardsEnabled,
+                    onCheckedChange = { vm.applyPluginCards(it) },
+                )
+                ToggleRow(
+                    label = "统计与回顾",
+                    supporting = "关闭后我的页与底栏长按菜单不再显示收听统计入口",
+                    checked = vm.moduleStats,
+                    onCheckedChange = { vm.applyModuleStats(it) },
+                )
+                SheetRow(
+                    label = "悬浮字幕",
+                    supporting = "悬浮字幕窗口尚未在 Android 版实现，不提供假开关",
+                    value = "暂未提供",
+                ) {
+                    vm.toast("悬浮字幕尚未在 Android 版实现")
+                }
+                Text(
+                    text = "逐项开关页面与功能：关掉的模块不渲染入口，而不是点了才报错。修改立即生效并存到本机。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "models" -> GlassSheet(title = "本地模型", onDismiss = { sheet = null }) {
+                AsrPanel(vm, vm.currentEpisode(), showDeleteModel = true)
+                SheetSectionLabel("本地模型")
+                SheetRow(
+                    label = "转写模型",
+                    supporting = "Vosk 英文小模型，离线转写已下载音频；不联网",
+                    value = if (vm.asrModelReady) "vosk-en · ${formatBytes(vm.asrModelSize)}" else "未下载",
+                ) {
+                    sheet = "asr"
+                }
+                SheetRow(
+                    label = "翻译模型",
+                    supporting = "中文译文来自 RSS 内嵌双语稿，本版未接入本地翻译模型",
+                    value = "未接入",
+                ) {
+                    vm.toast("本版未接入本地翻译模型")
+                }
+                SheetRow(
+                    label = "清掉未使用的模型",
+                    supporting = "删除离线转写缓存与在线文字稿缓存；已下载音频与语音模型保留",
+                    value = "清缓存",
+                ) {
+                    vm.clearTranscriptCache()
+                    sheet = null
+                }
+                Text(
+                    text = "本地模型只存本机：当前仅包含 Vosk 英文语音转写模型（约 42 MB）。没有接入在线模型，也不生成伪模型项。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "auto" -> GlassSheet(title = "自动刷新", onDismiss = { sheet = null }) {
+                SheetSectionLabel("定时刷新订阅")
+                listOf(0 to "手动刷新", 6 to "每 6 小时", 12 to "每 12 小时", 24 to "每天").forEach { (hours, label) ->
+                    val selected = vm.refreshHours == hours
+                    SheetRow(
+                        label = label,
+                        supporting = if (hours == 0) "打开应用时不自动刷新外部 RSS" else "打开应用时若距上次刷新超过 $hours 小时，在后台刷新外部 RSS",
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyRefreshHours(hours)
+                    }
+                }
+                SheetRow(
+                    label = "立即刷新全部订阅",
+                    supporting = "请求全部外部 RSS 源；内置节目目录随应用打包无需刷新",
+                    value = "${vm.externalFeedUrls.size} 个外部源",
+                ) {
+                    vm.refreshAllFeedsNow()
+                }
+                SheetSectionLabel("收件箱")
+                ToggleRow(
+                    label = "新单集进收件箱",
+                    supporting = "关闭后收件箱不再自动收集订阅节目的最新一集",
+                    checked = vm.autoInbox,
+                    onCheckedChange = { vm.applyAutoInbox(it) },
+                )
+                ToggleRow(
+                    label = "只推我订阅的节目",
+                    supporting = "关闭后收件箱会显示全部节目的最新一集",
+                    checked = vm.inboxSubsOnly,
+                    onCheckedChange = { vm.applyInboxSubsOnly(it) },
+                )
+                SheetSectionLabel("自动下载")
+                ToggleRow(
+                    label = "新单集自动下载",
+                    supporting = "刷新外部 RSS 发现新单集时，自动把最新一集加入下载队列（默认关闭）",
+                    checked = vm.autoDownloadLatest,
+                    onCheckedChange = { vm.applyAutoDownloadLatest(it) },
+                )
+                Text(
+                    text = "后台刷新只在打开应用时检查是否到期；没有常驻后台服务，不消耗流量直到打开应用。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "study" -> GlassSheet(title = "AI 接口", onDismiss = { sheet = null }) {
+                SheetSectionLabel("模型服务")
+                SheetRow(
+                    label = "在线模型服务",
+                    supporting = "本版未接入 Gemini 等在线 LLM；本集问答只在本集文字稿里本地检索原话",
+                    value = "未配置",
+                ) {
+                    vm.toast("本版未接入在线模型服务")
+                }
+                SheetRow(
+                    label = "缓存",
+                    supporting = "清空在线文字稿与本机 ASR 转写结果缓存（内置稿与语音模型不受影响）",
+                    value = "清空缓存",
+                ) {
+                    vm.clearTranscriptCache()
+                    sheet = null
+                }
+                SheetSectionLabel("本地能力")
+                SheetRow(
+                    label = "本地 ASR 模型",
+                    supporting = "Vosk 英文小模型约 42 MB；用本机转写已下载音频，仅英文、无中文译文",
+                    value = when {
+                        vm.asrModelReady -> "已就绪 · ${formatBytes(vm.asrModelSize)}"
+                        vm.asrModelFraction != null -> "下载中 ${(vm.asrModelFraction!! * 100).toInt()}%"
+                        else -> "未下载"
+                    },
+                ) {
+                    sheet = "asr"
+                }
+                SheetRow(
+                    label = "AI 学习卡片",
+                    supporting = "本地从当前单集文字稿挑 4 句中英文句子生成学习卡片",
+                    value = if (vm.pluginCardsEnabled) "已启用" else "已停用",
+                ) {
+                    sheet = "plugin"
+                }
+                Text(
+                    text = "密钥只写本机、界面只显示末四位；本版没有在线模型密钥，所有 AI 接口项都是本地真实能力或明确标注未接入。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
             }
             "seek" -> GlassSheet(title = "快退 / 快进", onDismiss = { sheet = null }) {
                 SheetSectionLabel("快退")
@@ -365,6 +551,15 @@ fun SettingsScreen(vm: AppViewModel) {
                     ) {
                         vm.applyWallCols(cols)
                     }
+                }
+                SheetSectionLabel("底栏形态")
+                SheetRow(
+                    label = "底栏形态",
+                    supporting = "悬浮胶囊：收起时左圆钮 + 正在播放胶囊 + 搜索圆钮；展开三段：播客 / 电台 / 搜索标签栏。点底栏左圆钮可随时切换",
+                    value = if (vm.dockExpanded) "展开三段" else "悬浮胶囊",
+                ) {
+                    vm.toggleDock()
+                    vm.toast(if (vm.dockExpanded) "底栏已切换为展开三段" else "底栏已切换为悬浮胶囊")
                 }
             }
             "subs" -> GlassSheet(title = "订阅与 RSS · ${vm.subscriptions.size} 个订阅", onDismiss = { sheet = null }) {
