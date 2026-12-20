@@ -16,6 +16,7 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.discover_console(p, cx);
         }
+        let liquid = p.pack == crate::theme::Pack::LiquidGlass;
         let dtab = self.ui.disc_tab().min(2);
         let shows = self.library.catalog().shows.clone();
         let tab = self.ui.tab();
@@ -68,7 +69,8 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", false)
+                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", liquid)
+                        .when(liquid, |d| d.rounded(px(999.)))
                         .id("disc-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
@@ -77,6 +79,12 @@ impl AppState {
                 )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 通过 RSS 添加", false)
+                        .when(liquid, |d| {
+                            d.rounded(px(999.))
+                                .bg(gpui::rgba(0xffffff12))
+                                .border_color(gpui::rgba(0xffffff26))
+                                .text_color(gpui::rgba(0xe6f2ffff))
+                        })
                         .id("disc-rss")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(Sheet::AddRss);
@@ -116,16 +124,49 @@ impl AppState {
         }
 
         let poster = p.pack.poster();
+        // 液态玻璃与海报墙共用无边框输入条/胶囊筛选外观（真壳 `.pod-filter` 语言）。
+        let pstyle = poster || liquid;
         let card = |inner: Div, mb: f32| {
             let d = div().mb(px(if poster { mb } else { 12. }));
             if poster {
                 // AES-01「去容器」：海报墙下正文卡不留底/描边/圆角，内容直接落在暗房底上。
                 d.child(inner)
+            } else if liquid {
+                // 真壳液态玻璃 `.card`：白 5% 暗玻璃 + 白 12% 边 + 20 圆角。
+                d.border_1()
+                    .border_color(gpui::rgba(0xffffff1f))
+                    .bg(gpui::rgba(0xffffff0d))
+                    .rounded(px(20.))
+                    .child(inner)
             } else {
                 d.border_1().border_color(p.line).bg(p.panel).child(inner)
             }
         };
         let card_head = |title: &str, tail: String| {
+            if liquid {
+                // 真壳液态玻璃区块头：无底线，14 半粗标题 + 右侧 11 muted 尾标。
+                return div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .px(px(18.))
+                    .pt(px(18.))
+                    .pb(px(12.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(gpui::rgba(0xeef6ffff))
+                            .child(title.to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(gpui::rgba(0xb9cde6ff))
+                            .child(tail),
+                    );
+            }
             if poster {
                 // 真壳 `.card-pad` / `.section-title`：标题 15/19.5 EXTRA_BOLD，
                 // 尾部 11 muted，标题自身 margin-bottom 13。
@@ -193,7 +234,7 @@ impl AppState {
         };
         // 一个只读搜索框：点它进搜索页（真站是原生 input，这里用同一套 `.input` 外观）
         let fake_field = |placeholder: &str, _target: Option<&str>| {
-            if poster {
+            if pstyle {
                 // 真壳 `.pod-filter input`：37.4 高、11 横内距、8 圆角、白 .043 底 / .1 边，
                 // 12.5px 字号，无放大镜图标。
                 return div()
@@ -237,19 +278,19 @@ impl AppState {
         };
 
         // 卡 1：在线搜索并添加（真检索：Apple Podcasts 公开目录）
-        let field_w = if poster {
+        let field_w = if pstyle {
             (self.ui.page_w() - self.ui.page_w() * 0.032 - 78. - 118.).max(300.)
         } else {
             360.
         };
-        let field = if poster {
+        let field = if pstyle {
             self.input_row_bare_grow(p, crate::form::Field::DiscQ, 33.4, cx)
         } else {
             self.input_row(p, crate::form::Field::DiscQ, "", "", field_w, cx)
         };
         let go_accent = p.accent;
         let go_accent2 = p.accent2;
-        let go = if poster {
+        let go = if pstyle {
             div()
                 .id("disc-online-go")
                 .h(px(33.))
@@ -280,9 +321,9 @@ impl AppState {
         let mut online_body = div()
             .flex()
             .flex_col()
-            .when(poster, |d| d.pb(px(31.)))
-            .when(!poster, |d| d.p(px(16.)).gap(px(10.)))
-            .child(if poster {
+            .when(pstyle, |d| d.pb(px(0.)))
+            .when(!pstyle, |d| d.p(px(16.)).gap(px(10.)))
+            .child(if pstyle {
                 div()
                     .flex()
                     .items_center()
@@ -312,7 +353,7 @@ impl AppState {
                     .items_center()
                     .flex_wrap()
                     .gap(px(8.))
-                    .when(poster, |d| d.mt(px(10.)))
+                    .when(pstyle, |d| d.px(px(18.)).pb(px(10.)))
                     .children(
                         [
                             "technology",
@@ -333,26 +374,26 @@ impl AppState {
                                 .border_1()
                                 .border_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
-                                    if poster {
+                                    if pstyle {
                                         gpui::rgba(0xffffff1a)
                                     } else {
                                         p.line
                                     },
                                     p.accent,
                                 ))
-                                .when(poster, |d| {
+                                .when(pstyle, |d| {
                                     d.h(px(30.))
                                         .px(px(10.))
                                         .bg(gpui::rgba(0x00000000))
                                         .line_height(px(11.))
                                         .text_size(px(11.))
                                 })
-                                .when(!poster, |d| {
+                                .when(!pstyle, |d| {
                                     d.h(px(28.)).px(px(11.)).bg(p.panel).text_size(px(11.5))
                                 })
                                 .text_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
-                                    if poster {
+                                    if pstyle {
                                         gpui::rgba(0xf7f4ee9e)
                                     } else {
                                         p.muted
@@ -392,17 +433,17 @@ impl AppState {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .when(poster, |d| d.mt(px(9.)))
+                    .when(pstyle, |d| d.px(px(18.)).pb(px(18.)))
                     .child(
                         div()
-                            .when(poster, |d| {
+                            .when(pstyle, |d| {
                                 d.line_height(px(17.6))
                                     .text_size(px(11.))
                                     .text_color(gpui::rgba(0xf7f4ee9e))
                             })
-                            .when(!poster, |d| d.text_size(px(11.5)).text_color(p.dim))
+                            .when(!pstyle, |d| d.text_size(px(11.5)).text_color(p.dim))
                             .child(if term.is_empty() {
-                                if poster {
+                                if pstyle {
                                     "这里用于搜索全网并订阅新节目；查找已订阅内容请用顶部搜索。"
                                         .to_string()
                                 } else {
@@ -412,7 +453,7 @@ impl AppState {
                                 format!("「{}」没有搜到节目，换个词试试。", term)
                             }),
                     )
-                    .when(!poster || !term.is_empty(), |d| {
+                    .when(!pstyle || !term.is_empty(), |d| {
                         d.child(
                             div()
                                 .text_size(px(11.))
@@ -497,7 +538,7 @@ impl AppState {
                 .flex_col()
                 .child(card_head(
                     "在线搜索并添加",
-                    if poster {
+                    if pstyle {
                         "Apple Podcasts · Podcast Index".to_string()
                     } else {
                         "APPLE PODCASTS · PODCAST INDEX".to_string()
@@ -514,7 +555,7 @@ impl AppState {
                 .items_center()
                 .justify_between()
                 .cursor_pointer();
-            if poster {
+            if pstyle {
                 // 真壳 `.pod-filter select`：30.5 高、10 横内距、8 圆角、12.5px 字，
                 // 外观里没有自绘 chevron（原生 select 外观已去掉）。
                 d = d
@@ -565,12 +606,16 @@ impl AppState {
 
         // 4 列封面网格。真站 `.pod-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}`
         // 是等分列、随容器收缩，不是写死 320 —— 浮岛侧栏吃掉一条竖带后照样四列放得下。
-        let page_w = match p.kind {
-            Kind::News => 1160.0_f32,
-            Kind::Plate => 1100.0,
-            _ => 1032.0,
-        }
-        .min(self.ui.content_w());
+        let page_w = if liquid {
+            (self.ui.content_w() - 34.).max(320.)
+        } else {
+            match p.kind {
+                Kind::News => 1160.0_f32,
+                Kind::Plate => 1100.0,
+                _ => 1032.0,
+            }
+            .min(self.ui.content_w())
+        };
         let card_w = ((page_w - 36.) / 4.).max(132.);
         let art_w = card_w - 2.;
         let mut grid = div().flex().flex_wrap().gap(px(12.));
@@ -587,10 +632,23 @@ impl AppState {
                     .border_1()
                     .border_color(self.rt.motion().hover_color(
                         format!("disccard-{slug}"),
-                        p.surface_line(),
-                        p.accent,
+                        if liquid {
+                            gpui::rgba(0xffffff1f)
+                        } else {
+                            p.surface_line()
+                        },
+                        if liquid {
+                            gpui::rgba(0x8fe3ff66)
+                        } else {
+                            p.accent
+                        },
                     ))
-                    .bg(p.surface())
+                    .bg(if liquid {
+                        gpui::rgba(0xffffff0d)
+                    } else {
+                        p.surface()
+                    })
+                    .when(liquid, |d| d.rounded(px(16.)).overflow_hidden())
                     .cursor_pointer()
                     .child(
                         self.rt
@@ -712,61 +770,68 @@ impl AppState {
             14.,
         );
 
-        let mut root = div().flex().flex_col().child(head).child(tabs_row);
-        if let Some(chart) = chart_card {
-            root = root.child(chart);
-        }
-        if dtab == 1 {
-            root = root.child(online);
-        }
-        if dtab == 2 {
-            root = root.child(directory);
-            if poster {
-                let ext_n = self.library.custom().len();
-                root = root.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        // 真壳：目录卡 mb14 + 站外订阅区块 margin-top 折叠后总距离 48。
-                        .mt(px(34.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .mb(px(13.))
-                                .child(
-                                    div()
-                                        .line_height(px(19.5))
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::EXTRA_BOLD)
-                                        .text_color(p.ink)
-                                        .child("站外订阅"),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .text_color(p.muted)
-                                        .child(format!("{} 个 · 仅音频", ext_n)),
-                                ),
-                        )
-                        .child(Self::con_empty(
-                            p,
-                            "还没有站外订阅。",
-                            Some(
-                                ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)
-                                    .id("disc-ext-add")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        *this.ui.sheet_mut() = Some(Sheet::AddRss);
-                                        this.toast("粘贴 RSS 地址即可订阅新节目", cx);
-                                    }))
-                                    .into_any_element(),
-                            ),
-                            213.5,
-                            14.,
-                        )),
-                );
+        let mut root = div().flex().flex_col().child(head);
+        if liquid {
+            // 真壳液态玻璃发现页没有三标签页：在线搜索 + 本站目录同屏连续铺开。
+            root = root.child(div().mt(px(16.)).child(online));
+            root = root.child(div().mt(px(14.)).child(directory));
+        } else {
+            root = root.child(tabs_row);
+            if let Some(chart) = chart_card {
+                root = root.child(chart);
             }
+            if dtab == 1 {
+                root = root.child(online);
+            }
+            if dtab == 2 {
+                root = root.child(directory);
+            }
+        }
+        if (dtab == 2 || liquid) && poster {
+            let ext_n = self.library.custom().len();
+            root = root.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    // 真壳：目录卡 mb14 + 站外订阅区块 margin-top 折叠后总距离 48。
+                    .mt(px(34.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .mb(px(13.))
+                            .child(
+                                div()
+                                    .line_height(px(19.5))
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .text_color(p.ink)
+                                    .child("站外订阅"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .child(format!("{} 个 · 仅音频", ext_n)),
+                            ),
+                    )
+                    .child(Self::con_empty(
+                        p,
+                        "还没有站外订阅。",
+                        Some(
+                            ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)
+                                .id("disc-ext-add")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    *this.ui.sheet_mut() = Some(Sheet::AddRss);
+                                    this.toast("粘贴 RSS 地址即可订阅新节目", cx);
+                                }))
+                                .into_any_element(),
+                        ),
+                        213.5,
+                        14.,
+                    )),
+            );
         }
         root
     }
