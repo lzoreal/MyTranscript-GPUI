@@ -482,27 +482,27 @@ pub fn download(
         let mut ok = false;
         for base in MIRRORS {
             if cancel.load(Ordering::SeqCst) {
-                let _ = std::fs::remove_file(&part);
+                // 取消不删 .part：保留已下载进度，下次可续传。
                 return Err("已取消下载".into());
             }
             let url = format!("{base}{}/resolve/main/{remote}", spec.repo);
             match fetch_to_part(&agent, &url, &part, &cancel, &tx, id, &mut done, total) {
-                Ok(got) => {
-                    std::fs::rename(&part, &target)
-                        .map_err(|e| format!("重命名模型文件失败：{e}"))?;
-                    if got == 0 {
-                        let _ = std::fs::remove_file(&part);
+                Ok(_total) => {
+                    if target.exists() {
+                        let _ = std::fs::remove_file(&target);
+                    }
+                    if let Err(e) = std::fs::rename(&part, &target) {
+                        return Err(format!("重命名模型文件失败：{e}"));
                     }
                     ok = true;
                     break;
                 }
                 Err(e) if e == "已取消下载" => {
-                    let _ = std::fs::remove_file(&part);
                     return Err(e);
                 }
                 Err(e) => {
+                    // 网络失败也保留 .part，换镜像/下次继续按 Range 续传。
                     last_err = e;
-                    let _ = std::fs::remove_file(&part);
                 }
             }
         }
@@ -531,9 +531,39 @@ fn fetch_to_part(
     done: &mut u64,
     total: u64,
 ) -> Result<u64, String> {
-    let resp = agent.get(url).call().map_err(|e| e.to_string())?;
+    let mut existing = std::fs::metadata(part).map(|m| m.len()).unwrap_or(0);
+    let call = |from: u64| -> Result<ureq::Response, Box<ureq::Error>> {
+        let req = agent.get(url);
+        let req = if from > 0 {
+            req.set("Range", &format!("bytes={from}-"))
+        } else {
+            req
+        };
+        req.call().map_err(Box::new)
+    };
+    let resp = match call(existing) {
+        Ok(r) => r,
+        Err(e) if existing > 0 && matches!(e.as_ref(), ureq::Error::Status(416, _)) => {
+            // 分片已不被服务端接受：丢弃后从头下载。
+            let _ = std::fs::remove_file(part);
+            existing = 0;
+            call(0).map_err(|e| e.to_string())?
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    // 服务端忽略 Range 返回 200 时只能从头来；206 才追加到已有 .part。
+    let ranged = existing > 0 && resp.status() == 206;
+    let mut f = if ranged {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(part)
+            .map_err(|e| e.to_string())?
+    } else {
+        existing = 0;
+        std::fs::File::create(part).map_err(|e| e.to_string())?
+    };
     let mut rdr = resp.into_reader();
-    let mut f = std::fs::File::create(part).map_err(|e| e.to_string())?;
     let mut buf = vec![0u8; 65536];
     let mut got = 0u64;
     let mut mark = 0u64;
@@ -551,16 +581,21 @@ fn fetch_to_part(
             mark = got;
             let _ = tx.send(AppEvent::Model {
                 id: id.to_string(),
-                msg: DlMsg::Progress(*done + got, total.max(*done + got)),
+                msg: DlMsg::Progress(*done + existing + got, total.max(*done + existing + got)),
             });
         }
     }
-    *done += got;
+    let file_size = existing + got;
+    if file_size == 0 {
+        let _ = std::fs::remove_file(part);
+        return Err("下载内容为空".into());
+    }
+    *done += file_size;
     let _ = tx.send(AppEvent::Model {
         id: id.to_string(),
         msg: DlMsg::Progress(*done, total.max(*done)),
     });
-    Ok(got)
+    Ok(file_size)
 }
 
 #[cfg(test)]
@@ -600,5 +635,69 @@ mod tests {
     fn slug_keeps_ascii_and_collapses_separators() {
         assert_eq!(slugify("My Model / v2"), "my-model-v2");
         assert_eq!(slugify("中文"), "imported");
+    }
+
+    fn serve_once(
+        response: &'static str,
+    ) -> (
+        String,
+        std::sync::Arc<std::sync::Mutex<String>>,
+        std::thread::JoinHandle<()>,
+    ) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let seen2 = seen.clone();
+        let handle = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap_or(0);
+            *seen2.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let _ = s.write_all(response.as_bytes());
+            let _ = s.flush();
+        });
+        (format!("http://{addr}/model"), seen, handle)
+    }
+
+    #[test]
+    fn fetch_to_part_resumes_with_range_and_handles_200_fallback() {
+        let dir = std::env::temp_dir().join(format!("myt-model-resume-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let agent = ureq::AgentBuilder::new().build();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+
+        let part = dir.join("m.bin.part");
+        std::fs::write(&part, b"0123").unwrap();
+        let (url, seen, handle) = serve_once(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: 6\r\nContent-Range: bytes 4-9/10\r\nConnection: close\r\n\r\n456789",
+        );
+        let mut done = 10;
+        let size = fetch_to_part(&agent, &url, &part, &cancel, &tx, "m", &mut done, 20).unwrap();
+        handle.join().unwrap();
+        assert_eq!(size, 10);
+        assert_eq!(done, 20);
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), "0123456789");
+        assert!(
+            seen.lock()
+                .unwrap()
+                .to_ascii_lowercase()
+                .contains("range: bytes=4-"),
+            "有分片时必须带 Range 请求续传"
+        );
+
+        // 服务端忽略 Range 返回 200：从头覆盖，不能把整份内容追加到旧分片后面。
+        std::fs::write(&part, b"old").unwrap();
+        let (url, _seen, handle) = serve_once(
+            "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nabcdefghij",
+        );
+        let mut done = 0;
+        let size = fetch_to_part(&agent, &url, &part, &cancel, &tx, "m", &mut done, 10).unwrap();
+        handle.join().unwrap();
+        assert_eq!(size, 10);
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), "abcdefghij");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
