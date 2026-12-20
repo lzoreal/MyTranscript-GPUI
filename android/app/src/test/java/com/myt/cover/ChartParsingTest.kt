@@ -1,10 +1,14 @@
 package com.myt.cover
 
+import com.myt.cover.data.ChartCache
 import com.myt.cover.data.ChartCatalog
+import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.ChartParsing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.io.IOException
 
 class ChartParsingTest {
 
@@ -76,5 +80,85 @@ class ChartParsingTest {
         assertEquals("", ChartParsing.parseLookupFeedUrl("""{"resultCount":0,"results":[]}"""))
         assertEquals("", ChartParsing.parseLookupFeedUrl("""{"results":[{"feedUrl":"javascript:alert(1)"}]}"""))
         assertEquals("", ChartParsing.parseLookupFeedUrl("not json"))
+    }
+
+    @Test fun cacheCodecRoundTripsAndRejectsBrokenInput() {
+        val entries = listOf(
+            com.myt.cover.data.ChartEntry(
+                appleId = "1502871393",
+                name = "All-In Podcast",
+                artist = "All-In Podcast, LLC",
+                genre = "Technology",
+                artworkUrl = "https://is1-ssl.mzstatic.com/a/300x300bb.png",
+                link = "https://podcasts.apple.com/us/podcast/all-in/id1502871393",
+            ),
+            com.myt.cover.data.ChartEntry("42", "No Id Show", "Somebody", "Comedy", "", ""),
+        )
+        val raw = ChartParsing.encodeCache(entries)
+        val decoded = ChartParsing.decodeCache(raw)
+        assertEquals(entries, decoded)
+        assertTrue(ChartParsing.decodeCache("").isEmpty())
+        assertTrue(ChartParsing.decodeCache("not json").isEmpty())
+        assertTrue(ChartParsing.decodeCache("""{"entries":[{"appleId":"1"},{"name":"x"},{"appleId":"2","name":"ok"}]}""").size == 1)
+        val dup = ChartParsing.decodeCache(
+            """{"entries":[{"appleId":"9","name":"Same"},{"appleId":"9","name":"Same"}]}""",
+        )
+        assertEquals(1, dup.size)
+    }
+
+    @Test fun feedMapCodecRoundTripsAndFiltersNonHttp() {
+        val map = mapOf(
+            "1502871393" to "https://feeds.example.com/all-in.xml",
+            "42" to "http://feeds.example.com/legacy.xml",
+        )
+        val raw = ChartParsing.encodeFeedMap(map)
+        assertEquals(map, ChartParsing.decodeFeedMap(raw))
+        assertTrue(ChartParsing.decodeFeedMap("").isEmpty())
+        assertTrue(ChartParsing.decodeFeedMap("not json").isEmpty())
+        assertEquals(
+            mapOf("7" to "https://ok.example.com/feed"),
+            ChartParsing.decodeFeedMap("""{"7":"https://ok.example.com/feed","8":"javascript:x","9":""}"""),
+        )
+        assertEquals("us-top.json", ChartCatalog.cacheKey("美国", "总榜"))
+        assertEquals("cn-g1318.json", ChartCatalog.cacheKey("中国", "科技"))
+    }
+
+    @Test fun chartCacheFallsBackToDiskOnNetworkFailure() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "myt-chart-cache-test-${System.nanoTime()}")
+        dir.mkdirs()
+        try {
+            val file = ChartCache.file(dir, "美国", "总榜")
+            assertEquals("us-top.json", file?.name)
+            val online = """{"feed":{"entry":[{"im:name":{"label":"The Daily"},"id":{"attributes":{"im:id":"1"}}}]}}"""
+            val first = ChartCache.load(file) { online }
+            assertEquals(1, first.size)
+            assertEquals("The Daily", first[0].name)
+            assertTrue(file!!.isFile)
+
+            // 网络失败：回退磁盘缓存，不抛错。
+            val fallback = ChartCache.load(file) { throw IOException("offline") }
+            assertEquals("The Daily", fallback[0].name)
+
+            // 网络返回空：也回退缓存。
+            val emptyFallback = ChartCache.load(file) { "{}" }
+            assertEquals("The Daily", emptyFallback[0].name)
+
+            // 无缓存且网络失败：抛错交给界面显示错误态。
+            val missing = ChartCache.file(dir, "中国", "科技")
+            var threw = false
+            try {
+                ChartCache.load(missing) { throw IOException("offline") }
+            } catch (_: IOException) {
+                threw = true
+            }
+            assertTrue(threw)
+
+            // 坏缓存文件被忽略，重新请求成功会覆盖。
+            file.writeText("broken json")
+            val refreshed = ChartCache.load(file) { online }
+            assertEquals(1, refreshed.size)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

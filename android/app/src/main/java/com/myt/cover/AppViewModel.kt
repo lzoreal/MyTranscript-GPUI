@@ -68,6 +68,7 @@ import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.VocabItem
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.reader.TAG_AD
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -100,7 +101,7 @@ val SLEEP_OPTIONS = listOf(
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val catalogRepository = CatalogRepository(app)
-    private val chartRepository = ChartRepository()
+    private val chartRepository = ChartRepository(File(app.cacheDir, "chart-cache"))
     private val transcriptRepository = TranscriptRepository(app)
     private val prefs = PrefsStore(app)
     private val downloadRepo = DownloadRepository(app)
@@ -348,6 +349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         asrModelReady = asrRepository.isModelReady()
         asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
         externalFeedUrls = prefs.externalFeeds
+        chartFeedUrls.putAll(prefs.chartFeedMap)
         externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
         maybeAutoRefreshFeeds()
         playback.connect()
@@ -551,9 +553,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 toast(if (result.isFailure) "查询 RSS 失败：${result.exceptionOrNull()?.message ?: "网络错误"}" else "未找到该节目的 RSS 地址")
                 return@launch
             }
-            chartFeedUrls[entry.appleId] = feed
-            if (!registerExternalFeed(feed)) {
-                toast("这个 RSS 源已经在列表里了")
+            val normalized = ExternalFeedMapper.normalizeUrl(feed) ?: feed
+            chartFeedUrls[entry.appleId] = normalized
+            prefs.chartFeedMap = chartFeedUrls.toMap()
+            if (!registerExternalFeed(normalized)) {
+                toast("已在订阅列表：${entry.name}")
             } else {
                 toast("已订阅：${entry.name}")
             }

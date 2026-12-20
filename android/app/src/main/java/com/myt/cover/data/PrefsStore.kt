@@ -114,6 +114,11 @@ class PrefsStore(context: Context) {
             ?: emptyList()
         set(value) = sp.edit().putString("external_feeds", value.distinct().joinToString("\n")).apply()
 
+    /** Apple 榜单已解析过的 appleId → RSS feedUrl 映射，用于重启后仍显示「已订阅」。 */
+    var chartFeedMap: Map<String, String>
+        get() = ChartParsing.decodeFeedMap(sp.getString("chart_feeds", "{}") ?: "{}")
+        set(value) = sp.edit().putString("chart_feeds", ChartParsing.encodeFeedMap(value)).apply()
+
     /** 是否已完成为离线转写下载模型；空表示从未下载。 */
     var asrModelConfirmed: Boolean
         get() = sp.getBoolean("asr_model_confirmed", false)

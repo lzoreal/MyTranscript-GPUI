@@ -4,9 +4,12 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -56,6 +59,12 @@ object ChartCatalog {
         } else {
             "https://itunes.apple.com/$code/rss/toppodcasts/limit=25/genre=$genre/json"
         }
+    }
+
+    /** 榜单磁盘缓存文件名：地区码 + 分类 id（总榜为 top），纯函数便于单测。 */
+    fun cacheKey(regionLabel: String, tab: String): String {
+        val genre = genreId(tab)?.let { "g$it" } ?: "top"
+        return "${regionCode(regionLabel)}-$genre.json"
     }
 }
 
@@ -114,18 +123,133 @@ object ChartParsing {
         Regex("/\\d+x\\d+bb\\.(jpg|jpeg|png|webp)", RegexOption.IGNORE_CASE)
             .replace(url, "/300x300bb.\$1")
 
+    /** 榜单离线缓存（纯 JSON）：编码 / 解码，损坏或空内容返回空列表。 */
+    fun encodeCache(entries: List<ChartEntry>): String {
+        val arr = JSONArray()
+        entries.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("appleId", e.appleId)
+                    .put("name", e.name)
+                    .put("artist", e.artist)
+                    .put("genre", e.genre)
+                    .put("artworkUrl", e.artworkUrl)
+                    .put("link", e.link),
+            )
+        }
+        return JSONObject().put("version", 1).put("entries", arr).toString()
+    }
+
+    fun decodeCache(raw: String): List<ChartEntry> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val arr = runCatching { JSONObject(trimmed).optJSONArray("entries") }.getOrNull() ?: return emptyList()
+        val out = ArrayList<ChartEntry>(arr.length())
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val name = obj.optString("name").trim()
+            val appleId = obj.optString("appleId").trim()
+            if (name.isEmpty() || appleId.isEmpty()) continue
+            if (!seen.add(appleId)) continue
+            out.add(
+                ChartEntry(
+                    appleId = appleId,
+                    name = name,
+                    artist = obj.optString("artist").trim(),
+                    genre = obj.optString("genre").trim(),
+                    artworkUrl = obj.optString("artworkUrl").trim(),
+                    link = obj.optString("link").trim(),
+                )
+            )
+        }
+        return out
+    }
+
+    /** 已解析过的 Apple ID → RSS feedUrl 映射（Preferences JSON）。 */
+    fun encodeFeedMap(map: Map<String, String>): String {
+        val obj = JSONObject()
+        map.forEach { (id, feed) ->
+            val key = id.trim()
+            val value = feed.trim()
+            if (key.isNotEmpty() && (value.startsWith("http://") || value.startsWith("https://"))) {
+                obj.put(key, value)
+            }
+        }
+        return obj.toString()
+    }
+
+    fun decodeFeedMap(raw: String): Map<String, String> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyMap()
+        val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        obj.keys().forEach { key ->
+            val value = obj.optString(key).trim()
+            if (key.isNotBlank() && (value.startsWith("http://") || value.startsWith("https://"))) {
+                out[key.trim()] = value
+            }
+        }
+        return out
+    }
+
     private fun labelOf(obj: JSONObject, key: String): String =
         obj.optJSONObject(key)?.optString("label").orEmpty()
 }
 
-/** 网络层：拉取 Apple Podcasts 公开 RSS 榜单、按 Apple ID 查 RSS，以及榜单封面缓存。 */
-class ChartRepository {
+/** 榜单磁盘缓存的纯逻辑（文件 + 解析），不依赖 Android API，可被 JVM 单测直接验证。 */
+internal object ChartCache {
+    fun file(cacheDir: File?, regionLabel: String, tab: String): File? =
+        cacheDir?.let { File(it, ChartCatalog.cacheKey(regionLabel, tab)) }
+
+    fun read(file: File?): List<ChartEntry>? {
+        if (file == null || !file.isFile) return null
+        return runCatching { ChartParsing.decodeCache(file.readText()) }.getOrNull()
+    }
+
+    fun write(file: File?, entries: List<ChartEntry>) {
+        if (file == null || entries.isEmpty()) return
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(ChartParsing.encodeCache(entries))
+            if (!tmp.renameTo(file)) {
+                file.writeText(ChartParsing.encodeCache(entries))
+                tmp.delete()
+            }
+        }
+    }
+
+    /** 网络成功落盘；返回空/失败时回退上次成功缓存；无缓存时保留原结果或重新抛出。 */
+    fun load(file: File?, fetchText: () -> String): List<ChartEntry> {
+        val cached = { read(file)?.takeIf { it.isNotEmpty() } }
+        try {
+            val entries = ChartParsing.parseEntries(fetchText())
+            if (entries.isNotEmpty()) {
+                write(file, entries)
+                return entries
+            }
+            return cached() ?: entries
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return cached() ?: throw e
+        }
+    }
+}
+
+/** 网络层：拉取 Apple Podcasts 公开 RSS 榜单、按 Apple ID 查 RSS，以及榜单/封面的内存 + 磁盘缓存。 */
+class ChartRepository(cacheRoot: File? = null) {
+    private val chartDir = cacheRoot?.let { File(it, "chart-json").also { dir -> runCatching { dir.mkdirs() } } }
+    private val artDir = cacheRoot?.let { File(it, "chart-art").also { dir -> runCatching { dir.mkdirs() } } }
     private val artCache = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
 
+    /** 先请求网络；成功后落盘。网络失败或返回空时回退上次成功缓存；两者都没有才抛错。 */
     suspend fun fetch(regionLabel: String, tab: String): List<ChartEntry> = withContext(Dispatchers.IO) {
-        ChartParsing.parseEntries(getText(ChartCatalog.chartUrl(regionLabel, tab)))
+        val cacheFile = ChartCache.file(chartDir, regionLabel, tab)
+        ChartCache.load(cacheFile) { getText(ChartCatalog.chartUrl(regionLabel, tab)) }
     }
 
     suspend fun lookupFeedUrl(appleId: String): String = withContext(Dispatchers.IO) {
@@ -140,14 +264,53 @@ class ChartRepository {
         artCache.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
             artCache.get(url)?.let { return@withContext it }
-            val image = runCatching {
-                val conn = open(url)
-                conn.inputStream.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull() ?: return@withContext null
+            val file = artFile(url)
+            val diskBytes = file?.takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
+            val diskImage = diskBytes?.let { decodeImage(it) }
+            if (diskImage != null) {
+                val bitmap = diskImage.asImageBitmap()
+                artCache.put(url, bitmap)
+                return@withContext bitmap
+            }
+            val netBytes = runCatching { open(url).inputStream.use { it.readBytes() } }.getOrNull()
+            val image = netBytes?.let { decodeImage(it) } ?: return@withContext null
+            if (file != null && netBytes != null) {
+                writeBytesAtomic(file, netBytes)
+                pruneArtCache()
+            }
             val bitmap = image.asImageBitmap()
             artCache.put(url, bitmap)
             bitmap
         }
+    }
+
+    private fun artFile(url: String): File? {
+        val dir = artDir ?: return null
+        val name = "${url.hashCode().toLong() and 0xffffffffL}-${url.length}.img"
+        return File(dir, name)
+    }
+
+    private fun decodeImage(bytes: ByteArray) = runCatching {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }.getOrNull()
+
+    private fun writeBytesAtomic(file: File, bytes: ByteArray) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(file)) {
+                file.writeBytes(bytes)
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun pruneArtCache() {
+        val dir = artDir ?: return
+        val files = runCatching { dir.listFiles()?.toList() }.getOrNull() ?: return
+        if (files.size <= 300) return
+        files.sortedBy { it.lastModified() }.take(files.size - 300).forEach { runCatching { it.delete() } }
     }
 
     private fun getText(url: String): String {
