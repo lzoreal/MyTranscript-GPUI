@@ -182,8 +182,20 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .px(px(if p.pack.poster() { 0. } else { 26. }))
-            .pt(px(if p.pack.poster() { 0. } else { 26. }))
+            .px(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
+            .pt(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
             .pb(px(46.))
             .child(head)
             .child(card)

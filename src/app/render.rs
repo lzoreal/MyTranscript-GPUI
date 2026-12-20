@@ -826,10 +826,14 @@ impl Render for AppState {
                 .items_stretch()
                 .child(
                     div()
+                        // 真壳 `.page{padding:26px 0 100px}`；console 由页面自带 26，
+                        // 海报墙保留其满幅视觉的 30 留白。
                         .h(px(if self.prefs.kind() == Kind::Console {
                             0.
-                        } else {
+                        } else if p.pack.poster() {
                             30.
+                        } else {
+                            26.
                         }))
                         .flex_none(),
                 )

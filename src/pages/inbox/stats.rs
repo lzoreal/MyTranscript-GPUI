@@ -766,7 +766,13 @@ impl AppState {
                     0.
                 },
             ))
-            .pt(px(if surv || p.pack.poster() { 0. } else { 26. }))
+            .pt(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
             .pb(px(46.))
             .child(head)
             .child(range_bar)

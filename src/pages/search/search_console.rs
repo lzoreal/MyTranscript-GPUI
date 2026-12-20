@@ -355,8 +355,16 @@ impl AppState {
         let root = div()
             .flex()
             .flex_col()
-            .px(px(if poster { 0. } else { 26. }))
-            .pt(px(if poster { 0. } else { 26. }))
+            .px(px(if p.kind == crate::theme::Kind::Console && !poster {
+                26.
+            } else {
+                0.
+            }))
+            .pt(px(if p.kind == crate::theme::Kind::Console && !poster {
+                26.
+            } else {
+                0.
+            }))
             .pb(px(46.))
             .child(head);
         if poster {

@@ -246,7 +246,11 @@ impl AppState {
             } else {
                 0.
             }))
-            .pt(px(if poster { 0. } else { 26. }))
+            .pt(px(if p.kind == crate::theme::Kind::Console && !poster {
+                26.
+            } else {
+                0.
+            }))
             .pb(px(if poster { 0. } else { 46. }))
             .child(head)
             .child(

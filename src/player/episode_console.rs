@@ -520,7 +520,11 @@ impl AppState {
         let base = div()
             .flex()
             .flex_col()
-            .px(px(if poster { 0. } else { 26. }))
+            .px(px(if p.kind == crate::theme::Kind::Console && !poster {
+                26.
+            } else {
+                0.
+            }))
             .pt(px(if poster { 4. } else { 22. }))
             .pb(px(if poster { 24. } else { 46. }))
             .child(ep_head)
@@ -545,48 +549,64 @@ impl AppState {
     fn episode_missing(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let slug = self.library.show_slug().clone();
         let has_show = self.show_by_slug(&slug).is_some();
-        div().px(px(26.)).pt(px(26.)).pb(px(46.)).child(
-            div()
-                .w_full()
-                .py(px(120.))
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(14.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(p.line)
-                .bg(p.panel)
-                .child(
-                    div()
-                        .size(px(30.))
-                        .rounded(px(999.))
-                        .border_1()
-                        .border_color(p.line)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(div().size(px(6.)).rounded(px(999.)).bg(p.accent2)),
-                )
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(p.ink)
-                        .child("找不到这一集。"),
-                )
-                .child(
-                    ui::btn_ghost(self.rt.motion(), p, "epc-missing-back", "返回节目")
-                        .id("epc-missing-back")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if has_show {
-                                this.open_show(&slug, cx);
-                            } else {
-                                this.go(Page::Library, cx);
-                            }
-                        })),
-                ),
-        )
+        div()
+            .px(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
+            .pt(px(
+                if p.kind == crate::theme::Kind::Console && !p.pack.poster() {
+                    26.
+                } else {
+                    0.
+                },
+            ))
+            .pb(px(46.))
+            .child(
+                div()
+                    .w_full()
+                    .py(px(120.))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(14.))
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.panel)
+                    .child(
+                        div()
+                            .size(px(30.))
+                            .rounded(px(999.))
+                            .border_1()
+                            .border_color(p.line)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(div().size(px(6.)).rounded(px(999.)).bg(p.accent2)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(p.ink)
+                            .child("找不到这一集。"),
+                    )
+                    .child(
+                        ui::btn_ghost(self.rt.motion(), p, "epc-missing-back", "返回节目")
+                            .id("epc-missing-back")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if has_show {
+                                    this.open_show(&slug, cx);
+                                } else {
+                                    this.go(Page::Library, cx);
+                                }
+                            })),
+                    ),
+            )
     }
 
     fn episode_more_btn(
