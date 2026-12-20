@@ -111,7 +111,21 @@ object ExternalFeedMapper {
  */
 class PodcastFeedRepository(context: Context) {
     private val cacheDir: File = File(context.filesDir, "feeds").apply { mkdirs() }
-    private val feedMemory = java.util.concurrent.ConcurrentHashMap<String, RssFeed>()
+    // 外部 RSS 解析结果按访问序做 LRU，避免多个大源（各最多 300 集）常驻堆内存。
+    private val feedMemory = object : LinkedHashMap<String, RssFeed>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RssFeed>?): Boolean =
+            size > MAX_FEED_MEMORY_ENTRIES
+    }
+
+    private fun recallFeed(url: String): RssFeed? = synchronized(feedMemory) { feedMemory[url] }
+
+    private fun rememberFeed(url: String, feed: RssFeed) {
+        synchronized(feedMemory) { feedMemory[url] = feed }
+    }
+
+    private fun forgetFeed(url: String) {
+        synchronized(feedMemory) { feedMemory.remove(url) }
+    }
 
     fun cachedFeed(url: String, maxItems: Int = 300): RssFeed? {
         val file = feedFile(url)
@@ -133,10 +147,10 @@ class PodcastFeedRepository(context: Context) {
         val file = feedFile(url)
         val fresh = file.isFile && file.length() > 0L && System.currentTimeMillis() - file.lastModified() <= maxAgeMs
         if (!force && fresh) {
-            feedMemory[url]?.let { if (it.items.size <= maxItems) return it }
+            recallFeed(url)?.let { if (it.items.size <= maxItems) return it }
             val parsed = runCatching { PodcastRss.parseFeed(file.readText(Charsets.UTF_8), maxItems) }.getOrNull()
             if (parsed != null && (parsed.title.isNotBlank() || parsed.items.isNotEmpty())) {
-                feedMemory[url] = parsed
+                rememberFeed(url, parsed)
                 return parsed
             }
         }
@@ -144,10 +158,10 @@ class PodcastFeedRepository(context: Context) {
             val raw = download(url, MAX_FEED_BYTES, "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5")
             if (!looksLikeRss(raw)) throw IOException("不是 RSS 2.0 订阅源")
             writeAtomically(file, raw)
-            PodcastRss.parseFeed(raw, maxItems).also { feedMemory[url] = it }
+            PodcastRss.parseFeed(raw, maxItems).also { rememberFeed(url, it) }
         } catch (t: Throwable) {
             if (t is InterruptedException) throw t
-            val cached = feedMemory[url]?.takeIf { it.items.size <= maxItems } ?: cachedFeed(url, maxItems)
+            val cached = recallFeed(url)?.takeIf { it.items.size <= maxItems } ?: cachedFeed(url, maxItems)
             if (cached != null) cached else throw IOException(t.message ?: "订阅源解析失败", t)
         }
     }
@@ -169,7 +183,7 @@ class PodcastFeedRepository(context: Context) {
     }
 
     fun invalidateFeed(url: String) {
-        feedMemory.remove(url)
+        forgetFeed(url)
         runCatching { feedFile(url).delete() }
     }
 
@@ -178,12 +192,12 @@ class PodcastFeedRepository(context: Context) {
     }
 
     fun deleteFeed(url: String) {
-        feedMemory.remove(url)
+        forgetFeed(url)
         runCatching { feedFile(url).delete() }
     }
 
     fun clearCache() {
-        feedMemory.clear()
+        synchronized(feedMemory) { feedMemory.clear() }
         cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
 
@@ -242,5 +256,6 @@ class PodcastFeedRepository(context: Context) {
     companion object {
         const val MAX_FEED_BYTES: Long = 40L * 1024 * 1024
         const val MAX_CHAPTERS_BYTES: Long = 4L * 1024 * 1024
+        private const val MAX_FEED_MEMORY_ENTRIES = 8
     }
 }
