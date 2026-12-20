@@ -72,6 +72,46 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("plugin_cards", true)
         set(value) = sp.edit().putBoolean("plugin_cards", value).apply()
 
+    /** 已安装的第三方插件清单与启用状态 JSON。 */
+    var pluginsJson: String
+        get() = sp.getString("plugins", "[]") ?: "[]"
+        set(value) = sp.edit().putString("plugins", value).apply()
+
+    /** 自动备份：每天最多一份，保留最近 7 份（默认开，对齐原型「自动备份 开」）。 */
+    var autoBackup: Boolean
+        get() = sp.getBoolean("auto_backup", true)
+        set(value) = sp.edit().putBoolean("auto_backup", value).apply()
+
+    var lastBackupDate: String
+        get() = sp.getString("last_backup_date", "") ?: ""
+        set(value) = sp.edit().putString("last_backup_date", value).apply()
+
+    /** 跨设备同步（WebDAV）：开关、目录、用户名与加密后的应用密码。 */
+    var syncEnabled: Boolean
+        get() = sp.getBoolean("sync_enabled", false)
+        set(value) = sp.edit().putBoolean("sync_enabled", value).apply()
+
+    var webDavUrl: String
+        get() = sp.getString("webdav_url", "") ?: ""
+        set(value) = sp.edit().putString("webdav_url", value).apply()
+
+    var webDavUser: String
+        get() = sp.getString("webdav_user", "") ?: ""
+        set(value) = sp.edit().putString("webdav_user", value).apply()
+
+    var webDavPasswordCipher: String
+        get() = sp.getString("webdav_password_cipher", "") ?: ""
+        set(value) = sp.edit().putString("webdav_password_cipher", value).apply()
+
+    var lastSyncAt: Long
+        get() = sp.getLong("last_sync_at", 0L)
+        set(value) = sp.edit().putLong("last_sync_at", value).apply()
+
+    /** 清除全部偏好（先由调用方备份原 XML 到 files/broken/）。 */
+    fun clearAll() {
+        sp.edit().clear().commit()
+    }
+
     // 设置 → 模块开关：关闭后对应入口不渲染 / 打开时给出提示（真实模块门控）。
     var moduleTranscript: Boolean
         get() = sp.getBoolean("module_transcript", true)

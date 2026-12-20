@@ -79,6 +79,15 @@ fun SettingsScreen(vm: AppViewModel) {
     val importOpmlLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.importOpmlFromUri(uri) }
+    val exportListenCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> if (uri != null) vm.exportListenCsvToUri(uri) }
+    val exportNotesMdLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri -> if (uri != null) vm.exportNotesMarkdownToUri(uri) }
+    val installPluginLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) vm.installPluginFromUri(uri) }
     val sleepText = if (vm.sleepKey == "off") "关" else vm.sleepLabel
     val context = LocalContext.current
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
@@ -157,13 +166,13 @@ fun SettingsScreen(vm: AppViewModel) {
             "plugin",
             MpIconKind.Plug,
             "插件",
-            "文字稿库 · 学习卡片${if (vm.pluginCardsEnabled) "已启用" else "已停用"}",
+            "${vm.pluginSummary()} · 学习卡片${if (vm.pluginCardsEnabled) "已启用" else "已停用"}",
         ),
         SettingRow(
             "data",
             MpIconKind.Folder,
             "数据管理",
-            "下载与续传 · 导出 / 导入 · 缓存",
+            "自动备份 ${if (vm.autoBackup) "开" else "关"} · 跨设备同步 ${when { vm.syncEnabled -> vm.webDavLabel; vm.webDavConfigured -> "已配置未开启"; else -> "未配置" }}",
         ),
         SettingRow(
             "about",
@@ -857,13 +866,53 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
             "data" -> GlassSheet(title = "数据管理", onDismiss = { sheet = null }) {
-                SheetSectionLabel("本地文件同步（账号无后端）")
+                SheetSectionLabel("备份与同步")
+                ToggleRow(
+                    label = "自动备份",
+                    supporting = "每天最多一份，写入应用私有 files/backups，保留最近 ${com.myt.cover.data.BackupRules.KEEP} 份（当前 ${vm.backupCount} 份${if (vm.lastBackupDate.isNotBlank()) " · 最近 ${vm.lastBackupDate}" else ""}）；只存本机、不联网",
+                    checked = vm.autoBackup,
+                    onCheckedChange = { vm.applyAutoBackup(it) },
+                )
+                ToggleRow(
+                    label = "跨设备同步",
+                    supporting = when {
+                        vm.webDavConfigured && vm.lastSyncAt > 0L -> "WebDAV · ${vm.webDavLabel} · 上次同步 ${formatDateTime(vm.lastSyncAt)}"
+                        vm.webDavConfigured -> "WebDAV · ${vm.webDavLabel} · 开启后上传本机快照并下载合并"
+                        else -> "未配置：先点下方「WebDAV 配置」填写目录与账号（密码加密保存、不回显）"
+                    },
+                    checked = vm.syncEnabled,
+                    onCheckedChange = { on ->
+                        if (on && !vm.webDavConfigured) {
+                            sheet = "sync"
+                            vm.toast("请先配置 WebDAV 地址与账号")
+                        } else {
+                            vm.applySyncEnabled(on)
+                        }
+                    },
+                )
+                SheetRow(
+                    label = "WebDAV 配置",
+                    supporting = "坚果云 / Nextcloud 等支持 WebDAV 的目录；只同步进度、订阅、收藏与偏好（不含音频、下载文件与 Key）",
+                    value = vm.webDavLabel,
+                ) {
+                    sheet = "sync"
+                }
+                if (vm.syncMessage != null) {
+                    Text(
+                        text = vm.syncMessage ?: "",
+                        color = if (vm.syncMessage!!.startsWith("同步失败")) Tokens.Live else Tokens.T2,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    )
+                }
+                SheetSectionLabel("导出 / 导入")
                 SheetRow(
                     label = "导出全部数据",
-                    supporting = "进度 / 订阅 / 收藏 / 偏好写成 JSON，可在另一台设备导入合并；不含音频与文字稿",
-                    value = "${vm.progress.size} 集进度",
+                    supporting = "全部数据（JSON）/ 收听记录（CSV）/ 笔记与书签（Markdown），写到系统文件选择的位置",
+                    value = "JSON · CSV · MD",
                 ) {
-                    exportJsonLauncher.launch("myt-sync.json")
+                    sheet = "export"
                 }
                 SheetRow(
                     label = "导入数据并合并",
@@ -872,7 +921,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 ) {
                     importJsonLauncher.launch(arrayOf("*/*"))
                 }
-                SheetSectionLabel("下载")
+                SheetSectionLabel("下载与离线")
                 SheetRow(
                     label = "下载管理",
                     supporting = "查看已下载音频、正在下载的任务与占用空间",
@@ -881,21 +930,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     sheet = null
                     vm.openDownloads()
                 }
-                SheetSectionLabel("离线语音（Vosk）")
                 SheetRow(
                     label = if (vm.asrModelReady) "离线语音模型已就绪" else "离线语音模型未下载",
                     supporting = "Vosk 英文小模型约 42 MB；下载并解压后可在本机转写已下载音频，仅英文、无中文译文",
                     value = if (vm.asrModelReady) formatBytes(vm.asrModelSize) else "管理",
                 ) {
                     sheet = "asr"
-                }
-                SheetSectionLabel("清理")
-                SheetRow(
-                    label = "清空收听进度",
-                    supporting = "重置全部单集的收听进度、继续收听列表、收听历史与统计",
-                ) {
-                    vm.clearProgress()
-                    sheet = null
                 }
                 SheetRow(
                     label = "清空文字稿缓存",
@@ -904,13 +944,212 @@ fun SettingsScreen(vm: AppViewModel) {
                     vm.clearTranscriptCache()
                     sheet = null
                 }
+                SheetSectionLabel("清理")
+                SheetRow(
+                    label = "清除本地数据",
+                    supporting = "清除收听记录，或清空全部偏好/密钥/本机文件并重置应用（需二次确认）",
+                    value = "需二次确认",
+                ) {
+                    sheet = "wipe"
+                }
                 Text(
-                    text = "收听进度与偏好只保存在本机 SharedPreferences，不上传。当前已记录 ${vm.progress.size} 集进度，收藏 ${vm.favorites.size} 集。账号同步当前以导出／导入 JSON 文件实现，没有云端服务器。",
+                    text = "进度与偏好保存在本机；当前已记录 ${vm.progress.size} 集进度，收藏 ${vm.favorites.size} 集。没有官方账号后端：可在本机导出 JSON / CSV / Markdown 文件，或配置自己的 WebDAV 目录做跨设备同步。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
                 )
+            }
+            "export" -> GlassSheet(title = "导出数据", onDismiss = { sheet = null }) {
+                Text(
+                    text = "导出写到系统文件选择器指定的位置，不上传服务器。JSON 可在另一台设备导入合并；CSV 可用表格软件打开；Markdown 可粘进任意笔记软件。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+                SheetSectionLabel("全部数据（JSON）")
+                SheetRow(
+                    label = "全部数据（JSON）",
+                    supporting = "进度 / 订阅 / 收藏 / 偏好（含摘录、笔记、精听进度与广告修正）",
+                    value = "${vm.progress.size} 集进度",
+                ) {
+                    exportJsonLauncher.launch("myt-sync.json")
+                }
+                SheetSectionLabel("收听记录（CSV）")
+                SheetRow(
+                    label = "收听记录（CSV）",
+                    supporting = "按天统计总时长、单集数与各节目收听时长，UTF-8 CSV",
+                    value = "${vm.listenLog.days.size} 天",
+                ) {
+                    exportListenCsvLauncher.launch("myt-listen-log.csv")
+                }
+                SheetSectionLabel("笔记与书签（Markdown）")
+                SheetRow(
+                    label = "笔记与书签（Markdown）",
+                    supporting = "精听复述笔记与句子书签（含原文、译文与时间点）",
+                    value = "${vm.notes.size} 笔记 · ${vm.bookmarks.size} 书签",
+                ) {
+                    exportNotesMdLauncher.launch("myt-notes-bookmarks.md")
+                }
+            }
+            "sync" -> GlassSheet(title = "跨设备同步 · WebDAV", onDismiss = { sheet = null }) {
+                var urlInput by remember(vm.webDavUrl) { mutableStateOf(vm.webDavUrl) }
+                var userInput by remember(vm.webDavUser) { mutableStateOf(vm.webDavUser) }
+                var passInput by remember { mutableStateOf("") }
+                Text(
+                    text = "填写你的 WebDAV 目录地址（如坚果云 / Nextcloud 的远程目录）。同步文件固定为目录下的 ${com.myt.cover.data.WebDavRules.SYNC_FILE_NAME}：先下载远端快照与本机合并，再上传合并结果，进度取较大值、订阅与收藏取并集；不包含音频、下载文件、文字稿与 API Key。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+                SheetSectionLabel("目录地址")
+                SettingsInputBox(
+                    value = urlInput,
+                    placeholder = "https://dav.example.com/remote.php/dav/files/user/MyTranscript/",
+                    onValueChange = { urlInput = it },
+                )
+                SheetSectionLabel("用户名")
+                SettingsInputBox(
+                    value = userInput,
+                    placeholder = "WebDAV 用户名（可留空）",
+                    onValueChange = { userInput = it },
+                )
+                SheetSectionLabel("应用密码")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Tokens.A10)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (passInput.isEmpty()) {
+                            Text(
+                                if (vm.webDavHasPassword) "已保存密码（留空则保持不变）" else "WebDAV 应用密码（输入时掩码）",
+                                color = Tokens.T3,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        BasicTextField(
+                            value = passInput,
+                            onValueChange = { passInput = it },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            cursorBrush = SolidColor(Tokens.Accent),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PrimaryPill(
+                        text = "保存",
+                        height = 32.dp,
+                        fontSize = 12.sp,
+                        onClick = {
+                            if (vm.saveWebDavConfig(urlInput, userInput, passInput)) passInput = ""
+                        },
+                    )
+                }
+                Text(
+                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${vm.webDavUser.ifBlank { "（无）" }} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n密码用 Android Keystore 的 AES-256-GCM 加密后只存本机，界面不回显；请求经设置 → 代理与镜像的网络路由发送。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
+                SheetSectionLabel("同步")
+                ToggleRow(
+                    label = "启用跨设备同步",
+                    supporting = if (vm.webDavConfigured) "开启时会立即同步一次，之后可随时点「立即同步」" else "先保存上方 WebDAV 配置再开启",
+                    checked = vm.syncEnabled,
+                    onCheckedChange = { on ->
+                        if (on && !vm.webDavConfigured) {
+                            vm.toast("请先保存 WebDAV 目录地址")
+                        } else {
+                            vm.applySyncEnabled(on)
+                        }
+                    },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    PrimaryPill(
+                        text = if (vm.syncBusy) "同步中…" else "立即同步",
+                        enabled = vm.webDavConfigured && !vm.syncBusy,
+                        height = 38.dp,
+                        fontSize = 13.sp,
+                        onClick = { vm.syncNow() },
+                    )
+                }
+                Text(
+                    text = vm.syncMessage ?: if (vm.lastSyncAt > 0L) "上次同步：${formatDateTime(vm.lastSyncAt)}" else "尚未同步。同步不会常驻后台，只在开启开关或点「立即同步」时执行。",
+                    color = if (vm.syncMessage?.startsWith("同步失败") == true) Tokens.Live else Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                )
+            }
+            "wipe" -> GlassSheet(title = "清除本地数据", onDismiss = { sheet = null }) {
+                var confirm by remember { mutableStateOf<String?>(null) }
+                if (confirm == null) {
+                    Text(
+                        text = "破坏性操作，均需二次确认后才执行。",
+                        color = Tokens.T2,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                    )
+                    SheetRow(
+                        label = "清除收听记录",
+                        supporting = "重置全部单集的收听进度、继续收听、收听历史与统计；保留订阅、收藏、笔记与下载文件",
+                        value = "需二次确认",
+                    ) { confirm = "listen" }
+                    SheetRow(
+                        label = "清除全部数据",
+                        supporting = "先把当前偏好原文备份到 files/broken/prefs-bad-*.json，再清空偏好、密钥与本机文件，应用回到首次安装状态",
+                        value = "需二次确认",
+                    ) { confirm = "all" }
+                } else {
+                    val all = confirm == "all"
+                    GlassNote(
+                        if (all) {
+                            "即将清空全部本地数据（偏好、Gemini 与 WebDAV 密钥、订阅与收藏、笔记书签、本地文件、下载、缓存与插件清单），并把当前偏好原文留存到 files/broken/；应用会立即重置重启。"
+                        } else {
+                            "即将清除全部收听进度、收听历史与统计；订阅、收藏、笔记、书签与下载文件不受影响。"
+                        }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        PrimaryPill(
+                            text = if (all) "确认清除全部数据" else "确认清除收听记录",
+                            primary = true,
+                            height = 38.dp,
+                            fontSize = 13.sp,
+                            onClick = {
+                                sheet = null
+                                if (all) vm.wipeAllLocalData() else vm.clearListenRecords()
+                            },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        PrimaryPill(
+                            text = "取消",
+                            primary = false,
+                            height = 38.dp,
+                            fontSize = 13.sp,
+                            onClick = { confirm = null },
+                        )
+                    }
+                }
             }
             "proxy" -> GlassSheet(title = "代理与镜像", onDismiss = { sheet = null }) {
                 var mirrorInput by remember(vm.mirrorBase) { mutableStateOf(vm.mirrorBase) }
@@ -983,6 +1222,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
             "plugin" -> GlassSheet(title = "插件", onDismiss = { sheet = null }) {
+                SheetSectionLabel("内置插件")
                 SheetRow(
                     label = "文字稿库",
                     supporting = "内置插件：阅读 / 搜索 / 笔记书签 / 生词本与文字稿库检索",
@@ -1020,8 +1260,51 @@ fun SettingsScreen(vm: AppViewModel) {
                         vm.openPluginCards()
                     }
                 }
+                SheetSectionLabel("安装插件")
+                SheetRow(
+                    label = "安装插件",
+                    supporting = "从文件选择插件清单（.json，或含 plugin.json 的 .zip）；只校验并登记声明式清单与宿主能力授权，不执行插件脚本，也拿不到密钥与原始存储",
+                    value = "从文件",
+                ) {
+                    installPluginLauncher.launch(arrayOf("application/json", "application/zip", "*/*"))
+                }
+                if (vm.installedPlugins.isNotEmpty()) {
+                    SheetSectionLabel("已安装的外部插件（${vm.installedPlugins.size}）")
+                    vm.installedPlugins.forEach { plugin ->
+                        val meta = buildString {
+                            if (plugin.description.isNotBlank()) append(plugin.description).append("\n")
+                            append("宿主能力：").append(com.myt.cover.data.PluginRules.capabilitySummary(plugin))
+                            if (plugin.author.isNotBlank()) append(" · 作者 ").append(plugin.author)
+                        }
+                        ToggleRow(
+                            label = "${plugin.name} · v${plugin.version}",
+                            supporting = meta,
+                            checked = plugin.enabled,
+                            onCheckedChange = { vm.toggleInstalledPlugin(plugin.id) },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "id: ${plugin.id} · ${if (plugin.enabled) "已启用" else "已停用"}",
+                                color = Tokens.T3,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PrimaryPill(
+                                text = "移除",
+                                primary = false,
+                                height = 28.dp,
+                                fontSize = 11.sp,
+                                onClick = { vm.removeInstalledPlugin(plugin.id) },
+                            )
+                        }
+                    }
+                }
                 Text(
-                    text = "插件页为内置轻量实现：文字稿库由宿主内置提供，不加载外部插件包；本页控制学习卡片与悬浮字幕的启用状态，并可直达文字稿库。卡片内容随当前单集与文字稿实时生成，悬浮字幕跟随播放位置。",
+                    text = "插件只走宿主 api：内置插件（文字稿库、悬浮字幕、学习卡片）由宿主直接提供；第三方插件以声明式清单安装，明确列出申请的宿主能力（如 ui.page / library.read / transcript.read），不执行任何插件脚本，拿不到 API Key 与原始存储。清单文件保存在应用私有 files/plugins/，可随时停用或移除。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -1087,8 +1370,10 @@ fun SettingsScreen(vm: AppViewModel) {
                             "· 摘录本：单集页/阅读页可「摘录当前句」（当前句及前后各一句），上限 500 条，可跳转、删除、确认清空并导出 JSON 文件\n" +
                             "· 精听四步与逐句复读：盲听（压暗文字稿）/ 看稿（滚到当前句）/ 跟读（连播当前句 3 遍）/ 复述（存为本集笔记），进度按集存本机；阅读页长按句子或点「复读当前句」连播 3 遍\n" +
                             "· Podcasting 2.0：RSS 提供 podcast:person 时显示「谁在这集里」，提供 podcast:alternateEnclosure 时显示「这一集的其他音源」并可复制直链；两者都没有时整块不渲染\n" +
-                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节与 AI 章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 悬浮字幕 / 代理与镜像 / 广告区间与自动跳过 / AI 广告段语义扫描 / 本集问答本地检索与 Gemini 回答 / 生词本与 Gemini 释义 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON 文件式同步 / 壁纸与染色强度 / 收听统计\n" +
-                            "· 明确限制：账号同步仍无云端后端（仅本地 JSON 导出导入）；文本广告规则与 AI 语义扫描都可能漏判或误判，AI 结果可逐段忽略或手动标记；Gemini 需要用户自备 API Key 且设备网络能访问 Google 接口（可切系统代理或自建镜像）；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 或 AI 返回；摘录本、精听进度、AI 结果与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
+                            "· 插件：内置文字稿库 / 悬浮字幕 / 学习卡片；第三方插件从文件安装声明式清单（.json 或含 plugin.json 的 .zip），只登记宿主能力授权（ui.page / library.read / transcript.read / player.read / notes.read / network.fetch），不执行插件脚本，可停用或移除\n" +
+                            "· 数据：自动备份每天写一份到应用私有 files/backups（保留最近 7 份）；可导出全部数据 JSON、收听记录 CSV、笔记与书签 Markdown 并按 JSON 导入合并；可配置 WebDAV 目录做跨设备同步（密码加密保存）；清除收听记录/清除全部数据均需二次确认，清空全部前先把偏好原文留存到 files/broken/\n" +
+                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节与 AI 章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 第三方插件清单安装 / 悬浮字幕 / 代理与镜像 / 广告区间与自动跳过 / AI 广告段语义扫描 / 本集问答本地检索与 Gemini 回答 / 生词本与 Gemini 释义 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON·CSV·Markdown 导出 / 自动备份 / WebDAV 跨设备同步 / 壁纸与染色强度 / 收听统计\n" +
+                            "· 明确限制：没有官方账号后端，跨设备同步需用户自备 WebDAV 目录或本地导出导入；第三方插件只支持声明式清单，不执行任意脚本；文本广告规则与 AI 语义扫描都可能漏判或误判，AI 结果可逐段忽略或手动标记；Gemini 需要用户自备 API Key 且设备网络能访问 Google 接口（可切系统代理或自建镜像）；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 或 AI 返回；摘录本、精听进度、AI 结果与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
                         color = Tokens.T2,
                         fontSize = 13.sp,
                         lineHeight = 21.sp,
@@ -1110,4 +1395,38 @@ internal fun SheetSectionLabel(text: String) {
         letterSpacing = 0.4.sp,
         modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 2.dp),
     )
+}
+
+@Composable
+private fun SettingsInputBox(
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tokens.A10)
+            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+    ) {
+        if (value.isEmpty()) {
+            Text(placeholder, color = Tokens.T3, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+            cursorBrush = SolidColor(Tokens.Accent),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun formatDateTime(ms: Long): String {
+    if (ms <= 0L) return "—"
+    return java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 }

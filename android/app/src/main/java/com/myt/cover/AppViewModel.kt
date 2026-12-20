@@ -1,5 +1,6 @@
 package com.myt.cover
 
+import android.content.Intent
 import android.provider.OpenableColumns
 import android.app.Application
 import android.media.MediaMetadataRetriever
@@ -17,6 +18,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myt.cover.data.CatalogRepository
+import com.myt.cover.data.AtomicFiles
+import com.myt.cover.data.BackupRules
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiChapterCodec
 import com.myt.cover.data.AiKeyRules
@@ -30,6 +33,13 @@ import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DownloadRepository
 import com.myt.cover.data.DownloadTask
+import com.myt.cover.data.DataExports
+import com.myt.cover.data.InstalledPlugin
+import com.myt.cover.data.PluginRules
+import com.myt.cover.data.WebDavClient
+import com.myt.cover.data.WebDavException
+import com.myt.cover.data.WebDavRules
+import com.myt.cover.data.WebDavSecretStore
 import com.myt.cover.data.AsrTranscriptCodec
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.LibraryRules
@@ -140,6 +150,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val aiSecretStore = AiSecretStore(app)
     private var aiApiKey: String? = null
     private val gemini = GeminiClient { aiApiKey }
+    private val webDavSecretStore = WebDavSecretStore(app)
+    private var webDavPassword: String? = null
 
     private data class ChapterLoadState(
         val chapters: List<Chapter> = emptyList(),
@@ -312,6 +324,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var radioJob: Job? = null
     var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
         private set
+    /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
+    var installedPlugins by mutableStateOf<List<InstalledPlugin>>(emptyList())
+        private set
+    /** 数据管理：自动备份（每天·保留 7 份）与 WebDAV 跨设备同步状态。 */
+    var autoBackup by mutableStateOf(prefs.autoBackup)
+        private set
+    var lastBackupDate by mutableStateOf(prefs.lastBackupDate)
+        private set
+    var backupCount by mutableStateOf(0)
+        private set
+    var syncEnabled by mutableStateOf(prefs.syncEnabled)
+        private set
+    var webDavUrl by mutableStateOf(prefs.webDavUrl)
+        private set
+    var webDavUser by mutableStateOf(prefs.webDavUser)
+        private set
+    var webDavHasPassword by mutableStateOf(false)
+        private set
+    var syncBusy by mutableStateOf(false)
+        private set
+    var syncMessage by mutableStateOf<String?>(null)
+        private set
+    var lastSyncAt by mutableStateOf(prefs.lastSyncAt)
+        private set
+    private var syncJob: Job? = null
+    private var autoBackupJob: Job? = null
+    private var lastBackupCheckAt = 0L
+    val webDavConfigured: Boolean get() = WebDavRules.normalizeBase(webDavUrl) != null
+    val webDavLabel: String get() = if (webDavConfigured) WebDavRules.hostLabel(webDavUrl) else "未配置"
     var moduleTranscript by mutableStateOf(prefs.moduleTranscript)
         private set
     var moduleNotes by mutableStateOf(prefs.moduleNotes)
@@ -456,6 +497,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         asrModelReady = asrRepository.isModelReady()
         asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
         listenLog = ListenLogCodec.decode(prefs.listenLogJson)
+        webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull()
+        webDavHasPassword = webDavPassword != null
+        backupCount = countBackups()
+        loadInstalledPlugins()
         localFiles = LocalFilesCodec.decode(prefs.localFilesJson).filter { File(it.audioPath).isFile }
         if (localFiles.size != LocalFilesCodec.decode(prefs.localFilesJson).size) {
             prefs.localFilesJson = LocalFilesCodec.encode(localFiles)
@@ -481,6 +526,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tickRepeatLoop()
                 tickAdAutoSkip()
                 checkSleepTimer()
+                val nowTick = SystemClock.elapsedRealtime()
+                if (nowTick - lastBackupCheckAt > 60_000L) {
+                    lastBackupCheckAt = nowTick
+                    maybeAutoBackup()
+                }
             }
         }
     }
@@ -510,6 +560,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.subscriptions = defaults
                 }
                 progress = prefs.loadProgress()
+                maybeAutoBackup()
                 val savedLast = prefs.lastEpisodeId?.takeIf { loaded.episodesById.containsKey(it) }
                 val defaultEp = savedLast?.let { loaded.episodesById[it] }
                     ?: loaded.episodesByShow["hwmym"]?.firstOrNull()
@@ -1512,6 +1563,208 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- 自动备份 / CSV·Markdown 导出 / WebDAV 跨设备同步 ----------
+    private fun backupsDir(): File = File(getApplication<Application>().filesDir, "backups").apply { mkdirs() }
+
+    private fun countBackups(): Int = runCatching {
+        backupsDir().list()?.count { it.matches(Regex("^backup-\\d{4}-\\d{2}-\\d{2}\\.json$")) } ?: 0
+    }.getOrDefault(0)
+
+    fun applyAutoBackup(value: Boolean) {
+        autoBackup = value
+        prefs.autoBackup = value
+        if (value) {
+            maybeAutoBackup(forceToast = true)
+        } else {
+            toast("已关闭自动备份")
+        }
+    }
+
+    /** 每天最多写一份本机备份，保留最近 7 份；仅写应用私有 files/backups，不联网。 */
+    private fun maybeAutoBackup(forceToast: Boolean = false) {
+        val today = BackupRules.dateKey(System.currentTimeMillis())
+        if (!BackupRules.shouldRun(autoBackup, lastBackupDate, today)) return
+        if (autoBackupJob?.isActive == true) return
+        val payload = exportDataJson()
+        lastBackupDate = today
+        prefs.lastBackupDate = today
+        autoBackupJob = viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = backupsDir()
+                    val tmp = File(dir, BackupRules.fileName(today) + ".tmp")
+                    tmp.writeText(payload)
+                    AtomicFiles.replace(tmp, File(dir, BackupRules.fileName(today)))
+                    val names = dir.list()?.toList().orEmpty()
+                    BackupRules.prune(names).forEach { runCatching { File(dir, it).delete() } }
+                }.isSuccess
+            }
+            backupCount = countBackups()
+            if (!ok) {
+                lastBackupDate = ""
+                prefs.lastBackupDate = ""
+                toast("自动备份失败：无法写入本机备份目录")
+            } else if (forceToast) {
+                toast("已备份到本机（保留最近 ${BackupRules.KEEP} 份）")
+            }
+        }
+    }
+
+    fun exportListenCsvToUri(uri: Uri) {
+        val payload = DataExports.listenCsv(listenLog)
+        exportTextToUri(uri, payload, "收听记录 CSV（${listenLog.days.size} 天）")
+    }
+
+    fun exportNotesMarkdownToUri(uri: Uri) {
+        val payload = DataExports.notesMarkdown(notes, bookmarks)
+        exportTextToUri(uri, payload, "笔记与书签 Markdown（${notes.size} 条笔记 · ${bookmarks.size} 条书签）")
+    }
+
+    private fun exportTextToUri(uri: Uri, payload: String, label: String) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        ?: error("无法打开输出文件")
+                }.isSuccess
+            }
+            toast(if (ok) "已导出$label" else "导出失败：无法写入所选文件")
+        }
+    }
+
+    /** 保存 WebDAV 配置：地址只接受 http/https 目录，密码用 Keystore 加密，留空则保留已存密码。 */
+    fun saveWebDavConfig(urlRaw: String, userRaw: String, passwordRaw: String): Boolean {
+        val normalized = WebDavRules.normalizeBase(urlRaw)
+        if (normalized == null) {
+            toast("WebDAV 地址无效：需要 http/https 目录且不能带查询参数")
+            return false
+        }
+        if (passwordRaw.isNotEmpty()) {
+            if (!webDavSecretStore.save(passwordRaw)) {
+                toast("无法加密保存 WebDAV 密码，未保存配置")
+                return false
+            }
+            webDavPassword = passwordRaw
+            webDavHasPassword = true
+        }
+        webDavUrl = normalized
+        webDavUser = userRaw.trim()
+        prefs.webDavUrl = webDavUrl
+        prefs.webDavUser = webDavUser
+        syncMessage = null
+        toast("已保存 WebDAV 配置 · ${WebDavRules.hostLabel(normalized)}")
+        return true
+    }
+
+    fun applySyncEnabled(value: Boolean) {
+        if (value && !webDavConfigured) {
+            toast("请先配置 WebDAV 地址与账号")
+            return
+        }
+        syncEnabled = value
+        prefs.syncEnabled = value
+        if (value) {
+            syncNow()
+        } else {
+            syncJob?.cancel()
+            syncBusy = false
+            syncMessage = null
+            toast("已关闭跨设备同步")
+        }
+    }
+
+    /** 跨设备同步：下载远端快照 → 与本机合并 → 上传合并结果 → 应用合并结果到本机。 */
+    fun syncNow() {
+        if (!webDavConfigured) {
+            toast("请先配置 WebDAV 地址与账号")
+            return
+        }
+        if (syncBusy) return
+        val local = currentSyncSnapshot()
+        val localJson = SyncCodec.encode(local)
+        syncBusy = true
+        syncMessage = "正在同步…"
+        syncJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val client = WebDavClient(webDavUrl, webDavUser, webDavPassword.orEmpty())
+                    val remoteRaw = client.get()
+                    val outgoing = if (remoteRaw != null) {
+                        val remote = SyncCodec.decode(remoteRaw)
+                        SyncCodec.encode(SyncCodec.merge(local, remote))
+                    } else localJson
+                    client.put(outgoing)
+                    outgoing to (remoteRaw != null)
+                }
+            }
+            syncBusy = false
+            result.onSuccess { (outgoing, hadRemote) ->
+                runCatching { applySyncJson(outgoing) }
+                val now = System.currentTimeMillis()
+                lastSyncAt = now
+                prefs.lastSyncAt = now
+                syncMessage = if (hadRemote) "已合并远端与本机数据并上传" else "远端为空，已上传本机数据"
+                toast("跨设备同步完成：${syncMessage}")
+            }.onFailure { error ->
+                val msg = when (error) {
+                    is WebDavException -> error.message ?: "WebDAV 请求失败"
+                    else -> error.message ?: error.javaClass.simpleName
+                }
+                syncMessage = "同步失败：$msg"
+                toast(syncMessage!!)
+            }
+        }
+    }
+
+    // ---------- 清除本地数据 ----------
+    fun clearListenRecords() {
+        clearProgress()
+    }
+
+    /**
+     * 清除全部本地数据：先把偏好 XML 原样拷到 files/broken/prefs-bad-<ts>.json 保留证据（不静默清空），
+     * 再清空偏好、密钥与私有目录文件，最后以 CLEAR_TASK 重新启动 MainActivity 回到首次安装状态。
+     */
+    fun wipeAllLocalData() {
+        syncJob?.cancel()
+        autoBackupJob?.cancel()
+        transcriptJob?.cancel()
+        localBatchJob?.cancel()
+        playback.stopAndClear()
+        runCatching { FloatingSubtitleService.stop(getApplication()) }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val app = getApplication<Application>()
+                    val files = app.filesDir
+                    val broken = File(files, "broken").apply { mkdirs() }
+                    val prefsXml = File(app.applicationInfo.dataDir, "shared_prefs/myt_cover_prefs.xml")
+                    if (prefsXml.isFile) {
+                        val copy = File(broken, "prefs-bad-${System.currentTimeMillis()}.json")
+                        prefsXml.copyTo(copy, overwrite = true)
+                    }
+                    prefs.clearAll()
+                    runCatching { aiSecretStore.clear() }
+                    runCatching { webDavSecretStore.clear() }
+                    files.listFiles()?.forEach { child ->
+                        if (child.name != "broken") runCatching { child.deleteRecursively() }
+                    }
+                    app.cacheDir.listFiles()?.forEach { child -> runCatching { child.deleteRecursively() } }
+                }.isSuccess
+            }
+            if (!ok) {
+                toast("清除本地数据失败：无法清理应用私有目录")
+                return@launch
+            }
+            val app = getApplication<Application>()
+            val intent = Intent(app, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra("myt_wiped", true)
+            app.startActivity(intent)
+        }
+    }
+
     // ---------- 外部 RSS 源 ----------
     private fun externalShowId(url: String): String = "ext:${PodcastRss.stableHash(url, 10)}"
 
@@ -2185,6 +2438,105 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pluginCardsEnabled = value
         prefs.pluginCardsEnabled = value
         toast(if (value) "已启用学习卡片插件" else "已停用学习卡片插件")
+    }
+
+    private fun pluginsDir(): File = File(getApplication<Application>().filesDir, "plugins").apply { mkdirs() }
+
+    /** 启动时从偏好与 files/plugins 目录恢复插件清单（目录里手动放入的合法清单也会被登记）。 */
+    private fun loadInstalledPlugins() {
+        val restored = PluginRules.decodeInstalled(prefs.pluginsJson).toMutableList()
+        val known = restored.map { it.id }.toMutableSet()
+        val now = System.currentTimeMillis()
+        runCatching {
+            pluginsDir().listFiles()?.filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".zip")) }
+                ?.sortedBy { it.name }?.forEach { file ->
+                    if (restored.size >= PluginRules.MAX_PLUGINS) return@forEach
+                    val bytes = runCatching { file.readBytes().let { if (it.size > 2 * 1024 * 1024) null else it } }.getOrNull()
+                        ?: return@forEach
+                    val res = PluginRules.parseBytes(bytes, now)
+                    if (res is PluginRules.Result.Ok && res.plugin.id !in known) {
+                        restored.add(res.plugin)
+                        known.add(res.plugin.id)
+                    }
+                }
+        }
+        installedPlugins = restored.take(PluginRules.MAX_PLUGINS)
+        prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
+    }
+
+    fun pluginSummary(): String =
+        if (installedPlugins.isEmpty()) "内置插件" else "内置插件 + ${installedPlugins.size} 个外部"
+
+    /** 从文件选择插件清单（.json 或含 plugin.json 的 .zip）；只登记清单与宿主能力授权，不执行任何脚本。 */
+    fun installPluginFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val parsed = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            if (out.size() + n > 2 * 1024 * 1024) error("插件包超过 2 MB")
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    } ?: error("无法打开所选文件")
+                    PluginRules.parseBytes(bytes, System.currentTimeMillis())
+                }.getOrElse { PluginRules.Result.Invalid(it.message ?: "无法读取插件清单") }
+            }
+            when (parsed) {
+                is PluginRules.Result.Invalid -> toast("安装插件失败：${parsed.message}")
+                is PluginRules.Result.Ok -> {
+                    val plugin = parsed.plugin
+                    if (installedPlugins.any { it.id == plugin.id }) {
+                        toast("已安装同 id 插件：${plugin.id}（先移除旧版再安装）")
+                        return@launch
+                    }
+                    if (installedPlugins.size >= PluginRules.MAX_PLUGINS) {
+                        toast("最多安装 ${PluginRules.MAX_PLUGINS} 个外部插件")
+                        return@launch
+                    }
+                    val stored = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = pluginsDir()
+                            val tmp = File(dir, "${plugin.id}.json.tmp")
+                            tmp.writeText(PluginRules.encodeManifest(plugin))
+                            AtomicFiles.replace(tmp, File(dir, "${plugin.id}.json"))
+                        }.isSuccess
+                    }
+                    if (!stored) {
+                        toast("安装插件失败：无法写入本机插件目录")
+                        return@launch
+                    }
+                    installedPlugins = installedPlugins + plugin
+                    prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
+                    toast("已安装插件：${plugin.name} v${plugin.version}")
+                }
+            }
+        }
+    }
+
+    fun toggleInstalledPlugin(id: String) {
+        val next = installedPlugins.map { if (it.id == id) it.copy(enabled = !it.enabled) else it }
+        val changed = next.firstOrNull { it.id == id } ?: return
+        installedPlugins = next
+        prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
+        toast(if (changed.enabled) "已启用插件：${changed.name}" else "已停用插件：${changed.name}")
+    }
+
+    fun removeInstalledPlugin(id: String) {
+        val target = installedPlugins.firstOrNull { it.id == id } ?: return
+        installedPlugins = installedPlugins.filterNot { it.id == id }
+        prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
+        runCatching {
+            val dir = pluginsDir()
+            File(dir, "$id.json").delete()
+            File(dir, "$id.zip").delete()
+            File(dir, "$id.json.tmp").delete()
+        }
+        toast("已移除插件：${target.name}")
     }
 
     fun applyModuleTranscript(value: Boolean) {
@@ -3338,7 +3690,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         listenLogDirty = false
         prefs.listenLogJson = ""
         lastListenTickAt = 0L
-        toast("已清空收听进度")
+        toast("已清除收听记录与统计")
     }
 
     fun clearTranscriptCache() {
@@ -3363,6 +3715,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         aiTestJob?.cancel()
         aiAdJobs.values.forEach { it.cancel() }
         aiChapterJobs.values.forEach { it.cancel() }
+        syncJob?.cancel()
+        autoBackupJob?.cancel()
         localBatchJob?.cancel()
         runCatching { updateProgressFromPlayback(save = true) }
         runCatching { persistListenLog() }

@@ -82,6 +82,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         val debugError = if (BuildConfig.DEBUG) intent?.getStringExtra("myt_error") else null
+        if (intent?.getBooleanExtra("myt_wiped", false) == true) {
+            android.widget.Toast.makeText(this, "已清除全部本地数据，应用已重置", android.widget.Toast.LENGTH_SHORT).show()
+        }
         setContent {
             AppRoot(vm, debugError)
         }
