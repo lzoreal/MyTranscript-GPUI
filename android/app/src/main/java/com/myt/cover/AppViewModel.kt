@@ -502,6 +502,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var transcriptEpisodeId: String? = null
     private var transcriptJob: Job? = null
+    /** 单集离线 ASR 缓存是否存在的进程内记忆（主线程访问），避免 AsrPanel 每次重组触盘 stat。 */
+    private val asrCacheMemo = HashMap<String, Boolean>()
 
     private var lastShownError: String? = null
     private var lastProgressUiAt = 0L
@@ -2601,6 +2603,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 transcriptRepository.saveAsrCache(episode.id, result)
+                asrCacheMemo[episode.id] = true
                 asrFraction = null
                 asrStage = ""
                 asrEpisodeId = null
@@ -2639,7 +2642,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else null
     }
 
-    fun hasAsrCache(episodeId: String): Boolean = transcriptRepository.hasAsrCache(episodeId)
+    fun hasAsrCache(episodeId: String): Boolean =
+        asrCacheMemo.getOrPut(episodeId) { transcriptRepository.hasAsrCache(episodeId) }
 
     private fun formatMb(bytes: Long): String = "${(bytes / (1024.0 * 1024.0) * 10).toInt() / 10.0} MB"
 
@@ -4042,6 +4046,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearTranscriptCache() {
         transcriptJob?.cancel()
         transcriptState = TranscriptUiState.Idle
+        asrCacheMemo.clear()
         transcriptRepoClearAsync()
         toast("已清空文字稿缓存")
     }
