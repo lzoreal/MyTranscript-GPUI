@@ -75,7 +75,21 @@ impl AppState {
                         if self.library.downloaded().contains(&ep)
                             || crate::app::download::local_media(&ep).is_some()
                         {
-                            self.offer_transcribe_after_download(&ep, true, cx);
+                            // 拉稿失败时先异步复核磁盘缓存：可能已有可用稿或 ASR 缓存，
+                            // 有稿直接 READY，无稿才询问本机转写（不重新拉远程稿）。
+                            let id = ep.clone();
+                            let tx = self.rt.bus().sender();
+                            if !crate::task::spawn("doc-check", move || {
+                                let has_doc = crate::transcript::has_valid_cache(&id);
+                                let _ = tx.send(AppEvent::PostDownload {
+                                    id,
+                                    n: 0,
+                                    has_doc,
+                                    fetch_failed: true,
+                                });
+                            }) {
+                                self.toast_for("文字稿下载失败".into(), 3600);
+                            }
                         } else {
                             self.toast_for("文字稿下载失败".into(), 3600);
                         }
@@ -769,8 +783,13 @@ impl AppState {
                 }
                 true
             }
-            AppEvent::PostDownload { id, n, has_doc } => {
-                self.after_audio_done_checked(&id, n, has_doc, cx);
+            AppEvent::PostDownload {
+                id,
+                n,
+                has_doc,
+                fetch_failed,
+            } => {
+                self.after_audio_done_checked(&id, n, has_doc, fetch_failed, cx);
                 true
             }
         }

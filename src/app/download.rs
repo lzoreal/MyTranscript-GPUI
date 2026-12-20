@@ -343,6 +343,7 @@ impl AppState {
                 id: id_owned,
                 n,
                 has_doc,
+                fetch_failed: false,
             });
         });
         if !ok {
@@ -356,8 +357,19 @@ impl AppState {
         id: &str,
         n: u64,
         has_doc: bool,
+        fetch_failed: bool,
         cx: &mut Context<Self>,
     ) {
+        if fetch_failed {
+            if has_doc {
+                self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx);
+            } else if self.library.downloaded().contains(id) || local_media(id).is_some() {
+                self.offer_transcribe_after_download(id, true, cx);
+            } else {
+                self.toast_ms("文字稿下载失败", 3600, cx);
+            }
+            return;
+        }
         let module_on = self.module_on("transcript");
         let ep = self.find_episode(id);
         let has_url = ep

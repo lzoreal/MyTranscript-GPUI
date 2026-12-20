@@ -207,10 +207,12 @@ pub enum AppEvent {
         files: Vec<DlFile>,
     },
     /// 下载完成后后台确认了这集有没有可用文字稿，由分发处继续离线分流。
+    /// `fetch_failed = true` 表示公开稿刚拉取失败，本次只复核缓存、不再重新拉取。
     PostDownload {
         id: String,
         n: u64,
         has_doc: bool,
+        fetch_failed: bool,
     },
     /// 搜索/跨集问答在后台批量读到的文字稿缓存（UI 线程不再同步读盘）。
     SearchDocs {
