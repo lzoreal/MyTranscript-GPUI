@@ -210,7 +210,7 @@ pub struct Rank {
     pub count: u32,
 }
 
-// —— 电台（radio-browser）——
+// —— 本机离线媒体 ——
 
 /// 本机 `media/` 里的一集（真壳 `app.offline` 的等价物：key + 大小 + 文字稿）。
 /// 扫描在后台线程完成，结果通过事件回填 `Library::dl_files`，因此模型放在领域层。
@@ -222,6 +222,8 @@ pub struct DlFile {
     pub has_tr: bool,
     pub tr_bytes: u64,
 }
+
+// —— 电台（radio-browser）——
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Station {
