@@ -561,12 +561,9 @@ pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
         .and_then(|u| u.rsplit('.').next())
         .filter(|e| e.len() <= 4)
         .unwrap_or("mp3");
-    let safe = crate::app::soundbite::safe_id(id);
+    let safe = mt_core::hash::safe_id(id);
     let path = dir.join(format!("{safe}.{ext}"));
-    let legacy = dir.join(format!(
-        "{}.{ext}",
-        crate::app::soundbite::legacy_safe_id(id)
-    ));
+    let legacy = dir.join(format!("{}.{ext}", mt_core::hash::legacy_safe_id(id)));
     // 新名命中，或旧版缓存已可用，都直接复用。
     for candidate in [&path, &legacy] {
         if std::fs::metadata(candidate).map(|m| m.len()).unwrap_or(0) > 1024 {
@@ -596,14 +593,13 @@ pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
 pub fn cached_path(id: &str) -> PathBuf {
     crate::store::dir()
         .join("asr")
-        .join(format!("{}.json", crate::app::soundbite::safe_id(id)))
+        .join(format!("{}.json", mt_core::hash::safe_id(id)))
 }
 
 fn legacy_cached_path(id: &str) -> PathBuf {
-    crate::store::dir().join("asr").join(format!(
-        "{}.json",
-        crate::app::soundbite::legacy_safe_id(id)
-    ))
+    crate::store::dir()
+        .join("asr")
+        .join(format!("{}.json", mt_core::hash::legacy_safe_id(id)))
 }
 
 pub fn cache_exists(id: &str) -> bool {

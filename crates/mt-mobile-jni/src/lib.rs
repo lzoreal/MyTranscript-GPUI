@@ -106,6 +106,23 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeBuildInfo<'local>(
     to_jstring(&mut env, &out)
 }
 
+// ---------------------------------------------------------------- 文件名规则
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeSafeNameStem<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    id: JString<'local>,
+) -> jstring {
+    let id = match read_jstring(&mut env, &id) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "stem", move || {
+        Ok(mt_mobile::safe_names::stem(&id))
+    })
+}
+
 // ---------------------------------------------------------------- 文字稿
 
 #[unsafe(no_mangle)]

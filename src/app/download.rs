@@ -5,11 +5,12 @@
 //! `media/` 是唯一事实来源：`library.dl_files` 是它的扫描缓存（下载完成、删除、点刷新时重扫），
 //! 「下载管理」页与离线播放都读这里，不再依赖 `downloaded` 标记自说自话。
 
-use crate::app::soundbite::{bytes_label, legacy_safe_id, media_dir, safe_id};
+use crate::app::soundbite::{bytes_label, media_dir};
 use crate::app::*;
 use crate::data::Episode;
 use crate::state::library::DlFile;
 use crate::state::ui::ConfirmAction;
+use mt_core::hash::{legacy_safe_id, safe_id};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -36,7 +37,7 @@ fn ext_of(url: &str) -> &'static str {
     "mp3"
 }
 
-const MEDIA_EXTS: [&str; 7] = ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"];
+const MEDIA_EXTS: [&str; 7] = crate::app::soundbite::MEDIA_EXTS;
 
 /// 音频落盘之后该走哪条路（纯决策，方便单测覆盖无稿单集的全部分支）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,18 +75,7 @@ pub(crate) fn decide_post_download(
 
 /// 本机已落盘的这一集：`media/<safe id>.<ext>`（优先新命名，兼容旧版净化名）。
 pub fn local_media(id: &str) -> Option<PathBuf> {
-    let dir = media_dir();
-    let canonical = safe_id(id);
-    let legacy = legacy_safe_id(id);
-    for base in [&canonical, &legacy] {
-        for ext in MEDIA_EXTS {
-            let p = dir.join(format!("{base}.{ext}"));
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
-    None
+    crate::app::soundbite::find_local_media(id)
 }
 
 /// 文字稿缓存的大小：真壳行里会写「文字稿 N KB」，没有就只写「仅音频」。

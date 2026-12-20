@@ -95,18 +95,6 @@ fn duration_secs(s: &str) -> u32 {
     }
 }
 
-/// 按字节上限安全截断，绝不切进多字节字符中间。
-fn clip_utf8(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
 /// 最近一条大致的日期文案（保留 feed 原文，界面按官方显示 `11月16日` 之类）。
 fn short_date(raw: &str) -> String {
     let raw = raw.trim();
@@ -197,7 +185,7 @@ fn parse_feed_impl(xml: &str, feed_url: &str, limit: Option<usize>) -> ParsedFee
         if limit.is_some_and(|lim| items.len() >= lim) {
             break;
         }
-        let seg = clip_utf8(chunk, 20000);
+        let seg = mt_core::text::clip_utf8(chunk, 20000);
         let it_title = tag_text(seg, "title").unwrap_or_else(|| "未命名单集".into());
         let raw_date = tag_text(seg, "pubDate")
             .or_else(|| tag_text(seg, "updated"))

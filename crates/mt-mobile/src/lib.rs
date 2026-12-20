@@ -16,6 +16,7 @@ pub mod opml;
 pub mod podcast;
 pub mod reader;
 pub mod rules;
+pub mod safe_names;
 pub mod search;
 pub mod study;
 pub mod sync;
@@ -30,6 +31,6 @@ pub fn build_info() -> serde_json::Value {
         "abi": ABI,
         "crate": env!("CARGO_PKG_VERSION"),
         "storeSchema": mt_core::SCHEMA,
-        "modules": ["transcript", "search", "study", "reader", "adscan", "rules", "opml", "ask", "excerpt", "intensive", "sync", "podcast"],
+        "modules": ["transcript", "search", "study", "reader", "adscan", "rules", "opml", "ask", "excerpt", "intensive", "sync", "podcast", "safeNames"],
     })
 }

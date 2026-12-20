@@ -5,6 +5,7 @@ import android.util.Log
 import com.myt.cover.data.OpmlCodec
 import com.myt.cover.data.OpmlFeed
 import com.myt.cover.data.PodcastRss
+import com.myt.cover.data.SafeNames
 import com.myt.cover.data.SyncCodec
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
@@ -597,6 +598,21 @@ object RustSelfCheck {
         val rXml = RustCore.opmlBuild("我的订阅 & 备份", feedsToBuild)
         check("opml:build", rXml == kXml, "kotlin=${kXml.length} rust=${rXml?.length}")
         check("opml:roundtrip", RustCore.opmlParse(kXml) == kFeeds.let { OpmlCodec.parseKotlin(kXml) })
+
+        // 8) 本机缓存文件名 stem（mt-mobile::safe_names / mt-core::hash::safe_id）
+        for (id in listOf(
+            "guid-123_abc",
+            "",
+            "a",
+            "https://cdn.example/ep?id=1",
+            "https://cdn.example/ep?id=2",
+            "中文 id/含空格",
+            "x".repeat(100),
+        )) {
+            val kStem = SafeNames.stemKotlin(id)
+            val rStem = RustCore.safeNameStem(id)
+            check("safeName:${id.take(16)}", rStem == kStem, "kotlin=$kStem rust=$rStem")
+        }
 
         val summary = "PARITY ${if (ok) "PASS" else "FAIL"} ${passed.size} checks: ${passed.joinToString(",")}"
         if (ok) Log.i(TAG, summary) else Log.w(TAG, summary)

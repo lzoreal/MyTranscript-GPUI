@@ -78,6 +78,7 @@ object RustCore {
 
     private external fun nativeAbiVersion(): Int
     private external fun nativeBuildInfo(): String
+    private external fun nativeSafeNameStem(id: String): String
     private external fun nativeTranscriptParse(raw: String): String
     private external fun nativeTranscriptSample(): String
     private external fun nativeTranscriptSearch(linesJson: String, query: String): String
@@ -142,6 +143,15 @@ object RustCore {
     private external fun nativePodcastDecodeEntities(value: String): String
 
     // ------------------------------------------------------------ 文字稿
+
+    /** 单集 id → 稳定、单射的文件名 stem（与桌面端 `mt-core::hash::safe_id` 同口径）。 */
+    fun safeNameStem(id: String): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeSafeNameStem(id) }.getOrNull()
+        return envelope(rawJson, "stem") { root ->
+            root.optString("stem").takeIf { it.isNotEmpty() }
+        }
+    }
 
     /** 解析文字稿 JSON（segments / lines / transcript / 顶层数组）。 */
     fun transcriptParse(raw: String): List<TranscriptLine>? {

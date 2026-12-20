@@ -137,5 +137,4 @@ class TranscriptRepository(private val context: Context) {
             connection.disconnect()
         }
     }
-
-    }
+}

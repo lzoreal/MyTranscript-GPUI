@@ -35,6 +35,7 @@ pub mod store;
 pub mod study;
 pub mod study_ai;
 pub mod study_store;
+pub mod text;
 pub mod time;
 pub mod transcript;
 

@@ -26,14 +26,11 @@ pub fn cache_dir() -> PathBuf {
 }
 
 pub fn cache_path(id: &str) -> PathBuf {
-    cache_dir().join(format!("{}.json", crate::app::soundbite::safe_id(id)))
+    cache_dir().join(format!("{}.json", mt_core::hash::safe_id(id)))
 }
 
 fn legacy_cache_path(id: &str) -> PathBuf {
-    cache_dir().join(format!(
-        "{}.json",
-        crate::app::soundbite::legacy_safe_id(id)
-    ))
+    cache_dir().join(format!("{}.json", mt_core::hash::legacy_safe_id(id)))
 }
 
 /// 读缓存时的实际路径：优先新命名，找不到再回退旧版净化名（历史缓存兼容）。

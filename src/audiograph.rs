@@ -189,7 +189,7 @@ pub fn analyze_url(url: &str, id: &str) -> crate::error::AppResult<Graph> {
 pub fn cache_path(id: &str) -> PathBuf {
     crate::store::dir()
         .join("graph")
-        .join(format!("{}.json", crate::app::soundbite::safe_id(id)))
+        .join(format!("{}.json", mt_core::hash::safe_id(id)))
 }
 
 pub fn load_cached(id: &str) -> Option<Graph> {
