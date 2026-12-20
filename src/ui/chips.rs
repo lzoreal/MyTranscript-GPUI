@@ -72,10 +72,11 @@ pub fn chip(motion: &crate::motion::Motion, p: &Palette, label: &str, active: bo
                 .border_color(p.accent_ink)
                 .bg(p.accent.opacity(0.1))
                 .text_color(p.bright),
+            // 真壳 `.chip.active`：accent-ink 字色 + accent 50% 描边 + accent 12% 底。
             _ => base
-                .border_color(p.accent)
-                .bg(p.accent)
-                .text_color(p.on_accent),
+                .border_color(p.accent.opacity(0.5))
+                .bg(p.accent.opacity(0.12))
+                .text_color(p.accent_ink),
         }
     } else {
         motion.hover_fade(format!("chip-{label}"), p.line, p.accent, p.muted, p.ink)(
