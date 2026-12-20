@@ -183,6 +183,22 @@ pub enum AppEvent {
     Hotkey(crate::hotkey::HotkeyAction),
     /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
     MediaButton(crate::smtc::MediaButton),
+    /// 搜索/跨集问答在后台批量读到的文字稿缓存（UI 线程不再同步读盘）。
+    SearchDocs {
+        items: Vec<(String, Option<Doc>)>,
+    },
+    /// 后台检查哪些单集有文字稿缓存，供「索引当前节目 / 索引全部订阅」写 indexed。
+    IndexScan {
+        ids: Vec<String>,
+    },
+    /// 跨集检索/问答在后台算出的命中（`req` 是面板请求代号，丢弃迟到的旧结果）。
+    AskLibHits {
+        ep: String,
+        req: u64,
+        ai: bool,
+        hits: Vec<mt_core::crossask::LibHit>,
+        corpus_n: usize,
+    },
 }
 
 impl AppEvent {
@@ -226,6 +242,9 @@ impl AppEvent {
             Self::HotkeyOk { .. } => "hotkey-ok",
             Self::Hotkey(_) => "hotkey",
             Self::MediaButton(_) => "media-button",
+            Self::SearchDocs { .. } => "search-docs",
+            Self::IndexScan { .. } => "index-scan",
+            Self::AskLibHits { .. } => "ask-lib-hits",
         }
     }
 }
@@ -252,6 +271,7 @@ pub enum Task {
     Download,
     Model,
     LocalAsr,
+    IndexScan,
 }
 
 /// 一条通道的两端。`Runtime` 持有它，克隆 `tx` 交给后台线程。

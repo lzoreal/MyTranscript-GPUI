@@ -211,6 +211,9 @@ impl AppState {
         let mut body = div().flex().flex_col();
         let want_ep = tab == 0 || tab == 2 || tab == 4;
         let want_show = tab == 0 || tab == 1 || tab == 3;
+        if tab == 4 && !q.is_empty() {
+            self.ensure_search_docs();
+        }
         let mut rows: Vec<Episode> = Vec::new();
         if want_ep {
             rows = self
@@ -224,12 +227,13 @@ impl AppState {
                             && (q.is_empty() || doc_has(self.rt.doc().as_ref(), &q));
                     }
                     if tab == 4 {
+                        let cached = self.rt.search_docs().get(&e.id);
                         return self.library.indexed().contains(&e.id)
                             && (q.is_empty()
                                 || e.title.to_lowercase().contains(&q)
                                 || e.show.to_lowercase().contains(&q)
-                                || crate::transcript::cached(e)
-                                    .map(|d| doc_has(Some(&d), &q))
+                                || cached
+                                    .map(|d| doc_has(Some(d.as_ref()), &q))
                                     .unwrap_or(false));
                     }
                     q.is_empty()

@@ -277,6 +277,7 @@ impl AppState {
         if crate::asr::cache_exists(id) {
             crate::asr::clear_cached(id);
             crate::transcript::clear_cached(id);
+            self.invalidate_search_doc(id);
             if self.rt.doc_for() == id {
                 *self.rt.doc_mut() = None;
                 *self.rt.doc_base_mut() = None;

@@ -82,6 +82,10 @@ pub struct Runtime {
     doc_fetch: Option<String>,
     /// 实验数据（导入 JSON / VTT）覆盖前的原稿：供「还原」恢复，换集即清空
     doc_base: Option<Doc>,
+    /// 搜索页「文字稿库」/ 跨集检索的后台读盘缓存（UI 线程只读内存）
+    search_docs: HashMap<String, Arc<Doc>>,
+    search_docs_loading: HashSet<String>,
+    search_docs_attempted: HashSet<String>,
 
     // —— AI / 翻译 / ASR ——
     /// 拉到/点选过的模型清单（只活在本次会话）
@@ -241,6 +245,9 @@ impl Runtime {
             doc_for: String::new(),
             doc_fetch: None,
             doc_base: None,
+            search_docs: HashMap::new(),
+            search_docs_loading: HashSet::new(),
+            search_docs_attempted: HashSet::new(),
 
             ai_models: Vec::new(),
             ai_models_status: None,
@@ -431,6 +438,24 @@ impl Runtime {
     }
     pub fn doc_fetch_mut(&mut self) -> &mut Option<String> {
         &mut self.doc_fetch
+    }
+    pub fn search_docs(&self) -> &HashMap<String, Arc<Doc>> {
+        &self.search_docs
+    }
+    pub fn search_docs_mut(&mut self) -> &mut HashMap<String, Arc<Doc>> {
+        &mut self.search_docs
+    }
+    pub fn search_docs_loading(&self) -> &HashSet<String> {
+        &self.search_docs_loading
+    }
+    pub fn search_docs_loading_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.search_docs_loading
+    }
+    pub fn search_docs_attempted(&self) -> &HashSet<String> {
+        &self.search_docs_attempted
+    }
+    pub fn search_docs_attempted_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.search_docs_attempted
     }
     pub fn doc_base(&self) -> &Option<Doc> {
         &self.doc_base

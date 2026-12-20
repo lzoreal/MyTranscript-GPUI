@@ -45,11 +45,13 @@ impl AppState {
         only_slug: Option<String>,
         cx: &mut gpui::Context<Self>,
     ) {
-        let mut added = 0usize;
-        let mut ids = Vec::new();
-        // 先只读地筛出「有文字稿缓存」的集 id，再统一写 `indexed`（读写分两段，避免借用打架）
-        let mut markable = Vec::new();
-        for e in self.library.episodes().iter() {
+        if self.busy(crate::events::Task::IndexScan) {
+            return;
+        }
+        // 只读地筛出候选 id（纯内存），逐个读文字稿缓存交给后台线程，
+        // 避免点一下按钮就把 UI 线程卡在磁盘 IO/JSON 解析上。
+        let mut eligible: Vec<String> = Vec::new();
+        for e in self.library.episodes() {
             if let Some(slug) = only_slug.as_ref()
                 && &e.slug != slug
             {
@@ -58,24 +60,17 @@ impl AppState {
             if !self.library.subscribed().contains(&e.slug) && only_slug.is_none() {
                 continue;
             }
-            if crate::transcript::cached(e).is_some() {
-                markable.push(e.id.clone());
-            }
+            eligible.push(e.id.clone());
         }
-        for id in markable {
-            if self.library.indexed_mut().insert(id.clone()) {
-                added += 1;
-                ids.push(id);
-            }
-        }
-        let total = self.library.indexed().len();
-        if added == 0 {
-            self.toast(
-                format!("索引已是最新：{total} 集（没有文字稿缓存的单集不会被索引）"),
-                cx,
-            );
-        } else {
-            self.toast(format!("已索引 {added} 集，共 {total} 集"), cx);
-        }
+        self.claim(crate::events::Task::IndexScan);
+        let tx = self.rt.bus().sender();
+        crate::task::spawn("index-scan", move || {
+            let ids = eligible
+                .into_iter()
+                .filter(|id| crate::transcript::cached_by_id(id).is_some())
+                .collect();
+            let _ = tx.send(crate::events::AppEvent::IndexScan { ids });
+        });
+        self.toast("正在检查文字稿缓存…", cx);
     }
 }

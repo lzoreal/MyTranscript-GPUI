@@ -295,6 +295,7 @@ impl AppState {
             ..Default::default()
         };
         crate::transcript::store_doc(id, &doc);
+        self.invalidate_search_doc(id);
         let is_current = self.current_episode().map(|e| e.id == id).unwrap_or(false);
         if is_current {
             *self.rt.doc_mut() = Some(doc);

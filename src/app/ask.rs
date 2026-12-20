@@ -28,6 +28,8 @@ pub struct AskPanel {
     pub busy: bool,
     /// 防抖代号：每次输入 +1，定时任务醒来时代号不对就放弃（真壳 `clearTimeout`）
     pub seq: u64,
+    /// 跨集检索/问答请求代号：后台结果回来时对不上就丢弃，避免旧查询覆盖新结果。
+    pub lib_seq: u64,
 }
 
 impl AskPanel {
@@ -71,6 +73,7 @@ impl AppState {
     pub fn ask_set_scope(&mut self, scope: u8, cx: &mut Context<Self>) {
         let a = self.ui.ask_mut();
         a.scope = scope.min(2);
+        a.lib_seq += 1;
         a.searched = false;
         a.hits.clear();
         a.lib_hits.clear();
@@ -79,12 +82,9 @@ impl AppState {
         cx.notify();
     }
 
-    /// 为跨集问答装载语料：读本地文字稿缓存（当前集优先用内存里的 doc）。
-    fn cross_corpus(&self, scope: u8) -> Vec<CorpusEp> {
-        let Some(cur) = self.current_episode().cloned() else {
-            return Vec::new();
-        };
-        let mut eps: Vec<crate::data::Episode> = if scope == 1 {
+    /// 只在内存里筛出跨集问答要看的单集（不读盘）。
+    fn cross_eps(&self, scope: u8, cur: &crate::data::Episode) -> Vec<crate::data::Episode> {
+        let mut out: Vec<crate::data::Episode> = if scope == 1 {
             self.library
                 .episodes()
                 .iter()
@@ -99,33 +99,8 @@ impl AppState {
                 .cloned()
                 .collect()
         };
-        if !eps.iter().any(|e| e.id == cur.id) {
-            eps.insert(0, cur.clone());
-        }
-        let mut out: Vec<CorpusEp> = Vec::new();
-        for ep in eps {
-            let doc = if ep.id == cur.id {
-                self.rt
-                    .doc()
-                    .clone()
-                    .filter(|d| !d.cues.is_empty())
-                    .or_else(|| transcript::cached(&ep))
-            } else {
-                transcript::cached(&ep)
-            };
-            let Some(d) = doc.filter(|d| !d.cues.is_empty()) else {
-                continue;
-            };
-            out.push(CorpusEp {
-                id: ep.id.clone(),
-                show: ep.show.clone(),
-                title: ep.title.clone(),
-                cues: d
-                    .cues
-                    .iter()
-                    .map(|c| (c.t, c.t, c.en.clone(), c.zh.clone().unwrap_or_default()))
-                    .collect(),
-            });
+        if !out.iter().any(|e| e.id == cur.id) {
+            out.insert(0, cur.clone());
         }
         out
     }
@@ -204,7 +179,9 @@ impl AppState {
                     return;
                 }
                 if this.ask_q().is_empty() {
+                    this.ui.ask_mut().lib_seq += 1;
                     this.ui.ask_mut().hits.clear();
+                    this.ui.ask_mut().lib_hits.clear();
                     this.ui.ask_mut().searched = false;
                     cx.notify();
                     return;
@@ -244,19 +221,112 @@ impl AppState {
             self.ui.ask_mut().hits = hits.into_iter().take(6).collect();
             self.ui.ask_mut().lib_hits.clear();
         } else {
-            let corpus = self.cross_corpus(scope);
-            let hits = crossask::search_library(&corpus, &q, 8);
-            crate::log_debug!(
-                "ask",
-                "跨集检索「{q}」命中 {} 段（单集={}，范围={}）",
-                hits.len(),
-                corpus.len(),
-                scope
-            );
-            self.ui.ask_mut().lib_hits = hits;
-            self.ui.ask_mut().hits.clear();
+            let Some(cur) = self.current_episode().cloned() else {
+                self.ui.ask_mut().lib_hits.clear();
+                cx.notify();
+                return;
+            };
+            let eps = self.cross_eps(scope, &cur);
+            let cur_doc = if self.rt.doc_for() == &cur.id {
+                self.rt.doc().clone().filter(|d| !d.cues.is_empty())
+            } else {
+                None
+            };
+            let req = self.ui.ask().lib_seq + 1;
+            self.ui.ask_mut().lib_seq = req;
+            self.ui.ask_mut().lib_hits.clear();
+            let tx = self.rt.bus().sender();
+            let cur_id = cur.id.clone();
+            let q2 = q.clone();
+            crate::log_debug!("ask", "跨集检索「{q}」已交给后台（范围={scope}）");
+            crate::task::spawn("ask-lib-search", move || {
+                let corpus = build_cross_corpus(eps, &cur_id, cur_doc);
+                let hits = crossask::search_library(&corpus, &q2, 8);
+                let _ = tx.send(crate::events::AppEvent::AskLibHits {
+                    ep: cur_id,
+                    req,
+                    ai: false,
+                    hits,
+                    corpus_n: corpus.len(),
+                });
+            });
         }
         cx.notify();
+    }
+
+    /// 跨集检索/问答的后台结果回收（迟到的旧请求直接丢弃）。
+    pub(crate) fn ask_lib_hits(
+        &mut self,
+        ep: String,
+        req: u64,
+        ai: bool,
+        hits: Vec<LibHit>,
+        corpus_n: usize,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.ui.ask().ep != ep || self.ui.ask().lib_seq != req {
+            return false;
+        }
+        if !ai {
+            self.ui.ask_mut().searched = true;
+            self.ui.ask_mut().lib_hits = hits;
+            self.ui.ask_mut().hits.clear();
+            crate::log_debug!(
+                "ask",
+                "后台跨集检索完成：单集={corpus_n}，命中={}",
+                self.ui.ask().lib_hits.len()
+            );
+            cx.notify();
+            return true;
+        }
+        if corpus_n == 0 {
+            self.ui.ask_mut().busy = false;
+            self.ui.ask_mut().searched = false;
+            self.ui.ask_mut().hits.clear();
+            self.ui.ask_mut().lib_hits.clear();
+            self.ui.ask_mut().answer =
+                "还没有可检索的跨集文字稿。先把节目里的单集打开一遍（加载/索引文字稿）再来问。"
+                    .to_string();
+            // 不是「没配置 AI」：不要落到带「去 AI 学英语设置」按钮的 setup 分支
+            self.ui.ask_mut().error = Some("nocorpus".into());
+            cx.notify();
+            return true;
+        }
+        if !self.study_ready() {
+            self.ui.ask_mut().busy = false;
+            let model = self.study_model();
+            self.ui.ask_mut().answer = if model.is_empty() {
+                "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。".to_string()
+            } else {
+                format!(
+                    "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。（当前模型：{model}）"
+                )
+            };
+            self.ui.ask_mut().error = Some("setup".into());
+            cx.notify();
+            return true;
+        }
+        if hits.is_empty() {
+            self.ui.ask_mut().busy = false;
+            self.ui.ask_mut().searched = false;
+            self.ui.ask_mut().hits.clear();
+            self.ui.ask_mut().lib_hits.clear();
+            self.ui.ask_mut().answer =
+                "这些节目里没有和这个问题相关的原话，模型没有依据可讲。换个说法再问。".to_string();
+            self.ui.ask_mut().error = None;
+            cx.notify();
+            return true;
+        }
+        self.ui.ask_mut().searched = true;
+        self.ui.ask_mut().lib_hits = hits;
+        self.ui.ask_mut().hits.clear();
+        crate::log_info!(
+            "ask",
+            "跨集问答命中已就绪：单集={corpus_n}，片段={}",
+            self.ui.ask().lib_hits.len()
+        );
+        cx.notify();
+        true
     }
 
     /// 「AI 回答」：本集走真壳原版；跨集装载多集文字稿并标注 `[节目名 m:ss]`。
@@ -323,58 +393,70 @@ impl AppState {
             self.toast("先写一个问题。", cx);
             return;
         }
-        let corpus = self.cross_corpus(scope);
-        if corpus.is_empty() {
+        let Some(cur) = self.current_episode().cloned() else {
             self.ui.ask_mut().answer =
                 "还没有可检索的跨集文字稿。先把节目里的单集打开一遍（加载/索引文字稿）再来问。"
                     .to_string();
-            // 不是「没配置 AI」：不要落到带「去 AI 学英语设置」按钮的 setup 分支
             self.ui.ask_mut().error = Some("nocorpus".into());
             cx.notify();
             return;
-        }
-        if !self.study_ready() {
-            let model = self.study_model();
-            self.ui.ask_mut().answer = if model.is_empty() {
-                "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。".to_string()
-            } else {
-                format!(
-                    "还没配置 AI。在「设置 → AI 接口」填写 API 地址、Key 和模型（问答与 AI 学英语共用同一份配置）。（当前模型：{model}）"
-                )
-            };
-            self.ui.ask_mut().error = Some("setup".into());
-            cx.notify();
-            return;
-        }
-        let hits = crossask::pick_library_context(&corpus, &q, crossask::LIB_TOP);
-        if hits.is_empty() {
-            self.ui.ask_mut().searched = false;
-            self.ui.ask_mut().hits.clear();
-            self.ui.ask_mut().lib_hits.clear();
-            self.ui.ask_mut().answer =
-                "这些节目里没有和这个问题相关的原话，模型没有依据可讲。换个说法再问。".to_string();
-            self.ui.ask_mut().error = None;
-            cx.notify();
-            return;
-        }
-        self.ui.ask_mut().searched = true;
-        self.ui.ask_mut().lib_hits = hits.clone();
-        self.ui.ask_mut().hits.clear();
-        let cfg = self.llm_config();
-        let prompt = crossask::build_library_prompt(&q, &hits);
-        let tx = self.rt.bus().sender();
+        };
+        let eps = self.cross_eps(scope, &cur);
+        let cur_doc = if self.rt.doc_for() == &cur.id {
+            self.rt.doc().clone().filter(|d| !d.cues.is_empty())
+        } else {
+            None
+        };
+        let can_chat = self.study_ready();
+        let cfg = if can_chat {
+            Some(self.llm_config())
+        } else {
+            None
+        };
+        let req = self.ui.ask().lib_seq + 1;
+        self.ui.ask_mut().lib_seq = req;
         self.ui.ask_mut().busy = true;
         self.ui.ask_mut().answer = String::new();
         self.ui.ask_mut().error = None;
-        crate::log_info!(
-            "ask",
-            "跨集问答「{q}」送 {} 段原话（单集={}）",
-            hits.len(),
-            corpus.len()
-        );
+        let tx = self.rt.bus().sender();
+        let cur_id = cur.id.clone();
+        let q2 = q.clone();
+        crate::log_info!("ask", "跨集问答「{q}」已交给后台（范围={scope}）");
         crate::task::spawn("ask-lib", move || {
-            let r = crate::ai::chat(&cfg, crossask::LIB_SYSTEM, &prompt);
-            let _ = tx.send(crate::events::AppEvent::Ask(r));
+            let corpus = build_cross_corpus(eps, &cur_id, cur_doc);
+            if !can_chat || corpus.is_empty() {
+                let _ = tx.send(crate::events::AppEvent::AskLibHits {
+                    ep: cur_id,
+                    req,
+                    ai: true,
+                    hits: Vec::new(),
+                    corpus_n: corpus.len(),
+                });
+                return;
+            }
+            let hits = crossask::pick_library_context(&corpus, &q2, crossask::LIB_TOP);
+            if hits.is_empty() {
+                let _ = tx.send(crate::events::AppEvent::AskLibHits {
+                    ep: cur_id,
+                    req,
+                    ai: true,
+                    hits,
+                    corpus_n: corpus.len(),
+                });
+                return;
+            }
+            let prompt = crossask::build_library_prompt(&q2, &hits);
+            let _ = tx.send(crate::events::AppEvent::AskLibHits {
+                ep: cur_id,
+                req,
+                ai: true,
+                hits: hits.clone(),
+                corpus_n: corpus.len(),
+            });
+            if let Some(cfg) = cfg {
+                let r = crate::ai::chat(&cfg, crossask::LIB_SYSTEM, &prompt);
+                let _ = tx.send(crate::events::AppEvent::Ask(r));
+            }
         });
         cx.notify();
     }
@@ -414,4 +496,34 @@ impl AppState {
         self.toast(format!("跳到 {}", ask::clock_label(at)), cx);
         cx.notify();
     }
+}
+
+/// 在后台线程里把单集列表 + 本地文字稿缓存拼成跨集语料。
+fn build_cross_corpus(
+    eps: Vec<crate::data::Episode>,
+    cur_id: &str,
+    cur_doc: Option<crate::transcript::Doc>,
+) -> Vec<CorpusEp> {
+    let mut out: Vec<CorpusEp> = Vec::new();
+    for ep in eps {
+        let doc = if ep.id == cur_id {
+            cur_doc.clone().or_else(|| transcript::cached(&ep))
+        } else {
+            transcript::cached(&ep)
+        };
+        let Some(d) = doc.filter(|d| !d.cues.is_empty()) else {
+            continue;
+        };
+        out.push(CorpusEp {
+            id: ep.id.clone(),
+            show: ep.show.clone(),
+            title: ep.title.clone(),
+            cues: d
+                .cues
+                .iter()
+                .map(|c| (c.t, c.t, c.en.clone(), c.zh.clone().unwrap_or_default()))
+                .collect(),
+        });
+    }
+    out
 }

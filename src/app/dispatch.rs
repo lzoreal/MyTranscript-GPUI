@@ -56,6 +56,7 @@ impl AppState {
                     if let Some(d) = doc.as_ref() {
                         crate::transcript::store_doc(&ep, d);
                     }
+                    self.invalidate_search_doc(&ep);
                     self.rt.dl_asr_err_mut().remove(&ep);
                     self.library.indexed_mut().insert(ep.clone());
                 }
@@ -456,6 +457,36 @@ impl AppState {
                     }
                 }
                 cx.notify();
+                true
+            }
+            AppEvent::AskLibHits {
+                ep,
+                req,
+                ai,
+                hits,
+                corpus_n,
+            } => self.ask_lib_hits(ep, req, ai, hits, corpus_n, cx),
+            AppEvent::SearchDocs { items } => {
+                self.on_search_docs(items);
+                true
+            }
+            AppEvent::IndexScan { ids } => {
+                self.done(Task::IndexScan);
+                let mut added = 0usize;
+                for id in ids {
+                    if self.library.indexed_mut().insert(id) {
+                        added += 1;
+                    }
+                }
+                let total = self.library.indexed().len();
+                if added == 0 {
+                    self.toast_for(
+                        format!("索引已是最新：{total} 集（没有文字稿缓存的单集不会被索引）"),
+                        2600,
+                    );
+                } else {
+                    self.toast_for(format!("已索引 {added} 集，共 {total} 集"), 2600);
+                }
                 true
             }
             AppEvent::Ask(res) => self.ask_result(res),

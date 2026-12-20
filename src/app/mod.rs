@@ -121,6 +121,7 @@ mod playlists;
 mod radio_edit;
 mod render;
 mod rules;
+mod search_docs;
 mod share;
 mod showprefs;
 pub(crate) use showprefs::{episode_date, show_absolute_feed, show_host, show_time};
