@@ -743,7 +743,10 @@ impl AppState {
 
         // 4 列封面网格。真站 `.pod-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}`
         // 是等分列、随容器收缩，不是写死 320 —— 浮岛侧栏吃掉一条竖带后照样四列放得下。
-        let page_w = if maxi || mono {
+        let page_w = if maxi {
+            // 极简放大目录面板铺满版心，四列卡按面板内宽等分。
+            (self.ui.content_w() - 50.).max(320.)
+        } else if mono {
             (self.ui.content_w() - 310.).max(320.)
         } else if custom {
             (self.ui.content_w() - 34.).max(320.)
@@ -755,7 +758,8 @@ impl AppState {
             }
             .min(self.ui.content_w())
         };
-        let card_w = ((page_w - 36.) / 4.).max(132.);
+        // 极简放大目录面板两侧各 24px 内距，卡片要再扣掉这 48px 才能稳定四列。
+        let card_w = ((page_w - if maxi { 160. } else { 36. }) / 4.).max(132.);
         let art_w = card_w - 2.;
         let mut grid = div().flex().flex_wrap().gap(px(12.));
         for show in filtered.iter() {
