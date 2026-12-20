@@ -73,7 +73,7 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", custom)
+                    ui::pill_button(self.rt.motion(), p, "⇩ 选择导入内置源", custom)
                         .when(custom, |d| d.rounded(px(999.)))
                         .when(maxi, |d| {
                             d.bg(gpui::rgb(0x0b0b0c))

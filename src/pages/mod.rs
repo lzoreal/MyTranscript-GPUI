@@ -360,7 +360,7 @@ impl AppState {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .h(px(210.))
+            .h(px(if p.pack.island() { 260. } else { 210. }))
             .px(px(20.))
             .py(px(26.))
             .border_1()

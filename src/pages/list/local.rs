@@ -5,7 +5,7 @@ use crate::app::AppState;
 use crate::theme::Palette;
 use crate::theme::tokens;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, IntoElement, div, px};
+use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub(in crate::pages) fn local_console(
@@ -33,7 +33,7 @@ impl AppState {
                     this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);
                 })),
         );
-        let acts = if local_n > 0 {
+        let acts = if local_n > 0 || p.pack.island() {
             acts.child(
                 ui::pill_button(self.rt.motion(), p, "清空列表", false)
                     .id("lf-clear")
@@ -48,24 +48,12 @@ impl AppState {
         let head = ui::page_head(p, "LOCAL AUDIO", "本地文件", &sub, acts);
 
         let body = if self.library.local_files().is_empty() {
+            // 真壳 `renderLocal()` → `emptyLine(...)`：空态只有圆点 + 说明，
+            // 导入入口固定在页头右上角，不在框里再放一颗重复按钮。
             let empty = Self::con_empty(
                 p,
                 "还没有本地音频，导入文件夹会递归扫描 3 层内的音频文件。",
-                Some(
-                    ui::pill_button(self.rt.motion(), p, "＋ 导入文件夹", true)
-                        .id("lf-empty-import")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let Some(dir) = rfd::FileDialog::new().pick_folder() else {
-                                return;
-                            };
-                            let mut found = Vec::new();
-                            Self::scan_audio(&dir, 3, &mut found);
-                            let n = found.len();
-                            this.library.local_files_mut().extend(found);
-                            this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);
-                        }))
-                        .into_any_element(),
-                ),
+                None,
                 140.,
                 0.,
             );

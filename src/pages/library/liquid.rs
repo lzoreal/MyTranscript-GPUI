@@ -29,7 +29,7 @@ impl AppState {
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "选择导入内置源", false)
+                    ui::pill_button(self.rt.motion(), p, "⇩ 选择导入内置源", false)
                         .when(light, |d| d.rounded(px(999.)))
                         .id("lib-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -38,13 +38,13 @@ impl AppState {
                         })),
                 )
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "OPML 导入", false)
+                    ui::pill_button(self.rt.motion(), p, "⇧ OPML 导入", false)
                         .when(light, |d| d.rounded(px(999.)))
                         .id("lib-opml-in")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_import(cx))),
                 )
                 .child(
-                    ui::pill_button(self.rt.motion(), p, "OPML 导出", false)
+                    ui::pill_button(self.rt.motion(), p, "⇩ OPML 导出", false)
                         .when(light, |d| d.rounded(px(999.)))
                         .id("lib-opml-out")
                         .on_click(cx.listener(|this, _, _, cx| this.opml_export(cx))),
