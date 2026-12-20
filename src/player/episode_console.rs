@@ -39,6 +39,7 @@ impl AppState {
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
         let poster = p.pack.poster();
         let g2 = p.pack == crate::theme::Pack::Glass2;
+        let mt = p.pack == crate::theme::Pack::MonoTech;
         let ep_label = if poster {
             "网页版仅音频"
         } else if !cap_on {
@@ -221,6 +222,9 @@ impl AppState {
                     .text_size(px(11.))
                     .text_color(p.accent)
             })
+            .when(mt, |d| {
+                d.font_family("Consolas").text_color(p.accent).mb(px(8.))
+            })
             .mb(px(7.))
             .child(ui::tracked("EPISODE"));
         let title = div()
@@ -231,6 +235,12 @@ impl AppState {
                 FontWeight::SEMIBOLD
             } else {
                 FontWeight::EXTRA_BOLD
+            })
+            .when(mt, |d| {
+                d.font_family("Consolas")
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(27.))
+                    .text_color(p.bright)
             })
             .text_color(p.ink)
             .mt(px(4.))
@@ -247,6 +257,7 @@ impl AppState {
             .mb(px(13.))
             .text_size(px(11.))
             .line_height(px(15.5))
+            .when(mt, |d| d.font_family("Consolas").text_size(px(11.5)))
             .text_color(p.muted)
             .child(div().child(ep.show.clone()))
             .child(div().child(ep_label));
@@ -274,6 +285,16 @@ impl AppState {
                     gpui::linear_color_stop(gpui::rgba(0xb6c5ffe6), 1.),
                 ))
             })
+            .when(mt, |d| {
+                d.p(px(24.))
+                    .rounded(px(2.))
+                    .border_color(gpui::rgba(0xc6ff3d59))
+                    .bg(gpui::linear_gradient(
+                        135.,
+                        gpui::linear_color_stop(gpui::rgba(0x455324ff), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x2f381bff), 1.),
+                    ))
+            })
             .when(poster, |d| {
                 // AES-01：单集页不再套描边圆角大卡——大幅封面左栏 + 正文右栏直接落在暗房底上。
                 d.p(px(6.))
@@ -283,7 +304,7 @@ impl AppState {
                     .gap(px(28.))
             })
             .overflow_hidden()
-            .when(p.sharp, |el| {
+            .when(p.sharp && !mt, |el| {
                 el.child(
                     div()
                         .absolute()
@@ -352,6 +373,13 @@ impl AppState {
             } else {
                 px(10.)
             })
+            .when(mt, |d| {
+                d.mt(px(16.))
+                    .p(px(24.))
+                    .bg(p.panel)
+                    .border_color(p.line)
+                    .rounded(px(0.))
+            })
             .when(g2, |d| d.mt(px(18.)).p(px(26.)))
             // AES-01：单集页简介不再套描边圆角卡——靠留白分区，文字直接落在暗房底上。
             .when(poster, |d| {
@@ -361,7 +389,17 @@ impl AppState {
                     .border_color(gpui::rgba(0x00000000))
                     .rounded(px(0.))
             });
-        if p.sharp {
+        if mt {
+            intro = intro.child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.ink)
+                    .mb(px(16.))
+                    .child("简介"),
+            );
+        } else if p.sharp {
             intro = intro.child(
                 div()
                     .font_family("Consolas")
@@ -400,6 +438,13 @@ impl AppState {
                     div()
                         .max_w(px(600.))
                         .mb(px(10.))
+                        .when(mt, |d| {
+                            d.font_family("Consolas")
+                                .max_w(px(680.))
+                                .text_size(px(14.5))
+                                .line_height(px(28.))
+                                .text_color(p.soft)
+                        })
                         .font_family(if p.sharp { SERIF } else { "Segoe UI" })
                         .text_size(px(if poster || g2 { 15.5 } else { 15. }))
                         .line_height(px(if poster || g2 { 27.1 } else { 25.5 }))
