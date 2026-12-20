@@ -210,7 +210,7 @@ class PodcastFeedRepository(context: Context) {
     private fun download(url: String, maxBytes: Long, accept: String): String {
         var conn: HttpURLConnection? = null
         try {
-            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            conn = NetRoute.open(url, NetKind.RSS).apply {
                 connectTimeout = 15_000
                 readTimeout = 35_000
                 instanceFollowRedirects = true

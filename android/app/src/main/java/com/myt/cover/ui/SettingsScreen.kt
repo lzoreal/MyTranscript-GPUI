@@ -711,6 +711,14 @@ fun SettingsScreen(vm: AppViewModel) {
                 ) {
                     importOpmlLauncher.launch(arrayOf("*/*"))
                 }
+                SheetSectionLabel("网络")
+                SheetRow(
+                    label = "代理与镜像",
+                    supporting = "直连 / 走系统代理 / 自建镜像；影响抓取 RSS、榜单、电台目录、封面与在线文字稿",
+                    value = vm.proxyLabel,
+                ) {
+                    sheet = "proxy"
+                }
                 SheetSectionLabel("内置节目")
                 vm.shows.filterNot { it.external }.forEach { s ->
                     val on = vm.isSubscribed(s.id)
@@ -788,6 +796,76 @@ fun SettingsScreen(vm: AppViewModel) {
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "proxy" -> GlassSheet(title = "代理与镜像", onDismiss = { sheet = null }) {
+                var mirrorInput by remember(vm.mirrorBase) { mutableStateOf(vm.mirrorBase) }
+                Text(
+                    text = "直连与系统代理影响抓取 RSS、Apple 榜单、电台目录、封面与在线文字稿（音频下载与离线模型仍走系统网络）；自建镜像会把原始远程地址改写到你的镜像网关。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+                SheetRow(
+                    label = "直连",
+                    supporting = "忽略系统代理，直接连接远端地址",
+                    value = if (vm.proxyMode == "direct") "当前" else null,
+                ) {
+                    vm.applyNetMode("direct")
+                }
+                SheetRow(
+                    label = "走系统代理",
+                    supporting = "跟随 Wi-Fi / 移动网络的系统 HTTP 代理（例如 Clash）",
+                    value = if (vm.proxyMode == "system") "当前" else null,
+                ) {
+                    vm.applyNetMode("system")
+                }
+                SheetRow(
+                    label = "自建镜像",
+                    supporting = "把 RSS / 榜单 / 封面 / 文字稿请求改写到镜像网关",
+                    value = if (vm.proxyMode == "mirror") "当前" else if (vm.mirrorBase.isBlank()) "未配置" else "已配置",
+                ) {
+                    vm.applyNetMode("mirror")
+                }
+                SheetSectionLabel("自建镜像网关")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Tokens.A10)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (mirrorInput.isEmpty()) {
+                            Text("https://mirror.example.com/{url}", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                        }
+                        BasicTextField(
+                            value = mirrorInput,
+                            onValueChange = { mirrorInput = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            cursorBrush = SolidColor(Tokens.Accent),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PrimaryPill(
+                        text = "保存",
+                        height = 32.dp,
+                        fontSize = 12.sp,
+                        onClick = { vm.applyMirrorBase(mirrorInput) },
+                    )
+                }
+                Text(
+                    text = "支持三种写法：{url} 占位符（替换为 URL 编码后的原地址）、以 ?url= 结尾的查询参数，或直接把镜像地址作为路径前缀。当前路由：${vm.proxyLabel}${if (vm.mirrorBase.isNotBlank()) " · ${vm.mirrorBase}" else ""}",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
                 )
             }
             "plugin" -> GlassSheet(title = "插件", onDismiss = { sheet = null }) {

@@ -80,6 +80,15 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("module_float", false)
         set(value) = sp.edit().putBoolean("module_float", value).apply()
 
+    /** 网络路由：direct / system / mirror；mirror_base 为自建镜像网关地址。 */
+    var netMode: String
+        get() = sp.getString("net_mode", "direct") ?: "direct"
+        set(value) = sp.edit().putString("net_mode", value).apply()
+
+    var mirrorBase: String
+        get() = sp.getString("mirror_base", "") ?: ""
+        set(value) = sp.edit().putString("mirror_base", value).apply()
+
     // 设置 → 自动刷新：外部 RSS 刷新间隔（小时，0=手动）、收件箱范围、新单集自动下载。
     var refreshHours: Int
         get() = sp.getInt("refresh_hours", 6)

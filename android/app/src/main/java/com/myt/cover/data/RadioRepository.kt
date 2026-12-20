@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 
 /** 一个网络电台：id、名称、直播流 URL 与展示元数据。 */
@@ -139,7 +138,7 @@ class RadioRepository {
     }
 
     private fun get(url: String): String {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val conn = NetRoute.open(url, NetKind.API).apply {
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true

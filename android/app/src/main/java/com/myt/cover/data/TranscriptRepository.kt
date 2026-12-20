@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 class TranscriptRepository(private val context: Context) {
@@ -118,7 +117,7 @@ class TranscriptRepository(private val context: Context) {
     }
 
     private fun download(url: String): String {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        val connection = NetRoute.open(url, NetKind.TRANSCRIPT).apply {
             connectTimeout = 8_000
             readTimeout = 15_000
             instanceFollowRedirects = true

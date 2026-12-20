@@ -11,7 +11,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
 
 /** 一条 Apple Podcasts 公开 RSS 榜单条目。 */
 data class ChartEntry(
@@ -272,7 +271,14 @@ class ChartRepository(cacheRoot: File? = null) {
                 artCache.put(url, bitmap)
                 return@withContext bitmap
             }
-            val netBytes = runCatching { open(url).inputStream.use { it.readBytes() } }.getOrNull()
+            val netBytes = runCatching {
+                val conn = openCover(url)
+                try {
+                    conn.inputStream.use { it.readBytes() }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
             val image = netBytes?.let { decodeImage(it) } ?: return@withContext null
             if (file != null && netBytes != null) {
                 writeBytesAtomic(file, netBytes)
@@ -319,12 +325,27 @@ class ChartRepository(cacheRoot: File? = null) {
     }
 
     private fun open(url: String): HttpURLConnection {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = NetRoute.open(url, NetKind.API)
         conn.connectTimeout = 12_000
         conn.readTimeout = 15_000
         conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
         conn.setRequestProperty("Accept", "application/json,*/*")
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.disconnect()
+            throw java.io.IOException("HTTP $code")
+        }
+        return conn
+    }
+
+    private fun openCover(url: String): HttpURLConnection {
+        val conn = NetRoute.open(url, NetKind.COVER)
+        conn.connectTimeout = 12_000
+        conn.readTimeout = 15_000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
+        conn.setRequestProperty("Accept", "image/*,*/*")
         val code = conn.responseCode
         if (code !in 200..299) {
             conn.disconnect()

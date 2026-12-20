@@ -21,6 +21,9 @@ import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DownloadRepository
 import com.myt.cover.data.DownloadTask
 import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.data.NetMode
+import com.myt.cover.data.NetRoute
+import com.myt.cover.data.NetRouteRules
 import com.myt.cover.data.OfflineAsrRepository
 import com.myt.cover.data.OpmlCodec
 import com.myt.cover.data.OpmlFeed
@@ -268,6 +271,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var moduleFloat by mutableStateOf(prefs.moduleFloat)
         private set
+    var proxyMode by mutableStateOf(prefs.netMode)
+        private set
+    var mirrorBase by mutableStateOf(prefs.mirrorBase)
+        private set
+    val proxyLabel: String get() = NetRouteRules.describe(proxyMode, mirrorBase)
     var refreshHours by mutableStateOf(prefs.refreshHours)
         private set
     var autoInbox by mutableStateOf(prefs.autoInbox)
@@ -349,6 +357,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastProgressSaveAt = 0L
 
     init {
+        NetRoute.apply(prefs.netMode, prefs.mirrorBase)
+        proxyMode = NetRoute.mode.key
+        mirrorBase = prefs.mirrorBase.trim()
         downloadedIds = downloadRepo.listIds()
         radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList())
         asrModelReady = asrRepository.isModelReady()
@@ -1628,6 +1639,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         moduleNotes = value
         prefs.moduleNotes = value
         toast(if (value) "笔记与书签已开启" else "笔记与书签已关闭，句子长按卡不再显示记笔记/书签")
+    }
+
+    // ---------- 网络路由：代理与镜像 ----------
+    fun applyNetMode(key: String) {
+        val mode = NetMode.fromKey(key)
+        if (mode == NetMode.MIRROR && NetRouteRules.normalizeMirrorBase(mirrorBase) == null) {
+            toast("请先填写有效的镜像地址，再启用自建镜像")
+            return
+        }
+        proxyMode = mode.key
+        prefs.netMode = proxyMode
+        NetRoute.apply(proxyMode, mirrorBase)
+        toast("网络路由已切换：${proxyLabel}")
+    }
+
+    fun applyMirrorBase(raw: String): Boolean {
+        val normalized = NetRouteRules.normalizeMirrorBase(raw)
+        if (normalized == null) {
+            toast("镜像地址无效：需 http/https 且包含主机名")
+            return false
+        }
+        mirrorBase = normalized
+        prefs.mirrorBase = normalized
+        proxyMode = NetMode.MIRROR.key
+        prefs.netMode = proxyMode
+        NetRoute.apply(proxyMode, mirrorBase)
+        toast("已保存并启用自建镜像")
+        return true
     }
 
     fun applyModuleStats(value: Boolean) {
