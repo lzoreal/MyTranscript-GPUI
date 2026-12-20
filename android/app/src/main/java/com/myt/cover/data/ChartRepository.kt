@@ -6,11 +6,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.util.concurrent.ConcurrentHashMap
 
 /** 一条 Apple Podcasts 公开 RSS 榜单条目。 */
 data class ChartEntry(
@@ -202,8 +205,14 @@ object ChartParsing {
 
 /** 榜单磁盘缓存的纯逻辑（文件 + 解析），不依赖 Android API，可被 JVM 单测直接验证。 */
 internal object ChartCache {
+    /** 榜单磁盘缓存新鲜期（6 小时，与 RSS 源缓存同口径）；期内切换地区/分类直接读盘。 */
+    const val DEFAULT_MAX_AGE_MS: Long = 6 * 60 * 60 * 1000L
+
     fun file(cacheDir: File?, regionLabel: String, tab: String): File? =
         cacheDir?.let { File(it, ChartCatalog.cacheKey(regionLabel, tab)) }
+
+    fun isFresh(file: File?, maxAgeMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
+        file != null && file.isFile && file.length() > 0L && nowMs - file.lastModified() <= maxAgeMs
 
     fun read(file: File?): List<ChartEntry>? {
         if (file == null || !file.isFile) return null
@@ -223,9 +232,20 @@ internal object ChartCache {
         }
     }
 
-    /** 网络成功落盘；返回空/失败时回退上次成功缓存；无缓存时保留原结果或重新抛出。 */
-    fun load(file: File?, fetchText: () -> String): List<ChartEntry> {
+    /**
+     * 期内直接返回磁盘缓存；过期或 [force] 时联网刷新并落盘。
+     * 网络成功落盘；返回空/失败时回退上次成功缓存（即使已过期）；无缓存时保留原结果或重新抛出。
+     */
+    fun load(
+        file: File?,
+        force: Boolean = false,
+        maxAgeMs: Long = DEFAULT_MAX_AGE_MS,
+        fetchText: () -> String,
+    ): List<ChartEntry> {
         val cached = { read(file)?.takeIf { it.isNotEmpty() } }
+        if (!force && isFresh(file, maxAgeMs)) {
+            cached()?.let { return it }
+        }
         try {
             val entries = ChartParsing.parseEntries(fetchText())
             if (entries.isNotEmpty()) {
@@ -248,12 +268,15 @@ class ChartRepository(cacheRoot: File? = null) {
     private val artCache = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
+    // 同一 URL 的封面在飞去重：并发的列表项只让第一个请求走网络/解码，其余等待后直接命中缓存。
+    private val artLocks = ConcurrentHashMap<String, Mutex>()
 
-    /** 先请求网络；成功后落盘。网络失败或返回空时回退上次成功缓存；两者都没有才抛错。 */
-    suspend fun fetch(regionLabel: String, tab: String): List<ChartEntry> = withContext(Dispatchers.IO) {
-        val cacheFile = ChartCache.file(chartDir, regionLabel, tab)
-        ChartCache.load(cacheFile) { getText(ChartCatalog.chartUrl(regionLabel, tab)) }
-    }
+    /** 先读保鲜期内的磁盘缓存；过期、[force] 或返回空时联网，成功后落盘。 */
+    suspend fun fetch(regionLabel: String, tab: String, force: Boolean = false): List<ChartEntry> =
+        withContext(Dispatchers.IO) {
+            val cacheFile = ChartCache.file(chartDir, regionLabel, tab)
+            ChartCache.load(cacheFile, force = force) { getText(ChartCatalog.chartUrl(regionLabel, tab)) }
+        }
 
     suspend fun lookupFeedUrl(appleId: String): String = withContext(Dispatchers.IO) {
         if (appleId.isBlank()) return@withContext ""
@@ -265,33 +288,42 @@ class ChartRepository(cacheRoot: File? = null) {
     suspend fun loadArtwork(url: String): ImageBitmap? {
         if (url.isBlank()) return null
         artCache.get(url)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            artCache.get(url)?.let { return@withContext it }
-            val file = artFile(url)
-            val diskBytes = file?.takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
-            val diskImage = diskBytes?.let { decodeImage(it) }
-            if (diskImage != null) {
-                val bitmap = diskImage.asImageBitmap()
-                artCache.put(url, bitmap)
-                return@withContext bitmap
+        val lock = artLocks.computeIfAbsent(url) { Mutex() }
+        try {
+            return lock.withLock {
+                artCache.get(url)?.let { return@withLock it }
+                withContext(Dispatchers.IO) { loadArtworkLocked(url) }
             }
-            val netBytes = runCatching {
-                val conn = openCover(url)
-                try {
-                    conn.inputStream.use { it.readBytes() }
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
-            val image = netBytes?.let { decodeImage(it) } ?: return@withContext null
-            if (file != null && netBytes != null) {
-                writeBytesAtomic(file, netBytes)
-                pruneArtCache()
-            }
-            val bitmap = image.asImageBitmap()
-            artCache.put(url, bitmap)
-            bitmap
+        } finally {
+            if (!lock.isLocked) artLocks.remove(url, lock)
         }
+    }
+
+    private fun loadArtworkLocked(url: String): ImageBitmap? {
+        val file = artFile(url)
+        val diskBytes = file?.takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
+        val diskImage = diskBytes?.let { decodeImage(it) }
+        if (diskImage != null) {
+            val bitmap = diskImage.asImageBitmap()
+            artCache.put(url, bitmap)
+            return bitmap
+        }
+        val netBytes = runCatching {
+            val conn = openCover(url)
+            try {
+                conn.inputStream.use { it.readBytes() }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+        val image = netBytes?.let { decodeImage(it) } ?: return null
+        if (file != null && netBytes != null) {
+            writeBytesAtomic(file, netBytes)
+            pruneArtCache()
+        }
+        val bitmap = image.asImageBitmap()
+        artCache.put(url, bitmap)
+        return bitmap
     }
 
     private fun artFile(url: String): File? {

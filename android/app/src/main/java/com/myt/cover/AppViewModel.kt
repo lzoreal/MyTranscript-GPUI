@@ -701,7 +701,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chartLoading = true
         chartError = null
         chartJob = viewModelScope.launch {
-            val result = runCatching { chartRepository.fetch(region, tab) }
+            val result = runCatching { chartRepository.fetch(region, tab, force = force) }
             result.onSuccess { entries ->
                 chartEntries = entries
                 chartLoading = false
