@@ -233,6 +233,7 @@ struct Look {
     log: bool,
     bg_opacity: f32,
     bg_clear: bool,
+    plain_keep_grad: bool,
     shade_top: Option<(f32, Rgba, Rgba, Rgba)>,
     shade_bottom: Option<(Rgba, Rgba)>,
     panel_light: bool,
@@ -282,6 +283,7 @@ impl Look {
             log: false,
             bg_opacity: 0.94,
             bg_clear: false,
+            plain_keep_grad: false,
             shade_top: Some((90., rgba(0x120b06f0), rgba(0x2214098f), rgba(0x100a06db))),
             shade_bottom: Some((rgba(0x080503c7), rgba(0x08050300))),
             panel_light: false,
@@ -541,9 +543,11 @@ impl Look {
         match pack {
             Pack::None => {}
             Pack::LiquidGlass => {
-                l.shade_top = Some((90., rgba(0x03060df0), rgba(0x0a142acc), rgba(0x03060de6)));
+                // 不再用近实黑的 shade_top 盖住整幅；只保留底部压暗保证歌词可读，让海军蓝渐变透出来。
+                l.shade_top = None;
+                l.shade_bottom = Some((rgba(0x040711a8), rgba(0x04071100)));
                 l.bg = rgba(0x03060dff);
-                l.grad = Some((160., rgba(0x0d1a34ff), rgba(0x03060dff)));
+                l.grad = Some((160., rgba(0x122a55ff), rgba(0x040812ff)));
                 l.fg = rgba(0xffffffff);
                 l.kicker = rgba(0x8fe3ffeb);
                 l.title = rgba(0xeef4ffff);
@@ -558,7 +562,9 @@ impl Look {
                 l.arr = Arr::Center;
                 l.forced_center = true;
                 l.bar = BarKind::None;
-                l.bg_opacity = 0.88;
+                // 模糊封面只留 44% 作为色晕，让海军蓝渐变透出来（原 88% 把底光全压成纯黑）。
+                l.bg_opacity = 0.44;
+                l.plain_keep_grad = true;
                 l.zh = rgba(0xc7d6f0b8);
                 l.active_frame = true;
                 l.title_size = (22., 0.0195, 36.);
@@ -1007,15 +1013,18 @@ impl AppState {
         // 遮罩：主题各自的压暗层；deep/plain 按真壳收口覆盖
         match style.shade {
             WpShade::Plain => {
-                layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
-                    if (look.panel_light && !matches!(look.arr, Arr::Footer))
-                        || (look.arr == Arr::Footer && look.bg.r > 0.5)
-                    {
-                        rgba(0x000000ff)
-                    } else {
-                        look.bg
-                    },
-                ));
+                // 液态玻璃的「无封面」模式保留主题海军蓝渐变，不再盖一层近黑实底。
+                if !look.plain_keep_grad {
+                    layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
+                        if (look.panel_light && !matches!(look.arr, Arr::Footer))
+                            || (look.arr == Arr::Footer && look.bg.r > 0.5)
+                        {
+                            rgba(0x000000ff)
+                        } else {
+                            look.bg
+                        },
+                    ));
+                }
             }
             WpShade::Deep => {
                 layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
