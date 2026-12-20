@@ -12,13 +12,14 @@ enum SpawnOp {
     Export,
 }
 
-/// 后台线程启动失败时的提示：与对应异步失败的文案前缀保持一致。
-fn spawn_failed_toast(op: SpawnOp) -> &'static str {
-    match op {
-        SpawnOp::OpmlImport => "读不了文件：后台线程启动失败",
-        SpawnOp::OpmlWrite => "写不进去：后台线程启动失败",
-        SpawnOp::Export => "导出失败：后台线程启动失败",
-    }
+/// 后台线程启动失败时的提示：与对应异步失败共用同一前缀常量。
+fn spawn_failed_toast(op: SpawnOp) -> String {
+    let prefix = match op {
+        SpawnOp::OpmlImport => IO_FAIL_READ,
+        SpawnOp::OpmlWrite => IO_FAIL_WRITE,
+        SpawnOp::Export => IO_FAIL_EXPORT,
+    };
+    format!("{prefix}：后台线程启动失败")
 }
 
 fn opml_import_success_toast(total: usize, hit: usize, queued: usize) -> String {

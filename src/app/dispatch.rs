@@ -40,7 +40,7 @@ fn io_error_text(e: &AppError) -> String {
 }
 
 fn opml_import_error_toast(e: &AppError) -> String {
-    format!("读不了文件：{}", io_error_text(e))
+    format!("{IO_FAIL_READ}：{}", io_error_text(e))
 }
 
 /// 导出事件共用结果文案：成功由调用方拼数量/路径，失败统一剥掉多余的 IO 分类前缀。
@@ -56,13 +56,13 @@ fn export_result_toast(
 }
 
 fn opml_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
-    export_result_toast(res, "写不进去", || {
+    export_result_toast(res, IO_FAIL_WRITE, || {
         format!("已导出 {n} 条订阅到 {}", path.display())
     })
 }
 
 fn anki_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
-    export_result_toast(res, "导出失败", || {
+    export_result_toast(res, IO_FAIL_EXPORT, || {
         format!(
             "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
             path.display()

@@ -6,6 +6,12 @@ use crate::state::ui::Ui;
 use gpui::prelude::*;
 use gpui::{App, Bounds, Context, WindowBounds, WindowOptions, px, size};
 use std::time::Duration;
+
+/// 设置页文件任务统一失败前缀（异步失败与后台线程启动失败共用）。
+pub(crate) const IO_FAIL_READ: &str = "读不了文件";
+pub(crate) const IO_FAIL_WRITE: &str = "写不进去";
+pub(crate) const IO_FAIL_EXPORT: &str = "导出失败";
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Home,
