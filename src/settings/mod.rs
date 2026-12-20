@@ -247,7 +247,11 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
         .gap(px(16.))
         .py(px(14.))
         .border_b_1()
-        .border_color(p.line)
+        .border_color(if p.pack == crate::theme::Pack::Glass2 {
+            p.line2
+        } else {
+            p.line
+        })
         .child(
             div()
                 .flex_1()

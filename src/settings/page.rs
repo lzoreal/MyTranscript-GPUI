@@ -19,6 +19,7 @@ impl AppState {
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
         let island = p.pack.island();
+        let light = p.pack == crate::theme::Pack::Glass2;
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
         let poster = p.pack.poster();
         // AES-01：海报墙设置页不再套描边圆角卡——左菜单与右面板都靠留白分区（标准①④）。
@@ -29,7 +30,13 @@ impl AppState {
             .flex_col()
             .gap(px(2.))
             .when(!poster, |d| {
-                if island {
+                if light {
+                    // 真壳 glass2 `.settings-menu`：白玻璃卡（白 45% 底 + 白 72% 边 + 22 圆角）。
+                    d.bg(gpui::rgba(0xffffff73))
+                        .border_1()
+                        .border_color(gpui::rgba(0xffffffb8))
+                        .rounded(px(22.))
+                } else if island {
                     // 真壳液态玻璃 `.settings-menu`：暗玻璃卡（白 5% 底 + 白 12% 边 + 18 圆角）。
                     d.bg(gpui::rgba(0xffffff0d))
                         .border_1()
@@ -103,7 +110,13 @@ impl AppState {
                             .bg(p.accent.opacity(0.16))
                             .font_weight(FontWeight::BOLD)
                     })
-                    .when(island && on, |d| {
+                    .when(light && on, |d| {
+                        d.text_color(p.accent)
+                            .bg(gpui::rgba(0xdfe4ffe6))
+                            .rounded(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                    })
+                    .when(island && !light && on, |d| {
                         d.text_color(gpui::rgba(0xe6f6ffff))
                             .bg(gpui::rgba(0x8fc8ff30))
                             .rounded(px(12.))
