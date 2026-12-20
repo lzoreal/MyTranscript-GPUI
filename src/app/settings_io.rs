@@ -21,6 +21,10 @@ fn spawn_failed_toast(op: SpawnOp) -> &'static str {
     }
 }
 
+fn opml_import_success_toast(total: usize, hit: usize, queued: usize) -> String {
+    format!("读了 {total} 条：{hit} 档内置源，{queued} 档在后台拉取")
+}
+
 impl AppState {
     /// OPML 导入（库页 / 设置页共用）：文件选择在 UI 线程，读盘与解析在后台完成。
     pub fn opml_import(&mut self, cx: &mut Context<Self>) {
@@ -74,15 +78,7 @@ impl AppState {
         }
         self.pump_feed_queue(cx);
         self.save();
-        self.toast(
-            format!(
-                "读了 {} 条：{} 档内置源，{} 档在后台拉取",
-                pairs.len(),
-                hit,
-                queued
-            ),
-            cx,
-        );
+        self.toast(opml_import_success_toast(pairs.len(), hit, queued), cx);
     }
 
     /// OPML 导出（库页 / 设置页共用）：内置订阅 + 自定义订阅都写出去。
@@ -236,7 +232,7 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use super::{SpawnOp, spawn_failed_toast};
+    use super::{SpawnOp, opml_import_success_toast, spawn_failed_toast};
 
     #[test]
     fn spawn_failure_toasts_match_each_export_prefix() {
@@ -251,6 +247,14 @@ mod tests {
         assert_eq!(
             spawn_failed_toast(SpawnOp::Export),
             "导出失败：后台线程启动失败"
+        );
+    }
+
+    #[test]
+    fn opml_import_success_toast_matches_copy() {
+        assert_eq!(
+            opml_import_success_toast(5, 2, 3),
+            "读了 5 条：2 档内置源，3 档在后台拉取"
         );
     }
 }
