@@ -140,11 +140,13 @@ impl AppState {
             .child(
                 div()
                     .when(long_desc && !desc_open, |d| d.line_clamp(3))
-                    .font_family(if p.pack == crate::theme::Pack::Surveillance {
-                        p.font()
-                    } else {
-                        SERIF
-                    })
+                    .font_family(
+                        if p.pack == crate::theme::Pack::Surveillance || p.pack.island() {
+                            p.font()
+                        } else {
+                            SERIF
+                        },
+                    )
                     .text_size(px(13.))
                     .line_height(px(21.84))
                     .text_color(if p.pack == crate::theme::Pack::Surveillance {
@@ -267,6 +269,8 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
+        let g2 = p.pack == crate::theme::Pack::Glass2;
+        let lg = p.pack == crate::theme::Pack::LiquidGlass;
         let hero = div()
             .relative()
             .flex()
@@ -302,12 +306,28 @@ impl AppState {
                         gpui::linear_color_stop(gpui::rgba(0xf3b5b0ff), 1.),
                     ))
             })
-            .when(!surv && !mt && !mx, |el| {
+            .when(g2, |el| {
+                // 真壳 `.detail-hero`：115° 的 accent 12%→28% 分别与 --panel/.45、--panel2/.62 混色。
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(gpui::rgba(0xd0d8ff84), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xadbbfce9), 1.),
+                ))
+            })
+            .when(lg, |el| {
+                // LG：同一公式代入 accent #8fe3ff、panel .055、panel2 .085 → 青蓝玻璃渐变。
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(gpui::rgba(0xafebff2b), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xa3e8ff57), 1.),
+                ))
+            })
+            .when(!surv && !mt && !mx && !g2 && !lg, |el| {
                 el.bg(if p.sharp { p.panel2 } else { p.panel })
             })
             .border_1()
             .when(!surv && !mt && !mx, |el| el.border_color(p.line))
-            .rounded(if mx {
+            .rounded(if mx || g2 || lg {
                 px(8.)
             } else if p.sharp {
                 px(0.)
