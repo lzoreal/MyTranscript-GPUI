@@ -915,3 +915,93 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveDecodeNot
         Ok(mt_mobile::intensive::decode_notes(&raw))
     })
 }
+
+// ---------------------------------------------------------------- 广告手动修正（mt-mobile::adscan）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAdScanEncodeEdits<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    edits_json: JString<'local>,
+) -> jstring {
+    let edits_json = match read_jstring(&mut env, &edits_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "json", move || {
+        let edits: Vec<(String, mt_mobile::adscan::AdEdit)> =
+            serde_json::from_str(&edits_json).map_err(|e| format!("ad edits JSON: {e}"))?;
+        Ok(mt_mobile::adscan::encode_edits(&edits))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAdScanDecodeEdits<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "entries", move || {
+        Ok(mt_mobile::adscan::decode_edits(&raw))
+    })
+}
+
+// ---------------------------------------------------------------- 跨设备同步（mt-mobile::sync）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeSyncEncode<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    snapshot_json: JString<'local>,
+) -> jstring {
+    let snapshot_json = match read_jstring(&mut env, &snapshot_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "json", move || {
+        let snapshot: mt_mobile::sync::SyncSnapshot =
+            serde_json::from_str(&snapshot_json).map_err(|e| format!("snapshot JSON: {e}"))?;
+        mt_mobile::sync::encode(&snapshot)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeSyncDecode<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "snapshot", move || mt_mobile::sync::decode(&raw))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeSyncMerge<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    local_json: JString<'local>,
+    incoming_json: JString<'local>,
+) -> jstring {
+    let local_json = match read_jstring(&mut env, &local_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let incoming_json = match read_jstring(&mut env, &incoming_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "snapshot", move || {
+        let local: mt_mobile::sync::SyncSnapshot =
+            serde_json::from_str(&local_json).map_err(|e| format!("local snapshot JSON: {e}"))?;
+        let incoming: mt_mobile::sync::SyncSnapshot = serde_json::from_str(&incoming_json)
+            .map_err(|e| format!("incoming snapshot JSON: {e}"))?;
+        Ok(mt_mobile::sync::merge(&local, &incoming))
+    })
+}

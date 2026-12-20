@@ -1,0 +1,535 @@
+//! 跨设备同步的本地 JSON 快照编解码与合并规则（与 Android `SyncCodec` 同口径）。
+//!
+//! 无云端账号时导出 JSON 到文件、在另一台设备导入；合并策略：进度取较大值、订阅 / 收藏取并集、
+//! 偏好以导入文件为准。摘录本 / 广告手动修正 / 精听四步与笔记复用同 crate 的 `excerpt`、`adscan`、
+//! `intensive` 编解码，算法一行不重复。
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::adscan::{self, AdEdit};
+use crate::excerpt::{self, Excerpt};
+use crate::intensive::{self, NoteItem};
+
+/// 同步文件里的偏好（默认值与 Android `SyncPrefs` 一致）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncPrefs {
+    pub speed: f32,
+    pub bilingual: bool,
+    pub auto_next: bool,
+    pub skip_intro: bool,
+    pub seek_back_sec: i64,
+    pub seek_forward_sec: i64,
+    pub reader_font_sp: f32,
+    pub reader_lead: f32,
+    pub auto_scroll: bool,
+    pub wall_cols: i64,
+    pub wallpaper: String,
+    pub tint_strength: f32,
+    pub skip_ads: bool,
+    pub skip_level: String,
+    pub excerpts: Vec<Excerpt>,
+    pub ad_edits: Vec<(String, AdEdit)>,
+    pub intensive_progress: Vec<(String, Vec<bool>)>,
+    pub intensive_collapsed: bool,
+    pub notes: Vec<NoteItem>,
+}
+
+impl Default for SyncPrefs {
+    fn default() -> Self {
+        Self {
+            speed: 1.0,
+            bilingual: true,
+            auto_next: true,
+            skip_intro: true,
+            seek_back_sec: 15,
+            seek_forward_sec: 30,
+            reader_font_sp: 20.0,
+            reader_lead: 1.45,
+            auto_scroll: true,
+            wall_cols: 4,
+            wallpaper: "tint".into(),
+            tint_strength: 1.0,
+            skip_ads: false,
+            skip_level: "ads_promo".into(),
+            excerpts: Vec::new(),
+            ad_edits: Vec::new(),
+            intensive_progress: Vec::new(),
+            intensive_collapsed: true,
+            notes: Vec::new(),
+        }
+    }
+}
+
+/// 同步快照（`progress` / `ad_edits` / `intensive_progress` 用有序键值对保住写入顺序）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncSnapshot {
+    #[serde(default = "default_version")]
+    pub version: i64,
+    #[serde(default)]
+    pub exported_at: i64,
+    #[serde(default)]
+    pub progress: Vec<(String, i64)>,
+    #[serde(default)]
+    pub subscriptions: Vec<String>,
+    #[serde(default)]
+    pub favorites: Vec<String>,
+    #[serde(default)]
+    pub prefs: SyncPrefs,
+}
+
+fn default_version() -> i64 {
+    1
+}
+
+impl Default for SyncSnapshot {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            exported_at: 0,
+            progress: Vec::new(),
+            subscriptions: Vec::new(),
+            favorites: Vec::new(),
+            prefs: SyncPrefs::default(),
+        }
+    }
+}
+
+fn value_text(v: Option<&Value>, fallback: &str) -> String {
+    match v {
+        None | Some(Value::Null) => fallback.to_string(),
+        Some(Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn opt_double(v: Option<&Value>, fallback: f64) -> f64 {
+    match v {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(fallback),
+        Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+fn opt_bool(v: Option<&Value>, fallback: bool) -> bool {
+    match v {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("true") => true,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("false") => false,
+        _ => fallback,
+    }
+}
+
+fn opt_long(v: Option<&Value>, fallback: i64) -> i64 {
+    match v {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f as i64))
+            .unwrap_or(fallback),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .or_else(|| s.trim().parse::<f64>().ok().map(|f| f as i64))
+            .unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+fn opt_int(v: Option<&Value>, fallback: i64) -> i64 {
+    match v {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .map(|x| x as i32 as i64)
+            .or_else(|| n.as_f64().map(|f| f as i32 as i64))
+            .unwrap_or(fallback),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .or_else(|| s.trim().parse::<f64>().ok().map(|f| f as i32 as i64))
+            .unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+fn normalize_skip_level(key: &str) -> String {
+    match key {
+        "ads" => "ads".into(),
+        "all" => "all".into(),
+        "ads_promo" => "ads_promo".into(),
+        _ => "ads_promo".into(),
+    }
+}
+
+fn sort_utf16(list: &mut [String]) {
+    list.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+}
+
+fn key_array(root: &Map<String, Value>, key: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some(Value::Array(arr)) = root.get(key) {
+        for item in arr {
+            let s = match item {
+                Value::Null => String::new(),
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            let s = s.trim().to_string();
+            if !s.is_empty() && !out.contains(&s) {
+                out.push(s);
+            }
+        }
+    }
+    out
+}
+
+fn f64_of(x: f32) -> Value {
+    Value::from(f64::from(x))
+}
+
+/// 编码为同步快照 JSON（`app` 固定 `MyTranscript-Android`）。
+pub fn encode(snapshot: &SyncSnapshot) -> Result<String, String> {
+    let mut root = Map::new();
+    root.insert("app".into(), Value::from("MyTranscript-Android"));
+    root.insert("version".into(), Value::from(snapshot.version));
+    root.insert("exportedAt".into(), Value::from(snapshot.exported_at));
+    let mut progress = Map::new();
+    for (k, v) in &snapshot.progress {
+        if *v > 0 {
+            progress.insert(k.clone(), Value::from(*v));
+        }
+    }
+    root.insert("progress".into(), Value::Object(progress));
+    let mut subs = snapshot.subscriptions.clone();
+    sort_utf16(&mut subs);
+    let mut favs = snapshot.favorites.clone();
+    sort_utf16(&mut favs);
+    root.insert(
+        "subscriptions".into(),
+        serde_json::to_value(subs).map_err(|e| e.to_string())?,
+    );
+    root.insert(
+        "favorites".into(),
+        serde_json::to_value(favs).map_err(|e| e.to_string())?,
+    );
+
+    let p = &snapshot.prefs;
+    let mut prefs = Map::new();
+    prefs.insert("speed".into(), f64_of(p.speed));
+    prefs.insert("bilingual".into(), Value::from(p.bilingual));
+    prefs.insert("autoNext".into(), Value::from(p.auto_next));
+    prefs.insert("skipIntro".into(), Value::from(p.skip_intro));
+    prefs.insert("seekBackSec".into(), Value::from(p.seek_back_sec));
+    prefs.insert("seekForwardSec".into(), Value::from(p.seek_forward_sec));
+    prefs.insert("readerFontSp".into(), f64_of(p.reader_font_sp));
+    prefs.insert("readerLead".into(), f64_of(p.reader_lead));
+    prefs.insert("autoScroll".into(), Value::from(p.auto_scroll));
+    prefs.insert("wallCols".into(), Value::from(p.wall_cols));
+    prefs.insert("wallpaper".into(), Value::from(p.wallpaper.clone()));
+    prefs.insert("tintStrength".into(), f64_of(p.tint_strength));
+    prefs.insert("skipAds".into(), Value::from(p.skip_ads));
+    prefs.insert("skipLevel".into(), Value::from(p.skip_level.clone()));
+    prefs.insert(
+        "intensiveCollapsed".into(),
+        Value::from(p.intensive_collapsed),
+    );
+    prefs.insert(
+        "excerpts".into(),
+        serde_json::to_value(&p.excerpts).map_err(|e| e.to_string())?,
+    );
+    prefs.insert(
+        "adEdits".into(),
+        serde_json::from_str(&adscan::encode_edits(&p.ad_edits))
+            .unwrap_or_else(|_| Value::Object(Map::new())),
+    );
+    prefs.insert(
+        "intensiveProgress".into(),
+        serde_json::from_str(&intensive::encode_progress(&p.intensive_progress))
+            .unwrap_or_else(|_| Value::Object(Map::new())),
+    );
+    prefs.insert(
+        "notes".into(),
+        serde_json::to_value(&p.notes).map_err(|e| e.to_string())?,
+    );
+    root.insert("prefs".into(), Value::Object(prefs));
+    Ok(Value::Object(root).to_string())
+}
+
+/// 解码同步快照 JSON；`app` 不是 `MyTranscript*` 时报错（对齐 Kotlin `require`）。
+pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
+    let v: Value = serde_json::from_str(raw.trim()).map_err(|e| format!("sync JSON: {e}"))?;
+    let Value::Object(root) = v else {
+        return Err("sync JSON root must be an object".into());
+    };
+    let app = value_text(root.get("app"), "MyTranscript-Android");
+    if !app.starts_with("MyTranscript") {
+        return Err("不是 MyTranscript 导出的同步文件".into());
+    }
+
+    let mut progress = Vec::new();
+    if let Some(Value::Object(obj)) = root.get("progress") {
+        for (k, v) in obj {
+            let n = opt_long(Some(v), 0);
+            if n > 0 {
+                progress.push((k.clone(), n));
+            }
+        }
+    }
+    let subscriptions = key_array(&root, "subscriptions");
+    let favorites = key_array(&root, "favorites");
+    let empty = Map::new();
+    let p = match root.get("prefs") {
+        Some(Value::Object(o)) => o,
+        _ => &empty,
+    };
+    let d = SyncPrefs::default();
+    let wallpaper = {
+        let w = value_text(p.get("wallpaper"), &d.wallpaper);
+        if w.chars().all(char::is_whitespace) {
+            d.wallpaper.clone()
+        } else {
+            w
+        }
+    };
+    let excerpts = match p.get("excerpts") {
+        Some(v @ Value::Array(_)) => excerpt::decode(&v.to_string()),
+        _ => Vec::new(),
+    };
+    let ad_edits = match p.get("adEdits") {
+        Some(v @ Value::Object(_)) => adscan::decode_edits(&v.to_string()),
+        _ => Vec::new(),
+    };
+    let intensive_progress = match p.get("intensiveProgress") {
+        Some(v @ Value::Object(_)) => intensive::decode_progress(&v.to_string()),
+        _ => Vec::new(),
+    };
+    let notes = match p.get("notes") {
+        Some(v @ Value::Array(_)) => intensive::decode_notes(&v.to_string()),
+        _ => Vec::new(),
+    };
+    let prefs = SyncPrefs {
+        speed: opt_double(p.get("speed"), f64::from(d.speed)) as f32,
+        bilingual: opt_bool(p.get("bilingual"), d.bilingual),
+        auto_next: opt_bool(p.get("autoNext"), d.auto_next),
+        skip_intro: opt_bool(p.get("skipIntro"), d.skip_intro),
+        seek_back_sec: opt_int(p.get("seekBackSec"), d.seek_back_sec),
+        seek_forward_sec: opt_int(p.get("seekForwardSec"), d.seek_forward_sec),
+        reader_font_sp: opt_double(p.get("readerFontSp"), f64::from(d.reader_font_sp)) as f32,
+        reader_lead: opt_double(p.get("readerLead"), f64::from(d.reader_lead)) as f32,
+        auto_scroll: opt_bool(p.get("autoScroll"), d.auto_scroll),
+        wall_cols: opt_int(p.get("wallCols"), d.wall_cols),
+        wallpaper,
+        tint_strength: opt_double(p.get("tintStrength"), f64::from(d.tint_strength)) as f32,
+        skip_ads: opt_bool(p.get("skipAds"), d.skip_ads),
+        skip_level: normalize_skip_level(&value_text(p.get("skipLevel"), &d.skip_level)),
+        excerpts,
+        ad_edits,
+        intensive_progress,
+        intensive_collapsed: opt_bool(p.get("intensiveCollapsed"), d.intensive_collapsed),
+        notes,
+    };
+    Ok(SyncSnapshot {
+        version: opt_int(root.get("version"), 1),
+        exported_at: opt_long(root.get("exportedAt"), 0),
+        progress,
+        subscriptions,
+        favorites,
+        prefs,
+    })
+}
+
+/// 合并两份快照：版本取较大值，进度取较大值，订阅 / 收藏取并集，偏好以导入文件为准。
+pub fn merge(local: &SyncSnapshot, incoming: &SyncSnapshot) -> SyncSnapshot {
+    let mut progress = local.progress.clone();
+    for (k, v) in &incoming.progress {
+        match progress.iter_mut().find(|(key, _)| key == k) {
+            Some((_, old)) => {
+                if *v > *old {
+                    *old = *v;
+                }
+            }
+            None => progress.push((k.clone(), *v)),
+        }
+    }
+    let mut subscriptions = local.subscriptions.clone();
+    for s in &incoming.subscriptions {
+        if !subscriptions.contains(s) {
+            subscriptions.push(s.clone());
+        }
+    }
+    let mut favorites = local.favorites.clone();
+    for s in &incoming.favorites {
+        if !favorites.contains(s) {
+            favorites.push(s.clone());
+        }
+    }
+    SyncSnapshot {
+        version: local.version.max(incoming.version),
+        exported_at: incoming.exported_at,
+        progress,
+        subscriptions,
+        favorites,
+        prefs: incoming.prefs.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adscan::AdEdit;
+    use mt_core::adscan::AdRange;
+
+    #[test]
+    fn encode_decode_roundtrip_all_fields() {
+        let mut snapshot = SyncSnapshot {
+            version: 1,
+            exported_at: 1_700_000_000_000,
+            progress: vec![
+                ("ep1".into(), 123_000),
+                ("ep2".into(), 456_000),
+                ("zero".into(), 0),
+            ],
+            subscriptions: vec!["smartless".into(), "office".into()],
+            favorites: vec!["smartless:abc".into()],
+            prefs: SyncPrefs {
+                speed: 1.5,
+                bilingual: false,
+                auto_next: false,
+                skip_intro: false,
+                seek_back_sec: 30,
+                seek_forward_sec: 45,
+                reader_font_sp: 24.0,
+                reader_lead: 1.65,
+                auto_scroll: false,
+                wall_cols: 6,
+                wallpaper: "noir".into(),
+                tint_strength: 1.25,
+                ..SyncPrefs::default()
+            },
+        };
+        let raw = encode(&snapshot).unwrap();
+        let decoded = decode(&raw).unwrap();
+        assert_eq!(decoded.exported_at, snapshot.exported_at);
+        assert_eq!(
+            decoded.progress,
+            vec![("ep1".into(), 123_000), ("ep2".into(), 456_000)]
+        );
+        assert_eq!(decoded.prefs, snapshot.prefs);
+        assert_eq!(decoded.subscriptions, vec!["office", "smartless"]);
+        assert_eq!(decoded.favorites, snapshot.favorites);
+        // subscriptions/favorites 输出时排序
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["subscriptions"][0], "office");
+        let _ = &mut snapshot;
+    }
+
+    #[test]
+    fn decode_tolerates_missing_and_invalid_fields() {
+        let d = decode(r#"{"app":"MyTranscript-Android","version":1}"#).unwrap();
+        assert_eq!(d.prefs, SyncPrefs::default());
+        assert!(d.progress.is_empty());
+        let d =
+            decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}"#).unwrap();
+        assert_eq!(d.prefs.speed, 1.5);
+        let d = decode(
+            r#"{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}"#,
+        )
+        .unwrap();
+        assert_eq!(d.prefs.skip_level, "ads_promo");
+        assert!(d.prefs.excerpts.is_empty());
+        assert!(d.prefs.ad_edits.is_empty());
+        assert!(d.prefs.intensive_progress.is_empty());
+        assert!(d.prefs.notes.is_empty());
+        assert!(decode(r#"{"app":"OtherApp","version":1}"#).is_err());
+    }
+
+    #[test]
+    fn roundtrip_new_nested_fields() {
+        let prefs = SyncPrefs {
+            skip_ads: true,
+            skip_level: "all".into(),
+            excerpts: vec![Excerpt {
+                id: "dst-abc-1a2b".into(),
+                episode_id: "smartless:ep1".into(),
+                title: "Episode 1".into(),
+                show_name: "SmartLess".into(),
+                start: 12.5,
+                end: 19.0,
+                text: "Hello   world".into(),
+                at: 1_700_000_000_000,
+                clip: String::new(),
+            }],
+            ad_edits: vec![(
+                "smartless:ep1".into(),
+                AdEdit {
+                    added: vec![AdRange {
+                        start: 100.0,
+                        end: 120.0,
+                        why: "手动标记".into(),
+                        strong: true,
+                        ai: false,
+                        tag: "ad".into(),
+                    }],
+                    hidden: vec![(10.0, 20.0)],
+                },
+            )],
+            intensive_progress: vec![("smartless:ep1".into(), vec![true, false, true, false])],
+            intensive_collapsed: false,
+            notes: vec![NoteItem {
+                episode_id: "smartless:ep1".into(),
+                title: "精听复述".into(),
+                body: "一句话复述".into(),
+                at: 123,
+            }],
+            ..SyncPrefs::default()
+        };
+        let snapshot = SyncSnapshot {
+            exported_at: 1_700_000_000_000,
+            progress: vec![("smartless:ep1".into(), 60_000)],
+            prefs: prefs.clone(),
+            ..SyncSnapshot::default()
+        };
+        let decoded = decode(&encode(&snapshot).unwrap()).unwrap();
+        assert_eq!(decoded.prefs, prefs);
+    }
+
+    #[test]
+    fn merge_keeps_max_progress_unions_sets_and_uses_incoming_prefs() {
+        let local = SyncSnapshot {
+            progress: vec![("a".into(), 100), ("b".into(), 500)],
+            subscriptions: vec!["s1".into()],
+            favorites: vec!["f1".into()],
+            prefs: SyncPrefs {
+                speed: 1.0,
+                wallpaper: "tint".into(),
+                ..SyncPrefs::default()
+            },
+            ..SyncSnapshot::default()
+        };
+        let incoming = SyncSnapshot {
+            version: 2,
+            progress: vec![("a".into(), 300), ("b".into(), 200), ("c".into(), 50)],
+            subscriptions: vec!["s2".into()],
+            favorites: vec!["f2".into()],
+            prefs: SyncPrefs {
+                speed: 2.0,
+                wallpaper: "dusk".into(),
+                wall_cols: 3,
+                ..SyncPrefs::default()
+            },
+            ..SyncSnapshot::default()
+        };
+        let merged = merge(&local, &incoming);
+        assert_eq!(merged.version, 2);
+        assert_eq!(
+            merged.progress,
+            vec![("a".into(), 300), ("b".into(), 500), ("c".into(), 50)]
+        );
+        assert_eq!(merged.subscriptions, vec!["s1", "s2"]);
+        assert_eq!(merged.favorites, vec!["f1", "f2"]);
+        assert_eq!(merged.prefs, incoming.prefs);
+    }
+}

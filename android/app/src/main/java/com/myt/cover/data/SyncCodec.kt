@@ -7,6 +7,7 @@ import com.myt.cover.reader.Excerpts
 import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.rust.RustCore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,7 +49,10 @@ data class SyncSnapshot(
  */
 object SyncCodec {
 
-    fun encode(snapshot: SyncSnapshot): String {
+    fun encode(snapshot: SyncSnapshot): String =
+        RustCore.syncEncode(snapshot) ?: encodeKotlin(snapshot)
+
+    internal fun encodeKotlin(snapshot: SyncSnapshot): String {
         val root = JSONObject()
         root.put("app", "MyTranscript-Android")
         root.put("version", snapshot.version)
@@ -86,6 +90,11 @@ object SyncCodec {
     }
 
     fun decode(raw: String): SyncSnapshot {
+        RustCore.syncDecode(raw)?.let { return it }
+        return decodeKotlin(raw)
+    }
+
+    internal fun decodeKotlin(raw: String): SyncSnapshot {
         val root = JSONObject(raw.trim())
         require(root.optString("app", "MyTranscript-Android").startsWith("MyTranscript")) {
             "不是 MyTranscript 导出的同步文件"
@@ -129,7 +138,10 @@ object SyncCodec {
         )
     }
 
-    fun merge(local: SyncSnapshot, incoming: SyncSnapshot): SyncSnapshot {
+    fun merge(local: SyncSnapshot, incoming: SyncSnapshot): SyncSnapshot =
+        RustCore.syncMerge(local, incoming) ?: mergeKotlin(local, incoming)
+
+    internal fun mergeKotlin(local: SyncSnapshot, incoming: SyncSnapshot): SyncSnapshot {
         val progress = LinkedHashMap<String, Long>()
         local.progress.forEach { (k, v) -> progress[k] = v }
         incoming.progress.forEach { (k, v) ->

@@ -1,6 +1,9 @@
 //! 广告 / 推广 / 寒暄区间：直接桥接桌面端与移动端共用的 [`mt_core::adscan`]，
 //! 这里只做 JSON 友好的入参类型，算法一行不重复。
 
+/// 旧数据里没有 tag 的区间一律按广告算。
+const TAG_AD: &str = "ad";
+
 use mt_core::adscan::{AdRange, analyze, apply_ad_edits, merge_ad_ranges};
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +32,156 @@ pub fn merge(base: Vec<AdRange>, ai: Vec<AdRange>) -> Vec<AdRange> {
 /// 应用手动修正（隐藏 + 手动添加）。
 pub fn edit(auto: Vec<AdRange>, hidden: &[(f32, f32)], added: &[AdRange]) -> Vec<AdRange> {
     apply_ad_edits(auto, hidden, added)
+}
+
+/// 单集的手动修正：`added` 手动标记的区间，`hidden` 被忽略的自动区间起止（对应 Android `AdEdit`）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AdEdit {
+    #[serde(default)]
+    pub added: Vec<AdRange>,
+    #[serde(default)]
+    pub hidden: Vec<(f32, f32)>,
+}
+
+impl AdEdit {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.hidden.is_empty()
+    }
+}
+
+/// 编码后的 `added` 项（与 Android `AdScan.encodeEdits` 一致：不写 `ai` 字段）。
+#[derive(Serialize)]
+struct AddedOut<'a> {
+    start: f32,
+    end: f32,
+    why: &'a str,
+    strong: bool,
+    tag: &'a str,
+}
+
+fn value_text(v: Option<&serde_json::Value>) -> String {
+    match v {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn value_text_or(v: Option<&serde_json::Value>, fallback: &str) -> String {
+    match v {
+        None | Some(serde_json::Value::Null) => fallback.to_string(),
+        Some(other) => value_text(Some(other)),
+    }
+}
+
+fn value_bool(v: Option<&serde_json::Value>, fallback: bool) -> bool {
+    match v {
+        Some(serde_json::Value::Bool(b)) => *b,
+        Some(serde_json::Value::String(s)) if s.eq_ignore_ascii_case("true") => true,
+        Some(serde_json::Value::String(s)) if s.eq_ignore_ascii_case("false") => false,
+        _ => fallback,
+    }
+}
+
+fn value_f64(v: Option<&serde_json::Value>) -> f64 {
+    match v {
+        Some(serde_json::Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(serde_json::Value::String(s)) => s.trim().parse::<f64>().unwrap_or(f64::NAN),
+        _ => f64::NAN,
+    }
+}
+
+/// 按单集 id 编码手动修正（跳过空修正，保持插入顺序）。
+pub fn encode_edits(edits: &[(String, AdEdit)]) -> String {
+    let mut root = serde_json::Map::new();
+    for (episode_id, edit) in edits {
+        if edit.is_empty() {
+            continue;
+        }
+        let mut obj = serde_json::Map::new();
+        let added: Vec<AddedOut<'_>> = edit
+            .added
+            .iter()
+            .map(|r| AddedOut {
+                start: r.start,
+                end: r.end,
+                why: r.why.as_str(),
+                strong: r.strong,
+                tag: r.tag.as_str(),
+            })
+            .collect();
+        obj.insert(
+            "added".into(),
+            serde_json::to_value(added).unwrap_or(serde_json::Value::Array(Vec::new())),
+        );
+        obj.insert(
+            "hidden".into(),
+            serde_json::to_value(&edit.hidden).unwrap_or(serde_json::Value::Array(Vec::new())),
+        );
+        root.insert(episode_id.clone(), serde_json::Value::Object(obj));
+    }
+    serde_json::Value::Object(root).to_string()
+}
+
+/// 解析手动修正（字段缺失 / 非法 / 空修正跳过，保持文件里的键顺序）。
+pub fn decode_edits(raw: &str) -> Vec<(String, AdEdit)> {
+    if raw.trim().is_empty() {
+        return Vec::new();
+    }
+    let Ok(serde_json::Value::Object(root)) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (episode_id, v) in &root {
+        let serde_json::Value::Object(obj) = v else {
+            continue;
+        };
+        let mut added = Vec::new();
+        if let Some(serde_json::Value::Array(added_arr)) = obj.get("added") {
+            for item in added_arr {
+                let serde_json::Value::Object(r) = item else {
+                    continue;
+                };
+                let start = value_f64(r.get("start"));
+                let end = value_f64(r.get("end"));
+                if start.is_nan() || end.is_nan() || end <= start {
+                    continue;
+                }
+                let tag = value_text_or(r.get("tag"), TAG_AD);
+                added.push(AdRange {
+                    start: start as f32,
+                    end: end as f32,
+                    why: value_text_or(r.get("why"), "手动标记"),
+                    strong: value_bool(r.get("strong"), true),
+                    ai: value_bool(r.get("ai"), false),
+                    tag: if tag.trim().is_empty() {
+                        TAG_AD.to_string()
+                    } else {
+                        tag
+                    },
+                });
+            }
+        }
+        let mut hidden = Vec::new();
+        if let Some(serde_json::Value::Array(hidden_arr)) = obj.get("hidden") {
+            for item in hidden_arr {
+                let serde_json::Value::Array(pair) = item else {
+                    continue;
+                };
+                let s = value_f64(pair.first());
+                let e = value_f64(pair.get(1));
+                if s.is_nan() || e.is_nan() {
+                    continue;
+                }
+                hidden.push((s as f32, e as f32));
+            }
+        }
+        let edit = AdEdit { added, hidden };
+        if !edit.is_empty() {
+            out.push((episode_id.clone(), edit));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

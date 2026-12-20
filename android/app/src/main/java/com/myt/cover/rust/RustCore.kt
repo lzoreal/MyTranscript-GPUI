@@ -2,6 +2,8 @@ package com.myt.cover.rust
 
 import android.util.Log
 import com.myt.cover.data.OpmlFeed
+import com.myt.cover.data.SyncPrefs
+import com.myt.cover.data.SyncSnapshot
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
@@ -10,6 +12,7 @@ import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.ShowListening
 import com.myt.cover.reader.AdCue
+import com.myt.cover.reader.AdEdit
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.AskHit
@@ -17,6 +20,7 @@ import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.ExcerptWindow
 import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.SkipLevel
 import java.util.OptionalDouble
 import java.util.OptionalInt
 import com.myt.cover.reader.ReaderTextMetrics
@@ -112,6 +116,11 @@ object RustCore {
     private external fun nativeIntensiveDecodeProgress(raw: String): String
     private external fun nativeIntensiveEncodeNotes(notesJson: String): String
     private external fun nativeIntensiveDecodeNotes(raw: String): String
+    private external fun nativeAdScanEncodeEdits(editsJson: String): String
+    private external fun nativeAdScanDecodeEdits(raw: String): String
+    private external fun nativeSyncEncode(snapshotJson: String): String
+    private external fun nativeSyncDecode(raw: String): String
+    private external fun nativeSyncMerge(localJson: String, incomingJson: String): String
 
     // ------------------------------------------------------------ 文字稿
 
@@ -777,6 +786,248 @@ object RustCore {
             }
             out
         }
+    }
+
+    // ------------------------------------------------------------ 跨设备同步（mt-mobile::sync）
+
+private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
+        val pairs = JSONArray()
+        progress.forEach { (id, steps) ->
+            val arr = JSONArray()
+            for (i in 0 until 4) arr.put(steps.getOrNull(i) == true)
+            pairs.put(JSONArray().put(id).put(arr))
+        }
+        return pairs
+    }
+
+    private fun encodeAdEditPairs(edits: Map<String, AdEdit>): JSONArray {
+        val pairs = JSONArray()
+        edits.forEach { (episodeId, edit) ->
+            val added = JSONArray()
+            edit.added.forEach { r ->
+                added.put(
+                    JSONObject()
+                        .put("start", r.start.toDouble())
+                        .put("end", r.end.toDouble())
+                        .put("why", r.why)
+                        .put("strong", r.strong)
+                        .put("ai", r.ai)
+                        .put("tag", r.tag)
+                )
+            }
+            val hidden = JSONArray()
+            edit.hidden.forEach { (s, e) -> hidden.put(JSONArray().put(s.toDouble()).put(e.toDouble())) }
+            pairs.put(JSONArray().put(episodeId).put(JSONObject().put("added", added).put("hidden", hidden)))
+        }
+        return pairs
+    }
+
+    private fun decodeAdEditPairs(arr: JSONArray): Map<String, AdEdit> {
+        val out = LinkedHashMap<String, AdEdit>()
+        for (i in 0 until arr.length()) {
+            val pair = arr.optJSONArray(i) ?: continue
+            val episodeId = pair.optString(0)
+            val obj = pair.optJSONObject(1) ?: continue
+            val added = ArrayList<AdRange>()
+            val addedArr = obj.optJSONArray("added") ?: JSONArray()
+            for (j in 0 until addedArr.length()) {
+                val r = addedArr.optJSONObject(j) ?: continue
+                val start = r.optDouble("start", Double.NaN)
+                val end = r.optDouble("end", Double.NaN)
+                if (start.isNaN() || end.isNaN() || end <= start) continue
+                added.add(
+                    AdRange(
+                        start = start.toFloat(),
+                        end = end.toFloat(),
+                        why = r.optString("why", "手动标记"),
+                        strong = r.optBoolean("strong", true),
+                        ai = r.optBoolean("ai", false),
+                        tag = r.optString("tag", "ad").ifBlank { "ad" },
+                    )
+                )
+            }
+            val hidden = ArrayList<Pair<Float, Float>>()
+            val hiddenArr = obj.optJSONArray("hidden") ?: JSONArray()
+            for (j in 0 until hiddenArr.length()) {
+                val p = hiddenArr.optJSONArray(j) ?: continue
+                val s = p.optDouble(0, Double.NaN)
+                val e = p.optDouble(1, Double.NaN)
+                if (s.isNaN() || e.isNaN()) continue
+                hidden.add(s.toFloat() to e.toFloat())
+            }
+            val edit = AdEdit(added = added, hidden = hidden)
+            if (!edit.isEmpty()) out[episodeId] = edit
+        }
+        return out
+    }
+
+    private fun decodeProgressPairs(arr: JSONArray): Map<String, List<Boolean>> {
+        val out = LinkedHashMap<String, List<Boolean>>()
+        for (i in 0 until arr.length()) {
+            val pair = arr.optJSONArray(i) ?: continue
+            val id = pair.optString(0)
+            val steps = pair.optJSONArray(1) ?: continue
+            out[id] = List(4) { j -> steps.optBoolean(j, false) }
+        }
+        return out
+    }
+
+    private fun decodeExcerptArray(arr: JSONArray?): List<Excerpt> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Excerpt>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                Excerpt(
+                    id = o.optString("id"),
+                    episodeId = o.optString("episodeId"),
+                    title = o.optString("title"),
+                    showName = o.optString("showName"),
+                    start = o.optDouble("start", 0.0),
+                    end = o.optDouble("end", 0.0),
+                    text = o.optString("text"),
+                    at = o.optLong("at", 0L),
+                    clip = o.optString("clip"),
+                )
+            )
+        }
+        return out
+    }
+
+    private fun decodeNoteArray(arr: JSONArray?): List<NoteItem> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<NoteItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                NoteItem(
+                    episodeId = o.optString("episodeId"),
+                    title = o.optString("title"),
+                    body = o.optString("body"),
+                    at = o.optLong("at", 0L),
+                )
+            )
+        }
+        return out
+    }
+
+    fun adScanEncodeEdits(edits: Map<String, AdEdit>): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAdScanEncodeEdits(encodeAdEditPairs(edits).toString()) }.getOrNull()
+        return envelope(rawJson, "json") { root ->
+            if (!root.has("json")) null else root.optString("json")
+        }
+    }
+
+    fun adScanDecodeEdits(raw: String): Map<String, AdEdit>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAdScanDecodeEdits(raw) }.getOrNull()
+        return envelope(rawJson, "entries") { root ->
+            val arr = root.optJSONArray("entries") ?: return@envelope null
+            decodeAdEditPairs(arr)
+        }
+    }
+
+    private fun encodeSyncPrefsWire(p: SyncPrefs): JSONObject = JSONObject()
+        .put("speed", p.speed.toDouble())
+        .put("bilingual", p.bilingual)
+        .put("autoNext", p.autoNext)
+        .put("skipIntro", p.skipIntro)
+        .put("seekBackSec", p.seekBackSec)
+        .put("seekForwardSec", p.seekForwardSec)
+        .put("readerFontSp", p.readerFontSp.toDouble())
+        .put("readerLead", p.readerLead.toDouble())
+        .put("autoScroll", p.autoScroll)
+        .put("wallCols", p.wallCols)
+        .put("wallpaper", p.wallpaper)
+        .put("tintStrength", p.tintStrength.toDouble())
+        .put("skipAds", p.skipAds)
+        .put("skipLevel", p.skipLevel)
+        .put("intensiveCollapsed", p.intensiveCollapsed)
+        .put("excerpts", JSONArray(encodeExcerpts(p.excerpts)))
+        .put("adEdits", encodeAdEditPairs(p.adEdits))
+        .put("intensiveProgress", progressPairs(p.intensiveProgress))
+        .put("notes", JSONArray(encodeNoteItems(p.notes)))
+
+    private fun encodeSyncSnapshotWire(s: SyncSnapshot): String {
+        val progress = JSONArray()
+        s.progress.forEach { (k, v) -> progress.put(JSONArray().put(k).put(v)) }
+        return JSONObject()
+            .put("version", s.version)
+            .put("exportedAt", s.exportedAt)
+            .put("progress", progress)
+            .put("subscriptions", JSONArray(s.subscriptions.toList()))
+            .put("favorites", JSONArray(s.favorites.toList()))
+            .put("prefs", encodeSyncPrefsWire(s.prefs))
+            .toString()
+    }
+
+    private fun decodeSyncSnapshot(root: JSONObject): SyncSnapshot? {
+        val s = root.optJSONObject("snapshot") ?: return null
+        val progress = LinkedHashMap<String, Long>()
+        s.optJSONArray("progress")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                progress[pair.optString(0)] = pair.optLong(1, 0L)
+            }
+        }
+        val subs = LinkedHashSet<String>()
+        s.optJSONArray("subscriptions")?.let { arr -> for (i in 0 until arr.length()) subs.add(arr.optString(i)) }
+        val favs = LinkedHashSet<String>()
+        s.optJSONArray("favorites")?.let { arr -> for (i in 0 until arr.length()) favs.add(arr.optString(i)) }
+        val po = s.optJSONObject("prefs") ?: JSONObject()
+        val prefs = SyncPrefs(
+            speed = po.optDouble("speed", 1.0).toFloat(),
+            bilingual = po.optBoolean("bilingual", true),
+            autoNext = po.optBoolean("autoNext", true),
+            skipIntro = po.optBoolean("skipIntro", true),
+            seekBackSec = po.optInt("seekBackSec", 15),
+            seekForwardSec = po.optInt("seekForwardSec", 30),
+            readerFontSp = po.optDouble("readerFontSp", 20.0).toFloat(),
+            readerLead = po.optDouble("readerLead", 1.45).toFloat(),
+            autoScroll = po.optBoolean("autoScroll", true),
+            wallCols = po.optInt("wallCols", 4),
+            wallpaper = po.optString("wallpaper", "tint").ifBlank { "tint" },
+            tintStrength = po.optDouble("tintStrength", 1.0).toFloat(),
+            skipAds = po.optBoolean("skipAds", false),
+            skipLevel = SkipLevel.fromKey(po.optString("skipLevel", SkipLevel.AdsPromo.key)).key,
+            excerpts = decodeExcerptArray(po.optJSONArray("excerpts")),
+            adEdits = decodeAdEditPairs(po.optJSONArray("adEdits") ?: JSONArray()),
+            intensiveProgress = decodeProgressPairs(po.optJSONArray("intensiveProgress") ?: JSONArray()),
+            intensiveCollapsed = po.optBoolean("intensiveCollapsed", true),
+            notes = decodeNoteArray(po.optJSONArray("notes")),
+        )
+        return SyncSnapshot(
+            version = s.optInt("version", 1),
+            exportedAt = s.optLong("exportedAt", 0L),
+            progress = progress,
+            subscriptions = subs,
+            favorites = favs,
+            prefs = prefs,
+        )
+    }
+
+    fun syncEncode(snapshot: SyncSnapshot): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeSyncEncode(encodeSyncSnapshotWire(snapshot)) }.getOrNull()
+        return envelope(rawJson, "json") { root ->
+            if (!root.has("json")) null else root.optString("json")
+        }
+    }
+
+    /** 返回 null 表示内核不可用或内核拒绝（调用方回退 Kotlin 解码，异常类型与原来一致）。 */
+    fun syncDecode(raw: String): SyncSnapshot? {
+        if (!available) return null
+        val rawJson = runCatching { nativeSyncDecode(raw) }.getOrNull()
+        return envelope(rawJson, "snapshot") { root -> decodeSyncSnapshot(root) }
+    }
+
+    fun syncMerge(local: SyncSnapshot, incoming: SyncSnapshot): SyncSnapshot? {
+        if (!available) return null
+        val rawJson = runCatching {
+            nativeSyncMerge(encodeSyncSnapshotWire(local), encodeSyncSnapshotWire(incoming))
+        }.getOrNull()
+        return envelope(rawJson, "snapshot") { root -> decodeSyncSnapshot(root) }
     }
 
     // ------------------------------------------------------------ 编码 / 解码

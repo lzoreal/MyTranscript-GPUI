@@ -16,6 +16,7 @@ pub mod reader;
 pub mod rules;
 pub mod search;
 pub mod study;
+pub mod sync;
 pub mod transcript;
 
 /// 内核 ABI 版本：Kotlin `RustCore` 加载 .so 后校验，不一致就回退纯 Kotlin 实现。
@@ -27,6 +28,6 @@ pub fn build_info() -> serde_json::Value {
         "abi": ABI,
         "crate": env!("CARGO_PKG_VERSION"),
         "storeSchema": mt_core::SCHEMA,
-        "modules": ["transcript", "search", "study", "reader", "adscan", "rules", "opml", "ask", "excerpt", "intensive"],
+        "modules": ["transcript", "search", "study", "reader", "adscan", "rules", "opml", "ask", "excerpt", "intensive", "sync"],
     })
 }

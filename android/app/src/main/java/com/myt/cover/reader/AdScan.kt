@@ -301,7 +301,10 @@ object AdScan {
 
     // ---------- 手动修正编解码（按单集 id 落盘） ----------
 
-    fun encodeEdits(edits: Map<String, AdEdit>): String {
+    fun encodeEdits(edits: Map<String, AdEdit>): String =
+        RustCore.adScanEncodeEdits(edits) ?: encodeEditsKotlin(edits)
+
+    internal fun encodeEditsKotlin(edits: Map<String, AdEdit>): String {
         val root = JSONObject()
         edits.forEach { (episodeId, edit) ->
             if (edit.isEmpty()) return@forEach
@@ -327,6 +330,12 @@ object AdScan {
     }
 
     fun decodeEdits(raw: String?): Map<String, AdEdit> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        RustCore.adScanDecodeEdits(raw)?.let { return it }
+        return decodeEditsKotlin(raw)
+    }
+
+    internal fun decodeEditsKotlin(raw: String?): Map<String, AdEdit> {
         if (raw.isNullOrBlank()) return emptyMap()
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
         val out = LinkedHashMap<String, AdEdit>()

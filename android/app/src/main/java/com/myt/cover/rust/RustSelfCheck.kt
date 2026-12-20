@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.myt.cover.data.OpmlCodec
 import com.myt.cover.data.OpmlFeed
+import com.myt.cover.data.SyncCodec
+import com.myt.cover.data.SyncPrefs
+import com.myt.cover.data.SyncSnapshot
 import com.myt.cover.data.TranscriptParser
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -12,6 +15,8 @@ import com.myt.cover.playback.StatsRules
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.WordTime
 import com.myt.cover.reader.AdCue
+import com.myt.cover.reader.AdEdit
+import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AdScan
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.EpisodeAsk
@@ -324,6 +329,90 @@ object RustSelfCheck {
             val r = RustCore.intensiveDecodeNotes(raw)
             check("intensive:decNotes:${raw.take(8)}", r == k, "kotlin=$k rust=$r")
         }
+
+        // 7a3) 广告手动修正 + 跨设备同步快照（mt-mobile::adscan edits / mt-mobile::sync）
+        val edits = linkedMapOf(
+            "ep1" to AdEdit(
+                added = listOf(
+                    AdRange(100f, 120f, "手动标记", strong = true, tag = "ad"),
+                    AdRange(200f, 220.5f, "自我推广", strong = false, ai = true, tag = "promo"),
+                ),
+                hidden = listOf(10f to 20f, 30.5f to 40f),
+            ),
+            "empty" to AdEdit(),
+            "ep2" to AdEdit(added = emptyList(), hidden = listOf(5f to 6f)),
+        )
+        val kEdStr = AdScan.encodeEditsKotlin(edits)
+        val rEdStr = RustCore.adScanEncodeEdits(edits)
+        check("adEdits:encode", rEdStr != null && sameJson(JSONObject(rEdStr), JSONObject(kEdStr)), "kotlin=$kEdStr rust=$rEdStr")
+        val badEdJson = """{"ep":{"added":[{"start":1,"end":2},{"start":5,"end":5},{"start":"x","end":3},{"start":7,"end":9,"why":"","strong":false,"ai":true,"tag":"promo"}],"hidden":[[1,2],[3,"y"],[4,5]]},"skip":3,"none":{"added":[],"hidden":[]}}"""
+        for (raw in listOf("", "bad", kEdStr ?: "", rEdStr ?: "", badEdJson)) {
+            val k = AdScan.decodeEditsKotlin(raw)
+            val r = RustCore.adScanDecodeEdits(raw)
+            check("adEdits:decode:${raw.take(10)}", r == k, "kotlin=$k rust=$r")
+        }
+
+        val syncPrefs = SyncPrefs(
+            speed = 1.45f,
+            bilingual = false,
+            autoNext = false,
+            skipIntro = false,
+            seekBackSec = 30,
+            seekForwardSec = 45,
+            readerFontSp = 24f,
+            readerLead = 1.65f,
+            autoScroll = false,
+            wallCols = 6,
+            wallpaper = "noir",
+            tintStrength = 1.25f,
+            skipAds = true,
+            skipLevel = "all",
+            excerpts = listOf(ex1, ex2),
+            adEdits = edits.filterKeys { it != "empty" },
+            intensiveProgress = linkedMapOf("ep1" to listOf(true, false, true, false), "ep2" to listOf(false, true, false, false)),
+            intensiveCollapsed = false,
+            notes = notes,
+        )
+        val syncSnap = SyncSnapshot(
+            version = 1,
+            exportedAt = 1_700_000_000_000L,
+            progress = linkedMapOf("ep1" to 123_000L, "ep2" to 456_000L, "zero" to 0L),
+            subscriptions = linkedSetOf("smartless", "office"),
+            favorites = linkedSetOf("smartless:abc"),
+            prefs = syncPrefs,
+        )
+        val kSyncStr = SyncCodec.encodeKotlin(syncSnap)
+        val rSyncStr = RustCore.syncEncode(syncSnap)
+        check("sync:encode", rSyncStr != null && sameJson(JSONObject(rSyncStr), JSONObject(kSyncStr)), "kotlin=${kSyncStr.take(120)} rust=${rSyncStr?.take(120)}")
+        for (raw in listOf(
+            kSyncStr,
+            rSyncStr ?: "",
+            """{"app":"MyTranscript-Android","version":1}""",
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}""",
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}""",
+        )) {
+            val k = SyncCodec.decodeKotlin(raw)
+            val r = RustCore.syncDecode(raw)
+            check("sync:decode:${raw.take(14)}", r == k, "kotlin=${k.prefs.speed}/${k.progress} rust=${r?.prefs?.speed}/${r?.progress}")
+        }
+        val localSnap = SyncSnapshot(
+            progress = linkedMapOf("a" to 100L, "b" to 500L),
+            subscriptions = linkedSetOf("s1"),
+            favorites = linkedSetOf("f1"),
+            prefs = SyncPrefs(speed = 1f, wallpaper = "tint"),
+        )
+        val incomingSnap = SyncSnapshot(
+            version = 2,
+            exportedAt = 999L,
+            progress = linkedMapOf("a" to 300L, "b" to 200L, "c" to 50L),
+            subscriptions = linkedSetOf("s2"),
+            favorites = linkedSetOf("f2"),
+            prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3),
+        )
+        val kMerge = SyncCodec.mergeKotlin(localSnap, incomingSnap)
+        val rMerge = RustCore.syncMerge(localSnap, incomingSnap)
+        check("sync:merge", rMerge == kMerge, "kotlin=$kMerge rust=$rMerge")
+        check("sync:decode-foreign", RustCore.syncDecode("""{"app":"OtherApp","version":1}""") == null)
 
         // 7) OPML（mt-mobile::opml）
         val opmlXml = """
