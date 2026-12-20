@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +38,15 @@ import com.myt.cover.AppViewModel
 fun DownloadsScreen(vm: AppViewModel) {
     val show = vm.currentShow()
     val currentEp = vm.currentEpisode()
-    val activeIds = vm.downloadProgress.keys
-    val ids = (vm.downloadedIds + activeIds).distinct().sorted()
-    val totalBytes = vm.downloadedTotalBytes()
+    // 进度分数每 tick 都在变，但下载 id 集合只在新增/移除任务时变；派生结果去重后不随 tick 重组整页。
+    val ids by remember(vm) {
+        derivedStateOf {
+            val activeIds = vm.downloadProgress.keys
+            (vm.downloadedIds + activeIds).distinct().sorted()
+        }
+    }
+    val downloadedSnapshot = vm.downloadedIds
+    val totalBytes = remember(vm, downloadedSnapshot) { vm.downloadedTotalBytes() }
 
     TintBackground(show = show) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -93,82 +102,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     }
                 } else {
                     items(ids, key = { "dl:$it" }) { id ->
-                        val ep = vm.episode(id)
-                        val showOfEp = ep?.let { vm.show(it.showId) }
-                        val frac = vm.downloadFraction(id)
-                        val downloading = frac != null
-                        val done = vm.isDownloaded(id)
-                        if (ep != null && showOfEp != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .cleanClick {
-                                        if (done) {
-                                            vm.openEpisode(ep.id)
-                                        } else {
-                                            vm.toast("正在下载中，完成后可打开单集")
-                                        }
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                CoverImage(showOfEp, Modifier.size(50.dp), RoundedCornerShape(10.dp), 17.sp)
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = ep.title,
-                                        color = Tokens.T1,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = when {
-                                            downloading -> "下载中 ${((frac ?: 0f) * 100).toInt()}% · ${showOfEp.name}"
-                                            done -> "已下载 · ${formatBytes(vm.downloadedBytes(id))} · ${showOfEp.name}"
-                                            else -> "未完成 · ${showOfEp.name}"
-                                        },
-                                        color = if (downloading) Tokens.Accent else Tokens.T3,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                    if (downloading) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 6.dp)
-                                                .height(3.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(Tokens.A22),
-                                        ) {
-                                            Box(
-                                                Modifier
-                                                    .fillMaxWidth((frac ?: 0f).coerceIn(0f, 1f))
-                                                    .fillMaxHeight()
-                                                    .background(Tokens.Accent),
-                                            )
-                                        }
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .cleanClick {
-                                            if (downloading) vm.cancelDownload(id) else vm.deleteDownload(id)
-                                        }
-                                        .clip(CircleShape)
-                                        .background(Tokens.A10),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T2)
-                                }
-                            }
-                        }
+                        DownloadRow(vm = vm, id = id)
                     }
                     item(key = "clear") {
                         Row(
@@ -191,6 +125,88 @@ fun DownloadsScreen(vm: AppViewModel) {
                     GlassNote("下载的单集文件保存在应用私有目录（files/downloads），先写 .part 分片，支持 HTTP Range 断点续传；任务清单保存在 tasks.json，进程被杀或退出后重新打开会自动继续未完成任务。离线时播放器优先读取本地文件；点 × 才取消下载并清理分片，删除只删本机文件，不影响订阅与收听进度。")
                 }
             }
+        }
+    }
+}
+
+/** 单行只订阅自己这一集的下载分数：其他集进度推进不重组，已下载行的字节数只算一次。 */
+@Composable
+private fun DownloadRow(vm: AppViewModel, id: String) {
+    val ep = vm.episode(id) ?: return
+    val showOfEp = vm.show(ep.showId) ?: return
+    val frac by remember(vm, id) {
+        derivedStateOf { vm.downloadProgress[id] }
+    }
+    val downloading = frac != null
+    val done = id in vm.downloadedIds
+    val bytes = remember(vm, id, done) { if (done) vm.downloadedBytes(id) else 0L }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick {
+                if (done) {
+                    vm.openEpisode(ep.id)
+                } else {
+                    vm.toast("正在下载中，完成后可打开单集")
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(showOfEp, Modifier.size(50.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = ep.title,
+                color = Tokens.T1,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = when {
+                    downloading -> "下载中 ${((frac ?: 0f) * 100).toInt()}% · ${showOfEp.name}"
+                    done -> "已下载 · ${formatBytes(bytes)} · ${showOfEp.name}"
+                    else -> "未完成 · ${showOfEp.name}"
+                },
+                color = if (downloading) Tokens.Accent else Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (downloading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Tokens.A22),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((frac ?: 0f).coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(Tokens.Accent),
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .cleanClick {
+                    if (downloading) vm.cancelDownload(id) else vm.deleteDownload(id)
+                }
+                .clip(CircleShape)
+                .background(Tokens.A10),
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T2)
         }
     }
 }
