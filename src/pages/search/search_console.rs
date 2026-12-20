@@ -3,6 +3,7 @@
 use super::*;
 use crate::data::Episode;
 use crate::icons;
+use crate::state::ui::SEARCH_TAB_LIBRARY;
 
 impl AppState {
     pub(in crate::pages) fn search_console(
@@ -209,7 +210,7 @@ impl AppState {
 
         // 结果：tab 0/2 查单集，tab 1 查节目
         let mut body = div().flex().flex_col();
-        let want_ep = tab == 0 || tab == 2 || tab == 4;
+        let want_ep = tab == 0 || tab == 2 || tab == SEARCH_TAB_LIBRARY as usize;
         let want_show = tab == 0 || tab == 1 || tab == 3;
         let mut rows: Vec<Episode> = Vec::new();
         if want_ep {
@@ -218,12 +219,12 @@ impl AppState {
                 .episodes()
                 .iter()
                 .filter(|e| {
-                    // tab 3 = 当前文字稿；tab 4 = 文字稿库（只查索引里有的）
+                    // tab 3 = 当前文字稿；SEARCH_TAB_LIBRARY = 文字稿库（只查索引里有的）
                     if tab == 3 {
                         return &e.id == self.rt.doc_for()
                             && (q.is_empty() || doc_has(self.rt.doc().as_ref(), &q));
                     }
-                    if tab == 4 {
+                    if tab == SEARCH_TAB_LIBRARY as usize {
                         let cached = self.rt.search_docs().get(&e.id);
                         return self.library.indexed().contains(&e.id)
                             && (q.is_empty()

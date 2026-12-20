@@ -8,6 +8,9 @@ use gpui::{FocusHandle, ScrollHandle};
 use crate::app::{Page, Sheet};
 use crate::form::Field;
 
+/// 搜索页「文字稿库」页签编号（检索台与 tick 预取共用）。
+pub(crate) const SEARCH_TAB_LIBRARY: u8 = 4;
+
 /// 需要用户确认的破坏性操作。只存参数，真正执行在 `app/confirm.rs`。
 #[derive(Clone, PartialEq, Debug)]
 pub enum ConfirmAction {

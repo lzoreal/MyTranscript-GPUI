@@ -1,4 +1,5 @@
 use crate::app::*;
+use crate::state::ui::SEARCH_TAB_LIBRARY;
 use gpui::Context;
 impl AppState {
     /// 每帧/每 tick 的信号泵。返回 `true` 表示「这一 tick 改了可见状态」，
@@ -17,7 +18,7 @@ impl AppState {
         }
         // 搜索页文字稿库需要读索引集缓存：只在 tick 里发起后台读盘，页面渲染只读内存。
         if self.ui.page() == Page::Search
-            && self.ui.search_tab() == 4
+            && self.ui.search_tab() == SEARCH_TAB_LIBRARY
             && !self.ui.query().is_empty()
         {
             self.ensure_search_docs();
