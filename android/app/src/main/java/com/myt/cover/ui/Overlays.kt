@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -323,9 +324,13 @@ private fun DockPill(
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
     val show = ep?.let { vm.show(it.showId) }
-    val state = vm.playbackState
-    val playing = if (live != null) state.isPlaying else state.currentMediaId == ep?.id && state.isPlaying
-    val fraction = if (live != null) 1f else ep?.let { vm.progressFraction(it) } ?: 0f
+    // 只把播放/暂停布尔派生给底栏主体；进度分数每 tick 变化，交给 DockProgressBar 单独订阅。
+    val playing by remember(vm, live?.id, ep?.id) {
+        derivedStateOf {
+            val state = vm.playbackState
+            if (live != null) state.isPlaying else state.currentMediaId == ep?.id && state.isPlaying
+        }
+    }
     val shape = RoundedCornerShape(999.dp)
     Column(
         modifier = modifier
@@ -439,22 +444,29 @@ private fun DockPill(
                 if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
             }
         } else {
-            Box(
-                modifier = Modifier
-                    .padding(top = 6.dp, start = 4.dp, end = 4.dp)
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Tokens.A22),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .background(Tokens.T1)
-                )
-            }
+            DockProgressBar(vm, ep)
         }
+    }
+}
+
+/** 底栏进度条单独订阅 tick，避免封面/标题/按钮随 500ms 重组。 */
+@Composable
+private fun DockProgressBar(vm: AppViewModel, ep: Episode?) {
+    val fraction = ep?.let { vm.progressFraction(it) } ?: 0f
+    Box(
+        modifier = Modifier
+            .padding(top = 6.dp, start = 4.dp, end = 4.dp)
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Tokens.A22),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .background(Tokens.T1)
+        )
     }
 }
 
@@ -548,7 +560,10 @@ private fun DockMenu(
 ) {
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
-    val state = vm.playbackState
+    // 菜单打开期间只关心直播是否在播（播放/暂停才变），不订阅进度 tick。
+    val livePlaying by remember(vm) {
+        derivedStateOf { vm.playbackState.isPlaying }
+    }
     val ctx = LocalContext.current
     val title = when (key) {
         "library" -> "浏览"
@@ -708,8 +723,8 @@ private fun DockMenu(
                             onClose()
                         }
                         DockMenuRow(index = rowIdx++,
-                            if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                            if (state.isPlaying) "暂停直播" else "继续直播",
+                            if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
+                            if (livePlaying) "暂停直播" else "继续直播",
                         ) {
                             vm.togglePlay()
                             onClose()
@@ -918,13 +933,20 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
         "library" to "文字稿库",
     )
     val tries = listOf("剧本", "排练", "地铁图", "记忆", "算法")
-    val showHits = if (q.isEmpty()) emptyList() else vm.shows.filter {
-        it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
+    val feedKey = vm.externalFeedStates
+    val dataKey = vm.data
+    // 结果只在目录/订阅源或搜索词变化时重算，overlay 内其他 state 刷新不重扫全部单集。
+    val showHits = remember(dataKey, feedKey, q) {
+        if (q.isEmpty()) emptyList() else vm.shows.filter {
+            it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
+        }
     }
-    val episodeHits = if (q.isEmpty()) emptyList() else buildList {
-        vm.shows.forEach { s ->
-            vm.episodesOf(s.id).forEach { ep ->
-                if (ep.title.contains(q, true) && size < 40) add(ep)
+    val episodeHits = remember(dataKey, feedKey, q) {
+        if (q.isEmpty()) emptyList() else buildList {
+            vm.shows.forEach { s ->
+                vm.episodesOf(s.id).forEach { ep ->
+                    if (ep.title.contains(q, true) && size < 40) add(ep)
+                }
             }
         }
     }
@@ -1194,14 +1216,22 @@ fun Modifier.rotateChevron(): Modifier = this.then(Modifier.rotate(180f))
 fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) {
     var showAllFunctions by remember { mutableStateOf(false) }
     val currentShow = vm.currentShow()
-    val listenedCount = vm.progress.count { it.value > 5_000L }
-    val subscribedShows = vm.shows.filter { it.id in vm.subscriptions }
-    val favoriteEpisodes = vm.shows.flatMap { s ->
-        vm.episodesOf(s.id).filter { it.id in vm.favorites }
+    val listenedCount = remember(vm.progress) { vm.progress.count { it.value > 5_000L } }
+    val feedKey = vm.externalFeedStates
+    val dataKey = vm.data
+    val subscribedShows = remember(dataKey, feedKey, vm.subscriptions) {
+        vm.shows.filter { it.id in vm.subscriptions }
     }
-    val overview = vm.listenOverview()
-    val inboxUnread = vm.inboxItems().count { it.first.id !in vm.inboxReadIds }
-    val historyCount = vm.listenHistory().size
+    val favoriteEpisodes = remember(dataKey, feedKey, vm.favorites) {
+        vm.shows.flatMap { s ->
+            vm.episodesOf(s.id).filter { it.id in vm.favorites }
+        }
+    }
+    val overview = remember(vm.listenLog) { vm.listenOverview() }
+    val inboxUnread = remember(dataKey, feedKey, vm.subscriptions, vm.inboxReadIds, vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly) {
+        vm.inboxItems().count { it.first.id !in vm.inboxReadIds }
+    }
+    val historyCount = remember(vm.listenLog) { vm.listenHistory().size }
     Box(Modifier.fillMaxSize()) {
     TintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
