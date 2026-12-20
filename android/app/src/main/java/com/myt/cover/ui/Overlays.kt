@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
@@ -546,6 +547,7 @@ private fun DockMenu(
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
     val state = vm.playbackState
+    val ctx = LocalContext.current
     val title = when (key) {
         "library" -> "浏览"
         "player" -> if (live != null) "正在直播" else "正在播放"
@@ -714,6 +716,10 @@ private fun DockMenu(
                             onClose()
                             vm.openPlayer()
                         }
+                        DockMenuRow(index = rowIdx++, MpIconKind.Share, "分享电台") {
+                            onClose()
+                            shareText(ctx, "${live.name} · ${live.url}")
+                        }
                     } else if (ep != null) {
                         val fav = vm.isFavorite(ep.id)
                         DockMenuRow(index = rowIdx++,
@@ -746,6 +752,10 @@ private fun DockMenu(
                             onClose()
                             vm.openReader(ep.id)
                         }
+                        DockMenuRow(index = rowIdx++, MpIconKind.Share, "分享这一集") {
+                            onClose()
+                            shareText(ctx, "${ep.title} — ${vm.currentShow()?.name ?: "MyTranscript"}")
+                        }
                         val frac = vm.downloadFraction(ep.id)
                         DockMenuRow(index = rowIdx++,
                             MpIconKind.Download,
@@ -770,9 +780,9 @@ private fun DockMenu(
                     }
                 }
                 "radio" -> {
-                    DockMenuRow(index = rowIdx++,MpIconKind.Grid, "播客库") {
+                    DockMenuRow(index = rowIdx++, MpIconKind.Grid, "播客库") {
                         onClose()
-                        vm.goHome()
+                        vm.selectLibraryView("grid")
                     }
                     DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
                         onClose()

@@ -869,6 +869,19 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
             "plugin" -> GlassSheet(title = "插件", onDismiss = { sheet = null }) {
+                SheetRow(
+                    label = "文字稿库",
+                    supporting = "内置插件：阅读 / 搜索 / 笔记书签 / 生词本与文字稿库检索",
+                    value = "内置 · 已启用",
+                ) {
+                    val ep = vm.currentEpisode()
+                    if (ep != null) {
+                        sheet = null
+                        vm.openReader(ep.id)
+                    } else {
+                        vm.toast("当前没有可阅读的单集")
+                    }
+                }
                 ToggleRow(
                     label = "悬浮字幕",
                     supporting = "内置插件：播放时在系统上层显示当前句，可拖动；需授予“显示在其他应用上层”权限",
@@ -894,7 +907,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
                 Text(
-                    text = "插件页为内置轻量实现：不加载外部插件包，仅控制学习卡片与悬浮字幕的启用状态；卡片内容随当前单集与文字稿实时生成，悬浮字幕跟随播放位置。",
+                    text = "插件页为内置轻量实现：文字稿库由宿主内置提供，不加载外部插件包；本页控制学习卡片与悬浮字幕的启用状态，并可直达文字稿库。卡片内容随当前单集与文字稿实时生成，悬浮字幕跟随播放位置。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
