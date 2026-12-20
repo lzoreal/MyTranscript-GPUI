@@ -391,19 +391,7 @@ impl AppState {
                         .hover_probe("set-导出 JSON", "set-导出 JSON"),
                 )
                 .child("导出 JSON")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.save();
-                    let saved = this.rt.saved().clone();
-                    let dst = crate::store::dir().join("export.json");
-                    let msg = match crate::store::export_json(&saved)
-                        .map_err(|e| e.to_string())
-                        .and_then(|raw| std::fs::write(&dst, raw).map_err(|e| e.to_string()))
-                    {
-                        Ok(()) => format!("已导出到 {}（密钥不会导出）", dst.display()),
-                        Err(e) => format!("导出失败：{e}"),
-                    };
-                    this.toast(&msg, cx);
-                })),
+                .on_click(cx.listener(|this, _, _, cx| this.export_saved_json(cx))),
         ));
         out = out.child(row(
             p,

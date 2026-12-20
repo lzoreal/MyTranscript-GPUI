@@ -749,6 +749,18 @@ impl AppState {
                 true
             }
             AppEvent::MediaButton(b) => self.on_media_button(b, cx),
+            AppEvent::DataExport(msg) => {
+                self.toast(msg, cx);
+                true
+            }
+            AppEvent::MediaScan(files) => {
+                *self.library.dl_files_mut() = files;
+                true
+            }
+            AppEvent::PostDownload { id, n, has_doc } => {
+                self.after_audio_done_checked(&id, n, has_doc, cx);
+                true
+            }
         }
     }
 }

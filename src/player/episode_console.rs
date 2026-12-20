@@ -28,7 +28,11 @@ impl AppState {
         let played = self.is_played(&ep);
         let got = self.library.downloaded().contains(&ep.id)
             || self.library.dl_files().iter().any(|f| f.id == ep.id);
-        let offline_tr = crate::transcript::has_valid_cache(&ep.id);
+        let offline_tr = self
+            .library
+            .dl_files()
+            .iter()
+            .any(|f| f.id == ep.id && f.has_tr);
         let cap_on = self.module_on("transcript");
         let cues_n = self.cues_ref().len();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;

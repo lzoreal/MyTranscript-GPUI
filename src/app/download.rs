@@ -87,10 +87,60 @@ fn transcript_size(id: &str) -> Option<u64> {
     std::fs::metadata(p).ok().map(|m| m.len())
 }
 
+/// 在后台线程扫描 `media/`（真壳 `refreshOffline()` 的事实来源）。
+/// 目录扫描 + 文字稿缓存校验都可能读盘，因此只在后台跑，结果经 [`crate::events::AppEvent::MediaScan`] 回填。
+fn scan_media(known: &[String]) -> Vec<DlFile> {
+    let dir = media_dir();
+    let mut out: Vec<DlFile> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let path = e.path();
+            if !path.is_file() {
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|x| x.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            if !MEDIA_EXTS.contains(&ext.as_str()) {
+                continue;
+            }
+            let stem = path
+                .file_stem()
+                .and_then(|x| x.to_str())
+                .unwrap_or("")
+                .to_string();
+            // 文件名是 safe_id 后的结果（`:`/`#` 等被换成 `_`）；反查真实单集 id，
+            // 否则下载页永远认不出这一集属于哪个节目、点播放也找不到对应音频。
+            let id = known
+                .iter()
+                .find(|x| {
+                    let new = safe_id(x);
+                    let old = legacy_safe_id(x);
+                    new == stem || old == stem
+                })
+                .cloned()
+                .unwrap_or(stem);
+            let Ok(meta) = e.metadata() else { continue };
+            let tr = transcript_size(&id);
+            out.push(DlFile {
+                id,
+                path,
+                bytes: meta.len(),
+                has_tr: tr.is_some(),
+                tr_bytes: tr.unwrap_or(0),
+            });
+        }
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    crate::log_debug!("download", "media 重扫：{} 个文件", out.len());
+    out
+}
+
 impl AppState {
-    /// 重扫 `media/`，把结果灌进 `library.dl_files`（真壳 `refreshOffline()`）。
+    /// 异步重扫 `media/`，把结果灌进 `library.dl_files`（真壳 `refreshOffline()`）。
     pub fn refresh_media(&mut self) {
-        let dir = media_dir();
         let known: Vec<String> = self
             .library
             .episodes()
@@ -98,51 +148,13 @@ impl AppState {
             .map(|e| e.id.clone())
             .chain(self.library.queue().iter().map(|e| e.id.clone()))
             .collect();
-        let mut out: Vec<DlFile> = Vec::new();
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            for e in rd.flatten() {
-                let path = e.path();
-                if !path.is_file() {
-                    continue;
-                }
-                let ext = path
-                    .extension()
-                    .and_then(|x| x.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                if !MEDIA_EXTS.contains(&ext.as_str()) {
-                    continue;
-                }
-                let stem = path
-                    .file_stem()
-                    .and_then(|x| x.to_str())
-                    .unwrap_or("")
-                    .to_string();
-                // 文件名是 safe_id 后的结果（`:`/`#` 等被换成 `_`）；反查真实单集 id，
-                // 否则下载页永远认不出这一集属于哪个节目、点播放也找不到对应音频。
-                let id = known
-                    .iter()
-                    .find(|x| {
-                        let new = safe_id(x);
-                        let old = legacy_safe_id(x);
-                        new == stem || old == stem
-                    })
-                    .cloned()
-                    .unwrap_or(stem);
-                let Ok(meta) = e.metadata() else { continue };
-                let tr = transcript_size(&id);
-                out.push(DlFile {
-                    id,
-                    path,
-                    bytes: meta.len(),
-                    has_tr: tr.is_some(),
-                    tr_bytes: tr.unwrap_or(0),
-                });
-            }
+        let tx = self.rt.bus().sender();
+        if !crate::task::spawn("media-scan", move || {
+            let out = scan_media(&known);
+            let _ = tx.send(crate::events::AppEvent::MediaScan(out));
+        }) {
+            crate::log_warn!("download", "media 重扫线程启动失败，保留上一次列表");
         }
-        out.sort_by(|a, b| a.id.cmp(&b.id));
-        crate::log_debug!("download", "media 重扫：{} 个文件", out.len());
-        *self.library.dl_files_mut() = out;
     }
 
     /// 「⤓ 整集下载」：只声明一个在飞任务，避免重复写同一个文件。
@@ -283,11 +295,9 @@ impl AppState {
 
     /// 删除本机文件（真壳 `data-del-offline`）：按 [`Self::purge_download_artifacts`] 规则清理。
     pub fn dl_remove(&mut self, id: &str, cx: &mut Context<Self>) {
-        let before = self.library.dl_files().len();
         self.purge_download_artifacts(id);
         self.refresh_media();
-        let gone = before.saturating_sub(self.library.dl_files().len());
-        crate::log_info!("download", "删除本机文件 {id} · 移除 {gone} 个");
+        crate::log_info!("download", "删除本机文件 {id}");
         self.save();
         self.toast("已从本机删除", cx);
     }
@@ -323,8 +333,31 @@ impl AppState {
 
     /// 音频下载完成后的离线流水线编排：
     /// 有稿直通 → 有公开稿地址自动补拉 → 无稿且本机 ASR 可用则询问转写 → 否则停在仅音频。
+    /// 文字稿缓存校验在后台线程做完再回传（UI 线程不读盘/解析）。
     pub(crate) fn after_audio_done(&mut self, id: &str, n: u64, cx: &mut Context<Self>) {
-        let has_doc = crate::transcript::has_valid_cache(id);
+        let id_owned = id.to_string();
+        let tx = self.rt.bus().sender();
+        let ok = crate::task::spawn("post-download", move || {
+            let has_doc = crate::transcript::has_valid_cache(&id_owned);
+            let _ = tx.send(crate::events::AppEvent::PostDownload {
+                id: id_owned,
+                n,
+                has_doc,
+            });
+        });
+        if !ok {
+            self.toast_ms(format!("已下载到本机 · {}", bytes_label(n)), 3200, cx);
+        }
+    }
+
+    /// 后台已确认这集有没有可用文字稿，据此继续下载完成后的分流。
+    pub(crate) fn after_audio_done_checked(
+        &mut self,
+        id: &str,
+        n: u64,
+        has_doc: bool,
+        cx: &mut Context<Self>,
+    ) {
         let module_on = self.module_on("transcript");
         let ep = self.find_episode(id);
         let has_url = ep
@@ -400,10 +433,7 @@ impl AppState {
         fetch_failed: bool,
         cx: &mut Context<Self>,
     ) {
-        if crate::transcript::has_valid_cache(id) {
-            self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx);
-            return;
-        }
+        // 调用方已经确认没有可用文字稿（下载后分流 / 官方稿补拉失败），这里不再同步读盘。
         if !self.module_on("transcript") {
             self.toast_ms("已下载到本机（仅音频）", 3200, cx);
             return;

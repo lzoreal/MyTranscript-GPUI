@@ -198,6 +198,16 @@ pub enum AppEvent {
     Hotkey(crate::hotkey::HotkeyAction),
     /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
     MediaButton(crate::smtc::MediaButton),
+    /// 本地数据 JSON 导出完成（后台写盘结果文案）。
+    DataExport(String),
+    /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。
+    MediaScan(Vec<crate::state::library::DlFile>),
+    /// 下载完成后后台确认了这集有没有可用文字稿，由分发处继续离线分流。
+    PostDownload {
+        id: String,
+        n: u64,
+        has_doc: bool,
+    },
     /// 搜索/跨集问答在后台批量读到的文字稿缓存（UI 线程不再同步读盘）。
     SearchDocs {
         items: Vec<(String, Option<Doc>)>,
@@ -261,6 +271,9 @@ impl AppEvent {
             Self::SearchDocs { .. } => "search-docs",
             Self::IndexScan { .. } => "index-scan",
             Self::AskLibHits { .. } => "ask-lib-hits",
+            Self::DataExport(_) => "data-export",
+            Self::MediaScan(_) => "media-scan",
+            Self::PostDownload { .. } => "post-download",
         }
     }
 }
