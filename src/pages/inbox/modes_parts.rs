@@ -43,9 +43,30 @@ pub(super) fn big_card(p: &Palette) -> Div {
         };
         d.px(px(pad_x))
             .py(px(pad_y))
+            .rounded(p.card_r())
             .border_1()
-            .border_color(p.line)
-            .bg(p.panel)
+            .border_color(if p.pack == crate::theme::Pack::Glass2 {
+                gpui::rgba(0xffffffb8)
+            } else if p.pack == crate::theme::Pack::LiquidGlass {
+                gpui::rgba(0xffffff24)
+            } else {
+                p.line
+            })
+            .bg(if p.pack == crate::theme::Pack::Glass2 {
+                gpui::linear_gradient(
+                    160.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                )
+            } else if p.pack == crate::theme::Pack::LiquidGlass {
+                gpui::linear_gradient(
+                    155.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                )
+            } else {
+                p.panel.into()
+            })
     }
 }
 
@@ -62,9 +83,30 @@ pub(super) fn indep_card(p: &Palette) -> Div {
         };
         d.px(px(pad_x))
             .py(px(pad_y))
+            .rounded(p.card_r())
             .border_1()
-            .border_color(p.line)
-            .bg(p.panel)
+            .border_color(if p.pack == crate::theme::Pack::Glass2 {
+                gpui::rgba(0xffffffb8)
+            } else if p.pack == crate::theme::Pack::LiquidGlass {
+                gpui::rgba(0xffffff24)
+            } else {
+                p.line
+            })
+            .bg(if p.pack == crate::theme::Pack::Glass2 {
+                gpui::linear_gradient(
+                    160.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                )
+            } else if p.pack == crate::theme::Pack::LiquidGlass {
+                gpui::linear_gradient(
+                    155.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                )
+            } else {
+                p.panel.into()
+            })
     }
 }
 
