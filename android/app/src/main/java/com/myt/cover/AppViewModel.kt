@@ -402,25 +402,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // ---------- 摘录本 / 广告跳过 / 精听四步 / 本集问答（全部存本机） ----------
-    var excerpts by mutableStateOf(Excerpts.decode(prefs.excerptsJson))
+    // 以下 JSON 偏好在启动 IO 阶段 hydrate（首帧先空集合占位，Compose 自动刷新），不在主线程构造期解码。
+    var excerpts by mutableStateOf(emptyList<Excerpt>())
         private set
-    var notes by mutableStateOf(Intensive.decodeNotes(prefs.notesJson))
+    var notes by mutableStateOf(emptyList<NoteItem>())
         private set
-    var bookmarks by mutableStateOf(Bookmarks.decode(prefs.bookmarksJson))
+    var bookmarks by mutableStateOf(emptyList<BookmarkItem>())
         private set
-    var queueIds by mutableStateOf(PlayQueue.decode(prefs.queueJson))
+    var queueIds by mutableStateOf(emptyList<String>())
         private set
-    var inboxReadIds by mutableStateOf(InboxStore.decode(prefs.inboxReadJson))
+    var inboxReadIds by mutableStateOf(emptySet<String>())
         private set
-    var inboxRemovedIds by mutableStateOf(InboxStore.decode(prefs.inboxRemovedJson))
+    var inboxRemovedIds by mutableStateOf(emptySet<String>())
         private set
-    var vocab by mutableStateOf(VocabStore.decode(prefs.vocabJson))
+    var vocab by mutableStateOf(emptyList<VocabItem>())
         private set
     var skipAds by mutableStateOf(prefs.skipAds)
         private set
     var skipLevel by mutableStateOf(SkipLevel.fromKey(prefs.skipLevel))
         private set
-    var adEdits by mutableStateOf(AdScan.decodeEdits(prefs.adEditsJson))
+    var adEdits by mutableStateOf(emptyMap<String, AdEdit>())
         private set
     var adMark by mutableStateOf<Pair<String, Float>?>(null)
         private set
@@ -440,14 +441,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var aiTestMessage by mutableStateOf<String?>(null)
         private set
     private var aiTestJob: Job? = null
-    var aiAdRanges by mutableStateOf(AdScan.decodeRanges(prefs.aiAdsJson))
+    var aiAdRanges by mutableStateOf(emptyMap<String, List<AdRange>>())
         private set
     var aiAdBusyIds by mutableStateOf<Set<String>>(emptySet())
         private set
     var aiAdErrors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     private val aiAdJobs = HashMap<String, Job>()
-    var aiChapters by mutableStateOf(AiChapterCodec.decode(prefs.aiChaptersJson))
+    var aiChapters by mutableStateOf(emptyMap<String, List<Chapter>>())
         private set
     var aiChapterBusyIds by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -460,7 +461,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastSkippedAd: Pair<String, Pair<Float, Float>>? = null
     private var nextAdTickAt = 0L
 
-    var intensiveSteps by mutableStateOf(Intensive.decodeProgress(prefs.intensiveProgressJson))
+    var intensiveSteps by mutableStateOf(emptyMap<String, List<Boolean>>())
         private set
     var intensiveCollapsed by mutableStateOf(prefs.intensiveCollapsed)
         private set
@@ -508,31 +509,104 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastListenTickAt = 0L
     private var listenLogDirty = false
 
+    private data class BootData(
+        val aiApiKey: String?,
+        val webDavPassword: String?,
+        val radioFavorites: List<RadioStation>,
+        val asrModelReady: Boolean,
+        val asrModelSize: Long,
+        val listenLog: ListenLog,
+        val backupCount: Int,
+        val installedPlugins: List<InstalledPlugin>,
+        val localFiles: List<LocalAudio>,
+        val externalFeedUrls: List<String>,
+        val chartFeedUrls: Map<String, String>,
+        val downloaded: Pair<Set<String>, Map<String, Long>>,
+        val excerpts: List<Excerpt>,
+        val notes: List<NoteItem>,
+        val bookmarks: List<BookmarkItem>,
+        val queueIds: List<String>,
+        val inboxReadIds: Set<String>,
+        val inboxRemovedIds: Set<String>,
+        val vocab: List<VocabItem>,
+        val adEdits: Map<String, AdEdit>,
+        val aiAdRanges: Map<String, List<AdRange>>,
+        val aiChapters: Map<String, List<Chapter>>,
+        val intensiveSteps: Map<String, List<Boolean>>,
+    )
+
     init {
         NetRoute.apply(prefs.netMode, prefs.mirrorBase)
         proxyMode = NetRoute.mode.key
         mirrorBase = prefs.mirrorBase.trim()
-        val storedAiKey = runCatching { aiSecretStore.load() }.getOrNull()
-        aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) }
-        aiConfigured = aiApiKey != null
-        aiKeyMask = AiKeyRules.mask(aiApiKey)
-        viewModelScope.launch { applyDownloadedSnapshot(loadDownloadedSnapshot()) }
-        radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList())
-        asrModelReady = asrRepository.isModelReady()
-        asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
-        listenLog = ListenLogCodec.decode(prefs.listenLogJson)
-        webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull()
-        webDavHasPassword = webDavPassword != null
-        backupCount = countBackups()
-        loadInstalledPlugins()
-        localFiles = LocalFilesCodec.decode(prefs.localFilesJson).filter { File(it.audioPath).isFile }
-        if (localFiles.size != LocalFilesCodec.decode(prefs.localFilesJson).size) {
-            prefs.localFilesJson = LocalFilesCodec.encode(localFiles)
+        // 冷启动：偏好 JSON 解码、Keystore 解密、模型/备份/下载/插件目录扫描全部在 IO 线程完成，
+        // 首帧先用空集合占位，hydrate 完成后一次性贴回 Compose 状态。
+        viewModelScope.launch {
+            val boot = withContext(Dispatchers.IO) {
+                val storedAiKey = runCatching { aiSecretStore.load() }.getOrNull()
+                val localAll = LocalFilesCodec.decode(prefs.localFilesJson)
+                val localFiltered = localAll.filter { File(it.audioPath).isFile }
+                if (localFiltered.size != localAll.size) {
+                    prefs.localFilesJson = LocalFilesCodec.encode(localFiltered)
+                }
+                val installed = readInstalledPlugins()
+                val ready = asrRepository.isModelReady()
+                BootData(
+                    aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) },
+                    webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull(),
+                    radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList()),
+                    asrModelReady = ready,
+                    asrModelSize = if (ready) asrRepository.modelSizeBytes() else 0L,
+                    listenLog = ListenLogCodec.decode(prefs.listenLogJson),
+                    backupCount = countBackups(),
+                    installedPlugins = installed,
+                    localFiles = localFiltered,
+                    externalFeedUrls = prefs.externalFeeds,
+                    chartFeedUrls = prefs.chartFeedMap,
+                    downloaded = loadDownloadedSnapshot(),
+                    excerpts = Excerpts.decode(prefs.excerptsJson),
+                    notes = Intensive.decodeNotes(prefs.notesJson),
+                    bookmarks = Bookmarks.decode(prefs.bookmarksJson),
+                    queueIds = PlayQueue.decode(prefs.queueJson),
+                    inboxReadIds = InboxStore.decode(prefs.inboxReadJson),
+                    inboxRemovedIds = InboxStore.decode(prefs.inboxRemovedJson),
+                    vocab = VocabStore.decode(prefs.vocabJson),
+                    adEdits = AdScan.decodeEdits(prefs.adEditsJson),
+                    aiAdRanges = AdScan.decodeRanges(prefs.aiAdsJson),
+                    aiChapters = AiChapterCodec.decode(prefs.aiChaptersJson),
+                    intensiveSteps = Intensive.decodeProgress(prefs.intensiveProgressJson),
+                )
+            }
+            aiApiKey = boot.aiApiKey
+            aiConfigured = aiApiKey != null
+            aiKeyMask = AiKeyRules.mask(aiApiKey)
+            webDavPassword = boot.webDavPassword
+            webDavHasPassword = webDavPassword != null
+            radioFavorites = boot.radioFavorites
+            asrModelReady = boot.asrModelReady
+            asrModelSize = boot.asrModelSize
+            listenLog = boot.listenLog
+            backupCount = boot.backupCount
+            installedPlugins = boot.installedPlugins
+            localFiles = boot.localFiles
+            externalFeedUrls = boot.externalFeedUrls
+            chartFeedUrls.clear()
+            chartFeedUrls.putAll(boot.chartFeedUrls)
+            applyDownloadedSnapshot(boot.downloaded)
+            excerpts = boot.excerpts
+            notes = boot.notes
+            bookmarks = boot.bookmarks
+            queueIds = boot.queueIds
+            inboxReadIds = boot.inboxReadIds
+            inboxRemovedIds = boot.inboxRemovedIds
+            vocab = boot.vocab
+            adEdits = boot.adEdits
+            aiAdRanges = boot.aiAdRanges
+            aiChapters = boot.aiChapters
+            intensiveSteps = boot.intensiveSteps
+            boot.externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
+            maybeAutoRefreshFeeds()
         }
-        externalFeedUrls = prefs.externalFeeds
-        chartFeedUrls.putAll(prefs.chartFeedMap)
-        externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
-        maybeAutoRefreshFeeds()
         if (moduleFloat && (!moduleTranscript || !android.provider.Settings.canDrawOverlays(getApplication()))) {
             moduleFloat = false
             prefs.moduleFloat = false
@@ -2651,8 +2725,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pluginsDir(): File = File(getApplication<Application>().filesDir, "plugins").apply { mkdirs() }
 
-    /** 启动时从偏好与 files/plugins 目录恢复插件清单（目录里手动放入的合法清单也会被登记）。 */
-    private fun loadInstalledPlugins() {
+    /** 从偏好与 files/plugins 目录恢复插件清单（纯 IO，供启动后台线程调用）；写回已归一化清单。 */
+    private fun readInstalledPlugins(): List<InstalledPlugin> {
         val restored = PluginRules.decodeInstalled(prefs.pluginsJson).toMutableList()
         val known = restored.map { it.id }.toMutableSet()
         val now = System.currentTimeMillis()
@@ -2669,8 +2743,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
         }
-        installedPlugins = restored.take(PluginRules.MAX_PLUGINS)
-        prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
+        val result = restored.take(PluginRules.MAX_PLUGINS)
+        prefs.pluginsJson = PluginRules.encodeInstalled(result)
+        return result
     }
 
     fun pluginSummary(): String =
