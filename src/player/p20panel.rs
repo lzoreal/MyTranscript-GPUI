@@ -177,7 +177,7 @@ impl AppState {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(p.line)
-                .bg(p.overlay_bg())
+                .bg(p.card_overlay_bg())
                 .child(panel),
         )
     }

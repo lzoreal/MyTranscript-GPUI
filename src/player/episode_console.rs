@@ -38,6 +38,7 @@ impl AppState {
         let cues_n = self.cues_ref().len();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
         let poster = p.pack.poster();
+        let g2 = p.pack == crate::theme::Pack::Glass2;
         let ep_label = if poster {
             "网页版仅音频"
         } else if !cap_on {
@@ -213,8 +214,13 @@ impl AppState {
             .text_size(px(10.5))
             .line_height(px(14.7))
             .font_weight(FontWeight::BOLD)
-            .text_color(if poster { p.accent } else { p.accent_ink })
+            .text_color(if poster || g2 { p.accent } else { p.accent_ink })
             .when(poster, |d| d.font_family(p.font()).text_size(px(11.)))
+            .when(g2, |d| {
+                d.font_family(p.font())
+                    .text_size(px(11.))
+                    .text_color(p.accent)
+            })
             .mb(px(7.))
             .child(ui::tracked("EPISODE"));
         let title = div()
@@ -253,8 +259,21 @@ impl AppState {
             .p(px(22.))
             .bg(if p.sharp { p.panel2 } else { p.panel })
             .border_1()
-            .border_color(p.line)
-            .rounded(if p.sharp { px(0.) } else { px(8.) })
+            .border_color(if g2 { gpui::rgba(0x7f91ff59) } else { p.line })
+            .rounded(if p.sharp {
+                px(0.)
+            } else if g2 {
+                px(12.)
+            } else {
+                px(8.)
+            })
+            .when(g2, |d| {
+                d.p(px(26.)).bg(gpui::linear_gradient(
+                    135.,
+                    gpui::linear_color_stop(gpui::rgba(0xe6ebffd9), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xb6c5ffe6), 1.),
+                ))
+            })
             .when(poster, |d| {
                 // AES-01：单集页不再套描边圆角大卡——大幅封面左栏 + 正文右栏直接落在暗房底上。
                 d.p(px(6.))
@@ -328,9 +347,12 @@ impl AppState {
                 px(0.)
             } else if poster {
                 p.r(14.)
+            } else if g2 {
+                px(22.)
             } else {
                 px(10.)
             })
+            .when(g2, |d| d.mt(px(18.)).p(px(26.)))
             // AES-01：单集页简介不再套描边圆角卡——靠留白分区，文字直接落在暗房底上。
             .when(poster, |d| {
                 d.mt(px(28.))
@@ -354,7 +376,7 @@ impl AppState {
         } else {
             intro = intro.child(
                 div()
-                    .text_size(px(if poster { 15. } else { 13. }))
+                    .text_size(px(if poster || g2 { 15. } else { 13. }))
                     .font_weight(if poster {
                         FontWeight::BOLD
                     } else {
@@ -379,8 +401,8 @@ impl AppState {
                         .max_w(px(600.))
                         .mb(px(10.))
                         .font_family(if p.sharp { SERIF } else { "Segoe UI" })
-                        .text_size(px(if poster { 15.5 } else { 15. }))
-                        .line_height(px(if poster { 27.1 } else { 25.5 }))
+                        .text_size(px(if poster || g2 { 15.5 } else { 15. }))
+                        .line_height(px(if poster || g2 { 27.1 } else { 25.5 }))
                         .text_color(if poster {
                             gpui::rgba(0xf7f4eea8)
                         } else {

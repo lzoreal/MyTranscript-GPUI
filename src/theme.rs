@@ -347,6 +347,14 @@ impl Palette {
     /// 浮层（弹窗 / popover / toast / 下拉菜单）的实体表面。
     /// Folia、液态玻璃这类主题的 `panel` 是 4%～5% 玻璃洗底，只能用于页面内卡片；
     /// 浮在其它文字上方时必须给不透明或接近不透明的底色，否则背后内容会透出来。
+    /// Glass2 内页功能卡（广告/问答/概览/导图）：白玻璃略实底，替代通用暖白浮层底。
+    pub fn card_overlay_bg(&self) -> Rgba {
+        if self.pack == Pack::Glass2 {
+            return rgba(0xffffffe0);
+        }
+        self.overlay_bg()
+    }
+
     pub fn overlay_bg(&self) -> Rgba {
         // 真壳 Folia `.modal-card{background:#141417}`：浮层用中性深色，与页面 #070708 同色相。
         if self.pack.poster() {
