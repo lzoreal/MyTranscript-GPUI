@@ -1473,6 +1473,7 @@ private fun AllFunctionsSheet(
         val tools = listOf(
             AllFuncItem("下载管理", MpIconKind.Download) { leaveMe(); vm.openDownloads() },
             AllFuncItem("本地文件", MpIconKind.Folder) { leaveMe(); vm.openLocalFiles() },
+            AllFuncItem("收听模式", MpIconKind.Play) { leaveMe(); vm.openListening() },
             AllFuncItem("设置", MpIconKind.Sliders) { leaveMe(); vm.openSettings() },
         )
         val nowPlaying = buildList {

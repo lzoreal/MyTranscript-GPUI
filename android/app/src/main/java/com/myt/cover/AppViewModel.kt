@@ -670,6 +670,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openBookmarks() = navigate(Screen.Bookmarks)
     fun openNotes() = navigate(Screen.Notes)
     fun openLocalFiles() = navigate(Screen.LocalFiles)
+    fun openListening() = navigate(Screen.Listening)
 
     private fun persistLocalFiles() {
         prefs.localFilesJson = LocalFilesCodec.encode(localFiles)
