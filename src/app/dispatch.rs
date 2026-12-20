@@ -9,6 +9,7 @@
 //! `try_recv`」，三步漏一步就静默失效；现在漏的只有编译错误。
 
 use crate::app::*;
+use crate::error::AppError;
 use crate::events::{AppEvent, Task};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,6 +27,14 @@ fn classify_scan_reply(seq: u64, latest: u64, cleanup_pending: bool) -> ScanRepl
         ScanReply::ApplyAndCleanup
     } else {
         ScanReply::Apply
+    }
+}
+
+/// 面向旧设置页文案的错误文本：IO 错误取底层 `io::Error` 原文，其余保留分类前缀。
+fn io_error_text(e: &AppError) -> String {
+    match e {
+        AppError::Io(io) => io.to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -792,10 +801,7 @@ impl AppState {
             AppEvent::OpmlImport(res) => {
                 match res {
                     Ok(pairs) => self.apply_opml_import(&pairs, cx),
-                    Err(crate::error::AppError::Io(e)) => {
-                        self.toast(format!("读不了文件：{e}"), cx)
-                    }
-                    Err(e) => self.toast(format!("读不了文件：{e}"), cx),
+                    Err(e) => self.toast(format!("读不了文件：{}", io_error_text(&e)), cx),
                 }
                 true
             }
