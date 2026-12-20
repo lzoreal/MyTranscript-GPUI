@@ -4,6 +4,7 @@
 
 mod console;
 mod liquid;
+mod maxi;
 mod misc;
 mod page;
 mod rows;

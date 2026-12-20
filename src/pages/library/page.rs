@@ -73,6 +73,9 @@ impl AppState {
             let list: Vec<crate::data::Show> = shows.iter().map(|s| (*s).clone()).collect();
             return self.library_liquid(p, cx, list, &sub_label, query_raw.is_empty());
         }
+        if p.pack == crate::theme::Pack::MinimalMaxi {
+            return self.library_maxi(p, cx, &shows, subs, &query_raw);
+        }
 
         let tabs = div().flex().items_center().gap(px(8.)).children(
             ["全部", "节目", "单集", "文字稿库"]
