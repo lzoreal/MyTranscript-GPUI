@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
@@ -60,12 +61,13 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
+import com.myt.cover.data.WallRules
 import com.myt.cover.model.WallSegment
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val ROWS = arrayOf(
+internal val ROWS = arrayOf(
     intArrayOf(1, 1, 1, 1),
     intArrayOf(2, 1, 1),
     intArrayOf(1, 2, 1),
@@ -79,12 +81,6 @@ private val ROWS = arrayOf(
 )
 private const val HERO_R = 2
 private const val HERO_K = 1
-private val WALL_ZOOM_LEVELS = intArrayOf(8, 6, 5, 4, 3, 2)
-
-private fun nearestWallCols(raw: Float): Int {
-    val target = raw.coerceIn(2f, 8f)
-    return WALL_ZOOM_LEVELS.minByOrNull { kotlin.math.abs(it - target) } ?: 4
-}
 
 private fun mod(a: Int, n: Int): Int = ((a % n) + n) % n
 
@@ -278,8 +274,10 @@ private fun WallContent(vm: AppViewModel) {
         var previewCols by remember { mutableStateOf<Int?>(null) }
         val activeCols = previewCols ?: vm.wallCols
         val gapPx = with(density) { 3.dp.toPx() }
-        val cellPx = (widthPx - gapPx * (activeCols - 1)) / activeCols
-        val pitch = cellPx + gapPx
+        val cellPx = WallRules.cellPx(widthPx, gapPx, activeCols)
+        val pitch = WallRules.pitchPx(widthPx, gapPx, activeCols)
+        val cellDp = with(density) { cellPx.toDp() }
+        val wallDensity = WallRules.densityForCell(cellDp.value)
         // 顶栏（状态栏 + 标题 / 副标题 / 分段条）高度动态计算，让 hero 刚好贴在分段条下方。
         val statusInsetPx = WindowInsets.statusBars.getTop(density).toFloat()
         val homeTopPx = statusInsetPx + with(density) { 115.dp.toPx() }
@@ -290,11 +288,9 @@ private fun WallContent(vm: AppViewModel) {
         var seenSignal by remember { mutableIntStateOf(vm.homeSignal) }
         val colsState = rememberUpdatedState(vm.wallCols)
         val homeYState = rememberUpdatedState(homeY)
+        val widthState = rememberUpdatedState(widthPx)
+        val gapState = rememberUpdatedState(gapPx)
 
-        LaunchedEffect(vm.wallCols) {
-            offsetX = 0f
-            offsetY = homeY
-        }
         LaunchedEffect(vm.homeSignal) {
             if (vm.homeSignal != seenSignal) {
                 seenSignal = vm.homeSignal
@@ -330,13 +326,16 @@ private fun WallContent(vm: AppViewModel) {
                         if (offsetY == null) offsetY = homeYState.value
                         val startCols = colsState.value
                         var zoom = 1f
+                        var anchor = Offset(widthState.value / 2f, offsetY ?: homeYState.value)
                         do {
                             val event = awaitPointerEvent()
                             val zoomChange = event.calculateZoom()
                             val pan = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            if (centroid.x.isFinite() && centroid.y.isFinite()) anchor = centroid
                             if (zoomChange != 1f) {
                                 zoom = (zoom * zoomChange).coerceIn(0.3f, 3.5f)
-                                val next = nearestWallCols(startCols / zoom)
+                                val next = WallRules.nearestCols(startCols / zoom)
                                 if (previewCols != next) previewCols = next
                             }
                             if (pan != Offset.Zero) {
@@ -350,6 +349,14 @@ private fun WallContent(vm: AppViewModel) {
                         val chosen = previewCols
                         previewCols = null
                         if (chosen != null && chosen != colsState.value) {
+                            val width = widthState.value.coerceAtLeast(1f)
+                            val gap = gapState.value
+                            val oldPitch = WallRules.pitchPx(width, gap, colsState.value)
+                            val newPitch = WallRules.pitchPx(width, gap, chosen)
+                            val ax = anchor.x.coerceIn(0f, width)
+                            val ay = anchor.y.coerceAtLeast(0f)
+                            offsetX = WallRules.anchoredOffset(offsetX, oldPitch, newPitch, ax)
+                            offsetY = WallRules.anchoredOffset(offsetY ?: homeYState.value, oldPitch, newPitch, ay)
                             vm.applyWallCols(chosen)
                         }
                     }
@@ -359,8 +366,8 @@ private fun WallContent(vm: AppViewModel) {
             val r1 = floor(((bucketY * pitch) + heightPx) / pitch).toInt() + 1
             val c0 = bucketX - 1
             val c1 = floor(((bucketX * pitch) + widthPx) / pitch).toInt() + 1
-            val b0 = floor(c0.toDouble() / activeCols).toInt()
-            val b1 = floor(c1.toDouble() / activeCols).toInt()
+            val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
+            val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
             // 单元格相对「当前格桶原点」静态定位，整面墙的实时平移只改这一层
             // 的 graphicsLayer translation（纯绘制阶段），逐帧不再触发几十个格子的布局/绘制节点更新。
             val baseX = bucketX * pitch
@@ -382,25 +389,24 @@ private fun WallContent(vm: AppViewModel) {
                     val startOffset = offCols
                     offCols += sp
                     for (b in b0..b1) {
-                        val col = b * activeCols + startOffset
+                        val col = b * WallRules.BLOCK_COLS + startOffset
                         if (col + sp - 1 < c0 || col > c1) continue
                         val hero = currentEp != null && currentShow != null && r == HERO_R && b == 0 && k == HERO_K
                         val show = if (hero) currentShow!! else {
                             if (deck.isEmpty()) continue
                             contentAt(deck, r, b, k, rowPattern.size)
                         }
-                        val asCard = !hero && cardOf(r, b, k)
+                        val asCard = !hero && wallDensity != WallRules.Density.Tiny && cardOf(r, b, k)
                         val wPx = sp * cellPx + (sp - 1) * gapPx
                         val xPx = col * pitch - baseX
                         val yPx = r * pitch - baseY
                         val wDp = with(density) { wPx.toDp() }
-                        val hDp = with(density) { cellPx.toDp() }
                         val cellKey = "$r:$b:$k"
 
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
-                                .size(wDp, hDp),
+                                .size(wDp, cellDp),
                         ) {
                             androidx.compose.runtime.key(cellKey) {
                                 when {
@@ -409,13 +415,19 @@ private fun WallContent(vm: AppViewModel) {
                                             vm = vm,
                                             episode = currentEp,
                                             show = currentShow,
+                                            compact = wallDensity == WallRules.Density.Tiny,
                                             onOpenContinue = { showContinueSheet = true },
                                         )
                                     }
-                                    asCard -> WallCardCell(show = show) { vm.openShow(show.id) }
+                                    asCard -> WallCardCell(
+                                        show = show,
+                                        density = wallDensity,
+                                        latestTitle = vm.episodesOf(show.id).firstOrNull()?.title,
+                                    ) { vm.openShow(show.id) }
                                     else -> WallCoverCell(
                                         show = show,
                                         span = sp,
+                                        density = wallDensity,
                                         playing = vm.playbackState.isPlaying &&
                                             vm.playbackState.currentMediaId?.let { id -> vm.episode(id)?.showId } == show.id,
                                     ) { vm.openShow(show.id) }
@@ -470,6 +482,7 @@ private fun HeroCell(
     vm: AppViewModel,
     episode: Episode,
     show: Show,
+    compact: Boolean = false,
     onOpenContinue: () -> Unit,
 ) {
     val state = vm.playbackState
@@ -518,7 +531,12 @@ private fun HeroCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 10.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+                .padding(
+                    start = if (compact) 6.dp else 10.dp,
+                    top = if (compact) 5.dp else 8.dp,
+                    end = if (compact) 5.dp else 8.dp,
+                    bottom = if (compact) 5.dp else 8.dp,
+                ),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -539,72 +557,96 @@ private fun HeroCell(
                     Text("全部 ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Text(
-                text = episode.title,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 14.sp,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Text(
-                text = show.name,
-                color = Color.White.copy(alpha = 0.82f),
-                fontSize = 9.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.30f))
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .background(Color.White)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
+            if (compact) {
+                Spacer(Modifier.weight(1f))
+                ProgressRow(fraction, remainText)
+            } else {
                 Text(
-                    text = remainText,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = episode.title,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 14.sp,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
+                Text(
+                    text = show.name,
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.weight(1f))
+                ProgressRow(fraction, remainText)
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 10.dp)
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.22f))
-                .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            MpIcon(
-                kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
-                modifier = Modifier.size(14.dp),
-                tint = Color.White,
-            )
+        if (!compact) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 10.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+                    .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(
+                    kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
+                    modifier = Modifier.size(14.dp),
+                    tint = Color.White,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun WallCoverCell(show: Show, span: Int, playing: Boolean, onClick: () -> Unit) {
+private fun ProgressRow(fraction: Float, remainText: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.White.copy(alpha = 0.30f))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(Color.White)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = remainText,
+            color = Color.White.copy(alpha = 0.88f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun WallCoverCell(
+    show: Show,
+    span: Int,
+    density: WallRules.Density,
+    playing: Boolean,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(7.dp)
+    val big = density == WallRules.Density.Big
+    val monoSize = when (density) {
+        WallRules.Density.Tiny -> if (span == 2) 24.sp else 20.sp
+        WallRules.Density.Mid -> if (span == 2) 24.sp else 17.sp
+        WallRules.Density.Big -> if (span == 2) 40.sp else 28.sp
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -615,41 +657,48 @@ private fun WallCoverCell(show: Show, span: Int, playing: Boolean, onClick: () -
             show = show,
             modifier = Modifier.matchParentSize(),
             shape = shape,
-            monoSize = if (span == 2) 24.sp else 17.sp,
+            monoSize = monoSize,
         )
-        if (show.unread > 0) {
+        // tiny 档只留封面缩写大字（原型：48–64pt 装不下角标与文字，纯封面最干净）。
+        if (show.unread > 0 && density != WallRules.Density.Tiny) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                    .padding(if (big) 7.dp else 5.dp)
+                    .defaultMinSize(minWidth = if (big) 22.dp else 17.dp, minHeight = if (big) 22.dp else 17.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0x9E000000))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .padding(horizontal = if (big) 5.dp else 4.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = show.unread.toString(),
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = if (big) 11.sp else 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
-        if (playing) {
+        if (playing && density != WallRules.Density.Tiny) {
             EqualizerBars(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(7.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(if (big) 9.dp else 7.dp),
                 tint = Tokens.Accent,
-                barHeight = 12.dp,
+                barHeight = if (big) 16.dp else 12.dp,
             )
         }
     }
 }
 
 @Composable
-private fun WallCardCell(show: Show, onClick: () -> Unit) {
+private fun WallCardCell(
+    show: Show,
+    density: WallRules.Density,
+    latestTitle: String?,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(7.dp)
     val latest = vmLatestDurationLabel(show)
+    val big = density == WallRules.Density.Big
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -658,10 +707,17 @@ private fun WallCardCell(show: Show, onClick: () -> Unit) {
             .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color)))
             .border(0.8.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
+        // mid 档 1 格只画分类/节目名/时长；big 档 2/3 栏才增加最新一集标题并放大排版
+        // （原型：95pt 的 1 格里塞四层会把节目名压成半行字）。
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(
+                    start = if (big) 11.dp else 8.dp,
+                    end = if (big) 14.dp else 9.dp,
+                    top = if (big) 10.dp else 8.dp,
+                    bottom = if (big) 10.dp else 8.dp,
+                ),
         ) {
             Text(
                 text = show.cat,
@@ -674,20 +730,31 @@ private fun WallCardCell(show: Show, onClick: () -> Unit) {
             Text(
                 text = show.name,
                 color = Tokens.T1,
-                fontSize = 12.sp,
+                fontSize = if (big) 16.sp else 12.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 14.sp,
+                lineHeight = if (big) 19.sp else 14.sp,
                 letterSpacing = (-0.3).sp,
-                maxLines = 2,
+                maxLines = if (big) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = if (big) 3.dp else 2.dp),
             )
+            if (big && !latestTitle.isNullOrBlank()) {
+                Text(
+                    text = latestTitle,
+                    color = Tokens.T2,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
             Spacer(Modifier.weight(1f))
             if (latest != null) {
                 Text(
                     text = latest,
                     color = Tokens.T2,
-                    fontSize = 10.sp,
+                    fontSize = if (big) 11.sp else 10.sp,
                     maxLines = 1,
                 )
             }
@@ -696,17 +763,17 @@ private fun WallCardCell(show: Show, onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                    .padding(if (big) 7.dp else 5.dp)
+                    .defaultMinSize(minWidth = if (big) 22.dp else 17.dp, minHeight = if (big) 22.dp else 17.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0x66000000))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .padding(horizontal = if (big) 5.dp else 4.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = show.unread.toString(),
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = if (big) 11.sp else 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }

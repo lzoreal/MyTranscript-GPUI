@@ -2,49 +2,64 @@ package com.myt.cover.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.RadioStation
+import com.myt.cover.data.WallRules
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 private val RADIO_CATS = listOf(
     "all" to "全部",
@@ -178,41 +193,27 @@ fun RadioScreen(vm: AppViewModel) {
                         .cleanClick { vm.loadRadio(category, force = true) },
                 )
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = dockPad),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (stations.isEmpty() && !vm.radioLoading) {
-                    item(span = { GridItemSpan(3) }) {
-                        if (category == "fav") {
-                            EmptyHint("还没有收藏电台。点开任意电台，在详情里点「收藏」，收藏的台会出现在这里。")
-                        } else {
-                            EmptyHint("暂时没有可用的电台。切换其他分类，或点击上方提示重试刷新。")
-                        }
-                    }
-                } else {
-                    itemsIndexed(
-                        items = stations,
-                        key = { _, station -> "radio:${station.id}" },
-                        span = { idx, _ -> GridItemSpan(if (idx % 5 == 0) 2 else 1) },
-                    ) { idx, station ->
-                        RadioWallCell(
-                            station = station,
-                            wide = idx % 5 == 0,
-                            isLive = live?.id == station.id,
-                            playing = live?.id == station.id &&
-                                vm.playbackState.currentMediaId == vm.radioMediaId(station) &&
-                                vm.playbackState.isPlaying,
-                            onOpen = { selected = station },
+            if (stations.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(top = 72.dp)) {
+                    when {
+                        vm.radioLoading && category != "fav" -> Text(
+                            text = "正在加载电台目录…",
+                            color = Tokens.T3,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 22.dp),
                         )
+                        category == "fav" -> EmptyHint("还没有收藏电台。点开任意电台，在详情里点「收藏」，收藏的台会出现在这里。")
+                        else -> EmptyHint("暂时没有可用的电台。切换其他分类，或点击上方提示重试刷新。")
                     }
                 }
-                item(span = { GridItemSpan(3) }) {
-                    GlassNote("电台目录来自 radio-browser（仅 HTTPS 流），外网不可用时回退到内置直播源。点台标查看详情并收听直播；播放控制与睡眠定时复用全局播放器。")
-                }
+            } else {
+                RadioWall(
+                    vm = vm,
+                    stations = stations,
+                    live = live,
+                    dockPad = dockPad,
+                    onOpen = { station -> selected = station },
+                )
             }
         }
         val currentSelected = selected
@@ -222,25 +223,205 @@ fun RadioScreen(vm: AppViewModel) {
     }
 }
 
-/** 顶层电台封面墙的格子：满铺台标渐变 + 中央台名缩写 + 底部台名/城市角标。 */
+private fun stationNowLabel(station: RadioStation, isLive: Boolean): String {
+    val format = station.tags
+        .split(',', ';', '/')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString(" · ")
+        .ifBlank { "24 小时网络直播" }
+    return if (isLive) "正在播 · $format" else format
+}
+
+/**
+ * 电台封面墙：与播客墙同一套 6 档镜头（8/6/5/4/3/2 栏）与 1/2 格拼贴、2D 平移和双指缩放。
+ * 双指缩放以手势中心为锚，松手吸附到档位并沿用 vm.wallCols（与播客墙共享镜头偏好）。
+ */
+@Composable
+private fun RadioWall(
+    vm: AppViewModel,
+    stations: List<RadioStation>,
+    live: RadioStation?,
+    dockPad: Dp,
+    onOpen: (RadioStation) -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = dockPad)
+            .clipToBounds()
+    ) {
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        val density = LocalDensity.current
+        var previewCols by remember { mutableStateOf<Int?>(null) }
+        val activeCols = previewCols ?: vm.wallCols
+        val gapPx = with(density) { 3.dp.toPx() }
+        val cellPx = WallRules.cellPx(widthPx, gapPx, activeCols)
+        val pitch = WallRules.pitchPx(widthPx, gapPx, activeCols)
+        val cellDp = with(density) { cellPx.toDp() }
+        val tier = WallRules.densityForCell(cellDp.value)
+        var offsetX by remember { mutableFloatStateOf(0f) }
+        var offsetY by remember { mutableFloatStateOf(0f) }
+        val colsState = rememberUpdatedState(vm.wallCols)
+        val gapState = rememberUpdatedState(gapPx)
+        val widthState = rememberUpdatedState(widthPx)
+        val bucketX by remember(pitch) { derivedStateOf { floor(offsetX / pitch).toInt() } }
+        val bucketY by remember(pitch) { derivedStateOf { floor(offsetY / pitch).toInt() } }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(stations.size) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val startCols = colsState.value
+                        var zoom = 1f
+                        var anchor = Offset(widthState.value / 2f, 0f)
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val zoomChange = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val pressed = event.changes.count { it.pressed }
+                            if (pressed >= 2) {
+                                val centroid = event.calculateCentroid(useCurrent = true)
+                                if (centroid.x.isFinite() && centroid.y.isFinite()) anchor = centroid
+                                if (zoomChange != 1f) {
+                                    zoom = (zoom * zoomChange).coerceIn(0.3f, 3.5f)
+                                    val next = WallRules.nearestCols(startCols / zoom)
+                                    if (previewCols != next) previewCols = next
+                                }
+                                if (pan != Offset.Zero) {
+                                    offsetX -= pan.x
+                                    offsetY -= pan.y
+                                }
+                                if (zoomChange != 1f || pan != Offset.Zero) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } else if (pan != Offset.Zero) {
+                                offsetX -= pan.x
+                                offsetY -= pan.y
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        val chosen = previewCols
+                        previewCols = null
+                        if (chosen != null && chosen != colsState.value) {
+                            val width = widthState.value.coerceAtLeast(1f)
+                            val gap = gapState.value
+                            val oldCols = colsState.value.coerceAtLeast(1)
+                            val oldPitch = WallRules.pitchPx(width, gap, oldCols)
+                            val newPitch = WallRules.pitchPx(width, gap, chosen)
+                            val ax = anchor.x.coerceIn(0f, width)
+                            val ay = anchor.y.coerceAtLeast(0f)
+                            offsetX = WallRules.anchoredOffset(offsetX, oldPitch, newPitch, ax)
+                            offsetY = WallRules.anchoredOffset(offsetY, oldPitch, newPitch, ay)
+                            vm.applyWallCols(chosen)
+                        }
+                    }
+                }
+        ) {
+            val r0 = bucketY - 1
+            val r1 = floor(((bucketY * pitch) + heightPx) / pitch).toInt() + 1
+            val c0 = bucketX - 1
+            val c1 = floor(((bucketX * pitch) + widthPx) / pitch).toInt() + 1
+            val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
+            val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
+            val baseX = bucketX * pitch
+            val baseY = bucketY * pitch
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = baseX - offsetX
+                        translationY = baseY - offsetY
+                    },
+            ) {
+                for (r in r0..r1) {
+                    val rowPattern = ROWS[((r % ROWS.size) + ROWS.size) % ROWS.size]
+                    var offCols = 0
+                    for (k in rowPattern.indices) {
+                        val sp = rowPattern[k]
+                        val startOffset = offCols
+                        offCols += sp
+                        for (b in b0..b1) {
+                            val col = b * WallRules.BLOCK_COLS + startOffset
+                            if (col + sp - 1 < c0 || col > c1) continue
+                            val station = stations[
+                                WallRules.radioContentIndex(stations.size, r, b, k, rowPattern.size)
+                            ]
+                            val wPx = sp * cellPx + (sp - 1) * gapPx
+                            val xPx = col * pitch - baseX
+                            val yPx = r * pitch - baseY
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+                                    .size(with(density) { wPx.toDp() }, cellDp),
+                            ) {
+                                RadioWallCell(
+                                    station = station,
+                                    span = sp,
+                                    density = tier,
+                                    isLive = live?.id == station.id,
+                                    onOpen = { onOpen(station) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 电台频道卡：满铺品牌色 + 声波纹理；tiny 只留缩写，mid 1 格留徽标、2 格带台名，big 加「现在播的那档」。 */
 @Composable
 private fun RadioWallCell(
     station: RadioStation,
-    wide: Boolean,
+    span: Int,
+    density: WallRules.Density,
     isLive: Boolean,
-    playing: Boolean,
     onOpen: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(if (density == WallRules.Density.Tiny) 8.dp else 10.dp)
+    val wide = span > 1
+    val showText = density == WallRules.Density.Big || (density == WallRules.Density.Mid && wide)
+    val logoSize = when (density) {
+        WallRules.Density.Tiny -> 0.dp
+        WallRules.Density.Mid -> if (wide) 22.dp else 20.dp
+        WallRules.Density.Big -> 34.dp
+    }
+    val monoSp = when (density) {
+        WallRules.Density.Tiny -> if (wide) 28.sp else 20.sp
+        WallRules.Density.Mid -> if (wide) 48.sp else 28.sp
+        WallRules.Density.Big -> if (wide) 64.sp else 44.sp
+    }
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(if (wide) 2f else 1f)
+            .fillMaxSize()
             .cleanClick(pressScale = 0.985f, onClick = onOpen)
             .clip(shape)
             .background(Brush.linearGradient(listOf(stationColor1(station.id), stationColor2(station.id))))
+            .drawBehind {
+                val base = size.minDimension
+                val center = Offset(size.width * 0.82f, size.height * 1.18f)
+                val stroke = 1.dp.toPx()
+                for (i in 0..4) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.085f),
+                        radius = base * (0.22f + i * 0.16f),
+                        center = center,
+                        style = Stroke(width = stroke),
+                    )
+                }
+            }
             .border(
-                width = if (isLive) 1.4.dp else 0.8.dp,
+                width = when {
+                    isLive && density == WallRules.Density.Tiny -> 2.dp
+                    isLive -> 1.4.dp
+                    else -> 0.8.dp
+                },
                 color = if (isLive) Tokens.Accent else Color.White.copy(alpha = 0.14f),
                 shape = shape,
             ),
@@ -248,77 +429,104 @@ private fun RadioWallCell(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = stationMono(station.name),
-                color = Color.White.copy(alpha = 0.26f),
-                fontSize = if (wide) 62.sp else 32.sp,
+                color = Color.White.copy(alpha = if (density == WallRules.Density.Tiny) 0.9f else 0.24f),
+                fontSize = monoSp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
             )
         }
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.55f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = 0.62f),
+        if (density != WallRules.Density.Tiny) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.50f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = if (density == WallRules.Density.Big) 0.72f else 0.58f),
+                        )
                     )
-                )
-        )
+            )
+        }
         if (isLive) {
+            EqualizerBars(
+                tint = Tokens.Accent,
+                barHeight = if (density == WallRules.Density.Big) 14.dp else 10.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = if (showText) 24.dp else 7.dp,
+                        bottom = if (density == WallRules.Density.Tiny) 6.dp else 9.dp,
+                    ),
+            )
+        }
+        if (density != WallRules.Density.Tiny) {
             Row(
-                modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (density == WallRules.Density.Big) 8.dp else 5.dp,
+                        end = if (isLive && showText) 24.dp else 6.dp,
+                        bottom = if (density == WallRules.Density.Big) 8.dp else 5.dp,
+                    ),
+                verticalAlignment = if (density == WallRules.Density.Big) Alignment.Bottom else Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (density == WallRules.Density.Big) 6.dp else 5.dp),
             ) {
                 Box(
-                    Modifier
-                        .size(7.dp)
+                    modifier = Modifier
+                        .size(logoSize)
                         .clip(CircleShape)
-                        .background(Tokens.Live)
-                )
-                if (playing) {
-                    Spacer(Modifier.width(5.dp))
-                    EqualizerBars(tint = Tokens.Accent, barHeight = 11.dp)
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .then(if (isLive) Modifier.border(2.dp, Tokens.Accent, CircleShape) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(
+                        MpIconKind.Radio,
+                        Modifier.size(if (density == WallRules.Density.Big) 18.dp else 12.dp),
+                        if (isLive) Tokens.Accent else Color.White,
+                    )
                 }
-            }
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(horizontal = 7.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.34f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(MpIconKind.Radio, Modifier.size(12.dp), if (isLive) Tokens.Accent else Color.White)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = station.name,
-                    color = Tokens.T1,
-                    fontSize = if (wide) 15.sp else 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = listOf(station.city, station.country, station.tags)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                    .ifBlank { "网络电台直播" }
-                Text(
-                    text = meta,
-                    color = Tokens.T2,
-                    fontSize = if (wide) 11.sp else 9.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (showText) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = station.name,
+                                color = Tokens.T1,
+                                fontSize = when {
+                                    density == WallRules.Density.Big && wide -> 17.sp
+                                    density == WallRules.Density.Big -> 15.sp
+                                    else -> 12.sp
+                                },
+                                lineHeight = if (density == WallRules.Density.Big) 19.sp else 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = if (density == WallRules.Density.Big) 2 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isLive) {
+                                Spacer(Modifier.width(4.dp))
+                                Box(
+                                    Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Tokens.Live)
+                                )
+                            }
+                        }
+                        if (density == WallRules.Density.Big) {
+                            Text(
+                                text = stationNowLabel(station, isLive),
+                                color = Tokens.T2,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
