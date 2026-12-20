@@ -75,7 +75,7 @@ pub(crate) fn decide_post_download(
 pub(crate) enum FetchFailedAction {
     Ready,
     OfferTranscribe,
-    AudioOnly,
+    DocFailed,
 }
 
 pub(crate) fn decide_fetch_failed(has_doc: bool, has_media: bool) -> FetchFailedAction {
@@ -84,7 +84,7 @@ pub(crate) fn decide_fetch_failed(has_doc: bool, has_media: bool) -> FetchFailed
     } else if has_media {
         FetchFailedAction::OfferTranscribe
     } else {
-        FetchFailedAction::AudioOnly
+        FetchFailedAction::DocFailed
     }
 }
 
@@ -391,7 +391,7 @@ impl AppState {
                 FetchFailedAction::OfferTranscribe => {
                     self.offer_transcribe_after_download(id, true, cx)
                 }
-                FetchFailedAction::AudioOnly => self.toast_ms("文字稿下载失败", 3600, cx),
+                FetchFailedAction::DocFailed => self.toast_ms("文字稿下载失败", 3600, cx),
             }
             return;
         }
@@ -886,7 +886,7 @@ mod tests {
         );
         assert_eq!(
             decide_fetch_failed(false, false),
-            FetchFailedAction::AudioOnly
+            FetchFailedAction::DocFailed
         );
     }
 }
