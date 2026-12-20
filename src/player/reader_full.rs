@@ -1141,7 +1141,10 @@ impl AppState {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .bg(p.bg);
+            // 真壳 `body.player-open .app{display:none}` 后阅读器底色是透明的，
+            // 透出 body 的底光（Glass2 三团粉蓝青 / LiquidGlass 三团蓝紫青）；
+            // 其余主题仍用实色 --bg。
+            .when(!p.pack.island(), |d| d.bg(p.bg));
         if !immersive {
             root_div = root_div.child(top);
         }

@@ -163,17 +163,56 @@ impl AppState {
                 ));
         }
         if p.pack == crate::theme::Pack::Glass2 {
-            // 真壳 audit 实拍（1440-glass2-home.png）整页裸底是均匀 --bg #e9eef7：
-            // 各采样点 #e9eef7/#e8edf6，看不到 glass2.css 里 body 的三团椭圆粉蓝光。
-            // 之前按 CSS 叠 720/760/820px 径向光，把浅灰蓝底染成高饱和蓝粉，玻璃通透感反而丢了。
-            // 以实拍为准：纯 --bg 底，让白玻璃卡片承担高光与层次。
+            // 真壳 `.app { background: var(--bg) }` 盖住 body 渐变，所以 18 个常规页
+            // 实拍是均匀 #e9eef7（见 1440-glass2-home.png 各采样点）；只有 `body.player-open`
+            // 时 `.app { display:none }` 露出 body 的三团 radial（1440-glass2-player.png
+            // 中间阅读列左蓝/右粉/底青，两侧系列与笔记栏仍是不透明 --bg）。
+            if self.ui.page() != Page::Reader {
+                return div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .overflow_hidden()
+                    .bg(p.bg);
+            }
+            // 真壳 glass2.css body：
+            //   radial 720×520 @8% 4%  #bcd4ff → transparent 62%
+            //   radial 760×540 @92% 8% #ffc9e0 → transparent 62%
+            //   radial 820×600 @50% 110% #bff2e4 → transparent 66%
+            //   linear 160deg #eef3fb → #e6ecf7 55% → #e9eef8
             return div()
                 .absolute()
                 .top_0()
                 .left_0()
                 .size_full()
                 .overflow_hidden()
-                .bg(p.bg);
+                .bg(linear_gradient(
+                    160.,
+                    linear_color_stop(gpui::rgb(0xeef3fb), 0.),
+                    linear_color_stop(gpui::rgb(0xe9eef8), 1.),
+                ))
+                .child(radial(
+                    gpui::rgba(0xbcd4ffff),
+                    720. * 0.62,
+                    520. * 0.62,
+                    vw * 0.08,
+                    vh * 0.04,
+                ))
+                .child(radial(
+                    gpui::rgba(0xffc9e0ff),
+                    760. * 0.62,
+                    540. * 0.62,
+                    vw * 0.92,
+                    vh * 0.08,
+                ))
+                .child(radial(
+                    gpui::rgba(0xbff2e4ff),
+                    820. * 0.66,
+                    600. * 0.66,
+                    vw * 0.50,
+                    vh * 1.10,
+                ));
         }
         let (a, b): (gpui::Rgba, gpui::Rgba) = (
             crate::theme::tokens::glass_alt_a(),
