@@ -595,6 +595,12 @@ impl AppState {
             2.,
             "mini-meter-b",
         )))
+        // 首次出现/切集时轻微淡入，避免右下角药丸突兀闪现。
+        .with_animation(
+            gpui::ElementId::Name(format!("mini-in-{}", ep.id).into()),
+            gpui::Animation::new(crate::motion::anim_dur(180)).with_easing(gpui::ease_out_quint()),
+            |el, t| el.opacity(t),
+        )
         .into_any_element()
     }
     pub(crate) fn toast_layer(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Option<Div> {
