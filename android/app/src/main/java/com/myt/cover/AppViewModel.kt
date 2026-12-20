@@ -951,13 +951,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                     }
-                    val txDir = File(app.filesDir, "local_transcripts").apply { mkdirs() }
-                    val txFile = File(txDir, "${item.id}.json")
-                    txFile.writeText(AsrTranscriptCodec.encode(result))
-                    localFiles = localFiles.map {
-                        if (it.id == item.id) it.copy(done = true, transcriptPath = txFile.absolutePath) else it
+                    // 文字稿编码与写盘留在 IO 线程，不回主线程做文件写入。
+                    val txPath = withContext(Dispatchers.IO) {
+                        val txDir = File(app.filesDir, "local_transcripts").apply { mkdirs() }
+                        val txFile = File(txDir, "${item.id}.json")
+                        txFile.writeText(AsrTranscriptCodec.encode(result))
+                        txFile.absolutePath
                     }
-                    persistLocalFiles()
+                    localFiles = localFiles.map {
+                        if (it.id == item.id) it.copy(done = true, transcriptPath = txPath) else it
+                    }
+                    val snapshot = localFiles
+                    withContext(Dispatchers.IO) { prefs.localFilesJson = LocalFilesCodec.encode(snapshot) }
                     completed += 1
                 }
                 toast("本地转写完成：$completed 个文件")
