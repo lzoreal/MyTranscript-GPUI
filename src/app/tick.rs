@@ -15,6 +15,13 @@ impl AppState {
         if self.drain_events(cx) {
             dirty = true;
         }
+        // 搜索页文字稿库需要读索引集缓存：只在 tick 里发起后台读盘，页面渲染只读内存。
+        if self.ui.page() == Page::Search
+            && self.ui.search_tab() == 4
+            && !self.ui.query().is_empty()
+        {
+            self.ensure_search_docs();
+        }
         // 截图/自动化：`MYT_QUOTE=<句下标>`，等文字稿到位后生成金句卡并开预览（只做一次）。
         if self.poll_quote(cx) {
             dirty = true;

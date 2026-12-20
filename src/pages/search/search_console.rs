@@ -211,9 +211,6 @@ impl AppState {
         let mut body = div().flex().flex_col();
         let want_ep = tab == 0 || tab == 2 || tab == 4;
         let want_show = tab == 0 || tab == 1 || tab == 3;
-        if tab == 4 && !q.is_empty() {
-            self.ensure_search_docs();
-        }
         let mut rows: Vec<Episode> = Vec::new();
         if want_ep {
             rows = self
