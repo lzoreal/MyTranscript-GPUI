@@ -114,14 +114,19 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                 else -> {
                     // 先注册根返回处理，页面/浮层内部再注册自己的 BackHandler 时后注册者优先。
                     BackHandler(
-                        enabled = searchOpen || vm.isMeOpen || vm.isPlayerOpen || vm.screen != Screen.Wall,
+                        enabled = searchOpen || vm.isMeOpen || vm.isPlayerOpen || vm.screen != Screen.Wall ||
+                            vm.libraryView != "wall",
                     ) {
                         when {
                             searchOpen -> searchOpen = false
                             vm.isPlayerOpen -> vm.closePlayer()
                             vm.isMeOpen -> vm.closeMe()
                             else -> {
-                                if (!vm.handleBack() && vm.screen != Screen.Wall) vm.goHome()
+                                when {
+                                    vm.handleBack() -> Unit
+                                    vm.screen != Screen.Wall -> vm.goHome()
+                                    vm.libraryView != "wall" -> vm.selectLibraryView("wall")
+                                }
                             }
                         }
                     }
@@ -151,6 +156,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                         !vm.isMeOpen && !vm.isPlayerOpen &&
                         !(screen == Screen.Radio && vm.radioSheetOpen) &&
                         !(screen == Screen.Discover && vm.discoverChartOpen) &&
+                        !(screen == Screen.Wall && vm.libraryAddSheetOpen) &&
                         (vm.currentEpisode() != null || vm.liveStation() != null)
                     ) {
                         Box(Modifier.align(Alignment.BottomCenter)) {

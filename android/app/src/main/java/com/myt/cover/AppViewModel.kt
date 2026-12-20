@@ -21,6 +21,7 @@ import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DownloadRepository
 import com.myt.cover.data.DownloadTask
 import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.NetMode
 import com.myt.cover.data.NetRoute
 import com.myt.cover.data.NetRouteRules
@@ -200,6 +201,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var seekForwardSec by mutableStateOf(prefs.seekForwardSec.coerceIn(5, 90))
         private set
     var wallCols by mutableStateOf(prefs.wallCols)
+        private set
+    /** 播客库固定形态：wall / grid / list；在二级页往返与底栏切换后保持不变。 */
+    var libraryView by mutableStateOf(LibraryRules.normalizeView(prefs.libraryView))
+        private set
+    var libraryChip by mutableStateOf(LibraryRules.normalizeChip(prefs.libraryChip))
+        private set
+    var libraryQuery by mutableStateOf("")
+        private set
+    var libraryAddSheetOpen by mutableStateOf(false)
         private set
     var wallpaper by mutableStateOf(prefs.wallpaper)
         private set
@@ -405,6 +415,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             result.onSuccess { loaded ->
                 data = loaded
+                if (!prefs.hasSubscriptionsPref) {
+                    val defaults = LibraryRules.DEFAULT_SUBSCRIPTIONS
+                        .filter { id -> loaded.shows.any { it.id == id } }
+                        .toSet()
+                    subscriptions = defaults
+                    prefs.subscriptions = defaults
+                }
                 progress = prefs.loadProgress()
                 val savedLast = prefs.lastEpisodeId?.takeIf { loaded.episodesById.containsKey(it) }
                 val defaultEp = savedLast?.let { loaded.episodesById[it] }
@@ -680,12 +697,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         openPlayer()
     }
 
+    /** 回到播客 tab（保留播客库当前固定形态，对齐原型底栏不清 libView）。 */
     fun goHome() {
         isPlayerOpen = false
+        libraryAddSheetOpen = false
         backStack.clear()
         wallSegment = WallSegment.Shows
         screen = Screen.Wall
         homeSignal += 1
+    }
+
+    /** 强制回到封面墙本身（底栏长按菜单「封面墙」/ 全部功能「首页」）。 */
+    fun showCoverWall() {
+        libraryView = "wall"
+        prefs.libraryView = "wall"
+        goHome()
+    }
+
+    /** 切换播客库固定形态：wall / grid / list；不在封面墙时同时回到播客 tab。 */
+    fun selectLibraryView(view: String) {
+        val value = LibraryRules.normalizeView(view)
+        if (libraryView != value) {
+            libraryView = value
+            prefs.libraryView = value
+        }
+        if (screen != Screen.Wall) {
+            isPlayerOpen = false
+            libraryAddSheetOpen = false
+            backStack.clear()
+            screen = Screen.Wall
+        }
+        if (value == "wall") homeSignal += 1
+    }
+
+    /** 顶栏网格/列表切换：grid ↔ list。 */
+    fun toggleLibraryView() {
+        selectLibraryView(if (libraryView == "list") "grid" else "list")
+    }
+
+    fun selectLibraryChip(chip: String) {
+        val value = LibraryRules.normalizeChip(chip)
+        if (libraryChip != value) {
+            libraryChip = value
+            prefs.libraryChip = value
+        }
+    }
+
+    fun updateLibraryQuery(query: String) {
+        libraryQuery = query
+    }
+
+    fun openLibraryAddSheet() {
+        libraryAddSheetOpen = true
+    }
+
+    fun closeLibraryAddSheet() {
+        libraryAddSheetOpen = false
     }
 
     fun selectWallSegment(segment: WallSegment) {

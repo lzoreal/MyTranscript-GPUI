@@ -113,6 +113,10 @@ private fun cardOf(r: Int, b: Int, k: Int): Boolean = mod(r * 3 + b * 7 + k * 11
 
 @Composable
 fun WallScreen(vm: AppViewModel) {
+    if (vm.libraryView != "wall") {
+        LibraryScreen(vm)
+        return
+    }
     val currentShow = vm.currentShow()
     val segment = vm.wallSegment
     TintBackground(show = currentShow) {

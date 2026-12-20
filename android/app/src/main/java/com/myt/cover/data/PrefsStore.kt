@@ -46,6 +46,16 @@ class PrefsStore(context: Context) {
         get() = sp.getInt("wall_cols", 4).coerceIn(2, 8)
         set(value) = sp.edit().putInt("wall_cols", value.coerceIn(2, 8)).apply()
 
+    /** 播客库固定形态：wall（封面墙）/ grid（网格）/ list（列表）。 */
+    var libraryView: String
+        get() = LibraryRules.normalizeView(sp.getString("lib_view", "wall"))
+        set(value) = sp.edit().putString("lib_view", LibraryRules.normalizeView(value)).apply()
+
+    /** 播客库筛选 chip：all / recent / unread / cat。 */
+    var libraryChip: String
+        get() = LibraryRules.normalizeChip(sp.getString("lib_chip", "all"))
+        set(value) = sp.edit().putString("lib_chip", LibraryRules.normalizeChip(value)).apply()
+
     var wallpaper: String
         get() = sp.getString("wallpaper", "tint") ?: "tint"
         set(value) = sp.edit().putString("wallpaper", value).apply()
@@ -117,6 +127,10 @@ class PrefsStore(context: Context) {
     var subscriptions: Set<String>
         get() = sp.getStringSet("subscriptions", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("subscriptions", value).apply()
+
+    /** 是否已经落过 subscriptions（用于区分首次安装与用户主动取消全部订阅）。 */
+    val hasSubscriptionsPref: Boolean
+        get() = sp.contains("subscriptions")
 
     var favorites: Set<String>
         get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()

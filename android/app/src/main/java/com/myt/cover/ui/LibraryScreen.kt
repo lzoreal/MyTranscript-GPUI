@@ -1,0 +1,380 @@
+package com.myt.cover.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.data.LibraryRules
+import com.myt.cover.model.Show
+
+private val LIBRARY_CHIPS = listOf(
+    "all" to "全部",
+    "recent" to "最近更新",
+    "unread" to "有未读",
+    "cat" to "按分类",
+)
+
+/**
+ * 播客库（对照原型 libraryScreen）：搜索框 + 4 chip + 网格/列表。
+ * 形态记在 vm.libraryView（wall 时由 WallScreen 渲染封面墙），进详情/切 tab 再回来保持原形态；
+ * 回封面墙只走底栏长按菜单「封面墙」或顶栏切换。
+ */
+@Composable
+fun LibraryScreen(vm: AppViewModel) {
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    LaunchedEffect(vm.libraryChip, vm.libraryQuery) {
+        gridState.scrollToItem(0)
+        listState.scrollToItem(0)
+    }
+    val currentShow = vm.currentShow()
+    val list = LibraryRules.apply(
+        shows = vm.shows,
+        subscribedIds = vm.subscriptions,
+        chip = vm.libraryChip,
+        query = vm.libraryQuery,
+        episodeCount = { id -> vm.episodesOf(id).size },
+    )
+    val bottomPad = if (vm.dockExpanded) 176.dp else 120.dp
+
+    TintBackground(show = currentShow) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "播客",
+                        color = Tokens.T1,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.7).sp,
+                    )
+                    Text(
+                        text = "${vm.subscriptions.size} 个订阅",
+                        color = Tokens.T2,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                CircleButton(
+                    icon = if (vm.libraryView == "grid") MpIconKind.List else MpIconKind.Grid,
+                    contentDescription = "切换视图",
+                    onClick = vm::toggleLibraryView,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    background = Tokens.A10,
+                )
+                Spacer(Modifier.width(8.dp))
+                CircleButton(
+                    icon = MpIconKind.Plus,
+                    contentDescription = "添加播客",
+                    onClick = vm::openLibraryAddSheet,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    background = Tokens.A10,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Tokens.A10)
+                    .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (vm.libraryQuery.isEmpty()) {
+                        Text("在我的播客中搜索", color = Tokens.T3, fontSize = 15.sp, maxLines = 1)
+                    }
+                    BasicTextField(
+                        value = vm.libraryQuery,
+                        onValueChange = vm::updateLibraryQuery,
+                        singleLine = true,
+                        textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+                        cursorBrush = SolidColor(Tokens.Accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (vm.libraryQuery.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier.size(28.dp).cleanClick { vm.updateLibraryQuery("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LIBRARY_CHIPS.forEach { (key, label) ->
+                    FilterChip(
+                        text = label,
+                        selected = vm.libraryChip == key,
+                        onClick = { vm.selectLibraryChip(key) },
+                        height = 34.dp,
+                    )
+                }
+            }
+
+            if (list.isEmpty()) {
+                EmptyHint("没有匹配的播客。")
+            } else if (vm.libraryView == "grid") {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(list, key = { it.id }) { show ->
+                        LibraryGridCell(vm, show)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPad),
+                ) {
+                    items(list, key = { it.id }) { show ->
+                        LibraryListRow(vm, show)
+                    }
+                }
+            }
+        }
+    }
+
+    if (vm.libraryAddSheetOpen) {
+        AddFeedSheet(vm = vm, onDismiss = vm::closeLibraryAddSheet)
+    }
+}
+
+@Composable
+private fun LibraryGridCell(vm: AppViewModel, show: Show) {
+    val episodeCount = vm.episodesOf(show.id).size
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(pressScale = 0.985f) { vm.openShow(show.id) },
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            CoverImage(
+                show = show,
+                modifier = Modifier.matchParentSize(),
+                shape = RoundedCornerShape(14.dp),
+                monoSize = 30.sp,
+            )
+            if (show.unread > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x9E000000))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = show.unread.toString(),
+                        color = Tokens.T1,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        Text(
+            text = show.name,
+            color = Tokens.T1,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 17.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp).height(37.dp),
+        )
+        Text(
+            text = "$episodeCount 集 · ${show.freq}",
+            color = Tokens.T2,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun LibraryListRow(vm: AppViewModel, show: Show) {
+    val episodeCount = vm.episodesOf(show.id).size
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick { vm.openShow(show.id) }
+            .padding(horizontal = 20.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(8.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = show.name,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$episodeCount 集 · ${show.freq}",
+                color = Tokens.T2,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
+    }
+}
+
+/** 播客库右上角「＋」：添加订阅（对应原型 addrss 浮层）。 */
+@Composable
+private fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
+    var input by remember { mutableStateOf("") }
+    GlassSheet(title = "添加订阅", onDismiss = onDismiss) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 6.dp)
+                .height(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Tokens.A10)
+                .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (input.isEmpty()) {
+                    Text("粘贴 RSS 地址或节目链接", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                }
+                BasicTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                    cursorBrush = SolidColor(Tokens.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (input.isNotEmpty()) {
+                Box(
+                    modifier = Modifier.size(28.dp).cleanClick { input = "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                }
+            }
+        }
+        SheetRow(
+            label = "订阅这个地址",
+            supporting = "后台抓取并解析 RSS / Atom，成功后自动并入封面墙、订阅与搜索",
+            onClick = {
+                if (vm.addExternalFeed(input)) onDismiss()
+            },
+        )
+        SheetRow(
+            label = "从 OPML 导入",
+            supporting = "进入 设置 → 订阅与 RSS，按 feed / 标题 / 内置节目匹配导入",
+            value = "设置",
+            onClick = {
+                onDismiss()
+                vm.openSettingsPane("subs")
+            },
+        )
+        listOf("daily" to "推荐：The Daily", "hidden" to "推荐：Hidden Brain").forEach { (id, label) ->
+            val show = vm.show(id)
+            if (show != null) {
+                SheetRow(label = label, value = show.cat) {
+                    onDismiss()
+                    vm.openShow(show.id)
+                }
+            }
+        }
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+            Text(
+                text = "支持 RSS / Atom 链接；内置节目会自动匹配文字稿与章节来源。",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}

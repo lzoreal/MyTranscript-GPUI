@@ -1,0 +1,53 @@
+package com.myt.cover.data
+
+import com.myt.cover.model.Show
+import java.text.Collator
+import java.util.Locale
+
+/**
+ * 播客库（原型 libraryScreen）的纯规则：
+ * - 固定视图 wall / grid / list；
+ * - 4 个 chip：全部 / 最近更新 / 有未读 / 按分类；
+ * - 搜索范围对齐原型：节目名 + 主播（大小写不敏感）。
+ */
+object LibraryRules {
+    val VIEWS = listOf("wall", "grid", "list")
+    val CHIPS = listOf("all", "recent", "unread", "cat")
+
+    /** 首次安装默认订阅，逐项对齐原型 app.js 的 S.subs。 */
+    val DEFAULT_SUBSCRIPTIONS = setOf("hwmym", "99pi", "daily", "office", "hidden", "prag")
+
+    fun normalizeView(raw: String?): String =
+        raw?.takeIf { it in VIEWS } ?: "wall"
+
+    fun normalizeChip(raw: String?): String =
+        raw?.takeIf { it in CHIPS } ?: "all"
+
+    /**
+     * 按订阅、chip 与搜索词过滤/排序。保持输入顺序作为次级排序，避免同一墙格在操作之间跳位。
+     */
+    fun apply(
+        shows: List<Show>,
+        subscribedIds: Set<String>,
+        chip: String,
+        query: String,
+        episodeCount: (String) -> Int,
+    ): List<Show> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        var list = shows.filter { it.id in subscribedIds }
+        when (normalizeChip(chip)) {
+            "unread" -> list = list.filter { it.unread > 0 }
+            "recent" -> list = list.sortedByDescending { episodeCount(it.id) > 0 }
+            "cat" -> {
+                val collator = Collator.getInstance(Locale.SIMPLIFIED_CHINESE)
+                list = list.sortedWith(compareBy(collator) { it.cat + it.name })
+            }
+        }
+        if (q.isNotEmpty()) {
+            list = list.filter {
+                it.name.lowercase(Locale.ROOT).contains(q) || it.host.lowercase(Locale.ROOT).contains(q)
+            }
+        }
+        return list
+    }
+}

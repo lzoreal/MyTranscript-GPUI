@@ -618,9 +618,39 @@ private fun DockMenu(
             var rowIdx = 0
             when (key) {
                 "library" -> {
-                    DockMenuRow(index = rowIdx++,MpIconKind.Grid, "封面墙", if (vm.screen == Screen.Wall) "当前" else null, active = vm.screen == Screen.Wall) {
+                    val onWall = vm.screen == Screen.Wall
+                    val wallActive = onWall && vm.libraryView == "wall"
+                    val gridActive = onWall && vm.libraryView == "grid"
+                    val listActive = onWall && vm.libraryView == "list"
+                    DockMenuRow(
+                        index = rowIdx++,
+                        MpIconKind.Grid,
+                        "封面墙",
+                        if (wallActive) "当前" else null,
+                        active = wallActive,
+                    ) {
                         onClose()
-                        vm.goHome()
+                        vm.showCoverWall()
+                    }
+                    DockMenuRow(
+                        index = rowIdx++,
+                        MpIconKind.Grid,
+                        "网格视图",
+                        if (gridActive) "当前" else null,
+                        active = gridActive,
+                    ) {
+                        onClose()
+                        vm.selectLibraryView("grid")
+                    }
+                    DockMenuRow(
+                        index = rowIdx++,
+                        MpIconKind.List,
+                        "列表视图",
+                        if (listActive) "当前" else null,
+                        active = listActive,
+                    ) {
+                        onClose()
+                        vm.selectLibraryView("list")
                     }
                     DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
                         onClose()
@@ -1345,8 +1375,8 @@ private fun AllFunctionsSheet(
         }
 
         val browse = listOf(
-            AllFuncItem("首页", MpIconKind.Grid) { leaveMe(); vm.goHome() },
-            AllFuncItem("播客库", MpIconKind.List) { leaveMe(); vm.goHome() },
+            AllFuncItem("首页", MpIconKind.Grid) { leaveMe(); vm.showCoverWall() },
+            AllFuncItem("播客库", MpIconKind.List) { leaveMe(); vm.selectLibraryView("grid") },
             AllFuncItem("发现", MpIconKind.Search) { leaveMe(); vm.openDiscover() },
             AllFuncItem("电台", MpIconKind.Radio) { leaveMe(); vm.openRadio() },
         )
