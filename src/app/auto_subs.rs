@@ -148,9 +148,14 @@ impl AppState {
     }
 
     /// 请求离线清理：先重扫 `media/`，等最新扫描结果回填 `dl_files` 后再按真实文件执行。
+    /// 扫描线程起不来时退回现有列表立即清理，避免挂起标记一直悬着。
     pub fn cleanup_offline(&mut self, cx: &mut Context<Self>) {
         *self.rt.media_cleanup_pending_mut() = true;
-        self.refresh_media();
+        if !self.refresh_media() {
+            *self.rt.media_cleanup_pending_mut() = false;
+            crate::log_warn!("subs", "离线清理前重扫启动失败，按现有列表清理");
+            self.cleanup_offline_now();
+        }
         let _ = cx;
     }
 

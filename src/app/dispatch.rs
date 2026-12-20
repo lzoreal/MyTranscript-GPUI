@@ -11,6 +11,24 @@
 use crate::app::*;
 use crate::events::{AppEvent, Task};
 
+#[derive(Debug, PartialEq, Eq)]
+enum ScanReply {
+    Stale,
+    Apply,
+    ApplyAndCleanup,
+}
+
+/// 决定一次媒体扫描回包如何落地：旧世代直接丢弃；最新结果回填后按需执行挂起的离线清理。
+fn classify_scan_reply(seq: u64, latest: u64, cleanup_pending: bool) -> ScanReply {
+    if seq != latest {
+        ScanReply::Stale
+    } else if cleanup_pending {
+        ScanReply::ApplyAndCleanup
+    } else {
+        ScanReply::Apply
+    }
+}
+
 impl AppState {
     /// 任务在飞？（替代以前「`Option<Receiver>` 是 `Some` 就当在飞」的读法）
     pub(crate) fn busy(&self, t: Task) -> bool {
@@ -773,13 +791,18 @@ impl AppState {
             }
             AppEvent::MediaScan { seq, files } => {
                 // 旧扫描晚到会覆盖新结果（例如下载后立刻删除），按世代号丢弃。
-                if seq != *self.rt.media_scan_gen() {
-                    return false;
-                }
-                *self.library.dl_files_mut() = files;
-                if *self.rt.media_cleanup_pending() {
-                    *self.rt.media_cleanup_pending_mut() = false;
-                    self.cleanup_offline_now();
+                match classify_scan_reply(
+                    seq,
+                    *self.rt.media_scan_gen(),
+                    *self.rt.media_cleanup_pending(),
+                ) {
+                    ScanReply::Stale => return false,
+                    ScanReply::Apply => *self.library.dl_files_mut() = files,
+                    ScanReply::ApplyAndCleanup => {
+                        *self.library.dl_files_mut() = files;
+                        *self.rt.media_cleanup_pending_mut() = false;
+                        self.cleanup_offline_now();
+                    }
                 }
                 true
             }
@@ -793,5 +816,22 @@ impl AppState {
                 true
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ScanReply, classify_scan_reply};
+
+    #[test]
+    fn stale_scan_reply_is_dropped_even_when_cleanup_is_pending() {
+        assert_eq!(classify_scan_reply(1, 2, false), ScanReply::Stale);
+        assert_eq!(classify_scan_reply(1, 2, true), ScanReply::Stale);
+    }
+
+    #[test]
+    fn latest_scan_reply_runs_cleanup_only_when_pending() {
+        assert_eq!(classify_scan_reply(2, 2, false), ScanReply::Apply);
+        assert_eq!(classify_scan_reply(2, 2, true), ScanReply::ApplyAndCleanup);
     }
 }

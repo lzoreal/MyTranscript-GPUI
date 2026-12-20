@@ -129,7 +129,8 @@ fn scan_media(known: &[String]) -> Vec<DlFile> {
 impl AppState {
     /// 异步重扫 `media/`，把结果灌进 `library.dl_files`（真壳 `refreshOffline()`）。
     /// 每次发起递增世代号，分发处只接受最新一次回包，避免旧扫描覆盖新结果。
-    pub fn refresh_media(&mut self) {
+    /// 返回扫描线程是否成功启动；调用方需要据此决定是否走兜底路径。
+    pub fn refresh_media(&mut self) -> bool {
         let known: Vec<String> = self
             .library
             .episodes()
@@ -147,7 +148,9 @@ impl AppState {
         }) {
             *self.rt.media_scan_gen_mut() = prev;
             crate::log_warn!("download", "media 重扫线程启动失败，保留上一次列表");
+            return false;
         }
+        true
     }
 
     /// 「⤓ 整集下载」：只声明一个在飞任务，避免重复写同一个文件。
