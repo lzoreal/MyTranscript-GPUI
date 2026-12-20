@@ -94,7 +94,12 @@ $todayDate = [datetime]::ParseExact($today, "yyyy-MM-dd", $null)
 $yday = $todayDate.AddDays(-1).ToString("yyyy-MM-dd")
 $epId = "hwmym:9268d9d4-a541-11f0-8e9d-f74e745694ad"
 $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-$logJson = '{"days":{"' + $today + '":{"total":45000,"shows":{"hwmym":45000}},"' + $yday + '":{"total":180000,"shows":{"hwmym":180000}}},"last":{"' + $epId + '":{"title":"How We Met Under the Table | S4E6 \"Happily Ever After\"","showId":"hwmym","showName":"How We Made Your Mother","pos":45000,"dur":3030491,"at":' + $nowMs + '}},"finished":{},"read":{}}'
+$prevMonthDate = ([datetime]::ParseExact(($todayDate.ToString("yyyy-MM") + "-01"), "yyyy-MM-dd", $null)).AddMonths(-1)
+$prevMonth = $prevMonthDate.ToString("yyyy-MM")
+$prevDay = $prevMonth + "-05"
+$prevMonthLabel = "$($prevMonthDate.Month) 月"
+$curMonthLabel = "$($todayDate.Month) 月"
+$logJson = '{"days":{"' + $today + '":{"total":45000,"shows":{"hwmym":45000}},"' + $yday + '":{"total":180000,"shows":{"hwmym":180000}},"' + $prevDay + '":{"total":180000,"shows":{"hwmym":180000,"smartless":60000},"eps":["smartless:e1","smartless:e2"]}},"last":{' + '"' + $epId + '":{"title":"How We Met Under the Table | S4E6 \"Happily Ever After\"","showId":"hwmym","showName":"How We Made Your Mother","pos":45000,"dur":3030491,"at":' + $nowMs + '}},"finished":{},"read":{}}'
 $progressJson = '{"' + $epId + '":45000}'
 $xml = Get-Content -Raw -Encoding UTF8 -LiteralPath $prefsTmp
 $xml = $xml -replace '</map>', ('    <string name="listen_log">' + [System.Security.SecurityElement]::Escape($logJson) + "</string>`n    <string name=`"progress`">" + [System.Security.SecurityElement]::Escape($progressJson) + "</string>`n</map>")
@@ -149,6 +154,23 @@ if ($todayDate.DayOfWeek -eq [DayOfWeek]::Tuesday) {
 } else {
     Expect "stats-day-empty" @("* 日 · 没有收听") (Dump-Text)
 }
+
+# 6b. 年度回顾：12 个月横滑卡 + 当月与上月真实汇总
+Adb shell input swipe 540 1550 540 500 300
+Start-Sleep -Milliseconds 500
+Adb shell input swipe 540 1550 540 500 300
+Start-Sleep -Milliseconds 600
+$t = Dump-Text
+Expect "stats-year-head" @("年度回顾","$($todayDate.Year) ›","1 月") $t
+Shot "stats-year.png"
+# 横滑到当年末尾，看到 11 月（注入 2 集）与 12 月（当月）
+1..5 | ForEach-Object { Adb shell input swipe 950 1250 150 1250 250; Start-Sleep -Milliseconds 350 }
+Start-Sleep -Milliseconds 500
+$t2 = Dump-Text
+Expect-True "stats-year-scrolled" (($t -join '|') -ne ($t2 -join '|')) "after horizontal scroll texts unchanged"
+Expect "stats-year-prev" @("$prevMonthLabel","$curMonthLabel","*听了 2 集*","*平均每天 1 分钟*") $t2
+Expect "stats-year-current" @("*听了 1 集*") $t2
+Shot "stats-year-scrolled.png"
 
 # 7. 重启后仍保留月卡与历史（落盘）
 Start-App

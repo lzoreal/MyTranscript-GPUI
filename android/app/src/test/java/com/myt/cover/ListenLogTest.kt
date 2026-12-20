@@ -37,6 +37,44 @@ class ListenLogTest {
         assertEquals(60_000L, day.totalMs)
         assertEquals(50_000L, day.showMs["a"])
         assertEquals(10_000L, day.showMs["b"])
+        assertEquals(setOf("e1", "e2"), day.episodes)
+    }
+
+    @Test
+    fun yearMonthsAggregateRealDaysDistinctEpisodesAndAverage() {
+        var log = ListenLog()
+        log = play(log, "a", "e1", 30_000L, 30_000L, now = at("2026-11-15"))
+        log = play(log, "a", "e1", 30_000L, 60_000L, now = at("2026-11-16"))
+        log = play(log, "b", "e3", 10_000L, 10_000L, now = at("2026-11-16", 11))
+        log = play(log, "a", "e2", 10_000L, 10_000L, now = at("2026-12-20"))
+        val overview = ListenLogRules.overview(log, at("2026-12-20"), mapOf("a" to "Alpha"), zone)
+        assertEquals(2026, overview.year)
+        assertEquals(12, overview.yearMonths.size)
+        val nov = overview.yearMonths[10]
+        assertEquals(11, nov.month)
+        assertEquals(70_000L, nov.totalMs)
+        assertEquals(2, nov.episodes) // e1 跨两天只算一集，另加 e3
+        assertEquals(2, nov.activeDays)
+        assertEquals(70_000L / 30, nov.averageDailyMs)
+        val dec = overview.yearMonths[11]
+        assertEquals(10_000L, dec.totalMs)
+        assertEquals(1, dec.episodes)
+        assertEquals(1, dec.activeDays)
+        assertEquals(10_000L / 20, dec.averageDailyMs) // 当前月按已过 20 天均摊
+        assertTrue(dec.current)
+        assertTrue(!nov.current)
+        assertTrue(overview.yearMonths.take(10).all { it.totalMs == 0L && it.episodes == 0 && it.averageDailyMs == 0L })
+    }
+
+    @Test
+    fun legacyDayWithoutEpisodeIdsFallsBackToShowCount() {
+        val legacy = ListenLogCodec.decode("""{"days":{"2026-10-05":{"total":90000,"shows":{"a":90000}}}}""")
+        assertEquals(emptySet<String>(), legacy.days["2026-10-05"]!!.episodes)
+        val overview = ListenLogRules.overview(legacy, at("2026-12-20"), mapOf("a" to "Alpha"), zone)
+        val oct = overview.yearMonths[9]
+        assertEquals(90_000L, oct.totalMs)
+        assertEquals(1, oct.episodes)
+        assertEquals(1, oct.activeDays)
     }
 
     @Test

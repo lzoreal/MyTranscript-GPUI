@@ -6,11 +6,22 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-/** 某一天的收听合计：总时长与按节目拆分的时长（毫秒）。 */
+/** 某一天的收听合计：总时长、按节目拆分的时长（毫秒）与当天听过的单集 id。 */
 data class ListenDay(
     val date: String,
     val totalMs: Long,
     val showMs: Map<String, Long>,
+    val episodes: Set<String> = emptySet(),
+)
+
+/** 年度回顾里某个月的一张卡片。 */
+data class ListenMonthCard(
+    val month: Int,
+    val totalMs: Long,
+    val episodes: Int,
+    val activeDays: Int,
+    val averageDailyMs: Long,
+    val current: Boolean,
 )
 
 /** 单集最近一次收听位置（用于收听历史）。 */
@@ -42,6 +53,8 @@ data class ListenOverview(
     val streakDays: Int,
     val weekBars: List<ListenDayBar>,
     val topShows: List<ShowListening>,
+    val year: Int = 0,
+    val yearMonths: List<ListenMonthCard> = emptyList(),
 )
 
 /**
@@ -67,12 +80,13 @@ data class ListenLog(
     ): ListenLog {
         val add = deltaMs.coerceAtLeast(0L)
         val dayKey = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone).toString()
-        val prevDay = days[dayKey] ?: ListenDay(dayKey, 0L, emptyMap())
+        val prevDay = days[dayKey] ?: ListenDay(dayKey, 0L, emptyMap(), emptySet())
         val nextDay = if (add > 0L) {
             val nextShow = if (showId.isNotEmpty()) {
                 prevDay.showMs + (showId to ((prevDay.showMs[showId] ?: 0L) + add))
             } else prevDay.showMs
-            prevDay.copy(totalMs = prevDay.totalMs + add, showMs = nextShow)
+            val nextEpisodes = if (episodeId.isNotEmpty()) prevDay.episodes + episodeId else prevDay.episodes
+            prevDay.copy(totalMs = prevDay.totalMs + add, showMs = nextShow, episodes = nextEpisodes)
         } else prevDay
         val nextDays = if (add > 0L) days + (dayKey to nextDay) else days
         val prevLast = last[episodeId]
@@ -167,6 +181,30 @@ object ListenLogRules {
         val monthRead = log.read.values.count { epoch ->
             LocalDate.ofInstant(Instant.ofEpochMilli(epoch), zone).toString().startsWith(month)
         }
+        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)
+        val year = today.year
+        val yearMonths = (1..12).map { month ->
+            val prefix = "%04d-%02d".format(year, month)
+            val monthDays = log.days.values.filter { it.date.startsWith(prefix) && it.totalMs > 0L }
+            val total = monthDays.sumOf { it.totalMs }
+            val episodes = if (monthDays.any { it.episodes.isNotEmpty() }) {
+                monthDays.flatMap { day ->
+                    if (day.episodes.isNotEmpty()) day.episodes else day.showMs.keys
+                }.toSet().size
+            } else {
+                monthDays.flatMap { it.showMs.keys }.toSet().size
+            }
+            val daysInMonth = YearMonth.of(year, month).lengthOfMonth()
+            val divisor = if (month == today.monthValue) today.dayOfMonth.coerceAtLeast(1) else daysInMonth
+            ListenMonthCard(
+                month = month,
+                totalMs = total,
+                episodes = episodes,
+                activeDays = monthDays.size,
+                averageDailyMs = if (monthDays.isEmpty()) 0L else total / divisor,
+                current = month == today.monthValue,
+            )
+        }
         return ListenOverview(
             monthTotalMs = monthTotal,
             monthFinished = monthFinished,
@@ -174,6 +212,8 @@ object ListenLogRules {
             streakDays = streakDays(log, nowMs, zone),
             weekBars = weekBars(log, nowMs, zone),
             topShows = top,
+            year = year,
+            yearMonths = yearMonths,
         )
     }
 
@@ -196,6 +236,9 @@ object ListenLogCodec {
             val shows = JSONObject()
             day.showMs.forEach { (id, ms) -> shows.put(id, ms) }
             obj.put("shows", shows)
+            if (day.episodes.isNotEmpty()) {
+                obj.put("eps", org.json.JSONArray(day.episodes.toList()))
+            }
             days.put(date, obj)
         }
         root.put("days", days)
@@ -232,7 +275,14 @@ object ListenLogCodec {
                             if (ms > 0L) shows[id] = ms
                         }
                     }
-                    if (total > 0L) days[date] = ListenDay(date, total, shows)
+                    val eps = HashSet<String>()
+                    d.optJSONArray("eps")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val id = arr.optString(i, "")
+                            if (id.isNotBlank()) eps.add(id)
+                        }
+                    }
+                    if (total > 0L) days[date] = ListenDay(date, total, shows, eps)
                 }
             }
             val last = HashMap<String, LastPlayed>()

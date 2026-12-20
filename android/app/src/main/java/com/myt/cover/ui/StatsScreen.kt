@@ -1,6 +1,9 @@
 package com.myt.cover.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.model.Show
 import com.myt.cover.playback.ListenDayBar
+import com.myt.cover.playback.ListenMonthCard
 import com.myt.cover.playback.ShowListening
 import com.myt.cover.playback.StatsRules
 import kotlin.math.roundToInt
@@ -195,12 +199,95 @@ fun StatsScreen(vm: AppViewModel) {
                         }
                     }
                 }
+                item(key = "year-title") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "年度回顾",
+                            color = Tokens.T1,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = if (overview.year > 0) "${overview.year} ›" else "今年 ›",
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                item(key = "year-months") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        overview.yearMonths.forEach { card -> YearMonthCard(card) }
+                    }
+                }
                 item(key = "note") {
                     Spacer(Modifier.height(10.dp))
-                    GlassNote("「本月收听 / 最近 7 天」按本机真实播放时间累计（暂停不计时）；下方「累计收听」按每集当前进度估算，每集最多计到单集时长。数据只存在本机，可随数据导出一并备份。")
+                    GlassNote("「本月收听 / 最近 7 天 / 年度回顾」按本机真实播放时间累计（暂停不计时）；下方「累计收听」按每集当前进度估算，每集最多计到单集时长。数据只存在本机，可随数据导出一并备份。")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun YearMonthCard(card: ListenMonthCard) {
+    val shape = RoundedCornerShape(20.dp)
+    val minutes = card.totalMs / 60_000.0
+    val hours = card.totalMs / 3_600_000.0
+    val (value, unit) = when {
+        card.totalMs <= 0L -> "0" to "分钟"
+        minutes < 60 -> minutes.roundToInt().toString() to "分钟"
+        hours >= 10 || hours == hours.toLong().toDouble() -> hours.toLong().toString() to "小时"
+        else -> String.format(java.util.Locale.US, "%.1f", hours) to "小时"
+    }
+    val avgMinutes = if (card.totalMs > 0L) (card.averageDailyMs / 60_000.0).roundToInt().coerceAtLeast(1) else 0
+    Column(
+        modifier = Modifier
+            .width(168.dp)
+            .clip(shape)
+            .background(if (card.current) Tokens.A14 else Tokens.A10)
+            .then(
+                if (card.current) Modifier.border(1.dp, Tokens.Accent.copy(alpha = 0.35f), shape) else Modifier
+            )
+            .padding(14.dp),
+    ) {
+        Text(
+            text = "${card.month} 月",
+            color = if (card.current) Tokens.T1 else Tokens.T2,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(
+            modifier = Modifier.padding(top = 5.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(value, color = Tokens.T1, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                unit,
+                color = Tokens.T2,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
+            )
+        }
+        Text(
+            text = "听了 ${card.episodes} 集\n平均每天 $avgMinutes 分钟",
+            color = Tokens.T2,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(top = 7.dp),
+        )
     }
 }
 
