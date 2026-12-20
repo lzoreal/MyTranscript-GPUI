@@ -118,7 +118,7 @@ impl AppState {
         } else {
             self.toast("刷新完成：没有新单集", cx);
         }
-        self.cleanup_offline(cx);
+        self.cleanup_offline();
         self.save();
         self.pump_auto_download(cx);
         cx.notify();
@@ -149,14 +149,13 @@ impl AppState {
 
     /// 请求离线清理：先重扫 `media/`，等最新扫描结果回填 `dl_files` 后再按真实文件执行。
     /// 扫描线程起不来时退回现有列表立即清理，避免挂起标记一直悬着。
-    pub fn cleanup_offline(&mut self, cx: &mut Context<Self>) {
+    pub fn cleanup_offline(&mut self) {
         *self.rt.media_cleanup_pending_mut() = true;
         if !self.refresh_media() {
             *self.rt.media_cleanup_pending_mut() = false;
             crate::log_warn!("subs", "离线清理前重扫启动失败，按现有列表清理");
             self.cleanup_offline_now();
         }
-        let _ = cx;
     }
 
     /// 在最新 `dl_files` 上执行自动清理：队列外离线 / 收藏保护 / 容量上限（都不动正在播放的单集）。

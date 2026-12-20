@@ -321,7 +321,7 @@ impl AppState {
             DlMsg::Progress(..) => {}
         }
         // 自动下载队列接着下一集；离线容量 / 队列外清理也在完成时落一次
-        self.cleanup_offline(cx);
+        self.cleanup_offline();
         self.pump_auto_download(cx);
         true
     }
