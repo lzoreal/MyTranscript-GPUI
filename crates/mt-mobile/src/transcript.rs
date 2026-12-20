@@ -54,20 +54,29 @@ pub struct Line {
 }
 
 /// 解析文字稿 JSON；形状不认识时返回空表（与 Kotlin `parseLines` 一致），JSON 坏了才报错。
+///
+/// 解析分两层：
+/// 1. `segments` 形状（真壳 / 远端稿 / 实验包）直接走共享内核 [`mt_core::transcript::parse`] ——
+///    与桌面端同一份实现：零时长词簇均分、缺词时间按 Folia 口径补全、说话人推断都在那边；
+/// 2. 移动端扩展的轻量形状（顶层数组 / `{"lines":[…]}` / `{"transcript":[…]}`）留在本文件，
+///    只做基础解析。
 pub fn parse_lines(raw: &str) -> Result<Vec<Line>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("empty transcript".into());
     }
     let v: Value = serde_json::from_str(trimmed).map_err(|e| format!("transcript JSON: {e}"))?;
+    if let Some(doc) = mt_core::transcript::parse(trimmed) {
+        return Ok(doc
+            .cues
+            .into_iter()
+            .enumerate()
+            .map(|(index, cue)| line_from_cue(index, cue))
+            .collect());
+    }
     match &v {
         Value::Array(items) => Ok(parse_simple_array(items)),
         Value::Object(root) => {
-            if let Some(segments) = root.get("segments").and_then(Value::as_array)
-                && !segments.is_empty()
-            {
-                return Ok(parse_segments(segments));
-            }
             let arr = root
                 .get("lines")
                 .and_then(Value::as_array)
@@ -78,57 +87,30 @@ pub fn parse_lines(raw: &str) -> Result<Vec<Line>, String> {
     }
 }
 
-fn parse_segments(segments: &[Value]) -> Vec<Line> {
-    let mut lines = Vec::with_capacity(segments.len());
-    for seg in segments {
-        if !seg.is_object() {
-            continue;
-        }
-        let start = if seg.get("startTime").is_some() {
-            opt_double(seg, "startTime", 0.0)
-        } else {
-            opt_long(seg, "start", 0) as f64 / 1000.0
-        };
-        let end = if seg.get("endTime").is_some() {
-            opt_double(seg, "endTime", start + 1.0)
-        } else {
-            opt_long(seg, "end", 0) as f64 / 1000.0
-        };
-        let mut body = opt_string(seg, "body");
-        if body.trim().is_empty() {
-            body = opt_string(seg, "text");
-        }
-        let parts: Vec<&str> = body
-            .splitn(2, '\n')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .collect();
-        let en = parts.first().copied().unwrap_or("").to_string();
-        let zh = parts.get(1).copied().unwrap_or("").to_string();
-        let mut timings: Vec<(f64, f64)> = Vec::new();
-        if let Some(words) = seg.get("words").and_then(Value::as_array) {
-            for w in words {
-                let Some(arr) = w.as_array() else { continue };
-                let start_ms = arr.get(1).and_then(json_long).unwrap_or(0);
-                let dur_ms = arr.get(2).and_then(json_long).unwrap_or(0);
-                let s = start_ms as f64 / 1000.0;
-                timings.push((s, (start_ms + dur_ms) as f64 / 1000.0));
-            }
-        }
-        lines.push(Line {
-            index: lines.len(),
-            start: if start.is_finite() { start } else { 0.0 },
-            end: if end.is_finite() && end > start {
-                end
-            } else {
-                start + 1.0
-            },
-            words: build_words(&en, start, end, &timings),
-            en,
-            zh,
-        });
+/// 共享内核的 [`mt_core::transcript::Cue`] → 移动端线上行模型（`zh` 统一成空串，`end` 不小于 `start + 1s`）。
+fn line_from_cue(index: usize, cue: mt_core::transcript::Cue) -> Line {
+    let start = if cue.t.is_finite() { cue.t } else { 0.0 };
+    let end = if cue.end.is_finite() && cue.end > start {
+        cue.end
+    } else {
+        start + 1.0
+    };
+    Line {
+        index,
+        start,
+        end,
+        en: cue.en,
+        zh: cue.zh.unwrap_or_default(),
+        words: cue
+            .words
+            .into_iter()
+            .map(|w| WordTime {
+                text: w.text,
+                start: w.s,
+                end: w.e,
+            })
+            .collect(),
     }
-    lines
 }
 
 fn parse_simple_array(items: &[Value]) -> Vec<Line> {
@@ -285,22 +267,8 @@ fn json_double(v: &Value) -> Option<f64> {
     }
 }
 
-fn json_long(v: &Value) -> Option<i64> {
-    match v {
-        Value::Number(n) => n
-            .as_i64()
-            .or_else(|| n.as_f64().filter(|x| x.is_finite()).map(|x| x as i64)),
-        Value::String(s) => s.trim().parse::<i64>().ok(),
-        _ => None,
-    }
-}
-
 fn opt_double(obj: &Value, key: &str, fallback: f64) -> f64 {
     obj.get(key).and_then(json_double).unwrap_or(fallback)
-}
-
-fn opt_long(obj: &Value, key: &str, fallback: i64) -> i64 {
-    obj.get(key).and_then(json_long).unwrap_or(fallback)
 }
 
 fn opt_string(obj: &Value, key: &str) -> String {
@@ -361,15 +329,16 @@ mod tests {
         assert_eq!(lines[0].words.len(), 3);
         assert!((lines[0].words[1].start - 1.65).abs() < 1e-9);
         assert!((lines[0].words[1].end - 2.15).abs() < 1e-9);
-        // start/end 毫秒形（桌面稿）：5.0 → 7.0 秒；没有词时间时按词均分
+        // start/end 毫秒形（桌面稿）：5.0 → 7.0 秒；没有词时间时按共享内核的 Folia 加权口径补全
         assert_eq!(lines[1].en, "Only English here.");
         assert!((lines[1].start - 5.0).abs() < 1e-9);
         assert!((lines[1].end - 7.0).abs() < 1e-9);
         assert_eq!(lines[1].words.len(), 3);
         assert!((lines[1].words[0].start - 5.0).abs() < 1e-9);
-        assert!((lines[1].words[2].end - 7.0).abs() < 1e-9);
-        // startTime 优先于 start（与 Kotlin has("startTime") 口径一致）
-        assert!((lines[2].start - 9.0).abs() < 1e-9);
+        assert!(lines[1].words.windows(2).all(|p| p[0].start < p[1].start));
+        assert!(lines[1].words[2].end <= 7.0 + 1e-9);
+        // 两种时间字段同时出现时 `start`（毫秒）优先于 `startTime`（秒）——桌面共享内核口径
+        assert!((lines[2].start - 8.0).abs() < 1e-9);
     }
 
     #[test]
