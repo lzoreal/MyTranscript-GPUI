@@ -496,10 +496,15 @@ pub fn export_json(v: &Saved) -> crate::error::AppResult<String> {
     Ok(serde_json::to_string_pretty(&out)?)
 }
 
-/// 把导出 JSON 落盘到指定路径（IO 边界唯一出口；密钥不会导出）。
+/// 把导出 JSON 原子落盘到指定路径（IO 边界唯一出口；密钥不会导出）。
 pub fn export_json_to(v: &Saved, path: &Path) -> crate::error::AppResult<()> {
     let raw = export_json(v)?;
-    fs::write(path, raw)?;
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, raw)?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.into());
+    }
     Ok(())
 }
 
@@ -777,6 +782,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("export.json");
+        fs::write(&path, "stale").unwrap();
         let saved = Saved {
             favorites: vec!["a".into()],
             ai_key: "sk-secret".into(),
@@ -786,8 +792,13 @@ mod tests {
         export_json_to(&saved, &path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"favorites\""));
+        assert!(!text.contains("stale"));
         assert!(!text.contains("sk-secret"));
         assert!(!text.contains("tr-secret"));
+        assert!(
+            !path.with_extension("tmp").exists(),
+            "临时文件应已 rename 掉"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
