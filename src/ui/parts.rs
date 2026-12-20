@@ -142,7 +142,9 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
         card = card
             .p(px(16.))
             // 真壳 `.stat`：radius 20（console 也是 20，不是直角）
-            .rounded(if p.kind == crate::theme::Kind::Console {
+            .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                px(16.)
+            } else if p.kind == crate::theme::Kind::Console {
                 px(20.)
             } else {
                 p.r(12.)

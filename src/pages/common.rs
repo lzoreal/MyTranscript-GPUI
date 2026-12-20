@@ -19,7 +19,9 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
         card = card
             .when(surv, |d| d.px(px(16.)).py(px(14.)))
             .when(!surv, |d| d.p(px(18.)))
-            .rounded(if p.kind == Kind::Console {
+            .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                px(2.)
+            } else if p.kind == Kind::Console {
                 px(0.)
             } else {
                 p.r(8.)
@@ -225,11 +227,28 @@ pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
         .border_color(p.hair())
         .child(
             div()
-                .size(px(18.))
+                .size(px(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    34.
+                } else {
+                    18.
+                }))
                 .rounded_full()
-                .bg(p.wash_strong())
-                .border_1()
-                .border_color(p.hair()),
+                .when(p.pack != crate::theme::Pack::MinimalMaxi, |d| {
+                    d.bg(p.wash_strong()).border_1().border_color(p.hair())
+                })
+                .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
+                    d.border_1()
+                        .border_color(p.line)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .size(px(10.))
+                                .rounded_full()
+                                .bg(gpui::rgba(0xe10d0099)),
+                        )
+                }),
         )
         .child(
             div()

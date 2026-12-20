@@ -378,9 +378,21 @@ impl AppState {
             .py(px(26.))
             .border_1()
             .border_dashed()
-            .border_color(p.line.opacity(0.78))
-            .bg(p.panel.opacity(0.4))
-            .rounded(p.r(13.));
+            .border_color(if p.pack == crate::theme::Pack::MinimalMaxi {
+                p.line
+            } else {
+                p.line.opacity(0.78)
+            })
+            .bg(if p.pack == crate::theme::Pack::MinimalMaxi {
+                crate::theme::tokens::clear()
+            } else {
+                p.panel.opacity(0.4)
+            })
+            .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                px(8.)
+            } else {
+                p.r(13.)
+            });
         let mut card = card
             .child(
                 div()
@@ -392,13 +404,20 @@ impl AppState {
                     .rounded_full()
                     .border_1()
                     .border_color(p.line)
-                    .child(
+                    .child(if p.pack == crate::theme::Pack::MinimalMaxi {
+                        div()
+                            .size(px(10.))
+                            .rounded_full()
+                            .bg(gpui::rgba(0xe10d0099))
+                            .into_any_element()
+                    } else {
                         div()
                             .size(px(12.))
                             .rounded_full()
                             .border_1()
-                            .border_color(p.muted.opacity(0.55)),
-                    ),
+                            .border_color(p.muted.opacity(0.55))
+                            .into_any_element()
+                    }),
             )
             .child(
                 div()

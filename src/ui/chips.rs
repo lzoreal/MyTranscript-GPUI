@@ -238,7 +238,12 @@ pub fn btn_ghost(
     label: &str,
 ) -> Div {
     let key = key.into();
-    let hover_line = gpui::Hsla::from(p.accent).opacity(0.45);
+    let mx = p.pack == crate::theme::Pack::MinimalMaxi;
+    let hover_line = if mx {
+        gpui::Hsla::from(p.accent)
+    } else {
+        gpui::Hsla::from(p.accent).opacity(0.45)
+    };
     let base = div()
         .flex()
         .flex_none()
@@ -253,12 +258,20 @@ pub fn btn_ghost(
             p.r(8.)
         })
         .border_1()
-        .border_color(p.line)
-        .bg(p.panel)
-        .text_size(px(12.5))
+        .border_color(if mx { p.ink } else { p.line })
+        .bg(if mx {
+            crate::theme::tokens::clear()
+        } else {
+            p.panel
+        })
+        .text_size(px(if mx { 11.5 } else { 12.5 }))
         .font_weight(FontWeight::BOLD)
-        .text_color(p.muted)
+        .text_color(if mx { p.ink } else { p.muted })
         .cursor_pointer()
         .child(label_node(p, label));
-    motion.hover_fade(key, p.line, hover_line, p.muted, p.ink)(base)
+    if mx {
+        motion.hover_fade(key, p.ink, hover_line, p.ink, p.accent)(base)
+    } else {
+        motion.hover_fade(key, p.line, hover_line, p.muted, p.ink)(base)
+    }
 }
