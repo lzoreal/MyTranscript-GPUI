@@ -720,8 +720,12 @@ private fun ReaderExtraPanel(
     onBackToText: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val episodeNotes = vm.notes.filter { it.episodeId == ep.id }
-    val marks = vm.bookmarks.filter { it.episodeId == ep.id }
+    val episodeNotes = remember(vm.notes, ep.id) {
+        vm.notes.filter { it.episodeId == ep.id }.sortedByDescending { it.at }
+    }
+    val marks = remember(vm.bookmarks, ep.id) {
+        vm.bookmarks.filter { it.episodeId == ep.id }.sortedBy { it.startSec }
+    }
     val chapters = ep.chapters
     if (tab == "notes" && episodeNotes.isEmpty()) {
         EmptyHint("还没有这一集的笔记。长按文字稿里的一句，点「记一条笔记」。", modifier)
@@ -778,7 +782,7 @@ private fun ReaderExtraPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (tab == "notes") {
-            episodeNotes.sortedByDescending { it.at }.forEach { note ->
+            episodeNotes.forEach { note ->
                 ReaderPanelRow(
                     icon = MpIconKind.Info,
                     title = note.title.ifBlank { ep.title },
@@ -788,7 +792,7 @@ private fun ReaderExtraPanel(
                 )
             }
         } else if (tab == "marks") {
-            marks.sortedBy { it.startSec }.forEach { b ->
+            marks.forEach { b ->
                 ReaderPanelRow(
                     icon = MpIconKind.Star,
                     title = b.en.ifBlank { b.episodeTitle },
