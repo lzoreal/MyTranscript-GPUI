@@ -82,6 +82,7 @@ impl AppState {
             .count();
         let total_sec: u32 = ep_secs.iter().map(|(id, sec)| capped(id, *sec)).sum();
 
+        let g2 = p.pack == crate::theme::Pack::Glass2;
         let head = ui::page_head(
             p,
             "LISTENING STATS",
@@ -89,6 +90,19 @@ impl AppState {
             "根据本机播放位置和已听记录估算，换设备不会自动合并。",
             div(),
         )
+        .when(g2, |d| {
+            // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32）。
+            d.mb(px(16.))
+                .p(px(32.))
+                .rounded(px(28.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffffcc))
+                .bg(gpui::linear_gradient(
+                    150.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xffffff45), 1.),
+                ))
+        })
         .when(surv, |d| {
             d.mt(px(14.))
                 .mb(px(16.))

@@ -76,6 +76,63 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .child(sub.to_string()),
             );
     }
+    if p.pack == crate::theme::Pack::Glass2 {
+        // 真壳 glass2 `.stat`：白玻璃圆角 22，左缘 2px 蓝→粉竖条，数值 32 粗体。
+        return div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .px(px(22.))
+            .py(px(20.))
+            .rounded(px(22.))
+            .border_1()
+            .border_color(gpui::rgba(0xffffffcc))
+            .bg(gpui::linear_gradient(
+                160.,
+                gpui::linear_color_stop(gpui::rgba(0xffffff99), 0.),
+                gpui::linear_color_stop(gpui::rgba(0xffffff40), 1.),
+            ))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .bottom(px(0.))
+                    .w(px(2.))
+                    .bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(gpui::rgb(0x4d6bff), 0.),
+                        gpui::linear_color_stop(gpui::rgb(0xff9ec7), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(p.muted)
+                    .child(tracked(label)),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .mb(px(4.))
+                    .text_size(px(32.))
+                    .line_height(px(36.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.ink)
+                    .child(value.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(p.muted)
+                    .child(sub.to_string()),
+            );
+    }
     let mut card = div().flex().flex_col().flex_1().min_w_0();
     if poster {
         // AES-01「去容器」：海报墙下读数卡不留底/描边/圆角/内距，
@@ -129,11 +186,19 @@ pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
     let frac = frac.clamp(0., 1.);
     let surv = p.pack == crate::theme::Pack::Surveillance;
     let radius = if p.sharp { px(0.) } else { px(999.) };
+    let g2 = p.pack == crate::theme::Pack::Glass2;
     let fill = div()
         .h_full()
         .flex_grow(frac)
         .rounded(radius)
-        .bg(p.accent)
+        .when(g2, |d| {
+            d.bg(gpui::linear_gradient(
+                90.,
+                gpui::linear_color_stop(gpui::rgb(0x4d6bff), 0.),
+                gpui::linear_color_stop(gpui::rgb(0xff9ec7), 1.),
+            ))
+        })
+        .when(!g2, |d| d.bg(p.accent))
         .when(surv, |d| {
             d.shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(0.), gpui::Hsla::from(p.accent.opacity(0.6)))
