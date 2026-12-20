@@ -406,7 +406,7 @@ private fun WallContent(vm: AppViewModel) {
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 96.dp)
+                        .padding(bottom = if (vm.dockExpanded) 164.dp else 96.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Tokens.A10)
                         .border(
@@ -751,7 +751,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
             val episodes = unreadShows.flatMap { show -> vm.episodesOf(show.id).take(show.unread) }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp),
+                contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
                     ListHeader("今日新单集 · ${episodes.size} 集")
@@ -765,7 +765,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
             val episodes = vm.shows.flatMap { show -> vm.episodesOf(show.id).take(4) }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp),
+                contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
                     ListHeader("最近单集 · ${episodes.size} 集 · 每个节目 4 集")
@@ -778,7 +778,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
         WallSegment.Hosts -> {
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp),
+                contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
                     ListHeader("全部节目 · ${vm.shows.size} 个")

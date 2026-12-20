@@ -83,6 +83,13 @@ fun RadioScreen(vm: AppViewModel) {
     var category by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<RadioStation?>(null) }
 
+    LaunchedEffect(selected) {
+        vm.radioSheetOpen = selected != null
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { vm.radioSheetOpen = false }
+    }
+
     LaunchedEffect(category) {
         if (category != "fav") vm.loadRadio(category)
     }
@@ -94,7 +101,7 @@ fun RadioScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(
                 title = "电台",
-                onBack = { vm.handleBack() },
+                onBack = { if (!vm.handleBack()) vm.goHome() },
                 trailing = {
                     CircleButton(
                         icon = MpIconKind.Refresh,
@@ -151,7 +158,11 @@ fun RadioScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                contentPadding = PaddingValues(
+                    top = 6.dp,
+                    bottom = if (vm.currentEpisode() == null && vm.liveStation() == null) 36.dp
+                    else if (vm.dockExpanded) 176.dp else 116.dp,
+                ),
             ) {
                 if (stations.isEmpty() && !vm.radioLoading) {
                     item(key = "empty") {

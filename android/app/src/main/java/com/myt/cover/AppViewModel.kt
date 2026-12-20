@@ -124,6 +124,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var isMeOpen by mutableStateOf(false)
         private set
+    /** 底栏形态：false = 圆钮+胶囊+圆钮（compact），true = 胶囊在上 + 三段标签在下（tabs）。 */
+    var dockExpanded by mutableStateOf(false)
+    /** 电台详情弹层打开时隐藏底栏，避免底栏浮在弹层之上。 */
+    var radioSheetOpen by mutableStateOf(false)
     var wallSegment by mutableStateOf(WallSegment.Shows)
         private set
     var homeSignal by mutableIntStateOf(0)
@@ -414,6 +418,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openVideo(episodeId: String) = navigate(Screen.Video(episodeId))
     fun openPluginCards() = navigate(Screen.PluginCards)
     fun openRadio() = navigate(Screen.Radio)
+    /** 底栏「电台」标签：作为平级目的地切过去，不叠返回栈（对齐原型 tab 切换）。 */
+    fun openRadioTab() {
+        isPlayerOpen = false
+        isMeOpen = false
+        backStack.clear()
+        screen = Screen.Radio
+    }
     fun openExcerpts() = navigate(Screen.Excerpts)
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
@@ -426,6 +437,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             navigate(Screen.Radio)
         }
     }
+    fun toggleDock() {
+        dockExpanded = !dockExpanded
+    }
+
+    fun collapseDock() {
+        dockExpanded = false
+    }
+
     fun openMe() {
         isMeOpen = true
     }
@@ -1414,6 +1433,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         playEpisode(list[target])
+    }
+
+    /** 底栏展开态胶囊右侧的「下一集」：直播时切到下一家电台，点播时切到下一集。 */
+    fun skipFromDock() {
+        val station = activeStation
+        if (station != null) {
+            val list = radioStations.ifEmpty { radioFavorites }
+            if (list.isEmpty()) return
+            val idx = list.indexOfFirst { it.id == station.id }
+            val next = list[((idx.coerceAtLeast(0) + 1) + list.size) % list.size]
+            playStation(next)
+            return
+        }
+        skipEpisode(1)
     }
 
     fun applySpeed(value: Float) {

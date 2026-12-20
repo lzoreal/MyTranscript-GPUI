@@ -1,6 +1,16 @@
 package com.myt.cover.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -14,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,44 +52,65 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Screen
 import com.myt.cover.model.Show
 
+private data class DockTab(val id: String, val label: String, val icon: MpIconKind)
+
+private val DOCK_TABS = listOf(
+    DockTab("wall", "播客", MpIconKind.Grid),
+    DockTab("radio", "电台", MpIconKind.Radio),
+    DockTab("search", "搜索", MpIconKind.Search),
+)
+
 @Composable
-fun AppDock(vm: AppViewModel, onOpenSearch: () -> Unit) {
+fun AppDock(
+    vm: AppViewModel,
+    searchOpen: Boolean,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+) {
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
     if (ep == null && live == null) return
-    val show = ep?.let { vm.show(it.showId) }
-    val state = vm.playbackState
-    val playing = if (live != null) state.isPlaying else state.currentMediaId == ep?.id && state.isPlaying
-    val fraction = if (live != null) 1f else ep?.let { vm.progressFraction(it) } ?: 0f
-    val shape = RoundedCornerShape(999.dp)
+    val expanded = vm.dockExpanded
+    val activeTab = when {
+        searchOpen -> "search"
+        vm.screen == Screen.Radio -> "radio"
+        else -> "wall"
+    }
     var menu by remember { mutableStateOf<String?>(null) }
     if (menu != null) {
         BackHandler { menu = null }
     }
+    val tabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val menuKey = menu
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 8.dp),
+            .padding(start = 14.dp, end = 14.dp, bottom = 22.dp, top = 8.dp),
     ) {
-        if (menu != null) {
+        if (menuKey != null) {
             DockMenu(
                 vm = vm,
-                key = menu ?: "library",
+                key = menuKey,
                 liveStationId = live?.id,
                 onClose = { menu = null },
                 onOpenSearch = {
@@ -85,158 +118,349 @@ fun AppDock(vm: AppViewModel, onOpenSearch: () -> Unit) {
                     onOpenSearch()
                 },
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            CircleButton(
-                icon = MpIconKind.Grid,
-                contentDescription = "回到封面墙",
-                onClick = {
-                    menu = null
-                    vm.goHome()
-                },
-                onLongClick = { menu = if (menu == "library") null else "library" },
-                size = 50.dp,
-                iconSize = 24.dp,
-                background = Color(0xC711171D),
-                tint = Tokens.Accent,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(shape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xE01C242C), Color(0xD912181E))
-                        )
-                    )
-                    .border(
-                        width = 0.8.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f))
-                        ),
-                        shape = shape,
-                    )
-                    .cleanCombinedClick(
-                        onClick = {
-                            menu = null
-                            vm.openPlayer()
-                        },
-                        onLongClick = { menu = if (menu == "player") null else "player" },
-                    )
-                    .padding(start = 7.dp, end = 9.dp, top = 7.dp, bottom = 9.dp),
-            ) {
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+            },
+            label = "dockForm",
+        ) { open ->
+            if (!open) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (show != null && live == null) {
-                        CoverImage(
-                            show = show,
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape,
-                            monoSize = 16.sp,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Tokens.A14),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            MpIcon(MpIconKind.Radio, Modifier.size(20.dp), Tokens.Accent)
+                    CircleButton(
+                        icon = MpIconKind.Grid,
+                        contentDescription = "展开底栏",
+                        onClick = {
+                            menu = null
+                            vm.toggleDock()
+                        },
+                        onLongClick = { menu = if (menu == "library") null else "library" },
+                        size = 50.dp,
+                        iconSize = 24.dp,
+                        background = Color(0xC711171D),
+                        tint = Tokens.Accent,
+                    )
+                    DockPill(
+                        vm = vm,
+                        expanded = false,
+                        modifier = Modifier.weight(1f),
+                        onOpenPlayer = {
+                            menu = null
+                            vm.openPlayer()
+                        },
+                        onLongClick = { menu = if (menu == "player") null else "player" },
+                    )
+                    CircleButton(
+                        icon = MpIconKind.Search,
+                        contentDescription = "搜索（长按更多）",
+                        onClick = {
+                            menu = null
+                            onOpenSearch()
+                        },
+                        onLongClick = { menu = if (menu == "search") null else "search" },
+                        size = 50.dp,
+                        iconSize = 24.dp,
+                        background = Color(0xC711171D),
+                    )
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    DockPill(
+                        vm = vm,
+                        expanded = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onOpenPlayer = {
+                            menu = null
+                            vm.openPlayer()
+                        },
+                        onLongClick = { menu = if (menu == "player") null else "player" },
+                    )
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn(tween(240, easing = tabEase)) +
+                            slideInVertically(tween(240, easing = tabEase)) { it / 2 } +
+                            scaleIn(tween(240, easing = tabEase), initialScale = 0.97f),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            DockTabBar(
+                                active = activeTab,
+                                onTab = { id ->
+                                    menu = null
+                                    when (id) {
+                                        "wall" -> {
+                                            if (searchOpen) {
+                                                onCloseSearch()
+                                                vm.goHome()
+                                            } else if (vm.screen == Screen.Wall) {
+                                                vm.collapseDock()
+                                            } else {
+                                                vm.goHome()
+                                            }
+                                        }
+                                        "radio" -> {
+                                            if (searchOpen) {
+                                                onCloseSearch()
+                                                vm.openRadioTab()
+                                            } else if (vm.screen == Screen.Radio) {
+                                                vm.collapseDock()
+                                            } else {
+                                                vm.openRadioTab()
+                                            }
+                                        }
+                                        else -> {
+                                            if (searchOpen) {
+                                                vm.collapseDock()
+                                            } else {
+                                                onOpenSearch()
+                                            }
+                                        }
+                                    }
+                                },
+                                onLongTab = { id ->
+                                    val key = when (id) {
+                                        "wall" -> "library"
+                                        "radio" -> "radio"
+                                        else -> "search"
+                                    }
+                                    menu = if (menu == key) null else key
+                                },
+                            )
                         }
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = if (live != null) live.name else ep?.title.orEmpty(),
-                            color = Tokens.T1,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (live != null) {
-                                "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
-                            } else {
-                                show?.name.orEmpty()
-                            },
-                            color = if (live != null) Tokens.Accent else Tokens.T2,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .semantics { contentDescription = if (playing) "暂停" else "播放" }
-                            .cleanClick { vm.togglePlay() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MpIcon(
-                            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                            modifier = Modifier.size(20.dp),
-                            tint = Tokens.T1,
-                        )
-                    }
                 }
-                if (live != null) {
-                    Row(
-                        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Tokens.Live)
-                        )
-                        Text("LIVE", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-                        if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
-                    }
-                } else {
-                    Box(
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockPill(
+    vm: AppViewModel,
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    onOpenPlayer: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val ep = vm.currentEpisode()
+    val live = vm.liveStation()
+    val show = ep?.let { vm.show(it.showId) }
+    val state = vm.playbackState
+    val playing = if (live != null) state.isPlaying else state.currentMediaId == ep?.id && state.isPlaying
+    val fraction = if (live != null) 1f else ep?.let { vm.progressFraction(it) } ?: 0f
+    val shape = RoundedCornerShape(999.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xE01C242C), Color(0xD912181E))
+                )
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f))
+                ),
+                shape = shape,
+            )
+            .semantics { contentDescription = "展开播放控制" }
+            .cleanCombinedClick(
+                onClick = onOpenPlayer,
+                onLongClick = onLongClick,
+            )
+            .padding(start = 7.dp, end = 9.dp, top = 7.dp, bottom = 9.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (show != null && live == null) {
+                CoverImage(
+                    show = show,
+                    modifier = Modifier.size(44.dp),
+                    shape = CircleShape,
+                    monoSize = 16.sp,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Tokens.A14),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Radio, Modifier.size(20.dp), Tokens.Accent)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = if (live != null) live.name else ep?.title.orEmpty(),
+                    color = Tokens.T1,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (live != null) {
+                        "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                    } else {
+                        show?.name.orEmpty()
+                    },
+                    color = if (live != null) Tokens.Accent else Tokens.T2,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .semantics { contentDescription = if (playing) "暂停" else "播放" }
+                    .cleanClick { vm.togglePlay() },
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(
+                    kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                    modifier = Modifier.size(20.dp),
+                    tint = Tokens.T1,
+                )
+            }
+            if (expanded) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "下一集" }
+                        .cleanClick { vm.skipFromDock() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.SkipNext, Modifier.size(20.dp), Tokens.T1)
+                }
+            }
+        }
+        if (live != null) {
+            Row(
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Tokens.Live)
+                )
+                Text("LIVE", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp, start = 4.dp, end = 4.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Tokens.A22),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(Tokens.T1)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTabBar(
+    active: String,
+    onTab: (String) -> Unit,
+    onLongTab: (String) -> Unit,
+) {
+    var widthPx by remember { mutableIntStateOf(0) }
+    val index = DOCK_TABS.indexOfFirst { it.id == active }.coerceAtLeast(0)
+    val indicatorOffset by animateFloatAsState(
+        targetValue = widthPx * index / DOCK_TABS.size.toFloat(),
+        animationSpec = tween(200),
+        label = "dockTabPill",
+    )
+    val barShape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .clip(barShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFA181F26), Color(0xF20E1419))
+                )
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+                ),
+                shape = barShape,
+            )
+            .padding(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { widthPx = it.width },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(1f / DOCK_TABS.size)
+                    .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0x99000000)),
+            )
+            Row(Modifier.fillMaxSize()) {
+                DOCK_TABS.forEach { tab ->
+                    val on = tab.id == active
+                    val tint = if (on) Tokens.Accent else Tokens.T2
+                    Column(
                         modifier = Modifier
-                            .padding(top = 6.dp, start = 4.dp, end = 4.dp)
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Tokens.A22),
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .semantics { selected = on }
+                            .cleanCombinedClick(
+                                role = Role.Tab,
+                                onClick = { onTab(tab.id) },
+                                onLongClick = { onLongTab(tab.id) },
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(Tokens.T1)
+                        MpIcon(tab.icon, Modifier.size(22.dp), tint)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            color = tint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             }
-            CircleButton(
-                icon = MpIconKind.Search,
-                contentDescription = "搜索（长按更多）",
-                onClick = {
-                    menu = null
-                    onOpenSearch()
-                },
-                onLongClick = { menu = if (menu == "search") null else "search" },
-                size = 50.dp,
-                iconSize = 22.dp,
-                background = Color(0xC711171D),
-            )
         }
     }
 }
@@ -255,6 +479,7 @@ private fun DockMenu(
     val title = when (key) {
         "library" -> "浏览"
         "player" -> if (live != null) "正在直播" else "正在播放"
+        "radio" -> "电台"
         else -> "搜索"
     }
     val alignment = when (key) {
@@ -395,6 +620,26 @@ private fun DockMenu(
                         DockMenuRow(MpIconKind.Info, "单集详情") {
                             onClose()
                             vm.openEpisodeAndClosePlayer(ep.id)
+                        }
+                    }
+                }
+                "radio" -> {
+                    DockMenuRow(MpIconKind.Grid, "播客库") {
+                        onClose()
+                        vm.goHome()
+                    }
+                    DockMenuRow(MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
+                        onClose()
+                        vm.openStats()
+                    }
+                    DockMenuRow(MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
+                        onClose()
+                        vm.openDownloads()
+                    }
+                    if (vm.pluginCardsEnabled) {
+                        DockMenuRow(MpIconKind.Plug, "学习卡片", "插件") {
+                            onClose()
+                            vm.openPluginCards()
                         }
                     }
                 }

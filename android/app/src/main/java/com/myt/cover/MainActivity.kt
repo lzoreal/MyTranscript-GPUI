@@ -112,7 +112,9 @@ private fun AppRoot(vm: AppViewModel) {
                             searchOpen -> searchOpen = false
                             vm.isPlayerOpen -> vm.closePlayer()
                             vm.isMeOpen -> vm.closeMe()
-                            else -> vm.handleBack()
+                            else -> {
+                                if (!vm.handleBack() && vm.screen != Screen.Wall) vm.goHome()
+                            }
                         }
                     }
 
@@ -131,9 +133,18 @@ private fun AppRoot(vm: AppViewModel) {
                         Screen.Excerpts -> ExcerptsScreen(vm)
                     }
 
-                    if (screen == Screen.Wall && !vm.isMeOpen && !vm.isPlayerOpen && vm.currentEpisode() != null) {
+                    if ((screen == Screen.Wall || screen == Screen.Radio) &&
+                        !vm.isMeOpen && !vm.isPlayerOpen &&
+                        !(screen == Screen.Radio && vm.radioSheetOpen) &&
+                        (vm.currentEpisode() != null || vm.liveStation() != null)
+                    ) {
                         Box(Modifier.align(Alignment.BottomCenter)) {
-                            AppDock(vm = vm, onOpenSearch = { searchOpen = true })
+                            AppDock(
+                                vm = vm,
+                                searchOpen = searchOpen,
+                                onOpenSearch = { searchOpen = true },
+                                onCloseSearch = { searchOpen = false },
+                            )
                         }
                     }
                     if (searchOpen) {
