@@ -613,7 +613,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 }
                 Text(
-                    text = "提示：广告段与章节只在单集页点击「AI」按钮时才会上传该集带时间戳的文字稿；本集问答只上传本地检索命中的原话片段；生词释义只上传单词、原句与译文。未配置密钥时所有本地功能照常可用。若无法直连 Google，请到 设置 → 数据管理 → 代理与镜像 切换「走系统代理」或「自建镜像」后再点测试连接。",
+                    text = "提示：广告段与章节只在单集页点击「AI」按钮时才会上传该集带时间戳的文字稿；本集问答只上传本地检索命中的原话片段；生词释义只上传单词、原句与译文。未配置密钥时所有本地功能照常可用。若无法直连 Google，请到 设置 → 订阅与 RSS → 代理与镜像 切换「走系统代理」或「自建镜像」后再点测试连接。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -1060,7 +1060,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 }
                 Text(
-                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${vm.webDavUser.ifBlank { "（无）" }} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n密码用 Android Keystore 的 AES-256-GCM 加密后只存本机，界面不回显；请求经设置 → 代理与镜像的网络路由发送。",
+                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${vm.webDavUser.ifBlank { "（无）" }} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n密码用 Android Keystore 的 AES-256-GCM 加密后只存本机，界面不回显；请求经设置 → 订阅与 RSS → 代理与镜像的网络路由发送。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,

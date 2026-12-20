@@ -351,7 +351,7 @@ class GeminiClient(private val keyProvider: () -> String?) {
             throw e
         } catch (t: Throwable) {
             throw GeminiException(
-                "Gemini 网络请求失败（请检查网络，或在 设置 → 数据管理 → 代理与镜像 切换网络路由）：" +
+                "Gemini 网络请求失败（请检查网络，或在 设置 → 订阅与 RSS → 代理与镜像 切换网络路由）：" +
                     (t.message ?: t.javaClass.simpleName)
             )
         } finally {

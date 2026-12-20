@@ -68,7 +68,7 @@ class WebDavClient(
         } catch (e: WebDavException) {
             throw e
         } catch (e: Exception) {
-            throw WebDavException("WebDAV 网络请求失败（请检查网络，或在 设置 → 数据管理 → 代理与镜像 切换网络路由）：${e.message ?: e.javaClass.simpleName}")
+            throw WebDavException("WebDAV 网络请求失败（请检查网络，或在 设置 → 订阅与 RSS → 代理与镜像 切换网络路由）：${e.message ?: e.javaClass.simpleName}")
         } finally {
             conn.disconnect()
         }
@@ -100,7 +100,7 @@ class WebDavClient(
         } catch (e: WebDavException) {
             throw e
         } catch (e: Exception) {
-            throw WebDavException("WebDAV 网络请求失败（请检查网络，或在 设置 → 数据管理 → 代理与镜像 切换网络路由）：${e.message ?: e.javaClass.simpleName}")
+            throw WebDavException("WebDAV 网络请求失败（请检查网络，或在 设置 → 订阅与 RSS → 代理与镜像 切换网络路由）：${e.message ?: e.javaClass.simpleName}")
         } finally {
             conn.disconnect()
         }

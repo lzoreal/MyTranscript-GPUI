@@ -187,7 +187,7 @@ try {
     $t = Wait-Pattern "WebDAV 配置" 8
     Tap-Text "WebDAV 配置"
     $t = Wait-Pattern "跨设备同步 · WebDAV" 8
-    Expect "webdav-sheet-opened" @("跨设备同步 · WebDAV", "目录地址", "用户名", "应用密码", "保存", "当前：未配置*") $t
+    Expect "webdav-sheet-opened" @("跨设备同步 · WebDAV", "目录地址", "用户名", "应用密码", "保存", "当前：未配置*", "*订阅与 RSS → 代理与镜像*") $t
     Tap-EditNth 0
     Start-Sleep -Milliseconds 250
     Adb shell input text "ftp://bad"
