@@ -118,6 +118,47 @@ impl AppState {
                         .text_color(p.muted)
                         .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
                 )
+        } else if g2 {
+            // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32），
+            // 标题走独立的 clamp(32px, 4.6vw, 56px) / 800，而不是通用 26px。
+            div()
+                .mb(px(16.))
+                .p(px(32.))
+                .rounded(px(28.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffffcc))
+                .bg(gpui::linear_gradient(
+                    150.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0xffffff45), 1.),
+                ))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.accent)
+                        .child(ui::tracked("LISTENING STATS")),
+                )
+                .child(
+                    div()
+                        .mt(px(8.))
+                        .font_family(p.font())
+                        .text_size(px(56.))
+                        .line_height(px(64.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(gpui::rgb(0x16223a))
+                        .child("统计与年度回顾"),
+                )
+                .child(
+                    div()
+                        .mt(px(8.))
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(p.muted)
+                        .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
+                )
         } else {
             ui::page_head(
                 p,
@@ -134,19 +175,6 @@ impl AppState {
                     .border_1()
                     .border_color(p.line)
                     .bg(p.nav)
-            })
-            .when(g2, |d| {
-                // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32）。
-                d.mb(px(16.))
-                    .p(px(32.))
-                    .rounded(px(28.))
-                    .border_1()
-                    .border_color(gpui::rgba(0xffffffcc))
-                    .bg(gpui::linear_gradient(
-                        150.,
-                        gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0xffffff45), 1.),
-                    ))
             })
             .when(surv, |d| {
                 d.mt(px(14.))
