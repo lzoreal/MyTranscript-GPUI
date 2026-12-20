@@ -497,9 +497,10 @@ pub fn export_json(v: &Saved) -> crate::error::AppResult<String> {
     Ok(serde_json::to_string_pretty(&out)?)
 }
 
-/// 原子写文本：自动建父目录，用进程/序号唯一的同目录临时文件写入后 rename，失败清理临时文件。
-fn write_text_atomic(path: &Path, body: &str) -> crate::error::AppResult<()> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+/// 原子写文本：用进程/序号唯一的同目录临时文件写入后 rename，失败清理临时文件。
+/// `ensure_parent` 保持各调用方旧语义：导出 JSON 不自动建父目录，设置页文本导出自动建。
+fn write_text_atomic(path: &Path, body: &str, ensure_parent: bool) -> crate::error::AppResult<()> {
+    if ensure_parent && let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
     let name = path.file_name().and_then(|x| x.to_str()).unwrap_or("file");
@@ -539,7 +540,7 @@ fn write_text_atomic(path: &Path, body: &str) -> crate::error::AppResult<()> {
 /// 把导出 JSON 原子落盘到指定路径（IO 边界唯一出口；密钥不会导出）。
 pub fn export_json_to(v: &Saved, path: &Path) -> crate::error::AppResult<()> {
     let raw = export_json(v)?;
-    write_text_atomic(path, &raw)
+    write_text_atomic(path, &raw, false)
 }
 
 /// 读取用户选择的文本文件（OPML 等，设置页后台任务走这里）。
@@ -549,7 +550,7 @@ pub fn read_text_file(path: &Path) -> crate::error::AppResult<String> {
 
 /// 原子写文本文件：自动建父目录，先写同目录唯一 `.tmp` 再 rename。
 pub fn write_text_file(path: &Path, body: &str) -> crate::error::AppResult<()> {
-    write_text_atomic(path, body)
+    write_text_atomic(path, body, true)
 }
 
 /// 批量写目录内相对路径文件（知识库导出）；返回成功写入的数量。
@@ -923,6 +924,18 @@ mod tests {
                 .ends_with(".tmp")),
             "失败的写入不应残留临时文件"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_json_to_keeps_parent_must_exist_semantics() {
+        let dir = std::env::temp_dir().join(format!("myt-export-parent-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing");
+        let path = missing.join("export.json");
+        assert!(export_json_to(&Saved::default(), &path).is_err());
+        assert!(!missing.exists(), "导出 JSON 不应自动创建缺失父目录");
         let _ = fs::remove_dir_all(&dir);
     }
 
