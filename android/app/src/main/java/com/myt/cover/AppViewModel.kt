@@ -846,10 +846,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openLocalFiles() = navigate(Screen.LocalFiles)
     fun openListening() = navigate(Screen.Listening)
 
-    private fun persistLocalFiles() {
-        prefs.localFilesJson = LocalFilesCodec.encode(localFiles)
-    }
-
     /** 通过系统文件选择器导入音频：复制到应用私有目录，读真实时长并落盘。 */
     fun importLocalAudio(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -897,8 +893,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (added.isNotEmpty()) {
-                localFiles = localFiles + added
-                persistLocalFiles()
+                val snapshot = localFiles + added
+                localFiles = snapshot
+                withContext(Dispatchers.IO) { prefs.localFilesJson = LocalFilesCodec.encode(snapshot) }
                 toast("已导入 ${added.size} 个本地文件")
             }
             if (firstError != null) toast("导入失败：$firstError")
@@ -907,10 +904,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeLocalAudio(id: String) {
         val item = localFiles.firstOrNull { it.id == id } ?: return
-        localFiles = localFiles - item
-        runCatching { File(item.audioPath).delete() }
-        if (item.transcriptPath.isNotBlank()) runCatching { File(item.transcriptPath).delete() }
-        persistLocalFiles()
+        val snapshot = localFiles - item
+        localFiles = snapshot
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { File(item.audioPath).delete() }
+                if (item.transcriptPath.isNotBlank()) runCatching { File(item.transcriptPath).delete() }
+                prefs.localFilesJson = LocalFilesCodec.encode(snapshot)
+            }
+        }
         toast("已移除本地文件")
     }
 
@@ -1739,7 +1741,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     BackupRules.prune(names).forEach { runCatching { File(dir, it).delete() } }
                 }.isSuccess
             }
-            backupCount = countBackups()
+            backupCount = withContext(Dispatchers.IO) { countBackups() }
             if (!ok) {
                 lastBackupDate = ""
                 prefs.lastBackupDate = ""
@@ -1941,9 +1943,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeExternalFeed(url: String) {
         externalJobs.remove(url)?.cancel()
-        feedRepository.deleteFeed(url)
         val showId = externalShowId(url)
-        externalShows.firstOrNull { it.id == showId }?.let { coverRepository.forgetRemote(it) }
+        val removedShow = externalShows.firstOrNull { it.id == showId }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                feedRepository.deleteFeed(url)
+                removedShow?.let { coverRepository.forgetRemote(it) }
+            }
+        }
         externalShows = externalShows.filterNot { it.id == showId }
         val removedEps = externalEpisodesByShow[showId].orEmpty().map { it.id }.toSet()
         externalEpisodesByShow = externalEpisodesByShow - showId
@@ -2034,13 +2041,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val base = baseEpisode(episodeId) ?: return
         chapterStates = chapterStates - episodeId
         val shown = show(base.showId)
-        if (base.chaptersUrl.isNullOrBlank() && shown != null && shown.feedUrl.isNotBlank()) {
-            feedRepository.invalidateFeed(shown.feedUrl)
+        val feedUrlToInvalidate = shown?.feedUrl?.takeIf { base.chaptersUrl.isNullOrBlank() && it.isNotBlank() }
+        val chaptersUrlToInvalidate = base.chaptersUrl?.takeIf { it.isNotBlank() }
+        if (feedUrlToInvalidate != null || chaptersUrlToInvalidate != null) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) {
+                    if (feedUrlToInvalidate != null) feedRepository.invalidateFeed(feedUrlToInvalidate)
+                    if (chaptersUrlToInvalidate != null) feedRepository.invalidateChapters(chaptersUrlToInvalidate)
+                }
+                ensureChapters(episodeId)
+            }
+        } else {
+            ensureChapters(episodeId)
         }
-        if (!base.chaptersUrl.isNullOrBlank()) {
-            feedRepository.invalidateChapters(base.chaptersUrl)
-        }
-        ensureChapters(episodeId)
     }
 
     fun ensureChapters(episodeId: String) {
@@ -2691,13 +2704,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeInstalledPlugin(id: String) {
         val target = installedPlugins.firstOrNull { it.id == id } ?: return
-        installedPlugins = installedPlugins.filterNot { it.id == id }
-        prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
-        runCatching {
-            val dir = pluginsDir()
-            File(dir, "$id.json").delete()
-            File(dir, "$id.zip").delete()
-            File(dir, "$id.json.tmp").delete()
+        val snapshot = installedPlugins.filterNot { it.id == id }
+        installedPlugins = snapshot
+        prefs.pluginsJson = PluginRules.encodeInstalled(snapshot)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = pluginsDir()
+                    File(dir, "$id.json").delete()
+                    File(dir, "$id.zip").delete()
+                    File(dir, "$id.json.tmp").delete()
+                }
+            }
         }
         toast("已移除插件：${target.name}")
     }
