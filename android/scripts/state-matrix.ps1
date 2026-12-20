@@ -131,7 +131,7 @@ Start-Sleep -Seconds 6
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
 Tap-Text "全部功能"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
-Expect "all-functions-sheet" @("全部功能","快捷","浏览","收听","资料与工具") $t
+Expect "all-functions-sheet" @("全部功能","快捷","浏览","收听","资料与工具","收听历史","收藏","本地文件","收听模式") $t
 Adb shell input tap 669 940; Start-Sleep -Milliseconds 900
 $t = Dump-Text
 Expect "discover-screen" @("发现","排行榜") $t
@@ -144,6 +144,19 @@ $t = Dump-Text
 Expect "discover-catalog" @("本站目录") $t
 Adb shell input keyevent 4; Start-Sleep -Milliseconds 300
 
+# 9b. 全部功能底部：插件分组与添加 RSS 入口
+Adb shell am force-stop $Package
+Adb shell am start -n "$Package/.MainActivity" | Out-Null
+Start-Sleep -Seconds 6
+Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
+Tap-Text "全部功能"; Start-Sleep -Milliseconds 700
+for ($i = 0; $i -lt 4; $i++) { Adb shell input swipe 540 1500 540 450 300; Start-Sleep -Milliseconds 350 }
+$t = Dump-Text
+Expect "all-functions-bottom" @("内置插件","学习卡片页","＋ 添加 RSS") $t
+Tap-Text "＋ 添加 RSS"; Start-Sleep -Milliseconds 900
+$t = Dump-Text
+Expect "all-functions-add-rss" @("添加订阅","订阅这个地址","从 OPML 导入") $t
+
 # 10. 全部功能 → 设置分组深链（模块开关）
 Adb shell am force-stop $Package
 Adb shell am start -n "$Package/.MainActivity" | Out-Null
@@ -151,7 +164,7 @@ Start-Sleep -Seconds 6
 Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
 Tap-Text "全部功能"; Start-Sleep -Milliseconds 700
 Adb shell input swipe 540 1500 540 350 350; Start-Sleep -Milliseconds 500
-Adb shell input tap 918 1290; Start-Sleep -Milliseconds 700
+Tap-Text "模块开关"; Start-Sleep -Milliseconds 700
 $t = Dump-Text
 Expect "all-functions-settings-pane" @("模块开关","悬浮字幕") $t
 

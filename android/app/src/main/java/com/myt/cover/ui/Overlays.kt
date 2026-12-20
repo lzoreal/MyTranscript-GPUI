@@ -1432,6 +1432,7 @@ private fun AllFunctionsSheet(
     onOpenSettingsPane: (String) -> Unit,
 ) {
     val current = vm.currentEpisode()
+    val ctx = LocalContext.current
     GlassSheet(title = "全部功能", onDismiss = onDismiss) {
         SectionLabel("快捷")
         Row(
@@ -1463,16 +1464,16 @@ private fun AllFunctionsSheet(
         val listen = buildList {
             add(AllFuncItem("收件箱", MpIconKind.Info) { leaveMe(); vm.openInbox() })
             add(AllFuncItem("播放队列", MpIconKind.List) { leaveMe(); vm.openQueue() })
-            add(AllFuncItem("摘录与笔记", MpIconKind.Book) { leaveMe(); vm.openExcerpts() })
-            add(AllFuncItem("收藏单集", MpIconKind.Star) { leaveMe(); vm.openFavorites() })
+            add(AllFuncItem("收听历史", MpIconKind.Info) { leaveMe(); vm.openHistory() })
+            add(AllFuncItem("收藏", MpIconKind.Star) { leaveMe(); vm.openFavorites() })
             add(AllFuncItem("书签", MpIconKind.Book) { leaveMe(); vm.openBookmarks() })
             add(AllFuncItem("笔记", MpIconKind.Info) { leaveMe(); vm.openNotes() })
             if (vm.moduleStats) add(AllFuncItem("统计与回顾", MpIconKind.Chart) { leaveMe(); vm.openStats() })
-            if (vm.pluginCardsEnabled) add(AllFuncItem("学习卡片", MpIconKind.Plug) { leaveMe(); vm.openPluginCards() })
+            add(AllFuncItem("摘录与笔记", MpIconKind.Book) { leaveMe(); vm.openExcerpts() })
         }
         val tools = listOf(
-            AllFuncItem("下载管理", MpIconKind.Download) { leaveMe(); vm.openDownloads() },
             AllFuncItem("本地文件", MpIconKind.Folder) { leaveMe(); vm.openLocalFiles() },
+            AllFuncItem("下载管理", MpIconKind.Download) { leaveMe(); vm.openDownloads() },
             AllFuncItem("收听模式", MpIconKind.Play) { leaveMe(); vm.openListening() },
             AllFuncItem("设置", MpIconKind.Sliders) { leaveMe(); vm.openSettings() },
         )
@@ -1484,6 +1485,16 @@ private fun AllFunctionsSheet(
             add(AllFuncItem("阅读页", MpIconKind.Book) {
                 leaveMe()
                 if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
+            })
+            add(AllFuncItem("笔记", MpIconKind.Info) { leaveMe(); vm.openNotes() })
+            add(AllFuncItem("分享当前单集", MpIconKind.Share) {
+                if (current != null) {
+                    val text = "${current.title} — ${vm.currentShow()?.name ?: "MyTranscript"}"
+                    leaveMe()
+                    shareText(ctx, text)
+                } else {
+                    vm.toast("当前没有正在播放的单集")
+                }
             })
             add(AllFuncItem("视频播放", MpIconKind.Play) {
                 leaveMe()
@@ -1512,6 +1523,28 @@ private fun AllFunctionsSheet(
         AllFuncGroup("资料与工具", tools)
         AllFuncGroup("正在播放", nowPlaying)
         AllFuncGroup("设置", settingItems)
+        val plugins = buildList {
+            add(AllFuncItem("内置插件", MpIconKind.Plug) { onOpenSettingsPane("plugin") })
+            if (vm.pluginCardsEnabled) add(AllFuncItem("学习卡片页", MpIconKind.Book) { leaveMe(); vm.openPluginCards() })
+        }
+        AllFuncGroup("插件", plugins)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Tokens.A14)
+                .cleanClick {
+                    leaveMe()
+                    vm.openLibraryAddSheet()
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text("＋ 添加 RSS", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 

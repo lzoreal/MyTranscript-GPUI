@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.myt.cover.model.Screen
+import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
 import com.myt.cover.ui.BookmarksScreen
 import com.myt.cover.ui.DiscoverScreen
@@ -189,6 +190,9 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
                     }
                     if (vm.isPlayerOpen) {
                         PlayerScreen(vm)
+                    }
+                    if (vm.libraryAddSheetOpen && !vm.isPlayerOpen) {
+                        AddFeedSheet(vm = vm, onDismiss = vm::closeLibraryAddSheet)
                     }
                 }
             }

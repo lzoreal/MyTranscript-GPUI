@@ -207,10 +207,7 @@ fun LibraryScreen(vm: AppViewModel) {
         }
     }
 
-    if (vm.libraryAddSheetOpen) {
-        AddFeedSheet(vm = vm, onDismiss = vm::closeLibraryAddSheet)
     }
-}
 
 @Composable
 private fun LibraryGridCell(vm: AppViewModel, show: Show) {
@@ -305,7 +302,7 @@ private fun LibraryListRow(vm: AppViewModel, show: Show) {
 
 /** 播客库右上角「＋」：添加订阅（对应原型 addrss 浮层）。 */
 @Composable
-private fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
+fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     var input by remember { mutableStateOf("") }
     GlassSheet(title = "添加订阅", onDismiss = onDismiss) {
         Row(
