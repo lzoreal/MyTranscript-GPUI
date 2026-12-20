@@ -256,6 +256,7 @@ impl AppState {
         let light = p.pack == crate::theme::Pack::Glass2;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
         let mono = p.pack == crate::theme::Pack::MonoTech;
+        let lg = p.pack == crate::theme::Pack::LiquidGlass;
         let brand = if mono {
             div()
                 .flex()
@@ -605,8 +606,21 @@ impl AppState {
                         .w_full()
                         .py(px(9.))
                         .border_1()
-                        .border_color(if surv { p.accent } else { p.ink })
+                        .border_color(if surv {
+                            p.accent
+                        } else if lg {
+                            gpui::rgba(0x00000000)
+                        } else {
+                            p.ink
+                        })
                         .when(surv, |d| d.bg(p.accent))
+                        .when(lg, |d| {
+                            d.rounded(px(14.)).py(px(11.)).bg(gpui::linear_gradient(
+                                120.,
+                                gpui::linear_color_stop(gpui::rgba(0x9fe8ffff), 0.),
+                                gpui::linear_color_stop(gpui::rgba(0xc9b4ffff), 1.),
+                            ))
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
@@ -616,6 +630,8 @@ impl AppState {
                         .when(surv, |d| d.font_family("Consolas"))
                         .text_color(if surv {
                             gpui::Hsla::from(p.on_accent)
+                        } else if lg {
+                            gpui::Hsla::from(gpui::rgb(0x06101c))
                         } else {
                             self.rt.motion().hover_color("add-rss", p.ink, p.bg)
                         })
@@ -624,6 +640,8 @@ impl AppState {
                             "add-rss",
                             if surv {
                                 gpui::hsla(0., 0., 1., 0.18)
+                            } else if lg {
+                                gpui::hsla(0., 0., 1., 0.)
                             } else {
                                 gpui::Hsla::from(p.ink)
                             },
@@ -634,6 +652,8 @@ impl AppState {
                             13.,
                             if surv {
                                 p.on_accent
+                            } else if lg {
+                                gpui::rgb(0x06101c)
                             } else {
                                 gpui::Rgba::from(
                                     self.rt.motion().hover_color("add-rss", p.ink, p.bg),
