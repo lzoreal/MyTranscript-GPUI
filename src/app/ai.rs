@@ -230,7 +230,7 @@ impl AppState {
                 // 本机已下载过音频就优先用本地文件：断网也能转写，不重复拉一遍
                 let path = match crate::probe::var("MYT_SKIP_AUDIO") {
                     Some(p) => std::path::PathBuf::from(p),
-                    None => match crate::app::download::local_media(&id) {
+                    None => match crate::app::soundbite::find_local_media(&id) {
                         Some(p) => p,
                         None if url.starts_with("http") => crate::asr::fetch_audio(&url, &id)?,
                         None => std::path::PathBuf::from(&url),

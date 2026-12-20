@@ -5,7 +5,7 @@
 //! `media/` 是唯一事实来源：`library.dl_files` 是它的扫描缓存（下载完成、删除、点刷新时重扫），
 //! 「下载管理」页与离线播放都读这里，不再依赖 `downloaded` 标记自说自话。
 
-use crate::app::soundbite::{bytes_label, media_dir};
+use crate::app::soundbite::{MEDIA_EXTS, bytes_label, media_dir};
 use crate::app::*;
 use crate::data::Episode;
 use crate::state::library::DlFile;
@@ -36,8 +36,6 @@ fn ext_of(url: &str) -> &'static str {
     }
     "mp3"
 }
-
-const MEDIA_EXTS: [&str; 7] = crate::app::soundbite::MEDIA_EXTS;
 
 /// 音频落盘之后该走哪条路（纯决策，方便单测覆盖无稿单集的全部分支）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,11 +69,6 @@ pub(crate) fn decide_post_download(
     } else {
         PostDownload::AudioOnlyUnavailable
     }
-}
-
-/// 本机已落盘的这一集：`media/<safe id>.<ext>`（优先新命名，兼容旧版净化名）。
-pub fn local_media(id: &str) -> Option<PathBuf> {
-    crate::app::soundbite::find_local_media(id)
 }
 
 /// 文字稿缓存的大小：真壳行里会写「文字稿 N KB」，没有就只写「仅音频」。
@@ -259,7 +252,7 @@ impl AppState {
             let _ = std::fs::remove_file(&f.path);
         }
         self.library.dl_files_mut().retain(|f| f.id != id);
-        if let Some(p) = local_media(id) {
+        if let Some(p) = crate::app::soundbite::find_local_media(id) {
             let _ = std::fs::remove_file(p);
         }
         // 新名与旧名可能同时存在：删除时两套都清掉。
@@ -370,7 +363,9 @@ impl AppState {
         if fetch_failed {
             if has_doc {
                 self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx);
-            } else if self.library.downloaded().contains(id) || local_media(id).is_some() {
+            } else if self.library.downloaded().contains(id)
+                || crate::app::soundbite::find_local_media(id).is_some()
+            {
                 self.offer_transcribe_after_download(id, true, cx);
             } else {
                 self.toast_ms("文字稿下载失败", 3600, cx);

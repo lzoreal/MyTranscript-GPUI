@@ -73,7 +73,7 @@ impl AppState {
                         );
                     } else if auto {
                         if self.library.downloaded().contains(&ep)
-                            || crate::app::download::local_media(&ep).is_some()
+                            || crate::app::soundbite::find_local_media(&ep).is_some()
                         {
                             // 拉稿失败时先异步复核磁盘缓存：可能已有可用稿或 ASR 缓存，
                             // 有稿直接 READY，无稿才询问本机转写（不重新拉远程稿）。
@@ -575,7 +575,7 @@ impl AppState {
                 let mut canceled = false;
                 let mut skipped = false;
                 // 删除本机文件可能发生在转写进行中：音频没了就不允许再把派生稿写回磁盘。
-                let still_downloaded = crate::app::download::local_media(&id).is_some();
+                let still_downloaded = crate::app::soundbite::find_local_media(&id).is_some();
                 match res {
                     Ok(segs) if segs.is_empty() => {
                         let e = "没有识别出语音（确认音频可播放）".to_string();

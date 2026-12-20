@@ -87,7 +87,7 @@ impl AppState {
         let remote = ep.audio_url.clone();
         let (src, alt) = match crate::probe::var("MYT_SKIP_AUDIO") {
             Some(p) => (p, None),
-            None => match crate::app::download::local_media(&ep.id) {
+            None => match crate::app::soundbite::find_local_media(&ep.id) {
                 Some(p) => (p.to_string_lossy().to_string(), Some(remote)),
                 None => (remote, None),
             },
@@ -110,7 +110,7 @@ impl AppState {
                         let idx = cur as isize + off;
                         (idx >= 0).then(|| queue.get(idx as usize)).flatten()
                     })
-                    .filter(|e| crate::app::download::local_media(&e.id).is_none())
+                    .filter(|e| crate::app::soundbite::find_local_media(&e.id).is_none())
                     .map(|e| e.audio_url.clone())
                     .filter(|u| !u.is_empty())
                     .collect();
