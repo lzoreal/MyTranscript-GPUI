@@ -150,7 +150,7 @@ class RadioRepository {
     }
 
     private fun get(url: String): String {
-        val conn = NetRoute.open(url, NetKind.API).apply {
+        val conn = NetRoute.open(url, NetKind.CATALOG).apply {
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true

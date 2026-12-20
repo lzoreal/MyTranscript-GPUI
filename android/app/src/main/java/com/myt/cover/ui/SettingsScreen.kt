@@ -1184,7 +1184,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 SheetRow(
                     label = "自建镜像",
-                    supporting = "把 RSS / 榜单 / 封面 / 文字稿请求改写到镜像网关",
+                    supporting = "把 RSS / 榜单与电台目录 / 封面 / 文字稿请求改写到镜像网关；Gemini、WebDAV、模型下载等 API 请求不经镜像",
                     value = if (vm.proxyMode == "mirror") "当前" else if (vm.mirrorBase.isBlank()) "未配置" else "已配置",
                 ) {
                     vm.applyNetMode("mirror")

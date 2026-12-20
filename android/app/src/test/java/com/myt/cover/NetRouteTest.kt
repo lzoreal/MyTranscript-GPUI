@@ -71,7 +71,13 @@ class NetRouteTest {
         NetRoute.apply("mirror", "https://m.example.com/{url}")
         assertEquals(NetMode.MIRROR, NetRoute.mode)
         val encoded = java.net.URLEncoder.encode("https://example.com/a", "UTF-8")
-        assertEquals("https://m.example.com/$encoded", NetRoute.effectiveUrl("https://example.com/a"))
+        assertEquals("https://m.example.com/$encoded", NetRoute.effectiveUrl("https://example.com/a", NetKind.RSS))
+        assertEquals("https://m.example.com/$encoded", NetRoute.effectiveUrl("https://example.com/a", NetKind.COVER))
+        assertEquals("https://m.example.com/$encoded", NetRoute.effectiveUrl("https://example.com/a", NetKind.TRANSCRIPT))
+        assertEquals("https://m.example.com/$encoded", NetRoute.effectiveUrl("https://example.com/a", NetKind.CATALOG))
+        // API（Gemini / WebDAV / 模型下载 / 音频）带密钥或凭据，镜像模式也绝不改写
+        assertEquals("https://example.com/a", NetRoute.effectiveUrl("https://example.com/a", NetKind.API))
+        assertEquals("https://example.com/a", NetRoute.effectiveUrl("https://example.com/a"))
 
         NetRoute.apply("direct", "")
         assertEquals(NetMode.DIRECT, NetRoute.mode)
@@ -123,6 +129,11 @@ class NetRouteTest {
                 .inputStream.bufferedReader().use { it.readText() }
             assertTrue(placeholder, placeholder.contains("/mirror/"))
             assertTrue(placeholder, placeholder.contains("example.com"))
+
+            // 镜像模式下 API 仍直连原地址，不经过镜像网关
+            val apiDirect = NetRoute.open("http://127.0.0.1:$port/gemini/v1", NetKind.API)
+                .inputStream.bufferedReader().use { it.readText() }
+            assertEquals("uri=/gemini/v1", apiDirect)
         } finally {
             NetRoute.apply("direct", "")
             server.close()

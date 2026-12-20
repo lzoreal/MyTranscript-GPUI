@@ -325,7 +325,7 @@ class ChartRepository(cacheRoot: File? = null) {
     }
 
     private fun open(url: String): HttpURLConnection {
-        val conn = NetRoute.open(url, NetKind.API)
+        val conn = NetRoute.open(url, NetKind.CATALOG)
         conn.connectTimeout = 12_000
         conn.readTimeout = 15_000
         conn.instanceFollowRedirects = true

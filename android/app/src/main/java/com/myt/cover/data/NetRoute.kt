@@ -18,7 +18,14 @@ enum class NetMode(val key: String, val label: String) {
     }
 }
 
-enum class NetKind { RSS, COVER, TRANSCRIPT, API }
+/** 网络请求类型；只有公开内容类（`mirrorable = true`）允许改写为自建镜像，API/密钥/凭据请求永不进镜像。 */
+enum class NetKind(val mirrorable: Boolean) {
+    RSS(true),
+    COVER(true),
+    TRANSCRIPT(true),
+    CATALOG(true),
+    API(false),
+}
 
 /** 代理与镜像的纯规则：可在 JVM 单测直接覆盖。 */
 object NetRouteRules {
@@ -61,7 +68,7 @@ object NetRouteRules {
  * 全应用统一网络路由出口：RSS、Apple 榜单、电台目录、封面、在线文字稿与 Gemini 请求都经这里打开连接。
  * - 直连：显式 `Proxy.NO_PROXY`，忽略系统 Wi-Fi/移动网络代理；
  * - 走系统代理：`openConnection()` 使用 Android 系统代理（如 Clash 的 HTTP 代理）；
- * - 自建镜像：把原始 URL 按 NetRouteRules 改写到镜像网关，再直连镜像。
+ * - 自建镜像：仅对公开内容类请求按 NetRouteRules 改写到镜像网关；API（Gemini/WebDAV/模型下载等）绝不改写。
  */
 object NetRoute {
     @Volatile
@@ -82,14 +89,14 @@ object NetRoute {
         }
     }
 
-    fun effectiveUrl(original: String): String {
-        if (mode != NetMode.MIRROR) return original
+    fun effectiveUrl(original: String, kind: NetKind = NetKind.API): String {
+        if (mode != NetMode.MIRROR || !kind.mirrorable) return original
         val base = NetRouteRules.normalizeMirrorBase(mirrorBase) ?: return original
         return NetRouteRules.mirrorUrl(base, original)
     }
 
     fun open(originalUrl: String, kind: NetKind = NetKind.API): HttpURLConnection {
-        val target = effectiveUrl(originalUrl)
+        val target = effectiveUrl(originalUrl, kind)
         val url = URL(target)
         return when (mode) {
             NetMode.DIRECT, NetMode.MIRROR -> url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
