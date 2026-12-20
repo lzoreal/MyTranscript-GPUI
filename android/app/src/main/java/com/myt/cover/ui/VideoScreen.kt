@@ -118,9 +118,9 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                 modifier = Modifier
                                     .align(Alignment.Center)
                                     .size(58.dp)
+                                    .cleanClick { vm.toggleVideo(ep) }
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.90f))
-                                    .cleanClick { vm.toggleVideo(ep) },
+                                    .background(Color.White.copy(alpha = 0.90f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 MpIcon(MpIconKind.Play, Modifier.size(26.dp), Tokens.Ink)
@@ -397,8 +397,6 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (active) Tokens.A14 else Tokens.A06)
                                             .cleanClick {
                                                 if (!ep.hasAudio) {
                                                     vm.toast("该集没有可播放的音频或视频地址")
@@ -406,6 +404,8 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                                     vm.playAndSeek(ep, (line.startSec * 1000.0).toLong())
                                                 }
                                             }
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (active) Tokens.A14 else Tokens.A06)
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                     ) {
                                         Text(

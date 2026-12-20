@@ -123,9 +123,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .cleanClick { vm.handleBack() }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "返回" }
-                        .cleanClick { vm.handleBack() },
+                        .semantics { contentDescription = "返回" },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Back, Modifier.size(20.dp), Tokens.T1)
@@ -142,9 +142,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .height(32.dp)
+                        .cleanClick { vm.applyBilingual(!vm.bilingual) }
                         .clip(RoundedCornerShape(999.dp))
                         .background(Tokens.A10)
-                        .cleanClick { vm.applyBilingual(!vm.bilingual) }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -159,9 +159,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .cleanClick { searchOpen = true }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "在本集里查找" }
-                        .cleanClick { searchOpen = true },
+                        .semantics { contentDescription = "在本集里查找" },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Search, Modifier.size(18.dp), Tokens.T2)
@@ -169,9 +169,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .cleanClick { asrSheet = true }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "离线转写" }
-                        .cleanClick { asrSheet = true },
+                        .semantics { contentDescription = "离线转写" },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Mic, Modifier.size(18.dp), Tokens.T2)
@@ -179,9 +179,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .cleanClick { readerSheet = true }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "阅读设置" }
-                        .cleanClick { readerSheet = true },
+                        .semantics { contentDescription = "阅读设置" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("Aa", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
@@ -189,9 +189,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .cleanClick { vm.loadTranscript(episodeId, force = true) }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "重新加载文字稿" }
-                        .cleanClick { vm.loadTranscript(episodeId, force = true) },
+                        .semantics { contentDescription = "重新加载文字稿" },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Refresh, Modifier.size(18.dp), Tokens.T2)
@@ -243,12 +243,12 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Box(
                         modifier = Modifier
                             .height(36.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Tokens.A10)
                             .cleanClick {
                                 searchOpen = false
                                 searchQuery = ""
                             }
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Tokens.A10)
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {

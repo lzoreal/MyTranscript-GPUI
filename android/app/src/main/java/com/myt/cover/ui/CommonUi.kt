@@ -8,7 +8,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -50,10 +55,20 @@ import androidx.compose.ui.unit.sp
 fun Modifier.cleanClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
+    pressScale: Float = 0.96f,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
-    return this.clickable(
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScale else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "pressScale",
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }.clickable(
         interactionSource = source,
         indication = null,
         enabled = enabled,
@@ -68,11 +83,21 @@ fun Modifier.cleanClick(
 fun Modifier.cleanCombinedClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
+    pressScale: Float = 0.96f,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
-    return this.combinedClickable(
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScale else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "pressScale",
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }.combinedClickable(
         interactionSource = source,
         indication = null,
         enabled = enabled,
@@ -118,6 +143,7 @@ fun PrimaryPill(
     Row(
         modifier = modifier
             .height(height)
+            .cleanClick(enabled = enabled, onClick = onClick)
             .clip(shape)
             .background(bg)
             .then(
@@ -125,7 +151,6 @@ fun PrimaryPill(
                     Modifier.border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
                 } else Modifier
             )
-            .cleanClick(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
@@ -157,9 +182,9 @@ fun FilterChip(
     Box(
         modifier = modifier
             .height(height)
+            .cleanClick(onClick = onClick)
             .clip(shape)
             .background(if (selected) Tokens.T1 else Tokens.A10)
-            .cleanClick(onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -221,7 +246,7 @@ fun GlassSheet(
             Modifier
                 .matchParentSize()
                 .background(Color.Black.copy(alpha = 0.50f))
-                .cleanClick(role = null, onClick = onDismiss)
+                .cleanClick(role = null, pressScale = 1f, onClick = onDismiss)
         )
         val topShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         Column(
@@ -243,7 +268,7 @@ fun GlassSheet(
                     ),
                     shape = topShape,
                 )
-                .cleanClick(role = null, onClick = {})
+                .cleanClick(role = null, pressScale = 1f, onClick = {})
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = 18.dp),
         ) {
@@ -270,8 +295,8 @@ fun GlassSheet(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .cleanClick(onClick = onDismiss),
+                        .cleanClick(onClick = onDismiss)
+                        .clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Close, Modifier.size(18.dp), Tokens.T2)
@@ -298,9 +323,9 @@ fun SheetRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .cleanClick(onClick = onClick)
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .cleanClick(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

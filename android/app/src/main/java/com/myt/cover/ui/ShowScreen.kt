@@ -276,10 +276,10 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .cleanClick { vm.openEpisode(episode.id) }
             .clip(shape)
             .background(Tokens.Card)
             .border(0.8.dp, borderColor, shape)
-            .cleanClick { vm.openEpisode(episode.id) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,8 +352,8 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
-                    .cleanClick { vm.toggleFavorite(episode.id) },
+                    .cleanClick { vm.toggleFavorite(episode.id) }
+                    .clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 MpIcon(

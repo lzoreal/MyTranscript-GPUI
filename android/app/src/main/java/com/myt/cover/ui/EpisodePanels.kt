@@ -218,9 +218,9 @@ private fun AdRangeRow(
             Box(
                 modifier = Modifier
                     .size(26.dp)
+                    .cleanClick(onClick = onRemove)
                     .clip(CircleShape)
-                    .background(Tokens.A10)
-                    .cleanClick(onClick = onRemove),
+                    .background(Tokens.A10),
                 contentAlignment = Alignment.Center,
             ) {
                 MpIcon(MpIconKind.Close, Modifier.size(12.dp), Tokens.T2)
@@ -389,10 +389,10 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .cleanClick { vm.askJump(episodeId, hit.start) }
                             .padding(top = 6.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Tokens.A06)
-                            .cleanClick { vm.askJump(episodeId, hit.start) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

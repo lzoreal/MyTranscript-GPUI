@@ -114,7 +114,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .matchParentSize()
                         .background(Color.Black.copy(alpha = 0.55f))
-                        .cleanClick(role = null) { confirmClear = false },
+                        .cleanClick(role = null, pressScale = 1f) { confirmClear = false },
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -124,7 +124,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                             .clip(RoundedCornerShape(18.dp))
                             .background(Tokens.Ink)
                             .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                            .cleanClick(role = null) {}
+                            .cleanClick(role = null, pressScale = 1f) {}
                             .padding(horizontal = 20.dp, vertical = 18.dp),
                     ) {
                         Text(
@@ -172,8 +172,8 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .surfaceCard(RoundedCornerShape(14.dp))
             .cleanClick(onClick = onJump)
+            .surfaceCard(RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,9 +199,9 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
             Box(
                 modifier = Modifier
                     .size(30.dp)
+                    .cleanClick(onClick = onDelete)
                     .clip(CircleShape)
-                    .background(Tokens.A10)
-                    .cleanClick(onClick = onDelete),
+                    .background(Tokens.A10),
                 contentAlignment = Alignment.Center,
             ) {
                 MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)

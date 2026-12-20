@@ -278,9 +278,9 @@ private fun RadioStationRow(
         Box(
             modifier = Modifier
                 .size(38.dp)
+                .cleanClick { vm.onStationPlayClicked(station) }
                 .clip(CircleShape)
-                .background(if (isLive) Tokens.A22 else Tokens.A10)
-                .cleanClick { vm.onStationPlayClicked(station) },
+                .background(if (isLive) Tokens.A22 else Tokens.A10),
             contentAlignment = Alignment.Center,
         ) {
             MpIcon(

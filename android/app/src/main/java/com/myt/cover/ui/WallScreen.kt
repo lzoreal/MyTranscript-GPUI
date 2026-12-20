@@ -218,9 +218,9 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) Tokens.A22 else Color.Transparent)
-                            .cleanClick { vm.selectWallSegment(seg) },
+                            .background(if (on) Tokens.A22 else Color.Transparent),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -407,6 +407,10 @@ private fun WallContent(vm: AppViewModel) {
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = if (vm.dockExpanded) 164.dp else 96.dp)
+                        .cleanClick {
+                            offsetX = 0f
+                            offsetY = homeY
+                        }
                         .clip(RoundedCornerShape(999.dp))
                         .background(Tokens.A10)
                         .border(
@@ -416,10 +420,6 @@ private fun WallContent(vm: AppViewModel) {
                             ),
                             RoundedCornerShape(999.dp),
                         )
-                        .cleanClick {
-                            offsetX = 0f
-                            offsetY = homeY
-                        }
                         .padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -459,8 +459,7 @@ private fun HeroCell(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .cleanClick {
+            .cleanClick(pressScale = 0.985f) {
                 if (vm.playbackState.currentMediaId == episode.id) {
                     if (!vm.playbackState.isPlaying) vm.togglePlay()
                 } else {
@@ -468,6 +467,7 @@ private fun HeroCell(
                 }
                 vm.openPlayer()
             }
+            .clip(shape)
     ) {
         CoverImage(
             show = show,
@@ -502,9 +502,9 @@ private fun HeroCell(
                 )
                 Box(
                     modifier = Modifier
+                        .cleanClick(onClick = onOpenContinue)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color.White.copy(alpha = 0.18f))
-                        .cleanClick(onClick = onOpenContinue)
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
                     Text("全部 ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -579,8 +579,8 @@ private fun WallCoverCell(show: Show, span: Int, playing: Boolean, onClick: () -
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .cleanClick(onClick = onClick),
+            .cleanClick(pressScale = 0.985f, onClick = onClick)
+            .clip(shape),
     ) {
         CoverImage(
             show = show,
@@ -624,10 +624,10 @@ private fun WallCardCell(show: Show, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .cleanClick(pressScale = 0.985f, onClick = onClick)
             .clip(shape)
             .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color)))
-            .border(0.8.dp, Color.White.copy(alpha = 0.08f), shape)
-            .cleanClick(onClick = onClick),
+            .border(0.8.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
         Column(
             modifier = Modifier
@@ -851,9 +851,9 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
         Box(
             modifier = Modifier
                 .size(34.dp)
+                .cleanClick { vm.onEpisodePlayClicked(ep) }
                 .clip(CircleShape)
-                .background(Tokens.A10)
-                .cleanClick { vm.onEpisodePlayClicked(ep) },
+                .background(Tokens.A10),
             contentAlignment = Alignment.Center,
         ) {
             MpIcon(

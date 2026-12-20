@@ -184,9 +184,9 @@ fun SettingsScreen(vm: AppViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .cleanClick { sheet = row.key }
                             .padding(horizontal = 12.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .cleanClick { sheet = row.key }
                             .padding(horizontal = 8.dp, vertical = 11.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

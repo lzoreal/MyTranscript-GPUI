@@ -440,19 +440,14 @@ fun CircleButton(
     tint: Color = Tokens.T1,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
     val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
+        Modifier.cleanCombinedClick(
             role = Role.Button,
             onClick = onClick,
             onLongClick = onLongClick,
         )
     } else {
-        Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = null,
+        Modifier.cleanClick(
             role = Role.Button,
             onClick = onClick,
         )
@@ -460,14 +455,14 @@ fun CircleButton(
     Box(
         modifier = modifier
             .size(size)
+            .then(clickModifier)
             .clip(CircleShape)
             .background(background)
             .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
-            }
-            .then(clickModifier),
+            },
         contentAlignment = Alignment.Center,
     ) {
         MpIcon(icon, Modifier.size(iconSize), tint)

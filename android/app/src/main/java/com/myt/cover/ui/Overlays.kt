@@ -257,6 +257,10 @@ private fun DockPill(
     val shape = RoundedCornerShape(999.dp)
     Column(
         modifier = modifier
+            .cleanCombinedClick(
+                onClick = onOpenPlayer,
+                onLongClick = onLongClick,
+            )
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -271,10 +275,6 @@ private fun DockPill(
                 shape = shape,
             )
             .semantics { contentDescription = "展开播放控制" }
-            .cleanCombinedClick(
-                onClick = onOpenPlayer,
-                onLongClick = onLongClick,
-            )
             .padding(start = 7.dp, end = 9.dp, top = 7.dp, bottom = 9.dp),
     ) {
         Row(
@@ -327,9 +327,9 @@ private fun DockPill(
             Box(
                 modifier = Modifier
                     .size(38.dp)
+                    .cleanClick { vm.togglePlay() }
                     .clip(CircleShape)
-                    .semantics { contentDescription = if (playing) "暂停" else "播放" }
-                    .cleanClick { vm.togglePlay() },
+                    .semantics { contentDescription = if (playing) "暂停" else "播放" },
                 contentAlignment = Alignment.Center,
             ) {
                 MpIcon(
@@ -342,9 +342,9 @@ private fun DockPill(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
+                        .cleanClick { vm.skipFromDock() }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "下一集" }
-                        .cleanClick { vm.skipFromDock() },
+                        .semantics { contentDescription = "下一集" },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.SkipNext, Modifier.size(20.dp), Tokens.T1)
@@ -440,13 +440,13 @@ private fun DockTabBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(14.dp))
-                            .semantics { selected = on }
                             .cleanCombinedClick(
                                 role = Role.Tab,
                                 onClick = { onTab(tab.id) },
                                 onLongClick = { onLongTab(tab.id) },
-                            ),
+                            )
+                            .clip(RoundedCornerShape(14.dp))
+                            .semantics { selected = on },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -513,7 +513,7 @@ private fun DockMenu(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape).cleanClick(onClick = onClose),
+                    modifier = Modifier.size(28.dp).cleanClick(onClick = onClose).clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
@@ -1024,10 +1024,10 @@ private fun MeQuickLink(label: String, icon: MpIconKind, modifier: Modifier = Mo
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
+            .cleanClick(onClick = onClick)
             .clip(shape)
             .background(Tokens.A10)
             .border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
-            .cleanClick(onClick = onClick)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),

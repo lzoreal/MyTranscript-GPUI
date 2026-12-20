@@ -251,9 +251,9 @@ fun PlayerScreen(vm: AppViewModel) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
+                            .cleanClick { vm.skipEpisode(-1) }
                             .clip(CircleShape)
-                            .semantics { contentDescription = "上一集" }
-                            .cleanClick { vm.skipEpisode(-1) },
+                            .semantics { contentDescription = "上一集" },
                         contentAlignment = Alignment.Center,
                     ) {
                         MpIcon(MpIconKind.SkipPrev, Modifier.size(24.dp), Tokens.T1)
@@ -262,9 +262,9 @@ fun PlayerScreen(vm: AppViewModel) {
                         modifier = Modifier
                             .height(44.dp)
                             .defaultMinSize(minWidth = 52.dp)
+                            .cleanClick { vm.seekBy(-vm.seekBackSec * 1000L) }
                             .clip(RoundedCornerShape(14.dp))
-                            .semantics { contentDescription = "后退 ${vm.seekBackSec} 秒" }
-                            .cleanClick { vm.seekBy(-vm.seekBackSec * 1000L) },
+                            .semantics { contentDescription = "后退 ${vm.seekBackSec} 秒" },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("−${vm.seekBackSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -272,10 +272,10 @@ fun PlayerScreen(vm: AppViewModel) {
                     Box(
                         modifier = Modifier
                             .size(66.dp)
+                            .cleanClick { vm.togglePlay() }
                             .clip(CircleShape)
                             .background(Tokens.T1)
-                            .semantics { contentDescription = if (playing) "暂停" else "播放" }
-                            .cleanClick { vm.togglePlay() },
+                            .semantics { contentDescription = if (playing) "暂停" else "播放" },
                         contentAlignment = Alignment.Center,
                     ) {
                         MpIcon(
@@ -288,9 +288,9 @@ fun PlayerScreen(vm: AppViewModel) {
                         modifier = Modifier
                             .height(44.dp)
                             .defaultMinSize(minWidth = 52.dp)
+                            .cleanClick { vm.seekBy(vm.seekForwardSec * 1000L) }
                             .clip(RoundedCornerShape(14.dp))
-                            .semantics { contentDescription = "前进 ${vm.seekForwardSec} 秒" }
-                            .cleanClick { vm.seekBy(vm.seekForwardSec * 1000L) },
+                            .semantics { contentDescription = "前进 ${vm.seekForwardSec} 秒" },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("+${vm.seekForwardSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -298,9 +298,9 @@ fun PlayerScreen(vm: AppViewModel) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
+                            .cleanClick { vm.skipEpisode(1) }
                             .clip(CircleShape)
-                            .semantics { contentDescription = "下一集" }
-                            .cleanClick { vm.skipEpisode(1) },
+                            .semantics { contentDescription = "下一集" },
                         contentAlignment = Alignment.Center,
                     ) {
                         MpIcon(MpIconKind.SkipNext, Modifier.size(24.dp), Tokens.T1)
@@ -583,6 +583,7 @@ private fun PlayerChip(
     Column(
         modifier = modifier
             .height(54.dp)
+            .cleanClick(onClick = onClick)
             .clip(shape)
             .background(if (active) Tokens.A14 else Tokens.A10)
             .border(
@@ -590,7 +591,6 @@ private fun PlayerChip(
                 if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f),
                 shape,
             )
-            .cleanClick(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -824,10 +824,10 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     Box(
                         modifier = Modifier
                             .size(70.dp)
+                            .cleanClick { vm.togglePlay() }
                             .clip(CircleShape)
                             .background(Tokens.T1)
-                            .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" }
-                            .cleanClick { vm.togglePlay() },
+                            .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" },
                         contentAlignment = Alignment.Center,
                     ) {
                         MpIcon(

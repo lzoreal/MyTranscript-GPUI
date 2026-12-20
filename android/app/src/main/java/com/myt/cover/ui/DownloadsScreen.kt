@@ -102,8 +102,6 @@ fun DownloadsScreen(vm: AppViewModel) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(14.dp))
                                     .cleanClick {
                                         if (done) {
                                             vm.openEpisode(ep.id)
@@ -111,6 +109,8 @@ fun DownloadsScreen(vm: AppViewModel) {
                                             vm.toast("正在下载中，完成后可打开单集")
                                         }
                                     }
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .padding(horizontal = 6.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -158,11 +158,11 @@ fun DownloadsScreen(vm: AppViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Tokens.A10)
                                         .cleanClick {
                                             if (downloading) vm.cancelDownload(id) else vm.deleteDownload(id)
-                                        },
+                                        }
+                                        .clip(CircleShape)
+                                        .background(Tokens.A10),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T2)
