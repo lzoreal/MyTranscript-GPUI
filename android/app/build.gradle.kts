@@ -50,6 +50,12 @@ kotlin {
     }
 }
 
+// 输出 Compose 编译器指标/可跳过性报告到 build 目录，作为重组回归的量化基线（不随仓库提交）。
+composeCompiler {
+    metricsDestination.set(layout.buildDirectory.dir("compose-metrics"))
+    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)
