@@ -84,44 +84,80 @@ impl AppState {
 
         let g2 = p.pack == crate::theme::Pack::Glass2;
         let mt = p.pack == crate::theme::Pack::MonoTech;
-        let head = ui::page_head(
-            p,
-            "LISTENING STATS",
-            "统计与年度回顾",
-            "根据本机播放位置和已听记录估算，换设备不会自动合并。",
-            div(),
-        )
-        .when(mt, |d| {
-            d.mt(px(14.))
-                .mb(px(16.))
-                .px(px(20.))
-                .py(px(4.))
-                .border_1()
-                .border_color(p.line)
-                .bg(p.nav)
-        })
-        .when(g2, |d| {
-            // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32）。
-            d.mb(px(16.))
-                .p(px(32.))
-                .rounded(px(28.))
-                .border_1()
-                .border_color(gpui::rgba(0xffffffcc))
-                .bg(gpui::linear_gradient(
-                    150.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xffffff45), 1.),
-                ))
-        })
-        .when(surv, |d| {
-            d.mt(px(14.))
-                .mb(px(16.))
-                .px(px(20.))
-                .py(px(18.))
-                .border_1()
-                .border_color(gpui::rgba(0x334039ff))
-                .bg(gpui::rgba(0x0b100eff))
-        });
+        let mx = p.pack == crate::theme::Pack::MinimalMaxi;
+        let head = if mx {
+            // 真壳 minimal-maxi 统计页：巨字黑标题 + 红色大写眉标，不走通用 page_head。
+            div()
+                .flex()
+                .flex_col()
+                .mt(px(2.))
+                .mb(px(10.))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.accent)
+                        .child(ui::tracked("LISTENING STATS")),
+                )
+                .child(
+                    div()
+                        .mt(px(6.))
+                        .font_family(p.font())
+                        .text_size(px(58.))
+                        .line_height(px(64.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.ink)
+                        .child("统计与年度回顾"),
+                )
+                .child(
+                    div()
+                        .mt(px(10.))
+                        .max_w(px(250.))
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(p.muted)
+                        .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
+                )
+        } else {
+            ui::page_head(
+                p,
+                "LISTENING STATS",
+                "统计与年度回顾",
+                "根据本机播放位置和已听记录估算，换设备不会自动合并。",
+                div(),
+            )
+            .when(mt, |d| {
+                d.mt(px(14.))
+                    .mb(px(16.))
+                    .px(px(20.))
+                    .py(px(4.))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.nav)
+            })
+            .when(g2, |d| {
+                // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32）。
+                d.mb(px(16.))
+                    .p(px(32.))
+                    .rounded(px(28.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffffcc))
+                    .bg(gpui::linear_gradient(
+                        150.,
+                        gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0xffffff45), 1.),
+                    ))
+            })
+            .when(surv, |d| {
+                d.mt(px(14.))
+                    .mb(px(16.))
+                    .px(px(20.))
+                    .py(px(18.))
+                    .border_1()
+                    .border_color(gpui::rgba(0x334039ff))
+                    .bg(gpui::rgba(0x0b100eff))
+            })
+        };
         let mut range_bar = div().flex().items_center().gap(px(8.)).mb(px(14.));
         for (v, label) in [(0u8, "全部时间"), (1, "近 7 天"), (2, "近 30 天")] {
             let on = stats_range == v;
@@ -143,25 +179,65 @@ impl AppState {
             },
         ));
 
-        let kvs = div()
-            .flex()
-            .items_stretch()
-            // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
-            .gap(if p.pack.poster() { px(32.) } else { px(0.) })
-            .mb(px(16.))
-            .child(ui::kv_card(
-                p,
-                "累计收听",
-                &format!("{:.1} 小时", total_sec as f32 / 3600.),
-                "按播放位置估算",
-            ))
-            .child(ui::kv_card(
-                p,
-                "听过的单集",
-                &listened_eps.to_string(),
-                "有播放记录",
-            ))
-            .child(ui::kv_card(p, "听完", &finished.to_string(), "接近结尾"));
+        let v_total = format!("{:.1} 小时", total_sec as f32 / 3600.);
+        let v_eps = listened_eps.to_string();
+        let v_fin = finished.to_string();
+        let kvs = if mx {
+            // 真壳 minimal-maxi `.stat`：无卡片，顶部 1px 黑线，三列细体巨数。
+            let col = |label: &str, value: &str, sub: &str| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .child(label.to_string()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(10.))
+                            .font_family(p.font())
+                            .text_size(px(62.))
+                            .line_height(px(68.))
+                            .font_weight(FontWeight::LIGHT)
+                            .text_color(p.ink)
+                            .child(value.to_string()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(4.))
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .child(sub.to_string()),
+                    )
+            };
+            div()
+                .flex()
+                .items_stretch()
+                .border_t_1()
+                .border_color(p.ink)
+                .pt(px(20.))
+                .pb(px(26.))
+                .mb(px(22.))
+                .border_b_1()
+                .border_color(p.line)
+                .child(col("累计收听", &v_total, "按播放位置估算"))
+                .child(col("听过的单集", &v_eps, "有播放记录"))
+                .child(col("听完", &v_fin, "接近结尾"))
+        } else {
+            div()
+                .flex()
+                .items_stretch()
+                // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
+                .gap(if p.pack.poster() { px(32.) } else { px(0.) })
+                .mb(px(16.))
+                .child(ui::kv_card(p, "累计收听", &v_total, "按播放位置估算"))
+                .child(ui::kv_card(p, "听过的单集", &v_eps, "有播放记录"))
+                .child(ui::kv_card(p, "听完", &v_fin, "接近结尾"))
+        };
 
         // —— 卡一：听最多的节目（集数按单集 ID 去重；秒数也按单集时长封顶，
         // 保证三项相加 = 累计收听，不会像早先那样明细加起来超过总数） ——
@@ -242,19 +318,48 @@ impl AppState {
                                         .child(format!("{} · {} 集", fmt_hours(*sec), n)),
                                 ),
                         )
-                        .child(ui::meter(p, frac, if surv { 4. } else { 5. })),
+                        .child(ui::meter(
+                            p,
+                            frac,
+                            if surv {
+                                4.
+                            } else if mx {
+                                2.
+                            } else {
+                                5.
+                            },
+                        )),
                 );
             }
-            card_shell(
-                p,
-                "听最多的节目",
-                match stats_range {
-                    1 => "近 7 天",
-                    2 => "近 30 天",
-                    _ => "全部时间",
-                },
-            )
-            .child(body)
+            let small = match stats_range {
+                1 => "近 7 天",
+                2 => "近 30 天",
+                _ => "全部时间",
+            };
+            if mx {
+                div()
+                    .flex()
+                    .flex_col()
+                    .mb(px(20.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .justify_between()
+                            .mb(px(12.))
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.ink)
+                                    .child("听最多的节目"),
+                            )
+                            .child(div().text_size(px(11.)).text_color(p.muted).child(small)),
+                    )
+                    .child(body)
+            } else {
+                card_shell(p, "听最多的节目", small).child(body)
+            }
         };
 
         // —— 卡二：最近 7 天 ——
@@ -325,14 +430,44 @@ impl AppState {
                         ),
                 );
             if secs > 0 {
-                row = row.child(ui::meter(p, frac, if surv { 4. } else { 5. }));
+                row = row.child(ui::meter(
+                    p,
+                    frac,
+                    if surv {
+                        4.
+                    } else if mx {
+                        2.
+                    } else {
+                        5.
+                    },
+                ));
             }
             week_body = week_body.child(row);
         }
-        let week_card = card_shell(p, "", "")
-            .child(sub_title(p, "最近 7 天", ""))
-            .child(week_body)
-            .mt(px(15.));
+        let week_card = if mx {
+            div()
+                .flex()
+                .flex_col()
+                .mt(px(18.))
+                .mb(px(18.))
+                .pt(px(18.))
+                .border_t_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.ink)
+                        .mb(px(10.))
+                        .child("最近 7 天"),
+                )
+                .child(week_body)
+        } else {
+            card_shell(p, "", "")
+                .child(sub_title(p, "最近 7 天", ""))
+                .child(week_body)
+                .mt(px(15.))
+        };
 
         // —— 年度回顾 ——
         let mut years: Vec<i32> = self
