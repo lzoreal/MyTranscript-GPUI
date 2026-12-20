@@ -92,19 +92,31 @@ object RadioParsing {
         return array.toString()
     }
 
+    /** 校验电台主页链接：只接受 http/https，拒绝空串、空白与控制字符，避免把非法值交给系统 Intent。 */
+    fun homepageUrl(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty() || t.any { it.isWhitespace() || it.code < 0x20 }) return null
+        val lower = t.lowercase()
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return null
+        val rest = t.substringAfter("://")
+        val host = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (host.isBlank() || host.startsWith(":") || host.startsWith("@")) return null
+        return t
+    }
+
     fun decodeStations(raw: String): List<RadioStation> = parseStations(raw)
 
     /** 外网不可用时的兜底台：全部为可播放的 HTTPS 直播流。 */
     fun fallbackStations(): List<RadioStation> = listOf(
-        RadioStation("builtin:groovesalad", "SomaFM Groove Salad", "https://ice1.somafm.com/groovesalad-128-mp3", "music, ambient, electronic", "United States", "San Francisco", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:lush", "SomaFM Lush", "https://ice1.somafm.com/lush-128-mp3", "music, chill, vocal", "United States", "San Francisco", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:deepspaceone", "SomaFM Deep Space One", "https://ice1.somafm.com/deepspaceone-128-mp3", "music, ambient, space", "United States", "San Francisco", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:dronezone", "SomaFM Drone Zone", "https://ice1.somafm.com/dronezone-128-mp3", "music, ambient", "United States", "San Francisco", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:radioparadise", "Radio Paradise Main Mix", "https://stream.radioparadise.com/aac-320", "music, eclectic, rock", "United States", "Paradise", codec = "AAC", bitrate = 320, builtin = true),
-        RadioStation("builtin:npo1", "NPO Radio 1", "https://icecast.omroep.nl/radio1-bb-mp3", "news, talk, sport", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:swr3", "SWR3", "https://liveradio.swr.de/sw282p3/swr3/play.mp3", "music, news, pop", "Germany", "Baden-Baden", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:dlf", "Deutschlandfunk", "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3?aggregator=web", "news, talk, culture", "Germany", "Cologne", codec = "MP3", bitrate = 128, builtin = true),
-        RadioStation("builtin:cnr1", "CNR-1 中国之声", "https://lhttp.qtfm.cn/live/15318317/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, builtin = true),
+        RadioStation("builtin:groovesalad", "SomaFM Groove Salad", "https://ice1.somafm.com/groovesalad-128-mp3", "music, ambient, electronic", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/groovesalad/", builtin = true),
+        RadioStation("builtin:lush", "SomaFM Lush", "https://ice1.somafm.com/lush-128-mp3", "music, chill, vocal", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/lush/", builtin = true),
+        RadioStation("builtin:deepspaceone", "SomaFM Deep Space One", "https://ice1.somafm.com/deepspaceone-128-mp3", "music, ambient, space", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/deepspaceone/", builtin = true),
+        RadioStation("builtin:dronezone", "SomaFM Drone Zone", "https://ice1.somafm.com/dronezone-128-mp3", "music, ambient", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/dronezone/", builtin = true),
+        RadioStation("builtin:radioparadise", "Radio Paradise Main Mix", "https://stream.radioparadise.com/aac-320", "music, eclectic, rock", "United States", "Paradise", codec = "AAC", bitrate = 320, homepage = "https://radioparadise.com/", builtin = true),
+        RadioStation("builtin:npo1", "NPO Radio 1", "https://icecast.omroep.nl/radio1-bb-mp3", "news, talk, sport", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.nporadio1.nl/", builtin = true),
+        RadioStation("builtin:swr3", "SWR3", "https://liveradio.swr.de/sw282p3/swr3/play.mp3", "music, news, pop", "Germany", "Baden-Baden", codec = "MP3", bitrate = 128, homepage = "https://www.swr3.de/", builtin = true),
+        RadioStation("builtin:dlf", "Deutschlandfunk", "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3?aggregator=web", "news, talk, culture", "Germany", "Cologne", codec = "MP3", bitrate = 128, homepage = "https://www.deutschlandfunk.de/", builtin = true),
+        RadioStation("builtin:cnr1", "CNR-1 中国之声", "https://lhttp.qtfm.cn/live/15318317/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, homepage = "https://www.cnr.cn/", builtin = true),
         RadioStation("builtin:worldnews", "国际新闻", "https://lhttp.qtfm.cn/live/20500172/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, builtin = true),
     )
 }

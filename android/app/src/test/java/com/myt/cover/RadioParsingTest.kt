@@ -34,7 +34,7 @@ class RadioParsingTest {
     @Test
     fun encodeDecodePreservesStationsAndBuiltinFlag() {
         val input = listOf(
-            RadioStation("x1", "Test Radio", "https://example.com/live", "music", "China", "Shanghai", codec = "AAC", bitrate = 64, builtin = true),
+            RadioStation("x1", "Test Radio", "https://example.com/live", "music", "China", "Shanghai", codec = "AAC", bitrate = 64, homepage = "https://example.com/", builtin = true),
             RadioStation("x2", "Other Radio", "https://example.com/other", "news"),
         )
         val encoded = RadioParsing.encodeStations(input)
@@ -52,5 +52,18 @@ class RadioParsingTest {
         assertTrue(all.any { it.matches("news") })
         assertTrue(all.any { it.matches("music") })
         assertTrue(all.any { it.matches("talk") })
+        assertTrue(all.any { RadioParsing.homepageUrl(it.homepage) != null })
+        assertTrue(all.all { it.homepage.isBlank() || RadioParsing.homepageUrl(it.homepage) != null })
+    }
+
+    @Test
+    fun homepageUrlAcceptsOnlyHttpLinksWithoutWhitespaceOrMissingHost() {
+        assertEquals("https://somafm.com/groovesalad/", RadioParsing.homepageUrl("  https://somafm.com/groovesalad/  "))
+        assertEquals("http://example.com/radio?x=1", RadioParsing.homepageUrl("http://example.com/radio?x=1"))
+        assertEquals(null, RadioParsing.homepageUrl(""))
+        assertEquals(null, RadioParsing.homepageUrl("javascript:alert(1)"))
+        assertEquals(null, RadioParsing.homepageUrl("ftp://example.com/"))
+        assertEquals(null, RadioParsing.homepageUrl("https:///no-host"))
+        assertEquals(null, RadioParsing.homepageUrl("https://example.com/a b"))
     }
 }

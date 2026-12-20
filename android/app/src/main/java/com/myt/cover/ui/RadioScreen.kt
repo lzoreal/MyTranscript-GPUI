@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.WallRules
 import kotlin.math.floor
@@ -633,6 +637,8 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
     val isLive = live?.id == station.id
     val playing = isLive && vm.playbackState.currentMediaId == vm.radioMediaId(station) && vm.playbackState.isPlaying
     val fav = vm.isRadioFavorite(station.id)
+    val context = LocalContext.current
+    val homepage = remember(station.homepage) { RadioParsing.homepageUrl(station.homepage) }
     GlassSheet(title = station.name, onDismiss = onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
@@ -701,6 +707,29 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 height = 44.dp,
                 fontSize = 14.sp,
             )
+        }
+        if (homepage != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+            ) {
+                PrimaryPill(
+                    text = "打开电台主页",
+                    icon = MpIconKind.Share,
+                    primary = false,
+                    height = 38.dp,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val opened = runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(homepage)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }.isSuccess
+                        if (!opened) vm.toast("没有可打开网页的应用")
+                    },
+                )
+            }
         }
         if (isLive) {
             Text(

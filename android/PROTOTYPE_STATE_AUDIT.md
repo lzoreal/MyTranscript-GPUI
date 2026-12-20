@@ -241,3 +241,8 @@
 
 - **设置 → 播放补齐「无缝接续（跳过片尾）」**：对照原型 `SET_PANES`（`gapless` 默认 `false`），此前 Android 播放面板只有自动连播与跳过片头，缺少无缝接续。新增 `PrefsStore.gapless`、`AppViewModel.gapless` / `applyGapless`，播放设置面板新增真实 `ToggleRow`；`PlaybackRules.shouldGaplessAdvance` 纯规则判定「开启无缝接续 + 自动连播 + 非播完本集睡眠 + 时长 ≥60 秒 + 位置进入最后 15 秒」，`tickGapless` 在 500ms tick 中把当前集进度记为 duration（视为听完）并调用已有自动连播选择下一集；`gapless` 同步纳入 `SyncPrefs` / `SyncCodec` / `RustCore` 与 `crates/mt-mobile/src/sync.rs`（旧 JSON 缺字段按 `false`），Rust `mt-mobile` 57 项单测通过并重编 `x86_64/aarch64` `.so`。
 - **验证**：`PlaybackRulesTest` 新增 2 项（条件与阈值边界、短片/未知时长忽略），`SyncCodecTest` 覆盖 `gapless=true` 往返与旧 JSON 默认 `false`，全工程 JVM 单测 168 项 / 30 suites / failures=0；新增 `scripts/play-settings.ps1` 5 项 UI 断言（面板显示开关、默认关闭、打开落盘 `true`、重启保留、关闭落盘 `false`）`pass=5 fail=0`；重新安装 APK 到 MuMu 并清理应用数据。
+
+## 收尾记录（2026-12-21 · 十六）
+
+- **电台详情补齐「打开电台主页」**：`RadioStation.homepage` 此前只解析不展示，详情面板只剩流地址。新增 `RadioParsing.homepageUrl`（仅接受无空白/控制字符、带有效主机的 `http/https` 链接，拒绝 `javascript:`、`ftp:`、空串与无主机），`StationSheet` 在有合法主页时渲染「打开电台主页」按钮，通过 `Intent.ACTION_VIEW` 打开系统浏览器，失败时 toast「没有可打开网页的应用」。为内置兜底台补齐可确认的官方主页（SomaFM Groove Salad / Lush / Deep Space One / Drone Zone、Radio Paradise、NPO Radio 1、SWR3、Deutschlandfunk、中国之声），国际新闻保留空主页不伪造。
+- **验证**：`RadioParsingTest` 新增主页校验用例（合法 http/https、空白裁剪、拒绝危险 scheme/无主机/空白）并使编解码往返包含 `homepage`，全工程 JVM 单测 169 项 / 30 suites / failures=0；MuMu 实测 radio-browser 加载的 SWR3 详情面板显示「打开电台主页」与流地址。
