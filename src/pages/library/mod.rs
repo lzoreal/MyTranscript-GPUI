@@ -3,6 +3,7 @@
 //! show_a（节目详情）、misc（打开最新 / 索引）。
 
 mod console;
+mod liquid;
 mod misc;
 mod page;
 mod rows;
