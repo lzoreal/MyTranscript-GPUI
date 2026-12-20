@@ -51,7 +51,13 @@ impl AppState {
         let icon_button = |id: &'static str, icon: &'static str, console_style: bool| {
             let motion = self.rt.motion();
             let size = if console_style { 26. } else { 36. };
-            let radius = if console_style || p.sharp { 0. } else { 8. };
+            let radius = if console_style || p.sharp {
+                0.
+            } else if p.pack == crate::theme::Pack::Glass2 {
+                999.
+            } else {
+                8.
+            };
             let line = if console_style { p.line2 } else { p.line };
             let bg = if console_style || surv { p.bg } else { p.panel };
             let to_border = if console_style {

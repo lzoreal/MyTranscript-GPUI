@@ -18,11 +18,19 @@ impl AppState {
         // 文字和图标都切成纯白（其它主题沿用各自配色）。
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let island = p.pack.island();
+        let light = p.pack == crate::theme::Pack::Glass2;
         let (act_bg, act_fg, act_ico) = if surv {
             (
                 p.accent.opacity(0.16),
                 crate::theme::tokens::white_solid(),
                 crate::theme::tokens::white_solid(),
+            )
+        } else if light {
+            // 真壳 glass2 `.nav button.active`：白 82% 玻璃胶囊 + 深字 + 蓝图标。
+            (
+                gpui::rgba(0xffffffd1),
+                gpui::rgb(0x16223a),
+                gpui::rgb(0x3356ff),
             )
         } else if island {
             // 真壳液态玻璃 `.nav button.active`：120° 青 26%→紫 16% 渐变玻璃 + 青 42% 边。
@@ -74,6 +82,8 @@ impl AppState {
             .when(active, |el| {
                 if surv {
                     el.border_1().border_color(p.accent).text_color(act_fg)
+                } else if light {
+                    el.text_color(act_fg)
                 } else if island {
                     el.border_1()
                         .border_color(gpui::rgba(0x8fe3ff6b))
@@ -164,6 +174,7 @@ impl AppState {
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let island = p.pack.island();
+        let light = p.pack == crate::theme::Pack::Glass2;
         let brand = if surv {
             div()
                 .flex()
@@ -206,7 +217,14 @@ impl AppState {
                         ),
                 )
         } else {
-            let mark_bg: gpui::Background = if island {
+            let mark_bg: gpui::Background = if light {
+                // 真壳 glass2 品牌标：紫→蓝渐变圆角方，白色面板图标。
+                linear_gradient(
+                    135.,
+                    linear_color_stop(gpui::rgb(0x8b6cff), 0.),
+                    linear_color_stop(gpui::rgb(0x3d7bff), 1.),
+                )
+            } else if island {
                 linear_gradient(
                     145.,
                     linear_color_stop(gpui::rgba(0xffffffeb), 0.),
@@ -227,7 +245,9 @@ impl AppState {
                         .rounded(if island { px(14.) } else { p.r(8.) })
                         .bg(mark_bg)
                         .border_1()
-                        .border_color(if island {
+                        .border_color(if light {
+                            gpui::rgba(0xffffff8c)
+                        } else if island {
                             gpui::rgba(0xffffff66)
                         } else {
                             p.ink
@@ -238,7 +258,9 @@ impl AppState {
                         .child(icons::icon(
                             "panel",
                             if island { 20. } else { 19. },
-                            if island {
+                            if light {
+                                gpui::rgb(0xffffffff)
+                            } else if island {
                                 gpui::rgba(0x06101cff)
                             } else {
                                 p.ink
@@ -259,11 +281,7 @@ impl AppState {
                             div()
                                 .mt(px(4.))
                                 .text_size(px(if island { 8.5 } else { 9.5 }))
-                                .text_color(if island {
-                                    gpui::rgba(0x8fa8c8ff)
-                                } else {
-                                    p.muted
-                                })
+                                .text_color(p.muted)
                                 .child(if island {
                                     ui::tracked("LISTEN · READ")
                                 } else {
@@ -315,6 +333,13 @@ impl AppState {
                             linear_color_stop(gpui::rgba(0xffffff2b), 0.),
                             linear_color_stop(gpui::rgba(0x080e1a6b), 1.),
                         )
+                    } else if light {
+                        // 真壳 glass2 `.sidebar`：170° 白 50% → 白 22%。
+                        linear_gradient(
+                            170.,
+                            linear_color_stop(gpui::rgba(0xffffff80), 0.),
+                            linear_color_stop(gpui::rgba(0xffffff38), 1.),
+                        )
                     } else {
                         gpui::Background::from(p.panel)
                     })
@@ -357,8 +382,16 @@ impl AppState {
                     d.bg(p.panel).border_r_1().border_color(p.hair())
                 }
             })
-            .px(px(if island || surv { 12. } else { 14. }))
-            .pt(px(if island {
+            .px(px(if light || surv {
+                14.
+            } else if island {
+                12.
+            } else {
+                14.
+            }))
+            .pt(px(if light {
+                24.
+            } else if island {
                 20.
             } else if surv {
                 18.

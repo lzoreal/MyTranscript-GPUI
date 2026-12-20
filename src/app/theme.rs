@@ -138,6 +138,43 @@ impl AppState {
                 .child(radial(gpui::rgba(0xa860ff80), 780., 1270., 40.))
                 .child(radial(gpui::rgba(0x18d6c459), 760., 900., 900.));
         }
+        if p.pack == crate::theme::Pack::Glass2 {
+            // 真壳 glass2 body：蓝/粉/薄荷三团径向光 + 160° 浅底（#eef3fb→#e6ecf7→#e9eef8）。
+            let radial = |color: gpui::Rgba, radius: f32, cx: f32, cy: f32| {
+                let n = 64;
+                let mut layer = div().absolute().top_0().left_0().size_full();
+                for i in (1..=n).rev() {
+                    let r = radius * (i as f32 / n as f32);
+                    layer = layer.child(
+                        div()
+                            .absolute()
+                            .left(px(cx - r))
+                            .top(px(cy - r))
+                            .size(px(r * 2.))
+                            .rounded_full()
+                            .bg(gpui::Rgba {
+                                a: color.a / n as f32,
+                                ..color
+                            }),
+                    );
+                }
+                layer
+            };
+            return div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .overflow_hidden()
+                .bg(linear_gradient(
+                    160.,
+                    linear_color_stop(gpui::rgb(0xeef3fb), 0.),
+                    linear_color_stop(gpui::rgb(0xe6ecf7), 1.),
+                ))
+                .child(radial(gpui::rgba(0xbcd4ffff), 620., 110., 30.))
+                .child(radial(gpui::rgba(0xffc9e0ff), 650., 1330., 70.))
+                .child(radial(gpui::rgba(0xbff2e4ff), 680., 720., 1010.));
+        }
         let (a, b): (gpui::Rgba, gpui::Rgba) = (
             crate::theme::tokens::glass_alt_a(),
             crate::theme::tokens::glass_alt_b(),
