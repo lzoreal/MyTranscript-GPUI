@@ -1489,6 +1489,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         externalJobs.remove(url)?.cancel()
         feedRepository.deleteFeed(url)
         val showId = externalShowId(url)
+        externalShows.firstOrNull { it.id == showId }?.let { coverRepository.forgetRemote(it) }
         externalShows = externalShows.filterNot { it.id == showId }
         val removedEps = externalEpisodesByShow[showId].orEmpty().map { it.id }.toSet()
         externalEpisodesByShow = externalEpisodesByShow - showId

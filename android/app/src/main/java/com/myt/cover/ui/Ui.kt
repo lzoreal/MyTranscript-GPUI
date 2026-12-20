@@ -356,8 +356,8 @@ fun TintBackground(
     val repo = LocalCoverRepo.current
     val fallbackTint = show?.c1Color ?: Tokens.DefaultTint
     val fallbackDeep = show?.c2Color ?: Tokens.DefaultDeep
-    val extracted by produceState(initialValue = show?.let { repo.peekTint(it.id) }, key1 = show?.id) {
-        if (value == null && show != null) value = repo.tint(show.id)
+    val extracted by produceState(initialValue = show?.let { repo.peekTint(it) }, key1 = show?.id, key2 = show?.imageUrl) {
+        if (value == null && show != null) value = repo.tint(show)
     }
     val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
     val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep
@@ -405,8 +405,8 @@ fun CoverImage(
     monoSize: TextUnit = 18.sp,
 ) {
     val repo = LocalCoverRepo.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show.id), key1 = show.id) {
-        if (value == null) value = repo.load(show.id)
+    val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show), key1 = show.id, key2 = show.imageUrl) {
+        if (value == null) value = repo.load(show)
     }
     Box(
         modifier = modifier

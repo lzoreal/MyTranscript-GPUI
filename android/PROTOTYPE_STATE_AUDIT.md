@@ -178,3 +178,13 @@
   - `CoverRepository.tint(id)` 用 `BitmapFactory.Options.inSampleSize=8` 解码封面缩略图并取像素，结果缓存在 `ConcurrentHashMap`；`TintBackground` 用 `produceState` 异步取色、首帧读 `peekTint` 避免回退闪烁，并用 `animateColorAsState(tween(380))` 平滑过渡。无本地资产封面的外链 RSS 节目回退现有 c1/c2。
   - 测试与验收：`CoverTintTest` 5 项 JVM 单测（红封面取深红且对比度≥4.5/底色更暗/结果稳定、蓝封面保蓝色相、荧光黄被压暗、紫+青封面底部色相偏移、灰阶与空输入返回 null 并回退）；全工程 JVM 单测 138 项 / 26 suites / failures=0。MuMu 实机截图 `out/mobile/tint-show-hwmym.png`（蓝）、`tint-show-office.png`（深红；加肤色降权前为棕橙，降权后改取红衫）、`tint-show-casefile.png`（石板蓝灰）、`tint-library.png`；`state-matrix.ps1` 20/20、`empty-error-states.ps1` 6/6 通过。
 - **当前统计口径边界**：7 天柱按天保存总时长、按节目时长与逐集时长（`epms`；旧档缺少逐集数据时以 `show:<id>` 按节目兜底）；点柱后展示按真实时长倒序的当天逐集明细，可「收起」。逐集明细不单独保存标题快照，展示时按目录解析标题（目录没有时回退单集 id）；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。
+
+## 收尾记录（2026-12-20 晚 · 八）
+
+- **外链 RSS 远程封面落盘 + 自动取色**：
+  - 之前 `CoverRepository` 只读 `assets/covers/<id>.jpg`，外链 RSS 节目没有资产封面只显示渐变字母占位并用哈希调色板，节目页背景也只能回退 `c1/c2`，与原型「封面自动染色」不一致。
+  - `CoverRepository.kt`：资产封面优先；外部源（`show.external` 且 `imageUrl` 为 http/https）经 `NetRoute.open(url, NetKind.COVER)` 下载（10s 连接 / 20s 读取、跟随重定向、`MAX_COVER_BYTES=8MiB`、32KiB 分块并响应线程中断），写 `files/covers/remote-<stableHash(url,20)>.img.tmp` 后原子改名，已有非空文件直接复用；`load(Show)`/`tint(Show)` 复用 `decodeCover(show, opts)`，`tint` 用 `inSampleSize=8` 取像素交给 `CoverTint.extract`；`forgetRemote(show)` 移除源时清内存封面、取色缓存与磁盘文件。取色缓存键对外部源为 `show.id|imageUrl`，`TintBackground` 的 `produceState` key 加 `imageUrl`，RSS 更新封面后重新取色不复用旧色。
+  - `Ui.kt`：`CoverImage` 改用 `repo.peek(show)` / `repo.load(show)`，`TintBackground` 改用 `repo.peekTint(show)` / `repo.tint(show)` 并保留首帧缓存 + 380ms 颜色过渡；`AppViewModel.removeExternalFeed` 调 `coverRepository.forgetRemote(it)`，远程封面随源移除清理。
+  - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 138 项 / 26 suites / failures=0。新增 `android/scripts/remote-cover.ps1`（默认真实 HTTPS 源 NPR Planet Money `https://feeds.npr.org/510289/podcast.xml`）：`pm clear` 后冷启动默认封面墙 → 我的 → 播客库 → ＋ 添加订阅 → 输入 URL 并订阅 → 库网格第 7 个订阅出现 `Planet Money / 300 集 · RSS 订阅` 且远程封面可见（`out/mobile/remote-cover-grid.png`）→ `files/feeds/feed-*.xml` 与 `files/covers/remote-*.img`（174890 bytes）落盘 → 进入节目页显示 `npr.org · RSS 订阅 · 外部源`，背景取到封面绿色主簇（像素 `(15,1000)` 为 RGB 40,79,36，非哈希调色板棕底；截图 `out/mobile/remote-cover-tint.png`）→ 冷启动后封面缓存文件集合/大小不变、卡片直接复用远程封面（`out/mobile/remote-cover-cached.png`）。实测 `pass=12 fail=0`；重复运行走已订阅跳过路径 `pass=10 fail=0`。
+  - 边界：清单 `android:usesCleartextTraffic="false"`，明文 HTTP 外链（如本机回环 fixture）被系统拦截且 App 不落假数据/假订阅；远程封面验收统一使用 HTTPS 源，且脚本依赖模拟器可访问公网。
+- **当前统计口径边界**：7 天柱按天保存总时长、按节目时长与逐集时长（`epms`；旧档缺少逐集数据时以 `show:<id>` 按节目兜底）；点柱后展示按真实时长倒序的当天逐集明细，可「收起」。逐集明细不单独保存标题快照，展示时按目录解析标题（目录没有时回退单集 id）；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。

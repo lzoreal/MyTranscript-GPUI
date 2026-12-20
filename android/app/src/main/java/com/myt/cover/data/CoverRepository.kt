@@ -1,31 +1,91 @@
 package com.myt.cover.data
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.myt.cover.model.Show
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 本地封面解码与缓存：15 张 400×400 JPEG 一次解码约 9.6 MB，LruCache 只保留最近用到的封面。
- * 全部在 IO 线程解码，避免封面墙拖动时在主线程读盘。
+ * 封面解码、缓存与自动取色。
+ * - 内置节目：读 assets/covers/<id>.jpg；
+ * - 外部 RSS 节目：按 show.imageUrl 联网下载一次并落到 files/covers/remote-<hash>.img，离线复用；
+ * 全部在 IO 线程解码，LruCache 只保留最近用到的封面，避免封面墙拖动时在主线程读盘。
  */
 class CoverRepository(private val context: Context) {
     private val cache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
-
     private val tintCache = ConcurrentHashMap<String, TintPair>()
+    private val remoteDir: File = File(context.filesDir, "covers").apply { mkdirs() }
 
     fun peek(id: String): ImageBitmap? = cache.get(id)
 
-    /** 已算好的封面染色（同步读，供首帧避免闪烁）。 */
+    fun peek(show: Show): ImageBitmap? = cache.get(show.id)
+
+    /** 已算好的封面染色（同步读，供首帧避免闪烁）；外部源把封面 URL 纳入键，换图后不复用旧色。 */
+    fun peekTint(show: Show): TintPair? = tintCache[tintKey(show)]
+
     fun peekTint(id: String): TintPair? = tintCache[id]
 
-    /** 从封面缩略图自动取色；无封面或不适合取色时返回 null，由调用方回退静态色。 */
+    private fun tintKey(show: Show): String =
+        if (show.external) "${show.id}|${show.imageUrl.trim()}" else show.id
+
+    suspend fun load(id: String): ImageBitmap? {
+        cache.get(id)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            cache.get(id)?.let { return@withContext it }
+            val bitmap = runCatching {
+                context.assets.open("covers/$id.jpg").use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            }.getOrNull() ?: return@withContext null
+            putCover(id, bitmap)
+        }
+    }
+
+    suspend fun load(show: Show): ImageBitmap? {
+        cache.get(show.id)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            cache.get(show.id)?.let { return@withContext it }
+            val bitmap = decodeCover(show, null) ?: return@withContext null
+            putCover(show.id, bitmap)
+        }
+    }
+
+    /** 从封面缩略图自动取色；内置节目读资产，外部节目读取/下载远程封面。 */
+    suspend fun tint(show: Show): TintPair? {
+        val key = tintKey(show)
+        tintCache[key]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            tintCache[key]?.let { return@withContext it }
+            val pair = runCatching {
+                val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                val bitmap = decodeCover(show, opts) ?: return@runCatching null
+                try {
+                    val w = bitmap.width
+                    val h = bitmap.height
+                    if (w <= 0 || h <= 0) return@runCatching null
+                    val pixels = IntArray(w * h)
+                    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+                    CoverTint.extract(pixels, w, h)
+                } finally {
+                    bitmap.recycle()
+                }
+            }.getOrNull() ?: return@withContext null
+            tintCache[key] = pair
+            pair
+        }
+    }
+
+    /** 兼容仅按 id 调用（内置资产封面）；外部节目请用 tint(Show)。 */
     suspend fun tint(id: String): TintPair? {
         tintCache[id]?.let { return it }
         return withContext(Dispatchers.IO) {
@@ -51,18 +111,87 @@ class CoverRepository(private val context: Context) {
         }
     }
 
-    suspend fun load(id: String): ImageBitmap? {
-        cache.get(id)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            cache.get(id)?.let { return@withContext it }
-            val bitmap = runCatching {
-                context.assets.open("covers/$id.jpg").use { stream ->
-                    BitmapFactory.decodeStream(stream)
+    /** 移除外部 RSS 时清掉对应封面缓存与内存。 */
+    fun forgetRemote(show: Show) {
+        cache.remove(show.id)
+        tintCache.remove(tintKey(show))
+        tintCache.remove(show.id)
+        remoteCoverFile(show.imageUrl)?.let { runCatching { it.delete() } }
+    }
+
+    private fun putCover(id: String, bitmap: Bitmap): ImageBitmap {
+        val image = bitmap.asImageBitmap()
+        cache.put(id, image)
+        return image
+    }
+
+    private fun decodeCover(show: Show, opts: BitmapFactory.Options?): Bitmap? {
+        val asset = runCatching {
+            context.assets.open("covers/${show.id}.jpg").use { stream ->
+                if (opts != null) BitmapFactory.decodeStream(stream, null, opts) else BitmapFactory.decodeStream(stream)
+            }
+        }.getOrNull()
+        if (asset != null) return asset
+        if (!show.external) return null
+        val file = ensureRemoteCover(show) ?: return null
+        return runCatching {
+            if (opts != null) BitmapFactory.decodeFile(file.absolutePath, opts) else BitmapFactory.decodeFile(file.absolutePath)
+        }.getOrNull()
+    }
+
+    private fun remoteCoverFile(url: String): File? {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) return null
+        return File(remoteDir, "remote-${PodcastRss.stableHash(clean, 20)}.img")
+    }
+
+    @Synchronized
+    private fun ensureRemoteCover(show: Show): File? {
+        val file = remoteCoverFile(show.imageUrl) ?: return null
+        if (file.isFile && file.length() > 0L) return file
+        var conn: HttpURLConnection? = null
+        val tmp = File(remoteDir, file.name + ".tmp")
+        return try {
+            conn = NetRoute.open(show.imageUrl.trim(), NetKind.COVER).apply {
+                connectTimeout = 10_000
+                readTimeout = 20_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "MyTranscript-Android/0.1 (RSS reader)")
+                setRequestProperty("Accept", "image/*,*/*;q=0.5")
+            }
+            if (conn.responseCode !in 200..299) return null
+            var total = 0L
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException("已取消")
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_COVER_BYTES) return null
+                        out.write(buf, 0, n)
+                    }
                 }
-            }.getOrNull() ?: return@withContext null
-            val image = bitmap.asImageBitmap()
-            cache.put(id, image)
-            image
+            }
+            if (total <= 0L) return null
+            if (file.exists()) file.delete()
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+            file.takeIf { it.isFile && it.length() > 0L }
+        } catch (t: Throwable) {
+            if (t is InterruptedException) throw t
+            null
+        } finally {
+            runCatching { if (tmp.exists()) tmp.delete() }
+            conn?.disconnect()
         }
+    }
+
+    companion object {
+        /** 远程封面单张上限，避免误抓大图或非图片响应。 */
+        const val MAX_COVER_BYTES: Long = 8L * 1024 * 1024
     }
 }
