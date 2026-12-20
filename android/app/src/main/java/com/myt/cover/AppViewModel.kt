@@ -4001,8 +4001,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleSubscription(showId: String) {
-        subscriptions = if (showId in subscriptions) subscriptions - showId else subscriptions + showId
+        val removing = showId in subscriptions
+        subscriptions = if (removing) subscriptions - showId else subscriptions + showId
         prefs.subscriptions = subscriptions
+        if (removing) {
+            // 取消订阅外部源：联动失效内存 LRU 与磁盘 feed/章节缓存，避免已退订源继续常驻内存或读旧缓存。
+            val show = show(showId)
+            if (show?.external == true && show.feedUrl.isNotBlank()) {
+                val feedUrl = show.feedUrl
+                val chapterUrls = episodesOf(showId).mapNotNull { it.chaptersUrl?.takeIf(String::isNotBlank) }.distinct()
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) {
+                        feedRepository.invalidateFeed(feedUrl)
+                        chapterUrls.forEach { feedRepository.invalidateChapters(it) }
+                    }
+                }
+            }
+        }
         toast(if (showId in subscriptions) "已订阅" else "已取消订阅")
     }
 
