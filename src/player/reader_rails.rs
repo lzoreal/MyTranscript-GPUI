@@ -31,9 +31,19 @@ impl AppState {
         let close_id = close.id;
         let close = close.act;
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let poster = p.pack.poster();
         let inner_w = rail_w - 32.;
         let text_w = inner_w - 26. - 10.;
-        let edge = if surv { p.line } else { rgba(0xffffff1a) };
+        // 普通主题的 reader-rail 直接吃 `--bg/--line/--ink/--accent-ink` 变量；
+        // 海报墙与监控保留各自的暗房/终端配色。
+        let edge = if poster { rgba(0xffffff1a) } else { p.line };
+        let kicker_color = if poster {
+            rgba(0xf7f4ee73)
+        } else if surv {
+            p.accent
+        } else {
+            p.accent_ink
+        };
         div()
             .flex()
             .w(px(inner_w))
@@ -55,16 +65,26 @@ impl AppState {
                             .font_family("Consolas")
                             .text_size(px(10.5))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(if surv { p.accent } else { rgba(0xf7f4ee73) })
+                            .text_color(kicker_color)
                             .child(ui::tracked(kicker)),
                     )
                     .child(
                         div()
                             .mt(px(7.))
-                            .font_family(if surv { p.font() } else { "Segoe UI" })
-                            .text_size(px(if surv { 16. } else { 15. }))
-                            .font_weight(FontWeight::BOLD)
-                            .line_height(px(20.))
+                            .font_family(if poster { "Segoe UI" } else { p.font() })
+                            .text_size(px(if poster {
+                                15.
+                            } else if surv {
+                                16.
+                            } else {
+                                17.
+                            }))
+                            .font_weight(if poster {
+                                FontWeight::BOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .line_height(px(if poster { 20. } else { 22. }))
                             .text_color(p.ink)
                             .line_clamp(2)
                             .child(title),
@@ -78,15 +98,23 @@ impl AppState {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(if surv { px(0.) } else { px(999.) })
+                    .rounded(if poster || (!surv && !p.sharp) {
+                        px(999.)
+                    } else {
+                        px(0.)
+                    })
                     .border_1()
-                    .border_color(if surv { p.line } else { rgba(0x00000000) })
+                    .border_color(rgba(0x00000000))
                     .text_size(px(12.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .hover(|s| {
-                        s.bg(if surv { p.wash() } else { rgba(0xffffff0f) })
-                            .text_color(p.accent)
+                        s.bg(if poster { rgba(0xffffff0f) } else { p.wash() })
+                            .text_color(if poster || surv {
+                                p.accent
+                            } else {
+                                p.accent_ink
+                            })
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         close(this);
@@ -104,13 +132,18 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let poster = p.pack.poster();
         // 真壳 `bindLedgerUI`: 仅 innerWidth >= 1200 时默认展开左右栏；窄窗先看正文。
-        let open = self.ui.reader_series_open()
-            || ((surv || p.pack.poster()) && self.ui.reader_series_anim() == 0 && vw >= 1200.);
+        let open =
+            self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
         let (line, muted, accent, ink) = (
-            if surv { p.line } else { rgba(LINE) },
+            if poster { rgba(LINE) } else { p.line },
             p.muted,
-            p.accent,
+            if poster || surv {
+                p.accent
+            } else {
+                p.accent_ink
+            },
             p.ink,
         );
         let eps = self.library.episodes().clone();
@@ -183,10 +216,15 @@ impl AppState {
                         .py(px(10.))
                         .border_b_1()
                         .border_color(line)
-                        .text_color(if on { accent } else { muted })
+                        .when(on && !poster, |d| d.bg(p.wash()))
+                        .text_color(muted)
                         .cursor_pointer()
                         .hover(move |s| {
-                            s.bg(gpui::Hsla::from(ink).opacity(0.06)).text_color(accent)
+                            if poster {
+                                s.bg(gpui::Hsla::from(ink).opacity(0.06)).text_color(accent)
+                            } else {
+                                s.bg(p.wash()).text_color(accent)
+                            }
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(pos) =
@@ -213,6 +251,13 @@ impl AppState {
                                 .text_size(px(13.))
                                 .line_height(px(19.))
                                 .line_clamp(3)
+                                .text_color(if poster {
+                                    if on { accent } else { muted }
+                                } else if on {
+                                    p.ink
+                                } else {
+                                    muted
+                                })
                                 .child(if ep.title.is_empty() {
                                     "(无标题)".to_string()
                                 } else {
@@ -242,7 +287,13 @@ impl AppState {
             .px(px(16.))
             .pt(px(70.))
             .pb(px(22.))
-            .bg(if surv { p.nav } else { rgb(RAIL_BG) })
+            .bg(if poster {
+                rgb(RAIL_BG)
+            } else if surv {
+                p.nav
+            } else {
+                p.bg
+            })
             .border_r_1()
             .border_color(line)
             .occlude()
@@ -289,16 +340,26 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let poster = p.pack.poster();
         // 同左栏：>=1200 默认展开，窄窗默认收起，由顶栏「笔记」按钮按需浮出。
-        let open = self.ui.reader_notes_open()
-            || ((surv || p.pack.poster()) && self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+        let open = self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
         let (line, edge, muted, accent, ink, r_small) = (
-            if surv { p.line } else { rgba(LINE) },
-            if surv { p.line } else { rgba(0xffffff1a) },
+            if poster { rgba(LINE) } else { p.line },
+            if poster { rgba(0xffffff1a) } else { p.line },
             p.muted,
-            p.accent,
+            if poster || surv {
+                p.accent
+            } else {
+                p.accent_ink
+            },
             p.ink,
-            if surv { px(0.) } else { px(2.) },
+            if poster {
+                px(2.)
+            } else if p.sharp {
+                px(0.)
+            } else {
+                px(2.)
+            },
         );
         let cur = self.current_episode().cloned();
         let notes: Vec<_> = cur
@@ -521,7 +582,13 @@ impl AppState {
             .px(px(16.))
             .pt(px(70.))
             .pb(px(22.))
-            .bg(if surv { p.nav } else { rgb(RAIL_BG) })
+            .bg(if poster {
+                rgb(RAIL_BG)
+            } else if surv {
+                p.nav
+            } else {
+                p.bg
+            })
             .border_l_1()
             .border_color(line)
             .occlude()

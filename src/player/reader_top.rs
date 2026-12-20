@@ -3,6 +3,7 @@ use crate::app::{AppState, Page, Sheet};
 use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
+use crate::ui;
 use gpui::{Context, Div, div, px};
 impl AppState {
     pub(crate) fn reader_full_top(
@@ -11,6 +12,109 @@ impl AppState {
         window: &gpui::Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        // 非 console / 非监控：真壳 base `.reader-top-actions`（58 高、92% bg 条、
+        // ← 主页 + 剧集/笔记圆角胶囊 + 右缘节目名），供 Glass/Liquid/Mono/Minimal
+        // 的 player-open 阅读器使用（见 render.rs full_reader 条件）。
+        if p.kind != crate::theme::Kind::Console && p.pack != crate::theme::Pack::Surveillance {
+            let vw = f32::from(window.viewport_size().width);
+            let series_open =
+                self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
+            let notes_open =
+                self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+            let show = self
+                .current_episode()
+                .map(|e| e.show.clone())
+                .unwrap_or_default();
+            let back = div()
+                .id("grdx-back")
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .h(px(30.))
+                .px(px(8.))
+                .text_size(px(11.))
+                .text_color(p.muted)
+                .cursor_pointer()
+                .hover(|s| s.text_color(p.ink))
+                .child("←")
+                .child("主页")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.page_mut() = Page::Home;
+                    cx.notify();
+                }));
+            let pill = |id: &'static str, label: &'static str, on: bool| {
+                div()
+                    .id(id)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(30.))
+                    .px(px(12.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if on { p.accent } else { p.line })
+                    .bg(if on {
+                        p.accent.opacity(0.08)
+                    } else {
+                        gpui::rgba(0x00000000)
+                    })
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(if on { p.accent_ink } else { p.muted })
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(p.accent_ink))
+                    .child(label)
+            };
+            let series_btn = pill("grdx-series", "剧集", series_open).on_click(cx.listener(
+                |this, _, window, cx| {
+                    let wide = f32::from(window.viewport_size().width) >= 1200.;
+                    let open =
+                        this.ui.reader_series_open() || (this.ui.reader_series_anim() == 0 && wide);
+                    *this.ui.reader_series_open_mut() = !open;
+                    *this.ui.reader_series_anim_mut() += 1;
+                    cx.notify();
+                },
+            ));
+            let notes_btn = pill("grdx-notes", "笔记", notes_open).on_click(cx.listener(
+                |this, _, window, cx| {
+                    let wide = f32::from(window.viewport_size().width) >= 1200.;
+                    let open =
+                        this.ui.reader_notes_open() || (this.ui.reader_notes_anim() == 0 && wide);
+                    *this.ui.reader_notes_open_mut() = !open;
+                    *this.ui.reader_notes_anim_mut() += 1;
+                    cx.notify();
+                },
+            ));
+            return div()
+                .h(px(58.))
+                .flex_none()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(px((vw * 0.03).clamp(18., 48.)))
+                .bg(p.bg.opacity(0.92))
+                .border_b_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(back)
+                        .child(series_btn)
+                        .child(notes_btn),
+                )
+                .when(vw > 1320. && !show.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(11.))
+                            .text_color(p.accent2)
+                            .child(ui::tracked(&show.to_lowercase())),
+                    )
+                });
+        }
         if p.pack == crate::theme::Pack::Surveillance {
             let vw = f32::from(window.viewport_size().width);
             let series_open =

@@ -281,17 +281,37 @@ impl AppState {
 
         // 液态玻璃展开播放器：贴底 dock 用海军蓝玻璃渐变，接住侧栏/顶栏玻璃语言，
         // 避免整条 p.bg 纯黑与页面脱节。
-        let dock = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .bg(if p.kind == crate::theme::Kind::Console {
-                crate::theme::tokens::tab_dark()
-            } else if surv {
-                gpui::rgba(0x0a0e0cff)
-            } else {
-                p.bg
+        let themed_pad = if p.kind != crate::theme::Kind::Console {
+            Some(match p.pack {
+                crate::theme::Pack::LiquidGlass => (26., 15.),
+                crate::theme::Pack::Glass2 => (24., 14.),
+                crate::theme::Pack::MinimalMaxi => (26., 14.),
+                _ => (18., 10.),
             })
+        } else {
+            None
+        };
+        let mut dock =
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .bg(if p.kind == crate::theme::Kind::Console {
+                    crate::theme::tokens::tab_dark()
+                } else if surv {
+                    gpui::rgba(0x0a0e0cff)
+                } else if p.pack == crate::theme::Pack::Glass2 {
+                    // GPUI 没有 backdrop-filter，高透明度会把正文透上来；用 98% 白近似磨砂玻璃。
+                    gpui::rgba(0xf7f9fffa)
+                } else if p.pack == crate::theme::Pack::MinimalMaxi {
+                    gpui::rgba(0xffffffff)
+                } else {
+                    p.bg
+                });
+        if let Some((pad_x, pad_y)) = themed_pad {
+            dock = dock.px(px(pad_x)).py(px(pad_y));
+        }
+        dock = dock
             .when(
                 !surv
                     && p.kind != crate::theme::Kind::Console
@@ -305,10 +325,40 @@ impl AppState {
                 },
             )
             .when(surv, |d| d.border_1().border_color(gpui::rgba(0x334039ff)))
-            .when(!surv && p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                d.border_t_1().border_color(gpui::rgba(0xffffff33))
+            .when(p.pack == crate::theme::Pack::MonoTech, |d| {
+                d.border_1()
+                    .border_color(gpui::rgba(0x2a2c2eff))
+                    .bg(gpui::rgba(0x0b0d0fff))
             })
-            .when(!surv && p.pack != crate::theme::Pack::LiquidGlass, |d| {
+            .when(!surv && p.pack == crate::theme::Pack::LiquidGlass, |d| {
+                d.rounded(px(30.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffff33))
+            })
+            .when(p.pack == crate::theme::Pack::Glass2, |d| {
+                d.rounded(px(26.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffffe0))
+            })
+            .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
+                d.rounded(px(999.))
+                    .border_1()
+                    .border_color(p.line)
+                    .shadow(vec![
+                        gpui::BoxShadow::new(px(0.), px(30.), gpui::rgba(0x00000066).into())
+                            .blur_radius(px(70.)),
+                    ])
+            })
+            .when(
+                p.kind != crate::theme::Kind::Console
+                    && p.pack != crate::theme::Pack::MinimalMaxi
+                    && p.pack != crate::theme::Pack::Glass2
+                    && p.pack != crate::theme::Pack::LiquidGlass
+                    && !surv
+                    && p.pack != crate::theme::Pack::MonoTech,
+                |d| d.border_1().border_color(p.hair()),
+            )
+            .when(p.kind == crate::theme::Kind::Console, |d| {
                 d.border_t_1().border_color(p.hair())
             })
             .child(
@@ -317,7 +367,11 @@ impl AppState {
                     .items_center()
                     .gap(px(12.))
                     .h(px(24.))
-                    .px(px(18.))
+                    .px(px(if p.kind == crate::theme::Kind::Console {
+                        18.
+                    } else {
+                        0.
+                    }))
                     .child(
                         div()
                             .font_family(MONO)
@@ -342,8 +396,16 @@ impl AppState {
                     .flex()
                     .items_center()
                     .gap(px(16.))
-                    .px(px(18.))
-                    .pb(px(8.))
+                    .px(px(if p.kind == crate::theme::Kind::Console {
+                        18.
+                    } else {
+                        0.
+                    }))
+                    .pb(px(if p.kind == crate::theme::Kind::Console {
+                        8.
+                    } else {
+                        0.
+                    }))
                     .when(!p.pack.poster(), |d| {
                         d.child(ui::cover(
                             self.rt.art(),
@@ -396,6 +458,7 @@ impl AppState {
                     )
                     .child(div().flex_shrink_0().child(transport)),
             );
+        let dock = dock;
 
         // 海报墙（AES-12）：全屏播放器以满幅封面为主角（标准①③），控制条压底，
         // 标题印在封面上；dock 里的小缩略图让位。其它主题保持原结构。
@@ -495,47 +558,53 @@ impl AppState {
         if let Some(hero) = hero {
             root = root.child(hero);
         }
-        let dock_wrap = if surv {
+        let dock_wrap = if p.kind != crate::theme::Kind::Console && !p.pack.poster() {
             div()
                 .w_full()
                 .flex()
                 .justify_center()
                 .px(px(20.))
-                .pb(px(12.))
+                .pb(px(16.))
                 .child(div().w_full().max_w(px(880.)).child(dock))
         } else {
             dock
         };
-        root.child(div().flex_1()).child(dock_wrap).child(
-            div()
-                .id("pv-close")
-                .absolute()
-                .top(px(16.))
-                .right(px(18.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .h(px(34.))
-                .px(px(12.))
-                .rounded_full()
-                .border_1()
-                .border_color(p.line)
-                .bg(p.overlay_bg())
-                .when(surv, |d| {
-                    d.rounded(px(0.))
-                        .bg(gpui::rgba(0x0a0e0cff))
-                        .border_color(gpui::rgba(0x334039ff))
-                })
-                .text_size(px(12.))
-                .text_color(p.ink)
-                .cursor_pointer()
-                .child(icons::icon("x", 13., p.ink))
-                .child("收起播放器")
-                .tooltip(ui::tip("收起播放器（Esc）"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.player_open_mut() = false;
-                    cx.notify();
-                })),
-        )
+        let mut out = root.child(div().flex_1()).child(dock_wrap);
+        // 真壳 base 的阅读器没有右上角「收起播放器」悬浮按钮：非 console/海报主题
+        // 收起靠阅读器顶栏/点击「正在播放」；保留 console 与海报墙的既有入口。
+        if p.kind == crate::theme::Kind::Console || p.pack.poster() {
+            out = out.child(
+                div()
+                    .id("pv-close")
+                    .absolute()
+                    .top(px(16.))
+                    .right(px(18.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(34.))
+                    .px(px(12.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.overlay_bg())
+                    .when(surv, |d| {
+                        d.rounded(px(0.))
+                            .bg(gpui::rgba(0x0a0e0cff))
+                            .border_color(gpui::rgba(0x334039ff))
+                    })
+                    .text_size(px(12.))
+                    .text_color(p.ink)
+                    .cursor_pointer()
+                    .child(icons::icon("x", 13., p.ink))
+                    .child("收起播放器")
+                    .tooltip(ui::tip("收起播放器（Esc）"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.player_open_mut() = false;
+                        cx.notify();
+                    })),
+            );
+        }
+        out
     }
 }

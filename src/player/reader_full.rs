@@ -1224,7 +1224,7 @@ impl AppState {
                     .child(pill),
             );
         }
-        if !immersive && p.pack != crate::theme::Pack::Surveillance {
+        if !immersive && p.kind == crate::theme::Kind::Console {
             root_div = root_div.child(dock);
         }
         root_div

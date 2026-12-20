@@ -755,10 +755,18 @@ impl Render for AppState {
             return root;
         }
 
-        let surv_reader = p.pack == crate::theme::Pack::Surveillance
+        // reader 是 `.app` 之外的整屏层（真壳 base.html 533 行起）：
+        // 监控主题的阅读页始终整屏；其余非 console/非海报主题在 player-open 时
+        // 进入同一套整屏阅读器（顶栏让位、左右 rail、880 胶囊 dock）。
+        let generic_play_reader = self.ui.page() == Page::Reader
+            && self.ui.player_open()
+            && !self.ui.immersive()
+            && p.kind != Kind::Console
+            && !p.pack.poster();
+        let surv_reader = (p.pack == crate::theme::Pack::Surveillance
             && self.ui.page() == Page::Reader
-            && !self.ui.player_open()
-            && !self.ui.immersive();
+            && !self.ui.immersive())
+            || generic_play_reader;
         let surv_series_open =
             self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
         let surv_notes_open =
@@ -862,7 +870,7 @@ impl Render for AppState {
             let w = window.viewport_size().width.as_f32();
             root = root.child(self.reader_bar(&p, left, w, cx));
         }
-        if surv_reader {
+        if surv_reader && !self.ui.player_open() {
             main = main.child(self.mini_player(&p, cx));
         }
         root = root.child(main);
