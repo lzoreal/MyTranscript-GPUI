@@ -7,7 +7,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 
 data class DownloadTask(
     val episodeId: String,
@@ -213,11 +212,7 @@ class DownloadRepository(context: Context) {
             if (copied <= 0L) throw IOException("下载内容为空")
             conn.disconnect()
             conn = null
-            if (target.exists()) target.delete()
-            if (!part.renameTo(target)) {
-                part.copyTo(target, overwrite = true)
-                part.delete()
-            }
+            AtomicFiles.replace(part, target)
             runCatching { idFileFor(target).writeText(task.episodeId, Charsets.UTF_8) }
             synchronized(lock) { removeTaskLocked(task.episodeId) }
             onProgress(1f)
@@ -228,7 +223,7 @@ class DownloadRepository(context: Context) {
     }
 
     private fun open(url: String, existingBytes: Long): HttpURLConnection {
-        return (URL(url).openConnection() as HttpURLConnection).apply {
+        return NetRoute.open(url, NetKind.API).apply {
             connectTimeout = 20_000
             readTimeout = 30_000
             instanceFollowRedirects = true
@@ -260,11 +255,7 @@ class DownloadRepository(context: Context) {
         val tmp = File(dir, "tasks.json.tmp")
         runCatching {
             tmp.writeText(DownloadTaskCodec.encode(tasks), Charsets.UTF_8)
-            if (tasksFile.exists()) tasksFile.delete()
-            if (!tmp.renameTo(tasksFile)) {
-                tmp.copyTo(tasksFile, overwrite = true)
-                tmp.delete()
-            }
+            AtomicFiles.replace(tmp, tasksFile)
         }
     }
 }

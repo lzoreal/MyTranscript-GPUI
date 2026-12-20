@@ -14,7 +14,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipFile
@@ -189,7 +188,7 @@ class OfflineAsrRepository(private val context: Context) {
                 val complete = runCatching { ZipFile(partFile).use { it.size() > 0 } }.getOrDefault(false)
                 if (complete) return
             }
-            conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            conn = NetRoute.open(MODEL_URL, NetKind.API).apply {
                 connectTimeout = 20_000
                 readTimeout = 40_000
                 instanceFollowRedirects = true
@@ -201,7 +200,7 @@ class OfflineAsrRepository(private val context: Context) {
                 conn.disconnect()
                 runCatching { partFile.delete() }
                 existing = 0L
-                conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                conn = NetRoute.open(MODEL_URL, NetKind.API).apply {
                     connectTimeout = 20_000
                     readTimeout = 40_000
                     instanceFollowRedirects = true

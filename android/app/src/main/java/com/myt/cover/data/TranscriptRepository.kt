@@ -7,7 +7,6 @@ import com.myt.cover.model.TranscriptSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 
 class TranscriptRepository(private val context: Context) {
@@ -31,11 +30,7 @@ class TranscriptRepository(private val context: Context) {
         runCatching {
             val tmp = File(asrDir, file.name + ".tmp")
             tmp.writeText(AsrTranscriptCodec.encode(result), Charsets.UTF_8)
-            if (file.exists()) file.delete()
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
-            }
+            AtomicFiles.replace(tmp, file)
         }
         memory[episodeId] = result
     }
