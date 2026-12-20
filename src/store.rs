@@ -6,6 +6,7 @@
 //! - 坏档隔离（改名 `state.json.bad-<ts>`，不静默丢数据）。
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -496,16 +497,49 @@ pub fn export_json(v: &Saved) -> crate::error::AppResult<String> {
     Ok(serde_json::to_string_pretty(&out)?)
 }
 
-/// 把导出 JSON 原子落盘到指定路径（IO 边界唯一出口；密钥不会导出）。
-pub fn export_json_to(v: &Saved, path: &Path) -> crate::error::AppResult<()> {
-    let raw = export_json(v)?;
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, raw)?;
+/// 原子写文本：自动建父目录，用进程/序号唯一的同目录临时文件写入后 rename，失败清理临时文件。
+fn write_text_atomic(path: &Path, body: &str) -> crate::error::AppResult<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let name = path.file_name().and_then(|x| x.to_str()).unwrap_or("file");
+    let pid = std::process::id();
+    let mut tmp = None;
+    for i in 0..100u32 {
+        let cand = path.with_file_name(format!(".{name}.{pid}.{i}.tmp"));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&cand)
+        {
+            Ok(mut f) => {
+                if let Err(e) = f.write_all(body.as_bytes()).and_then(|()| f.flush()) {
+                    drop(f);
+                    let _ = fs::remove_file(&cand);
+                    return Err(e.into());
+                }
+                drop(f);
+                tmp = Some(cand);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let Some(tmp) = tmp else {
+        return Err(crate::error::AppError::other("无法创建导出临时文件"));
+    };
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
         return Err(e.into());
     }
     Ok(())
+}
+
+/// 把导出 JSON 原子落盘到指定路径（IO 边界唯一出口；密钥不会导出）。
+pub fn export_json_to(v: &Saved, path: &Path) -> crate::error::AppResult<()> {
+    let raw = export_json(v)?;
+    write_text_atomic(path, &raw)
 }
 
 /// 读取用户选择的文本文件（OPML 等，设置页后台任务走这里）。
@@ -513,18 +547,9 @@ pub fn read_text_file(path: &Path) -> crate::error::AppResult<String> {
     Ok(fs::read_to_string(path)?)
 }
 
-/// 原子写文本文件：自动建父目录，先写同目录 `.tmp` 再 rename。
+/// 原子写文本文件：自动建父目录，先写同目录唯一 `.tmp` 再 rename。
 pub fn write_text_file(path: &Path, body: &str) -> crate::error::AppResult<()> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, body)?;
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    write_text_atomic(path, body)
 }
 
 /// 批量写目录内相对路径文件（知识库导出）；返回成功写入的数量。
@@ -828,7 +853,11 @@ mod tests {
         assert!(!text.contains("sk-secret"));
         assert!(!text.contains("tr-secret"));
         assert!(
-            !path.with_extension("tmp").exists(),
+            fs::read_dir(&dir).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp")),
             "临时文件应已 rename 掉"
         );
         let _ = fs::remove_dir_all(&dir);
@@ -843,7 +872,19 @@ mod tests {
         assert_eq!(read_text_file(&path).unwrap(), "first");
         write_text_file(&path, "second").unwrap();
         assert_eq!(read_text_file(&path).unwrap(), "second");
-        assert!(!path.with_extension("tmp").exists());
+        assert!(
+            fs::read_dir(dir.join("nested")).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+        );
+        let opml = dir.join("same.opml");
+        let tsv = dir.join("same.tsv");
+        write_text_file(&opml, "o").unwrap();
+        write_text_file(&tsv, "t").unwrap();
+        assert_eq!(read_text_file(&opml).unwrap(), "o");
+        assert_eq!(read_text_file(&tsv).unwrap(), "t");
         let files = vec![
             ("MyTranscript/a.md".to_string(), "# A".to_string()),
             ("MyTranscript/sub/b.md".to_string(), "# B".to_string()),
@@ -852,6 +893,35 @@ mod tests {
         assert_eq!(
             read_text_file(&dir.join("MyTranscript/sub/b.md")).unwrap(),
             "# B"
+        );
+        // 父路径被同名文件占住时该条失败，其余条目继续写出并如实计数。
+        fs::write(dir.join("blocker"), "x").unwrap();
+        let files = vec![
+            ("blocker/x.md".to_string(), "# fail".to_string()),
+            ("MyTranscript/c.md".to_string(), "# C".to_string()),
+        ];
+        assert_eq!(write_dir_files(&dir, &files), 1);
+        assert_eq!(
+            read_text_file(&dir.join("MyTranscript/c.md")).unwrap(),
+            "# C"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_write_cleans_tmp_when_rename_fails() {
+        let dir = std::env::temp_dir().join(format!("myt-atomic-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let target = dir.join("occupied");
+        fs::create_dir_all(&target).unwrap();
+        assert!(write_text_file(&target, "body").is_err());
+        assert!(
+            fs::read_dir(&dir).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp")),
+            "失败的写入不应残留临时文件"
         );
         let _ = fs::remove_dir_all(&dir);
     }
