@@ -360,6 +360,7 @@ object RustSelfCheck {
             bilingual = false,
             autoNext = false,
             skipIntro = false,
+            gapless = true,
             seekBackSec = 30,
             seekForwardSec = 45,
             readerFontSp = 24f,
