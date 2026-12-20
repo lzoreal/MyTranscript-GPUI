@@ -70,14 +70,18 @@ object ChartCatalog {
 /** Apple 榜单 JSON 解析纯逻辑（不碰 Android / 网络），JVM 单测可直接验证。 */
 object ChartParsing {
 
+    /** 单次榜单最多展示的条目数：条目数由远端 JSON 决定，显式封顶避免异常源撑爆解析与列表。 */
+    const val MAX_CHART_ENTRIES = 100
+
     fun parseEntries(raw: String): List<ChartEntry> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return emptyList()
         val feed = runCatching { JSONObject(trimmed).optJSONObject("feed") }.getOrNull() ?: return emptyList()
         val array = feed.optJSONArray("entry") ?: return emptyList()
-        val out = ArrayList<ChartEntry>(array.length())
+        val out = ArrayList<ChartEntry>(array.length().coerceAtMost(MAX_CHART_ENTRIES))
         val seen = HashSet<String>()
         for (i in 0 until array.length()) {
+            if (out.size >= MAX_CHART_ENTRIES) break
             val obj = array.optJSONObject(i) ?: continue
             val name = labelOf(obj, "im:name").ifBlank { continue }
             val idObj = obj.optJSONObject("id")

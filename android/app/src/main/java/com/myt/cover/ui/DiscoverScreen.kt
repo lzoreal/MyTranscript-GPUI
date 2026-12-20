@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -500,12 +502,16 @@ private fun ChartSheet(
             }
             vm.chartEntries.isEmpty() -> EmptyHint("该榜单暂时没有节目")
             else -> {
-                vm.chartEntries.forEachIndexed { index, entry ->
-                    ChartRow(
-                        vm = vm,
-                        rank = index + 1,
-                        entry = entry,
-                    )
+                Box(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth()) {
+                        itemsIndexed(vm.chartEntries, key = { _, entry -> entry.appleId }) { index, entry ->
+                            ChartRow(
+                                vm = vm,
+                                rank = index + 1,
+                                entry = entry,
+                            )
+                        }
+                    }
                 }
             }
         }
