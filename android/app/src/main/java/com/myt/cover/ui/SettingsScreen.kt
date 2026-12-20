@@ -197,9 +197,11 @@ fun SettingsScreen(vm: AppViewModel) {
         ),
     )
     }
-    val q = query.trim()
-    val filtered = if (q.isEmpty()) rows else rows.filter {
-        it.name.contains(q, true) || it.value.contains(q, true)
+    val q = remember(query) { query.trim() }
+    val filtered = remember(q, rows) {
+        if (q.isEmpty()) rows else rows.filter {
+            it.name.contains(q, true) || it.value.contains(q, true)
+        }
     }
 
     TintBackground(show = show) {
