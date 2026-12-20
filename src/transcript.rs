@@ -148,28 +148,61 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
     let url = ep.transcript_url.clone();
     let path = cache_path(&ep.id);
     crate::task::spawn("transcript", move || {
-        let got = ureq::get(&url)
-            .timeout(std::time::Duration::from_secs(25))
-            .call()
-            .ok()
-            .and_then(|r| read_body_limited(r.into_reader()));
-        let doc = match got {
-            Some(body) => {
-                // 先解析再落盘：错误页 / 截断的响应解析不出来，落盘了只会让
-                // `cached()` 以后每次都返回 None（文件却一直在），白占缓存位。
-                let d = parse(&body);
-                if d.is_some() {
-                    // 官方稿落地即撤掉本机 ASR 派生标记：并行的 ASR 若稍后回来，
-                    // `apply_asr` 会看到「有官方稿、无 ASR 标记」并拒绝覆盖。
-                    crate::asr::clear_cached(&ep_id);
-                    if fs::write(&path, &body).is_ok() {
-                        remove_legacy(&ep_id);
-                    }
+        let doc = fetch_official(&ep_id, &url, &path);
+        let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
+    })
+}
+
+fn fetch_official(ep_id: &str, url: &str, path: &std::path::Path) -> Option<Doc> {
+    let got = ureq::get(url)
+        .timeout(std::time::Duration::from_secs(25))
+        .call()
+        .ok()
+        .and_then(|r| read_body_limited(r.into_reader()));
+    match got {
+        Some(body) => {
+            // 先解析再落盘：错误页 / 截断的响应解析不出来，落盘了只会让
+            // `cached()` 以后每次都返回 None（文件却一直在），白占缓存位。
+            let d = parse(&body);
+            if d.is_some() {
+                // 官方稿落地即撤掉本机 ASR 派生标记：并行的 ASR 若稍后回来，
+                // `apply_asr` 会看到「有官方稿、无 ASR 标记」并拒绝覆盖。
+                crate::asr::clear_cached(ep_id);
+                if fs::write(path, &body).is_ok() {
+                    remove_legacy(ep_id);
                 }
-                d
             }
-            None => None,
-        };
+            d
+        }
+        None => None,
+    }
+}
+
+/// 打开单集时的文字稿入口：**磁盘缓存读取也放后台**，UI 线程不再同步读盘/解析。
+///
+/// 有合法缓存 → 发 `DocCached`；没有且有远程地址 → 直接接着拉官方稿并发 `Doc`；
+/// 两者都没有 → 发一个空的 `DocCached` 清掉在飞标记。
+pub fn load_or_fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>) -> bool {
+    let ep_id = ep.id.clone();
+    let url = ep.transcript_url.clone();
+    let path = cache_path(&ep.id);
+    crate::task::spawn("transcript-load", move || {
+        let cached = cached_by_id(&ep_id);
+        if cached.is_some() {
+            let _ = tx.send(crate::events::AppEvent::DocCached {
+                ep: ep_id,
+                doc: cached,
+            });
+            return;
+        }
+        if url.is_empty() {
+            let _ = tx.send(crate::events::AppEvent::DocCached {
+                ep: ep_id,
+                doc: None,
+            });
+            return;
+        }
+        let doc = fetch_official(&ep_id, &url, &path);
         let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
     })
 }

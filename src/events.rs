@@ -39,6 +39,11 @@ pub enum AppEvent {
         ep: String,
         doc: Option<Doc>,
     },
+    /// 后台读到的本地文字稿缓存（与远程拉取的 `Doc` 区分：不能改写缓存/清 ASR 标记）。
+    DocCached {
+        ep: String,
+        doc: Option<Doc>,
+    },
     Graph {
         ep: String,
         res: AppResult<Graph>,
@@ -209,6 +214,7 @@ impl AppEvent {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Doc { .. } => "doc",
+            Self::DocCached { .. } => "doc-cached",
             Self::Graph { .. } => "graph",
             Self::AiProbe(_) => "ai-probe",
             Self::AiModels(_) => "ai-models",

@@ -38,23 +38,13 @@ impl AppState {
         }
         *self.rt.doc_for_mut() = ep.id.clone();
         *self.rt.doc_base_mut() = None;
-        *self.rt.doc_mut() = transcript::cached(ep);
-        if self
-            .rt
-            .doc()
-            .as_ref()
-            .map(|d| !d.cues.is_empty())
-            .unwrap_or(false)
-        {
-            self.library.indexed_mut().insert(ep.id.clone());
-        }
-        if self.rt.doc().is_none() {
-            // 同一集已经在拉（boot 与 play_current 会连着调两次）就别重复开线程
-            if self.rt.doc_fetch().as_deref() != Some(ep.id.as_str()) {
-                *self.rt.doc_fetch_mut() = Some(ep.id.clone());
-                if !transcript::fetch(ep, self.rt.bus().sender()) {
-                    *self.rt.doc_fetch_mut() = None;
-                }
+        *self.rt.doc_mut() = None;
+        // 同一集已经在拉（boot 与 play_current 会连着调两次）就别重复开线程。
+        // 缓存读取和远程拉取都在后台线程里做，UI 线程不再同步读盘/解析文字稿。
+        if self.rt.doc_fetch().as_deref() != Some(ep.id.as_str()) {
+            *self.rt.doc_fetch_mut() = Some(ep.id.clone());
+            if !transcript::load_or_fetch(ep, self.rt.bus().sender()) {
+                *self.rt.doc_fetch_mut() = None;
             }
         }
     }

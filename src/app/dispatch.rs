@@ -116,6 +116,31 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::DocCached { ep, doc } => {
+                if self.rt.doc_fetch().as_deref() == Some(ep.as_str()) {
+                    *self.rt.doc_fetch_mut() = None;
+                }
+                if self.rt.doc_for() != &ep {
+                    return false;
+                }
+                if let Some(d) = doc {
+                    if self.rt.doc_base().is_some() {
+                        *self.rt.doc_base_mut() = Some(d);
+                    } else {
+                        *self.rt.doc_mut() = Some(d);
+                    }
+                    if self
+                        .rt
+                        .doc()
+                        .as_ref()
+                        .map(|d| !d.cues.is_empty())
+                        .unwrap_or(false)
+                    {
+                        self.library.indexed_mut().insert(ep);
+                    }
+                }
+                true
+            }
             AppEvent::Graph { ep, res } => {
                 self.done(Task::Graph);
                 match res {
