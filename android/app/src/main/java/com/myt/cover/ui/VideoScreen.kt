@@ -53,6 +53,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
     val playing = videoMode && state.isPlaying
     val buffering = videoMode && state.isBuffering
     var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
+    var lineTarget by remember(ep.id) { mutableStateOf<LineTarget?>(null) }
     val transcriptState = vm.transcriptState
     val durationMs = (if (isCurrent && state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
     val posMs = (if (videoMode) state.positionMs else vm.progressMs(ep)).coerceIn(0L, durationMs)
@@ -397,13 +398,18 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .cleanClick {
+                                            .cleanCombinedClick(
+                                            onClick = {
                                                 if (!ep.hasAudio) {
                                                     vm.toast("该集没有可播放的音频或视频地址")
                                                 } else {
                                                     vm.playAndSeek(ep, (line.startSec * 1000.0).toLong())
                                                 }
-                                            }
+                                            },
+                                            onLongClick = {
+                                                lineTarget = LineTarget(ep.id, line.en, line.zh, line.startSec)
+                                            },
+                                        )
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(if (active) Tokens.A14 else Tokens.A06)
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -454,6 +460,9 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
             "reader" -> GlassSheet(title = "字幕样式", onDismiss = { sheet = null }) {
                 ReaderSettingsContent(vm)
             }
+        }
+        lineTarget?.let { target ->
+            LineActionSheet(vm = vm, target = target, onDismiss = { lineTarget = null })
         }
     }
 }

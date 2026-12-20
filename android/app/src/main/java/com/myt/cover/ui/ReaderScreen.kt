@@ -78,6 +78,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var asrSheet by remember(episodeId) { mutableStateOf(false) }
     var askSheet by remember(episodeId) { mutableStateOf(false) }
     var adSheet by remember(episodeId) { mutableStateOf(false) }
+    var lineTarget by remember(episodeId) { mutableStateOf<LineTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
@@ -468,6 +469,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             searchEn = if (searchOpen) hitsByEn else emptyMap(),
                             searchZh = if (searchOpen) hitsByZh else emptyMap(),
                             activeHit = if (searchOpen) activeHit else null,
+                            onLineLongPress = { line ->
+                                lineTarget = LineTarget(ep.id, line.en, line.zh, line.startSec)
+                            },
                             modifier = Modifier.weight(1f).then(
                                 if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
                             ),
@@ -499,6 +503,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     AdRangesPanel(vm, ep, lines)
                 }
             }
+        }
+        lineTarget?.let { target ->
+            LineActionSheet(vm = vm, target = target, onDismiss = { lineTarget = null })
         }
     }
 }
@@ -548,6 +555,7 @@ private fun TranscriptList(
     searchEn: Map<Int, List<IntRange>>,
     searchZh: Map<Int, List<IntRange>>,
     activeHit: SearchHit?,
+    onLineLongPress: (TranscriptLine) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = vm.playbackState
@@ -615,11 +623,7 @@ private fun TranscriptList(
                             }
                         },
                         onLongClick = {
-                            if (!ep.hasAudio) {
-                                vm.toast("该集没有可播放的音频或视频地址")
-                            } else {
-                                vm.repeatLine(ep.id, i, 3)
-                            }
+                            onLineLongPress(line)
                         },
                     )
                     .padding(vertical = 7.dp),

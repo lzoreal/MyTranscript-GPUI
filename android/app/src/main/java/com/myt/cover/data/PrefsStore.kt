@@ -120,6 +120,11 @@ class PrefsStore(context: Context) {
         get() = sp.getString("notes", "[]") ?: "[]"
         set(value) = sp.edit().putString("notes", value).apply()
 
+    /** 句子书签 JSON。 */
+    var bookmarksJson: String
+        get() = sp.getString("bookmarks", "[]") ?: "[]"
+        set(value) = sp.edit().putString("bookmarks", value).apply()
+
     fun loadProgress(): MutableMap<String, Long> {
         val result = HashMap<String, Long>()
         val raw = sp.getString("progress", null) ?: return result

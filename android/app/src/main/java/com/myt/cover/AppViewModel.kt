@@ -51,6 +51,8 @@ import com.myt.cover.reader.AdEdit
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AdScan
 import com.myt.cover.reader.AskHit
+import com.myt.cover.reader.BookmarkItem
+import com.myt.cover.reader.Bookmarks
 import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.Excerpts
@@ -234,6 +236,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var excerpts by mutableStateOf(Excerpts.decode(prefs.excerptsJson))
         private set
     var notes by mutableStateOf(Intensive.decodeNotes(prefs.notesJson))
+        private set
+    var bookmarks by mutableStateOf(Bookmarks.decode(prefs.bookmarksJson))
         private set
     var skipAds by mutableStateOf(prefs.skipAds)
         private set
@@ -1965,6 +1969,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.notesJson = Intensive.encodeNotes(next)
         intensiveNote = ""
         toast("复述已存进本集笔记。")
+    }
+
+    // ---------- 句子长按卡：记一条笔记 / 书签 ----------
+
+    fun addLineNote(episode: Episode, en: String, zh: String) {
+        val body = buildString {
+            append(en.trim())
+            if (zh.isNotBlank()) {
+                append("\n")
+                append(zh.trim())
+            }
+        }
+        if (body.isBlank()) return
+        val item = NoteItem(
+            episodeId = episode.id,
+            title = episode.title,
+            body = body,
+            at = System.currentTimeMillis(),
+        )
+        val next = notes + item
+        notes = next
+        prefs.notesJson = Intensive.encodeNotes(next)
+        toast("笔记已保存 · 本集共 ${next.count { it.episodeId == episode.id }} 条")
+    }
+
+    fun isLineBookmarked(episodeId: String, startSec: Double): Boolean =
+        bookmarks.any { Bookmarks.keyOf(it.episodeId, it.startSec) == Bookmarks.keyOf(episodeId, startSec) }
+
+    fun addLineBookmark(episode: Episode, en: String, zh: String, startSec: Double) {
+        val key = Bookmarks.keyOf(episode.id, startSec)
+        if (bookmarks.any { Bookmarks.keyOf(it.episodeId, it.startSec) == key }) {
+            toast("这一句已在书签里")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val item = BookmarkItem(
+            id = "${episode.id}:$now",
+            episodeId = episode.id,
+            episodeTitle = episode.title,
+            showName = show(episode.showId)?.name.orEmpty(),
+            en = en.trim(),
+            zh = zh.trim(),
+            startSec = startSec,
+            at = now,
+        )
+        val next = (bookmarks + item).takeLast(Bookmarks.MAX)
+        bookmarks = next
+        prefs.bookmarksJson = Bookmarks.encode(next)
+        toast("已加为书签 · 共 ${next.size} 条")
+    }
+
+    fun removeLineBookmark(episodeId: String, startSec: Double) {
+        val key = Bookmarks.keyOf(episodeId, startSec)
+        val next = bookmarks.filterNot { Bookmarks.keyOf(it.episodeId, it.startSec) == key }
+        if (next.size == bookmarks.size) return
+        bookmarks = next
+        prefs.bookmarksJson = Bookmarks.encode(next)
+        toast("已移除书签")
     }
 
     private fun clearRepeat() {
