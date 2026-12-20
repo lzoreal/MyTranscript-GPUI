@@ -52,7 +52,10 @@ import com.myt.cover.data.LocalFilesCodec
 import com.myt.cover.data.LocalFilesRules
 import com.myt.cover.data.NetMode
 import com.myt.cover.data.NetRoute
+import com.myt.cover.data.NetKind
 import com.myt.cover.data.NetRouteRules
+import com.myt.cover.data.LocalImportRules
+import com.myt.cover.data.LocalRecorder
 import com.myt.cover.data.OfflineAsrRepository
 import com.myt.cover.data.OpmlCodec
 import com.myt.cover.data.OpmlFeed
@@ -338,6 +341,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var localActiveId by mutableStateOf<String?>(null)
         private set
+    var localLinkImporting by mutableStateOf(false)
+        private set
+    var localLinkError by mutableStateOf<String?>(null)
+        private set
+    var localRecording by mutableStateOf(false)
+        private set
+    var localRecordElapsedMs by mutableStateOf(0L)
+        private set
+    var localRecordLiveText by mutableStateOf("")
+        private set
+    var localRecordLiveActive by mutableStateOf(false)
+        private set
+    var localRecordSaving by mutableStateOf(false)
+        private set
+    private var localRecorder: LocalRecorder? = null
+    private var localRecordStartedAt = 0L
+    private var localRecordTimerJob: Job? = null
     private var localBatchJob: Job? = null
     var radioStations by mutableStateOf<List<RadioStation>>(emptyList())
         private set
@@ -1010,6 +1030,204 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (firstError != null) toast("导入失败：$firstError")
         }
+    }
+
+    fun clearLocalLinkError() {
+        localLinkError = null
+    }
+
+    /** 从 http/https 音频直链导入到本机：真实下载、校验非 HTML、落盘 local_audio 并读取真实时长。 */
+    fun importLocalAudioFromLink(raw: String, onResult: (Boolean) -> Unit = {}) {
+        if (localLinkImporting) return
+        val link = LocalImportRules.parseLink(raw)
+        if (link == null) {
+            localLinkError = "请输入有效的 http/https 音频直链"
+            onResult(false)
+            return
+        }
+        localLinkImporting = true
+        localLinkError = null
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            var added: LocalAudio? = null
+            var error: String? = null
+            withContext(Dispatchers.IO) {
+                var conn: java.net.HttpURLConnection? = null
+                var tmp: File? = null
+                var dest: File? = null
+                try {
+                    conn = NetRoute.open(link, NetKind.AUDIO).apply {
+                        connectTimeout = 10_000
+                        readTimeout = 30_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "MyTranscript-Android/0.1 (Local Import)")
+                        setRequestProperty("Accept", "audio/*,*/*;q=0.5")
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        error = "HTTP $code"
+                    } else {
+                        val contentType = conn.contentType
+                        if (LocalImportRules.looksLikeNonAudio(contentType)) {
+                            error = "链接不是音频直链（返回 ${contentType?.substringBefore(';')?.trim()}）"
+                        } else {
+                            val dir = File(app.filesDir, "local_audio").apply { mkdirs() }
+                            val name = LocalImportRules.suggestName(link, contentType)
+                            val id = LocalFilesRules.nextId(localFiles.map { it.id }.toSet(), System.currentTimeMillis())
+                            val file = File(dir, id + "." + LocalImportRules.displayExtension(name))
+                            dest = file
+                            val part = File(dir, "$id.tmp")
+                            tmp = part
+                            var total = 0L
+                            conn.inputStream.use { input ->
+                                part.outputStream().use { out ->
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        if (Thread.currentThread().isInterrupted) throw InterruptedException("导入已取消")
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        total += n
+                                        if (total > 512L * 1024L * 1024L) throw IllegalStateException("音频超过 512 MB 上限")
+                                        out.write(buf, 0, n)
+                                    }
+                                }
+                            }
+                            if (total <= 0L) throw IllegalStateException("链接返回空内容")
+                            if (file.exists()) file.delete()
+                            if (!part.renameTo(file)) {
+                                part.copyTo(file, overwrite = true)
+                                part.delete()
+                            }
+                            tmp = null
+                            var duration = 0L
+                            val mmr = MediaMetadataRetriever()
+                            try {
+                                mmr.setDataSource(file.absolutePath)
+                                duration = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                            } catch (_: Throwable) {
+                            } finally {
+                                runCatching { mmr.release() }
+                            }
+                            added = LocalAudio(id, name, file.absolutePath, duration, false, "", System.currentTimeMillis())
+                        }
+                    }
+                } catch (t: Throwable) {
+                    if (error == null) error = t.message ?: t.javaClass.simpleName
+                    runCatching { tmp?.delete() }
+                    runCatching { dest?.delete() }
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+            val imported = added
+            if (imported != null) {
+                val snapshot = localFiles + imported
+                localFiles = snapshot
+                withContext(Dispatchers.IO) { prefs.localFilesJson = LocalFilesCodec.encode(snapshot) }
+                toast("已从链接导入：${imported.name}")
+            }
+            localLinkImporting = false
+            localLinkError = error
+            if (error != null) toast("导入失败：$error")
+            onResult(imported != null)
+        }
+    }
+
+    /** 「录一段」：开始本地录音；离线 Vosk 模型已就绪时同时开启边录边转写。 */
+    fun startLocalRecording() {
+        if (localRecording || localRecordSaving) return
+        val app = getApplication<Application>()
+        localRecordElapsedMs = 0L
+        localRecordLiveText = ""
+        val live = runCatching { asrRepository.openLiveSession() }.getOrNull()
+        val recorder = LocalRecorder(app, live)
+        try {
+            recorder.start { text -> mainHandler.post { if (localRecording) localRecordLiveText = text } }
+        } catch (t: Throwable) {
+            runCatching { live?.close() }
+            recorder.cancel()
+            localRecordLiveActive = false
+            toast("无法开始录音：${t.message ?: t.javaClass.simpleName}")
+            return
+        }
+        localRecorder = recorder
+        localRecording = true
+        localRecordLiveActive = live != null
+        localRecordStartedAt = SystemClock.elapsedRealtime()
+        localRecordTimerJob?.cancel()
+        localRecordTimerJob = viewModelScope.launch {
+            while (isActive && localRecording) {
+                localRecordElapsedMs = (SystemClock.elapsedRealtime() - localRecordStartedAt).coerceAtLeast(0L)
+                delay(100)
+            }
+        }
+    }
+
+    /** 停止录音并落盘为本地文件；模型就绪时直接写入边录边转写得到的文字稿。 */
+    fun stopLocalRecording() {
+        val recorder = localRecorder ?: return
+        if (localRecordSaving) return
+        localRecordTimerJob?.cancel()
+        localRecordTimerJob = null
+        localRecording = false
+        localRecordSaving = true
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val recorded = withContext(Dispatchers.IO) { recorder.stop() }
+            localRecorder = null
+            if (recorded == null) {
+                localRecordSaving = false
+                localRecordLiveText = ""
+                toast("录音失败：${recorder.lastError ?: "没有采集到音频"}")
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(now))
+            val name = LocalFilesRules.normalizeName("录音 $stamp.wav")
+            val id = LocalFilesRules.nextId(localFiles.map { it.id }.toSet(), now)
+            var txPath = ""
+            var finalPath = recorded.file.absolutePath
+            withContext(Dispatchers.IO) {
+                val dir = File(app.filesDir, "local_audio").apply { mkdirs() }
+                val target = File(dir, "$id.wav")
+                if (recorded.file.absolutePath != target.absolutePath) {
+                    if (recorded.file.renameTo(target)) finalPath = target.absolutePath
+                }
+                val tx = recorded.transcript
+                if (tx != null) {
+                    val txDir = File(app.filesDir, "local_transcripts").apply { mkdirs() }
+                    val txFile = File(txDir, "$id.json")
+                    txFile.writeText(AsrTranscriptCodec.encode(tx))
+                    txPath = txFile.absolutePath
+                }
+                prefs.localFilesJson = LocalFilesCodec.encode(
+                    localFiles + LocalAudio(id, name, finalPath, recorded.durationMs, tx != null, txPath, now)
+                )
+            }
+            val item = LocalAudio(id, name, finalPath, recorded.durationMs, txPath.isNotBlank(), txPath, now)
+            localFiles = localFiles + item
+            localRecordSaving = false
+            localRecordLiveText = ""
+            if (item.done) {
+                toast("录音已保存并完成转写：${item.name}")
+            } else {
+                toast("录音已保存（${StatsRules.formatListened(item.durationMs)}）· 可点批量转写")
+            }
+        }
+    }
+
+    /** 取消录音并删除临时音频。 */
+    fun cancelLocalRecording() {
+        if (localRecordSaving) return
+        localRecordTimerJob?.cancel()
+        localRecordTimerJob = null
+        localRecorder?.cancel()
+        localRecorder = null
+        localRecording = false
+        localRecordElapsedMs = 0L
+        localRecordLiveText = ""
+        localRecordLiveActive = false
+        toast("已取消录音")
     }
 
     fun removeLocalAudio(id: String) {
@@ -4164,6 +4382,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         // 收尾：逐一取消全部在飞协程/任务表，并摘除 mainHandler 里尚未派发的延迟回调。
+        runCatching { localRecordTimerJob?.cancel() }
+        runCatching { localRecorder?.cancel() }
         listOf(
             tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, localBatchJob, radioJob,
             syncJob, autoBackupJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,

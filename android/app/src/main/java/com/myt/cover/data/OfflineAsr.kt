@@ -65,6 +65,66 @@ object VoskResultParser {
     }
 }
 
+/** 录音时的实时 Vosk 会话：喂入 16 kHz 单声道 PCM，返回已确认句子 + 当前 partial 的实时文本。 */
+class VoskLiveSession internal constructor(
+    private val model: Model,
+    private val recognizer: Recognizer,
+) : java.io.Closeable {
+    private val segments = ArrayList<VoskSegment>()
+    @Volatile private var closed = false
+
+    fun accept(samples: ShortArray, count: Int): String {
+        if (closed || count <= 0) return ""
+        val ended = recognizer.acceptWaveForm(samples, count)
+        if (ended) {
+            VoskResultParser.parseSegment(recognizer.result)?.let { segments.add(it) }
+        }
+        val partial = runCatching { JSONObject(recognizer.partialResult).optString("partial").trim() }.getOrDefault("")
+        return render(partial)
+    }
+
+    private fun render(partial: String): String {
+        val all = ArrayList<String>(segments.size + 1)
+        segments.forEach { if (it.text.isNotBlank()) all.add(it.text) }
+        if (partial.isNotBlank()) all.add(partial)
+        return all.joinToString(" ").trim()
+    }
+
+    /** 录音结束后收尾：把最终结果并入段落并生成与离线转写同格式的 TranscriptResult。 */
+    fun buildResult(durationSec: Double): com.myt.cover.model.TranscriptResult? {
+        if (closed) return null
+        val lastEnd = segments.lastOrNull()?.endSec ?: 0.0
+        VoskResultParser.parseSegment(
+            json = recognizer.finalResult,
+            fallbackStartSec = lastEnd,
+            fallbackEndSec = maxOf(lastEnd + 0.4, durationSec),
+        )?.let { segments.add(it) }
+        val lines = segments.mapIndexed { index, seg ->
+            com.myt.cover.model.TranscriptLine(
+                index = index,
+                startSec = seg.startSec,
+                endSec = seg.endSec,
+                en = seg.text,
+                zh = "",
+                words = seg.words,
+            )
+        }
+        if (lines.isEmpty()) return null
+        return com.myt.cover.model.TranscriptResult(
+            lines = lines,
+            source = com.myt.cover.model.TranscriptSource.ASR,
+            note = "离线 ASR · Vosk 英文小模型 · 录音边录边转写（仅英文，无中文译文）",
+        )
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        runCatching { recognizer.close() }
+        runCatching { model.close() }
+    }
+}
+
 /** 离线 ASR 文字稿的磁盘缓存格式（区别于在线 JSON 文字稿）。 */
 object AsrTranscriptCodec {
     private const val NOTE_DEFAULT = "离线 ASR · Vosk 英文小模型 · 本机转写"
@@ -173,6 +233,17 @@ class OfflineAsrRepository(private val context: Context) {
 
     fun isModelReady(): Boolean =
         File(modelDir, "am/final.mdl").isFile && File(modelDir, "conf/model.conf").isFile
+
+    /** 为「录一段」打开实时 Vosk 会话；模型未下载或加载失败返回 null（此时仍可只录音）。 */
+    fun openLiveSession(): VoskLiveSession? {
+        if (!isModelReady()) return null
+        return runCatching {
+            val model = Model(modelDir.absolutePath)
+            val recognizer = Recognizer(model, 16000f)
+            recognizer.setWords(true)
+            VoskLiveSession(model, recognizer)
+        }.getOrNull()
+    }
 
     fun modelSizeBytes(): Long =
         if (!modelDir.exists()) 0L else modelDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }

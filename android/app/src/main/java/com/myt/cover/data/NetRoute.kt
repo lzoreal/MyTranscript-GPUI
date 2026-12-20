@@ -24,6 +24,7 @@ enum class NetKind(val mirrorable: Boolean) {
     COVER(true),
     TRANSCRIPT(true),
     CATALOG(true),
+    AUDIO(true),
     API(false),
 }
 
