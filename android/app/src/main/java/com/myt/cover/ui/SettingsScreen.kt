@@ -1,0 +1,677 @@
+package com.myt.cover.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.reader.ReaderStyle
+import com.myt.cover.reader.SkipLevel
+import kotlin.math.abs
+
+private data class SettingRow(
+    val key: String,
+    val icon: MpIconKind,
+    val name: String,
+    val value: String,
+)
+
+@Composable
+fun SettingsScreen(vm: AppViewModel) {
+    val show = vm.currentShow()
+    var query by remember { mutableStateOf("") }
+    var sheet by remember { mutableStateOf<String?>(null) }
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) vm.exportToUri(uri) }
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) vm.importFromUri(uri) }
+    val exportOpmlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/x-opml")
+    ) { uri -> if (uri != null) vm.exportOpmlToUri(uri) }
+    val importOpmlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) vm.importOpmlFromUri(uri) }
+    val sleepText = if (vm.sleepKey == "off") "关" else vm.sleepLabel
+    val rows = listOf(
+        SettingRow(
+            "play",
+            MpIconKind.Play,
+            "播放",
+            "${formatSpeed(vm.speed)} · 睡眠$sleepText",
+        ),
+        SettingRow(
+            "reader",
+            MpIconKind.Book,
+            "文字稿与字幕",
+            "${if (vm.bilingual) "双语并排" else "仅英文"} · 字号${ReaderStyle.fontLabel(vm.readerFontSp)}",
+        ),
+        SettingRow(
+            "theme",
+            MpIconKind.Sliders,
+            "外观",
+            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)}",
+        ),
+        SettingRow(
+            "asr",
+            MpIconKind.Mic,
+            "离线语音转写",
+            if (vm.asrModelReady) "Vosk 英文模型已就绪 · ${formatBytes(vm.asrModelSize)}" else "Vosk 模型未下载 · 约 42 MB",
+        ),
+        SettingRow(
+            "subs",
+            MpIconKind.Plus,
+            "订阅与 RSS",
+            "${vm.subscriptions.size} 个节目 · ${vm.externalFeedUrls.size} 个外部源",
+        ),
+        SettingRow(
+            "data",
+            MpIconKind.Download,
+            "数据管理",
+            "下载与续传 · 导出 / 导入 · 缓存",
+        ),
+        SettingRow(
+            "plugin",
+            MpIconKind.Plug,
+            "插件",
+            if (vm.pluginCardsEnabled) "学习卡片 · 已启用" else "学习卡片 · 已停用",
+        ),
+        SettingRow(
+            "ads",
+            MpIconKind.Info,
+            "广告区间跳过",
+            if (vm.skipAds) "自动跳过已开启 · ${vm.skipLevel.label}" else "自动跳过已关闭 · ${vm.skipLevel.label}",
+        ),
+        SettingRow(
+            "about",
+            MpIconKind.More,
+            "关于",
+            "0.1.0 MVP",
+        ),
+    )
+    val q = query.trim()
+    val filtered = if (q.isEmpty()) rows else rows.filter {
+        it.name.contains(q, true) || it.value.contains(q, true)
+    }
+
+    TintBackground(show = show) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            CrumbBar(title = "设置", onBack = { vm.handleBack() })
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 128.dp),
+            ) {
+                item(key = "search") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 10.dp)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text("搜索设置项", color = Tokens.T3, fontSize = 15.sp)
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+                                cursorBrush = SolidColor(Tokens.Accent),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (query.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier.size(28.dp).cleanClick { query = "" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                            }
+                        }
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyHint("没有匹配「$q」的设置项。")
+                    }
+                }
+                items(filtered.size) { index ->
+                    val row = filtered[index]
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .cleanClick { sheet = row.key }
+                            .padding(horizontal = 8.dp, vertical = 11.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Tokens.A10),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MpIcon(row.icon, Modifier.size(18.dp), Tokens.T1)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = row.name,
+                                    color = Tokens.T1,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = row.value,
+                                    color = Tokens.T3,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
+                        }
+                    }
+                }
+                item(key = "note") {
+                    Text(
+                        text = "播放速度、睡眠定时、译文显示这些高频项，在播放页和阅读页可以直接改，不用进设置。",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    )
+                }
+            }
+        }
+        when (sheet) {
+            "play" -> GlassSheet(title = "播放", onDismiss = { sheet = null }) {
+                ToggleRow(
+                    label = "自动连播下一集",
+                    supporting = "播完后自动从头播放同节目的下一集；睡眠选「播完本集」时不连播",
+                    checked = vm.autoNext,
+                    onCheckedChange = { vm.applyAutoNext(it) },
+                )
+                ToggleRow(
+                    label = "跳过片头",
+                    supporting = "从开头播放时自动跳过前 15 秒；从上次进度续播不受影响",
+                    checked = vm.skipIntro,
+                    onCheckedChange = { vm.applySkipIntro(it) },
+                )
+                SheetSectionLabel("默认倍速")
+                AppViewModel.SPEED_OPTIONS.forEach { value ->
+                    val selected = abs(vm.speed - value) < 0.01f
+                    SheetRow(
+                        label = "${formatSpeed(value)} 倍速",
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applySpeed(value)
+                        sheet = null
+                    }
+                }
+                SheetSectionLabel("睡眠定时")
+                SLEEP_OPTIONS.forEach { opt ->
+                    SheetRow(
+                        label = opt.label,
+                        selected = vm.sleepKey == opt.key,
+                        value = if (vm.sleepKey == opt.key) "当前" else null,
+                    ) {
+                        vm.setSleep(opt.key)
+                        sheet = null
+                    }
+                }
+                SheetSectionLabel("跳转")
+                SheetRow(
+                    label = "快退 / 快进",
+                    supporting = "播放页左右跳转按钮的步长",
+                    value = "${vm.seekBackSec}″ / ${vm.seekForwardSec}″",
+                ) {
+                    sheet = "seek"
+                }
+            }
+            "seek" -> GlassSheet(title = "快退 / 快进", onDismiss = { sheet = null }) {
+                SheetSectionLabel("快退")
+                AppViewModel.SEEK_BACK_OPTIONS.forEach { sec ->
+                    val selected = vm.seekBackSec == sec
+                    SheetRow(
+                        label = "快退 $sec 秒",
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applySeekBack(sec)
+                    }
+                }
+                SheetSectionLabel("快进")
+                AppViewModel.SEEK_FORWARD_OPTIONS.forEach { sec ->
+                    val selected = vm.seekForwardSec == sec
+                    SheetRow(
+                        label = "快进 $sec 秒",
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applySeekForward(sec)
+                    }
+                }
+                Text(
+                    text = "播放页左右两侧的跳转按钮会立即使用新的步长；默认快退 15 秒、快进 30 秒。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "reader" -> GlassSheet(title = "文字稿与字幕", onDismiss = { sheet = null }) {
+                ReaderSettingsContent(vm)
+            }
+            "theme" -> GlassSheet(title = "外观", onDismiss = { sheet = null }) {
+                SheetSectionLabel("壁纸样式")
+                AppViewModel.WALLPAPERS.forEach { (key, label) ->
+                    val selected = vm.wallpaper == key
+                    SheetRow(
+                        label = label,
+                        supporting = when (key) {
+                            "tint" -> "当前节目封面主色逐层渐变（默认）"
+                            "dusk" -> "封面色向暮色紫压暗，低对比夜间氛围"
+                            "split" -> "上半亮、下半深的分层封面色"
+                            "noir" -> "封面色大幅压向墨黑，只保留少量染色"
+                            else -> null
+                        },
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyWallpaper(key)
+                    }
+                }
+                SheetSectionLabel("封面染色强度")
+                AppViewModel.TINT_STRENGTHS.forEach { (value, label) ->
+                    val selected = abs(vm.tintStrength - value) < 0.01f
+                    SheetRow(
+                        label = label,
+                        supporting = when (value) {
+                            0.75f -> "更接近默认深色，封面色更克制"
+                            1f -> "标准映射：c1 主色 → c2 深色"
+                            else -> "提高主色饱和度与占比"
+                        },
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyTintStrength(value)
+                    }
+                }
+                Text(
+                    text = "壁纸与强度只改变封面染色背景的派生方式，颜色仍然完全来自当前节目封面的主色，没有独立主题色。封面墙栏数在封面墙双指捏合调整，也可在下方直接选择。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+                SheetSectionLabel("封面墙栏数")
+                AppViewModel.WALL_COLS_OPTIONS.forEach { cols ->
+                    val selected = vm.wallCols == cols
+                    SheetRow(
+                        label = "$cols 栏",
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyWallCols(cols)
+                    }
+                }
+            }
+            "subs" -> GlassSheet(title = "订阅与 RSS · ${vm.subscriptions.size} 个订阅", onDismiss = { sheet = null }) {
+                var feedInput by remember { mutableStateOf("") }
+                Text(
+                    text = "点击切换内置节目的订阅状态。外部 RSS 源会真实抓取并解析频道与单集（音频 / 视频 enclosure、章节、时长），成功后自动加入封面墙、订阅与搜索；也可通过 OPML 导入，未匹配内置节目的源会按外部 RSS 源处理。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+                SheetSectionLabel("添加外部 RSS 源 · ${vm.externalFeedUrls.size} 个")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Tokens.A10)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (feedInput.isEmpty()) {
+                            Text("https://example.com/feed.xml", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                        }
+                        BasicTextField(
+                            value = feedInput,
+                            onValueChange = { feedInput = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            cursorBrush = SolidColor(Tokens.Accent),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PrimaryPill(
+                        text = "添加",
+                        height = 32.dp,
+                        fontSize = 12.sp,
+                        onClick = {
+                            if (vm.addExternalFeed(feedInput)) feedInput = ""
+                        },
+                    )
+                }
+                if (vm.externalFeedUrls.isEmpty()) {
+                    Text(
+                        text = "还没有外部 RSS 源。添加 feed URL 后会在后台下载并解析，缓存到应用私有目录；RSS 中若包含 podcast:chapters / psc:chapter 或 video enclosure 会一并生效。",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                    )
+                } else {
+                    vm.externalFeedUrls.forEach { url ->
+                        val st = vm.externalFeedStates[url]
+                        val host = url.substringAfter("://").substringBefore("/")
+                        val loading = st?.loading == true
+                        val error = st?.error
+                        val name = st?.showName?.takeIf { it.isNotBlank() } ?: host
+                        SheetRow(
+                            label = when {
+                                loading -> "$name · 加载中…"
+                                error != null -> "$name · 上次失败"
+                                else -> name
+                            },
+                            supporting = when {
+                                loading -> "正在抓取并解析 RSS… · $url"
+                                error != null -> "失败原因：$error"
+                                st != null && st.episodeCount > 0 -> "${st.episodeCount} 集 · 已加入封面墙与订阅 · $url"
+                                else -> url
+                            },
+                            value = when {
+                                loading -> "加载中"
+                                error != null -> "失败"
+                                st != null && st.episodeCount > 0 -> "已解析"
+                                else -> null
+                            },
+                        ) {
+                            vm.refreshExternalFeed(url)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PrimaryPill(
+                                text = "刷新",
+                                primary = false,
+                                height = 30.dp,
+                                fontSize = 11.sp,
+                                onClick = { vm.refreshExternalFeed(url) },
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            PrimaryPill(
+                                text = "移除源",
+                                primary = false,
+                                height = 30.dp,
+                                fontSize = 11.sp,
+                                onClick = { vm.removeExternalFeed(url) },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+                SheetSectionLabel("OPML 导入导出")
+                SheetRow(
+                    label = "导出 OPML",
+                    supporting = "把当前 ${vm.subscriptions.size} 个已订阅节目（含外部 RSS）写成 .opml 文件",
+                    value = "${vm.subscriptions.size} 个节目",
+                ) {
+                    exportOpmlLauncher.launch("myt-subscriptions.opml")
+                }
+                SheetRow(
+                    label = "导入 OPML",
+                    supporting = "按 feed 地址 / 标题 / slug 匹配内置节目；未匹配的源作为外部 RSS 添加",
+                    value = "从文件",
+                ) {
+                    importOpmlLauncher.launch(arrayOf("*/*"))
+                }
+                SheetSectionLabel("内置节目")
+                vm.shows.filterNot { it.external }.forEach { s ->
+                    val on = vm.isSubscribed(s.id)
+                    SheetRow(
+                        label = s.name,
+                        supporting = "${s.host} · ${s.cat}",
+                        selected = on,
+                        value = if (on) "已订阅" else "未订阅",
+                    ) {
+                        vm.toggleSubscription(s.id)
+                    }
+                }
+            }
+            "asr" -> GlassSheet(title = "离线语音转写 · Vosk", onDismiss = { sheet = null }) {
+                AsrPanel(vm, vm.currentEpisode(), showDeleteModel = true)
+                Text(
+                    text = "模型：vosk-model-small-en-us-0.15（alphacephei.com，约 42 MB），下载时先写 .part 并支持 Range 续传，解压到应用私有目录 files/vosk/model。转写全程不联网、不上传；目前仅识别英文且没有中文译文，结果按单集缓存到本机。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "data" -> GlassSheet(title = "数据管理", onDismiss = { sheet = null }) {
+                SheetSectionLabel("本地文件同步（账号无后端）")
+                SheetRow(
+                    label = "导出全部数据",
+                    supporting = "进度 / 订阅 / 收藏 / 偏好写成 JSON，可在另一台设备导入合并；不含音频与文字稿",
+                    value = "${vm.progress.size} 集进度",
+                ) {
+                    exportJsonLauncher.launch("myt-sync.json")
+                }
+                SheetRow(
+                    label = "导入数据并合并",
+                    supporting = "进度取较大值，订阅与收藏取并集，偏好以导入文件为准",
+                    value = "从 JSON 文件",
+                ) {
+                    importJsonLauncher.launch(arrayOf("*/*"))
+                }
+                SheetSectionLabel("下载")
+                SheetRow(
+                    label = "下载管理",
+                    supporting = "查看已下载音频、正在下载的任务与占用空间",
+                    value = "${vm.downloadedIds.size} 集 · ${formatBytes(vm.downloadedTotalBytes())}",
+                ) {
+                    sheet = null
+                    vm.openDownloads()
+                }
+                SheetSectionLabel("离线语音（Vosk）")
+                SheetRow(
+                    label = if (vm.asrModelReady) "离线语音模型已就绪" else "离线语音模型未下载",
+                    supporting = "Vosk 英文小模型约 42 MB；下载并解压后可在本机转写已下载音频，仅英文、无中文译文",
+                    value = if (vm.asrModelReady) formatBytes(vm.asrModelSize) else "管理",
+                ) {
+                    sheet = "asr"
+                }
+                SheetSectionLabel("清理")
+                SheetRow(
+                    label = "清空收听进度",
+                    supporting = "重置全部单集的收听进度与继续收听列表",
+                ) {
+                    vm.clearProgress()
+                    sheet = null
+                }
+                SheetRow(
+                    label = "清空文字稿缓存",
+                    supporting = "删除已缓存的在线文字稿与本机离线 ASR 结果（内置稿与离线语音模型不受影响）",
+                ) {
+                    vm.clearTranscriptCache()
+                    sheet = null
+                }
+                Text(
+                    text = "收听进度与偏好只保存在本机 SharedPreferences，不上传。当前已记录 ${vm.progress.size} 集进度，收藏 ${vm.favorites.size} 集。账号同步当前以导出／导入 JSON 文件实现，没有云端服务器。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "plugin" -> GlassSheet(title = "插件", onDismiss = { sheet = null }) {
+                ToggleRow(
+                    label = "学习卡片",
+                    supporting = "从当前单集的真实文字稿挑 4 句中英文句子生成卡片，点「去听」跳到对应时间点",
+                    checked = vm.pluginCardsEnabled,
+                    onCheckedChange = { vm.applyPluginCards(it) },
+                )
+                SheetRow(
+                    label = "打开学习卡片",
+                    supporting = "使用当前单集（${vm.currentEpisode()?.title ?: "未选中单集"}）的文字稿生成卡片",
+                    value = if (vm.pluginCardsEnabled) "打开" else "已停用",
+                ) {
+                    if (!vm.pluginCardsEnabled) {
+                        vm.toast("学习卡片已停用，请先打开开关")
+                    } else {
+                        sheet = null
+                        vm.openPluginCards()
+                    }
+                }
+                Text(
+                    text = "插件页为内置轻量实现：不加载外部插件包，仅控制学习卡片页的启用状态；卡片内容随当前单集与文字稿实时生成。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "ads" -> GlassSheet(title = "广告区间跳过", onDismiss = { sheet = null }) {
+                ToggleRow(
+                    label = "自动跳过已识别的广告区间",
+                    supporting = "仅在播放本集时生效：播放到疑似广告/推广/寒暄区间会自动跳到段尾；离开该集或关闭开关即停止",
+                    checked = vm.skipAds,
+                    onCheckedChange = { vm.toggleAdAutoSkip() },
+                )
+                SheetSectionLabel("跳过级别")
+                SkipLevel.entries.forEach { level ->
+                    val selected = vm.skipLevel == level
+                    SheetRow(
+                        label = level.label,
+                        supporting = when (level) {
+                            SkipLevel.Ads -> "只自动跳过明确广告（sponsored by / 本节目由…赞助 / 优惠码 等）"
+                            SkipLevel.AdsPromo -> "同时跳过广告与自我推广（subscribe / patreon / 周边 等）"
+                            SkipLevel.All -> "连同开场客套与题外话（how are you doing / 题外话 等）一起跳过"
+                        },
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applySkipLevel(level)
+                    }
+                }
+                Text(
+                    text = "广告区间由本机文字稿启发式扫描得出（对齐桌面端 adscan 口径），没有接 AI 语义识别，可能漏判或误判；可在单集页「广告区间」面板逐段核对、忽略或手动标记，单集页「跳过这段」可随时手动跳过。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "about" -> GlassSheet(title = "关于 MyTranscript", onDismiss = { sheet = null }) {
+                Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+                    Text(
+                        text = "MyTranscript Cover MVP",
+                        color = Tokens.T1,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "版本 0.1.0 · 原生 Kotlin + Jetpack Compose + Media3",
+                        color = Tokens.T2,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Text(
+                        text = "· 视觉与信息架构对照 cover-tint-2026 原型\n" +
+                            "· 节目：内置 14 个 MyTranscript catalog 节目（各 20 集真实音频）+ The Pragmatic Engineer 示例单集（无在线音频）；另可添加外部 RSS 源（也支持 OPML 导入未匹配源），解析后并入封面墙、订阅与搜索\n" +
+                            "· 封面：内置节目使用打包在离线 assets 的 15 张真实 400×400 封面图；外部源无封面时按源名生成渐变字母封面\n" +
+                            "· 文字稿：内置 1 集真实双语稿；其余按 catalog / 外部 RSS 的 transcript 地址在线拉取并缓存；失败且无离线 ASR 结果时回退到明确标注的示例稿\n" +
+                            "· 章节：仅使用真实数据源（节目 RSS 的 psc:chapter 内联章节或 podcast:chapters 指向的 Podcast Chapters JSON）；没有章节数据时显示「无章节」，不再按单集时长均分假章节\n" +
+                            "· 下载：任务清单持久化到 tasks.json，.part 分片支持 HTTP Range（206）续传，进程被杀后重新打开自动继续未完成任务，显式取消或删除才清理\n" +
+                            "· 视频：仅当 RSS 提供真实 video enclosure（如 TWiT 视频源）时在视频页用 Media3 PlayerView 播放真实视频流；没有视频源的单集明确显示「该单集 RSS 未提供视频流」，不合成画面\n" +
+                            "· 离线 ASR：Vosk 英文小模型（首次联网下载约 42 MB 并解压到应用私有目录）；用 MediaExtractor + MediaCodec 把已下载音频解码为 16 kHz 单声道 PCM 后在本机识别，按句时间戳缓存并可在阅读页高亮\n" +
+                            "· 广告区间：按文字稿做启发式扫描（广告 / 自我推广 / 寒暄），单集页可逐段跳过、听开头前 1 秒、忽略、手动从当前时间标记；自动跳过仅在播放本集时按设置的级别生效\n" +
+                            "· 本集问答：在单集页/阅读页输入问题，350ms 防抖后只在本集文字稿里本地检索原话并高亮命中，点命中行跳到对应时间；没有接 LLM，不生成回答\n" +
+                            "· 摘录本：单集页/阅读页可「摘录当前句」（当前句及前后各一句），上限 500 条，可跳转、删除、确认清空并导出 JSON 文件\n" +
+                            "· 精听四步与逐句复读：盲听（压暗文字稿）/ 看稿（滚到当前句）/ 跟读（连播当前句 3 遍）/ 复述（存为本集笔记），进度按集存本机；阅读页长按句子或点「复读当前句」连播 3 遍\n" +
+                            "· Podcasting 2.0：RSS 提供 podcast:person 时显示「谁在这集里」，提供 podcast:alternateEnclosure 时显示「这一集的其他音源」并可复制直链；两者都没有时整块不渲染\n" +
+                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 广告区间与自动跳过 / 本集问答本地检索 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON 文件式同步 / 壁纸与染色强度 / 收听统计\n" +
+                            "· 明确限制：账号同步仍无云端后端（仅本地 JSON 导出导入）；广告扫描是文本启发式、没有接 AI 语义识别，可能漏判或误判；本集问答仅本地检索原话，没有接 AI 接口也不生成答案；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 是否提供对应数据；摘录本、精听进度与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
+                        color = Tokens.T2,
+                        fontSize = 13.sp,
+                        lineHeight = 21.sp,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SheetSectionLabel(text: String) {
+    Text(
+        text = text,
+        color = Tokens.T3,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.4.sp,
+        modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 2.dp),
+    )
+}

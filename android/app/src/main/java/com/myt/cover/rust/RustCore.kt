@@ -1,0 +1,487 @@
+package com.myt.cover.rust
+
+import android.util.Log
+import com.myt.cover.data.OpmlFeed
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.model.WordTime
+import com.myt.cover.playback.ListeningSummary
+import com.myt.cover.playback.PlaybackRules
+import com.myt.cover.playback.ShowListening
+import com.myt.cover.reader.AdCue
+import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.ReaderTextMetrics
+import com.myt.cover.reader.SearchField
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** 内核检索的一处命中：行号、命中的字段（英文原文 / 中文译文）、UTF-16 闭区间下标。 */
+data class RustSearchHit(val lineIndex: Int, val field: SearchField, val range: IntRange)
+
+/**
+ * 共享 Rust 内核（gpui-probe/crates/mt-mobile，经 crates/mt-mobile-jni 编译成 libmt_mobile_jni.so）的
+ * Android 门面。
+ *
+ * 约定：每个方法返回 null 表示「内核不可用 / ABI 不符 / 调用失败 / JSON 解析失败」，调用方回退到
+ * 纯 Kotlin 实现——JVM 单测（没有 .so）与内核异常时应用都能正常工作；真机 / 模拟器上走 Rust。
+ * JNI 返回统一信封：`{"ok":true,"<key>":…}` 或 `{"ok":false,"error":"…"}`。
+ */
+object RustCore {
+    private const val TAG = "MtRustCore"
+    private const val EXPECTED_ABI = 1
+
+    val available: Boolean
+    val abiVersion: Int
+    val buildInfo: String?
+
+    /** 「Rust 内核生效」日志各只打一次，避免翻页 / 输入时刷屏；也避免自检线程先打导致漏记。 */
+    @Volatile
+    private var loggedParse = false
+
+    @Volatile
+    private var loggedSearch = false
+
+    init {
+        var abi = -1
+        var info: String? = null
+        try {
+            System.loadLibrary("mt_mobile_jni")
+            abi = nativeAbiVersion()
+            if (abi == EXPECTED_ABI) info = runCatching { nativeBuildInfo() }.getOrNull()
+        } catch (t: Throwable) {
+            log("共享 Rust 内核不可用，回退纯 Kotlin 实现：${t.message}")
+        }
+        abiVersion = abi
+        buildInfo = info
+        available = abi == EXPECTED_ABI
+        if (available) log("共享 Rust 内核已加载 abi=$abi $info")
+    }
+
+    private external fun nativeAbiVersion(): Int
+    private external fun nativeBuildInfo(): String
+    private external fun nativeTranscriptParse(raw: String): String
+    private external fun nativeTranscriptSample(): String
+    private external fun nativeTranscriptSearch(linesJson: String, query: String): String
+    private external fun nativeTranscriptSearchOpen(linesJson: String): String
+    private external fun nativeTranscriptSearchHandle(handle: Long, query: String): String
+    private external fun nativeTranscriptSearchClose(handle: Long): String
+    private external fun nativeStudyPick(linesJson: String, count: Int): String
+    private external fun nativeReaderMetrics(fontSp: Float, lead: Float): String
+    private external fun nativeAdScanAnalyze(cuesJson: String): String
+    private external fun nativeAdScanMerge(baseJson: String, aiJson: String): String
+    private external fun nativeAdScanApplyEdits(autoJson: String, hiddenJson: String, addedJson: String): String
+    private external fun nativePlaybackRepeatTick(hasLoop: Boolean, startSec: Double, endSec: Double, left: Int, elapsedSec: Double): String
+    private external fun nativePlaybackAutoNext(episodesJson: String, currentId: String, autoNext: Boolean, sleepAtEnd: Boolean): String
+    private external fun nativePlaybackStartPosition(savedMs: Long, durationMs: Long, fromBeginning: Boolean, skipIntro: Boolean, introMs: Long): String
+    private external fun nativeStatsSummarize(showsJson: String, episodesJson: String, progressJson: String): String
+    private external fun nativeStatsFormatListened(totalMs: Long): String
+    private external fun nativeOpmlParse(xml: String): String
+    private external fun nativeOpmlBuild(title: String, feedsJson: String): String
+
+    // ------------------------------------------------------------ 文字稿
+
+    /** 解析文字稿 JSON（segments / lines / transcript / 顶层数组）。 */
+    fun transcriptParse(raw: String): List<TranscriptLine>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeTranscriptParse(raw) }.getOrNull()
+        val lines = envelope(rawJson, "lines") { root ->
+            root.optJSONArray("lines")?.let(::decodeLines)
+        }
+        if (lines != null && !loggedParse) {
+            loggedParse = true
+            log("Rust 内核生效：transcriptParse lines=${lines.size}")
+        }
+        return lines
+    }
+
+    /** 原型 13 句双语示例（Rust 侧静态数据）。 */
+    fun transcriptSample(): List<TranscriptLine>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeTranscriptSample() }.getOrNull()
+        return envelope(rawJson, "lines") { root ->
+            root.optJSONArray("lines")?.let(::decodeLines)
+        }
+    }
+
+    /**
+     * 全文查找；空查询直接返回空表（不跨 JNI）。
+     *
+     * 走 Rust 侧查找会话：同一 List 实例首次查询时把整份文字稿打开成句柄（Rust 侧解析并折叠一次），
+     * 之后每次按键查找只传 `(handle, query)`，不再重复序列化整份 lines。切换稿件时关掉旧句柄；
+     * 句柄打不开（如旧 .so 缺符号）则退回一次性 `nativeTranscriptSearch`。
+     */
+    fun transcriptSearch(lines: List<TranscriptLine>, query: String): List<RustSearchHit>? {
+        if (!available) return null
+        if (query.isBlank()) return emptyList()
+        val rawJson = runCatching { searchWithSession(lines, query) }.getOrNull()
+        val hits = envelope(rawJson, "hits") { root ->
+            val arr = root.optJSONArray("hits") ?: JSONArray()
+            val out = ArrayList<RustSearchHit>(arr.length())
+            for (i in 0 until arr.length()) {
+                val h = arr.optJSONObject(i) ?: continue
+                val field = when (h.optString("f")) {
+                    "zh" -> SearchField.ZH
+                    "en" -> SearchField.EN
+                    else -> continue
+                }
+                val start = h.optInt("s", -1)
+                val end = h.optInt("e", -2)
+                if (start < 0 || end < start) continue
+                out.add(RustSearchHit(h.optInt("l", 0), field, start..end))
+            }
+            out
+        }
+        if (hits != null && !loggedSearch) {
+            loggedSearch = true
+            log("Rust 内核生效：transcriptSearch 首次查询 \"$query\" 命中 ${hits.size} 处")
+        }
+        return hits
+    }
+
+    /** 最近打开的查找会话（只保留一份，避免长稿 .so 内缓存堆积）。 */
+    private var searchHandle: Long = 0L
+    private var searchHandleLines: List<TranscriptLine>? = null
+
+    @Synchronized
+    private fun searchWithSession(lines: List<TranscriptLine>, query: String): String? {
+        val handle = handleFor(lines)
+        if (handle != 0L) {
+            val rawJson = runCatching { nativeTranscriptSearchHandle(handle, query) }.getOrNull()
+            if (rawJson != null) return rawJson
+            // 句柄调用失败（如内核侧已失效）：丢弃本句柄，本次退回一次性查找
+            releaseSearchHandle()
+        }
+        return runCatching { nativeTranscriptSearch(encodeLines(lines), query) }.getOrNull()
+    }
+
+    @Synchronized
+    private fun handleFor(lines: List<TranscriptLine>): Long {
+        if (searchHandle != 0L && searchHandleLines === lines) return searchHandle
+        releaseSearchHandle()
+        val rawJson = runCatching { nativeTranscriptSearchOpen(encodeLines(lines)) }.getOrNull()
+        val handle = envelope(rawJson, "handle") { root -> root.optLong("handle", 0L).takeIf { it != 0L } } ?: 0L
+        if (handle != 0L) {
+            searchHandle = handle
+            searchHandleLines = lines
+        }
+        return handle
+    }
+
+    @Synchronized
+    private fun releaseSearchHandle() {
+        val handle = searchHandle
+        searchHandle = 0L
+        searchHandleLines = null
+        if (handle != 0L) runCatching { nativeTranscriptSearchClose(handle) }
+    }
+
+    // ------------------------------------------------------------ 学习卡片 / 阅读排版
+
+    fun studyPick(lines: List<TranscriptLine>, count: Int): List<TranscriptLine>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeStudyPick(encodeLines(lines), count) }.getOrNull()
+        return envelope(rawJson, "lines") { root ->
+            root.optJSONArray("lines")?.let(::decodeLines)
+        }
+    }
+
+    fun readerMetrics(fontSp: Float, lead: Float): ReaderTextMetrics? {
+        if (!available) return null
+        val rawJson = runCatching { nativeReaderMetrics(fontSp, lead) }.getOrNull()
+        return envelope(rawJson, "metrics") { root ->
+            val m = root.optJSONObject("metrics") ?: return@envelope null
+            ReaderTextMetrics(
+                currentEnSp = m.getDouble("currentEnSp").toFloat(),
+                normalEnSp = m.getDouble("normalEnSp").toFloat(),
+                currentZhSp = m.getDouble("currentZhSp").toFloat(),
+                normalZhSp = m.getDouble("normalZhSp").toFloat(),
+                currentEnLineHeightSp = m.getDouble("currentEnLineHeightSp").toFloat(),
+                normalEnLineHeightSp = m.getDouble("normalEnLineHeightSp").toFloat(),
+                currentZhLineHeightSp = m.getDouble("currentZhLineHeightSp").toFloat(),
+                normalZhLineHeightSp = m.getDouble("normalZhLineHeightSp").toFloat(),
+            )
+        }
+    }
+
+    // ------------------------------------------------------------ 广告区间（mt-core::adscan）
+
+    fun adScanAnalyze(cues: List<AdCue>): List<AdRange>? {
+        if (!available) return null
+        val arr = JSONArray()
+        cues.forEach { c ->
+            arr.put(JSONObject().put("start", c.start.toDouble()).put("end", c.end.toDouble()).put("text", c.text))
+        }
+        val rawJson = runCatching { nativeAdScanAnalyze(arr.toString()) }.getOrNull()
+        return envelope(rawJson, "ranges") { root ->
+            root.optJSONArray("ranges")?.let(::decodeRanges)
+        }
+    }
+
+    fun adScanMerge(base: List<AdRange>, ai: List<AdRange>): List<AdRange>? {
+        if (!available) return null
+        val rawJson = runCatching {
+            nativeAdScanMerge(encodeRanges(base), encodeRanges(ai))
+        }.getOrNull()
+        return envelope(rawJson, "ranges") { root ->
+            root.optJSONArray("ranges")?.let(::decodeRanges)
+        }
+    }
+
+    fun adScanApplyEdits(
+        auto: List<AdRange>,
+        hidden: List<Pair<Float, Float>>,
+        added: List<AdRange>,
+    ): List<AdRange>? {
+        if (!available) return null
+        val hiddenArr = JSONArray()
+        hidden.forEach { (s, e) -> hiddenArr.put(JSONArray().put(s.toDouble()).put(e.toDouble())) }
+        val rawJson = runCatching {
+            nativeAdScanApplyEdits(encodeRanges(auto), hiddenArr.toString(), encodeRanges(added))
+        }.getOrNull()
+        return envelope(rawJson, "ranges") { root ->
+            root.optJSONArray("ranges")?.let(::decodeRanges)
+        }
+    }
+
+    // ------------------------------------------------------------ 播放 / 统计规则
+
+    fun playbackRepeatTick(loop: PlaybackRules.RepeatLoop?, elapsedSec: Double): PlaybackRules.RepeatTick? {
+        if (!available) return null
+        val rawJson = runCatching {
+            nativePlaybackRepeatTick(loop != null, loop?.startSec ?: 0.0, loop?.endSec ?: 0.0, loop?.left ?: 0, elapsedSec)
+        }.getOrNull()
+        return envelope(rawJson, "tick") { root ->
+            val tick = root.optJSONObject("tick") ?: return@envelope null
+            val nextLoop = tick.optJSONObject("loop")?.let { l ->
+                PlaybackRules.RepeatLoop(l.getDouble("startSec"), l.getDouble("endSec"), l.getInt("left"))
+            }
+            val seek = if (tick.isNull("seekToSec")) null else tick.optDouble("seekToSec")
+            PlaybackRules.RepeatTick(nextLoop, seek, tick.optBoolean("pause", false))
+        }
+    }
+
+    /** 返回下一集下标；没有下一集返回 -1，内核不可用返回 null。 */
+    fun playbackAutoNext(episodes: List<Episode>, currentId: String, autoNext: Boolean, sleepAtEnd: Boolean): Int? {
+        if (!available) return null
+        val arr = JSONArray()
+        episodes.forEach { e -> arr.put(JSONObject().put("id", e.id).put("hasAudio", e.hasAudio)) }
+        val rawJson = runCatching {
+            nativePlaybackAutoNext(arr.toString(), currentId, autoNext, sleepAtEnd)
+        }.getOrNull()
+        return envelope(rawJson, "index") { root ->
+            if (!root.has("index")) null else root.optLong("index", -1L).toInt()
+        }
+    }
+
+    fun playbackStartPosition(
+        savedMs: Long,
+        durationMs: Long,
+        fromBeginning: Boolean,
+        skipIntro: Boolean,
+        introMs: Long,
+    ): Long? {
+        if (!available) return null
+        val rawJson = runCatching {
+            nativePlaybackStartPosition(savedMs, durationMs, fromBeginning, skipIntro, introMs)
+        }.getOrNull()
+        return envelope(rawJson, "ms") { root ->
+            if (!root.has("ms")) null else root.optLong("ms", 0L)
+        }
+    }
+
+    fun statsSummarize(
+        shows: List<Show>,
+        episodesByShow: Map<String, List<Episode>>,
+        progress: Map<String, Long>,
+    ): ListeningSummary? {
+        if (!available) return null
+        val showsArr = JSONArray()
+        shows.forEach { s -> showsArr.put(JSONObject().put("id", s.id).put("name", s.name)) }
+        val groups = JSONArray()
+        episodesByShow.forEach { (showId, list) ->
+            val eps = JSONArray()
+            list.forEach { e -> eps.put(JSONObject().put("id", e.id).put("durationSec", e.durationSec)) }
+            groups.put(JSONObject().put("showId", showId).put("episodes", eps))
+        }
+        val prog = JSONObject()
+        progress.forEach { (k, v) -> prog.put(k, v) }
+        val rawJson = runCatching { nativeStatsSummarize(showsArr.toString(), groups.toString(), prog.toString()) }.getOrNull()
+        return envelope(rawJson, "summary") { root ->
+            val s = root.optJSONObject("summary") ?: return@envelope null
+            val top = s.optJSONArray("topShows") ?: JSONArray()
+            val list = ArrayList<ShowListening>(top.length())
+            for (i in 0 until top.length()) {
+                val o = top.optJSONObject(i) ?: continue
+                list.add(
+                    ShowListening(
+                        showId = o.optString("showId"),
+                        showName = o.optString("showName"),
+                        listenedMs = o.optLong("listenedMs", 0L),
+                        episodesListened = o.optInt("episodesListened", 0),
+                    )
+                )
+            }
+            ListeningSummary(
+                totalMs = s.optLong("totalMs", 0L),
+                listenedCount = s.optInt("listenedCount", 0),
+                finishedCount = s.optInt("finishedCount", 0),
+                topShows = list,
+            )
+        }
+    }
+
+    fun statsFormatListened(totalMs: Long): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeStatsFormatListened(totalMs) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    // ------------------------------------------------------------ OPML
+
+    fun opmlParse(xml: String): List<OpmlFeed>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeOpmlParse(xml) }.getOrNull()
+        return envelope(rawJson, "feeds") { root ->
+            val arr = root.optJSONArray("feeds") ?: return@envelope null
+            val out = ArrayList<OpmlFeed>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    OpmlFeed(
+                        title = o.optString("title"),
+                        xmlUrl = o.optString("xmlUrl"),
+                        htmlUrl = o.optString("htmlUrl"),
+                    )
+                )
+            }
+            out
+        }
+    }
+
+    fun opmlBuild(title: String, feeds: List<OpmlFeed>): String? {
+        if (!available) return null
+        val arr = JSONArray()
+        feeds.forEach { f ->
+            arr.put(JSONObject().put("title", f.title).put("xmlUrl", f.xmlUrl).put("htmlUrl", f.htmlUrl))
+        }
+        val rawJson = runCatching { nativeOpmlBuild(title, arr.toString()) }.getOrNull()
+        return envelope(rawJson, "xml") { root ->
+            if (!root.has("xml")) null else root.optString("xml")
+        }
+    }
+
+    // ------------------------------------------------------------ 编码 / 解码
+
+    /** 最近一次编码的 lines（同一 List 实例直接复用，ReaderScreen 每次按键查找不重复序列化）。 */
+    private var cachedLines: List<TranscriptLine>? = null
+    private var cachedLinesJson: String? = null
+
+    @Synchronized
+    internal fun encodeLines(lines: List<TranscriptLine>): String {
+        if (cachedLines === lines && cachedLinesJson != null) return cachedLinesJson!!
+        val arr = JSONArray()
+        lines.forEach { line ->
+            val words = JSONArray()
+            line.words.forEach { w ->
+                words.put(JSONArray().put(w.text).put(w.startSec).put(w.endSec))
+            }
+            arr.put(
+                JSONObject()
+                    .put("i", line.index)
+                    .put("s", line.startSec)
+                    .put("e", line.endSec)
+                    .put("en", line.en)
+                    .put("zh", line.zh)
+                    .put("w", words)
+            )
+        }
+        val json = arr.toString()
+        cachedLines = lines
+        cachedLinesJson = json
+        return json
+    }
+
+    private fun decodeLines(arr: JSONArray): List<TranscriptLine> {
+        val out = ArrayList<TranscriptLine>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val words = ArrayList<WordTime>()
+            val w = o.optJSONArray("w")
+            if (w != null) {
+                for (j in 0 until w.length()) {
+                    val t = w.optJSONArray(j) ?: continue
+                    if (t.length() < 3) continue
+                    words.add(WordTime(t.optString(0), t.optDouble(1, 0.0), t.optDouble(2, 0.0)))
+                }
+            }
+            out.add(
+                TranscriptLine(
+                    index = o.optInt("i", out.size),
+                    startSec = o.optDouble("s", 0.0),
+                    endSec = o.optDouble("e", 0.0),
+                    en = o.optString("en"),
+                    zh = o.optString("zh"),
+                    words = words,
+                )
+            )
+        }
+        return out
+    }
+
+    private fun encodeRanges(ranges: List<AdRange>): String {
+        val arr = JSONArray()
+        ranges.forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("start", r.start.toDouble())
+                    .put("end", r.end.toDouble())
+                    .put("why", r.why)
+                    .put("strong", r.strong)
+                    .put("ai", r.ai)
+                    .put("tag", r.tag)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeRanges(arr: JSONArray): List<AdRange> {
+        val out = ArrayList<AdRange>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val start = o.optDouble("start", Double.NaN)
+            val end = o.optDouble("end", Double.NaN)
+            if (start.isNaN() || end.isNaN() || end <= start) continue
+            out.add(
+                AdRange(
+                    start = start.toFloat(),
+                    end = end.toFloat(),
+                    why = o.optString("why"),
+                    strong = o.optBoolean("strong", false),
+                    ai = o.optBoolean("ai", false),
+                    tag = o.optString("tag", "ad").ifBlank { "ad" },
+                )
+            )
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------ 信封解析 / 日志
+
+    private inline fun <T> envelope(raw: String?, key: String, block: (JSONObject) -> T?): T? {
+        if (raw.isNullOrEmpty()) return null
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        if (!root.optBoolean("ok", false)) {
+            log("$key 调用失败：${root.optString("error")}")
+            return null
+        }
+        return runCatching { block(root) }.getOrNull()
+    }
+
+    /** JVM 单测里没有 Android 的 Log 实现，这里吞掉异常，保证回退路径可测。 */
+    private fun log(msg: String) {
+        runCatching { Log.i(TAG, msg) }
+    }
+}

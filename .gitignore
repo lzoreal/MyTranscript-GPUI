@@ -16,3 +16,13 @@
 
 # 协作者本地笔记（不对应仓库产物）
 /.workbuddy/
+
+# Android 壳（android/）：Gradle/Kotlin 缓存、构建产物、本机生成的 JNI 动态库都不入库
+/android/.gradle/
+/android/.kotlin/
+/android/.idea/
+/android/**/*.iml
+/android/local.properties
+/android/build/
+/android/app/build/
+/android/app/src/main/jniLibs/

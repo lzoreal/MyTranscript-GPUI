@@ -98,3 +98,17 @@ src/
   不要靠「发送端断开」。
 - 不要为了「看起来对」调门禁阈值；先怀疑门禁的 crop / 背景是否同态。
 - 不要把一次性脚本、截图、日志放在仓库根；`out/` 是唯一垃圾场（已 gitignore）。
+
+## 8. 安卓壳（`android/`）
+
+Kotlin/Compose 薄壳与共享内核同仓；Rust 纯逻辑在 `crates/mt-core` / `crates/mt-mobile` / `crates/mt-mobile-jni`，界面按 `D:\MyTranscript\prototypes\cover-tint-2026` 原型。
+
+```powershell
+pwsh -File tools/build-mobile-core.ps1 -Abis x86_64,aarch64 -Profile release   # 交叉编译 .so → android/app/src/main/jniLibs（gitignore）
+cd android; .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline -q # JVM 单测 + APK
+cargo test -p mt-mobile; cargo clippy -p mt-mobile -p mt-mobile-jni --all-targets -- -D warnings
+```
+
+- `jniLibs/*.so` 与本机 gradle 缓存、`app/build` 都不入库，一律由上面的脚本重新生成。
+- Android 侧每个能力都先走 `RustCore`，失败 / JVM 单测无 `.so` 时回退 `*Kotlin()`；新增能力保持同一模式并补 `RustSelfCheck` 真机对比项。
+- 共享解析口径以 `mt-core` 为准，别在 Kotlin 回退里另立规则。

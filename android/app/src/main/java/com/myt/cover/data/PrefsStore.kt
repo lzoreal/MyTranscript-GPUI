@@ -1,0 +1,141 @@
+package com.myt.cover.data
+
+import android.content.Context
+import org.json.JSONObject
+
+class PrefsStore(context: Context) {
+    private val sp = context.getSharedPreferences("myt_cover_prefs", Context.MODE_PRIVATE)
+
+    var speed: Float
+        get() = sp.getFloat("speed", 1f).coerceIn(0.5f, 3f)
+        set(value) = sp.edit().putFloat("speed", value).apply()
+
+    var bilingual: Boolean
+        get() = sp.getBoolean("bilingual", true)
+        set(value) = sp.edit().putBoolean("bilingual", value).apply()
+
+    var autoNext: Boolean
+        get() = sp.getBoolean("auto_next", true)
+        set(value) = sp.edit().putBoolean("auto_next", value).apply()
+
+    var readerFontSp: Float
+        get() = sp.getFloat("reader_font", 20f)
+        set(value) = sp.edit().putFloat("reader_font", value).apply()
+
+    var readerLead: Float
+        get() = sp.getFloat("reader_lead", 1.45f)
+        set(value) = sp.edit().putFloat("reader_lead", value).apply()
+
+    var autoScroll: Boolean
+        get() = sp.getBoolean("auto_scroll", true)
+        set(value) = sp.edit().putBoolean("auto_scroll", value).apply()
+
+    var skipIntro: Boolean
+        get() = sp.getBoolean("skip_intro", true)
+        set(value) = sp.edit().putBoolean("skip_intro", value).apply()
+
+    var seekBackSec: Int
+        get() = sp.getInt("seek_back_sec", 15)
+        set(value) = sp.edit().putInt("seek_back_sec", value).apply()
+
+    var seekForwardSec: Int
+        get() = sp.getInt("seek_forward_sec", 30)
+        set(value) = sp.edit().putInt("seek_forward_sec", value).apply()
+
+    var wallCols: Int
+        get() = sp.getInt("wall_cols", 4).coerceIn(2, 8)
+        set(value) = sp.edit().putInt("wall_cols", value.coerceIn(2, 8)).apply()
+
+    var wallpaper: String
+        get() = sp.getString("wallpaper", "tint") ?: "tint"
+        set(value) = sp.edit().putString("wallpaper", value).apply()
+
+    var tintStrength: Float
+        get() = sp.getFloat("tint_strength", 1f).coerceIn(0.6f, 1.4f)
+        set(value) = sp.edit().putFloat("tint_strength", value).apply()
+
+    var radioFavoritesJson: String
+        get() = sp.getString("radio_favorites", "[]") ?: "[]"
+        set(value) = sp.edit().putString("radio_favorites", value).apply()
+
+    var pluginCardsEnabled: Boolean
+        get() = sp.getBoolean("plugin_cards", true)
+        set(value) = sp.edit().putBoolean("plugin_cards", value).apply()
+
+    var lastEpisodeId: String?
+        get() = sp.getString("last_episode", null)
+        set(value) = sp.edit().putString("last_episode", value).apply()
+
+    var subscriptions: Set<String>
+        get() = sp.getStringSet("subscriptions", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("subscriptions", value).apply()
+
+    var favorites: Set<String>
+        get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("favorites", value).apply()
+
+    /** 用户添加的外部 RSS 源 URL（含 OPML 导入未匹配源），按添加顺序保存。 */
+    var externalFeeds: List<String>
+        get() = sp.getString("external_feeds", "")?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()
+            ?: emptyList()
+        set(value) = sp.edit().putString("external_feeds", value.distinct().joinToString("\n")).apply()
+
+    /** 是否已完成为离线转写下载模型；空表示从未下载。 */
+    var asrModelConfirmed: Boolean
+        get() = sp.getBoolean("asr_model_confirmed", false)
+        set(value) = sp.edit().putBoolean("asr_model_confirmed", value).apply()
+
+    /** 自动跳过广告区间开关（默认关；与设置 → 播放 共用同一字段）。 */
+    var skipAds: Boolean
+        get() = sp.getBoolean("skip_ads", false)
+        set(value) = sp.edit().putBoolean("skip_ads", value).apply()
+
+    /** 跳过级别：ads / ads_promo（默认）/ all。 */
+    var skipLevel: String
+        get() = sp.getString("skip_level", "ads_promo") ?: "ads_promo"
+        set(value) = sp.edit().putString("skip_level", value).apply()
+
+    /** 单集广告手动修正（added / hidden）JSON，按单集 id 落盘。 */
+    var adEditsJson: String
+        get() = sp.getString("ad_edits", "") ?: ""
+        set(value) = sp.edit().putString("ad_edits", value).apply()
+
+    /** 摘录本（最多 500 条）JSON。 */
+    var excerptsJson: String
+        get() = sp.getString("excerpts", "[]") ?: "[]"
+        set(value) = sp.edit().putString("excerpts", value).apply()
+
+    /** 精听四步步进进度，按单集 id → 4 个布尔 JSON。 */
+    var intensiveProgressJson: String
+        get() = sp.getString("intensive_progress", "{}") ?: "{}"
+        set(value) = sp.edit().putString("intensive_progress", value).apply()
+
+    /** 精听四步栏是否收起（默认收起）。 */
+    var intensiveCollapsed: Boolean
+        get() = sp.getBoolean("intensive_collapsed", true)
+        set(value) = sp.edit().putBoolean("intensive_collapsed", value).apply()
+
+    /** 本集笔记（精听复述保存）JSON。 */
+    var notesJson: String
+        get() = sp.getString("notes", "[]") ?: "[]"
+        set(value) = sp.edit().putString("notes", value).apply()
+
+    fun loadProgress(): MutableMap<String, Long> {
+        val result = HashMap<String, Long>()
+        val raw = sp.getString("progress", null) ?: return result
+        runCatching {
+            val obj = JSONObject(raw)
+            obj.keys().forEach { key ->
+                val value = obj.optLong(key, 0L)
+                if (value > 0L) result[key] = value
+            }
+        }
+        return result
+    }
+
+    fun saveProgress(progress: Map<String, Long>) {
+        val obj = JSONObject()
+        progress.forEach { (key, value) -> if (value > 0L) obj.put(key, value) }
+        sp.edit().putString("progress", obj.toString()).apply()
+    }
+}

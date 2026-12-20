@@ -1,0 +1,651 @@
+package com.myt.cover.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.model.Episode
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.model.TranscriptResult
+import com.myt.cover.model.TranscriptUiState
+import com.myt.cover.reader.ReaderStyle
+import com.myt.cover.reader.ReaderTextMetrics
+import com.myt.cover.reader.SearchField
+import com.myt.cover.reader.SearchHit
+import com.myt.cover.reader.TranscriptSearch
+
+@Composable
+fun ReaderScreen(vm: AppViewModel, episodeId: String) {
+    val ep = vm.episode(episodeId) ?: return
+    val show = vm.show(ep.showId)
+    val state = vm.transcriptState
+    LaunchedEffect(episodeId) { vm.ensureTranscript(episodeId) }
+
+    var searchOpen by remember(episodeId) { mutableStateOf(false) }
+    var searchQuery by remember(episodeId) { mutableStateOf("") }
+    var hitIndex by remember(episodeId) { mutableStateOf(0) }
+    var readerSheet by remember(episodeId) { mutableStateOf(false) }
+    var asrSheet by remember(episodeId) { mutableStateOf(false) }
+    var askSheet by remember(episodeId) { mutableStateOf(false) }
+    var adSheet by remember(episodeId) { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+
+    val lines = (state as? TranscriptUiState.Ready)?.result?.lines.orEmpty()
+    val pb = vm.playbackState
+    val isCurrentEp = pb.currentMediaId == ep.id
+    val posMs = if (isCurrentEp) vm.progressMs(ep) else 0L
+    val currentLineIndex = if (lines.isEmpty()) -1 else findLineIndex(lines, posMs / 1000.0)
+    LaunchedEffect(vm.intensiveScrollSignal) {
+        if (vm.intensiveScrollSignal > 0 && currentLineIndex >= 0) {
+            listState.animateScrollToItem((currentLineIndex - 1).coerceAtLeast(0))
+        }
+    }
+    val hits = remember(lines, searchQuery) { TranscriptSearch.find(lines, searchQuery) }
+    val activeHitIndex = if (hits.isEmpty()) 0 else hitIndex.coerceIn(0, hits.lastIndex)
+    val activeHit = hits.getOrNull(activeHitIndex)
+    val hitsByEn = remember(hits) { TranscriptSearch.rangesByField(hits, SearchField.EN) }
+    val hitsByZh = remember(hits) { TranscriptSearch.rangesByField(hits, SearchField.ZH) }
+
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) runCatching { searchFocus.requestFocus() }
+    }
+    LaunchedEffect(searchQuery) { hitIndex = 0 }
+    LaunchedEffect(hits.size, activeHitIndex, searchOpen) {
+        if (searchOpen && activeHit != null) {
+            listState.animateScrollToItem((activeHit.lineIndex - 1).coerceAtLeast(0))
+        }
+    }
+
+    TintBackground(show = show) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "返回" }
+                        .cleanClick { vm.handleBack() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Back, Modifier.size(20.dp), Tokens.T1)
+                }
+                Text(
+                    text = ep.title,
+                    color = Tokens.T1,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Tokens.A10)
+                        .cleanClick { vm.applyBilingual(!vm.bilingual) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (vm.bilingual) "双语" else "英文",
+                        color = Tokens.T1,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "在本集里查找" }
+                        .cleanClick { searchOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Search, Modifier.size(18.dp), Tokens.T2)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "离线转写" }
+                        .cleanClick { asrSheet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Mic, Modifier.size(18.dp), Tokens.T2)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "阅读设置" }
+                        .cleanClick { readerSheet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Aa", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "重新加载文字稿" }
+                        .cleanClick { vm.loadTranscript(episodeId, force = true) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Refresh, Modifier.size(18.dp), Tokens.T2)
+                }
+            }
+            if (searchOpen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text("在这一集里查找", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                                cursorBrush = SolidColor(Tokens.Accent),
+                                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier.size(26.dp).cleanClick { searchQuery = "" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MpIcon(MpIconKind.Close, Modifier.size(13.dp), Tokens.T2)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Tokens.A10)
+                            .cleanClick {
+                                searchOpen = false
+                                searchQuery = ""
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("关闭", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val status = when {
+                        searchQuery.isBlank() -> "输入英文或中文关键词"
+                        hits.isEmpty() -> "没有匹配「${searchQuery.trim()}」"
+                        else -> "共 ${hits.size} 处匹配 · 当前第 ${activeHitIndex + 1} 处"
+                    }
+                    Text(
+                        text = status,
+                        color = if (searchQuery.isNotBlank() && hits.isEmpty()) Tokens.T3 else Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryPill(
+                        text = "上一处",
+                        onClick = { hitIndex = TranscriptSearch.step(activeHitIndex, hits.size, -1) },
+                        primary = false,
+                        enabled = hits.isNotEmpty(),
+                        height = 32.dp,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    PrimaryPill(
+                        text = "下一处",
+                        onClick = { hitIndex = TranscriptSearch.step(activeHitIndex, hits.size, 1) },
+                        primary = false,
+                        enabled = hits.isNotEmpty(),
+                        height = 32.dp,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            val note = when (state) {
+                is TranscriptUiState.Ready -> state.result.note
+                is TranscriptUiState.Error -> state.message
+                TranscriptUiState.Loading -> "正在加载文字稿…"
+                TranscriptUiState.Idle -> ""
+            }
+            val sample = state is TranscriptUiState.Ready && state.result.note.contains("示例")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(if (sample) Tokens.T3 else Tokens.Accent)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = buildString {
+                        if (show != null) append(show.name).append(" · ")
+                        append(note)
+                    },
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.06f))
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterChip(
+                    text = if (vm.intensiveCollapsed) "精听" else "精听 · 收起",
+                    selected = !vm.intensiveCollapsed,
+                    height = 30.dp,
+                    onClick = { vm.toggleIntensive(episodeId) },
+                )
+                FilterChip(
+                    text = "摘录当前句",
+                    selected = false,
+                    height = 30.dp,
+                    onClick = { vm.captureExcerptHere(episodeId) },
+                )
+                FilterChip(
+                    text = "摘录本 · ${vm.excerpts.size}",
+                    selected = false,
+                    height = 30.dp,
+                    onClick = { vm.openExcerpts() },
+                )
+                FilterChip(
+                    text = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
+                    selected = vm.repeatLoop != null,
+                    height = 30.dp,
+                    onClick = {
+                        if (vm.repeatLoop != null) {
+                            vm.stopRepeat()
+                        } else if (currentLineIndex >= 0) {
+                            vm.repeatLine(episodeId, currentLineIndex, 3)
+                        } else {
+                            vm.toast("这一集还没有可复读的文字稿。")
+                        }
+                    },
+                )
+                FilterChip(
+                    text = "本集问答",
+                    selected = false,
+                    height = 30.dp,
+                    onClick = { askSheet = true },
+                )
+                FilterChip(
+                    text = "广告区间",
+                    selected = false,
+                    height = 30.dp,
+                    onClick = { adSheet = true },
+                )
+            }
+            if (!vm.intensiveCollapsed) {
+                IntensivePanel(vm, episodeId, lines)
+            }
+            if (vm.intensiveBlind) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "盲听中：文字稿已压暗，先专注听 30 秒抓大意。",
+                        color = Tokens.Accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (vm.repeatLoop != null) {
+                RepeatStatusRow(
+                    vm = vm,
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
+                )
+            }
+            when (state) {
+                TranscriptUiState.Idle, TranscriptUiState.Loading -> {
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CircularProgressIndicator(
+                            color = Tokens.Accent,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            text = "正在加载文字稿…",
+                            color = Tokens.T2,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+                is TranscriptUiState.Error -> {
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = state.message,
+                            color = Tokens.T2,
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        PrimaryPill(
+                            text = "重试",
+                            onClick = { vm.loadTranscript(episodeId, force = true) },
+                            height = 36.dp,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+                is TranscriptUiState.Ready -> {
+                    val result = state.result
+                    if (result.lines.isEmpty()) {
+                        EmptyHint("这一集的文字稿为空。", Modifier.weight(1f))
+                    } else {
+                        val metrics = ReaderStyle.metrics(vm.readerFontSp, vm.readerLead)
+                        val searchActive = searchOpen && searchQuery.isNotBlank()
+                        TranscriptList(
+                            vm = vm,
+                            ep = ep,
+                            result = result,
+                            bilingual = vm.bilingual,
+                            listState = listState,
+                            metrics = metrics,
+                            autoScroll = vm.autoScroll && !searchActive,
+                            searchEn = if (searchOpen) hitsByEn else emptyMap(),
+                            searchZh = if (searchOpen) hitsByZh else emptyMap(),
+                            activeHit = if (searchOpen) activeHit else null,
+                            modifier = Modifier.weight(1f).then(
+                                if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        if (readerSheet) {
+            GlassSheet(title = "阅读设置", onDismiss = { readerSheet = false }) {
+                ReaderSettingsContent(vm)
+            }
+        }
+        if (asrSheet) {
+            GlassSheet(title = "离线转写（Vosk）", onDismiss = { asrSheet = false }) {
+                AsrPanel(vm, ep, onDone = { asrSheet = false })
+            }
+        }
+        if (askSheet) {
+            GlassSheet(title = "本集问答", onDismiss = { askSheet = false }) {
+                AskPanel(vm, ep, lines)
+            }
+        }
+        if (adSheet) {
+            GlassSheet(title = "广告区间", onDismiss = { adSheet = false }) {
+                if (lines.isEmpty()) {
+                    EmptyHint("这一集还没有加载文字稿，暂时无法按文本扫描广告区间。")
+                } else {
+                    AdRangesPanel(vm, ep, lines)
+                }
+            }
+        }
+    }
+}
+
+private fun findLineIndex(lines: List<TranscriptLine>, tSec: Double): Int {
+    if (lines.isEmpty()) return -1
+    var lo = 0
+    var hi = lines.size - 1
+    var ans = 0
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (lines[mid].startSec <= tSec) {
+            ans = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return ans
+}
+
+private fun AnnotatedString.Builder.applySearchHighlight(ranges: List<IntRange>, active: IntRange?) {
+    ranges.forEach { range ->
+        val start = range.first.coerceIn(0, length)
+        val end = (range.last + 1).coerceIn(start, length)
+        if (end > start) {
+            addStyle(
+                SpanStyle(
+                    background = Tokens.Accent.copy(alpha = if (range == active) 0.52f else 0.26f)
+                ),
+                start,
+                end,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TranscriptList(
+    vm: AppViewModel,
+    ep: Episode,
+    result: TranscriptResult,
+    bilingual: Boolean,
+    listState: LazyListState,
+    metrics: ReaderTextMetrics,
+    autoScroll: Boolean,
+    searchEn: Map<Int, List<IntRange>>,
+    searchZh: Map<Int, List<IntRange>>,
+    activeHit: SearchHit?,
+    modifier: Modifier = Modifier,
+) {
+    val state = vm.playbackState
+    val isCurrentEp = state.currentMediaId == ep.id
+    val posMs = if (isCurrentEp) vm.progressMs(ep) else -1L
+    val tSec = posMs / 1000.0
+    val currentIndex = remember(result.lines, posMs, isCurrentEp) {
+        if (isCurrentEp && posMs >= 0L) findLineIndex(result.lines, tSec) else -1
+    }
+    // 未在播放这一集时把首句当作视觉焦点，其余按阅读层级变暗。
+    val focusIndex = if (currentIndex >= 0) currentIndex else 0
+    LaunchedEffect(currentIndex, result.lines.size, autoScroll) {
+        if (autoScroll && currentIndex >= 0) {
+            listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
+        }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 32.dp),
+    ) {
+        itemsIndexed(result.lines, key = { _, line -> line.index }) { i, line ->
+            val offset = i - focusIndex
+            val isCur = offset == 0
+            val lineColor = when {
+                offset == 0 -> Tokens.T1
+                offset < 0 -> Tokens.T3
+                offset == 1 -> Tokens.T2
+                offset == 2 -> Tokens.T3
+                else -> Tokens.T4
+            }
+            val enRanges = searchEn[i].orEmpty()
+            val zhRanges = searchZh[i].orEmpty()
+            val activeEnRange = activeHit?.takeIf { it.lineIndex == i && it.field == SearchField.EN }?.range
+            val activeZhRange = activeHit?.takeIf { it.lineIndex == i && it.field == SearchField.ZH }?.range
+            val text: AnnotatedString = if (isCur && isCurrentEp && line.words.isNotEmpty() && posMs >= 0L) {
+                buildAnnotatedString {
+                    line.words.forEachIndexed { wi, w ->
+                        if (wi > 0) append(" ")
+                        val color = when {
+                            tSec >= w.endSec -> Tokens.T1
+                            tSec >= w.startSec -> Tokens.Accent
+                            else -> Tokens.T3
+                        }
+                        withStyle(SpanStyle(color = color)) { append(w.text) }
+                    }
+                    applySearchHighlight(enRanges, activeEnRange)
+                }
+            } else {
+                buildAnnotatedString {
+                    append(line.en)
+                    applySearchHighlight(enRanges, activeEnRange)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cleanCombinedClick(
+                        onClick = {
+                            if (!ep.hasAudio) {
+                                vm.toast("该集没有可播放的音频或视频地址")
+                            } else {
+                                val target = (line.startSec * 1000L).toLong()
+                                if (isCurrentEp) vm.seekTo(target) else vm.playAndSeek(ep, target)
+                            }
+                        },
+                        onLongClick = {
+                            if (!ep.hasAudio) {
+                                vm.toast("该集没有可播放的音频或视频地址")
+                            } else {
+                                vm.repeatLine(ep.id, i, 3)
+                            }
+                        },
+                    )
+                    .padding(vertical = 7.dp),
+            ) {
+                Text(
+                    text = text,
+                    color = lineColor,
+                    fontSize = (if (isCur) metrics.currentEnSp else metrics.normalEnSp).sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = (if (isCur) metrics.currentEnLineHeightSp else metrics.normalEnLineHeightSp).sp,
+                    letterSpacing = (-0.4).sp,
+                )
+                if (bilingual && line.zh.isNotBlank()) {
+                    val zhText = buildAnnotatedString {
+                        append(line.zh)
+                        applySearchHighlight(zhRanges, activeZhRange)
+                    }
+                    Text(
+                        text = zhText,
+                        color = lineColor.copy(alpha = lineColor.alpha * 0.86f),
+                        fontSize = (if (isCur) metrics.currentZhSp else metrics.normalZhSp).sp,
+                        lineHeight = (if (isCur) metrics.currentZhLineHeightSp else metrics.normalZhLineHeightSp).sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}

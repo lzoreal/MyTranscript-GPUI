@@ -7,7 +7,7 @@
   - Android SDK / NDK 28.2 在 D:\JDK
   - Rust 安卓 target 在 C:\rustup（stable：aarch64-linux-android / x86_64-linux-android）
   - 目标目录默认 D:\gpui-mobile-target（纯 ASCII；中文用户名会让 lld 拿乱码路径）
-  投放位置默认是 cover-tint Android 原型工程（D:\MyTranscript-Android）的 jniLibs。
+  投放位置默认是同仓库 Android 壳（android/app/src/main/jniLibs），可用 -OutDir 覆盖。
 
 .EXAMPLE
   pwsh -File tools/build-mobile-core.ps1                       # x86_64 + arm64-v8a，release
@@ -16,7 +16,7 @@
 param(
     [string[]]$Abis = @("x86_64", "aarch64"),
     [ValidateSet("debug", "release")][string]$Profile = "release",
-    [string]$OutDir = "D:\MyTranscript-Android\app\src\main\jniLibs"
+    [string]$OutDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,6 +24,7 @@ $ErrorActionPreference = "Stop"
 $Abis = @($Abis | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $Repo = Split-Path -Parent $PSScriptRoot
+if (-not $OutDir) { $OutDir = Join-Path $Repo "android\app\src\main\jniLibs" }
 $NdkBin = "D:\JDK\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin"
 if (-not (Test-Path -LiteralPath $NdkBin)) { throw "NDK toolchain not found: $NdkBin" }
 

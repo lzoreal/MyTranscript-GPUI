@@ -1,0 +1,2124 @@
+package com.myt.cover
+
+import android.app.Application
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.myt.cover.data.CatalogRepository
+import com.myt.cover.data.CoverRepository
+import com.myt.cover.data.DownloadRepository
+import com.myt.cover.data.DownloadTask
+import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.data.OfflineAsrRepository
+import com.myt.cover.data.OpmlCodec
+import com.myt.cover.data.OpmlFeed
+import com.myt.cover.data.PodcastFeedRepository
+import com.myt.cover.data.PodcastRss
+import com.myt.cover.data.PrefsStore
+import com.myt.cover.data.RadioParsing
+import com.myt.cover.data.RadioRepository
+import com.myt.cover.data.RadioStation
+import com.myt.cover.data.RssFeed
+import com.myt.cover.data.RssItem
+import com.myt.cover.data.SyncCodec
+import com.myt.cover.data.SyncPrefs
+import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.data.TranscriptRepository
+import com.myt.cover.model.AppData
+import com.myt.cover.model.Chapter
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Screen
+import com.myt.cover.model.Show
+import com.myt.cover.model.TranscriptResult
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.model.TranscriptUiState
+import com.myt.cover.model.WallSegment
+import com.myt.cover.playback.PlaybackController
+import com.myt.cover.playback.ListeningSummary
+import com.myt.cover.playback.PlaybackRules
+import com.myt.cover.playback.PlaybackUiState
+import com.myt.cover.playback.StatsRules
+import com.myt.cover.reader.AdEdit
+import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.AdScan
+import com.myt.cover.reader.AskHit
+import com.myt.cover.reader.EpisodeAsk
+import com.myt.cover.reader.Excerpt
+import com.myt.cover.reader.Excerpts
+import com.myt.cover.reader.Intensive
+import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.ReaderStyle
+import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.TAG_AD
+import java.util.Locale
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+
+data class SleepOption(val key: String, val label: String)
+
+data class ExternalFeedState(
+    val url: String,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val showName: String = "",
+    val episodeCount: Int = 0,
+    val fetchedAt: Long = 0L,
+)
+
+val SLEEP_OPTIONS = listOf(
+    SleepOption("off", "关"),
+    SleepOption("15", "15 分钟"),
+    SleepOption("30", "30 分钟"),
+    SleepOption("60", "1 小时"),
+    SleepOption("end", "播完本集"),
+)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val catalogRepository = CatalogRepository(app)
+    private val transcriptRepository = TranscriptRepository(app)
+    private val prefs = PrefsStore(app)
+    private val downloadRepo = DownloadRepository(app)
+    private val feedRepository = PodcastFeedRepository(app)
+    private val asrRepository = OfflineAsrRepository(app)
+    private val radioRepository = RadioRepository()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val playback = PlaybackController(app) { state -> onPlaybackState(state) }
+
+    private data class ChapterLoadState(
+        val chapters: List<Chapter> = emptyList(),
+        val origin: String = "",
+        val loading: Boolean = false,
+        val error: String? = null,
+        val checked: Boolean = false,
+    )
+
+    val coverRepository = CoverRepository(app)
+
+    var isLoading by mutableStateOf(true)
+        private set
+    var loadError by mutableStateOf<String?>(null)
+        private set
+    var data by mutableStateOf<AppData?>(null)
+        private set
+
+    var screen by mutableStateOf<Screen>(Screen.Wall)
+        private set
+    val backStack = mutableStateListOf<Screen>()
+    var isPlayerOpen by mutableStateOf(false)
+        private set
+    var isMeOpen by mutableStateOf(false)
+        private set
+    var wallSegment by mutableStateOf(WallSegment.Shows)
+        private set
+    var homeSignal by mutableIntStateOf(0)
+        private set
+
+    var selectedEpisodeId by mutableStateOf<String?>(null)
+        private set
+    var playbackState by mutableStateOf(PlaybackUiState())
+        private set
+    var progress by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+
+    var speed by mutableStateOf(prefs.speed)
+        private set
+    var bilingual by mutableStateOf(prefs.bilingual)
+        private set
+    var autoNext by mutableStateOf(prefs.autoNext)
+        private set
+    var readerFontSp by mutableStateOf(ReaderStyle.clampFont(prefs.readerFontSp))
+        private set
+    var readerLead by mutableStateOf(ReaderStyle.clampLead(prefs.readerLead))
+        private set
+    var autoScroll by mutableStateOf(prefs.autoScroll)
+        private set
+    var skipIntro by mutableStateOf(prefs.skipIntro)
+        private set
+    var seekBackSec by mutableStateOf(prefs.seekBackSec.coerceIn(5, 60))
+        private set
+    var seekForwardSec by mutableStateOf(prefs.seekForwardSec.coerceIn(5, 90))
+        private set
+    var wallCols by mutableStateOf(prefs.wallCols)
+        private set
+    var wallpaper by mutableStateOf(prefs.wallpaper)
+        private set
+    var tintStrength by mutableStateOf(prefs.tintStrength)
+        private set
+    var downloadedIds by mutableStateOf(emptySet<String>())
+        private set
+    var downloadProgress by mutableStateOf<Map<String, Float>>(emptyMap())
+        private set
+    private val downloadJobs = HashMap<String, Job>()
+    private val resumedTaskIds = HashSet<String>()
+
+    // ---------- 外部 RSS 源 ----------
+    var externalFeedUrls by mutableStateOf<List<String>>(emptyList())
+        private set
+    var externalFeedStates by mutableStateOf<Map<String, ExternalFeedState>>(emptyMap())
+        private set
+    private var externalShows by mutableStateOf<List<Show>>(emptyList())
+    private var externalEpisodesByShow by mutableStateOf<Map<String, List<Episode>>>(emptyMap())
+    private var externalEpisodesById by mutableStateOf<Map<String, Episode>>(emptyMap())
+    private val externalJobs = HashMap<String, Job>()
+
+    // ---------- 真实章节（按 RSS / Podcast Chapters JSON 懒加载） ----------
+    private var chapterStates by mutableStateOf<Map<String, ChapterLoadState>>(emptyMap())
+    private val chapterJobs = HashMap<String, Job>()
+
+    // ---------- 离线 ASR（Vosk） ----------
+    var asrModelReady by mutableStateOf(false)
+        private set
+    var asrModelFraction by mutableStateOf<Float?>(null)
+        private set
+    var asrModelStage by mutableStateOf("")
+        private set
+    var asrModelError by mutableStateOf<String?>(null)
+        private set
+    var asrModelSize by mutableStateOf(0L)
+        private set
+    var asrEpisodeId by mutableStateOf<String?>(null)
+        private set
+    var asrFraction by mutableStateOf<Float?>(null)
+        private set
+    var asrStage by mutableStateOf("")
+        private set
+    var asrError by mutableStateOf<String?>(null)
+        private set
+    private var asrModelJob: Job? = null
+    private var asrJob: Job? = null
+    var radioStations by mutableStateOf<List<RadioStation>>(emptyList())
+        private set
+    var radioLoading by mutableStateOf(false)
+        private set
+    var radioError by mutableStateOf<String?>(null)
+        private set
+    var radioFallback by mutableStateOf(false)
+        private set
+    var radioFavorites by mutableStateOf(emptyList<RadioStation>())
+        private set
+    var activeStation by mutableStateOf<RadioStation?>(null)
+        private set
+    private var radioCategoryLoaded: String? = null
+    private var radioJob: Job? = null
+    var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
+        private set
+    var subscriptions by mutableStateOf(prefs.subscriptions)
+        private set
+    var favorites by mutableStateOf(prefs.favorites)
+        private set
+
+    // ---------- 摘录本 / 广告跳过 / 精听四步 / 本集问答（全部存本机） ----------
+    var excerpts by mutableStateOf(Excerpts.decode(prefs.excerptsJson))
+        private set
+    var notes by mutableStateOf(Intensive.decodeNotes(prefs.notesJson))
+        private set
+    var skipAds by mutableStateOf(prefs.skipAds)
+        private set
+    var skipLevel by mutableStateOf(SkipLevel.fromKey(prefs.skipLevel))
+        private set
+    var adEdits by mutableStateOf(AdScan.decodeEdits(prefs.adEditsJson))
+        private set
+    var adMark by mutableStateOf<Pair<String, Float>?>(null)
+        private set
+    private var lastSkippedAd: Pair<String, Pair<Float, Float>>? = null
+    private var nextAdTickAt = 0L
+
+    var intensiveSteps by mutableStateOf(Intensive.decodeProgress(prefs.intensiveProgressJson))
+        private set
+    var intensiveCollapsed by mutableStateOf(prefs.intensiveCollapsed)
+        private set
+    var intensiveBlind by mutableStateOf(false)
+        private set
+    var intensiveNote by mutableStateOf("")
+        private set
+    var intensiveScrollSignal by mutableIntStateOf(0)
+        private set
+
+    var repeatLoop by mutableStateOf<PlaybackRules.RepeatLoop?>(null)
+        private set
+    private var repeatEpisodeId: String? = null
+
+    var askQuery by mutableStateOf("")
+        private set
+    var askHits by mutableStateOf<List<AskHit>>(emptyList())
+        private set
+    var askSearched by mutableStateOf(false)
+        private set
+    var askEpisodeId by mutableStateOf<String?>(null)
+        private set
+    private var askSeq = 0
+    private var askJob: Job? = null
+
+    var sleepKey by mutableStateOf("off")
+        private set
+    val sleepLabel: String get() = SLEEP_OPTIONS.firstOrNull { it.key == sleepKey }?.label ?: "关"
+    private var sleepEndsAtMs: Long? = null
+    private var sleepAtEnd = false
+
+    var transcriptState by mutableStateOf<TranscriptUiState>(TranscriptUiState.Idle)
+        private set
+    private var transcriptEpisodeId: String? = null
+    private var transcriptJob: Job? = null
+
+    private var lastShownError: String? = null
+    private var lastProgressUiAt = 0L
+    private var lastProgressSaveAt = 0L
+
+    init {
+        downloadedIds = downloadRepo.listIds()
+        radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList())
+        asrModelReady = asrRepository.isModelReady()
+        asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
+        externalFeedUrls = prefs.externalFeeds
+        externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
+        playback.connect()
+        reload()
+        viewModelScope.launch {
+            while (isActive) {
+                delay(500)
+                playback.refresh()
+                tickProgress()
+                tickRepeatLoop()
+                tickAdAutoSkip()
+                checkSleepTimer()
+            }
+        }
+    }
+
+    fun reload() {
+        if (!isLoading && loadError == null && data != null) return
+        isLoading = true
+        loadError = null
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { catalogRepository.load() }
+            }
+            result.onSuccess { loaded ->
+                data = loaded
+                progress = prefs.loadProgress()
+                val savedLast = prefs.lastEpisodeId?.takeIf { loaded.episodesById.containsKey(it) }
+                val defaultEp = savedLast?.let { loaded.episodesById[it] }
+                    ?: loaded.episodesByShow["hwmym"]?.firstOrNull()
+                    ?: loaded.episodesById.values.firstOrNull()
+                selectedEpisodeId = defaultEp?.id
+                isLoading = false
+                resumePendingDownloads()
+            }.onFailure { error ->
+                loadError = error.message ?: error.javaClass.simpleName
+                isLoading = false
+            }
+        }
+    }
+
+    // ---------- 数据访问 ----------
+    val shows: List<Show> get() = data?.shows.orEmpty() + externalShows
+
+    fun show(id: String): Show? =
+        data?.showsById?.get(id) ?: externalShows.firstOrNull { it.id == id }
+
+    private fun baseEpisode(id: String): Episode? =
+        episodeOrNull(id)
+
+    private fun episodeOrNull(id: String): Episode? =
+        data?.episodesById?.get(id) ?: externalEpisodesById[id]
+
+    fun episode(id: String): Episode? {
+        val base = episodeOrNull(id) ?: return null
+        val info = chapterStates[id] ?: return base
+        return base.copy(
+            chapters = info.chapters,
+            chaptersOrigin = info.origin.ifBlank { base.chaptersOrigin },
+        )
+    }
+
+    fun episodesOf(showId: String): List<Episode> =
+        data?.episodesByShow?.get(showId) ?: externalEpisodesByShow[showId].orEmpty()
+
+    fun currentEpisode(): Episode? = selectedEpisodeId?.let { episode(it) }
+    fun currentShow(): Show? = currentEpisode()?.let { show(it.showId) }
+    fun isSubscribed(showId: String): Boolean = showId in subscriptions
+    fun isFavorite(episodeId: String): Boolean = episodeId in favorites
+    fun isExternalFeed(url: String): Boolean = url in externalFeedUrls
+
+    fun progressMs(episode: Episode): Long {
+        val saved = progress[episode.id] ?: 0L
+        val state = playbackState
+        val live = state.currentMediaId == episode.id
+        val duration = episode.durationSec * 1000L
+        return if (live) {
+            when {
+                state.ended -> duration
+                state.durationMs > 0L -> state.positionMs.coerceIn(0L, duration)
+                else -> state.positionMs.coerceIn(0L, duration)
+            }
+        } else {
+            saved.coerceIn(0L, duration)
+        }
+    }
+
+    fun progressFraction(episode: Episode): Float {
+        val duration = episode.durationSec * 1000L
+        if (duration <= 0L) return 0f
+        return (progressMs(episode).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun isEpisodePlaying(episodeId: String): Boolean =
+        selectedEpisodeId == episodeId && playbackState.currentMediaId == episodeId && playbackState.isPlaying
+
+    // ---------- 导航 ----------
+    fun navigate(target: Screen) {
+        if (screen == target) return
+        backStack.add(screen)
+        screen = target
+        isPlayerOpen = false
+        isMeOpen = false
+    }
+
+    fun handleBack(): Boolean {
+        if (isPlayerOpen) {
+            isPlayerOpen = false
+            return true
+        }
+        if (isMeOpen) {
+            isMeOpen = false
+            return true
+        }
+        if (backStack.isNotEmpty()) {
+            screen = backStack.removeAt(backStack.lastIndex)
+            return true
+        }
+        return false
+    }
+
+    fun openShow(showId: String) = navigate(Screen.ShowDetail(showId))
+    fun openEpisode(episodeId: String) = navigate(Screen.EpisodeDetail(episodeId))
+    fun openSettings() = navigate(Screen.Settings)
+    fun openDownloads() = navigate(Screen.Downloads)
+    fun openStats() = navigate(Screen.Stats)
+    fun openVideo(episodeId: String) = navigate(Screen.Video(episodeId))
+    fun openPluginCards() = navigate(Screen.PluginCards)
+    fun openRadio() = navigate(Screen.Radio)
+    fun openExcerpts() = navigate(Screen.Excerpts)
+
+    /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
+    fun player(): androidx.media3.common.Player? = playback.player()
+
+    fun openRadioLibrary() {
+        if (screen == Screen.Radio) {
+            isPlayerOpen = false
+        } else {
+            navigate(Screen.Radio)
+        }
+    }
+    fun openMe() {
+        isMeOpen = true
+    }
+
+    fun closeMe() {
+        isMeOpen = false
+    }
+    fun openPlayer() {
+        if (currentEpisode() != null) isPlayerOpen = true
+    }
+
+    fun closePlayer() {
+        isPlayerOpen = false
+    }
+
+    fun openReader(episodeId: String) {
+        navigate(Screen.Reader(episodeId))
+        ensureTranscript(episodeId)
+    }
+
+    /** 打开详情页/播放器时跳到单集详情。 */
+    fun openEpisodeAndClosePlayer(episodeId: String) {
+        isPlayerOpen = false
+        navigate(Screen.EpisodeDetail(episodeId))
+    }
+
+    fun playAndOpenPlayer(episode: Episode) {
+        if (playbackState.currentMediaId != episode.id) {
+            playEpisode(episode)
+        }
+        openPlayer()
+    }
+
+    fun goHome() {
+        isPlayerOpen = false
+        backStack.clear()
+        wallSegment = WallSegment.Shows
+        screen = Screen.Wall
+        homeSignal += 1
+    }
+
+    fun selectWallSegment(segment: WallSegment) {
+        wallSegment = segment
+    }
+
+    // ---------- 播放 ----------
+    private fun onPlaybackState(state: PlaybackUiState) {
+        val old = playbackState
+        if (state != old) {
+            playbackState = state
+        }
+        if (state.error != null && state.error != lastShownError) {
+            lastShownError = state.error
+            toast("播放失败：${state.error.take(90)}")
+        }
+        if (old.isPlaying && !state.isPlaying) {
+            updateProgressFromPlayback(save = true)
+        }
+        if (state.ended && !old.ended) {
+            onPlaybackEnded()
+        }
+    }
+
+    fun playEpisode(episode: Episode, fromBeginning: Boolean = false) {
+        if (!episode.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        val show = show(episode.showId)
+        activeStation = null
+        videoModeEpisodeId = null
+        clearRepeat()
+        selectedEpisodeId = episode.id
+        lastShownError = null
+        prefs.lastEpisodeId = episode.id
+        val duration = episode.durationSec * 1000L
+        val saved = progress[episode.id] ?: 0L
+        val start = PlaybackRules.startPositionMs(
+            savedMs = saved,
+            durationMs = duration,
+            fromBeginning = fromBeginning,
+            skipIntro = skipIntro,
+        )
+        playback.playEpisode(episode, show, start, speed, mediaUrlFor(episode))
+    }
+
+    fun onEpisodePlayClicked(episode: Episode) {
+        val state = playbackState
+        if (selectedEpisodeId == episode.id && state.currentMediaId == episode.id && !state.ended) {
+            togglePlay()
+        } else {
+            playEpisode(episode)
+        }
+    }
+
+    fun playShowLatest(showId: String) {
+        val latest = episodesOf(showId).firstOrNull()
+        if (latest == null) {
+            toast("这个节目还没有单集")
+            return
+        }
+        playEpisode(latest)
+    }
+
+    fun togglePlay() {
+        if (liveStation() != null) {
+            playback.toggle()
+            return
+        }
+        val ep = currentEpisode() ?: return
+        if (!ep.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        val state = playbackState
+        if (state.currentMediaId == ep.id && !state.ended) {
+            playback.toggle()
+        } else {
+            playEpisode(ep)
+        }
+    }
+
+    fun retryPlayback() {
+        val live = liveStation()
+        if (live != null) {
+            lastShownError = null
+            val subtitle = listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
+            playback.playStream(radioMediaId(live), live.url, live.name, subtitle)
+            return
+        }
+        val ep = currentEpisode() ?: return
+        lastShownError = null
+        if (ep.hasAudio) playAndSeek(ep, progressMs(ep))
+    }
+
+    fun pausePlayback() {
+        playback.pause()
+    }
+
+    fun playAndSeek(episode: Episode, positionMs: Long) {
+        if (!episode.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        activeStation = null
+        videoModeEpisodeId = null
+        clearRepeat()
+        selectedEpisodeId = episode.id
+        lastShownError = null
+        prefs.lastEpisodeId = episode.id
+        val max = episode.durationSec * 1000L
+        playback.playEpisode(episode, show(episode.showId), positionMs.coerceIn(0L, max), speed, mediaUrlFor(episode))
+    }
+
+    // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
+    fun localDownloadFile(episodeId: String): java.io.File? {
+        val file = downloadRepo.fileFor(episodeId)
+        return if (isDownloaded(episodeId) && file.isFile && file.length() > 0L) file else null
+    }
+
+    fun hasLocalAudio(episodeId: String): Boolean = localDownloadFile(episodeId) != null
+
+    private fun mediaUrlFor(episode: Episode): String? {
+        return localDownloadFile(episode.id)?.toURI()?.toString() ?: episode.playableUrl
+    }
+
+    // ---------- 真实视频（RSS video enclosure） ----------
+    private var videoModeEpisodeId: String? = null
+
+    fun isVideoActive(episodeId: String): Boolean =
+        videoModeEpisodeId == episodeId && playbackState.currentMediaId == episodeId
+
+    private fun videoUrlFor(episode: Episode): String? {
+        val video = episode.videoUrl?.takeIf { it.isNotBlank() } ?: return null
+        val local = localDownloadFile(episode.id)
+        // 仅当本集下载的就是视频文件（纯视频源 audioUrl == videoUrl）时才优先本地文件。
+        return if (local != null && episode.audioUrl == video) local.toURI().toString() else video
+    }
+
+    /** 用真实视频流起播；可继续使用已有进度与倍速。 */
+    fun playVideo(episode: Episode, fromBeginning: Boolean = false) {
+        val url = videoUrlFor(episode)
+        if (url == null) {
+            toast("该单集 RSS 未提供视频流")
+            return
+        }
+        activeStation = null
+        clearRepeat()
+        selectedEpisodeId = episode.id
+        lastShownError = null
+        prefs.lastEpisodeId = episode.id
+        videoModeEpisodeId = episode.id
+        val duration = episode.durationSec * 1000L
+        val saved = progress[episode.id] ?: 0L
+        val start = PlaybackRules.startPositionMs(
+            savedMs = saved,
+            durationMs = duration,
+            fromBeginning = fromBeginning,
+            skipIntro = skipIntro,
+        )
+        playback.playEpisode(episode, show(episode.showId), start, speed, url)
+    }
+
+    fun toggleVideo(episode: Episode) {
+        if (!episode.hasVideo) {
+            toast("该单集 RSS 未提供视频流")
+            return
+        }
+        if (isVideoActive(episode.id) && !playbackState.ended) {
+            playback.toggle()
+        } else {
+            playVideo(episode)
+        }
+    }
+
+    fun isDownloaded(episodeId: String): Boolean = episodeId in downloadedIds
+
+    fun downloadFraction(episodeId: String): Float? = downloadProgress[episodeId]
+
+    fun downloadedBytes(episodeId: String): Long = downloadRepo.sizeOf(episodeId)
+
+    fun downloadedTotalBytes(): Long = downloadedIds.sumOf { downloadRepo.sizeOf(it) }
+
+    fun pendingDownloadCount(): Int = runCatching { downloadRepo.listTasks().size }.getOrDefault(0)
+
+    fun startDownload(episode: Episode) {
+        if (!episode.hasAudio) {
+            toast("该单集没有可下载的音频或视频地址")
+            return
+        }
+        if (isDownloaded(episode.id)) {
+            toast("已下载这一集")
+            return
+        }
+        if (downloadJobs[episode.id]?.isActive == true) {
+            toast("正在下载这一集…")
+            return
+        }
+        val url = episode.playableUrl ?: return
+        val task = DownloadTask(
+            episodeId = episode.id,
+            url = url,
+            title = episode.title,
+            showName = show(episode.showId)?.name.orEmpty(),
+            createdAt = System.currentTimeMillis(),
+        )
+        startDownloadInternal(episode.id, task)
+    }
+
+    private fun startDownloadInternal(episodeId: String, task: DownloadTask) {
+        if (downloadJobs[episodeId]?.isActive == true) return
+        downloadProgress = downloadProgress + (episodeId to (downloadProgress[episodeId] ?: 0f))
+        val job = viewModelScope.launch {
+            try {
+                runInterruptible(Dispatchers.IO) {
+                    downloadRepo.download(task) { fraction ->
+                        mainHandler.post {
+                            val current = downloadProgress[episodeId] ?: return@post
+                            if (fraction > current) {
+                                downloadProgress = downloadProgress + (episodeId to fraction.coerceIn(0f, 1f))
+                            }
+                        }
+                    }
+                }
+                downloadedIds = downloadRepo.listIds()
+                downloadProgress = downloadProgress - episodeId
+                toast("已下载：${task.title}")
+            } catch (c: CancellationException) {
+                downloadProgress = downloadProgress - episodeId
+                throw c
+            } catch (t: Throwable) {
+                downloadProgress = downloadProgress - episodeId
+                toast("下载失败：${t.message ?: t.javaClass.simpleName}")
+            } finally {
+                downloadJobs.remove(episodeId)
+            }
+        }
+        downloadJobs[episodeId] = job
+    }
+
+    /** 启动时（以及外部 RSS 加载完成后）恢复 tasks.json 里未完成的任务，自动续传 .part。 */
+    private fun resumePendingDownloads() {
+        val tasks = runCatching { downloadRepo.pendingTasks() }.getOrDefault(emptyList())
+        for (task in tasks) {
+            if (task.episodeId in resumedTaskIds) continue
+            val ep = episode(task.episodeId) ?: continue
+            if (!ep.hasAudio || isDownloaded(task.episodeId)) continue
+            resumedTaskIds.add(task.episodeId)
+            if (downloadJobs[task.episodeId]?.isActive == true) continue
+            toast("继续未完成的下载：${task.title}")
+            startDownloadInternal(task.episodeId, task)
+        }
+        runCatching { downloadRepo.deleteOrphanParts() }
+    }
+
+    fun cancelDownload(episodeId: String) {
+        downloadJobs.remove(episodeId)?.cancel()
+        downloadProgress = downloadProgress - episodeId
+        downloadRepo.delete(episodeId)
+        downloadedIds = downloadRepo.listIds()
+        resumedTaskIds.remove(episodeId)
+        toast("已取消下载")
+    }
+
+    fun deleteDownload(episodeId: String) {
+        downloadJobs.remove(episodeId)?.cancel()
+        downloadProgress = downloadProgress - episodeId
+        downloadRepo.delete(episodeId)
+        downloadedIds = downloadRepo.listIds()
+        resumedTaskIds.remove(episodeId)
+        toast("已删除下载")
+    }
+
+    fun clearDownloads() {
+        val active = downloadJobs.keys.toList()
+        active.forEach { downloadJobs.remove(it)?.cancel() }
+        val pending = runCatching { downloadRepo.listTasks().map { it.episodeId } }.getOrDefault(emptyList())
+        (downloadedIds + active + pending).distinct().forEach { downloadRepo.delete(it) }
+        downloadProgress = emptyMap()
+        downloadedIds = downloadRepo.listIds()
+        resumedTaskIds.clear()
+        toast("已删除全部下载")
+    }
+
+    // ---------- 电台（直播流） ----------
+    fun radioMediaId(station: RadioStation): String = "radio:${station.id}"
+
+    /** 当前正在播放的直播台；切回任意单集（playEpisode/playAndSeek）时清空。 */
+    fun liveStation(): RadioStation? = activeStation
+
+    fun isRadioFavorite(stationId: String): Boolean = radioFavorites.any { it.id == stationId }
+
+    fun loadRadio(category: String = "all", force: Boolean = false) {
+        if (category == "fav") return
+        if (!force && radioCategoryLoaded == category && radioStations.isNotEmpty()) return
+        radioJob?.cancel()
+        radioLoading = true
+        radioError = null
+        radioJob = viewModelScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { radioRepository.fetch(category) } }
+            result.onSuccess { (stations, fallback) ->
+                radioStations = stations
+                radioFallback = fallback
+                radioCategoryLoaded = category
+                radioError = null
+            }.onFailure { error ->
+                radioError = error.message ?: error.javaClass.simpleName
+            }
+            radioLoading = false
+        }
+    }
+
+    fun toggleRadioFavorite(station: RadioStation) {
+        val exists = isRadioFavorite(station.id)
+        radioFavorites = if (exists) radioFavorites.filterNot { it.id == station.id } else radioFavorites + station
+        prefs.radioFavoritesJson = RadioParsing.encodeStations(radioFavorites)
+        toast(if (exists) "已取消收藏电台" else "已收藏电台：${station.name}")
+    }
+
+    fun playStation(station: RadioStation) {
+        if (station.url.isBlank()) {
+            toast("这个电台没有可用的直播流地址")
+            return
+        }
+        activeStation = station
+        videoModeEpisodeId = null
+        clearRepeat()
+        lastShownError = null
+        val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
+        // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
+        playback.playStream(radioMediaId(station), station.url, station.name, subtitle)
+        isPlayerOpen = true
+    }
+
+    fun onStationPlayClicked(station: RadioStation) {
+        val live = liveStation()
+        if (live != null && live.id == station.id && !playbackState.ended) {
+            playback.toggle()
+        } else {
+            playStation(station)
+        }
+    }
+
+    // ---------- 收听统计 ----------
+    fun listeningSummary(): ListeningSummary =
+        StatsRules.summarize(shows, data?.episodesByShow.orEmpty(), progress)
+
+    // ---------- 数据导出 / 导入（本地账号同步） ----------
+    private fun currentSyncSnapshot(): SyncSnapshot = SyncSnapshot(
+        version = 1,
+        exportedAt = System.currentTimeMillis(),
+        progress = progress,
+        subscriptions = subscriptions,
+        favorites = favorites,
+        prefs = SyncPrefs(
+            speed = speed,
+            bilingual = bilingual,
+            autoNext = autoNext,
+            skipIntro = skipIntro,
+            seekBackSec = seekBackSec,
+            seekForwardSec = seekForwardSec,
+            readerFontSp = readerFontSp,
+            readerLead = readerLead,
+            autoScroll = autoScroll,
+            wallCols = wallCols,
+            wallpaper = wallpaper,
+            tintStrength = tintStrength,
+            skipAds = skipAds,
+            skipLevel = skipLevel.key,
+            excerpts = excerpts,
+            adEdits = adEdits,
+            intensiveProgress = intensiveSteps,
+            intensiveCollapsed = intensiveCollapsed,
+            notes = notes,
+        ),
+    )
+
+    fun exportDataJson(): String = SyncCodec.encode(currentSyncSnapshot())
+
+    /** 应用导入的同步 JSON：进度取较大值、订阅/收藏并集、偏好以导入文件为准。 */
+    fun applySyncJson(raw: String): String {
+        val incoming = SyncCodec.decode(raw)
+        val merged = SyncCodec.merge(currentSyncSnapshot(), incoming)
+        progress = merged.progress
+        prefs.saveProgress(progress)
+        subscriptions = merged.subscriptions
+        prefs.subscriptions = subscriptions
+        favorites = merged.favorites
+        prefs.favorites = favorites
+        applySyncPrefs(merged.prefs)
+        return "已导入：进度 ${merged.progress.size} 集 · 订阅 ${merged.subscriptions.size} 个 · 收藏 ${merged.favorites.size} 集"
+    }
+
+    private fun applySyncPrefs(p: SyncPrefs) {
+        speed = p.speed.coerceIn(0.5f, 3f)
+        prefs.speed = speed
+        playback.setSpeed(speed)
+        bilingual = p.bilingual
+        prefs.bilingual = bilingual
+        autoNext = p.autoNext
+        prefs.autoNext = autoNext
+        skipIntro = p.skipIntro
+        prefs.skipIntro = skipIntro
+        seekBackSec = p.seekBackSec.coerceIn(5, 60)
+        prefs.seekBackSec = seekBackSec
+        seekForwardSec = p.seekForwardSec.coerceIn(5, 90)
+        prefs.seekForwardSec = seekForwardSec
+        readerFontSp = ReaderStyle.clampFont(p.readerFontSp)
+        prefs.readerFontSp = readerFontSp
+        readerLead = ReaderStyle.clampLead(p.readerLead)
+        prefs.readerLead = readerLead
+        autoScroll = p.autoScroll
+        prefs.autoScroll = autoScroll
+        wallCols = p.wallCols.coerceIn(2, 8)
+        prefs.wallCols = wallCols
+        wallpaper = if (p.wallpaper in WALLPAPERS.map { it.first }) p.wallpaper else "tint"
+        prefs.wallpaper = wallpaper
+        tintStrength = p.tintStrength.coerceIn(0.6f, 1.4f)
+        prefs.tintStrength = tintStrength
+        skipAds = p.skipAds
+        prefs.skipAds = skipAds
+        skipLevel = SkipLevel.fromKey(p.skipLevel)
+        prefs.skipLevel = skipLevel.key
+        excerpts = p.excerpts.take(Excerpts.EXCERPT_MAX)
+        prefs.excerptsJson = Excerpts.encode(excerpts)
+        adEdits = p.adEdits
+        prefs.adEditsJson = AdScan.encodeEdits(adEdits)
+        intensiveSteps = p.intensiveProgress
+        prefs.intensiveProgressJson = Intensive.encodeProgress(intensiveSteps)
+        intensiveCollapsed = p.intensiveCollapsed
+        prefs.intensiveCollapsed = intensiveCollapsed
+        notes = p.notes
+        prefs.notesJson = Intensive.encodeNotes(notes)
+        clearRepeat()
+        lastSkippedAd = null
+    }
+
+    fun exportToUri(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = exportDataJson()
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        ?: error("无法打开输出文件")
+                }.isSuccess
+            }
+            toast(if (ok) "已导出全部数据（进度 ${progress.size} 集）" else "导出失败：无法写入所选文件")
+        }
+    }
+
+    fun importFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("无法打开输入文件")
+                }.getOrNull()
+            }
+            if (text == null) {
+                toast("导入失败：无法读取所选文件")
+                return@launch
+            }
+            runCatching { applySyncJson(text) }
+                .onSuccess { toast(it) }
+                .onFailure { toast("导入失败：${it.message ?: "文件格式不正确"}") }
+        }
+    }
+
+    // ---------- 外部 RSS 源 ----------
+    private fun externalShowId(url: String): String = "ext:${PodcastRss.stableHash(url, 10)}"
+
+    fun refreshExternalFeed(url: String) {
+        loadExternalFeed(url, force = true, notify = true)
+    }
+
+    private fun registerExternalFeed(normalized: String): Boolean {
+        if (normalized in externalFeedUrls) return false
+        externalFeedUrls = externalFeedUrls + normalized
+        prefs.externalFeeds = externalFeedUrls
+        loadExternalFeed(normalized, force = false, notify = false)
+        return true
+    }
+
+    fun addExternalFeed(raw: String): Boolean {
+        val normalized = ExternalFeedMapper.normalizeUrl(raw)
+        if (normalized == null) {
+            toast("请输入有效的 RSS 地址（http/https）")
+            return false
+        }
+        if (!registerExternalFeed(normalized)) {
+            toast("这个 RSS 源已经在列表里了")
+            return false
+        }
+        toast("已添加外部 RSS：${PodcastRss.hostOf(normalized)}")
+        return true
+    }
+
+    fun removeExternalFeed(url: String) {
+        externalJobs.remove(url)?.cancel()
+        feedRepository.deleteFeed(url)
+        val showId = externalShowId(url)
+        externalShows = externalShows.filterNot { it.id == showId }
+        val removedEps = externalEpisodesByShow[showId].orEmpty().map { it.id }.toSet()
+        externalEpisodesByShow = externalEpisodesByShow - showId
+        externalEpisodesById = externalEpisodesById.filterKeys { it !in removedEps }
+        chapterStates = chapterStates.filterKeys { it !in removedEps }
+        externalFeedStates = externalFeedStates - url
+        externalFeedUrls = externalFeedUrls - url
+        prefs.externalFeeds = externalFeedUrls
+        if (showId in subscriptions) {
+            subscriptions = subscriptions - showId
+            prefs.subscriptions = subscriptions
+        }
+        if (selectedEpisodeId in removedEps) {
+            selectedEpisodeId = data?.episodesById?.values?.firstOrNull()?.id
+        }
+        toast("已移除外部 RSS：${PodcastRss.hostOf(url)}")
+    }
+
+    private fun loadExternalFeed(url: String, force: Boolean, notify: Boolean) {
+        val current = externalFeedStates[url] ?: ExternalFeedState(url)
+        if (!notify && current.loading) return
+        externalFeedStates = externalFeedStates + (url to current.copy(loading = true, error = null))
+        externalJobs[url]?.cancel()
+        val job = viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val feed = feedRepository.loadFeed(url, force = force)
+                    val entry = ExternalFeedMapper.build(url, feed)
+                    if (entry.episodes.isEmpty()) throw java.io.IOException("RSS 中未找到可播放的音频或视频单集")
+                    entry
+                }
+            }
+            result.onSuccess { entry ->
+                val show = entry.show ?: return@onSuccess
+                val eps = entry.episodes
+                externalShows = externalShows.filterNot { it.id == show.id } + show
+                externalEpisodesByShow = externalEpisodesByShow + (show.id to eps)
+                val oldIds = externalEpisodesById.keys.filter { it.startsWith("${show.id}:") }.toSet()
+                externalEpisodesById = externalEpisodesById.filterKeys { it !in oldIds } + eps.associateBy { it.id }
+                chapterStates = chapterStates.filterKeys { it !in oldIds }
+                if (show.id !in subscriptions) {
+                    subscriptions = subscriptions + show.id
+                    prefs.subscriptions = subscriptions
+                }
+                externalFeedStates = externalFeedStates + (url to ExternalFeedState(
+                    url = url,
+                    loading = false,
+                    error = null,
+                    showName = show.name,
+                    episodeCount = eps.size,
+                    fetchedAt = entry.fetchedAt,
+                ))
+                if (notify) toast("已刷新：${show.name} · ${eps.size} 集")
+                resumePendingDownloads()
+            }.onFailure { error ->
+                if (error is CancellationException) return@onFailure
+                val message = error.message ?: error.javaClass.simpleName
+                externalFeedStates = externalFeedStates + (url to current.copy(loading = false, error = message))
+                if (notify) toast("刷新失败：$message")
+            }
+        }
+        externalJobs[url] = job
+    }
+
+    // ---------- 真实章节（RSS 章节标签 / Podcast Chapters JSON） ----------
+    fun chaptersLoading(episodeId: String): Boolean = chapterStates[episodeId]?.loading == true
+
+    fun chaptersChecked(episodeId: String): Boolean = chapterStates[episodeId]?.checked == true
+
+    fun chapterError(episodeId: String): String? = chapterStates[episodeId]?.error
+
+    fun refreshChapters(episodeId: String) {
+        chapterJobs.remove(episodeId)?.cancel()
+        val base = baseEpisode(episodeId) ?: return
+        chapterStates = chapterStates - episodeId
+        val shown = show(base.showId)
+        if (base.chaptersUrl.isNullOrBlank() && shown != null && shown.feedUrl.isNotBlank()) {
+            feedRepository.invalidateFeed(shown.feedUrl)
+        }
+        if (!base.chaptersUrl.isNullOrBlank()) {
+            feedRepository.invalidateChapters(base.chaptersUrl)
+        }
+        ensureChapters(episodeId)
+    }
+
+    fun ensureChapters(episodeId: String) {
+        val base = baseEpisode(episodeId) ?: return
+        val state = chapterStates[episodeId]
+        if (state?.checked == true || state?.loading == true) return
+        if (base.chapters.isNotEmpty()) {
+            chapterStates = chapterStates + (episodeId to ChapterLoadState(
+                chapters = base.chapters,
+                origin = base.chaptersOrigin.ifBlank { "节目 RSS 内联章节" },
+                checked = true,
+            ))
+            return
+        }
+        val shown = show(base.showId)
+        val chaptersUrl = base.chaptersUrl
+        if (chaptersUrl.isNullOrBlank() && (shown == null || shown.feedUrl.isBlank())) {
+            chapterStates = chapterStates + (episodeId to ChapterLoadState(
+                origin = "该单集没有 RSS 章节来源",
+                checked = true,
+            ))
+            return
+        }
+        chapterStates = chapterStates + (episodeId to ChapterLoadState(loading = true))
+        val job = viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    if (!chaptersUrl.isNullOrBlank()) {
+                        val list = feedRepository.loadChapters(chaptersUrl)
+                        ChapterLoadState(
+                            chapters = list,
+                            origin = "Podcast Chapters JSON（RSS 链接）",
+                            checked = true,
+                        )
+                    } else {
+                        val feed = feedRepository.loadFeed(shown!!.feedUrl)
+                        val item = matchFeedItem(base, feed)
+                            ?: throw java.io.IOException("节目 RSS 中未找到本集（可能已滚出 feed 或标题有改动）")
+                        when {
+                            item.chapters.isNotEmpty() -> ChapterLoadState(
+                                chapters = item.chapters,
+                                origin = "节目 RSS 内联章节（psc:chapter）",
+                                checked = true,
+                            )
+                            !item.chaptersUrl.isNullOrBlank() -> {
+                                val list = feedRepository.loadChapters(item.chaptersUrl!!)
+                                ChapterLoadState(
+                                    chapters = list,
+                                    origin = "Podcast Chapters JSON（RSS 链接）",
+                                    checked = true,
+                                )
+                            }
+                            else -> ChapterLoadState(
+                                chapters = emptyList(),
+                                origin = "该集 RSS 未提供章节数据",
+                                checked = true,
+                            )
+                        }
+                    }
+                }
+            }
+            if (chapterStates[episodeId]?.loading != true) return@launch
+            result.onSuccess { chapterStates = chapterStates + (episodeId to it) }
+                .onFailure { error ->
+                    if (error is CancellationException) return@onFailure
+                    chapterStates = chapterStates + (episodeId to ChapterLoadState(
+                        origin = "章节加载失败",
+                        error = error.message ?: error.javaClass.simpleName,
+                        checked = true,
+                    ))
+                }
+        }
+        chapterJobs[episodeId] = job
+    }
+
+    private fun matchFeedItem(base: Episode, feed: RssFeed): RssItem? {
+        val catalogId = base.id.removePrefix("${base.showId}:")
+        feed.items.firstOrNull { it.guid == catalogId }?.let { return it }
+        val wanted = normalizeTitle(base.title)
+        return feed.items.firstOrNull { normalizeTitle(it.title) == wanted }
+    }
+
+    private fun normalizeTitle(text: String): String =
+        text.lowercase(Locale.US).replace(Regex("[^a-z0-9\\u4e00-\\u9fff]+"), "")
+
+    // ---------- 离线 ASR（Vosk） ----------
+    fun downloadAsrModel(force: Boolean = false) {
+        if (asrModelJob?.isActive == true) {
+            toast("模型正在下载中…")
+            return
+        }
+        asrModelError = null
+        asrModelFraction = 0f
+        asrModelStage = "准备下载模型…"
+        asrModelJob = viewModelScope.launch {
+            try {
+                runInterruptible(Dispatchers.IO) {
+                    asrRepository.downloadModel(force) { progress ->
+                        mainHandler.post {
+                            asrModelFraction = progress.fraction.coerceIn(0f, 1f)
+                            asrModelStage = progress.stage
+                        }
+                    }
+                }
+                asrModelReady = asrRepository.isModelReady()
+                asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
+                asrModelFraction = null
+                asrModelStage = ""
+                prefs.asrModelConfirmed = asrModelReady
+                toast(if (asrModelReady) "离线语音模型已就绪（约 ${formatMb(asrModelSize)}）" else "模型文件不完整，请重试")
+            } catch (c: CancellationException) {
+                asrModelFraction = null
+                asrModelStage = ""
+                throw c
+            } catch (t: Throwable) {
+                asrModelFraction = null
+                asrModelStage = ""
+                asrModelError = t.message ?: t.javaClass.simpleName
+                toast("模型下载失败：${asrModelError}")
+            }
+        }
+    }
+
+    fun cancelAsrModelDownload() {
+        asrModelJob?.cancel()
+        asrModelJob = null
+        asrModelFraction = null
+        asrModelStage = ""
+        toast("已暂停模型下载（下次继续）")
+    }
+
+    fun deleteAsrModel() {
+        if (asrModelJob?.isActive == true) {
+            toast("模型正在下载中，请先取消")
+            return
+        }
+        if (asrJob?.isActive == true) {
+            toast("正在离线转写中，请先取消转写")
+            return
+        }
+        asrRepository.deleteModel()
+        asrModelReady = false
+        asrModelSize = 0L
+        asrModelError = null
+        prefs.asrModelConfirmed = false
+        toast("已删除离线语音模型")
+    }
+
+    fun isTranscribing(episodeId: String): Boolean =
+        // 先读 Compose 状态再短路，否则首次组合时 asrEpisodeId 不会被订阅，转写进度与完成态不会刷新。
+        asrEpisodeId == episodeId && asrJob?.isActive == true
+
+    fun transcribeOffline(episode: Episode) {
+        if (asrJob?.isActive == true) {
+            toast("正在转写中，请稍候…")
+            return
+        }
+        if (!asrModelReady) {
+            toast("请先下载离线语音模型（约 42 MB）")
+            return
+        }
+        val audio = localDownloadFile(episode.id)
+        if (audio == null) {
+            toast("请先下载这一集；离线转写只读取本机已下载音频")
+            return
+        }
+        asrError = null
+        asrEpisodeId = episode.id
+        asrFraction = 0f
+        asrStage = "准备离线转写…"
+        asrJob = viewModelScope.launch {
+            try {
+                val result = runInterruptible(Dispatchers.IO) {
+                    asrRepository.transcribe(audio) { progress ->
+                        mainHandler.post {
+                            if (asrEpisodeId == episode.id) {
+                                asrFraction = progress.fraction.coerceIn(0f, 1f)
+                                asrStage = progress.stage
+                            }
+                        }
+                    }
+                }
+                transcriptRepository.saveAsrCache(episode.id, result)
+                asrFraction = null
+                asrStage = ""
+                asrEpisodeId = null
+                if (transcriptEpisodeId == episode.id) {
+                    transcriptState = TranscriptUiState.Ready(result)
+                }
+                toast("离线转写完成：${result.lines.size} 句（仅英文）")
+            } catch (c: CancellationException) {
+                asrFraction = null
+                asrStage = ""
+                asrEpisodeId = null
+                throw c
+            } catch (t: Throwable) {
+                asrError = t.message ?: t.javaClass.simpleName
+                asrFraction = null
+                asrStage = ""
+                asrEpisodeId = null
+                toast("离线转写失败：$asrError")
+            }
+        }
+    }
+
+    fun cancelTranscribe() {
+        asrJob?.cancel()
+        asrJob = null
+        asrFraction = null
+        asrStage = ""
+        asrEpisodeId = null
+        toast("已取消离线转写")
+    }
+
+    fun asrResultFor(episodeId: String): TranscriptResult? {
+        val state = transcriptState
+        return if (transcriptEpisodeId == episodeId && state is TranscriptUiState.Ready && state.result.source == com.myt.cover.model.TranscriptSource.ASR) {
+            state.result
+        } else null
+    }
+
+    fun hasAsrCache(episodeId: String): Boolean = transcriptRepository.hasAsrCache(episodeId)
+
+    private fun formatMb(bytes: Long): String = "${(bytes / (1024.0 * 1024.0) * 10).toInt() / 10.0} MB"
+
+    // ---------- OPML 订阅导入导出 ----------
+    fun exportOpml(): String {
+        val feeds = shows.filter { it.id in subscriptions && it.feedUrl.isNotBlank() }
+            .map {
+                OpmlFeed(
+                    title = it.name,
+                    xmlUrl = it.feedUrl,
+                    htmlUrl = if (it.external) "" else "https://lzoreal.github.io/MyTranscript/",
+                )
+            }
+        return OpmlCodec.build("MyTranscript 订阅", feeds)
+    }
+
+    fun applyImportedOpml(xml: String): String {
+        val feeds = OpmlCodec.parse(xml)
+        if (feeds.isEmpty()) throw IllegalArgumentException("没有找到带 xmlUrl 的订阅源")
+        fun matchedShow(feed: OpmlFeed) = shows.firstOrNull { s ->
+            !s.external && (
+                (s.feedUrl.isNotBlank() && feed.xmlUrl.equals(s.feedUrl, ignoreCase = true)) ||
+                    feed.title.equals(s.name, ignoreCase = true) ||
+                    (s.slug != null && feed.xmlUrl.contains("/${s.slug}/feed.xml", ignoreCase = true))
+                )
+        }
+        val matchedIds = feeds.mapNotNull { matchedShow(it)?.id }.toSet()
+        val added = matchedIds - subscriptions
+        subscriptions = subscriptions + matchedIds
+        prefs.subscriptions = subscriptions
+        var externalAdded = 0
+        var invalid = 0
+        feeds.filter { matchedShow(it) == null }.forEach { feed ->
+            val normalized = ExternalFeedMapper.normalizeUrl(feed.xmlUrl)
+            if (normalized == null) {
+                invalid++
+            } else if (registerExternalFeed(normalized)) {
+                externalAdded++
+            }
+        }
+        return "OPML：${feeds.size} 个源，匹配 ${matchedIds.size} 个内置节目，新增订阅 ${added.size} 个" +
+            if (externalAdded > 0) " · $externalAdded 个外部 RSS 已开始抓取" else "" +
+                if (invalid > 0) " · $invalid 个无效地址已跳过" else ""
+    }
+
+    fun exportOpmlToUri(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = exportOpml()
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        ?: error("无法打开输出文件")
+                }.isSuccess
+            }
+            toast(if (ok) "已导出 OPML（${subscriptions.size} 个订阅）" else "OPML 导出失败")
+        }
+    }
+
+    fun importOpmlFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("无法打开输入文件")
+                }.getOrNull()
+            }
+            if (text == null) {
+                toast("OPML 导入失败：无法读取所选文件")
+                return@launch
+            }
+            runCatching { applyImportedOpml(text) }
+                .onSuccess { toast(it) }
+                .onFailure { toast("OPML 导入失败：${it.message ?: "文件格式不正确"}") }
+        }
+    }
+
+    // ---------- 插件 ----------
+    fun applyPluginCards(value: Boolean) {
+        pluginCardsEnabled = value
+        prefs.pluginCardsEnabled = value
+        toast(if (value) "已启用学习卡片插件" else "已停用学习卡片插件")
+    }
+
+    // ---------- 外观 ----------
+    fun applyWallCols(cols: Int) {
+        val value = cols.coerceIn(2, 8)
+        if (value == wallCols) return
+        wallCols = value
+        prefs.wallCols = value
+        toast("封面墙：$value 栏")
+    }
+
+    fun applyWallpaper(key: String) {
+        if (key == wallpaper) return
+        wallpaper = key
+        prefs.wallpaper = key
+        toast("壁纸：${wallpaperLabel(key)}")
+    }
+
+    fun applyTintStrength(value: Float) {
+        val v = value.coerceIn(0.6f, 1.4f)
+        if (kotlin.math.abs(v - tintStrength) < 0.005f) return
+        tintStrength = v
+        prefs.tintStrength = v
+        toast("染色强度：${tintStrengthLabel(v)}")
+    }
+
+    fun seekTo(positionMs: Long) {
+        val ep = currentEpisode() ?: return
+        val max = (playbackState.durationMs.takeIf { it > 0L } ?: (ep.durationSec * 1000L))
+        val clamped = positionMs.coerceIn(0L, max)
+        if (playbackState.currentMediaId == ep.id) {
+            playback.seekTo(clamped)
+            progress = progress + (ep.id to clamped)
+        } else if (ep.hasAudio) {
+            playAndSeek(ep, clamped)
+        }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        if (playbackState.currentMediaId == null) {
+            togglePlay()
+            return
+        }
+        playback.seekBy(deltaMs)
+    }
+
+    fun skipEpisode(delta: Int) {
+        val ep = currentEpisode() ?: return
+        val list = episodesOf(ep.showId)
+        val index = list.indexOfFirst { it.id == ep.id }
+        if (index < 0) return
+        val target = index + delta
+        if (target !in list.indices) {
+            toast(if (delta > 0) "已经是最后一集" else "已经是第一集")
+            return
+        }
+        playEpisode(list[target])
+    }
+
+    fun applySpeed(value: Float) {
+        speed = value
+        prefs.speed = value
+        playback.setSpeed(value)
+    }
+
+    fun applyAutoNext(value: Boolean) {
+        autoNext = value
+        prefs.autoNext = value
+        toast(if (value) "已开启自动连播下一集" else "已关闭自动连播下一集")
+    }
+
+    fun applySkipIntro(value: Boolean) {
+        skipIntro = value
+        prefs.skipIntro = value
+        toast(if (value) "已开启跳过片头（前 15 秒）" else "已关闭跳过片头")
+    }
+
+    fun applySeekBack(sec: Int) {
+        seekBackSec = sec.coerceIn(5, 60)
+        prefs.seekBackSec = seekBackSec
+        toast("快退步长：${seekBackSec} 秒")
+    }
+
+    fun applySeekForward(sec: Int) {
+        seekForwardSec = sec.coerceIn(5, 90)
+        prefs.seekForwardSec = seekForwardSec
+        toast("快进步长：${seekForwardSec} 秒")
+    }
+
+    fun applyReaderFont(sp: Float) {
+        readerFontSp = ReaderStyle.clampFont(sp)
+        prefs.readerFontSp = readerFontSp
+    }
+
+    fun applyReaderLead(lead: Float) {
+        readerLead = ReaderStyle.clampLead(lead)
+        prefs.readerLead = readerLead
+    }
+
+    fun applyAutoScroll(value: Boolean) {
+        autoScroll = value
+        prefs.autoScroll = value
+        toast(if (value) "已开启跟随播放自动滚动" else "已关闭跟随播放自动滚动")
+    }
+
+    // ---------- 睡眠定时 ----------
+    fun setSleep(key: String) {
+        sleepKey = key
+        sleepAtEnd = key == "end"
+        sleepEndsAtMs = when (key) {
+            "15" -> System.currentTimeMillis() + 15 * 60_000L
+            "30" -> System.currentTimeMillis() + 30 * 60_000L
+            "60" -> System.currentTimeMillis() + 60 * 60_000L
+            else -> null
+        }
+    }
+
+    private fun checkSleepTimer() {
+        val endsAt = sleepEndsAtMs ?: return
+        if (System.currentTimeMillis() >= endsAt) {
+            sleepEndsAtMs = null
+            sleepKey = "off"
+            playback.pause()
+            toast("睡眠定时结束，已暂停播放")
+        }
+    }
+
+    private fun onPlaybackEnded() {
+        val state = playbackState
+        val id = state.currentMediaId ?: return
+        val ep = episode(id) ?: return
+        val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
+        progress = progress + (ep.id to duration)
+        prefs.saveProgress(progress)
+        val sleepStopsHere = sleepAtEnd
+        if (sleepStopsHere) {
+            sleepAtEnd = false
+            if (sleepKey == "end") {
+                sleepKey = "off"
+                toast("播完本集，睡眠定时结束")
+            }
+        }
+        val next = PlaybackRules.autoNextEpisode(
+            episodes = episodesOf(ep.showId),
+            currentId = ep.id,
+            autoNext = autoNext,
+            sleepAtEnd = sleepStopsHere,
+        )
+        if (next != null) {
+            playEpisode(next)
+        }
+    }
+
+    // ---------- 当前稿 / 广告区间 ----------
+    fun transcriptLines(episodeId: String): List<TranscriptLine> = transcriptLinesFor(episodeId)
+
+    fun isTranscriptReady(episodeId: String): Boolean =
+        transcriptEpisodeId == episodeId && transcriptState is TranscriptUiState.Ready
+
+    private fun transcriptLinesFor(episodeId: String): List<TranscriptLine> {
+        val state = transcriptState
+        return if (transcriptEpisodeId == episodeId && state is TranscriptUiState.Ready) state.result.lines else emptyList()
+    }
+
+    private fun elapsedSecFor(ep: Episode): Double {
+        val state = playbackState
+        return if (state.currentMediaId == ep.id) state.positionMs / 1000.0 else progressMs(ep) / 1000.0
+    }
+
+    /** 当前集字幕的疑似广告/推广/寒暄区间，套用按集保存的手动修正。 */
+    fun adRangesForLines(
+        lines: List<TranscriptLine>,
+        episodeId: String,
+        edits: Map<String, AdEdit> = adEdits,
+    ): List<AdRange> {
+        if (lines.isEmpty()) return emptyList()
+        val auto = AdScan.analyzeLines(lines)
+        val edit = edits[episodeId]
+        return if (edit != null && !edit.isEmpty()) AdScan.applyAdEdits(auto, edit.hidden, edit.added) else auto
+    }
+
+    private fun saveAdEdits(next: Map<String, AdEdit>) {
+        adEdits = next
+        prefs.adEditsJson = AdScan.encodeEdits(next)
+    }
+
+    fun applySkipAds(value: Boolean) {
+        if (skipAds == value) return
+        skipAds = value
+        prefs.skipAds = value
+        lastSkippedAd = null
+        toast(if (value) "自动跳过已开启（仅本集播放时）" else "自动跳过已关闭")
+    }
+
+    fun toggleAdAutoSkip() = applySkipAds(!skipAds)
+
+    fun applySkipLevel(level: SkipLevel) {
+        skipLevel = level
+        prefs.skipLevel = level.key
+        lastSkippedAd = null
+        toast("跳过级别：${level.label}")
+    }
+
+    fun adMarkBegin() {
+        val ep = currentEpisode()
+        if (ep == null) {
+            toast("先播放这一集。")
+            return
+        }
+        val at = elapsedSecFor(ep).toFloat()
+        adMark = ep.id to at
+        toast("已记广告起点 ${EpisodeAsk.clockLabel(at.toDouble())}；播到结束处点「到此为止」")
+    }
+
+    fun adMarkCancel() {
+        adMark = null
+    }
+
+    fun adMarkFinish() {
+        val mark = adMark ?: return
+        val (id, start) = mark
+        val ep = currentEpisode()
+        if (ep == null || ep.id != id) {
+            adMark = null
+            toast("已换集，手动标记作废。")
+            return
+        }
+        var end = elapsedSecFor(ep).toFloat()
+        if (ep.durationSec > 0) end = minOf(end, ep.durationSec.toFloat())
+        if (end - start < 1f) {
+            toast("区间太短（至少 1 秒），等播到广告结束处再点。")
+            return
+        }
+        val range = AdRange(start, end, "手动标记", strong = true, ai = false, tag = TAG_AD)
+        val old = adEdits[id] ?: AdEdit()
+        val hidden = old.hidden.filterNot { (s, e) -> abs(range.start - s) <= 1.0f && abs(range.end - e) <= 1.5f }
+        saveAdEdits(adEdits + (id to AdEdit(added = old.added + range, hidden = hidden)))
+        adMark = null
+        toast(
+            "已添加广告区间 ${EpisodeAsk.clockLabel(start.toDouble())}–${EpisodeAsk.clockLabel(end.toDouble())}，自动跳过会认它"
+        )
+    }
+
+    fun adRemoveRange(episodeId: String, index: Int) {
+        val ep = episode(episodeId) ?: return
+        val ranges = adRangesForLines(transcriptLinesFor(ep.id), ep.id)
+        val r = ranges.getOrNull(index) ?: return
+        val old = adEdits[ep.id] ?: AdEdit()
+        var manual = false
+        val added = old.added.toMutableList()
+        val pos = added.indexOfFirst { abs(it.start - r.start) < 0.05f && abs(it.end - r.end) < 0.05f }
+        val hidden = old.hidden.toMutableList()
+        if (pos >= 0) {
+            added.removeAt(pos)
+            manual = true
+        } else {
+            hidden.add(r.start to r.end)
+        }
+        val edit = AdEdit(added = added, hidden = hidden)
+        saveAdEdits(if (edit.isEmpty()) adEdits - ep.id else adEdits + (ep.id to edit))
+        toast(
+            if (manual) "已删除手动标记的广告区间"
+            else "已忽略 ${EpisodeAsk.clockLabel(r.start.toDouble())}–${EpisodeAsk.clockLabel(r.end.toDouble())} 这段"
+        )
+    }
+
+    private fun jumpToAdPoint(ep: Episode, sec: Float) {
+        if (!ep.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        val target = (sec * 1000f).toLong().coerceAtLeast(0L)
+        val state = playbackState
+        if (state.currentMediaId == ep.id && !state.ended) {
+            selectedEpisodeId = ep.id
+            seekTo(target)
+        } else {
+            playAndSeek(ep, target)
+        }
+    }
+
+    fun adSkipRange(episodeId: String, index: Int) {
+        val ep = episode(episodeId) ?: return
+        val r = adRangesForLines(transcriptLinesFor(ep.id), ep.id).getOrNull(index) ?: return
+        jumpToAdPoint(ep, r.end + 0.2f)
+        val len = (r.end - r.start).coerceAtLeast(0f)
+        toast("已跳过 ${EpisodeAsk.clockLabel(len.toDouble())} 的疑似广告")
+    }
+
+    fun adJumpRange(episodeId: String, index: Int) {
+        val ep = episode(episodeId) ?: return
+        val r = adRangesForLines(transcriptLinesFor(ep.id), ep.id).getOrNull(index) ?: return
+        jumpToAdPoint(ep, (r.start - 1f).coerceAtLeast(0f))
+        toast("已跳到广告开头前 1 秒（${EpisodeAsk.clockLabel(r.start.toDouble())}）")
+    }
+
+    /** 每 1 秒一次的自动跳过（对齐真壳 `ad_auto_tick`）。 */
+    private fun tickAdAutoSkip() {
+        if (!skipAds) return
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextAdTickAt) return
+        nextAdTickAt = now + 1000L
+        val state = playbackState
+        if (!state.isPlaying) return
+        val id = state.currentMediaId ?: return
+        val ep = episode(id) ?: return
+        val lines = transcriptLinesFor(id)
+        if (lines.isEmpty()) return
+        val t = state.positionMs / 1000f
+        var skipped = lastSkippedAd?.takeIf { it.first == id }?.second
+        if (skipped != null) {
+            if (t >= skipped.first && t < skipped.second) return
+            if (t >= skipped.second) {
+                lastSkippedAd = null
+                skipped = null
+            }
+        }
+        val ranges = adRangesForLines(lines, id)
+        val target = AdScan.autoSkipTarget(t, ranges, skipLevel, skipped) ?: return
+        val toMs = ((target.end + 0.2f) * 1000f).toLong().coerceAtLeast(0L)
+        playback.seekTo(toMs)
+        progress = progress + (id to toMs)
+        lastSkippedAd = id to (target.start to target.end)
+        toast(
+            "已跳过${AdScan.tagLabel(target.tagName())} " +
+                "${EpisodeAsk.clockLabel(target.start.toDouble())}–${EpisodeAsk.clockLabel(target.end.toDouble())}"
+        )
+    }
+
+    // ---------- 本集问答（本地检索，350ms 防抖） ----------
+    fun resetAsk(episodeId: String) {
+        if (askEpisodeId == episodeId) return
+        askJob?.cancel()
+        askSeq += 1
+        askEpisodeId = episodeId
+        askQuery = ""
+        askHits = emptyList()
+        askSearched = false
+    }
+
+    fun onAskQueryChange(episodeId: String, query: String) {
+        if (askEpisodeId != episodeId) {
+            askEpisodeId = episodeId
+            askHits = emptyList()
+            askSearched = false
+        }
+        askQuery = query
+        askSeq += 1
+        val seq = askSeq
+        askJob?.cancel()
+        if (query.isBlank()) {
+            askHits = emptyList()
+            askSearched = false
+            return
+        }
+        askJob = viewModelScope.launch {
+            delay(350)
+            if (seq != askSeq || askEpisodeId != episodeId) return@launch
+            askSearched = true
+            askHits = searchAsk(episodeId, query)
+        }
+    }
+
+    fun askSearchNow(episodeId: String) {
+        askSeq += 1
+        askJob?.cancel()
+        if (askEpisodeId != episodeId) {
+            askEpisodeId = episodeId
+            askHits = emptyList()
+        }
+        val q = askQuery.trim()
+        askSearched = true
+        askHits = if (q.isEmpty()) emptyList() else searchAsk(episodeId, q)
+    }
+
+    private fun searchAsk(episodeId: String, query: String): List<AskHit> {
+        val lines = transcriptLinesFor(episodeId)
+        if (lines.isEmpty()) return emptyList()
+        return EpisodeAsk.searchLines(lines, query).take(EpisodeAsk.HIT_ROWS)
+    }
+
+    fun askJump(episodeId: String, at: Double) {
+        val ep = episode(episodeId) ?: return
+        if (!ep.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        val target = ((at - 0.4).coerceAtLeast(0.0) * 1000.0).toLong()
+        val state = playbackState
+        if (state.currentMediaId == ep.id && !state.ended) {
+            selectedEpisodeId = ep.id
+            seekTo(target)
+        } else {
+            playAndSeek(ep, target)
+        }
+        toast("跳到 ${EpisodeAsk.clockLabel(at)}")
+    }
+
+    // ---------- 摘录本 ----------
+    fun captureExcerptHere(episodeId: String) {
+        val ep = episode(episodeId)
+        if (ep == null) {
+            toast("先在播放器里打开一集。")
+            return
+        }
+        val lines = transcriptLinesFor(episodeId)
+        if (lines.isEmpty()) {
+            toast("这一集还没有文字稿，暂时只能记时间点（未保存）。")
+            return
+        }
+        val t = elapsedSecFor(ep)
+        val idx = Excerpts.cueIndexAt(lines, t)
+        if (idx == null) {
+            toast("还没播到有字幕的位置，再放几秒。")
+            return
+        }
+        val window = Excerpts.window(lines, idx)
+        if (window == null) {
+            toast("还没播到有字幕的位置，再放几秒。")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val item = Excerpt(
+            id = Excerpts.newId(now, now xor (now ushr 13) xor System.nanoTime()),
+            episodeId = ep.id,
+            title = ep.title,
+            showName = show(ep.showId)?.name.orEmpty(),
+            start = window.start,
+            end = Excerpts.cueEnd(lines, idx),
+            text = window.text,
+            at = now,
+            clip = "",
+        )
+        val next = Excerpts.append(excerpts, item)
+        excerpts = next
+        prefs.excerptsJson = Excerpts.encode(next)
+        toast("已收进摘录本 · 共 ${next.size} 条")
+    }
+
+    fun removeExcerpt(id: String) {
+        val next = excerpts.filterNot { it.id == id }
+        if (next.size == excerpts.size) return
+        excerpts = next
+        prefs.excerptsJson = Excerpts.encode(next)
+        toast("已删除摘录")
+    }
+
+    fun clearExcerpts() {
+        val n = excerpts.size
+        excerpts = emptyList()
+        prefs.excerptsJson = Excerpts.encode(emptyList())
+        toast("已清空 $n 条摘录")
+    }
+
+    fun exportExcerptsJson(): String = Excerpts.exportJson(excerpts, System.currentTimeMillis())
+
+    fun exportExcerptsToUri(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = exportExcerptsJson()
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        ?: error("无法打开输出文件")
+                }.isSuccess
+            }
+            toast(if (ok) "已导出 ${excerpts.size} 条摘录" else "导出失败：无法写入所选文件")
+        }
+    }
+
+    fun excerptJump(episodeId: String, start: Double) {
+        val ep = episode(episodeId)
+        if (ep == null) {
+            toast("找不到这一集")
+            return
+        }
+        if (!ep.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        if (screen != Screen.EpisodeDetail(ep.id)) navigate(Screen.EpisodeDetail(ep.id))
+        val ms = (start.coerceAtLeast(0.0) * 1000.0).toLong()
+        val state = playbackState
+        if (state.currentMediaId == ep.id && !state.ended) {
+            selectedEpisodeId = ep.id
+            seekTo(ms)
+        } else {
+            playAndSeek(ep, ms)
+        }
+    }
+
+    // ---------- 精听四步 / 逐句复读 ----------
+    fun intensiveStepsFor(episodeId: String): List<Boolean> = Intensive.normalizeSteps(intensiveSteps[episodeId])
+
+    fun toggleIntensive(episodeId: String) {
+        if (transcriptLinesFor(episodeId).isEmpty()) {
+            toast("先播放一集，载入文字稿后再用精听四步。")
+            return
+        }
+        intensiveCollapsed = !intensiveCollapsed
+        prefs.intensiveCollapsed = intensiveCollapsed
+    }
+
+    fun collapseIntensive() {
+        intensiveCollapsed = true
+        prefs.intensiveCollapsed = true
+    }
+
+    private fun saveIntensiveSteps(episodeId: String, steps: List<Boolean>) {
+        val next = if (steps.any { it }) intensiveSteps + (episodeId to steps) else intensiveSteps - episodeId
+        intensiveSteps = next
+        prefs.intensiveProgressJson = Intensive.encodeProgress(next)
+    }
+
+    fun intensiveStep(episodeId: String, index: Int) {
+        if (index !in 0..3) return
+        val ep = episode(episodeId) ?: return
+        val lines = transcriptLinesFor(episodeId)
+        if (lines.isEmpty()) {
+            toast("先播放一集，载入文字稿后再用精听四步。")
+            return
+        }
+        val steps = Intensive.markStep(intensiveStepsFor(episodeId), index)
+        saveIntensiveSteps(episodeId, steps)
+        when (index) {
+            0 -> intensiveBlind = true
+            1 -> {
+                intensiveBlind = false
+                intensiveScrollSignal += 1
+            }
+            2 -> {
+                startRepeatCurrent(ep, lines, 3)
+                toast("连播 3 遍当前句，跟着读。")
+            }
+            3 -> intensiveBlind = false
+        }
+    }
+
+    fun resetIntensive(episodeId: String) {
+        saveIntensiveSteps(episodeId, Intensive.defaultSteps())
+        intensiveBlind = false
+        intensiveNote = ""
+        toast("这集的精听进度已清空。")
+    }
+
+    fun updateIntensiveNote(text: String) {
+        intensiveNote = text
+    }
+
+    fun saveIntensiveNote(episodeId: String) {
+        val body = intensiveNote.trim()
+        if (body.isEmpty()) {
+            toast("先写一句复述再保存。")
+            return
+        }
+        val ep = episode(episodeId) ?: return
+        val item = NoteItem(episodeId = ep.id, title = "精听复述", body = body, at = System.currentTimeMillis())
+        val next = notes + item
+        notes = next
+        prefs.notesJson = Intensive.encodeNotes(next)
+        intensiveNote = ""
+        toast("复述已存进本集笔记。")
+    }
+
+    private fun clearRepeat() {
+        repeatLoop = null
+        repeatEpisodeId = null
+    }
+
+    private fun startRepeatLine(ep: Episode, lines: List<TranscriptLine>, lineIndex: Int, loops: Int) {
+        if (!ep.hasAudio || lineIndex !in lines.indices) return
+        val start = lines[lineIndex].startSec
+        val end = Excerpts.cueEnd(lines, lineIndex)
+        val ms = (start * 1000.0).toLong().coerceAtLeast(0L)
+        val state = playbackState
+        if (state.currentMediaId == ep.id && !state.ended) {
+            selectedEpisodeId = ep.id
+            playback.seekTo(ms)
+            playback.play()
+        } else {
+            playAndSeek(ep, ms)
+        }
+        selectedEpisodeId = ep.id
+        repeatEpisodeId = ep.id
+        repeatLoop = PlaybackRules.RepeatLoop(startSec = start, endSec = end, left = loops.coerceAtLeast(1))
+    }
+
+    private fun startRepeatCurrent(ep: Episode, lines: List<TranscriptLine>, loops: Int) {
+        val t = elapsedSecFor(ep)
+        val idx = lines.indexOfLast { it.startSec <= t }
+        if (idx >= 0) startRepeatLine(ep, lines, idx, loops)
+    }
+
+    /** 阅读页逐句复读：从指定句起点起连播 `loops` 遍，最后停在该句句尾。 */
+    fun repeatLine(episodeId: String, lineIndex: Int, loops: Int = 3) {
+        val ep = episode(episodeId) ?: return
+        val lines = transcriptLinesFor(episodeId)
+        if (lines.isEmpty()) {
+            toast("这一集还没有文字稿。")
+            return
+        }
+        if (!ep.hasAudio) {
+            toast("该集没有可播放的音频或视频地址")
+            return
+        }
+        val idx = lineIndex.coerceIn(lines.indices)
+        startRepeatLine(ep, lines, idx, loops)
+        if (repeatLoop != null) toast("复读当前句 ${loops.coerceAtLeast(1)} 遍")
+    }
+
+    fun stopRepeat() {
+        if (repeatLoop == null) return
+        clearRepeat()
+        toast("已停止复读")
+    }
+
+    private fun tickRepeatLoop() {
+        val loop = repeatLoop ?: return
+        val state = playbackState
+        if (!state.isPlaying || state.currentMediaId != repeatEpisodeId) return
+        val tick = PlaybackRules.repeatTick(loop, state.positionMs / 1000.0)
+        repeatLoop = tick.loop
+        val seek = tick.seekToSec
+        if (seek != null) {
+            val ms = (seek * 1000.0).toLong().coerceAtLeast(0L)
+            playback.seekTo(ms)
+            val id = state.currentMediaId
+            if (id != null) progress = progress + (id to ms)
+        } else if (tick.pause) {
+            repeatEpisodeId = null
+            playback.pause()
+        }
+    }
+
+    // ---------- 进度持久化 ----------
+    private fun tickProgress() {
+        val state = playbackState
+        if (!state.connected) return
+        val id = state.currentMediaId ?: return
+        val ep = episode(id) ?: return
+        val duration = (if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L)
+        val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
+        if (pos <= 0L) return
+        val now = SystemClock.elapsedRealtime()
+        val changed = (progress[id] ?: -1L) != pos
+        if (state.isPlaying || state.ended) {
+            if (now - lastProgressUiAt >= 1000L) {
+                lastProgressUiAt = now
+                if (changed) progress = progress + (id to pos)
+            }
+            if (now - lastProgressSaveAt >= 5000L) {
+                lastProgressSaveAt = now
+                updateProgressFromPlayback(save = true)
+            }
+        } else if (changed) {
+            updateProgressFromPlayback(save = true)
+        }
+    }
+
+    private fun updateProgressFromPlayback(save: Boolean) {
+        val state = playbackState
+        val id = state.currentMediaId ?: return
+        val ep = episode(id) ?: return
+        val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
+        val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
+        if (pos > 0L) {
+            if ((progress[id] ?: -1L) != pos) {
+                progress = progress + (id to pos)
+            }
+            if (save) prefs.saveProgress(progress)
+        }
+    }
+
+    // ---------- 文字稿 ----------
+    fun ensureTranscript(episodeId: String) {
+        if (transcriptEpisodeId == episodeId && transcriptState is TranscriptUiState.Ready) return
+        if (transcriptEpisodeId == episodeId && transcriptState is TranscriptUiState.Loading) return
+        loadTranscript(episodeId)
+    }
+
+    fun loadTranscript(episodeId: String, force: Boolean = false) {
+        val ep = episode(episodeId) ?: return
+        transcriptEpisodeId = episodeId
+        transcriptJob?.cancel()
+        transcriptState = TranscriptUiState.Loading
+        transcriptJob = viewModelScope.launch {
+            val result = runCatching { transcriptRepository.load(ep, force) }.getOrNull()
+            if (transcriptEpisodeId == episodeId) {
+                transcriptState = if (result != null && result.lines.isNotEmpty()) {
+                    TranscriptUiState.Ready(result)
+                } else {
+                    TranscriptUiState.Error("文字稿加载失败，请重试")
+                }
+            }
+        }
+    }
+
+    // ---------- 设置 ----------
+    fun applyBilingual(value: Boolean) {
+        bilingual = value
+        prefs.bilingual = value
+    }
+
+    fun toggleSubscription(showId: String) {
+        subscriptions = if (showId in subscriptions) subscriptions - showId else subscriptions + showId
+        prefs.subscriptions = subscriptions
+        toast(if (showId in subscriptions) "已订阅" else "已取消订阅")
+    }
+
+    fun toggleFavorite(episodeId: String) {
+        favorites = if (episodeId in favorites) favorites - episodeId else favorites + episodeId
+        prefs.favorites = favorites
+        toast(if (episodeId in favorites) "已收藏这一集" else "已取消收藏")
+    }
+
+    fun clearProgress() {
+        activeStation = null
+        playback.stopAndClear()
+        progress = emptyMap()
+        prefs.saveProgress(emptyMap())
+        toast("已清空收听进度")
+    }
+
+    fun clearTranscriptCache() {
+        transcriptJob?.cancel()
+        transcriptState = TranscriptUiState.Idle
+        transcriptRepoClearAsync()
+        toast("已清空文字稿缓存")
+    }
+
+    private fun transcriptRepoClearAsync() {
+        viewModelScope.launch(Dispatchers.IO) { transcriptRepository.clearCache() }
+    }
+
+    fun toast(message: String) {
+        Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onCleared() {
+        transcriptJob?.cancel()
+        askJob?.cancel()
+        runCatching { updateProgressFromPlayback(save = true) }
+        playback.release()
+        super.onCleared()
+    }
+
+    companion object {
+        val SPEED_OPTIONS = listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
+        val SEEK_BACK_OPTIONS = listOf(15, 30)
+        val SEEK_FORWARD_OPTIONS = listOf(30, 45)
+        val WALL_COLS_OPTIONS = listOf(8, 6, 5, 4, 3, 2)
+        val WALLPAPERS = listOf(
+            "tint" to "封面染色",
+            "dusk" to "暮色",
+            "split" to "分层",
+            "noir" to "墨黑",
+        )
+        val TINT_STRENGTHS = listOf(0.75f to "柔和", 1f to "标准", 1.25f to "浓郁")
+
+        fun wallpaperLabel(key: String): String = WALLPAPERS.firstOrNull { it.first == key }?.second ?: "封面染色"
+
+        fun tintStrengthLabel(value: Float): String =
+            TINT_STRENGTHS.minByOrNull { kotlin.math.abs(it.first - value) }?.second ?: "标准"
+    }
+}

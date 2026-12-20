@@ -1,0 +1,101 @@
+# MyTranscript · Cover-Tint Android MVP
+
+Kotlin + Jetpack Compose + Media3/ExoPlayer 原生复刻 `cover-tint-2026` 封面染色原型，位于 `gpui-probe/android/`，与共享 Rust 内核同仓。
+
+- 包名：`com.myt.cover`
+- 版本：`0.1.0-mvp`
+- 最低 / 目标 SDK：26 / 37
+- 构建产物：`app/build/outputs/apk/debug/app-debug.apk`
+
+## 运行
+
+环境需要 JDK 21、Android SDK（platform 37）与 Gradle wrapper。
+
+```powershell
+$env:ANDROID_HOME = 'D:\JDK'
+$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.8-hotspot'
+$env:GRADLE_USER_HOME = 'D:\gradle-home'
+.\gradlew.bat :app:assembleDebug
+```
+
+安装到已连接设备或模拟器：
+
+```powershell
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb shell am start -n com.myt.cover/.MainActivity
+```
+
+JVM 单元测试（不依赖设备）：
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+当前覆盖：`TranscriptParser`（真实 1492 段双语稿、简单数组 / `lines` 两种形状、示例稿约束）、`PlaybackRules`（播完自动连播的下一集选择、睡眠/末集/无音频拦截、跳过片头的起始位置、逐句复读 `repeatTick` 回跳/倒数/暂停）、`ReaderStyle`（字号/行距缩放与边界钳制）、`TranscriptSearch`（中英文大小写不敏感查找、不重叠命中、按字段分组、上一处/下一处循环）、`RadioParsing`（HTTPS 电台解析/编解码/分类与内置兜底台）、`OpmlCodec`（嵌套 outline、转义与往返）、`SyncCodec`（导出 JSON 往返、旧 JSON 缺省与容错、合并策略与外部文件拒绝，含广告/摘录/精听/笔记新字段）、`StatsRules`（时长钳制、听完判定、节目 Top 5 与时长文案）、`StudyCards`（真实稿均匀取 4 张卡片、跳过缺译文行）、`PodcastRss`（RSS 频道/单集、audio/video enclosure、内联章节、Podcast Chapters JSON、时间码解析、外部源映射、URL 规范化、`podcast:person` 与 `podcast:alternateEnclosure` 解析）、`DownloadTaskCodec`（任务清单 JSON 往返、损坏条目容错与去重）、`VoskResultParser`/`AsrTranscriptCodec`（Vosk 词级时间戳解析、缺时间戳降级与离线稿缓存编解码）、`AdScan`（中英文广告/自我推广/寒暄规则、短段过滤、同类合并与分级上限、手动修正容差与合并、自动跳过候选、修正编解码）、`EpisodeAsk`（中英文检索词表、打分排序、上下文与提示词拼装、时间码与引用拆分、命中高亮）、`Excerpts`/`Intensive`（摘录取窗与句尾估算、500 上限、id 与导出 JSON、精听四步与进度/笔记编解码）与格式化工具（时长、时钟、剩余时间、倍速文案、其他音源体积），另加 `RustCoreTest`（JVM 无 `.so` 时安全降级并回退纯 Kotlin），共 97 项。
+
+## 共享 Rust 内核（JNI）
+
+纯逻辑不写两遍：文字稿解析 / 查找 / 学习卡片挑句 / 阅读排版 / 广告区间扫描由同仓库 `crates/` 的 Rust crate 提供，Android 侧只做薄门面与回退。**文字稿解析已收敛到 `mt_core::transcript`**：桌面端 `src/transcript.rs` 只是 IO 薄层（缓存/拉取），解析规则（`parse` / VTT / 词时间戳 / 零时长词簇归一化 / Folia 加权补全）与 Android 共用同一份 Rust 实现。
+
+- Rust 源码：`crates/mt-core/src/transcript.rs`（共享解析）+ `crates/mt-mobile`（移动端纯逻辑，复用 `mt-core`）+ `crates/mt-mobile-jni`（JNI 桥，cdylib → `libmt_mobile_jni.so`）
+- 编译投放：`pwsh -File ..\tools\build-mobile-core.ps1`（在仓库根执行；`app/src/main/jniLibs/` 已 gitignore，不入库）（NDK 28.2 + `C:\rustup` 的 `aarch64-linux-android` / `x86_64-linux-android`）→ 写入 `app/src/main/jniLibs/{arm64-v8a,x86_64}/libmt_mobile_jni.so`
+- Kotlin 门面：`com.myt.cover.rust.RustCore`，加载后校验 ABI（当前 1）；每个方法失败 / 不可用时返回 null，公开入口自动回退 `*Kotlin()` 原实现——JVM 单测没有 `.so`，走的正是回退路径
+- 已切到 Rust 的入口：`TranscriptParser.parseLines / sampleLines`、`TranscriptSearch.find`、`StudyCards.pick`、`ReaderStyle.metrics`、`AdScan.analyze / mergeAdRanges / applyAdEdits`、`PlaybackRules.repeatTick / autoNextEpisode / startPositionMs`、`StatsRules.summarize / formatListened`、`OpmlCodec.parse / build`（Kotlin 实现保留为回退与自检参照，回退口径与共享内核对齐：词文本取 `words` 数组、零时长词簇均分、缺词时间按加权补全）
+- 第二批纯逻辑迁移已完成一部分：播放/统计规则在 `mt-mobile::rules`，OPML 在 `mt-mobile::opml`（轻量标签扫描器，不引第三方 XML 库）；`PodcastRss / EpisodeAsk / Excerpts·Intensive（SyncCodec 依赖）` 仍为纯 Kotlin，待下一批迁入
+- 查找会话：`RustCore.transcriptSearch` 首次查同一份文字稿时调 `nativeTranscriptSearchOpen` 把整份 lines 交给 Rust 打开成句柄（Rust 侧解析并折叠 UTF-16 码元一次），之后每次按键只传 `(handle, query)` 走 `nativeTranscriptSearchHandle`，不再每次编码整份 JSON；切换稿件时 `nativeTranscriptSearchClose` 关旧句柄再开新的；句柄不可用时退回一次性 `nativeTranscriptSearch`
+- 真机一致性自检：debug 包启动时 `RustSelfCheck` 用 1492 段真实稿对比 Rust 与 Kotlin 的输出（解析逐字段、8 组查询、查找句柄切换稿件后切回、挑句、广告、示例稿、4 组排版、复读循环 / 自动连播 / 起播位置 / 收听汇总 / 时长文案、OPML 解析与生成），结果看 `adb logcat -s MtRustCore`：`PARITY PASS 46 checks: …`
+- Rust 单测：`cd <仓库根>; $env:CARGO_TARGET_DIR='D:\gpui-target'; cargo test -p mt-mobile`（33 项）；共享解析在 `cargo test -p mt-core`（150 项，含 `transcript::tests` 7 项）
+
+## 已实现
+
+- **封面墙**：自绘拼贴网格（默认 4 栏，可在 2–8 栏之间调整；首屏 4 行无重复节目）、双指捏合缩放预览最近栏位松手吸附并存偏好、单指拖拽平移、当前节目 hero 继续收听格、hero 移出屏幕后的「继续收听」快捷复位、未读角标、分段「新 7 / 节目 / 单集 / 主播」。
+- **封面染色与外观**：全屏背景取当前节目封面的 `c1/c2` 主色；支持 4 种壁纸派生（封面染色 / 暮色 / 分层 / 墨黑）与 3 档染色强度（柔和 / 标准 / 浓郁），颜色仍只来自当前节目封面，无独立主题色与浅色模式；外观偏好持久化。
+- **外部 RSS 源**：设置 → 订阅与 RSS 可输入任意 RSS/Atom feed URL，后台抓取并解析频道、单集、audio/video enclosure、时长、简介、封面、transcript 与章节字段；feed 与 chapters JSON 缓存到应用私有目录 `files/feeds/` 并持久化源列表。解析成功后自动并入封面墙、订阅、搜索、单集页与下载；失败/加载中明确标注并可刷新重试，也可移除源（同时清缓存并从封面墙/订阅移除该源单集）。OPML 导入未匹配内置节目的源会自动按外部 RSS 源加载。无封面时生成渐变字母封面。
+- **节目 / 单集详情**：模糊封面底纹、简介展开、订阅/收藏、筛选 chips、真实章节列表（见下）；单集页可收藏、分享、从头播放、下载（已下载/下载中百分比）、播放视频；示例节目明确标注「无在线音频」；没有视频源的单集明确显示「视频单集」入口说明，不伪造画面。
+- **真实章节**：内置节目按 `show.feedUrl` 抓取镜像 RSS，以单集 guid/标题匹配后读取 `psc:chapter` 内联章节或 `podcast:chapters` 指向的 Podcast Chapters JSON（支持数字秒、`mm:ss`、`hh:mm:ss`）；外部 RSS 直接使用 item 内联章节或 chaptersUrl。章节写入缓存并叠加到单集，加载中 / 失败重试 / 来源标注（`Podcast Chapters JSON（RSS 链接）`、`RSS 内联章节`）都有对应三态；来源未提供章节时明确显示「无章节」与「重新检查章节」，不再按单集时长均分假章节。
+- **原生播放**：Media3 `MediaSessionService` + `MediaController` + ExoPlayer，真实音频/视频流在线播放、后台播放与媒体通知、播放/暂停、拖动进度、可调步长的快退/快进（默认快退 15″ / 快进 30″，可在设置选 15″/30″ 退与 30″/45″ 进，播放页按钮文案同步）、上一集/下一集、队列切换、章节跳转、自动连播下一集（可关，播完从下一集开头播放；末集/下一集无音频不连播）、跳过片头（默认开，从开头播放时跳过前 15 秒，续播不受影响）、倍速、睡眠定时（倒计时或「播完本集」暂停且不连播）、译文显示、收藏/分享/看文字稿/下载本集/播放视频。
+- **真实视频流**：视频页在单集 RSS 提供 `video/*` enclosure 时，用 Media3 `PlayerView` 绑定同一个 `MediaController` 播放真实视频流（如 `https://feeds.twit.tv/twit_video_hd.xml` 的 video/mp4 单集），带真实进度、自绘播放/暂停与缓冲/失败重试控制，音频与字幕继续同步；下载会保存该视频文件，且同源时优先播放本地已下载视频。没有 `video` enclosure 的单集明确显示「该单集 RSS 未提供视频流」，仅保留封面舞台 + 音频同步字幕，不合成或伪造视频画面。
+- **电台直播**：radio-browser HTTPS 目录（全部 / 收藏 / 新闻 / 音乐 / 谈话，仅拉取 `is_https=true`），失败自动回退到内置可播 HTTPS 直播源；点开电台可查看详情、收藏（持久化）、收听/暂停直播。播放器识别直播模式：显示电台台标与 LIVE 标识、隐藏进度条与跳转、支持收藏/重试/睡眠定时/分享/返回电台库；直播状态与单集互斥，切回单集自动退出直播。
+- **离线下载与断点续传**：单集音频/视频下载到应用私有目录 `files/downloads/`；任务清单持久化在 `tasks.json`，下载先写 `<episodeId>.audio.part`，按已有分片长度发 HTTP `Range` 请求（服务端 206 续传，416 时丢弃分片重下），完成后原子改名。下载进度按百分比回调显示；进程被杀或退出后重新打开应用会自动扫描未完成任务并继续续传（`am force-stop` 后 `.part` 保留且大小继续增长）。失败保留任务与 `.part`；只有显式取消（×）或删除才清理分片与任务。入口在单集页、视频页、单集播放器「更多」、下载管理页、底栏长按菜单与设置 → 数据管理。
+- **离线语音转写（Vosk）**：集成 `com.alphacephei:vosk-android:0.3.75`（含 arm64-v8a/armeabi-v7a/x86/x86_64）与英文小模型 `vosk-model-small-en-us-0.15`（约 42 MB，首次需联网下载 `.part` 支持 Range 续传，安全解压到 `files/vosk/model`，可暂停/重试/删除）。模型就绪后，可对**已下载到本机**的单集音频/视频发起离线转写：`MediaExtractor` + `MediaCodec` 解码并重采样为 16 kHz 单声道 PCM，送入 Vosk `Recognizer` 生成带词/句时间戳的 `TranscriptResult`（来源 ASR），按集缓存到 `files/transcripts_asr/`，可在阅读页/视频页随播放高亮。转写不联网、不上传，失败有错误提示与重试。入口：单集页、文字稿/阅读页右上角麦克风按钮、设置 → 离线语音转写。
+- **文字稿阅读**：优先读取离线 ASR 缓存，其次内置 1492 段真实双语 JSON（SmartLess · Bill Hader），其余按 catalog / 外部 RSS 的 `transcript.url` 在线拉取并缓存；强制刷新网络失败时回退到 ASR 缓存，仍没有时回退到明确标注的示例稿。支持二分定位当前句、逐词高亮、自动滚动（可关）、点击句子跳转播放、双语/英文切换、重新加载；阅读页右上角 `Aa` 与设置页共用阅读设置（字号 小/标准/大/特大、行距 紧凑/标准/宽松、跟随播放自动滚动）；支持「在本集里查找」中英文关键词，高亮全部命中与当前命中，显示「共 N 处匹配 · 当前第 K 处」并可上一处/下一处循环跳转。
+- **广告区间扫描与跳过**：按单集文字稿做本机启发式扫描（对齐桌面端 `adscan` 口径：sponsored by / 本节目由…赞助 / 优惠码 / 广告时间 等命中广告，subscribe / patreon / 周边 / 会员 等命中自我推广，开场客套 / 题外话 命中寒暄），同类间隔 ≤8 秒合并、广告最多 5 段、推广/寒暄各最多 4 段、短于 6 秒仅强广告保留、两侧外扩 1 秒；单集页「广告区间」面板逐段显示时间、标签（广告/自我推广/寒暄）与命中理由，可「跳过这段」（跳到段尾 +0.2 秒）、「听开头」（跳到段首前 1 秒）、✕ 忽略；支持从当前播放时间「标记广告」→「到此为止」（区间至少 1 秒）生成手动区间；自动跳过开关与跳过级别（仅广告 / 广告+推广 / 全部）可在面板与设置页切换，播放时 1 秒节流自动跳段且不重复跳同一段。未接 AI 语义识别。
+- **本集问答（本地检索）**：单集页与阅读页「本集问答」输入问题后 350ms 防抖，只在本集文字稿（英文原文与中文译文）里检索原话并高亮命中词，展示时间点/原文/译文，点命中行跳到 `start - 0.4s`；空稿、无命中、输入中文/英文有明确空态文案；面板标注「本地检索原话；未配置 AI 接口」，不伪造 AI 回答。
+- **摘录本**：单集页与阅读页「摘录当前句」把当前句及前后各一句（压缩空白）收入摘录本，记录起止时间、单集与节目名，新的在最前、上限 500 条；我的页新增「摘录」快捷入口，摘录页可点条目跳到对应单集/时间（跨集会先播放再跳转）、删除单条、确认后清空、导出 `{version:1, exportedAt, cards:[…]}` JSON 文件（空列表不导出）；无稿/未播到有字幕位置有明确提示。
+- **精听四步与逐句复读**：阅读页顶栏「精听」展开/收起四步面板（盲听/看稿/跟读/复述，提示文案对齐桌面端），进度按集存本机并显示 `N/4`；盲听步骤把文字稿压暗，看稿步骤恢复文字并滚到当前句，跟读步骤连播当前句 3 遍，复述步骤出现复述输入框并可「存为笔记」到本集笔记；支持「重来」与「收起」，无稿提示先载入文字稿；逐句复读：阅读页「复读当前句」或长按任意句从该句起点连播 3 遍，到句尾自动回跳，最后一遍停在句尾暂停，状态行显示剩余遍数并可停止复读。
+- **Podcasting 2.0 扩展**：RSS 提供 `podcast:person`（自闭合或成对标签、支持角色/分组）时单集页显示「谁在这集里」；提供 `podcast:alternateEnclosure` 且带 `<podcast:source uri>` 时显示「这一集的其他音源」（标题为空回退 type、体积按 KB/MB/GB 规则显示、每项可「复制直链」）；两者均无时整块不渲染，不伪造人物或音源。
+- **学习卡片插件**：从当前单集真实文字稿均匀挑 4 句中英文句子生成卡片，显示所属节目与时间点，点「去听」跳到对应时间点并打开播放器；可在 设置 → 插件 启用/停用，停用时卡片页给出明确提示。
+- **底栏长按二级菜单**：左键（浏览）长按 → 封面墙 / 下载管理 / 收听统计 / 电台 / 学习卡片 / 视频单集；中键（正在播放/正在直播）长按 → 睡眠定时、播放速度、收藏、看文字稿、下载本集、视频单集、单集详情，直播时切换为收藏电台 / 暂停直播 / 打开播放页；右键（搜索）长按 → 搜索节目与单集 / 下载管理 / 收听统计 / 电台 / 学习卡片。菜单随所在按键对齐，返回键或点击关闭。
+- **收听统计**：按本机保存的单集进度汇总累计收听时长、听过单集、听完单集、有进度单集与节目收听时长 Top 5（每集时长钳制到单集时长，超过 5 秒计入听过，结束时距末尾 15 秒内计听完）。
+- **导出 / 导入与同步（文件式）**：没有云端账号后端，使用系统文件选择器（SAF）导出/导入 JSON 快照（进度、订阅、收藏、偏好，以及广告跳过开关与级别、按集手动广告修正、摘录本、精听进度与笔记）；导入合并策略为进度取较大值、订阅/收藏取并集、偏好以导入文件为准，旧版缺少新字段的 JSON 按默认值兼容解码。订阅与 RSS 设置支持 OPML 导出（当前订阅的 feed 地址，含外部 RSS）与导入（按 feedURL / 标题 / slug 匹配内置节目并合并订阅，未匹配的源作为外部 RSS 源添加解析）。
+- **搜索 / 我的 / 设置**：节目搜索直达（包含外部 RSS 单集）；我的页订阅与收藏统计、下载/统计/电台/卡片/摘录快捷入口、收藏单集列表（点击进入单集页）、订阅与全部节目管理；设置页搜索、播放（自动连播下一集、跳过片头、默认倍速、睡眠定时、快退/快进步长）、广告区间跳过（自动跳过开关、跳过级别与口径说明）、文字稿与字幕、外观（壁纸、染色强度、封面墙栏数）、离线语音转写（模型下载/删除/当前单集转写）、订阅与 RSS（外部源列表/添加/刷新/移除、OPML、内置节目）、数据管理（导出/导入 JSON、下载管理、清空进度/在线文字稿与 ASR 缓存）、插件（学习卡片开关）、关于（与 README 限制一致）。
+- **本机持久化**：播放进度、上次播放单集、倍速、双语偏好、自动连播、跳过片头、阅读字号/行距/自动滚动、快退/快进步长、封面墙栏数、壁纸、染色强度、订阅、收藏、电台收藏、插件开关、外部 RSS 源列表、ASR 模型确认标记、自动跳过广告开关与级别、按集手动广告修正、摘录本、精听四步进度、精听复述笔记写入 SharedPreferences；后台 500ms tick 定时保存。下载文件按目录扫描 + `tasks.json` 恢复，章节与外部 feed 缓存到 `files/feeds/`。
+- **测试与证据**：97 项 JVM 单测通过；共享 Rust 内核（见上节）在 MuMu 15.0 模拟器加载 `abi=1` 并 `PARITY PASS 17 checks`，阅读页查找经 Rust 内核命中并高亮；已在 MuMu 15.0 模拟器实测封面墙 5 栏 + 暮色 + 浓郁染色、长按三键菜单、外部 RSS 源 `https://feeds.twit.tv/twit_video_hd.xml` 添加/解析 21 集并进入搜索与封面墙、真实视频流单集「Give the Gift of Club TWiT」用 PlayerView 播放（MediaCodec 硬解输出真实画面，进度与字幕同步）、Programming Throwdown 189 通过镜像 RSS 的 `podcast:chapters` 拉取 20 段真实章节并显示来源（无章节单集显示「无章节」）、TWiT 1114 video/mp4 下载 89 MB 后 `am force-stop` 重启自动续传到 109 MB+（`tasks.json` 持久化、取消后 `.part` 与任务清理）、下载真实单集 58.8 MB 并在 iptables 封禁应用 UID 外网时继续从本地音频播放、Office Ladies 在线真实文字稿拉取缓存、radio-browser 拉取 HTTPS 台并播放直播流、学习卡片 4 张及跳转、统计页汇总、JSON/OPML 导出导入、离线 Vosk 模型下载与离线转写、设置各项 Sheet。
+
+## 数据
+
+- `assets/catalog.json` 来自 MyTranscript 真实 catalog：14 个节目 × 20 集真实音频，14 张封面来自 `site/covers`。内置节目镜像 feed 位于 `https://lzoreal.github.io/MyTranscript/<slug>/feed.xml`，用于真实章节与 transcript 地址匹配（catalog 本身不含章节/视频字段）。
+- 节目简介在解析时清理 HTML 标签 / 实体（`&nbsp;`、`&amp;` 等）并修复 feed 摘要里粘连的英文句末空格。
+- `The Pragmatic Engineer` 不在 catalog 中，使用原型示例单集与封面，仅用于保持 15 个节目的封面墙版式，明确无在线音频。
+- `assets/transcripts/smartless_bill_hader.json` 为真实双语文字稿。
+- 外部 RSS 测试源推荐 `https://feeds.twit.tv/twit_video_hd.xml`（真实 `video/mp4` enclosure，含短片单集；不要选 2.8 GB 的超长集作为常规测试）。
+- 电台目录来自 `https://de1.api.radio-browser.info`（仅 HTTPS 流）；外网不可用时使用内置 HTTPS 直播源。
+- 离线 ASR：模型来自 `https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip`，解压后目录为 `vosk-model-small-en-us-0.15/{am,conf,graph,ivector}`；应用只从该官方地址下载。
+
+## 已知限制
+
+- **没有云端账号同步**：仍只有本地 JSON（SAF）导出/导入与 OPML 导入导出，没有云端服务器、账号或自动增量同步；同步 JSON 新增收录广告偏好/手动修正、摘录本、精听进度与复述笔记，但仍不含音频、文字稿缓存与下载文件。
+- **广告扫描是文本启发式、没有接 AI**：只按固定中英文句式与关掉命中广告/推广/寒暄，可能漏掉主持人软广、品牌口播或误判正常讨论；短于 6 秒的普通广告段会被过滤（强句式除外）；自动跳过仅在播放本集且开关开启时生效，可按段忽略或手动标记修正，所有修正只存本机。
+- **本集问答只有本地检索、没有接 LLM**：不会生成回答，只展示本集文字稿中命中的原话片段（最多 6 条）并可跳转；中文检索只覆盖带中文译文的集；面板明确标注「未配置 AI 接口」。
+- **摘录本与精听状态只存本机**：摘录上限 500 条，不自动同步或云备份（需手动导出 JSON）；精听四步进度按集记录，复述笔记只保存在本机 SharedPreferences；没有完整的笔记管理页。
+- **Podcasting 2.0 数据取决于 RSS**：`podcast:person` 与 `podcast:alternateEnclosure`（须含 `<podcast:source uri>`）只解析 RSS 实际提供的字段，缺失时整块不渲染；其他音源目前仅提供复制直链，不在应用内切换播放非标准音源。
+- **离线 ASR 仅支持英文**：使用 Vosk 英文小模型，没有中文识别、没有中文译文；只能转写已完整下载到本机的音频/视频文件，不实时识别流媒体；模型首次需联网下载约 42 MB；识别精度取决于模型与音质，长音频转写耗时较长且期间需保持应用进程存活。
+- **真实章节取决于 RSS**：只展示节目 RSS / Podcast Chapters JSON 明确提供的章节；没有章节元数据的单集显示「无章节」；章节加载依赖外网（失败会提示并可重试，缓存成功后可离线查看）。
+- **真实视频取决于 RSS**：只有单集 RSS 提供 `video/*` enclosure 时才有视频流（如 TWiT 视频源）；多数音频节目没有视频源，页面明确显示「该单集 RSS 未提供视频流」而不会合成画面；外部 YouTube 等外链不解析。
+- `The Pragmatic Engineer` 为示例数据，不能播放；其余 14 个内置节目可播放真实音频。
+- 睡眠倒计时为进程内状态，杀进程后不保留；「播完本集」随播放结束触发，并阻止自动连播下一集。电台直播时倒计时到点同样暂停。
+- 自动连播仅在同节目内按列表顺序播放下一集（从开头开始，不跨节目）；可在 设置 → 播放 关闭。
+- 在线文字稿、真实音频、外部 RSS、章节 JSON、电台目录与直播流依赖外网可达性；网络失败时文字稿优先回退离线 ASR 缓存，否则显示明确标注的示例稿；外部 RSS 解析失败会保留已缓存内容并显示错误与重试。
+- 下载的单集文件只存在应用私有目录，清理应用数据会一并删除；JSON 同步快照不包含音频、文字稿缓存与下载文件。下载中断后需重新打开应用自动续传（不做系统级后台下载服务）；服务端不支持 Range 时从头重下。
+- 插件页只包含内置「学习卡片」，不加载外部插件包。
+- 电台直播没有固定时长与可拖动进度；暂停直播取决于已缓冲数据，界面隐藏进度条与快进/快退。

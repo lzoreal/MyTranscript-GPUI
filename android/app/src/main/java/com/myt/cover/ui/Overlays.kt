@@ -1,0 +1,888 @@
+package com.myt.cover.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Screen
+import com.myt.cover.model.Show
+
+@Composable
+fun AppDock(vm: AppViewModel, onOpenSearch: () -> Unit) {
+    val ep = vm.currentEpisode()
+    val live = vm.liveStation()
+    if (ep == null && live == null) return
+    val show = ep?.let { vm.show(it.showId) }
+    val state = vm.playbackState
+    val playing = if (live != null) state.isPlaying else state.currentMediaId == ep?.id && state.isPlaying
+    val fraction = if (live != null) 1f else ep?.let { vm.progressFraction(it) } ?: 0f
+    val shape = RoundedCornerShape(999.dp)
+    var menu by remember { mutableStateOf<String?>(null) }
+    if (menu != null) {
+        BackHandler { menu = null }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 8.dp),
+    ) {
+        if (menu != null) {
+            DockMenu(
+                vm = vm,
+                key = menu ?: "library",
+                liveStationId = live?.id,
+                onClose = { menu = null },
+                onOpenSearch = {
+                    menu = null
+                    onOpenSearch()
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircleButton(
+                icon = MpIconKind.Grid,
+                contentDescription = "回到封面墙",
+                onClick = {
+                    menu = null
+                    vm.goHome()
+                },
+                onLongClick = { menu = if (menu == "library") null else "library" },
+                size = 50.dp,
+                iconSize = 24.dp,
+                background = Color(0xC711171D),
+                tint = Tokens.Accent,
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xE01C242C), Color(0xD912181E))
+                        )
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f))
+                        ),
+                        shape = shape,
+                    )
+                    .cleanCombinedClick(
+                        onClick = {
+                            menu = null
+                            vm.openPlayer()
+                        },
+                        onLongClick = { menu = if (menu == "player") null else "player" },
+                    )
+                    .padding(start = 7.dp, end = 9.dp, top = 7.dp, bottom = 9.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (show != null && live == null) {
+                        CoverImage(
+                            show = show,
+                            modifier = Modifier.size(44.dp),
+                            shape = CircleShape,
+                            monoSize = 16.sp,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Tokens.A14),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MpIcon(MpIconKind.Radio, Modifier.size(20.dp), Tokens.Accent)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (live != null) live.name else ep?.title.orEmpty(),
+                            color = Tokens.T1,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (live != null) {
+                                "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                            } else {
+                                show?.name.orEmpty()
+                            },
+                            color = if (live != null) Tokens.Accent else Tokens.T2,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .semantics { contentDescription = if (playing) "暂停" else "播放" }
+                            .cleanClick { vm.togglePlay() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(
+                            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                            modifier = Modifier.size(20.dp),
+                            tint = Tokens.T1,
+                        )
+                    }
+                }
+                if (live != null) {
+                    Row(
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Tokens.Live)
+                        )
+                        Text("LIVE", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                        if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp, start = 4.dp, end = 4.dp)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Tokens.A22),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(Tokens.T1)
+                        )
+                    }
+                }
+            }
+            CircleButton(
+                icon = MpIconKind.Search,
+                contentDescription = "搜索（长按更多）",
+                onClick = {
+                    menu = null
+                    onOpenSearch()
+                },
+                onLongClick = { menu = if (menu == "search") null else "search" },
+                size = 50.dp,
+                iconSize = 22.dp,
+                background = Color(0xC711171D),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockMenu(
+    vm: AppViewModel,
+    key: String,
+    liveStationId: String?,
+    onClose: () -> Unit,
+    onOpenSearch: () -> Unit,
+) {
+    val ep = vm.currentEpisode()
+    val live = vm.liveStation()
+    val state = vm.playbackState
+    val title = when (key) {
+        "library" -> "浏览"
+        "player" -> if (live != null) "正在直播" else "正在播放"
+        else -> "搜索"
+    }
+    val alignment = when (key) {
+        "library" -> Alignment.CenterStart
+        "search" -> Alignment.CenterEnd
+        else -> Alignment.Center
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+        Column(
+            modifier = Modifier
+                .width(252.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xF21A2229))
+                .border(
+                    0.8.dp,
+                    Color.White.copy(alpha = 0.16f),
+                    RoundedCornerShape(16.dp),
+                )
+                .padding(top = 6.dp, bottom = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier.size(28.dp).clip(CircleShape).cleanClick(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                }
+            }
+            when (key) {
+                "library" -> {
+                    DockMenuRow(MpIconKind.Grid, "封面墙", if (vm.screen == Screen.Wall) "当前" else null, active = vm.screen == Screen.Wall) {
+                        onClose()
+                        vm.goHome()
+                    }
+                    DockMenuRow(
+                        MpIconKind.Download,
+                        "下载管理",
+                        if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null,
+                    ) {
+                        onClose()
+                        vm.openDownloads()
+                    }
+                    DockMenuRow(MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
+                        onClose()
+                        vm.openStats()
+                    }
+                    DockMenuRow(MpIconKind.Radio, "电台", "直播") {
+                        onClose()
+                        vm.openRadio()
+                    }
+                    if (vm.pluginCardsEnabled) {
+                        DockMenuRow(MpIconKind.Plug, "学习卡片", "插件") {
+                            onClose()
+                            vm.openPluginCards()
+                        }
+                    }
+                    val targetEp = ep
+                    if (targetEp != null) {
+                        DockMenuRow(MpIconKind.Play, if (targetEp.hasVideo) "播放视频" else "视频单集") {
+                            onClose()
+                            vm.openVideo(targetEp.id)
+                        }
+                    }
+                }
+                "player" -> {
+                    if (live != null) {
+                        val fav = vm.isRadioFavorite(live.id)
+                        DockMenuRow(MpIconKind.Star, if (fav) "取消收藏电台" else "收藏电台") {
+                            vm.toggleRadioFavorite(live)
+                            onClose()
+                        }
+                        DockMenuRow(
+                            if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                            if (state.isPlaying) "暂停直播" else "继续直播",
+                        ) {
+                            vm.togglePlay()
+                            onClose()
+                        }
+                        DockMenuRow(MpIconKind.Radio, "打开播放页") {
+                            onClose()
+                            vm.openPlayer()
+                        }
+                    } else if (ep != null) {
+                        val fav = vm.isFavorite(ep.id)
+                        DockMenuRow(
+                            MpIconKind.Sleep,
+                            "睡眠定时",
+                            if (vm.sleepKey == "off") "关闭" else vm.sleepLabel,
+                        ) {
+                            val keys = SLEEP_OPTIONS.map { it.key }
+                            val next = keys[(keys.indexOf(vm.sleepKey).coerceAtLeast(0) + 1) % keys.size]
+                            vm.setSleep(next)
+                            vm.toast("睡眠定时：${if (next == "off") "关闭" else SLEEP_OPTIONS.first { it.key == next }.label}")
+                            onClose()
+                        }
+                        DockMenuRow(MpIconKind.Speed, "播放速度", formatSpeed(vm.speed)) {
+                            val opts = AppViewModel.SPEED_OPTIONS
+                            val next = opts[(opts.indexOfFirst { kotlin.math.abs(it - vm.speed) < 0.01f }.coerceAtLeast(0) + 1) % opts.size]
+                            vm.applySpeed(next)
+                            onClose()
+                        }
+                        DockMenuRow(MpIconKind.Star, if (fav) "取消收藏这一集" else "收藏这一集") {
+                            vm.toggleFavorite(ep.id)
+                            onClose()
+                        }
+                        DockMenuRow(MpIconKind.Book, "看文字稿") {
+                            onClose()
+                            vm.openReader(ep.id)
+                        }
+                        val frac = vm.downloadFraction(ep.id)
+                        DockMenuRow(
+                            MpIconKind.Download,
+                            "下载这一集",
+                            when {
+                                vm.isDownloaded(ep.id) -> "已下载"
+                                frac != null -> "${(frac * 100).toInt()}%"
+                                else -> null
+                            },
+                        ) {
+                            if (!vm.isDownloaded(ep.id) && vm.downloadFraction(ep.id) == null) vm.startDownload(ep)
+                            onClose()
+                        }
+                        DockMenuRow(MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
+                            onClose()
+                            vm.openVideo(ep.id)
+                        }
+                        DockMenuRow(MpIconKind.Info, "单集详情") {
+                            onClose()
+                            vm.openEpisodeAndClosePlayer(ep.id)
+                        }
+                    }
+                }
+                else -> {
+                    DockMenuRow(MpIconKind.Search, "搜索节目与单集") {
+                        onOpenSearch()
+                    }
+                    DockMenuRow(MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
+                        onClose()
+                        vm.openDownloads()
+                    }
+                    DockMenuRow(MpIconKind.Chart, "收听统计") {
+                        onClose()
+                        vm.openStats()
+                    }
+                    DockMenuRow(MpIconKind.Radio, "电台", "直播") {
+                        onClose()
+                        vm.openRadio()
+                    }
+                    if (vm.pluginCardsEnabled) {
+                        DockMenuRow(MpIconKind.Plug, "学习卡片", "插件") {
+                            onClose()
+                            vm.openPluginCards()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockMenuRow(
+    icon: MpIconKind,
+    label: String,
+    value: String? = null,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        MpIcon(icon, Modifier.size(17.dp), if (active) Tokens.Accent else Tokens.T2)
+        Text(
+            text = label,
+            color = if (active) Tokens.Accent else Tokens.T1,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!value.isNullOrBlank()) {
+            Text(
+                text = value,
+                color = if (active) Tokens.Accent else Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+@Composable
+fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
+    val show = vm.currentShow()
+    var query by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    val q = query.trim()
+    val showHits = if (q.isEmpty()) vm.shows else vm.shows.filter {
+        it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
+    }
+    val episodeHits = if (q.isEmpty()) emptyList() else buildList {
+        vm.shows.forEach { s ->
+            vm.episodesOf(s.id).forEach { ep ->
+                if (ep.title.contains(q, true) && size < 40) add(ep)
+            }
+        }
+    }
+
+    TintBackground(show = show, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircleButton(
+                    icon = MpIconKind.Back,
+                    contentDescription = "关闭搜索",
+                    onClick = onClose,
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                    background = Tokens.A10,
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Tokens.A10)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text("搜索节目、主播、单集", color = Tokens.T3, fontSize = 15.sp)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+                            cursorBrush = SolidColor(Tokens.Accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester),
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .cleanClick { query = "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                        }
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
+            ) {
+                if (episodeHits.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "单集 · ${episodeHits.size}",
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 6.dp),
+                        )
+                    }
+                    items(episodeHits, key = { "ep:${it.id}" }) { ep ->
+                        SearchEpisodeRow(vm, ep) {
+                            onClose()
+                            vm.openEpisode(ep.id)
+                        }
+                    }
+                }
+                if (showHits.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = if (q.isEmpty()) "全部节目" else "节目 · ${showHits.size}",
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp),
+                        )
+                    }
+                    items(showHits, key = { "show:${it.id}" }) { s ->
+                        SearchShowRow(s) {
+                            onClose()
+                            vm.openShow(s.id)
+                        }
+                    }
+                }
+                if (showHits.isEmpty() && episodeHits.isEmpty()) {
+                    item {
+                        EmptyHint("没有找到与「$q」匹配的节目或单集。")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchShowRow(show: Show, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = show.name,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${show.host} · ${show.cat}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
+    }
+}
+
+@Composable
+private fun SearchEpisodeRow(vm: AppViewModel, ep: Episode, onClick: () -> Unit) {
+    val show = vm.show(ep.showId) ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = ep.title,
+                color = Tokens.T1,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+    }
+}
+
+/** 复用返回箭头图标并旋转成右侧 ›。 */
+fun Modifier.rotateChevron(): Modifier = this.then(Modifier.rotate(180f))
+
+@Composable
+fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+    val currentShow = vm.currentShow()
+    val listenedCount = vm.progress.count { it.value > 5_000L }
+    val subscribedShows = vm.shows.filter { it.id in vm.subscriptions }
+    val favoriteEpisodes = vm.shows.flatMap { s ->
+        vm.episodesOf(s.id).filter { it.id in vm.favorites }
+    }
+    TintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            CrumbBar(
+                title = "我的",
+                onBack = onClose,
+                trailing = {
+                    CircleButton(
+                        icon = MpIconKind.Sliders,
+                        contentDescription = "设置",
+                        onClick = onOpenSettings,
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                        background = Tokens.A10,
+                    )
+                },
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                            .padding(vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        StatCell("${subscribedShows.size}", "订阅节目")
+                        StatCell("${vm.favorites.size}", "收藏单集")
+                        StatCell("$listenedCount", "听过单集")
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        MeQuickLink("下载", MpIconKind.Download, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openDownloads()
+                        }
+                        MeQuickLink("统计", MpIconKind.Chart, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openStats()
+                        }
+                        MeQuickLink("电台", MpIconKind.Radio, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openRadio()
+                        }
+                        MeQuickLink("卡片", MpIconKind.Plug, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openPluginCards()
+                        }
+                        MeQuickLink("摘录", MpIconKind.Book, Modifier.weight(1f)) {
+                            onClose()
+                            vm.openExcerpts()
+                        }
+                    }
+                }
+                if (favoriteEpisodes.isNotEmpty()) {
+                    item { SectionLabel("收藏单集 · ${favoriteEpisodes.size}") }
+                    items(favoriteEpisodes, key = { "fav:${it.id}" }) { ep ->
+                        MeEpisodeRow(vm, ep) {
+                            onClose()
+                            vm.openEpisode(ep.id)
+                        }
+                    }
+                }
+                item {
+                    SectionLabel("已订阅节目")
+                }
+                if (subscribedShows.isEmpty()) {
+                    item { EmptyHint("还没有订阅节目。在下方列表里订阅，方便在这里快速找到。") }
+                } else {
+                    items(subscribedShows, key = { "sub:${it.id}" }) { s ->
+                        MeShowRow(vm, s) {
+                            onClose()
+                            vm.openShow(s.id)
+                        }
+                    }
+                }
+                item {
+                    SectionLabel("全部节目 · ${vm.shows.size}")
+                }
+                items(vm.shows, key = { "all:${it.id}" }) { s ->
+                    MeShowRow(vm, s) {
+                        onClose()
+                        vm.openShow(s.id)
+                    }
+                }
+                item {
+                    Text(
+                        text = "MyTranscript Cover MVP · 本地优先，不上传收听记录",
+                        color = Tokens.T4,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeQuickLink(label: String, icon: MpIconKind, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Tokens.A10)
+            .border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
+            .cleanClick(onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        MpIcon(icon, Modifier.size(19.dp), Tokens.T1)
+        Text(label, color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun StatCell(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = Tokens.T1, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = Tokens.T2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        color = Tokens.T3,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.4.sp,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun MeEpisodeRow(vm: AppViewModel, ep: Episode, onClick: () -> Unit) {
+    val show = vm.show(ep.showId) ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = ep.title,
+                color = Tokens.T1,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
+    }
+}
+
+@Composable
+private fun MeShowRow(vm: AppViewModel, show: Show, onClick: () -> Unit) {
+    val subscribed = vm.isSubscribed(show.id)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = show.name,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${show.host} · ${show.freq}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        PrimaryPill(
+            text = if (subscribed) "已订阅" else "订阅",
+            onClick = { vm.toggleSubscription(show.id) },
+            primary = false,
+            height = 30.dp,
+            fontSize = 12.sp,
+        )
+    }
+}

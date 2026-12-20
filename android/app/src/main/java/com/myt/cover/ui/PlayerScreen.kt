@@ -1,0 +1,952 @@
+package com.myt.cover.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.data.RadioStation
+import kotlin.math.abs
+
+@Composable
+fun PlayerScreen(vm: AppViewModel) {
+    val liveStation = vm.liveStation()
+    if (liveStation != null) {
+        RadioPlayerScreen(vm, liveStation)
+        return
+    }
+    val ep = vm.currentEpisode() ?: return
+    val show = vm.show(ep.showId) ?: return
+    val context = LocalContext.current
+    val state = vm.playbackState
+    var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
+    var scrub by remember(ep.id) { mutableStateOf<Float?>(null) }
+
+    val duration = (if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
+    val livePos = vm.progressMs(ep)
+    val posMs = scrub?.let { (duration * it).toLong() } ?: livePos
+    val fraction = (posMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val playing = state.isPlaying && state.currentMediaId == ep.id
+    val isCurrent = state.currentMediaId == ep.id
+    val loading = state.isBuffering && isCurrent
+    val fav = vm.isFavorite(ep.id)
+    val activeChapter = if (ep.chapters.isEmpty()) -1 else ep.chapters.indexOfLast { posMs >= it.startSec * 1000L }.coerceAtLeast(0)
+    val chaptersLoading = vm.chaptersLoading(ep.id)
+    val chaptersChecked = vm.chaptersChecked(ep.id)
+    val chapterError = vm.chapterError(ep.id)
+    LaunchedEffect(ep.id) { vm.ensureChapters(ep.id) }
+
+    TintBackground(show = show) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.18f),
+                            1f to Color.Black.copy(alpha = 0.42f),
+                        )
+                    )
+            )
+            val artSize = 318.dp
+                .coerceAtMost(maxWidth - 48.dp)
+                .coerceAtMost(maxHeight * 0.34f)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp),
+            ) {
+                Box(Modifier.fillMaxWidth().height(40.dp)) {
+                    CircleButton(
+                        icon = MpIconKind.ChevronDown,
+                        contentDescription = "收起播放器",
+                        onClick = { vm.closePlayer() },
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        background = Tokens.A14,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                    Text(
+                        text = "正在播放",
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    CircleButton(
+                        icon = MpIconKind.More,
+                        contentDescription = "更多",
+                        onClick = { sheet = "more" },
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        background = Tokens.A14,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CoverImage(
+                        show = show,
+                        modifier = Modifier.size(artSize),
+                        shape = RoundedCornerShape(20.dp),
+                        monoSize = 64.sp,
+                    )
+                }
+
+                Text(
+                    text = ep.title,
+                    color = Tokens.T1,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 24.sp,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = show.name,
+                        color = Tokens.T2,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!ep.hasAudio) {
+                        Text(
+                            text = "示例 · 无在线音频",
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+
+                if (isCurrent && state.error != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.32f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "播放失败：${state.error.take(72)}",
+                            color = Tokens.T1,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        PrimaryPill(
+                            text = "重试",
+                            onClick = { vm.retryPlayback() },
+                            primary = false,
+                            height = 28.dp,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    SeekBar(
+                        fraction = fraction,
+                        scrubbing = scrub != null,
+                        onScrub = { scrub = it },
+                        onCommit = { f ->
+                            scrub = null
+                            val target = (duration * f).toLong()
+                            if (isCurrent) {
+                                vm.seekTo(target)
+                            } else if (ep.hasAudio) {
+                                vm.playAndSeek(ep, target)
+                            } else {
+                                vm.toast("该集没有可播放的音频或视频地址")
+                            }
+                        },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (loading && scrub == null) "缓冲中…" else formatClock(posMs / 1000L),
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = formatRemaining(posMs, duration),
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .semantics { contentDescription = "上一集" }
+                            .cleanClick { vm.skipEpisode(-1) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(MpIconKind.SkipPrev, Modifier.size(24.dp), Tokens.T1)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .defaultMinSize(minWidth = 52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .semantics { contentDescription = "后退 ${vm.seekBackSec} 秒" }
+                            .cleanClick { vm.seekBy(-vm.seekBackSec * 1000L) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("−${vm.seekBackSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .background(Tokens.T1)
+                            .semantics { contentDescription = if (playing) "暂停" else "播放" }
+                            .cleanClick { vm.togglePlay() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(
+                            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                            modifier = Modifier.size(26.dp),
+                            tint = Tokens.Ink,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .defaultMinSize(minWidth = 52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .semantics { contentDescription = "前进 ${vm.seekForwardSec} 秒" }
+                            .cleanClick { vm.seekBy(vm.seekForwardSec * 1000L) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+${vm.seekForwardSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .semantics { contentDescription = "下一集" }
+                            .cleanClick { vm.skipEpisode(1) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(MpIconKind.SkipNext, Modifier.size(24.dp), Tokens.T1)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayerChip(
+                        icon = MpIconKind.Speed,
+                        label = formatSpeed(vm.speed),
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheet = "speed" },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.Sleep,
+                        label = if (vm.sleepKey == "off") "睡眠" else vm.sleepLabel,
+                        active = vm.sleepKey != "off",
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheet = "sleep" },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.List,
+                        label = "章节",
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheet = "chapters" },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.SkipNext,
+                        label = "队列",
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheet = "queue" },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.Book,
+                        label = if (vm.bilingual) "译文" else "仅英文",
+                        active = vm.bilingual,
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheet = "translation" },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            when (sheet) {
+                "speed" -> GlassSheet(title = "播放速度", onDismiss = { sheet = null }) {
+                    AppViewModel.SPEED_OPTIONS.forEach { value ->
+                        SheetRow(
+                            label = "${formatSpeed(value)} 倍速",
+                            selected = abs(vm.speed - value) < 0.01f,
+                            value = if (abs(vm.speed - value) < 0.01f) "当前" else null,
+                        ) {
+                            vm.applySpeed(value)
+                            sheet = null
+                        }
+                    }
+                    Text(
+                        text = "语速会立即作用于正在播放的单集，并记为默认倍速。",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                    )
+                }
+                "sleep" -> GlassSheet(title = "睡眠定时", onDismiss = { sheet = null }) {
+                    SLEEP_OPTIONS.forEach { opt ->
+                        SheetRow(
+                            label = opt.label,
+                            supporting = when (opt.key) {
+                                "off" -> "不自动暂停"
+                                "end" -> "当前单集播完后暂停"
+                                else -> "倒计时结束自动暂停"
+                            },
+                            selected = vm.sleepKey == opt.key,
+                        ) {
+                            vm.setSleep(opt.key)
+                            sheet = null
+                        }
+                    }
+                }
+                "chapters" -> GlassSheet(
+                    title = if (ep.chapters.isEmpty()) "章节 · 无章节" else "章节 · ${ep.chapters.size} 段",
+                    onDismiss = { sheet = null },
+                ) {
+                    when {
+                        chaptersLoading -> {
+                            Text(
+                                text = "正在从节目 RSS / Podcast Chapters 加载章节…",
+                                color = Tokens.T2,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+                            )
+                        }
+                        chapterError != null -> {
+                            Text(
+                                text = "章节加载失败：$chapterError",
+                                color = Tokens.T2,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                            )
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                                PrimaryPill(
+                                    text = "重试加载章节",
+                                    primary = false,
+                                    height = 36.dp,
+                                    fontSize = 13.sp,
+                                    onClick = { vm.refreshChapters(ep.id) },
+                                )
+                            }
+                        }
+                        ep.chapters.isEmpty() -> {
+                            EmptyHint(
+                                if (chaptersChecked) {
+                                    "无章节 · ${ep.chaptersOrigin.ifBlank { "该集 RSS 未提供章节数据" }}"
+                                } else {
+                                    "这一集没有章节信息。"
+                                }
+                            )
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                                PrimaryPill(
+                                    text = "重新检查章节",
+                                    primary = false,
+                                    height = 36.dp,
+                                    fontSize = 13.sp,
+                                    onClick = { vm.refreshChapters(ep.id) },
+                                )
+                            }
+                        }
+                        else -> {
+                            ep.chapters.forEachIndexed { index, ch ->
+                                SheetRow(
+                                    label = "${(index + 1).toString().padStart(2, '0')}  ${ch.title}",
+                                    value = formatClock(ch.startSec.toLong()),
+                                    selected = isCurrent && index == activeChapter,
+                                ) {
+                                    if (!ep.hasAudio) {
+                                        vm.toast("该集没有可播放的音频或视频地址")
+                                    } else if (isCurrent) {
+                                        vm.seekTo(ch.startSec * 1000L)
+                                    } else {
+                                        vm.playAndSeek(ep, ch.startSec * 1000L)
+                                    }
+                                    sheet = null
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "真实章节 · 来源：${ep.chaptersOrigin.ifBlank { "RSS / Podcast Chapters" }}",
+                                    color = Tokens.T3,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                PrimaryPill(
+                                    text = "刷新",
+                                    primary = false,
+                                    height = 32.dp,
+                                    fontSize = 12.sp,
+                                    onClick = { vm.refreshChapters(ep.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+                "queue" -> GlassSheet(title = "队列 · ${show.name}", onDismiss = { sheet = null }) {
+                    val queue = vm.episodesOf(show.id)
+                    Text(
+                        text = "共 ${queue.size} 集 · 点击切换，自动从上次位置继续",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 4.dp),
+                    )
+                    queue.forEach { item ->
+                        val current = state.currentMediaId == item.id
+                        SheetRow(
+                            label = item.title,
+                            supporting = "${item.dateLabel} · ${formatDurationLabel(item.durationSec)}" +
+                                if (!item.hasAudio) " · 无在线音频" else "",
+                            selected = current,
+                            value = if (current) "当前" else null,
+                        ) {
+                            vm.playEpisode(item)
+                            sheet = null
+                        }
+                    }
+                }
+                "translation" -> GlassSheet(title = "译文显示", onDismiss = { sheet = null }) {
+                    SheetRow(
+                        label = "双语并排",
+                        supporting = "英文原文 + 中文译文",
+                        selected = vm.bilingual,
+                    ) {
+                        vm.applyBilingual(true)
+                        sheet = null
+                    }
+                    SheetRow(
+                        label = "仅英文",
+                        supporting = "只显示英文原文",
+                        selected = !vm.bilingual,
+                    ) {
+                        vm.applyBilingual(false)
+                        sheet = null
+                    }
+                }
+                "more" -> GlassSheet(title = "正在播放", onDismiss = { sheet = null }) {
+                    SheetRow(
+                        label = if (fav) "取消收藏这一集" else "收藏这一集",
+                        supporting = "${show.name} · ${ep.title}",
+                    ) {
+                        vm.toggleFavorite(ep.id)
+                        sheet = null
+                    }
+                    SheetRow(
+                        label = "看文字稿",
+                        supporting = "与播放进度同步，点击句子可跳转",
+                    ) {
+                        sheet = null
+                        vm.closePlayer()
+                        vm.openReader(ep.id)
+                    }
+                    SheetRow(
+                        label = "单集详情",
+                        supporting = "单集信息与章节列表",
+                    ) {
+                        sheet = null
+                        vm.openEpisodeAndClosePlayer(ep.id)
+                    }
+                    val frac = vm.downloadFraction(ep.id)
+                    SheetRow(
+                        label = when {
+                            vm.isDownloaded(ep.id) -> "已下载这一集"
+                            frac != null -> "下载中 ${(frac * 100).toInt()}%"
+                            else -> "下载这一集"
+                        },
+                        supporting = "把音频存到本机，下次离线播放优先读取本地文件",
+                    ) {
+                        if (!vm.isDownloaded(ep.id) && vm.downloadFraction(ep.id) == null) vm.startDownload(ep)
+                        sheet = null
+                    }
+                    SheetRow(
+                        label = if (ep.hasVideo) "播放视频" else "视频单集",
+                        supporting = if (ep.hasVideo) "真实视频流 · RSS video enclosure + 同步字幕" else "该单集 RSS 未提供视频流（可查看说明与字幕）",
+                    ) {
+                        sheet = null
+                        vm.closePlayer()
+                        vm.openVideo(ep.id)
+                    }
+                    SheetRow(
+                        label = "分享",
+                        supporting = "系统分享",
+                    ) {
+                        shareText(context, "${ep.title} — ${show.name}")
+                        sheet = null
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerChip(
+    icon: MpIconKind,
+    label: String,
+    active: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .height(54.dp)
+            .clip(shape)
+            .background(if (active) Tokens.A14 else Tokens.A10)
+            .border(
+                0.8.dp,
+                if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f),
+                shape,
+            )
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        MpIcon(icon, Modifier.size(20.dp), if (active) Tokens.Accent else Tokens.T1)
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = if (active) Tokens.Accent else Tokens.T1,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SeekBar(
+    fraction: Float,
+    scrubbing: Boolean,
+    onScrub: (Float) -> Unit,
+    onCommit: (Float) -> Unit,
+) {
+    val density = LocalDensity.current
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val knobPx = with(density) { 6.5.dp.toPx() }
+                    val trackStart = knobPx
+                    val trackWidth = (size.width.toFloat() - knobPx * 2f).coerceAtLeast(1f)
+                    fun fracOf(x: Float): Float = ((x - trackStart) / trackWidth).coerceIn(0f, 1f)
+                    var f = fracOf(down.position.x)
+                    onScrub(f)
+                    drag(down.id) { change ->
+                        f = fracOf(change.position.x)
+                        onScrub(f)
+                        change.consume()
+                    }
+                    onCommit(f)
+                }
+            }
+    ) {
+        val cy = size.height / 2f
+        val trackH = 5.dp.toPx()
+        val knobR = (if (scrubbing) 8.dp else 6.5.dp).toPx()
+        val trackW = (size.width - knobR * 2f).coerceAtLeast(1f)
+        val f = fraction.coerceIn(0f, 1f)
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.22f),
+            topLeft = Offset(knobR, cy - trackH / 2f),
+            size = Size(trackW, trackH),
+            cornerRadius = CornerRadius(trackH / 2f),
+        )
+        if (f > 0.001f) {
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(knobR, cy - trackH / 2f),
+                size = Size(trackW * f, trackH),
+                cornerRadius = CornerRadius(trackH / 2f),
+            )
+        }
+        drawCircle(
+            color = Color.White,
+            radius = knobR,
+            center = Offset(knobR + trackW * f, cy),
+        )
+    }
+}
+
+@Composable
+private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
+    val show = vm.currentShow()
+    val context = LocalContext.current
+    val state = vm.playbackState
+    val mediaId = vm.radioMediaId(station)
+    val isCurrent = state.currentMediaId == mediaId
+    val playing = isCurrent && state.isPlaying
+    val loading = isCurrent && state.isBuffering
+    val fav = vm.isRadioFavorite(station.id)
+    var sheet by remember(station.id) { mutableStateOf<String?>(null) }
+    val subtitle = listOf(station.country, station.city, station.tags)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+        .ifBlank { "网络电台 · 直播" }
+
+    TintBackground(show = show) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.18f),
+                            1f to Color.Black.copy(alpha = 0.42f),
+                        )
+                    )
+            )
+            val artSize = 230
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp),
+            ) {
+                Box(Modifier.fillMaxWidth().height(40.dp)) {
+                    CircleButton(
+                        icon = MpIconKind.ChevronDown,
+                        contentDescription = "收起播放器",
+                        onClick = { vm.closePlayer() },
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        background = Tokens.A14,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                    Text(
+                        text = "正在直播",
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    CircleButton(
+                        icon = MpIconKind.More,
+                        contentDescription = "更多",
+                        onClick = { sheet = "more" },
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        background = Tokens.A14,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    StationArt(station, artSize)
+                }
+
+                Row(
+                    modifier = Modifier.padding(top = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (playing) Tokens.Live else Tokens.T3))
+                    Text("LIVE", color = Tokens.T1, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Text(
+                        text = when {
+                            loading -> "缓冲中…"
+                            playing -> "直播中"
+                            state.error != null -> "播放出错"
+                            else -> "已暂停"
+                        },
+                        color = Tokens.T3,
+                        fontSize = 11.sp,
+                    )
+                    if (playing) {
+                        Spacer(Modifier.width(4.dp))
+                        EqualizerBars(tint = Tokens.Accent, barHeight = 12.dp)
+                    }
+                }
+                Text(
+                    text = station.name,
+                    color = Tokens.T1,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 26.sp,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    text = subtitle,
+                    color = Tokens.T2,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+
+                if (isCurrent && state.error != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.32f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "播放失败：${state.error.take(72)}",
+                            color = Tokens.T1,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        PrimaryPill(
+                            text = "重试",
+                            onClick = { vm.retryPlayback() },
+                            primary = false,
+                            height = 28.dp,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 22.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    CircleButton(
+                        icon = MpIconKind.Star,
+                        contentDescription = if (fav) "取消收藏电台" else "收藏电台",
+                        onClick = { vm.toggleRadioFavorite(station) },
+                        size = 46.dp,
+                        iconSize = 21.dp,
+                        background = if (fav) Tokens.A22 else Tokens.A10,
+                        tint = if (fav) Tokens.Accent else Tokens.T1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(70.dp)
+                            .clip(CircleShape)
+                            .background(Tokens.T1)
+                            .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" }
+                            .cleanClick { vm.togglePlay() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(
+                            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                            modifier = Modifier.size(28.dp),
+                            tint = Tokens.Ink,
+                        )
+                    }
+                    CircleButton(
+                        icon = MpIconKind.Sleep,
+                        contentDescription = "睡眠定时",
+                        onClick = { sheet = "sleep" },
+                        size = 46.dp,
+                        iconSize = 21.dp,
+                        background = if (vm.sleepKey != "off") Tokens.A22 else Tokens.A10,
+                        tint = if (vm.sleepKey != "off") Tokens.Accent else Tokens.T1,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayerChip(
+                        icon = MpIconKind.Sleep,
+                        label = if (vm.sleepKey == "off") "睡眠" else vm.sleepLabel,
+                        active = vm.sleepKey != "off",
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheet = "sleep" },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.Refresh,
+                        label = "重试",
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.retryPlayback() },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.Radio,
+                        label = "电台库",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            sheet = null
+                            vm.openRadioLibrary()
+                        },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.List,
+                        label = "分享",
+                        modifier = Modifier.weight(1f),
+                        onClick = { shareText(context, "${station.name} · ${station.url}") },
+                    )
+                }
+                Text(
+                    text = "直播流没有固定时长与进度条；切回任意单集后恢复单集播放与续播进度。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+
+            when (sheet) {
+                "sleep" -> GlassSheet(title = "睡眠定时", onDismiss = { sheet = null }) {
+                    SLEEP_OPTIONS.forEach { opt ->
+                        SheetRow(
+                            label = opt.label,
+                            supporting = when (opt.key) {
+                                "off" -> "不自动暂停"
+                                "end" -> "切回单集播完后暂停"
+                                else -> "倒计时结束自动暂停直播"
+                            },
+                            selected = vm.sleepKey == opt.key,
+                        ) {
+                            vm.setSleep(opt.key)
+                            sheet = null
+                        }
+                    }
+                }
+                "more" -> GlassSheet(title = "正在直播", onDismiss = { sheet = null }) {
+                    SheetRow(
+                        label = if (fav) "取消收藏电台" else "收藏电台",
+                        supporting = station.name,
+                    ) {
+                        vm.toggleRadioFavorite(station)
+                        sheet = null
+                    }
+                    SheetRow(
+                        label = if (playing) "暂停直播" else "继续直播",
+                        supporting = subtitle,
+                    ) {
+                        vm.togglePlay()
+                        sheet = null
+                    }
+                    SheetRow(
+                        label = "重试当前直播流",
+                        supporting = station.url,
+                    ) {
+                        vm.retryPlayback()
+                        sheet = null
+                    }
+                    SheetRow(
+                        label = "打开电台库",
+                        supporting = "全部 / 收藏 / 新闻 / 音乐 / 谈话",
+                    ) {
+                        sheet = null
+                        vm.openRadioLibrary()
+                    }
+                    SheetRow(
+                        label = "分享",
+                        supporting = "系统分享电台名与流地址",
+                    ) {
+                        shareText(context, "${station.name} · ${station.url}")
+                        sheet = null
+                    }
+                }
+            }
+        }
+    }
+}

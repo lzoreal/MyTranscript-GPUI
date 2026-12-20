@@ -1,0 +1,154 @@
+package com.myt.cover
+
+import com.myt.cover.data.SyncCodec
+import com.myt.cover.data.SyncPrefs
+import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.reader.AdEdit
+import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.Excerpt
+import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.SkipLevel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SyncCodecTest {
+
+    @Test
+    fun encodeDecodeRoundTripsAllFields() {
+        val snapshot = SyncSnapshot(
+            version = 1,
+            exportedAt = 1_700_000_000_000L,
+            progress = mapOf("ep1" to 123_000L, "ep2" to 456_000L, "zero" to 0L),
+            subscriptions = setOf("smartless", "office"),
+            favorites = setOf("smartless:abc"),
+            prefs = SyncPrefs(
+                speed = 1.5f,
+                bilingual = false,
+                autoNext = false,
+                skipIntro = false,
+                seekBackSec = 30,
+                seekForwardSec = 45,
+                readerFontSp = 24f,
+                readerLead = 1.65f,
+                autoScroll = false,
+                wallCols = 6,
+                wallpaper = "noir",
+                tintStrength = 1.25f,
+            ),
+        )
+        val decoded = SyncCodec.decode(SyncCodec.encode(snapshot))
+        assertEquals(snapshot.exportedAt, decoded.exportedAt)
+        assertEquals(mapOf("ep1" to 123_000L, "ep2" to 456_000L), decoded.progress)
+        assertEquals(snapshot.subscriptions, decoded.subscriptions)
+        assertEquals(snapshot.favorites, decoded.favorites)
+        assertEquals(snapshot.prefs, decoded.prefs)
+    }
+
+    @Test
+    fun decodeToleratesMissingOptionalFields() {
+        val decoded = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1}""")
+        assertEquals(emptyMap<String, Long>(), decoded.progress)
+        assertEquals(emptySet<String>(), decoded.subscriptions)
+        assertEquals(SyncPrefs(), decoded.prefs)
+    }
+
+    @Test
+    fun mergeKeepsMaxProgressUnionsSetsAndUsesIncomingPrefs() {
+        val local = SyncSnapshot(
+            progress = mapOf("a" to 100L, "b" to 500L),
+            subscriptions = setOf("s1"),
+            favorites = setOf("f1"),
+            prefs = SyncPrefs(speed = 1f, wallpaper = "tint"),
+        )
+        val incoming = SyncSnapshot(
+            progress = mapOf("a" to 300L, "b" to 200L, "c" to 50L),
+            subscriptions = setOf("s2"),
+            favorites = setOf("f2"),
+            prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3),
+        )
+        val merged = SyncCodec.merge(local, incoming)
+        assertEquals(mapOf("a" to 300L, "b" to 500L, "c" to 50L), merged.progress)
+        assertEquals(setOf("s1", "s2"), merged.subscriptions)
+        assertEquals(setOf("f1", "f2"), merged.favorites)
+        assertEquals(incoming.prefs, merged.prefs)
+    }
+
+    @Test
+    fun encodeDecodeRoundTripsNewAdExcerptAndIntensiveFields() {
+        val excerpt = Excerpt(
+            id = "dst-abc-1a2b",
+            episodeId = "smartless:ep1",
+            title = "Episode 1",
+            showName = "SmartLess",
+            start = 12.5,
+            end = 19.0,
+            text = "Hello   world",
+            at = 1_700_000_000_000L,
+            clip = "",
+        )
+        val prefs = SyncPrefs(
+            skipAds = true,
+            skipLevel = SkipLevel.All.key,
+            excerpts = listOf(excerpt),
+            adEdits = mapOf(
+                "smartless:ep1" to AdEdit(
+                    added = listOf(AdRange(100f, 120f, "手动标记", strong = true, tag = "ad")),
+                    hidden = listOf(10f to 20f),
+                )
+            ),
+            intensiveProgress = mapOf("smartless:ep1" to listOf(true, false, true, false)),
+            intensiveCollapsed = false,
+            notes = listOf(NoteItem("smartless:ep1", "精听复述", "一句话复述", 123L)),
+        )
+        val snapshot = SyncSnapshot(
+            exportedAt = 1_700_000_000_000L,
+            progress = mapOf("smartless:ep1" to 60_000L),
+            prefs = prefs,
+        )
+        val decoded = SyncCodec.decode(SyncCodec.encode(snapshot))
+        assertEquals(SkipLevel.All.key, decoded.prefs.skipLevel)
+        assertTrue(decoded.prefs.skipAds)
+        assertFalse(decoded.prefs.intensiveCollapsed)
+        assertEquals(listOf(excerpt), decoded.prefs.excerpts)
+        assertEquals(prefs.adEdits, decoded.prefs.adEdits)
+        assertEquals(prefs.intensiveProgress, decoded.prefs.intensiveProgress)
+        assertEquals(prefs.notes, decoded.prefs.notes)
+    }
+
+    @Test
+    fun decodeOldJsonDefaultsNewFields() {
+        val decoded = SyncCodec.decode(
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}"""
+        )
+        assertEquals(1.5f, decoded.prefs.speed, 0.0001f)
+        assertFalse(decoded.prefs.skipAds)
+        assertEquals(SkipLevel.AdsPromo.key, decoded.prefs.skipLevel)
+        assertTrue(decoded.prefs.excerpts.isEmpty())
+        assertTrue(decoded.prefs.adEdits.isEmpty())
+        assertTrue(decoded.prefs.intensiveProgress.isEmpty())
+        assertTrue(decoded.prefs.intensiveCollapsed)
+        assertTrue(decoded.prefs.notes.isEmpty())
+    }
+
+    @Test
+    fun decodeToleratesInvalidNestedFields() {
+        val decoded = SyncCodec.decode(
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}"""
+        )
+        assertEquals(SkipLevel.AdsPromo.key, decoded.prefs.skipLevel)
+        assertTrue(decoded.prefs.excerpts.isEmpty())
+        assertTrue(decoded.prefs.adEdits.isEmpty())
+        assertTrue(decoded.prefs.intensiveProgress.isEmpty())
+        assertTrue(decoded.prefs.notes.isEmpty())
+    }
+
+    @Test
+    fun rejectsForeignJson() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SyncCodec.decode("""{"app":"OtherApp","version":1}""")
+        }
+    }
+}

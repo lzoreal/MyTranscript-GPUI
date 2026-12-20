@@ -1,0 +1,234 @@
+package com.myt.cover.playback
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+
+data class PlaybackUiState(
+    val connected: Boolean = false,
+    val currentMediaId: String? = null,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val speed: Float = 1f,
+    val ended: Boolean = false,
+    val error: String? = null,
+)
+
+private data class PendingPlay(
+    val mediaId: String,
+    val url: String,
+    val title: String,
+    val artist: String,
+    val album: String?,
+    val startMs: Long,
+    val speed: Float,
+)
+
+/** 连接 PlaybackService 的 MediaController 封装；所有方法都在主线程调用。 */
+class PlaybackController(
+    private val context: Context,
+    private val onState: (PlaybackUiState) -> Unit,
+) {
+    private var controller: MediaController? = null
+    private var connecting = false
+    private var pending: PendingPlay? = null
+    private var lastError: String? = null
+    private var preferredSpeed = 1f
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            publish()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            lastError = error.errorCodeName + (error.message?.let { " · $it" } ?: "")
+            publish()
+        }
+    }
+
+    fun connect() {
+        if (controller != null || connecting) return
+        connecting = true
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener({
+            try {
+                val c = future.get()
+                controller = c
+                c.addListener(listener)
+                connecting = false
+                val p = pending
+                pending = null
+                if (p != null) {
+                    startInternal(p)
+                } else {
+                    publish()
+                }
+            } catch (t: Throwable) {
+                connecting = false
+                onState(PlaybackUiState(error = "无法连接播放服务：${t.message ?: t.javaClass.simpleName}"))
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    fun playEpisode(
+        episode: Episode,
+        show: Show?,
+        startMs: Long,
+        speed: Float,
+        urlOverride: String? = null,
+    ) {
+        val url = urlOverride?.takeIf { it.isNotBlank() } ?: episode.playableUrl ?: return
+        val request = PendingPlay(
+            mediaId = episode.id,
+            url = url,
+            title = episode.title,
+            artist = show?.name.orEmpty(),
+            album = show?.name,
+            startMs = startMs,
+            speed = speed,
+        )
+        preferredSpeed = speed
+        lastError = null
+        val c = controller
+        if (c == null) {
+            pending = request
+            connect()
+            return
+        }
+        startInternal(request)
+    }
+
+    /** 直播电台：只给流地址与元数据，没有固定时长（直播流不可拖动到未缓冲位置）。 */
+    fun playStream(id: String, url: String, title: String, subtitle: String) {
+        val request = PendingPlay(
+            mediaId = id,
+            url = url,
+            title = title,
+            artist = subtitle,
+            album = subtitle.ifBlank { null },
+            startMs = 0L,
+            speed = 1f,
+        )
+        preferredSpeed = 1f
+        lastError = null
+        val c = controller
+        if (c == null) {
+            pending = request
+            connect()
+            return
+        }
+        startInternal(request)
+    }
+
+    private fun startInternal(request: PendingPlay) {
+        val c = controller ?: return
+        lastError = null
+        val item = MediaItem.Builder()
+            .setUri(request.url)
+            .setMediaId(request.mediaId)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(request.title)
+                    .setArtist(request.artist)
+                    .setAlbumTitle(request.album)
+                    .build()
+            )
+            .build()
+        c.setMediaItem(item, request.startMs.coerceAtLeast(0L))
+        c.prepare()
+        c.setPlaybackSpeed(request.speed)
+        c.play()
+    }
+
+    fun toggle() {
+        val c = controller ?: run {
+            connect()
+            return
+        }
+        if (c.isPlaying) {
+            c.pause()
+        } else {
+            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
+            c.play()
+        }
+    }
+
+    fun pause() {
+        controller?.pause()
+    }
+
+    fun play() {
+        val c = controller ?: return
+        if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
+        c.play()
+    }
+
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs.coerceAtLeast(0L))
+    }
+
+    /** 停止播放并清空当前媒体（清空收听进度时避免后台继续把旧位置写回）。 */
+    fun stopAndClear() {
+        val c = controller ?: return
+        c.stop()
+        c.clearMediaItems()
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val c = controller ?: return
+        val duration = c.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: Long.MAX_VALUE
+        c.seekTo((c.currentPosition + deltaMs).coerceIn(0L, duration))
+    }
+
+    fun setSpeed(speed: Float) {
+        preferredSpeed = speed
+        controller?.setPlaybackSpeed(speed)
+    }
+
+    fun hasActiveMedia(): Boolean = controller?.currentMediaItem != null
+
+    /** 供视频页 PlayerView 绑定同一 MediaController；只读引用，不转移播放控制权。 */
+    fun player(): Player? = controller
+
+    fun refresh() {
+        if (controller != null) publish()
+    }
+
+    private fun publish() {
+        val c = controller ?: return
+        val duration = c.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        onState(
+            PlaybackUiState(
+                connected = true,
+                currentMediaId = c.currentMediaItem?.mediaId,
+                isPlaying = c.isPlaying,
+                isBuffering = c.playbackState == Player.STATE_BUFFERING,
+                positionMs = c.currentPosition.coerceAtLeast(0L),
+                durationMs = duration,
+                speed = if (c.playbackParameters.speed > 0f) c.playbackParameters.speed else preferredSpeed,
+                ended = c.playbackState == Player.STATE_ENDED,
+                error = lastError,
+            )
+        )
+    }
+
+    fun release() {
+        controller?.removeListener(listener)
+        controller?.release()
+        controller = null
+        connecting = false
+        pending = null
+    }
+}

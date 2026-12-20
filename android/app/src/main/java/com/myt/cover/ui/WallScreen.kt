@@ -1,0 +1,911 @@
+package com.myt.cover.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import com.myt.cover.model.WallSegment
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+private val ROWS = arrayOf(
+    intArrayOf(1, 1, 1, 1),
+    intArrayOf(2, 1, 1),
+    intArrayOf(1, 2, 1),
+    intArrayOf(1, 1, 2),
+    intArrayOf(1, 1, 1, 1),
+    intArrayOf(2, 2),
+    intArrayOf(1, 1, 2),
+    intArrayOf(1, 2, 1),
+    intArrayOf(1, 1, 1, 1),
+    intArrayOf(2, 1, 1),
+)
+private const val HERO_R = 2
+private const val HERO_K = 1
+private val WALL_ZOOM_LEVELS = intArrayOf(8, 6, 5, 4, 3, 2)
+
+private fun nearestWallCols(raw: Float): Int {
+    val target = raw.coerceIn(2f, 8f)
+    return WALL_ZOOM_LEVELS.minByOrNull { kotlin.math.abs(it - target) } ?: 4
+}
+
+private fun mod(a: Int, n: Int): Int = ((a % n) + n) % n
+
+// 每行实际格子数（把 2 格宽的块算作 1 格）：一行行累计后按 15 个节目轮转，
+// 让首屏 4 行内同一个节目不会重复出现；hero 固定占用 cell 8，卡组把当前节目放在该槽位。
+private val ROW_CELL_COUNTS = intArrayOf(4, 3, 3, 3, 4, 2, 3, 3, 4, 3)
+private val ROW_CELL_PREFIX = IntArray(ROW_CELL_COUNTS.size + 1).also { prefix ->
+    for (i in ROW_CELL_COUNTS.indices) prefix[i + 1] = prefix[i] + ROW_CELL_COUNTS[i]
+}
+private const val ROW_CYCLE_CELLS = 32
+private const val HERO_CELL_SLOT = 8
+
+private fun cellsBeforeRow(r: Int): Int {
+    val cycle = Math.floorDiv(r, ROW_CELL_COUNTS.size)
+    val inside = mod(r, ROW_CELL_COUNTS.size)
+    return cycle * ROW_CYCLE_CELLS + ROW_CELL_PREFIX[inside]
+}
+
+private fun contentAt(deck: List<Show>, r: Int, b: Int, k: Int, rowLen: Int): Show {
+    val n = deck.size
+    val idx = mod(cellsBeforeRow(r) + b * rowLen + k, n)
+    return deck[idx]
+}
+
+private fun cardOf(r: Int, b: Int, k: Int): Boolean = mod(r * 3 + b * 7 + k * 11, 5) == 0
+
+@Composable
+fun WallScreen(vm: AppViewModel) {
+    val currentShow = vm.currentShow()
+    val segment = vm.wallSegment
+    TintBackground(show = currentShow) {
+        if (segment == WallSegment.Shows) {
+            Box(Modifier.fillMaxSize()) {
+                WallContent(vm)
+                WallHeader(vm = vm, overlay = true, modifier = Modifier.align(Alignment.TopCenter))
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                WallHeader(vm = vm, overlay = false)
+                SegmentedContent(vm = vm, segment = segment, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = Modifier) {
+    val segment = vm.wallSegment
+    val unreadShows = vm.shows.count { it.unread > 0 }
+    val unreadEps = vm.shows.sumOf { it.unread }
+    val newOn = segment == WallSegment.New
+    val sub = when {
+        unreadShows > 0 && newOn -> "只看有更新的 $unreadShows 个节目 · $unreadEps 集未听"
+        unreadShows > 0 -> "$unreadEps 个新单集 · $unreadShows 个节目有更新"
+        else -> "${vm.shows.size} 个节目 · 双语文字稿"
+    }
+    val segments = buildList {
+        if (unreadShows > 0) add(WallSegment.New to "新 $unreadShows")
+        add(WallSegment.Shows to "节目")
+        add(WallSegment.Episodes to "单集")
+        add(WallSegment.Hosts to "主播")
+    }
+    Box(modifier.fillMaxWidth()) {
+        if (overlay) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color(0xFA060608),
+                            0.72f to Color(0xF0060608),
+                            0.90f to Color(0xD8060608),
+                            1.00f to Color.Transparent,
+                        )
+                    )
+            )
+        }
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "播客",
+                    color = Tokens.T1,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.7).sp,
+                    modifier = Modifier.weight(1f),
+                )
+                CircleButton(
+                    icon = MpIconKind.Person,
+                    contentDescription = "我的",
+                    onClick = vm::openMe,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    background = Tokens.A10,
+                )
+                Spacer(Modifier.width(8.dp))
+                CircleButton(
+                    icon = MpIconKind.Sliders,
+                    contentDescription = "设置",
+                    onClick = { vm.openSettings() },
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    background = Tokens.A10,
+                )
+            }
+            Text(
+                text = sub,
+                color = Tokens.T2,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp),
+            )
+            val segShape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .clip(segShape)
+                    .background(Color(0x5208080A))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.10f), segShape)
+                    .padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                segments.forEach { (seg, label) ->
+                    val on = seg == segment
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (on) Tokens.A22 else Color.Transparent)
+                            .cleanClick { vm.selectWallSegment(seg) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (on) Tokens.T1 else Tokens.T2,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallContent(vm: AppViewModel) {
+    val shows = vm.shows
+    val currentEp = vm.currentEpisode()
+    val currentShow = currentEp?.let { vm.show(it.showId) }
+    var showContinueSheet by remember { mutableStateOf(false) }
+    val deck = remember(shows, currentShow?.id) {
+        val heroId = currentShow?.id
+        val heroShow = shows.firstOrNull { it.id == heroId }
+        if (shows.isEmpty() || heroShow == null) {
+            shows
+        } else {
+            val others = shows.filter { it.id != heroId }
+            val heroSlot = HERO_CELL_SLOT % shows.size
+            val ordered = ArrayList<Show>(shows.size)
+            var oi = 0
+            for (i in shows.indices) {
+                ordered.add(if (i == heroSlot) heroShow else others[oi++])
+            }
+            ordered
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+    ) {
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        val density = LocalDensity.current
+        // 双指捏合时临时预览档位，松手吸附到 8/6/5/4/3/2 栏并存偏好。
+        var previewCols by remember { mutableStateOf<Int?>(null) }
+        val activeCols = previewCols ?: vm.wallCols
+        val gapPx = with(density) { 3.dp.toPx() }
+        val cellPx = (widthPx - gapPx * (activeCols - 1)) / activeCols
+        val pitch = cellPx + gapPx
+        // 顶栏（状态栏 + 标题 / 副标题 / 分段条）高度动态计算，让 hero 刚好贴在分段条下方。
+        val statusInsetPx = WindowInsets.statusBars.getTop(density).toFloat()
+        val homeTopPx = statusInsetPx + with(density) { 115.dp.toPx() }
+        val homeY = HERO_R * pitch - homeTopPx
+
+        var offsetX by remember { mutableFloatStateOf(0f) }
+        var offsetY by remember { mutableStateOf<Float?>(null) }
+        var seenSignal by remember { mutableIntStateOf(vm.homeSignal) }
+        val colsState = rememberUpdatedState(vm.wallCols)
+        val homeYState = rememberUpdatedState(homeY)
+
+        LaunchedEffect(vm.wallCols) {
+            offsetX = 0f
+            offsetY = homeY
+        }
+        LaunchedEffect(vm.homeSignal) {
+            if (vm.homeSignal != seenSignal) {
+                seenSignal = vm.homeSignal
+                offsetX = 0f
+                offsetY = homeY
+            }
+        }
+
+        val ox = offsetX
+        val oy = offsetY ?: homeY
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        if (offsetY == null) offsetY = homeYState.value
+                        val startCols = colsState.value
+                        var zoom = 1f
+                        do {
+                            val event = awaitPointerEvent()
+                            val zoomChange = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (zoomChange != 1f) {
+                                zoom = (zoom * zoomChange).coerceIn(0.3f, 3.5f)
+                                val next = nearestWallCols(startCols / zoom)
+                                if (previewCols != next) previewCols = next
+                            }
+                            if (pan != Offset.Zero) {
+                                offsetX -= pan.x
+                                offsetY = (offsetY ?: homeYState.value) - pan.y
+                            }
+                            if (zoomChange != 1f || pan != Offset.Zero) {
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        val chosen = previewCols
+                        previewCols = null
+                        if (chosen != null && chosen != colsState.value) {
+                            vm.applyWallCols(chosen)
+                        }
+                    }
+                }
+        ) {
+            val r0 = floor(oy / pitch).toInt() - 1
+            val r1 = floor((oy + heightPx) / pitch).toInt() + 1
+            val c0 = floor(ox / pitch).toInt() - 1
+            val c1 = floor((ox + widthPx) / pitch).toInt() + 1
+            val b0 = floor(c0.toDouble() / activeCols).toInt()
+            val b1 = floor(c1.toDouble() / activeCols).toInt()
+
+            for (r in r0..r1) {
+                val rowPattern = ROWS[mod(r, ROWS.size)]
+                var offCols = 0
+                for (k in rowPattern.indices) {
+                    val sp = rowPattern[k]
+                    val startOffset = offCols
+                    offCols += sp
+                    for (b in b0..b1) {
+                        val col = b * activeCols + startOffset
+                        if (col + sp - 1 < c0 || col > c1) continue
+                        val hero = currentEp != null && currentShow != null && r == HERO_R && b == 0 && k == HERO_K
+                        val show = if (hero) currentShow!! else {
+                            if (deck.isEmpty()) continue
+                            contentAt(deck, r, b, k, rowPattern.size)
+                        }
+                        val asCard = !hero && cardOf(r, b, k)
+                        val wPx = sp * cellPx + (sp - 1) * gapPx
+                        val xPx = col * pitch - ox
+                        val yPx = r * pitch - oy
+                        val wDp = with(density) { wPx.toDp() }
+                        val hDp = with(density) { cellPx.toDp() }
+                        val cellKey = "$r:$b:$k"
+
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+                                .size(wDp, hDp),
+                        ) {
+                            androidx.compose.runtime.key(cellKey) {
+                                when {
+                                    hero && currentEp != null && currentShow != null -> {
+                                        HeroCell(
+                                            vm = vm,
+                                            episode = currentEp,
+                                            show = currentShow,
+                                            onOpenContinue = { showContinueSheet = true },
+                                        )
+                                    }
+                                    asCard -> WallCardCell(show = show) { vm.openShow(show.id) }
+                                    else -> WallCoverCell(
+                                        show = show,
+                                        span = sp,
+                                        playing = vm.playbackState.isPlaying &&
+                                            vm.playbackState.currentMediaId?.let { id -> vm.episode(id)?.showId } == show.id,
+                                    ) { vm.openShow(show.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // hero 看不见时浮出的「继续收听」快捷复位
+            val heroX = 1 * pitch - ox
+            val heroY = HERO_R * pitch - oy
+            val heroW = 2 * cellPx + gapPx
+            val heroH = cellPx
+            val visibleW = minOf(heroX + heroW, widthPx) - maxOf(heroX, 0f)
+            val visibleH = minOf(heroY + heroH, heightPx) - maxOf(heroY, 0f)
+            val heroVisible = visibleW >= heroW * 0.5f && visibleH >= heroH * 0.5f
+            if (currentEp != null && !heroVisible) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 96.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Tokens.A10)
+                        .border(
+                            0.8.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+                            ),
+                            RoundedCornerShape(999.dp),
+                        )
+                        .cleanClick {
+                            offsetX = 0f
+                            offsetY = homeY
+                        }
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    MpIcon(MpIconKind.Refresh, Modifier.size(14.dp), Tokens.T1)
+                    Text("继续收听", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        if (showContinueSheet) {
+            ContinueSheet(vm = vm, onDismiss = { showContinueSheet = false })
+        }
+    }
+}
+
+@Composable
+private fun HeroCell(
+    vm: AppViewModel,
+    episode: Episode,
+    show: Show,
+    onOpenContinue: () -> Unit,
+) {
+    val state = vm.playbackState
+    val isCurrent = state.currentMediaId == episode.id
+    val playingThis = isCurrent && state.isPlaying
+    val progress = vm.progressMs(episode)
+    val duration = episode.durationSec * 1000L
+    val fraction = if (duration > 0) (progress.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val remainText = when {
+        duration <= 0L -> ""
+        progress >= duration - 15_000L -> "已听完"
+        progress <= 0L -> formatDurationLabel(episode.durationSec)
+        else -> "剩 ${((duration - progress) / 60_000.0).roundToInt().coerceAtLeast(1)} 分钟"
+    }
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .cleanClick {
+                if (vm.playbackState.currentMediaId == episode.id) {
+                    if (!vm.playbackState.isPlaying) vm.togglePlay()
+                } else {
+                    vm.playEpisode(episode)
+                }
+                vm.openPlayer()
+            }
+    ) {
+        CoverImage(
+            show = show,
+            modifier = Modifier.matchParentSize(),
+            shape = shape,
+            monoSize = 24.sp,
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.55f),
+                        0.40f to Color.Black.copy(alpha = 0.10f),
+                        1f to Color.Black.copy(alpha = 0.62f),
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 10.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "继续收听",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .cleanClick(onClick = onOpenContinue)
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                ) {
+                    Text("全部 ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                text = episode.title,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 14.sp,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Text(
+                text = show.name,
+                color = Color.White.copy(alpha = 0.82f),
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.30f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .background(Color.White)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = remainText,
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 10.dp)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.22f))
+                .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(
+                kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
+                modifier = Modifier.size(14.dp),
+                tint = Color.White,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WallCoverCell(show: Show, span: Int, playing: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .cleanClick(onClick = onClick),
+    ) {
+        CoverImage(
+            show = show,
+            modifier = Modifier.matchParentSize(),
+            shape = shape,
+            monoSize = if (span == 2) 24.sp else 17.sp,
+        )
+        if (show.unread > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x9E000000))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = show.unread.toString(),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        if (playing) {
+            EqualizerBars(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(7.dp),
+                tint = Tokens.Accent,
+                barHeight = 12.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WallCardCell(show: Show, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(7.dp)
+    val latest = vmLatestDurationLabel(show)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color)))
+            .border(0.8.dp, Color.White.copy(alpha = 0.08f), shape)
+            .cleanClick(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            Text(
+                text = show.cat,
+                color = Tokens.T2,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+            )
+            Text(
+                text = show.name,
+                color = Tokens.T1,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 14.sp,
+                letterSpacing = (-0.3).sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            if (latest != null) {
+                Text(
+                    text = latest,
+                    color = Tokens.T2,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (show.unread > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x66000000))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = show.unread.toString(),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun vmLatestDurationLabel(show: Show): String? {
+    val latest = show.latestDurationSec
+    return if (latest != null) formatDurationLabel(latest) else null
+}
+
+@Composable
+private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
+    val entries = vm.progress.entries
+        .filter { it.value > 5_000L }
+        .mapNotNull { (id, pos) -> vm.episode(id)?.let { it to pos } }
+        .filter { (ep, pos) -> pos < ep.durationSec * 1000L - 30_000L }
+        .sortedByDescending { it.second }
+        .take(8)
+    GlassSheet(title = "继续收听", onDismiss = onDismiss) {
+        if (entries.isEmpty()) {
+            EmptyHint("还没有未听完的单集。")
+        } else {
+            entries.forEach { (ep, pos) ->
+                val show = vm.show(ep.showId) ?: return@forEach
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .cleanClick {
+                            onDismiss()
+                            vm.playEpisode(ep)
+                            vm.openPlayer()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = ep.title,
+                            color = Tokens.T1,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${show.name} · 已听 ${formatClock(pos / 1000L)}",
+                            color = Tokens.T2,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: Modifier = Modifier) {
+    val unreadShows = vm.shows.filter { it.unread > 0 }
+    when (segment) {
+        WallSegment.New -> {
+            val episodes = unreadShows.flatMap { show -> vm.episodesOf(show.id).take(show.unread) }
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 112.dp),
+            ) {
+                item {
+                    ListHeader("今日新单集 · ${episodes.size} 集")
+                }
+                items(episodes, key = { it.id }) { ep ->
+                    EpisodeRow(vm, ep, showMintDot = true)
+                }
+            }
+        }
+        WallSegment.Episodes -> {
+            val episodes = vm.shows.flatMap { show -> vm.episodesOf(show.id).take(4) }
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 112.dp),
+            ) {
+                item {
+                    ListHeader("最近单集 · ${episodes.size} 集 · 每个节目 4 集")
+                }
+                items(episodes, key = { it.id }) { ep ->
+                    EpisodeRow(vm, ep)
+                }
+            }
+        }
+        WallSegment.Hosts -> {
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 112.dp),
+            ) {
+                item {
+                    ListHeader("全部节目 · ${vm.shows.size} 个")
+                }
+                items(vm.shows, key = { it.id }) { show ->
+                    HostRow(vm, show)
+                }
+            }
+        }
+        WallSegment.Shows -> Unit
+    }
+}
+
+@Composable
+private fun ListHeader(text: String) {
+    Text(
+        text = text,
+        color = Tokens.T3,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.3.sp,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = false) {
+    val show = vm.show(ep.showId) ?: return
+    val playing = vm.isEpisodePlaying(ep.id)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick { vm.openEpisode(ep.id) }
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Top) {
+                if (showMintDot) {
+                    Box(
+                        Modifier
+                            .padding(top = 7.dp, end = 6.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Tokens.Accent)
+                    )
+                }
+                Text(
+                    text = ep.title,
+                    color = Tokens.T1,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Tokens.A10)
+                .cleanClick { vm.onEpisodePlayClicked(ep) },
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(
+                kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                modifier = Modifier.size(15.dp),
+                tint = Tokens.T1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HostRow(vm: AppViewModel, show: Show) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .cleanClick { vm.openShow(show.id) }
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = show.name,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${show.host} · ${show.freq} · ${show.cat}",
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (show.unread > 0) {
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 20.dp, minHeight = 18.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Tokens.A14)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(show.unread.toString(), color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
+    }
+}

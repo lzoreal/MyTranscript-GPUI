@@ -1,0 +1,520 @@
+package com.myt.cover.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.data.CoverRepository
+import com.myt.cover.model.Show
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+object Tokens {
+    val Accent = Color(0xFF7FE5C6)
+    val Live = Color(0xFFFF5A52)
+    val Danger = Color(0xFFE5484D)
+    val Ink = Color(0xFF101014)
+
+    val T1 = Color.White
+    val T2 = Color.White.copy(alpha = 0.78f)
+    val T3 = Color.White.copy(alpha = 0.66f)
+    val T4 = Color.White.copy(alpha = 0.28f)
+
+    val A04 = Color.White.copy(alpha = 0.04f)
+    val A06 = Color.White.copy(alpha = 0.06f)
+    val A10 = Color.White.copy(alpha = 0.10f)
+    val A14 = Color.White.copy(alpha = 0.14f)
+    val A22 = Color.White.copy(alpha = 0.22f)
+    val A28 = Color.White.copy(alpha = 0.28f)
+
+    val Card = Color.White.copy(alpha = 0.06f)
+    val Glass = Color.White.copy(alpha = 0.10f)
+
+    val DefaultTint = Color(0xFF1E3E59)
+    val DefaultDeep = Color(0xFF0B1F2E)
+}
+
+val LocalCoverRepo = staticCompositionLocalOf<CoverRepository> {
+    error("CoverRepository not provided")
+}
+
+enum class MpIconKind {
+    Play, Pause, Back, ChevronDown, Close, Search, Sliders, Person, Grid,
+    Share, Star, StarFilled, List, Check, Book, Speed, Sleep, SkipPrev, SkipNext,
+    Download, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic,
+}
+
+@Composable
+fun MpIcon(
+    kind: MpIconKind,
+    modifier: Modifier = Modifier,
+    tint: Color = Tokens.T1,
+) {
+    Canvas(modifier) {
+        val s = size.minDimension / 24f
+        val stroke = 1.9f * s
+        val cap = StrokeCap.Round
+        val join = StrokeJoin.Round
+        fun off(x: Float, y: Float) = Offset(x * s, y * s)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+            drawLine(tint, off(x1, y1), off(x2, y2), strokeWidth = stroke, cap = cap)
+        }
+        fun strokePath(path: Path) {
+            drawPath(path, tint, style = Stroke(width = stroke, cap = cap, join = join))
+        }
+        fun filledPath(path: Path) = drawPath(path, tint)
+
+        when (kind) {
+            MpIconKind.Play -> {
+                val p = Path().apply {
+                    moveTo(8 * s, 5 * s); lineTo(19 * s, 12 * s); lineTo(8 * s, 19 * s); close()
+                }
+                filledPath(p)
+            }
+            MpIconKind.Pause -> {
+                drawRoundRect(tint, off(6.5f, 5f), Size(4f * s, 14f * s), CornerRadius(1.4f * s))
+                drawRoundRect(tint, off(13.5f, 5f), Size(4f * s, 14f * s), CornerRadius(1.4f * s))
+            }
+            MpIconKind.Back -> {
+                val p = Path().apply { moveTo(15 * s, 5 * s); lineTo(8 * s, 12 * s); lineTo(15 * s, 19 * s) }
+                strokePath(p)
+            }
+            MpIconKind.ChevronDown -> {
+                val p = Path().apply { moveTo(5 * s, 9 * s); lineTo(12 * s, 16 * s); lineTo(19 * s, 9 * s) }
+                strokePath(p)
+            }
+            MpIconKind.Close -> {
+                line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f)
+            }
+            MpIconKind.Search -> {
+                drawCircle(tint, 6.5f * s, off(10.5f, 10.5f), style = Stroke(stroke))
+                line(15.5f, 15.5f, 20f, 20f)
+            }
+            MpIconKind.Sliders -> {
+                line(4f, 7f, 20f, 7f); line(4f, 12f, 20f, 12f); line(4f, 17f, 20f, 17f)
+                drawCircle(Tokens.DefaultDeep, 2.7f * s, off(9f, 7f))
+                drawCircle(tint, 2.1f * s, off(9f, 7f))
+                drawCircle(Tokens.DefaultDeep, 2.7f * s, off(15f, 12f))
+                drawCircle(tint, 2.1f * s, off(15f, 12f))
+                drawCircle(Tokens.DefaultDeep, 2.7f * s, off(8f, 17f))
+                drawCircle(tint, 2.1f * s, off(8f, 17f))
+            }
+            MpIconKind.Person -> {
+                drawCircle(tint, 3.4f * s, off(12f, 8f), style = Stroke(stroke))
+                val p = Path().apply {
+                    moveTo(5 * s, 20 * s)
+                    cubicTo(5 * s, 15.8f * s, 8.2f * s, 14f * s, 12 * s, 14f * s)
+                    cubicTo(15.8f * s, 14f * s, 19 * s, 15.8f * s, 19 * s, 20 * s)
+                }
+                strokePath(p)
+            }
+            MpIconKind.Grid -> {
+                val r = CornerRadius(1.6f * s)
+                val sz = Size(6.2f * s, 6.2f * s)
+                drawRoundRect(tint, off(4f, 4f), sz, r, style = Stroke(stroke))
+                drawRoundRect(tint, off(13.8f, 4f), sz, r, style = Stroke(stroke))
+                drawRoundRect(tint, off(4f, 13.8f), sz, r, style = Stroke(stroke))
+                drawRoundRect(tint, off(13.8f, 13.8f), sz, r, style = Stroke(stroke))
+            }
+            MpIconKind.Share -> {
+                line(12f, 15f, 12f, 4f)
+                val p = Path().apply { moveTo(8 * s, 8 * s); lineTo(12 * s, 4 * s); lineTo(16 * s, 8 * s) }
+                strokePath(p)
+                val tray = Path().apply { moveTo(5 * s, 13 * s); lineTo(5 * s, 19.5f * s); lineTo(19 * s, 19.5f * s); lineTo(19 * s, 13 * s) }
+                strokePath(tray)
+            }
+            MpIconKind.Star, MpIconKind.StarFilled -> {
+                val cx = 12f; val cy = 12.4f
+                val outer = 8.8f; val inner = 3.9f
+                val p = Path()
+                for (i in 0 until 10) {
+                    val angle = (-90.0 + i * 36.0) * PI / 180.0
+                    val r = if (i % 2 == 0) outer else inner
+                    val x = (cx + r * cos(angle)).toFloat() * s
+                    val y = (cy + r * sin(angle)).toFloat() * s
+                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                }
+                p.close()
+                if (kind == MpIconKind.StarFilled) filledPath(p) else strokePath(p)
+            }
+            MpIconKind.List -> {
+                line(8f, 6.5f, 20f, 6.5f); line(8f, 12f, 20f, 12f); line(8f, 17.5f, 20f, 17.5f)
+                drawCircle(tint, 1.35f * s, off(4.6f, 6.5f))
+                drawCircle(tint, 1.35f * s, off(4.6f, 12f))
+                drawCircle(tint, 1.35f * s, off(4.6f, 17.5f))
+            }
+            MpIconKind.Check -> {
+                val p = Path().apply { moveTo(5 * s, 12.2f * s); lineTo(10 * s, 17.2f * s); lineTo(19 * s, 7 * s) }
+                strokePath(p)
+            }
+            MpIconKind.Book -> {
+                val p = Path().apply {
+                    moveTo(12 * s, 6.3f * s)
+                    cubicTo(9.2f * s, 4.8f * s, 6.2f * s, 5.2f * s, 4 * s, 6.2f * s)
+                    lineTo(4 * s, 19f * s)
+                    cubicTo(6.4f * s, 18f * s, 9.2f * s, 18f * s, 12 * s, 19.5f * s)
+                    cubicTo(14.8f * s, 18f * s, 17.6f * s, 18f * s, 20 * s, 19f * s)
+                    lineTo(20 * s, 6.2f * s)
+                    cubicTo(17.8f * s, 5.2f * s, 14.8f * s, 4.8f * s, 12 * s, 6.3f * s)
+                    close()
+                }
+                strokePath(p)
+                line(12f, 6.3f, 12f, 19.5f)
+            }
+            MpIconKind.Speed -> {
+                drawArc(
+                    color = tint,
+                    startAngle = 150f,
+                    sweepAngle = 240f,
+                    useCenter = false,
+                    topLeft = off(4f, 5f),
+                    size = Size(16f * s, 16f * s),
+                    style = Stroke(width = stroke, cap = cap),
+                )
+                line(12f, 13.5f, 16.5f, 8.5f)
+                drawCircle(tint, 1.6f * s, off(12f, 13.5f))
+            }
+            MpIconKind.Sleep -> {
+                val p = Path().apply {
+                    moveTo(19.5f * s, 14.8f * s)
+                    cubicTo(17.2f * s, 16.3f * s, 14.1f * s, 16.2f * s, 11.7f * s, 14.3f * s)
+                    cubicTo(9.4f * s, 12.5f * s, 8.5f * s, 9.7f * s, 9.1f * s, 7.1f * s)
+                    cubicTo(6.0f * s, 8.3f * s, 4.2f * s, 11.5f * s, 5.0f * s, 14.8f * s)
+                    cubicTo(5.9f * s, 18.5f * s, 9.4f * s, 20.4f * s, 13.0f * s, 19.9f * s)
+                    cubicTo(15.7f * s, 19.5f * s, 18.1f * s, 17.7f * s, 19.5f * s, 14.8f * s)
+                    close()
+                }
+                strokePath(p)
+            }
+            MpIconKind.SkipPrev -> {
+                drawRoundRect(tint, off(5f, 5f), Size(2.4f * s, 14f * s), CornerRadius(1.1f * s))
+                val p = Path().apply { moveTo(18.5f * s, 5f * s); lineTo(9.5f * s, 12f * s); lineTo(18.5f * s, 19f * s); close() }
+                filledPath(p)
+            }
+            MpIconKind.SkipNext -> {
+                drawRoundRect(tint, off(16.6f, 5f), Size(2.4f * s, 14f * s), CornerRadius(1.1f * s))
+                val p = Path().apply { moveTo(5.5f * s, 5f * s); lineTo(14.5f * s, 12f * s); lineTo(5.5f * s, 19f * s); close() }
+                filledPath(p)
+            }
+            MpIconKind.Download -> {
+                line(12f, 4f, 12f, 15f)
+                val p = Path().apply { moveTo(8 * s, 11 * s); lineTo(12 * s, 15 * s); lineTo(16 * s, 11 * s) }
+                strokePath(p)
+                line(5f, 19.5f, 19f, 19.5f)
+            }
+            MpIconKind.Plus -> {
+                line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f)
+            }
+            MpIconKind.More -> {
+                drawCircle(tint, 1.6f * s, off(5f, 12f))
+                drawCircle(tint, 1.6f * s, off(12f, 12f))
+                drawCircle(tint, 1.6f * s, off(19f, 12f))
+            }
+            MpIconKind.Refresh -> {
+                drawArc(
+                    color = tint,
+                    startAngle = -50f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = off(5f, 5f),
+                    size = Size(14f * s, 14f * s),
+                    style = Stroke(width = stroke, cap = cap),
+                )
+                val p = Path().apply { moveTo(18.2f * s, 4.6f * s); lineTo(18.6f * s, 9.6f * s); lineTo(13.8f * s, 8.2f * s) }
+                strokePath(p)
+            }
+            MpIconKind.Radio -> {
+                drawRoundRect(tint, off(3.5f, 8.5f), Size(17f * s, 11.5f * s), CornerRadius(2.4f * s), style = Stroke(stroke))
+                line(6.5f, 8.5f, 16.5f, 4.2f)
+                drawCircle(tint, 2.6f * s, off(9f, 14.2f), style = Stroke(stroke))
+                line(14f, 12.8f, 17.5f, 12.8f)
+                line(14f, 16f, 17.5f, 16f)
+            }
+            MpIconKind.Chart -> {
+                line(5f, 19.5f, 19.5f, 19.5f)
+                drawRoundRect(tint, off(6.5f, 12f), Size(2.6f * s, 7.5f * s), CornerRadius(1f * s))
+                drawRoundRect(tint, off(10.8f, 6.5f), Size(2.6f * s, 13f * s), CornerRadius(1f * s))
+                drawRoundRect(tint, off(15f, 9.5f), Size(2.6f * s, 10f * s), CornerRadius(1f * s))
+            }
+            MpIconKind.Folder -> {
+                val p = Path().apply {
+                    moveTo(3.5f * s, 7f * s)
+                    lineTo(9.5f * s, 7f * s)
+                    lineTo(11.5f * s, 9.5f * s)
+                    lineTo(20.5f * s, 9.5f * s)
+                    lineTo(20.5f * s, 19f * s)
+                    lineTo(3.5f * s, 19f * s)
+                    close()
+                }
+                strokePath(p)
+            }
+            MpIconKind.Plug -> {
+                line(8f, 3.8f, 8f, 8.8f)
+                line(16f, 3.8f, 16f, 8.8f)
+                val p = Path().apply {
+                    moveTo(5.2f * s, 8.6f * s)
+                    lineTo(18.8f * s, 8.6f * s)
+                    lineTo(18.8f * s, 11f * s)
+                    cubicTo(18.8f * s, 14.8f * s, 15.6f * s, 16.8f * s, 12f * s, 16.8f * s)
+                    cubicTo(8.4f * s, 16.8f * s, 5.2f * s, 14.8f * s, 5.2f * s, 11f * s)
+                    close()
+                }
+                strokePath(p)
+                line(12f, 17.8f, 12f, 20.8f)
+            }
+            MpIconKind.Info -> {
+                drawCircle(tint, 8.6f * s, off(12f, 12f), style = Stroke(stroke))
+                line(12f, 11f, 12f, 16.5f)
+                drawCircle(tint, 1.1f * s, off(12f, 7.6f))
+            }
+            MpIconKind.Mic -> {
+                val capsule = Path().apply {
+                    moveTo(9f * s, 6.2f * s)
+                    cubicTo(9f * s, 3.4f * s, 15f * s, 3.4f * s, 15f * s, 6.2f * s)
+                    lineTo(15f * s, 11.6f * s)
+                    cubicTo(15f * s, 14.4f * s, 9f * s, 14.4f * s, 9f * s, 11.6f * s)
+                    close()
+                }
+                strokePath(capsule)
+                val stand = Path().apply {
+                    moveTo(5.8f * s, 11f * s)
+                    cubicTo(5.8f * s, 19.2f * s, 18.2f * s, 19.2f * s, 18.2f * s, 11f * s)
+                }
+                strokePath(stand)
+                line(12f, 17.6f, 12f, 21f)
+                line(8.8f, 21f, 15.2f, 21f)
+            }
+        }
+    }
+}
+
+/** 外观设置：壁纸样式与封面染色强度。颜色仍只从封面 c1/c2 派生。 */
+data class WallStyle(
+    val wallpaper: String = "tint",
+    val strength: Float = 1f,
+)
+
+val LocalWallStyle = staticCompositionLocalOf { WallStyle() }
+
+@Composable
+fun TintBackground(
+    show: Show?,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val style = LocalWallStyle.current
+    val baseTint = show?.c1Color ?: Tokens.DefaultTint
+    val baseDeep = show?.c2Color ?: Tokens.DefaultDeep
+    val strength = style.strength.coerceIn(0.6f, 1.4f)
+    val tint = if (strength < 1f) lerp(baseTint, baseDeep, (1f - strength) * 0.7f) else baseTint
+    val deep = if (strength > 1f) lerp(baseDeep, baseTint, (strength - 1f) * 0.55f) else baseDeep
+    val brush = when (style.wallpaper) {
+        "dusk" -> Brush.linearGradient(
+            0f to lerp(tint, Color(0xFF20142E), 0.38f),
+            0.5f to lerp(tint, deep, 0.45f),
+            1f to lerp(deep, Color(0xFF07060B), 0.55f),
+        )
+        "split" -> Brush.verticalGradient(
+            0f to lerp(tint, Color.White, 0.06f),
+            0.46f to tint,
+            0.54f to lerp(tint, deep, 0.72f),
+            1f to deep,
+        )
+        "noir" -> Brush.verticalGradient(
+            0f to lerp(tint, Color(0xFF0A0A0C), 0.74f),
+            0.55f to lerp(tint, deep, 0.85f),
+            1f to lerp(deep, Color(0xFF050506), 0.72f),
+        )
+        else -> Brush.verticalGradient(
+            0f to tint,
+            0.52f to tint,
+            1f to deep,
+        )
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(brush),
+        content = content,
+    )
+}
+
+@Composable
+fun CoverImage(
+    show: Show,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp),
+    monoSize: TextUnit = 18.sp,
+) {
+    val repo = LocalCoverRepo.current
+    val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show.id), key1 = show.id) {
+        if (value == null) value = repo.load(show.id)
+    }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color))),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = show.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.10f))
+                        )
+                    )
+            )
+        } else {
+            Text(
+                text = show.mono,
+                color = Tokens.T2,
+                fontSize = monoSize,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+fun CircleButton(
+    icon: MpIconKind,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 38.dp,
+    iconSize: Dp = 20.dp,
+    background: Color = Tokens.A10,
+    tint: Color = Tokens.T1,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(background)
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .semantics {
+                this.contentDescription = contentDescription
+                role = Role.Button
+            }
+            .then(clickModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(icon, Modifier.size(iconSize), tint)
+    }
+}
+
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
+    this
+        .clip(shape)
+        .background(Tokens.Glass)
+        .border(
+            width = 0.8.dp,
+            brush = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+            ),
+            shape = shape,
+        )
+
+fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
+    this
+        .clip(shape)
+        .background(Tokens.Card)
+        .border(0.8.dp, Color.White.copy(alpha = 0.06f), shape)
+
+fun formatDurationLabel(durationSec: Int): String {
+    if (durationSec <= 0) return "0 分钟"
+    val minutes = (durationSec + 30) / 60
+    if (minutes < 60) return "${minutes.coerceAtLeast(1)} 分钟"
+    val hours = minutes / 60
+    val rem = minutes % 60
+    return if (rem == 0) "$hours 小时" else "$hours 小时 $rem 分"
+}
+
+fun formatClock(seconds: Long): String {
+    val total = (if (seconds < 0) 0 else seconds).toInt()
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+fun formatRemaining(positionMs: Long, durationMs: Long): String {
+    val remain = ((durationMs - positionMs).coerceAtLeast(0L)) / 1000L
+    return "-${formatClock(remain)}"
+}
+
+fun formatSpeed(value: Float): String {
+    val rounded = (value * 10f).roundToInt() / 10f
+    return if (rounded == rounded.toInt().toFloat()) "${rounded.toInt()}×" else "${rounded}×"
+}
