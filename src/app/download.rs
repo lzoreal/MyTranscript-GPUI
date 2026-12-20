@@ -358,13 +358,24 @@ impl AppState {
                     return;
                 };
                 self.rt.dl_tr_wait_mut().insert(id.to_string(), true);
-                if !crate::transcript::fetch(&ep, self.rt.bus().sender()) {
-                    self.rt.dl_tr_wait_mut().remove(id);
-                    self.toast_ms("起后台补拉文字稿线程失败，请稍后重试", 3200, cx);
-                    return;
+                match crate::transcript::fetch(&ep, self.rt.bus().sender()) {
+                    crate::transcript::FetchStart::Started => {
+                        crate::log_info!("download", "{id} 音频完成，自动补拉公开文字稿");
+                        self.toast_ms("音频已下载，正在补拉文字稿…", 3200, cx);
+                    }
+                    crate::transcript::FetchStart::NoUrl => {
+                        self.rt.dl_tr_wait_mut().remove(id);
+                        self.toast_ms(
+                            format!("已下载到本机 · {}（仅音频）", bytes_label(n)),
+                            3200,
+                            cx,
+                        );
+                    }
+                    crate::transcript::FetchStart::SpawnFailed => {
+                        self.rt.dl_tr_wait_mut().remove(id);
+                        self.toast_ms("起后台补拉文字稿线程失败，请稍后重试", 3200, cx);
+                    }
                 }
-                crate::log_info!("download", "{id} 音频完成，自动补拉公开文字稿");
-                self.toast_ms("音频已下载，正在补拉文字稿…", 3200, cx);
             }
             PostDownload::AskTranscribe => {
                 self.offer_transcribe_after_download(id, false, cx);
@@ -732,12 +743,17 @@ impl AppState {
             return;
         }
         self.rt.dl_tr_wait_mut().insert(id.to_string(), false);
-        if !crate::transcript::fetch(&ep, self.rt.bus().sender()) {
-            self.rt.dl_tr_wait_mut().remove(id);
-            self.toast("起后台线程失败，请重试", cx);
-            return;
+        match crate::transcript::fetch(&ep, self.rt.bus().sender()) {
+            crate::transcript::FetchStart::Started => self.toast("正在补拉文字稿…", cx),
+            crate::transcript::FetchStart::NoUrl => {
+                self.rt.dl_tr_wait_mut().remove(id);
+                self.toast("这一集没有公开文字稿地址", cx);
+            }
+            crate::transcript::FetchStart::SpawnFailed => {
+                self.rt.dl_tr_wait_mut().remove(id);
+                self.toast("起后台线程失败，请重试", cx);
+            }
         }
-        self.toast("正在补拉文字稿…", cx);
     }
 }
 

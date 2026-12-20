@@ -134,20 +134,33 @@ fn read_body_limited<R: std::io::Read>(r: R) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// 启动远程文字稿拉取的结果：把「这一集没有公开稿地址」与「后台线程没起来」区分开，
+/// 调用方才能给出准确提示与回滚。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchStart {
+    Started,
+    NoUrl,
+    SpawnFailed,
+}
+
 /// 后台下载并解析，结果走 [`crate::events::AppEvent::Doc`]。
 ///
 /// 事件带单集 id：换集之后迟到的旧稿在分发处被丢掉（以前靠把接收端置 `None` 作废）。
-pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>) -> bool {
+pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>) -> FetchStart {
     if ep.transcript_url.is_empty() {
-        return false;
+        return FetchStart::NoUrl;
     }
     let ep_id = ep.id.clone();
     let url = ep.transcript_url.clone();
     let path = cache_path(&ep.id);
-    crate::task::spawn("transcript", move || {
+    if crate::task::spawn("transcript", move || {
         let doc = fetch_official(&ep_id, &url, &path);
         let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
-    })
+    }) {
+        FetchStart::Started
+    } else {
+        FetchStart::SpawnFailed
+    }
 }
 
 fn fetch_official(ep_id: &str, url: &str, path: &std::path::Path) -> Option<Doc> {
