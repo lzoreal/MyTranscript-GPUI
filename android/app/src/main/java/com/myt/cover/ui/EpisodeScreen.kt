@@ -366,6 +366,67 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             }
                         }
                     }
+                    if (lines.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 10.dp, top = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "文字稿",
+                                color = Tokens.T1,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "读全文",
+                                color = Tokens.Accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .cleanClick { vm.openReader(ep.id) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                        Column(Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) {
+                            lines.take(3).forEachIndexed { index, line ->
+                                if (index > 0) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                            .height(1.dp)
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                    )
+                                }
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .cleanClick { vm.openReaderAt(ep.id, line.startSec) }
+                                        .padding(vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = line.en,
+                                        color = Tokens.T1,
+                                        fontSize = 14.sp,
+                                        lineHeight = 21.sp,
+                                    )
+                                    if (vm.bilingual && line.zh.isNotBlank()) {
+                                        Text(
+                                            text = line.zh,
+                                            color = Tokens.T2,
+                                            fontSize = 13.sp,
+                                            lineHeight = 20.sp,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     AdRangesPanel(vm, ep, lines)
                     PodcastExtrasPanel(vm, ep)

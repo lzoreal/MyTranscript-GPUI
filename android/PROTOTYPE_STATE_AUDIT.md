@@ -246,3 +246,8 @@
 
 - **电台详情补齐「打开电台主页」**：`RadioStation.homepage` 此前只解析不展示，详情面板只剩流地址。新增 `RadioParsing.homepageUrl`（仅接受无空白/控制字符、带有效主机的 `http/https` 链接，拒绝 `javascript:`、`ftp:`、空串与无主机），`StationSheet` 在有合法主页时渲染「打开电台主页」按钮，通过 `Intent.ACTION_VIEW` 打开系统浏览器，失败时 toast「没有可打开网页的应用」。为内置兜底台补齐可确认的官方主页（SomaFM Groove Salad / Lush / Deep Space One / Drone Zone、Radio Paradise、NPO Radio 1、SWR3、Deutschlandfunk、中国之声），国际新闻保留空主页不伪造。
 - **验证**：`RadioParsingTest` 新增主页校验用例（合法 http/https、空白裁剪、拒绝危险 scheme/无主机/空白）并使编解码往返包含 `homepage`，全工程 JVM 单测 169 项 / 30 suites / failures=0；MuMu 实测 radio-browser 加载的 SWR3 详情面板显示「打开电台主页」与流地址。
+
+## 收尾记录（2026-12-21 · 十七）
+
+- **单集页补齐文字稿预览（对齐原型 `episodeScreen`）**：Android 单集页此前只有顶部「读文字稿」按钮，章节后直接进入广告区间/工具/简介，缺少原型的文字稿预览段落。`EpisodeScreen` 在章节下方新增「文字稿 + 读全文」区：展示 `lines.take(3)` 的真实英文句，开启双语且译文非空时追加中文；「读全文」调用 `vm.openReader(ep.id)`，点任意句调用 `vm.openReaderAt(ep.id, startSec)` 带时间定位；无文字稿时不渲染空壳。
+- **验证**：新增 `android/scripts/episode-preview.ps1` 5 项 UI 断言（节目页打开单集、文字稿/读全文/首句真实稿出现、点读全文进入阅读页并显示「本地真实文字稿」、返回单集后预览仍在）`pass=5 fail=0`，使用内置 SmartLess 真实稿离线复现；全工程 JVM 单测保持 169 项 / 30 suites / failures=0；测试后已清理应用数据。
