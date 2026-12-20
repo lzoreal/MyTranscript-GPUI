@@ -16,6 +16,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 data class AsrProgress(val fraction: Float, val stage: String)
@@ -136,6 +137,27 @@ object AsrTranscriptCodec {
     }
 }
 
+/** Vosk 官方模型下载/解压的硬性校验策略：固定官方 SHA-256，并限制压缩包与解压体积上限。 */
+object AsrModelPolicy {
+    const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+    const val MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+    const val MIN_MODEL_BYTES = 30L * 1024 * 1024
+    const val MAX_MODEL_BYTES = 64L * 1024 * 1024
+    const val MAX_UNCOMPRESSED_BYTES = 160L * 1024 * 1024
+    const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
+    const val MAX_ENTRIES = 500
+
+    fun isExpectedSha256(hex: String): Boolean = hex.trim().equals(MODEL_SHA256, ignoreCase = true)
+
+    /** 校验 zip 条目统计；通过返回 null，超限返回原因。 */
+    fun validateArchive(entryCount: Int, uncompressedBytes: Long, maxEntryBytes: Long): String? = when {
+        entryCount > MAX_ENTRIES -> "模型压缩包条目过多（$entryCount > $MAX_ENTRIES）"
+        uncompressedBytes > MAX_UNCOMPRESSED_BYTES -> "模型解压体积超过上限（$uncompressedBytes 字节）"
+        maxEntryBytes > MAX_ENTRY_BYTES -> "模型单个文件超过上限（$maxEntryBytes 字节）"
+        else -> null
+    }
+}
+
 /**
  * 离线语音转写（Vosk 英文小模型）：
  * - 模型首次在设置/转写入口联网下载（约 42 MB）并解压到 files/vosk/model，之后完全离线；
@@ -169,19 +191,55 @@ class OfflineAsrRepository(private val context: Context) {
         }
         if (force) deleteModel()
         downloadZip(onProgress)
-        extractZip(onProgress)
-        if (!isModelReady()) {
+        verifyModelZip()
+        try {
+            extractZip(onProgress)
+        } catch (e: IOException) {
             runCatching { tmpDir.deleteRecursively() }
-            throw IOException("模型解压不完整（缺少 am/final.mdl）")
+            runCatching { partFile.delete() }
+            throw e
+        }
+        if (!isModelReady()) {
+            failModelDownload("模型解压不完整（缺少 am/final.mdl）")
         }
         runCatching { partFile.delete() }
         onProgress(AsrProgress(1f, "模型已就绪"))
+    }
+
+    private fun failModelDownload(message: String): Nothing {
+        runCatching { partFile.delete() }
+        runCatching { tmpDir.deleteRecursively() }
+        throw IOException(message)
+    }
+
+    /** 下载完成后、解压前强制校验：大小在上下限内且 SHA-256 与固定官方值一致，否则删除压缩包。 */
+    private fun verifyModelZip() {
+        val size = partFile.length()
+        if (size < MIN_MODEL_BYTES) failModelDownload("模型文件过小（$size 字节），下载可能被中断")
+        if (size > MAX_MODEL_BYTES) failModelDownload("模型文件超过上限（$size 字节），已拒绝")
+        val digest = MessageDigest.getInstance("SHA-256")
+        partFile.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!AsrModelPolicy.isExpectedSha256(actual)) {
+            failModelDownload("模型 SHA-256 校验失败，已删除下载文件")
+        }
     }
 
     private fun downloadZip(onProgress: (AsrProgress) -> Unit) {
         var conn: HttpURLConnection? = null
         try {
             var existing = if (partFile.isFile) partFile.length() else 0L
+            if (existing > MAX_MODEL_BYTES) {
+                runCatching { partFile.delete() }
+                existing = 0L
+            }
             if (existing > 0L) {
                 // 只有 .part 已经是可打开的有效 zip（完整下载但没来得及解压）才跳过下载；
                 // 超过阈值但缺少中央目录的截断分片必须继续按 Range 续传，不能误判为完整包。
@@ -216,6 +274,9 @@ class OfflineAsrRepository(private val context: Context) {
                     ?: conn.contentLengthLong.takeIf { it > 0L }?.plus(existing) ?: 0L
                 else -> conn.contentLengthLong.takeIf { it > 0L } ?: 0L
             }
+            if (total > MAX_MODEL_BYTES || existing > MAX_MODEL_BYTES) {
+                failModelDownload("模型文件超过上限（${maxOf(total, existing)} 字节），已拒绝")
+            }
             var copied = existing
             if (!ranged) onProgress(AsrProgress(0f, "正在下载模型 0%"))
             conn.inputStream.use { input ->
@@ -226,6 +287,9 @@ class OfflineAsrRepository(private val context: Context) {
                         if (Thread.currentThread().isInterrupted) throw InterruptedException("模型下载已取消")
                         val n = input.read(buf)
                         if (n < 0) break
+                        if (copied + n > MAX_MODEL_BYTES) {
+                            failModelDownload("模型下载超过上限（${MAX_MODEL_BYTES} 字节），已中止并删除")
+                        }
                         out.write(buf, 0, n)
                         copied += n
                         if (total > 0L) {
@@ -239,11 +303,8 @@ class OfflineAsrRepository(private val context: Context) {
                     out.fd.sync()
                 }
             }
-            if (copied < MIN_MODEL_BYTES) throw IOException("模型文件过小（$copied 字节），下载可能被中断")
-            if (!looksLikeZip(partFile)) {
-                runCatching { partFile.delete() }
-                throw IOException("模型下载内容不是有效 zip，请重试")
-            }
+            if (copied < MIN_MODEL_BYTES) failModelDownload("模型文件过小（$copied 字节），下载可能被中断")
+            if (!looksLikeZip(partFile)) failModelDownload("模型下载内容不是有效 zip，请重试")
             onProgress(AsrProgress(0.8f, "模型下载完成"))
         } finally {
             conn?.disconnect()
@@ -262,7 +323,11 @@ class OfflineAsrRepository(private val context: Context) {
         }
         try {
             val entries = zip.entries().toList()
+            val declaredMaxEntry = entries.maxOfOrNull { if (it.isDirectory) 0L else it.size.coerceAtLeast(0L) } ?: 0L
             val totalBytes = entries.sumOf { if (it.isDirectory) 0L else it.size.coerceAtLeast(0L) }.coerceAtLeast(1L)
+            AsrModelPolicy.validateArchive(entries.size, totalBytes, declaredMaxEntry)?.let { reason ->
+                failModelDownload(reason)
+            }
             var doneBytes = 0L
             var rootPrefix: String? = null
             for (entry in entries) {
@@ -290,10 +355,15 @@ class OfflineAsrRepository(private val context: Context) {
                     zip.getInputStream(entry).use { input ->
                         BufferedOutputStream(FileOutputStream(canonical)).use { out ->
                             val buf = ByteArray(64 * 1024)
+                            var entryWritten = 0L
                             while (true) {
                                 if (Thread.currentThread().isInterrupted) throw InterruptedException("模型解压已取消")
                                 val n = input.read(buf)
                                 if (n < 0) break
+                                entryWritten += n
+                                if (entryWritten > MAX_ENTRY_BYTES || doneBytes + n > MAX_UNCOMPRESSED_BYTES) {
+                                    throw IOException("模型解压超过体积上限，已中止")
+                                }
                                 out.write(buf, 0, n)
                                 doneBytes += n
                                 val pct = (doneBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
@@ -547,8 +617,12 @@ class OfflineAsrRepository(private val context: Context) {
     }
 
     companion object {
-        const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
-        const val MIN_MODEL_BYTES = 30L * 1024 * 1024
+        const val MODEL_URL = AsrModelPolicy.MODEL_URL
+        const val MIN_MODEL_BYTES = AsrModelPolicy.MIN_MODEL_BYTES
+        const val MAX_MODEL_BYTES = AsrModelPolicy.MAX_MODEL_BYTES
+        const val MAX_UNCOMPRESSED_BYTES = AsrModelPolicy.MAX_UNCOMPRESSED_BYTES
+        const val MAX_ENTRY_BYTES = AsrModelPolicy.MAX_ENTRY_BYTES
+        const val MAX_ENTRIES = AsrModelPolicy.MAX_ENTRIES
     }
 }
 
