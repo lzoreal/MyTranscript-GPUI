@@ -936,6 +936,10 @@ mod tests {
             opml_export_toast(2, opml, &Err(opml_err)),
             "写不进去：拒绝访问"
         );
+        assert_eq!(
+            opml_export_toast(2, opml, &Err(AppError::parse("bad xml"))),
+            "写不进去：parse: bad xml"
+        );
 
         let anki = Path::new("vocab.tsv");
         assert_eq!(
@@ -946,6 +950,10 @@ mod tests {
         assert_eq!(
             anki_export_toast(3, anki, &Err(anki_err)),
             "导出失败：拒绝访问"
+        );
+        assert_eq!(
+            anki_export_toast(3, anki, &Err(AppError::net("timeout"))),
+            "导出失败：net: timeout"
         );
 
         assert_eq!(
