@@ -18,6 +18,7 @@ impl AppState {
         );
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
+        let island = p.pack.island();
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
         let poster = p.pack.poster();
         // AES-01：海报墙设置页不再套描边圆角卡——左菜单与右面板都靠留白分区（标准①④）。
@@ -28,10 +29,18 @@ impl AppState {
             .flex_col()
             .gap(px(2.))
             .when(!poster, |d| {
-                d.bg(p.surface())
-                    .border_1()
-                    .border_color(p.surface_line())
-                    .rounded(if p.sharp { px(0.) } else { p.r(14.) })
+                if island {
+                    // 真壳液态玻璃 `.settings-menu`：暗玻璃卡（白 5% 底 + 白 12% 边 + 18 圆角）。
+                    d.bg(gpui::rgba(0xffffff0d))
+                        .border_1()
+                        .border_color(gpui::rgba(0xffffff1f))
+                        .rounded(px(18.))
+                } else {
+                    d.bg(p.surface())
+                        .border_1()
+                        .border_color(p.surface_line())
+                        .rounded(if p.sharp { px(0.) } else { p.r(14.) })
+                }
             })
             .p(px(if menu_card { 8. } else { 10. }))
             .self_start();
@@ -94,6 +103,12 @@ impl AppState {
                             .bg(p.accent.opacity(0.16))
                             .font_weight(FontWeight::BOLD)
                     })
+                    .when(island && on, |d| {
+                        d.text_color(gpui::rgba(0xe6f6ffff))
+                            .bg(gpui::rgba(0x8fc8ff30))
+                            .rounded(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                    })
                     .when(!on, |d| {
                         // 字色走表驱动插值（tick 每帧 advance → 每帧重绘时重新取值）；
                         // 洗底用绝对层叠在透明底上，与原来的 `.bg(p.wash())` 等价。
@@ -145,6 +160,16 @@ impl AppState {
             div()
                 .w_full()
                 .p(px(18.))
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
+        } else if island {
+            // 真壳液态玻璃右栏不套卡片：直接铺在渐变底上，行间靠 1px 线分隔。
+            div()
+                .w_full()
+                .px(px(8.))
+                .pt(px(6.))
                 .flex()
                 .flex_col()
                 .flex_1()
