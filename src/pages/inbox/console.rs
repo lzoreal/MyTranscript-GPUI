@@ -606,9 +606,7 @@ impl AppState {
                             } else {
                                 p.r(9.)
                             })
-                            .bg(if p.pack == crate::theme::Pack::LiquidGlass {
-                                gpui::rgba(0xffffff0e)
-                            } else if p.pack.poster() {
+                            .bg(if p.pack.island() || p.pack.poster() {
                                 p.panel
                             } else {
                                 p.bg
@@ -732,7 +730,7 @@ impl AppState {
         let notes_empty = self.library.notes().is_empty();
         let mut recent = div().flex().flex_col();
         // AES-01：海报墙「去容器」——最近笔记不留外层卡，行直接落在暗房底上。
-        if !notes_empty && !p.pack.poster() {
+        if (!notes_empty || p.pack.island()) && !p.pack.poster() {
             recent = recent
                 .p(px(18.))
                 .border_1()
@@ -746,24 +744,28 @@ impl AppState {
             &format!("{} 条", self.library.notes().len()),
         ));
         if notes_empty {
-            recent = recent.child(Self::con_empty(
-                p,
-                "还没有笔记。在左侧写一条，或从播放器里随手记下想法。",
-                Some(
-                    ui::pill_button(self.rt.motion(), p, "开始写笔记", false)
-                        .id("note-empty-start")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            *this.ui.note_field_mut() = 1;
-                            *this.ui.field_focus_mut() = Some(crate::form::Field::NoteTitle);
-                            let handle = this.ui.field_handle().clone();
-                            window.focus(&handle, cx);
-                            cx.notify();
-                        }))
-                        .into_any_element(),
-                ),
-                210.,
-                0.,
-            ));
+            recent = if p.pack.island() {
+                recent.child(Self::con_empty(p, "还没有笔记。", None, 260., 0.))
+            } else {
+                recent.child(Self::con_empty(
+                    p,
+                    "还没有笔记。在左侧写一条，或从播放器里随手记下想法。",
+                    Some(
+                        ui::pill_button(self.rt.motion(), p, "开始写笔记", false)
+                            .id("note-empty-start")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                *this.ui.note_field_mut() = 1;
+                                *this.ui.field_focus_mut() = Some(crate::form::Field::NoteTitle);
+                                let handle = this.ui.field_handle().clone();
+                                window.focus(&handle, cx);
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                    ),
+                    210.,
+                    0.,
+                ))
+            };
         } else {
             let notes_snapshot = self.library.notes().clone();
             for (i, n) in notes_snapshot.iter().enumerate() {

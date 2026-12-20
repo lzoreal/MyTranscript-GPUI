@@ -9,13 +9,12 @@ use crate::settings::*;
 
 impl AppState {
     pub fn page_settings(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let head = ui::page_head(
-            p,
-            "SETTINGS",
-            "设置",
-            "播放、文字稿、外观、RSS 与本地数据。",
-            div(),
-        );
+        let sub = if p.pack.island() {
+            "播放、外观、RSS 与本地数据。"
+        } else {
+            "播放、文字稿、外观、RSS 与本地数据。"
+        };
+        let head = ui::page_head(p, "SETTINGS", "设置", sub, div());
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
         let island = p.pack.island();

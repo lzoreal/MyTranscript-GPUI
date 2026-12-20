@@ -397,6 +397,13 @@ impl AppState {
                             .rounded_full()
                             .bg(gpui::rgba(0xe10d0099))
                             .into_any_element()
+                    } else if p.pack.island() {
+                        // 真壳 `.empty-line::before`：中心 accent 26% 实心圆点（半径 5px）。
+                        div()
+                            .size(px(10.))
+                            .rounded_full()
+                            .bg(p.accent.opacity(0.26))
+                            .into_any_element()
                     } else {
                         div()
                             .size(px(12.))

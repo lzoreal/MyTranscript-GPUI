@@ -312,7 +312,6 @@ impl AppState {
         if !bare {
             let poster = p.pack.poster();
             let island = p.pack.island();
-            let lg = p.pack == crate::theme::Pack::LiquidGlass;
             area = area
                 .rounded(if poster {
                     p.r(8.)
@@ -322,17 +321,9 @@ impl AppState {
                     p.r(if note { 9. } else { 8. })
                 })
                 .border_1()
-                .border_color(if focused {
-                    p.accent
-                } else if lg && note {
-                    gpui::rgba(0xffffff24)
-                } else {
-                    p.line
-                })
-                .bg(if poster {
+                .border_color(if focused { p.accent } else { p.line })
+                .bg(if poster || (island && note) {
                     p.panel
-                } else if lg && note {
-                    gpui::rgba(0xffffff0e)
                 } else if note {
                     p.bg
                 } else if focused {
