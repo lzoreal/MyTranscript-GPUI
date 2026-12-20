@@ -92,6 +92,16 @@ class MainActivity : ComponentActivity() {
             AppRoot(vm, debugError)
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        vm.onHostStart()
+    }
+
+    override fun onStop() {
+        vm.onHostStop()
+        super.onStop()
+    }
 }
 
 @Composable

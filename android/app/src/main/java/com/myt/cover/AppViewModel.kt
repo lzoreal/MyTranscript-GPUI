@@ -146,6 +146,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val asrRepository = OfflineAsrRepository(app)
     private val radioRepository = RadioRepository()
     private val mainHandler = Handler(Looper.getMainLooper())
+    /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
+    private var hostStarted = false
+    private var tickJob: Job? = null
     private val playback = PlaybackController(app) { state -> onPlaybackState(state) }
     private val aiSecretStore = AiSecretStore(app)
     private var aiApiKey: String? = null
@@ -522,16 +525,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (moduleFloat) FloatingSubtitleService.start(getApplication())
         playback.connect()
         reload()
-        viewModelScope.launch {
+        startTickLoop()
+    }
+
+    /** 宿主 onStart：恢复前台节奏（播放中 500ms tick）。 */
+    fun onHostStart() {
+        hostStarted = true
+    }
+
+    /** 宿主 onStop：离开页面后降频；暂停/空闲时不再按 500ms 轮询。 */
+    fun onHostStop() {
+        hostStarted = false
+    }
+
+    /**
+     * 播放状态驱动的单循环 tick：仅连接且正在播放时按 500ms（后台 1s）刷新位置并累计进度/日志；
+     * 暂停时前台 1s、后台 30s 仅做睡眠定时与自动备份检查，不再空转 playback.refresh()。
+     */
+    private fun startTickLoop() {
+        if (tickJob?.isActive == true) return
+        tickJob = viewModelScope.launch {
             while (isActive) {
-                delay(500)
-                playback.refresh()
-                tickListenLog()
-                tickProgress()
-                tickFloatingSubtitle()
-                tickRepeatLoop()
-                tickAdAutoSkip()
-                tickGapless()
+                val state = playbackState
+                val playing = state.connected && state.isPlaying && !state.ended
+                val delayMs = when {
+                    playing && hostStarted -> 500L
+                    playing -> 1_000L
+                    hostStarted -> 1_000L
+                    else -> 30_000L
+                }
+                delay(delayMs)
+                val live = playbackState.connected && playbackState.isPlaying && !playbackState.ended
+                if (live) {
+                    playback.refresh()
+                    tickListenLog()
+                    tickProgress()
+                    tickFloatingSubtitle()
+                    tickRepeatLoop()
+                    tickAdAutoSkip()
+                    tickGapless()
+                } else {
+                    lastListenTickAt = 0L
+                }
                 checkSleepTimer()
                 val nowTick = SystemClock.elapsedRealtime()
                 if (nowTick - lastBackupCheckAt > 60_000L) {
@@ -1094,6 +1129,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("播放失败：${state.error.take(90)}")
         }
         if (old.isPlaying && !state.isPlaying) {
+            updateProgressFromPlayback(save = true)
+        } else if (
+            state.connected && !state.isPlaying && !state.ended && old.currentMediaId == state.currentMediaId &&
+            old.positionMs != state.positionMs
+        ) {
+            // 暂停态拖动进度条：由 MediaController 事件驱动，立刻落盘（原 500ms tick 在暂停态已停）。
             updateProgressFromPlayback(save = true)
         }
         if (state.ended && !old.ended) {
@@ -3776,6 +3817,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        tickJob?.cancel()
         transcriptJob?.cancel()
         askJob?.cancel()
         aiAnswerJob?.cancel()
