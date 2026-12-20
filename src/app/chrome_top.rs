@@ -422,13 +422,15 @@ impl AppState {
                     // 只保留主题选择与设置两颗 36px 方按钮（没有账号头像）。
                     // 监控美学顶栏：非首页显示真壳的搜索输入条（275×34 方框 + 提示词）。
                     .when(
-                        (surv || p.pack.island()) && self.ui.page() != Page::Home,
+                        (surv || p.pack.island() || maxi) && self.ui.page() != Page::Home,
                         |d| {
                             let glass = p.pack == crate::theme::Pack::LiquidGlass;
                             let g2 = p.pack == crate::theme::Pack::Glass2;
                             d.child(
                                 div()
-                                    .id(if g2 {
+                                    .id(if maxi {
+                                        "tb-maxi-search"
+                                    } else if g2 {
                                         "tb-g2-search"
                                     } else if glass {
                                         "tb-lg-search"
@@ -437,17 +439,21 @@ impl AppState {
                                     })
                                     .w(px(if glass || g2 { 275. } else { 300. }))
                                     .h(px(34.))
-                                    .mr(px(6.))
+                                    .mr(px(if maxi { 30. } else { 6. }))
                                     .rounded(px(if glass || g2 { 999. } else { 0. }))
                                     .border_1()
-                                    .border_color(if glass {
+                                    .border_color(if maxi {
+                                        gpui::rgb(0xdeddd6)
+                                    } else if glass {
                                         gpui::rgba(0xffffff24)
                                     } else if g2 {
                                         gpui::rgba(0xffffffb8)
                                     } else {
                                         p.line
                                     })
-                                    .bg(if glass {
+                                    .bg(if maxi {
+                                        gpui::rgba(0x00000000)
+                                    } else if glass {
                                         gpui::rgba(0x060a1466)
                                     } else if g2 {
                                         gpui::rgba(0xffffff8c)
@@ -458,6 +464,7 @@ impl AppState {
                                     .items_center()
                                     .gap(px(8.))
                                     .px(px(if glass { 12. } else { 10. }))
+                                    .when(maxi, |d| d.border_t_0().border_l_0().border_r_0())
                                     .cursor_pointer()
                                     .child(icons::icon("search", 13., p.muted))
                                     .child(
