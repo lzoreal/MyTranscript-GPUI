@@ -246,3 +246,58 @@ fn show_prefs_default_and_normalize() {
     let d = ShowPref::default();
     assert_eq!((d.speed, d.auto_download, d.notify), (0.0, true, true));
 }
+
+#[test]
+fn merge_saved_unions_data_and_keeps_local_preferences() {
+    let mut local = Saved {
+        favorites: vec!["a".into()],
+        subscribed: vec!["s1".into()],
+        progress: vec![PosItem {
+            id: "ep1".into(),
+            pos: 10.,
+        }],
+        ai_key: "local-key".into(),
+        speed: 1.5,
+        ..Saved::default()
+    };
+    local.notes.push(NoteSaved {
+        title: "本地".into(),
+        body: "b".into(),
+        ..Default::default()
+    });
+    let mut incoming = Saved {
+        favorites: vec!["b".into(), "a".into()],
+        subscribed: vec!["s2".into()],
+        progress: vec![
+            PosItem {
+                id: "ep1".into(),
+                pos: 42.,
+            },
+            PosItem {
+                id: "ep2".into(),
+                pos: 5.,
+            },
+        ],
+        ai_key: "remote-key".into(),
+        speed: 2.0,
+        theme_name: "glass2".into(),
+        ..Saved::default()
+    };
+    incoming.notes.push(NoteSaved {
+        title: "远端".into(),
+        body: "c".into(),
+        ..Default::default()
+    });
+    let merged = merge_saved(&local, &incoming);
+    assert_eq!(merged.favorites, vec!["a".to_string(), "b".to_string()]);
+    assert_eq!(merged.subscribed, vec!["s1".to_string(), "s2".to_string()]);
+    assert_eq!(
+        merged.progress.iter().find(|p| p.id == "ep1").unwrap().pos,
+        42.
+    );
+    assert!(merged.progress.iter().any(|p| p.id == "ep2"));
+    assert_eq!(merged.notes.len(), 2);
+    assert_eq!(merged.ai_key, "local-key", "密钥不能被同步覆盖");
+    assert_eq!(merged.speed, 1.5, "本地改过的设置保留");
+    assert_eq!(merged.theme_name, "glass2", "本地默认值可由导入补齐");
+}

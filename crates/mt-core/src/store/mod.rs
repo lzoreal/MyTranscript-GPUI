@@ -488,6 +488,225 @@ pub fn parse(raw: &str) -> Result<Saved, serde_json::Error> {
     serde_json::from_value(val)
 }
 
+/// 合并另一台设备导出的存档：数据集合取并集/较新进度，设置项只在本地仍是默认值时补入，
+/// 密钥永不覆盖。供「从文件同步」使用，避免整档替换抹掉本机数据。
+pub fn merge_saved(local: &Saved, incoming: &Saved) -> Saved {
+    use serde_json::Value;
+    use std::collections::HashSet;
+
+    fn key_part(v: &Value, field: &str) -> String {
+        match v.get(field) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            Some(Value::Bool(b)) => b.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn key_for(v: &Value, sets: &[&[&str]]) -> String {
+        if let Some(s) = v.as_str() {
+            return s.to_string();
+        }
+        for fields in sets {
+            let parts: Vec<String> = fields.iter().map(|f| key_part(v, f)).collect();
+            if parts.iter().any(|p| !p.is_empty()) {
+                return parts.join("\u{1f}");
+            }
+        }
+        format!("#json:{v}")
+    }
+
+    fn union_strings(dest: &mut Vec<Value>, inc: &[Value]) {
+        let mut seen: HashSet<String> = dest
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        for v in inc {
+            if let Some(s) = v.as_str() {
+                if seen.insert(s.to_string()) {
+                    dest.push(v.clone());
+                }
+            } else if !dest.contains(v) {
+                dest.push(v.clone());
+            }
+        }
+    }
+
+    fn union_items(dest: &mut Vec<Value>, inc: &[Value], sets: &[&[&str]]) {
+        let mut seen: HashSet<String> = dest.iter().map(|v| key_for(v, sets)).collect();
+        for v in inc {
+            if seen.insert(key_for(v, sets)) {
+                dest.push(v.clone());
+            }
+        }
+    }
+
+    fn merge_positions(dest: &mut Vec<Value>, inc: &[Value]) {
+        for item in inc {
+            let id = key_part(item, "id");
+            if id.is_empty() {
+                continue;
+            }
+            let pos = item.get("pos").and_then(Value::as_f64).unwrap_or(0.);
+            if let Some(old) = dest
+                .iter_mut()
+                .find(|x| key_part(x, "id") == id)
+                .filter(|x| x.is_object())
+            {
+                let old_pos = old.get("pos").and_then(Value::as_f64).unwrap_or(0.);
+                if pos > old_pos {
+                    old["pos"] = serde_json::json!(pos);
+                }
+            } else {
+                dest.push(item.clone());
+            }
+        }
+    }
+
+    fn extend_missing(dest: &mut serde_json::Map<String, Value>, inc: &Value) {
+        if let Some(m) = inc.as_object() {
+            for (k, v) in m {
+                if !dest.contains_key(k) {
+                    dest.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+
+    let Ok(local_v) = serde_json::to_value(local) else {
+        return local.clone();
+    };
+    let Ok(inc_v) = serde_json::to_value(incoming) else {
+        return local.clone();
+    };
+    let (Some(mut l), Some(inc)) = (local_v.as_object().cloned(), inc_v.as_object().cloned())
+    else {
+        return local.clone();
+    };
+    let default_v = serde_json::to_value(Saved::default()).ok();
+    let default_map = default_v.as_ref().and_then(Value::as_object);
+
+    const STRING_SETS: &[&str] = &["favorites", "subscribed", "downloaded", "queue"];
+    const ITEM_SETS: &[(&str, &[&[&str]])] = &[
+        ("inbox", &[&["key"], &["show_key", "ep"]]),
+        ("bookmarks", &[&["id"], &["ep", "t", "en"]]),
+        ("excerpts", &[&["id"], &["ep", "t", "text"]]),
+        ("bites", &[&["id"], &["ep", "t", "end"]]),
+        ("notes", &[&["title", "body", "show", "at"]]),
+        ("playlists", &[&["id"], &["name"]]),
+        ("videos", &[&["path"]]),
+        ("radio_favs", &[&["url"]]),
+        ("my_stations", &[&["url"]]),
+        ("rules", &[&["id", "name"]]),
+        ("show_groups", &[&["id", "name"]]),
+        ("custom", &[&["feed"]]),
+        ("listen_log", &[&["at", "show", "ep", "secs"]]),
+    ];
+    const MAP_KEYS: &[&str] = &["show_prefs", "ad_edits", "speaker_names", "intensive"];
+
+    for key in STRING_SETS {
+        if let Some(arr) = inc.get(*key).and_then(Value::as_array) {
+            let dest = l
+                .entry((*key).to_string())
+                .or_insert_with(|| Value::Array(vec![]));
+            if let Some(dest) = dest.as_array_mut() {
+                union_strings(dest, arr);
+            }
+        }
+    }
+    for (key, sets) in ITEM_SETS {
+        if let Some(arr) = inc.get(*key).and_then(Value::as_array) {
+            let dest = l
+                .entry((*key).to_string())
+                .or_insert_with(|| Value::Array(vec![]));
+            if let Some(dest) = dest.as_array_mut() {
+                union_items(dest, arr, sets);
+            }
+        }
+    }
+    for key in ["progress", "video_pos"] {
+        if let Some(arr) = inc.get(key).and_then(Value::as_array) {
+            let dest = l
+                .entry(key.to_string())
+                .or_insert_with(|| Value::Array(vec![]));
+            if let Some(dest) = dest.as_array_mut() {
+                merge_positions(dest, arr);
+            }
+        }
+    }
+    for key in MAP_KEYS {
+        if let Some(v) = inc.get(*key) {
+            let dest = l
+                .entry((*key).to_string())
+                .or_insert_with(|| Value::Object(Default::default()));
+            if let Some(dest) = dest.as_object_mut() {
+                extend_missing(dest, v);
+            }
+        }
+    }
+    if let Some(inc_study) = inc.get("study") {
+        let dest = l
+            .entry("study".to_string())
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(dest_obj) = dest.as_object_mut() {
+            let local_vocab = dest_obj
+                .entry("vocab".to_string())
+                .or_insert_with(|| Value::Array(vec![]));
+            if let (Some(vocab), Some(inc_vocab)) = (
+                local_vocab.as_array_mut(),
+                inc_study.get("vocab").and_then(Value::as_array),
+            ) {
+                let mut seen: HashSet<String> = vocab
+                    .iter()
+                    .filter_map(|v| v.get("word").and_then(Value::as_str))
+                    .map(|w| w.trim().to_lowercase())
+                    .filter(|w| !w.is_empty())
+                    .collect();
+                for item in inc_vocab {
+                    let word = item
+                        .get("word")
+                        .and_then(Value::as_str)
+                        .map(|w| w.trim().to_lowercase())
+                        .unwrap_or_default();
+                    if word.is_empty() {
+                        if !vocab.contains(item) {
+                            vocab.push(item.clone());
+                        }
+                    } else if seen.insert(word) {
+                        vocab.push(item.clone());
+                    }
+                }
+            }
+            if let Some(status) = dest_obj.get_mut("status").and_then(Value::as_object_mut) {
+                extend_missing(status, inc_study.get("status").unwrap_or(&Value::Null));
+            } else if let Some(status) = inc_study.get("status") {
+                dest_obj.insert("status".to_string(), status.clone());
+            }
+        }
+    }
+
+    let handled: HashSet<&str> = STRING_SETS
+        .iter()
+        .copied()
+        .chain(ITEM_SETS.iter().map(|(k, _)| *k))
+        .chain(["progress", "video_pos", "study"])
+        .chain(MAP_KEYS.iter().copied())
+        // 本机路径与本机密钥不属于可同步数据。
+        .chain(["local_files", "v", "ai_key", "tr_key"])
+        .collect();
+    for (k, iv) in &inc {
+        if handled.contains(k.as_str()) {
+            continue;
+        }
+        let local_is_default = l.get(k) == default_map.and_then(|d| d.get(k));
+        if local_is_default {
+            l.insert(k.clone(), iv.clone());
+        }
+    }
+
+    serde_json::from_value(Value::Object(l)).unwrap_or_else(|_| local.clone())
+}
+
 /// 逐版本补字段。只做「不改语义」的补齐：加缺省值、把旧形状搬成新形状。
 /// 语义变了的字段不要在这里猜，宁可写 `v3` 分支。
 pub fn migrate(obj: &mut serde_json::Map<String, serde_json::Value>, from: u32) {

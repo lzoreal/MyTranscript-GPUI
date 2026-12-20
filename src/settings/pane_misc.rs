@@ -393,10 +393,13 @@ impl AppState {
                 .child("导出 JSON")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.save();
-                    let src = crate::store::path();
+                    let saved = this.rt.saved().clone();
                     let dst = crate::store::dir().join("export.json");
-                    let msg = match std::fs::copy(&src, &dst) {
-                        Ok(_) => format!("已导出到 {}", dst.display()),
+                    let msg = match crate::store::export_json(&saved)
+                        .map_err(|e| e.to_string())
+                        .and_then(|raw| std::fs::write(&dst, raw).map_err(|e| e.to_string()))
+                    {
+                        Ok(()) => format!("已导出到 {}（密钥不会导出）", dst.display()),
                         Err(e) => format!("导出失败：{e}"),
                     };
                     this.toast(&msg, cx);
@@ -475,19 +478,20 @@ impl AppState {
                             let Some(path) = pick_file(&["json"], "导入本地数据") else {
                                 return;
                             };
+                            this.save();
                             let msg = match std::fs::read_to_string(&path)
                                 .map_err(|e| e.to_string())
                                 .and_then(|t| {
-                                    serde_json::from_str::<crate::store::Saved>(&t)
+                                    crate::store::import_json(&t, this.rt.saved())
                                         .map_err(|e| e.to_string())
                                 }) {
                                 Ok(saved) => {
                                     let subs = saved.subscribed.len();
                                     let favs = saved.favorites.len();
-                                    *this.rt.saved_mut() = saved;
-                                    this.restore();
+                                    let notes = saved.notes.len();
+                                    this.restore_from(saved);
                                     this.save();
-                                    format!("已导入：{subs} 档订阅、{favs} 条摘录")
+                                    format!("已合并：{subs} 档订阅、{favs} 条收藏、{notes} 条笔记")
                                 }
                                 Err(e) => format!("导入失败：{e}"),
                             };

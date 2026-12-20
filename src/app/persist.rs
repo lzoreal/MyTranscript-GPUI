@@ -6,6 +6,11 @@ impl AppState {
     /// 把存档里的状态搬回来（进场时只做一次）。
     pub fn restore(&mut self) {
         let Some(saved) = store::load() else { return };
+        self.restore_from(saved);
+    }
+
+    /// 用一份内存里的存档重建运行时与界面状态（启动恢复、文件同步共用）。
+    pub(crate) fn restore_from(&mut self, saved: store::Saved) {
         *self.library.favorites_mut() = saved.favorites.iter().cloned().collect();
         *self.library.playlists_mut() = saved.playlists.clone();
         *self.library.rules_mut() = saved.rules.clone();

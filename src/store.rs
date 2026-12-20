@@ -396,6 +396,42 @@ pub fn save_at(dir: &Path, v: &Saved) -> crate::error::AppResult<()> {
     Ok(())
 }
 
+/// 导出给另一台设备的存档 JSON：剔除 DPAPI 密钥，避免把密文/凭据带出本机。
+pub fn export_json(v: &Saved) -> crate::error::AppResult<String> {
+    let mut out = v.clone();
+    out.ai_key.clear();
+    out.tr_key.clear();
+    Ok(serde_json::to_string_pretty(&out)?)
+}
+
+/// 解析并合并另一台设备导出的 JSON：走统一版本迁移，尝试解开旧导出里的 DPAPI 密文
+/// （跨机器解不开则丢弃并告警），再与本地存档按字段合并，绝不整档覆盖。
+pub fn import_json(raw: &str, local: &Saved) -> crate::error::AppResult<Saved> {
+    let mut incoming = parse(raw).map_err(|e| crate::error::AppError::other(e.to_string()))?;
+    for (slot, name) in [
+        (&mut incoming.ai_key, "ai_key"),
+        (&mut incoming.tr_key, "tr_key"),
+    ] {
+        if slot.starts_with(SECRET_PREFIX) {
+            match open_secret(slot) {
+                Ok(plain) => *slot = plain,
+                Err(e) => {
+                    crate::log_warn!("store", "导入的 {name} 无法在本机解密，已忽略：{e}");
+                    slot.clear();
+                }
+            }
+        }
+    }
+    let mut merged = mt_core::store::merge_saved(local, &incoming);
+    if merged.ai_key.is_empty() {
+        merged.ai_key = incoming.ai_key;
+    }
+    if merged.tr_key.is_empty() {
+        merged.tr_key = incoming.tr_key;
+    }
+    Ok(merged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -494,6 +530,37 @@ mod tests {
             .collect();
         assert_eq!(kept.len(), 1, "坏档必须留一份原文");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_strips_secrets_and_import_merges() {
+        let local = Saved {
+            favorites: vec!["a".into()],
+            ai_key: "local-key".into(),
+            ..Default::default()
+        };
+        let remote = Saved {
+            favorites: vec!["b".into()],
+            ai_key: "sk-remote-secret".into(),
+            tr_key: "tr-remote-secret".into(),
+            ..Default::default()
+        };
+        let exported = export_json(&remote).unwrap();
+        assert!(!exported.contains("sk-remote-secret"));
+        assert!(!exported.contains("tr-remote-secret"));
+        let merged = import_json(&exported, &local).unwrap();
+        assert_eq!(
+            merged.favorites,
+            vec!["a".to_string(), "b".to_string()],
+            "同步应合并而不是覆盖本地收藏"
+        );
+        assert_eq!(merged.ai_key, "local-key", "本地密钥不能被导入覆盖");
+        assert!(merged.tr_key.is_empty(), "未提供的远端密钥不应凭空出现");
+        // 旧版导出里可能带另一台机器的 DPAPI 密文：解不开就丢弃，不能当明文 Key 用。
+        let old = r#"{"v":4,"ai_key":"dpapi:v1:00ff","favorites":["c"]}"#;
+        let merged_old = import_json(old, &local).unwrap();
+        assert_eq!(merged_old.ai_key, "local-key");
+        assert!(merged_old.favorites.iter().any(|x| x == "c"));
     }
 
     #[test]
