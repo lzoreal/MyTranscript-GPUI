@@ -201,6 +201,14 @@ pub enum AppEvent {
     MediaButton(crate::smtc::MediaButton),
     /// 本地数据 JSON 导出完成：成功带回导出路径，失败带回 AppError（文案由分发处生成）。
     DataExport(AppResult<PathBuf>),
+    /// OPML 后台读盘并解析完成，回传 `(text, xmlUrl)` 列表供状态机合并订阅。
+    OpmlImport(AppResult<Vec<(String, String)>>),
+    /// OPML 导出写盘完成。
+    OpmlExport {
+        n: usize,
+        path: PathBuf,
+        res: AppResult<()>,
+    },
     /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。`seq` 是最新扫描代号，旧回包会被丢弃。
     MediaScan {
         seq: u64,
@@ -278,6 +286,8 @@ impl AppEvent {
             Self::IndexScan { .. } => "index-scan",
             Self::AskLibHits { .. } => "ask-lib-hits",
             Self::DataExport(_) => "data-export",
+            Self::OpmlImport(_) => "opml-import",
+            Self::OpmlExport { .. } => "opml-export",
             Self::MediaScan { .. } => "media-scan",
             Self::PostDownload { .. } => "post-download",
         }

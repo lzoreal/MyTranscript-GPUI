@@ -789,6 +789,24 @@ impl AppState {
                 self.toast(msg, cx);
                 true
             }
+            AppEvent::OpmlImport(res) => {
+                match res {
+                    Ok(pairs) => self.apply_opml_import(&pairs, cx),
+                    Err(crate::error::AppError::Io(e)) => {
+                        self.toast(format!("读不了文件：{e}"), cx)
+                    }
+                    Err(e) => self.toast(format!("读不了文件：{e}"), cx),
+                }
+                true
+            }
+            AppEvent::OpmlExport { n, path, res } => {
+                let msg = match res {
+                    Ok(()) => format!("已导出 {n} 条订阅到 {}", path.display()),
+                    Err(e) => format!("写不进去：{e}"),
+                };
+                self.toast(&msg, cx);
+                true
+            }
             AppEvent::MediaScan { seq, files } => {
                 // 旧扫描晚到会覆盖新结果（例如下载后立刻删除），按世代号丢弃。
                 match classify_scan_reply(

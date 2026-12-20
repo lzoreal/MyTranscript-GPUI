@@ -1,0 +1,133 @@
+//! 设置页文件导入导出编排：页面/回调只发意图，起线程与落盘走 app 层与 store IO 边界。
+
+use crate::app::*;
+use crate::events::AppEvent;
+use crate::settings::{opml_outlines, pick_file, save_file, xml_escape};
+use std::path::PathBuf;
+
+impl AppState {
+    /// OPML 导入（库页 / 设置页共用）：文件选择在 UI 线程，读盘与解析在后台完成。
+    pub fn opml_import(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = pick_file(&["opml", "xml"], "导入 OPML") else {
+            return;
+        };
+        let tx = self.rt.bus().sender();
+        let started = crate::task::spawn("opml-import", move || {
+            let res = crate::store::read_text_file(&path).map(|xml| opml_outlines(&xml));
+            let _ = tx.send(AppEvent::OpmlImport(res));
+        });
+        if !started {
+            self.toast("读不了文件：后台线程启动失败", cx);
+        }
+    }
+
+    /// 后台读回 OPML 后，在状态机里匹配目录订阅并排队拉取外部 feed。
+    pub(crate) fn apply_opml_import(&mut self, pairs: &[(String, String)], cx: &mut Context<Self>) {
+        let mut hit = 0;
+        let mut queued = 0;
+        for (text, url) in pairs.iter() {
+            let matched = self
+                .library
+                .catalog()
+                .shows
+                .iter()
+                .find(|sh| {
+                    (!sh.feed.is_empty() && url.ends_with(&sh.feed.replace("%25", "%")))
+                        || (!text.is_empty()
+                            && sh.name.to_lowercase().contains(
+                                &text
+                                    .to_lowercase()
+                                    .trim_end_matches(" (unofficial) - transcripts")
+                                    .to_string(),
+                            ))
+                })
+                .map(|sh| sh.slug.clone());
+            match matched {
+                Some(slug) => {
+                    self.library.subscribed_mut().insert(slug);
+                    hit += 1;
+                }
+                None => {
+                    if url.starts_with("http") && !self.rt.pending_feeds().iter().any(|u| u == url)
+                    {
+                        self.rt.pending_feeds_mut().push(url.clone());
+                        queued += 1;
+                    }
+                }
+            }
+        }
+        self.pump_feed_queue(cx);
+        self.save();
+        self.toast(
+            format!(
+                "读了 {} 条：{} 档内置源，{} 档在后台拉取",
+                pairs.len(),
+                hit,
+                queued
+            ),
+            cx,
+        );
+    }
+
+    /// OPML 导出（库页 / 设置页共用）：内置订阅 + 自定义订阅都写出去。
+    pub fn opml_export(&mut self, cx: &mut Context<Self>) {
+        // 验收注入：给了落盘路径就不弹对话框（脚本里没法点原生另存为）
+        let path = match crate::probe::var("MYT_OPML_OUT") {
+            Some(p) => PathBuf::from(p),
+            None => {
+                let Some(path) = save_file("opml", "myt-subscriptions.opml", "导出 OPML") else {
+                    return;
+                };
+                path
+            }
+        };
+        self.opml_write(&path, cx);
+    }
+
+    /// 生成 OPML 文本后交给后台线程落盘（`MYT_OPML_EXPORT` 注入也走这里）。
+    pub fn opml_write(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let mut xml = String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n<head><title>MyTranscript 订阅</title></head>\n<body>\n",
+        );
+        let mut n = 0;
+        for sh in self.library.catalog().shows.iter() {
+            if !self.library.subscribed().contains(&sh.slug) || sh.feed.is_empty() {
+                continue;
+            }
+            let abs = if sh.feed.starts_with("http") {
+                sh.feed.clone()
+            } else {
+                format!("{}{}", crate::data::SITE, sh.feed)
+            };
+            xml.push_str(&format!(
+                "  <outline type=\"rss\" text=\"{}\" title=\"{}\" xmlUrl=\"{}\"/>\n",
+                xml_escape(&sh.name),
+                xml_escape(&sh.name),
+                xml_escape(&abs)
+            ));
+            n += 1;
+        }
+        for c in self.library.custom().iter() {
+            if !self.library.subscribed().contains(&c.slug()) {
+                continue;
+            }
+            xml.push_str(&format!(
+                "  <outline type=\"rss\" text=\"{}\" title=\"{}\" xmlUrl=\"{}\"/>\n",
+                xml_escape(&c.name),
+                xml_escape(&c.name),
+                xml_escape(&c.feed)
+            ));
+            n += 1;
+        }
+        xml.push_str("</body>\n</opml>\n");
+        let out = path.to_path_buf();
+        let tx = self.rt.bus().sender();
+        let started = crate::task::spawn("opml-export", move || {
+            let res = crate::store::write_text_file(&out, &xml);
+            let _ = tx.send(AppEvent::OpmlExport { n, path: out, res });
+        });
+        if !started {
+            self.toast("写不进去：后台线程启动失败", cx);
+        }
+    }
+}

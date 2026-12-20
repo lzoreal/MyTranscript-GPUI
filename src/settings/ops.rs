@@ -6,66 +6,6 @@ use crate::app::AppState;
 use crate::settings::*;
 
 impl AppState {
-    /// OPML 导入（库页 / 设置页同一个实现）：
-    /// 目录里有的直接订阅；没有的排进后台队列，真去拉 feed、解析出单集。
-    pub fn opml_import(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(path) = pick_file(&["opml", "xml"], "导入 OPML") else {
-            return;
-        };
-        let xml = match std::fs::read_to_string(&path) {
-            Ok(x) => x,
-            Err(e) => {
-                self.toast(format!("读不了文件：{e}"), cx);
-                return;
-            }
-        };
-        let pairs = opml_outlines(&xml);
-        let mut hit = 0;
-        let mut queued = 0;
-        for (text, url) in pairs.iter() {
-            let matched = self
-                .library
-                .catalog()
-                .shows
-                .iter()
-                .find(|sh| {
-                    (!sh.feed.is_empty() && url.ends_with(&sh.feed.replace("%25", "%")))
-                        || (!text.is_empty()
-                            && sh.name.to_lowercase().contains(
-                                &text
-                                    .to_lowercase()
-                                    .trim_end_matches(" (unofficial) - transcripts")
-                                    .to_string(),
-                            ))
-                })
-                .map(|sh| sh.slug.clone());
-            match matched {
-                Some(slug) => {
-                    self.library.subscribed_mut().insert(slug);
-                    hit += 1;
-                }
-                None => {
-                    if url.starts_with("http") && !self.rt.pending_feeds().iter().any(|u| u == url)
-                    {
-                        self.rt.pending_feeds_mut().push(url.clone());
-                        queued += 1;
-                    }
-                }
-            }
-        }
-        self.pump_feed_queue(cx);
-        self.save();
-        self.toast(
-            format!(
-                "读了 {} 条：{} 档内置源，{} 档在后台拉取",
-                pairs.len(),
-                hit,
-                queued
-            ),
-            cx,
-        );
-    }
-
     /// 生词本导出为 Anki 可导入的 TSV（Tab 分隔）。验收注入：`MYT_ANKI_OUT=<文件路径>`。
     pub fn vocab_export_anki(&mut self, cx: &mut gpui::Context<Self>) {
         let path = match crate::probe::var("MYT_ANKI_OUT") {
@@ -156,62 +96,6 @@ impl AppState {
         );
         crate::log_info!("kb", "{msg}");
         self.toast(msg, cx);
-    }
-
-    /// OPML 导出（库页 / 设置页同一个实现）：内置订阅 + 自定义订阅都写出去。
-    pub fn opml_export(&mut self, cx: &mut gpui::Context<Self>) {
-        // 验收注入：给了落盘路径就不弹对话框（脚本里没法点原生另存为）
-        let path = match crate::probe::var("MYT_OPML_OUT") {
-            Some(p) => std::path::PathBuf::from(p),
-            None => {
-                let Some(path) = save_file("opml", "myt-subscriptions.opml", "导出 OPML") else {
-                    return;
-                };
-                path
-            }
-        };
-        self.opml_write(&path, cx);
-    }
-    pub fn opml_write(&mut self, path: &std::path::Path, cx: &mut gpui::Context<Self>) {
-        let mut xml = String::from(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n<head><title>MyTranscript 订阅</title></head>\n<body>\n",
-        );
-        let mut n = 0;
-        for sh in self.library.catalog().shows.iter() {
-            if !self.library.subscribed().contains(&sh.slug) || sh.feed.is_empty() {
-                continue;
-            }
-            let abs = if sh.feed.starts_with("http") {
-                sh.feed.clone()
-            } else {
-                format!("{}{}", crate::data::SITE, sh.feed)
-            };
-            xml.push_str(&format!(
-                "  <outline type=\"rss\" text=\"{}\" title=\"{}\" xmlUrl=\"{}\"/>\n",
-                xml_escape(&sh.name),
-                xml_escape(&sh.name),
-                xml_escape(&abs)
-            ));
-            n += 1;
-        }
-        for c in self.library.custom().iter() {
-            if !self.library.subscribed().contains(&c.slug()) {
-                continue;
-            }
-            xml.push_str(&format!(
-                "  <outline type=\"rss\" text=\"{}\" title=\"{}\" xmlUrl=\"{}\"/>\n",
-                xml_escape(&c.name),
-                xml_escape(&c.name),
-                xml_escape(&c.feed)
-            ));
-            n += 1;
-        }
-        xml.push_str("</body>\n</opml>\n");
-        let msg = match std::fs::write(path, xml) {
-            Ok(_) => format!("已导出 {n} 条订阅到 {}", path.display()),
-            Err(e) => format!("写不进去：{e}"),
-        };
-        self.toast(&msg, cx);
     }
 
     /// RSS 面板的 ✕：内置节目退订、自定义 feed 连同已抓单集一起移除。
