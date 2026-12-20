@@ -1,5 +1,8 @@
 package com.myt.cover.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -21,28 +24,33 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.ChartCatalog
+import com.myt.cover.data.ChartEntry
 import com.myt.cover.model.Show
 
 /** 发现页分类 chips，逐字对齐 cover-tint-2026 data.js 的 DISC_CHIPS。 */
 private val DISC_CHIPS = listOf("科技", "设计", "心理", "历史", "犯罪", "商业", "科学", "音乐")
-
-/** 排行榜分类 tabs，逐字对齐 cover-tint-2026 app.js 的 CHART_TABS。 */
-private val CHART_TABS = listOf("总榜", "科技", "设计", "心理", "历史", "犯罪", "商业", "科学", "音乐", "社会", "喜剧")
 
 /**
  * 发现页（对照原型 discoverScreen）：
@@ -136,7 +144,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text("本地榜 · 全部", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${vm.chartRegion} · ${vm.chartTab}", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 MpIcon(MpIconKind.Back, Modifier.size(13.dp).rotateChevron(), Tokens.Accent)
                             }
                         }
@@ -159,7 +167,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     }
                     item {
                         Text(
-                            "排行榜基于本地节目目录按集数排序，不接第三方榜单。",
+                            "本页横滑为本地目录榜（按集数）；右上角可看 Apple Podcasts 22 地区公开榜。",
                             color = Tokens.T3,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
@@ -211,10 +219,6 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
             ChartSheet(
                 vm = vm,
                 onDismiss = { vm.discoverChartOpen = false },
-                onOpenShow = {
-                    vm.discoverChartOpen = false
-                    vm.openShow(it.id)
-                },
             )
         }
     }
@@ -407,13 +411,11 @@ private fun DiscoverCatalogRow(
 private fun ChartSheet(
     vm: AppViewModel,
     onDismiss: () -> Unit,
-    onOpenShow: (Show) -> Unit,
 ) {
-    var tab by remember { mutableStateOf("总榜") }
-    val rows = remember(vm.shows, tab) {
-        val local = vm.shows.filter { it.cat != "外部源" }.ifEmpty { vm.shows }
-        val pool = if (tab == "总榜") local else local.filter { it.cat == tab }
-        pool.sortedByDescending { vm.episodesOf(it.id).size }.take(if (tab == "总榜") 50 else 25)
+    LaunchedEffect(Unit) {
+        if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) {
+            vm.loadChart()
+        }
     }
     GlassSheet(title = "排行榜", onDismiss = onDismiss) {
         Row(
@@ -423,28 +425,84 @@ private fun ChartSheet(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CHART_TABS.forEach { t ->
-                DiscoverChip(t, selected = tab == t) { tab = t }
+            ChartCatalog.regions.forEach { region ->
+                DiscoverChip(region, selected = vm.chartRegion == region) { vm.selectChartRegion(region) }
             }
         }
-        Text(
-            "当前为本站目录榜（按节目集数排序）；22 个地区的外部榜单尚未接入。",
-            color = Tokens.T3,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        )
-        if (rows.isEmpty()) {
-            EmptyHint("该分类暂时没有节目")
-        } else {
-            rows.forEachIndexed { index, show ->
-                ChartRow(
-                    rank = index + 1,
-                    show = show,
-                    subscribed = vm.isSubscribed(show.id),
-                    onOpen = { onOpenShow(show) },
-                    onToggleSub = { vm.toggleSubscription(show.id) },
-                )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChartCatalog.tabs.forEach { tab ->
+                DiscoverChip(tab, selected = vm.chartTab == tab) { vm.selectChartTab(tab) }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Apple Podcasts 公开榜 · ${vm.chartRegion} · ${vm.chartTab}（心理取 Health & Fitness 榜）",
+                color = Tokens.T3,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "刷新",
+                color = Tokens.Accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .cleanClick { vm.loadChart(force = true) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
+        when {
+            vm.chartLoading -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(color = Tokens.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在加载 ${vm.chartRegion} · ${vm.chartTab} 榜单…", color = Tokens.T2, fontSize = 13.sp)
+                }
+            }
+            vm.chartError != null -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "榜单加载失败：${vm.chartError}",
+                        color = Tokens.T2,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryPill(
+                        text = "重试",
+                        onClick = { vm.loadChart(force = true) },
+                        height = 36.dp,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+            vm.chartEntries.isEmpty() -> EmptyHint("该榜单暂时没有节目")
+            else -> {
+                vm.chartEntries.forEachIndexed { index, entry ->
+                    ChartRow(
+                        vm = vm,
+                        rank = index + 1,
+                        entry = entry,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -453,12 +511,18 @@ private fun ChartSheet(
 
 @Composable
 private fun ChartRow(
+    vm: AppViewModel,
     rank: Int,
-    show: Show,
-    subscribed: Boolean,
-    onOpen: () -> Unit,
-    onToggleSub: () -> Unit,
+    entry: ChartEntry,
 ) {
+    val context = LocalContext.current
+    val subscribed = vm.isChartSubscribed(entry)
+    val busy = vm.chartSubscribingId == entry.appleId
+    val openLink = {
+        if (entry.link.isNotBlank()) {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.link))) }
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,21 +535,20 @@ private fun ChartRow(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.width(22.dp),
         )
-        CoverImage(
-            show,
-            Modifier
+        ChartArtwork(
+            vm = vm,
+            entry = entry,
+            modifier = Modifier
                 .size(44.dp)
-                .cleanClick(onClick = onOpen),
-            RoundedCornerShape(10.dp),
-            16.sp,
+                .cleanClick(onClick = openLink),
         )
         Column(
             modifier = Modifier
                 .weight(1f)
-                .cleanClick(onClick = onOpen),
+                .cleanClick(onClick = openLink),
         ) {
             Text(
-                show.name,
+                entry.name,
                 color = Tokens.T1,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -493,7 +556,7 @@ private fun ChartRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${show.cat} · ${show.host}",
+                listOf(entry.genre, entry.artist).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Tokens.T3,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -501,11 +564,45 @@ private fun ChartRow(
             )
         }
         PrimaryPill(
-            text = if (subscribed) "已订阅" else "订阅",
-            onClick = onToggleSub,
+            text = when {
+                busy -> "查询中"
+                subscribed -> "已订阅"
+                else -> "订阅"
+            },
+            onClick = { if (!subscribed && !busy) vm.subscribeChartEntry(entry) },
+            enabled = !busy,
             primary = false,
             height = 30.dp,
             fontSize = 12.sp,
         )
+    }
+}
+
+@Composable
+private fun ChartArtwork(vm: AppViewModel, entry: ChartEntry, modifier: Modifier = Modifier) {
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
+        value = vm.chartArtwork(entry.artworkUrl)
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier.clip(shape).background(Tokens.A10),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = art
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = entry.name.take(2).uppercase(),
+                color = Tokens.T2,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }

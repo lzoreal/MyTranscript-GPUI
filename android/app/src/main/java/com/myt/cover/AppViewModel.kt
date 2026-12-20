@@ -11,9 +11,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myt.cover.data.CatalogRepository
+import com.myt.cover.data.ChartEntry
+import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DownloadRepository
 import com.myt.cover.data.DownloadTask
@@ -97,6 +100,7 @@ val SLEEP_OPTIONS = listOf(
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val catalogRepository = CatalogRepository(app)
+    private val chartRepository = ChartRepository()
     private val transcriptRepository = TranscriptRepository(app)
     private val prefs = PrefsStore(app)
     private val downloadRepo = DownloadRepository(app)
@@ -142,6 +146,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 发现页排行榜面板是否展开（展开时隐藏底栏，避免底栏浮在弹层之上）。 */
     var discoverChartOpen by mutableStateOf(false)
+    /** Apple Podcasts 公开 RSS 榜单状态（22 地区 × 11 分类）。 */
+    var chartEntries by mutableStateOf<List<ChartEntry>>(emptyList())
+        private set
+    var chartLoading by mutableStateOf(false)
+        private set
+    var chartError by mutableStateOf<String?>(null)
+        private set
+    var chartRegion by mutableStateOf("美国")
+        private set
+    var chartTab by mutableStateOf("总榜")
+        private set
+    /** 正在按 Apple ID 查 RSS 并订阅的榜单条目。 */
+    var chartSubscribingId by mutableStateOf<String?>(null)
+        private set
+    private var chartJob: Job? = null
+    private val chartFeedUrls = mutableMapOf<String, String>()
     var wallSegment by mutableStateOf(WallSegment.Shows)
         private set
     var homeSignal by mutableIntStateOf(0)
@@ -344,6 +364,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 仅 DEBUG 构建：配合 `adb ... --es myt_error <msg>` 验证错误页与重试。 */
+    fun debugForceError(message: String) {
+        if (!BuildConfig.DEBUG) return
+        isLoading = false
+        loadError = message.ifBlank { "模拟目录读取失败" }
+    }
+
     fun reload() {
         if (!isLoading && loadError == null && data != null) return
         isLoading = true
@@ -467,6 +494,73 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         discoverChartOpen = chart
         navigate(Screen.Discover)
     }
+
+    // ---------- Apple Podcasts 公开 RSS 榜单 ----------
+    /** 加载所选地区/分类榜单；结果保留在内存，再次打开面板无需重复请求。 */
+    fun loadChart(region: String = chartRegion, tab: String = chartTab, force: Boolean = false) {
+        if (!force && region == chartRegion && tab == chartTab && chartEntries.isNotEmpty() && chartError == null) return
+        chartRegion = region
+        chartTab = tab
+        chartJob?.cancel()
+        chartLoading = true
+        chartError = null
+        chartJob = viewModelScope.launch {
+            val result = runCatching { chartRepository.fetch(region, tab) }
+            result.onSuccess { entries ->
+                chartEntries = entries
+                chartLoading = false
+                if (entries.isEmpty()) chartError = "榜单返回为空"
+            }.onFailure { error ->
+                if (error is CancellationException) return@onFailure
+                chartLoading = false
+                chartEntries = emptyList()
+                chartError = error.message ?: error.javaClass.simpleName
+            }
+        }
+    }
+
+    fun selectChartRegion(region: String) {
+        if (region != chartRegion) loadChart(region = region, tab = chartTab)
+    }
+
+    fun selectChartTab(tab: String) {
+        if (tab != chartTab) loadChart(region = chartRegion, tab = tab)
+    }
+
+    /** 榜单条目是否已订阅：按 RSS 地址或已载入的外部节目同名判断。 */
+    fun isChartSubscribed(entry: ChartEntry): Boolean {
+        val feed = chartFeedUrls[entry.appleId]
+        if (feed != null && feed in externalFeedUrls) return true
+        return externalShows.any { it.name.equals(entry.name, ignoreCase = true) && it.id in subscriptions }
+    }
+
+    /** 榜单订阅：先用 Apple lookup 取 RSS feedUrl，再走现有外部 RSS 流水线（载入后自动订阅）。 */
+    fun subscribeChartEntry(entry: ChartEntry) {
+        if (chartSubscribingId != null) return
+        val known = chartFeedUrls[entry.appleId]
+        if (known != null && known in externalFeedUrls) {
+            toast("已订阅：${entry.name}")
+            return
+        }
+        chartSubscribingId = entry.appleId
+        viewModelScope.launch {
+            val result = runCatching { chartRepository.lookupFeedUrl(entry.appleId) }
+            val feed = result.getOrNull().orEmpty()
+            chartSubscribingId = null
+            if (feed.isBlank()) {
+                toast(if (result.isFailure) "查询 RSS 失败：${result.exceptionOrNull()?.message ?: "网络错误"}" else "未找到该节目的 RSS 地址")
+                return@launch
+            }
+            chartFeedUrls[entry.appleId] = feed
+            if (!registerExternalFeed(feed)) {
+                toast("这个 RSS 源已经在列表里了")
+            } else {
+                toast("已订阅：${entry.name}")
+            }
+        }
+    }
+
+    suspend fun chartArtwork(url: String): ImageBitmap? = chartRepository.loadArtwork(url)
     fun openDownloads() = navigate(Screen.Downloads)
     fun openStats() {
         if (!moduleStats) {

@@ -124,8 +124,8 @@ Adb shell input tap 669 940; Start-Sleep -Milliseconds 900
 $t = Dump-Text
 Expect "discover-screen" @("发现","排行榜") $t
 Adb shell input tap 852 690; Start-Sleep -Milliseconds 700
-$t = Dump-Text
-Expect "discover-chart" @("排行榜","总榜","科技","设计","*22 个地区*") $t
+$t = Wait-Text "The Daily" 12
+Expect "discover-chart" @("排行榜","美国","总榜","科技","设计","Apple Podcasts 公开榜*","The Daily") $t
 Adb shell input keyevent 4; Start-Sleep -Milliseconds 300
 Adb shell input swipe 540 1500 540 500 350; Start-Sleep -Milliseconds 500
 $t = Dump-Text
