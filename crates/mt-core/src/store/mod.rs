@@ -494,6 +494,30 @@ pub fn parse(raw: &str) -> Result<Saved, serde_json::Error> {
     serde_json::from_value(val)
 }
 
+/// 导出/导入合并策略的字段表：新增 `Saved` 集合字段时必须同步登记（`merge_saved` 单测会拦截漏项）。
+pub(crate) const STRING_SETS: &[&str] = &["favorites", "subscribed", "downloaded", "queue"];
+pub(crate) const ITEM_SETS: &[(&str, &[&[&str]])] = &[
+    ("inbox", &[&["key"], &["show_key", "ep"]]),
+    ("bookmarks", &[&["id"], &["ep", "t", "en"]]),
+    ("excerpts", &[&["id"], &["ep", "t", "text"]]),
+    ("bites", &[&["id"], &["ep", "t", "end"]]),
+    ("notes", &[&["title", "body", "show", "at"]]),
+    ("playlists", &[&["id"], &["name"]]),
+    ("videos", &[&["path"]]),
+    ("radio_favs", &[&["url"]]),
+    ("my_stations", &[&["url"]]),
+    ("rules", &[&["id", "name"]]),
+    ("show_groups", &[&["id", "name"]]),
+    ("custom", &[&["feed"]]),
+    ("listen_log", &[&["at", "show", "ep", "secs"]]),
+    ("cue_favs", &[&["show", "ep", "text"]]),
+    ("radio_segs", &[&["ep", "t", "text"]]),
+];
+pub(crate) const POSITION_KEYS: &[&str] = &["progress", "video_pos"];
+pub(crate) const MAP_KEYS: &[&str] = &["show_prefs", "ad_edits", "speaker_names", "intensive"];
+/// 本机路径与本机密钥不属于可同步数据。
+pub(crate) const EXCLUDED_SYNC_KEYS: &[&str] = &["local_files", "v", "ai_key", "tr_key"];
+
 /// 合并另一台设备导出的存档：数据集合取并集/较新进度，设置项只在本地仍是默认值时补入，
 /// 密钥永不覆盖。供「从文件同步」使用，避免整档替换抹掉本机数据。
 pub fn merge_saved(local: &Saved, incoming: &Saved) -> Saved {
@@ -592,24 +616,6 @@ pub fn merge_saved(local: &Saved, incoming: &Saved) -> Saved {
     let default_v = serde_json::to_value(Saved::default()).ok();
     let default_map = default_v.as_ref().and_then(Value::as_object);
 
-    const STRING_SETS: &[&str] = &["favorites", "subscribed", "downloaded", "queue"];
-    const ITEM_SETS: &[(&str, &[&[&str]])] = &[
-        ("inbox", &[&["key"], &["show_key", "ep"]]),
-        ("bookmarks", &[&["id"], &["ep", "t", "en"]]),
-        ("excerpts", &[&["id"], &["ep", "t", "text"]]),
-        ("bites", &[&["id"], &["ep", "t", "end"]]),
-        ("notes", &[&["title", "body", "show", "at"]]),
-        ("playlists", &[&["id"], &["name"]]),
-        ("videos", &[&["path"]]),
-        ("radio_favs", &[&["url"]]),
-        ("my_stations", &[&["url"]]),
-        ("rules", &[&["id", "name"]]),
-        ("show_groups", &[&["id", "name"]]),
-        ("custom", &[&["feed"]]),
-        ("listen_log", &[&["at", "show", "ep", "secs"]]),
-    ];
-    const MAP_KEYS: &[&str] = &["show_prefs", "ad_edits", "speaker_names", "intensive"];
-
     for key in STRING_SETS {
         if let Some(arr) = inc.get(*key).and_then(Value::as_array) {
             let dest = l
@@ -630,7 +636,7 @@ pub fn merge_saved(local: &Saved, incoming: &Saved) -> Saved {
             }
         }
     }
-    for key in ["progress", "video_pos"] {
+    for &key in POSITION_KEYS {
         if let Some(arr) = inc.get(key).and_then(Value::as_array) {
             let dest = l
                 .entry(key.to_string())
@@ -695,10 +701,10 @@ pub fn merge_saved(local: &Saved, incoming: &Saved) -> Saved {
         .iter()
         .copied()
         .chain(ITEM_SETS.iter().map(|(k, _)| *k))
-        .chain(["progress", "video_pos", "study"])
+        .chain(["study"])
+        .chain(POSITION_KEYS.iter().copied())
         .chain(MAP_KEYS.iter().copied())
-        // 本机路径与本机密钥不属于可同步数据。
-        .chain(["local_files", "v", "ai_key", "tr_key"])
+        .chain(EXCLUDED_SYNC_KEYS.iter().copied())
         .collect();
     for (k, iv) in &inc {
         if handled.contains(k.as_str()) {

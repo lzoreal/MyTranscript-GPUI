@@ -16,6 +16,29 @@ fn bite_window_matches_shell() {
     assert_eq!(s2, 0);
 }
 
+/// 给 `Saved` 新增数组字段时，必须显式登记合并策略或排除表，避免像 `cue_favs` 那样被静默丢弃。
+#[test]
+fn merge_saved_covers_every_array_field() {
+    // 数组型设置项：本地非默认时保留本机选择，本地默认时由导入补齐（走通用 default-fill 分支）。
+    const PREF_ARRAY_KEYS: &[&str] = &["off_modules", "nav_hidden", "sidebar_order"];
+    let v = serde_json::to_value(Saved::default()).unwrap();
+    let obj = v.as_object().unwrap();
+    for (k, dv) in obj {
+        if !dv.is_array() {
+            continue;
+        }
+        let handled = STRING_SETS.contains(&k.as_str())
+            || ITEM_SETS.iter().any(|(name, _)| *name == k.as_str())
+            || POSITION_KEYS.contains(&k.as_str())
+            || EXCLUDED_SYNC_KEYS.contains(&k.as_str())
+            || PREF_ARRAY_KEYS.contains(&k.as_str());
+        assert!(
+            handled,
+            "Saved.{k} 是数组字段，但 merge_saved 未处理；请加入 STRING_SETS/ITEM_SETS/POSITION_KEYS 或 EXCLUDED_SYNC_KEYS"
+        );
+    }
+}
+
 /// 老档（v1，无 `subtitles_on`、无 `v`）要能完整读出来，且其余字段不能被默认值吃掉。
 #[test]
 fn v1_doc_upgrades_without_losing_fields() {
@@ -299,6 +322,21 @@ fn merge_saved_unions_data_and_keeps_local_preferences() {
         body: "c".into(),
         ..Default::default()
     });
+    local.cue_favs.push(CueFav {
+        show: "show".into(),
+        ep: "ep1".into(),
+        text: "local line".into(),
+    });
+    incoming.cue_favs.push(CueFav {
+        show: "show".into(),
+        ep: "ep1".into(),
+        text: "local line".into(),
+    });
+    incoming.cue_favs.push(CueFav {
+        show: "show".into(),
+        ep: "ep2".into(),
+        text: "remote line".into(),
+    });
     let merged = merge_saved(&local, &incoming);
     assert_eq!(merged.favorites, vec!["a".to_string(), "b".to_string()]);
     assert_eq!(merged.subscribed, vec!["s1".to_string(), "s2".to_string()]);
@@ -308,6 +346,8 @@ fn merge_saved_unions_data_and_keeps_local_preferences() {
     );
     assert!(merged.progress.iter().any(|p| p.id == "ep2"));
     assert_eq!(merged.notes.len(), 2);
+    assert_eq!(merged.cue_favs.len(), 2, "句子收藏也要并集合并");
+    assert!(merged.cue_favs.iter().any(|c| c.ep == "ep2"));
     assert_eq!(merged.ai_key, "local-key", "密钥不能被同步覆盖");
     assert_eq!(merged.speed, 1.5, "本地改过的设置保留");
     assert_eq!(merged.theme_name, "glass2", "本地默认值可由导入补齐");
