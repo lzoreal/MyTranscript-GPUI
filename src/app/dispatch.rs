@@ -9,8 +9,9 @@
 //! `try_recv`」，三步漏一步就静默失效；现在漏的只有编译错误。
 
 use crate::app::*;
-use crate::error::AppError;
+use crate::error::{AppError, AppResult};
 use crate::events::{AppEvent, Task};
+use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
 enum ScanReply {
@@ -36,6 +37,31 @@ fn io_error_text(e: &AppError) -> String {
         AppError::Io(io) => io.to_string(),
         other => other.to_string(),
     }
+}
+
+fn opml_import_error_toast(e: &AppError) -> String {
+    format!("读不了文件：{}", io_error_text(e))
+}
+
+fn opml_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
+    match res {
+        Ok(()) => format!("已导出 {n} 条订阅到 {}", path.display()),
+        Err(e) => format!("写不进去：{}", io_error_text(e)),
+    }
+}
+
+fn anki_export_toast(n: usize, path: &Path, res: &AppResult<()>) -> String {
+    match res {
+        Ok(()) => format!(
+            "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
+            path.display()
+        ),
+        Err(e) => format!("导出失败：{}", io_error_text(e)),
+    }
+}
+
+fn kb_export_toast(ok: usize, root: &Path) -> String {
+    format!("已导出 {ok} 个 Markdown 文件到 {}", root.display())
 }
 
 impl AppState {
@@ -801,31 +827,22 @@ impl AppState {
             AppEvent::OpmlImport(res) => {
                 match res {
                     Ok(pairs) => self.apply_opml_import(&pairs, cx),
-                    Err(e) => self.toast(format!("读不了文件：{}", io_error_text(&e)), cx),
+                    Err(e) => self.toast(opml_import_error_toast(&e), cx),
                 }
                 true
             }
             AppEvent::OpmlExport { n, path, res } => {
-                let msg = match res {
-                    Ok(()) => format!("已导出 {n} 条订阅到 {}", path.display()),
-                    Err(e) => format!("写不进去：{}", io_error_text(&e)),
-                };
+                let msg = opml_export_toast(n, &path, &res);
                 self.toast(&msg, cx);
                 true
             }
             AppEvent::AnkiExport { n, path, res } => {
-                let msg = match res {
-                    Ok(()) => format!(
-                        "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
-                        path.display()
-                    ),
-                    Err(e) => format!("导出失败：{}", io_error_text(&e)),
-                };
+                let msg = anki_export_toast(n, &path, &res);
                 self.toast(&msg, cx);
                 true
             }
             AppEvent::KbExport { ok, root } => {
-                let msg = format!("已导出 {ok} 个 Markdown 文件到 {}", root.display());
+                let msg = kb_export_toast(ok, &root);
                 crate::log_info!("kb", "{msg}");
                 self.toast(msg, cx);
                 true
@@ -862,7 +879,16 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use super::{ScanReply, classify_scan_reply};
+    use super::{
+        ScanReply, anki_export_toast, classify_scan_reply, io_error_text, kb_export_toast,
+        opml_export_toast, opml_import_error_toast,
+    };
+    use crate::error::AppError;
+    use std::path::Path;
+
+    fn io_err(kind: std::io::ErrorKind, msg: &str) -> AppError {
+        std::io::Error::new(kind, msg).into()
+    }
 
     #[test]
     fn stale_scan_reply_is_dropped_even_when_cleanup_is_pending() {
@@ -874,5 +900,47 @@ mod tests {
     fn latest_scan_reply_runs_cleanup_only_when_pending() {
         assert_eq!(classify_scan_reply(2, 2, false), ScanReply::Apply);
         assert_eq!(classify_scan_reply(2, 2, true), ScanReply::ApplyAndCleanup);
+    }
+
+    #[test]
+    fn io_toast_text_matches_legacy_io_error_copy() {
+        let io = io_err(std::io::ErrorKind::NotFound, "文件不存在");
+        assert_eq!(io_error_text(&io), "文件不存在");
+        assert_eq!(opml_import_error_toast(&io), "读不了文件：文件不存在");
+        let other = AppError::parse("bad xml");
+        assert_eq!(
+            opml_import_error_toast(&other),
+            "读不了文件：parse: bad xml"
+        );
+    }
+
+    #[test]
+    fn export_event_toasts_cover_success_and_failure_copy() {
+        let opml = Path::new("subs.opml");
+        assert_eq!(
+            opml_export_toast(2, opml, &Ok(())),
+            "已导出 2 条订阅到 subs.opml"
+        );
+        let opml_err = io_err(std::io::ErrorKind::PermissionDenied, "拒绝访问");
+        assert_eq!(
+            opml_export_toast(2, opml, &Err(opml_err)),
+            "写不进去：拒绝访问"
+        );
+
+        let anki = Path::new("vocab.tsv");
+        assert_eq!(
+            anki_export_toast(3, anki, &Ok(())),
+            "已导出 3 个生词到 vocab.tsv（Anki「导入文件」选它）"
+        );
+        let anki_err = io_err(std::io::ErrorKind::PermissionDenied, "拒绝访问");
+        assert_eq!(
+            anki_export_toast(3, anki, &Err(anki_err)),
+            "导出失败：拒绝访问"
+        );
+
+        assert_eq!(
+            kb_export_toast(4, Path::new("MyTranscript")),
+            "已导出 4 个 Markdown 文件到 MyTranscript"
+        );
     }
 }

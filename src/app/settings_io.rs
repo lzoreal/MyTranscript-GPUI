@@ -5,6 +5,22 @@ use crate::events::AppEvent;
 use crate::settings::{opml_outlines, pick_dir, pick_file, save_file, xml_escape};
 use std::path::PathBuf;
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum SpawnOp {
+    OpmlImport,
+    OpmlWrite,
+    Export,
+}
+
+/// 后台线程启动失败时的提示：与对应异步失败的文案前缀保持一致。
+fn spawn_failed_toast(op: SpawnOp) -> &'static str {
+    match op {
+        SpawnOp::OpmlImport => "读不了文件：后台线程启动失败",
+        SpawnOp::OpmlWrite => "写不进去：后台线程启动失败",
+        SpawnOp::Export => "导出失败：后台线程启动失败",
+    }
+}
+
 impl AppState {
     /// OPML 导入（库页 / 设置页共用）：文件选择在 UI 线程，读盘与解析在后台完成。
     pub fn opml_import(&mut self, cx: &mut Context<Self>) {
@@ -17,7 +33,7 @@ impl AppState {
             let _ = tx.send(AppEvent::OpmlImport(res));
         });
         if !started {
-            self.toast("读不了文件：后台线程启动失败", cx);
+            self.toast(spawn_failed_toast(SpawnOp::OpmlImport), cx);
         }
     }
 
@@ -127,7 +143,7 @@ impl AppState {
             let _ = tx.send(AppEvent::OpmlExport { n, path: out, res });
         });
         if !started {
-            self.toast("写不进去：后台线程启动失败", cx);
+            self.toast(spawn_failed_toast(SpawnOp::OpmlWrite), cx);
         }
     }
 
@@ -151,7 +167,7 @@ impl AppState {
             let _ = tx.send(AppEvent::AnkiExport { n, path: out, res });
         });
         if !started {
-            self.toast("导出失败：后台线程启动失败", cx);
+            self.toast(spawn_failed_toast(SpawnOp::Export), cx);
         }
     }
 
@@ -213,7 +229,28 @@ impl AppState {
             let _ = tx.send(AppEvent::KbExport { ok, root });
         });
         if !started {
-            self.toast("导出失败：后台线程启动失败", cx);
+            self.toast(spawn_failed_toast(SpawnOp::Export), cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SpawnOp, spawn_failed_toast};
+
+    #[test]
+    fn spawn_failure_toasts_match_each_export_prefix() {
+        assert_eq!(
+            spawn_failed_toast(SpawnOp::OpmlImport),
+            "读不了文件：后台线程启动失败"
+        );
+        assert_eq!(
+            spawn_failed_toast(SpawnOp::OpmlWrite),
+            "写不进去：后台线程启动失败"
+        );
+        assert_eq!(
+            spawn_failed_toast(SpawnOp::Export),
+            "导出失败：后台线程启动失败"
+        );
     }
 }
