@@ -38,6 +38,17 @@ mod imp {
     const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
     const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
 
+    /// `GetMixFormat` 返回的 `CoTaskMem` 指针守卫：任何错误分支都会自动释放。
+    struct TaskMem(*mut c_void);
+    impl Drop for TaskMem {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: 指针来自 GetMixFormat 的 CoTaskMemAlloc，只释放一次。
+                unsafe { CoTaskMemFree(Some(self.0)) };
+            }
+        }
+    }
+
     #[implement(IActivateAudioInterfaceCompletionHandler)]
     struct ActivationHandler {
         done: Arc<AtomicBool>,
@@ -174,6 +185,7 @@ mod imp {
                 let fmt = client
                     .GetMixFormat()
                     .map_err(|e| format!("读取混音格式失败：{e}"))?;
+                let _fmt_guard = TaskMem(fmt.cast());
                 // SAFETY: GetMixFormat 返回指向 WAVEFORMATEX 族的有效指针，按 cbSize 判断
                 // 是否扩展格式后再读对应结构；只读不写。
                 let wf = ptr::read_unaligned(fmt as *const WAVEFORMATEX);
@@ -185,7 +197,6 @@ mod imp {
                 let mut is_pcm32 = tag == WAVE_FORMAT_PCM && bits == 32;
                 if tag == WAVE_FORMAT_EXTENSIBLE {
                     if wf.cbSize < 22 {
-                        CoTaskMemFree(Some(fmt as *const c_void));
                         return Err("EXTENSIBLE 格式缺子格式信息".to_string());
                     }
                     // SAFETY: 上面已按 cbSize 确认扩展区足够容纳 WAVEFORMATEXTENSIBLE。
@@ -204,13 +215,11 @@ mod imp {
                             is_pcm32 = bits == 32;
                         }
                         other => {
-                            CoTaskMemFree(Some(fmt as *const c_void));
                             return Err(format!("不支持的混音子格式 data1={other}"));
                         }
                     }
                 }
                 if !(is_float || is_pcm16 || is_pcm32) {
-                    CoTaskMemFree(Some(fmt as *const c_void));
                     return Err(format!(
                         "不支持的混音格式 tag={tag} bits={bits} ch={channels}"
                     ));
@@ -225,7 +234,6 @@ mod imp {
                         None,
                     )
                     .map_err(|e| format!("初始化 loopback 失败：{e}"))?;
-                CoTaskMemFree(Some(fmt as *const c_void));
                 let capture: IAudioCaptureClient = client
                     .GetService()
                     .map_err(|e| format!("取捕获接口失败：{e}"))?;
@@ -254,36 +262,31 @@ mod imp {
         /// 仅采集指定进程树（含子进程）的音频回环。
         #[allow(clippy::field_reassign_with_default)]
         pub fn open_process(pid: u32) -> Result<Capture, String> {
-            // SAFETY: 进程 loopback 通过 ActivateAudioInterfaceAsync 激活，PROPVARIANT 的
-            // BLOB 指向的 params 与 pv 都 Box::leak 保持到异步完成之后不再读取；op 在读取
-            // 激活结果后忘记释放（引用计数由系统回收），其余接口使用 crate 的 RAII。
+            // SAFETY: 进程 loopback 通过 ActivateAudioInterfaceAsync 激活；激活参数与回调接口
+            // 在等待完成期间保持存活（局部 Box / RAII），成功后正常释放，超时才转入系统异步回调
+            // 的保活路径（否则系统稍后读参数/回调会踩已释放内存）。
             unsafe {
                 let _ = windows::Win32::System::Com::CoInitializeEx(None, COINIT_MULTITHREADED);
-                let mut params = AUDIOCLIENT_ACTIVATION_PARAMS::default();
+                let mut params = Box::new(AUDIOCLIENT_ACTIVATION_PARAMS::default());
                 params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
                 params.Anonymous.ProcessLoopbackParams = AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
                     TargetProcessId: pid,
                     ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
                 };
-                let params = Box::leak(Box::new(params));
-                let pv = Box::leak(Box::new(PROPVARIANT::default()));
+                let mut pv = Box::new(PROPVARIANT::default());
                 {
                     let inner = &mut *pv.Anonymous.Anonymous;
                     inner.vt = VT_BLOB;
                     inner.Anonymous.blob = BLOB {
                         cbSize: std::mem::size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32,
-                        pBlobData: params as *mut AUDIOCLIENT_ACTIVATION_PARAMS as *mut u8,
+                        pBlobData: &mut *params as *mut AUDIOCLIENT_ACTIVATION_PARAMS as *mut u8,
                     };
                 }
                 let done = Arc::new(AtomicBool::new(false));
                 let handler: IActivateAudioInterfaceCompletionHandler =
                     ActivationHandler { done: done.clone() }.into();
-                let op = activate_audio_interface_async_compat(
-                    &IAudioClient::IID,
-                    Some(&*pv),
-                    &handler,
-                )?;
-                std::mem::forget(handler);
+                let op =
+                    activate_audio_interface_async_compat(&IAudioClient::IID, Some(&pv), &handler)?;
                 for _ in 0..400 {
                     if done.load(Ordering::SeqCst) {
                         break;
@@ -291,6 +294,11 @@ mod imp {
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
                 if !done.load(Ordering::SeqCst) {
+                    // 异步激活可能稍后才回调；此时这些对象仍被系统引用，不能释放。
+                    std::mem::forget(params);
+                    std::mem::forget(pv);
+                    std::mem::forget(handler);
+                    std::mem::forget(op);
                     return Err("等待进程 loopback 激活超时".to_string());
                 }
                 let mut hr = windows::core::HRESULT(0);
@@ -354,7 +362,6 @@ mod imp {
                 } else {
                     None
                 };
-                std::mem::forget(op);
                 Ok(Capture {
                     client,
                     capture,
