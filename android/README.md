@@ -11,39 +11,39 @@ Kotlin + Jetpack Compose + Media3/ExoPlayer 原生复刻 `cover-tint-2026` 封�
 
 环境需要 JDK 21、Android SDK（platform 37）与 Gradle wrapper。
 
-```powershell
+``powershell
 $env:ANDROID_HOME = 'D:\JDK'
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.8-hotspot'
 $env:GRADLE_USER_HOME = 'D:\gradle-home'
 .\gradlew.bat :app:assembleDebug
-```
+``
 
 安装到已连接设备或模拟器：
 
-```powershell
+``powershell
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -n com.myt.cover/.MainActivity
-```
+``
 
 JVM 单元测试（不依赖设备）：
 
-```powershell
+``powershell
 .\gradlew.bat :app:testDebugUnitTest
-```
+``
 
 WebDAV 同步成功路径的本机端到端验收（debug-only 回环明文网络配置）：
 
-```powershell
+``powershell
 pwsh -NoProfile -File scripts\webdav-sync.ps1
-```
+``
 
 脚本会自动启动 `scripts/mock-webdav.py`（仅监听宿主机 `127.0.0.1:<port>`，Basic `alice:secret123`），通过 `adb reverse` 暴露给模拟器，然后走真实界面配置 → 上传 → 远端预置进度/收藏 → 合并应用 → 重启恢复 → 错误密码 401；`app/src/debug/AndroidManifest.xml` 与 `app/src/debug/res/xml/network_security_config.xml` 只对 debug 构建放行 `127.0.0.1 / localhost / 10.0.2.2` 明文 HTTP，release 仍保持 `usesCleartextTraffic="false"` 且不附带该网络配置。
 
 Gemini 成功响应的本机端到端验收（不访问真实 Google、不需要真实 Key）：
 
-```powershell
+``powershell
 pwsh -NoProfile -File scripts\ai-success.ps1
-```
+``
 
 脚本启动 `scripts/mock-gemini.py`（监听宿主机 `127.0.0.1:18081`，`adb reverse` 暴露给模拟器，校验 `x-goog-api-key` 请求头，非 Gemini GET 透传），在界面把「代理与镜像」设为 `http://127.0.0.1:18081` 使 `NetRoute` 把 Gemini 请求改写到本机 mock，再依次验证：测试连接成功、AI 广告语义扫描（结果标「自我推广 · AI」并落盘 `ai_ads`）、AI 生成章节（3 章落盘 `ai_chapters`）、本集问答 AI 回答（`[0:05]` 解析为「跳到 0:05」引用胶囊）、阅读页查词「用 Gemini 释义」填入可编辑释义框；释放后移除 `adb reverse`、停止 mock 并清理应用数据。
 
@@ -153,3 +153,4 @@ pwsh -NoProfile -File scripts\ai-success.ps1
 - **单集页补齐文字稿预览**：对照原型 `episodeScreen`，在章节下方新增「文字稿」区：右上角「读全文」进入阅读页，正文展示前三句真实文字稿（按双语偏好附带中文译文），点任意句可带时间戳直达阅读页定位；无文字稿时不渲染空壳。新增 `android/scripts/episode-preview.ps1` 5 项界面断言（节目页进入单集、章节下方显示文字稿/读全文/首句真实稿、点读全文进入阅读页并显示「本地真实文字稿」、返回仍保留预览）`pass=5 fail=0`，使用内置 SmartLess 真实稿离线可复现；JVM 单测 169 项 / 30 suites 不变。
 - **下载同步缓存文字稿（离线可读）**：下载完成后若该集带 `transcriptAsset` 或在线 `transcriptUrl`，`startDownloadInternal` 会调用 `TranscriptRepository.load(ep, force = false)` 把在线稿落盘到 `files/transcripts`；缓存写入改为 `.tmp` + `AtomicFiles.replace` 原子替换，避免中断留下半截 JSON。下载页说明更新为「下载完成后会把在线文字稿一并缓存到本机」。新增 `android/scripts/mock-podcast.py` 与 `android/scripts/download-transcript.ps1`：本地回环 RSS/音频/文字稿 → 界面添加订阅 → 播放最新一集（不打开单集页，确认下载前 `files/transcripts` 为空）→ 从「我的 → 下载 → 下载当前单集」触发下载 → 校验 `.audio` 与文字稿缓存落盘 → 移除反向代理并停 mock 重启后，节目页「文字稿」仍能读到「已缓存的在线真实文字稿」与两句缓存正文，`pass=13 fail=0`，截图 `out/mobile/download-transcript-cached.png`、`download-transcript-offline-reader.png`。
 - **阅读页「更多文字稿操作」补齐原型 `rdmore`**：顶栏原「离线转写 / 重新加载」两个独立图标收进 `content-desc="更多文字稿操作"` 面板，保留直接可用的 Aa 与查找；面板含复制全文（写入系统剪贴板并 toast「已复制 N 段」）、导出文字稿（SRT / JSON）、书签列表、阅读设置、离线转写（Vosk）、重新加载文字稿。新增纯格式化 `reader/TranscriptExport.kt`（`plain` / `srt` / `json`，双语开关控制是否附中文，SRT 标准 cue 毫秒时间戳，不足 1ms 自动补 1ms）与 `TranscriptExportTest` 3 项 JVM 单测；导出走系统 `CreateDocument` 保存器真实落盘，不伪造成功。新增 `android/scripts/reader-more.ps1` 10 项 UI 断言（更多面板条目、复制全文经查找框粘贴验证剪贴板含真实首句、SRT 文件头 `00:00:01,040 --> 00:00:14,380`、JSON 含 `version/bilingual/text`）`pass=10 fail=0`，截图 `out/mobile/reader-more.png`；回归 `episode-preview.ps1` 5/5、`state-matrix.ps1` 20/20；全工程 JVM 单测 176 项 / 32 suites / failures=0。
+- **下载页补齐「只在 Wi-Fi 下下载」**：对照原型 `dlwifi` 默认开启，`PrefsStore` 新增 `wifi_only_download`（默认 `true`），下载页顶部新增真实 `ToggleRow`；`AppViewModel.startDownload` 在发起新下载前用 `ConnectivityManager` 判断活动网络是否具备 `TRANSPORT_WIFI` 或 `TRANSPORT_ETHERNET`，不满足时 toast「已开启只在 Wi-Fi 下下载，请连接 Wi-Fi 后重试」并拒绝；已在进行中的下载不受影响。纯规则 `data/DownloadNetworkRules.kt` + `DownloadNetworkRulesTest` 2 项 JVM 单测；新增 `android/scripts/download-wifi.ps1` 5 项 UI 断言（下载页显示开关与说明、默认开启、关闭落盘 `false`、重启保留、再打开落盘 `true`）`pass=5 fail=0`；回归 `download-transcript.ps1` 13/13；全工程 JVM 单测 178 项 / 33 suites / failures=0。

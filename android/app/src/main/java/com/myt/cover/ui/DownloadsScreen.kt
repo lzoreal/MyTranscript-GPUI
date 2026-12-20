@@ -96,6 +96,16 @@ fun DownloadsScreen(vm: AppViewModel) {
                         )
                     }
                 }
+                item(key = "wifi_only") {
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        ToggleRow(
+                            label = "只在 Wi-Fi 下下载",
+                            supporting = "开启后移动网络下拒绝发起新下载；已在进行中的下载不受影响",
+                            checked = vm.wifiOnlyDownload,
+                            onCheckedChange = { vm.applyWifiOnlyDownload(it) },
+                        )
+                    }
+                }
                 if (ids.isEmpty()) {
                     item(key = "empty") {
                         EmptyHint("还没有下载。在单集页点「下载」，或长按底栏当前播放打开「下载这一集」，把音频存到本机离线播放。")

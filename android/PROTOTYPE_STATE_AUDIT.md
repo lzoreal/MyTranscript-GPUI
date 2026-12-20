@@ -262,3 +262,8 @@
 - **阅读页「更多文字稿操作」补齐原型 `rdmore`**：阅读页顶栏原先直接摆着「离线转写」「重新加载」两个图标，缺少原型中的统一「文字稿」更多面板与复制/导出能力。现在顶栏改为保留「Aa」与「在本集里查找」，新增 `contentDescription="更多文字稿操作"` 的 More 按钮；点击打开「文字稿」面板，含「复制全文」（剪贴板并 toast「已复制 N 段」）、「导出文字稿」（SRT / JSON）、「书签列表」（切到书签 tab）、「阅读设置」、「离线转写（Vosk）」、「重新加载文字稿」。
 - **真实导出与格式化**：新增 `reader/TranscriptExport.kt`（`plain` / `srt` / `json` 纯函数，按双语偏好决定是否附中文；SRT 标准 cue 编号与毫秒时间戳，结束时间不小于开始时间 +1ms）；导出面板选格式后经系统 `CreateDocument` 保存器真实写入用户选择的位置并 toast 文件名，失败给可读 toast。新增 `TranscriptExportTest` 3 项 JVM 单测。
 - **验证**：`android/scripts/reader-more.ps1` 10 项 UI 断言：更多面板展示六项功能；复制全文后在查找框粘贴可看到真实首句「Are you prepared to have your mind expanded…」；导出 SRT/JSON 经系统保存器落盘，`/sdcard/Download/_RE-RELEASE_ Bill Hader_.srt` 头为 `1 / 00:00:01,040 --> 00:00:14,380 / Are you prepared...`，JSON 含 `version: 1`、`bilingual: true`、首句 `text`，实测 `pass=10 fail=0`；截图 `out/mobile/reader-more.png`。回归 `episode-preview.ps1` 5/5、`state-matrix.ps1` 20/20；全工程 JVM 单测 176 项 / 32 suites / failures=0；测试后清理应用数据与临时导出文件。
+
+## 收尾记录（2026-12-21 · 二十）
+
+- **下载页补齐「只在 Wi-Fi 下下载」（对齐原型 `dlwifi` 默认开启）**：此前 Android 下载不受网络类型限制。新增 `data/DownloadNetworkRules.kt` 纯规则（`shouldBlock(wifiOnly, onUnmeteredTransport)`，Wi-Fi 或以太网放行，移动网络/无网时拦截）与 2 项 JVM 单测；`PrefsStore.wifiOnlyDownload` 默认 `true`（key `wifi_only_download`），`AppViewModel.startDownload` 发起新下载前读取 `ConnectivityManager` 活动网络能力，不满足时 toast「已开启只在 Wi-Fi 下下载，请连接 Wi-Fi 后重试」并返回；已在进行中的下载不被打断。下载页顶部新增真实 `ToggleRow("只在 Wi-Fi 下下载")`。
+- **验证**：新增 `android/scripts/download-wifi.ps1` 5 项界面断言（下载页显示开关与说明、默认开启、关闭落盘 `wifi_only_download=false`、重启保留关闭状态、再点打开落盘 `true`）实测 `pass=5 fail=0`；回归 `download-transcript.ps1` 13/13 在默认开启且模拟器 Wi-Fi 下正常下载并缓存文字稿；全工程 JVM 单测 178 项 / 33 suites / failures=0；测试后已清理应用数据。

@@ -4,6 +4,8 @@ import android.content.Intent
 import android.provider.OpenableColumns
 import android.app.Application
 import android.media.MediaMetadataRetriever
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +36,7 @@ import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DownloadRepository
 import com.myt.cover.data.DownloadTask
 import com.myt.cover.data.DataExports
+import com.myt.cover.data.DownloadNetworkRules
 import com.myt.cover.data.InstalledPlugin
 import com.myt.cover.data.PluginRules
 import com.myt.cover.data.WebDavClient
@@ -149,6 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
     private var tickJob: Job? = null
+    private var floatingServiceStarted = false
     private val playback = PlaybackController(app) { state -> onPlaybackState(state) }
     private val aiSecretStore = AiSecretStore(app)
     private var aiApiKey: String? = null
@@ -239,6 +243,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 无缝接续（跳过片尾）：提前约 15 秒切入下一集。 */
     var gapless by mutableStateOf(prefs.gapless)
+        private set
+    /** 只在 Wi-Fi / 以太网下下载（默认开启，对齐原型 dlwifi）。 */
+    var wifiOnlyDownload by mutableStateOf(prefs.wifiOnlyDownload)
         private set
     var seekBackSec by mutableStateOf(prefs.seekBackSec.coerceIn(5, 60))
         private set
@@ -522,7 +529,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             moduleFloat = false
             prefs.moduleFloat = false
         }
-        if (moduleFloat) FloatingSubtitleService.start(getApplication())
         playback.connect()
         reload()
         startTickLoop()
@@ -1140,6 +1146,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (state.ended && !old.ended) {
             onPlaybackEnded()
         }
+        syncFloatingSubtitleService()
+    }
+
+    /** 悬浮字幕 FGS 仅在「开关开启 + 正在播放 + 有悬浮窗权限」时驻留；暂停/停止即关闭服务与悬浮窗。 */
+    private fun syncFloatingSubtitleService() {
+        val app = getApplication<Application>()
+        val playing = playbackState.connected && playbackState.isPlaying && !playbackState.ended
+        val wanted = moduleFloat && moduleTranscript && playing &&
+            android.provider.Settings.canDrawOverlays(app)
+        if (wanted) {
+            if (!floatingServiceStarted) {
+                floatingServiceStarted = true
+                FloatingSubtitleService.start(app)
+            }
+        } else if (floatingServiceStarted) {
+            floatingServiceStarted = false
+            FloatingSubtitleService.stop(app)
+            if (!moduleFloat) FloatingSubtitleBus.reset()
+        }
     }
 
     fun playEpisode(episode: Episode, fromBeginning: Boolean = false) {
@@ -1307,6 +1332,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startDownload(episode: Episode) {
         if (!episode.hasAudio) {
             toast("该单集没有可下载的音频或视频地址")
+            return
+        }
+        if (DownloadNetworkRules.shouldBlock(wifiOnlyDownload, isOnUnmeteredTransport())) {
+            toast("已开启只在 Wi-Fi 下下载，请连接 Wi-Fi 后重试")
             return
         }
         if (isDownloaded(episode.id)) {
@@ -1802,6 +1831,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         transcriptJob?.cancel()
         localBatchJob?.cancel()
         playback.stopAndClear()
+        floatingServiceStarted = false
         runCatching { FloatingSubtitleService.stop(getApplication()) }
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
@@ -2649,19 +2679,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         moduleFloat = value
         prefs.moduleFloat = value
         if (value) {
-            val ep = playbackState.currentMediaId?.let { episode(it) } ?: currentEpisode()
-            if (ep != null && !(transcriptEpisodeId == ep.id && transcriptState is TranscriptUiState.Ready)) {
-                ensureTranscript(ep.id)
+            if (playbackState.isPlaying && !playbackState.ended) {
+                val ep = playbackState.currentMediaId?.let { episode(it) } ?: currentEpisode()
+                if (ep != null && !(transcriptEpisodeId == ep.id && transcriptState is TranscriptUiState.Ready)) {
+                    ensureTranscript(ep.id)
+                }
             }
-            FloatingSubtitleBus.publish(
-                header = "",
-                primary = "悬浮字幕已开启",
-                secondary = "播放时显示当前句，字幕窗可拖动",
-            )
-            tickFloatingSubtitle()
-            FloatingSubtitleService.start(getApplication())
-            toast("悬浮字幕已开启")
+            syncFloatingSubtitleService()
+            if (floatingServiceStarted) tickFloatingSubtitle()
+            toast("悬浮字幕已开启：开始播放后显示悬浮窗，暂停时自动收起")
         } else {
+            floatingServiceStarted = false
             FloatingSubtitleService.stop(getApplication())
             FloatingSubtitleBus.reset()
             toast("悬浮字幕已关闭")
@@ -2847,6 +2875,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         gapless = value
         prefs.gapless = value
         toast(if (value) "已开启无缝接续（剩余 15 秒切下一集）" else "已关闭无缝接续")
+    }
+
+    fun applyWifiOnlyDownload(value: Boolean) {
+        wifiOnlyDownload = value
+        prefs.wifiOnlyDownload = value
+        toast(if (value) "已开启只在 Wi-Fi 下下载" else "已关闭只在 Wi-Fi 下下载")
+    }
+
+    /** 当前活动网络是否 Wi-Fi 或以太网（耳机/未联网时返回 false，由下载策略决定是否拦截）。 */
+    private fun isOnUnmeteredTransport(): Boolean {
+        val cm = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     fun applySeekBack(sec: Int) {
@@ -3638,7 +3680,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 悬浮字幕 ----------
     private fun tickFloatingSubtitle() {
-        if (!moduleFloat) return
+        if (!moduleFloat || !floatingServiceStarted) return
         val state = playbackState
         val ep = state.currentMediaId?.let { episode(it) } ?: currentEpisode()
         if (ep == null) {

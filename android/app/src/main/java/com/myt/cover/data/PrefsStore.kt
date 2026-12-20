@@ -23,6 +23,11 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("gapless", false)
         set(value) = sp.edit().putBoolean("gapless", value).apply()
 
+    /** 只在 Wi-Fi（或以太网）下下载：默认开启，对齐原型 dlwifi=true；移动网络下拒绝发起新下载。 */
+    var wifiOnlyDownload: Boolean
+        get() = sp.getBoolean("wifi_only_download", true)
+        set(value) = sp.edit().putBoolean("wifi_only_download", value).apply()
+
     var readerFontSp: Float
         get() = sp.getFloat("reader_font", 20f)
         set(value) = sp.edit().putFloat("reader_font", value).apply()
