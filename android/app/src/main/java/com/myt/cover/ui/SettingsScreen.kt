@@ -1,5 +1,8 @@
 package com.myt.cover.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -33,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +76,29 @@ fun SettingsScreen(vm: AppViewModel) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.importOpmlFromUri(uri) }
     val sleepText = if (vm.sleepKey == "off") "关" else vm.sleepLabel
+    val context = LocalContext.current
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (AndroidSettings.canDrawOverlays(context)) {
+            vm.applyModuleFloat(true)
+        } else {
+            vm.toast("未授予“显示在其他应用上层”权限，悬浮字幕未开启")
+        }
+    }
+    val toggleFloat: (Boolean) -> Unit = { on ->
+        if (on && !AndroidSettings.canDrawOverlays(context)) {
+            vm.toast("请允许“显示在其他应用上层”以显示悬浮字幕")
+            overlayPermissionLauncher.launch(
+                Intent(
+                    AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                )
+            )
+        } else {
+            vm.applyModuleFloat(on)
+        }
+    }
     // 11 组顺序、名称对齐 cover-tint-2026 原型 SET_PANES / PANE_ORDER。
     val rows = listOf(
         SettingRow(
@@ -96,7 +123,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "modules",
             MpIconKind.Book,
             "模块开关",
-            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"}",
+            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 悬浮字幕${if (vm.moduleFloat) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"}",
         ),
         SettingRow(
             "models",
@@ -329,13 +356,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     checked = vm.moduleStats,
                     onCheckedChange = { vm.applyModuleStats(it) },
                 )
-                SheetRow(
+                ToggleRow(
                     label = "悬浮字幕",
-                    supporting = "悬浮字幕窗口尚未在 Android 版实现，不提供假开关",
-                    value = "暂未提供",
-                ) {
-                    vm.toast("悬浮字幕尚未在 Android 版实现")
-                }
+                    supporting = "播放时在其他应用上层显示当前句字幕窗（可拖动）；首次开启需授予系统悬浮窗权限",
+                    checked = vm.moduleFloat,
+                    onCheckedChange = { toggleFloat(it) },
+                )
                 Text(
                     text = "逐项开关页面与功能：关掉的模块不渲染入口，而不是点了才报错。修改立即生效并存到本机。",
                     color = Tokens.T3,
@@ -766,6 +792,12 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             "plugin" -> GlassSheet(title = "插件", onDismiss = { sheet = null }) {
                 ToggleRow(
+                    label = "悬浮字幕",
+                    supporting = "内置插件：播放时在系统上层显示当前句，可拖动；需授予“显示在其他应用上层”权限",
+                    checked = vm.moduleFloat,
+                    onCheckedChange = { toggleFloat(it) },
+                )
+                ToggleRow(
                     label = "学习卡片",
                     supporting = "从当前单集的真实文字稿挑 4 句中英文句子生成卡片，点「去听」跳到对应时间点",
                     checked = vm.pluginCardsEnabled,
@@ -784,7 +816,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
                 Text(
-                    text = "插件页为内置轻量实现：不加载外部插件包，仅控制学习卡片页的启用状态；卡片内容随当前单集与文字稿实时生成。",
+                    text = "插件页为内置轻量实现：不加载外部插件包，仅控制学习卡片与悬浮字幕的启用状态；卡片内容随当前单集与文字稿实时生成，悬浮字幕跟随播放位置。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -850,7 +882,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             "· 摘录本：单集页/阅读页可「摘录当前句」（当前句及前后各一句），上限 500 条，可跳转、删除、确认清空并导出 JSON 文件\n" +
                             "· 精听四步与逐句复读：盲听（压暗文字稿）/ 看稿（滚到当前句）/ 跟读（连播当前句 3 遍）/ 复述（存为本集笔记），进度按集存本机；阅读页长按句子或点「复读当前句」连播 3 遍\n" +
                             "· Podcasting 2.0：RSS 提供 podcast:person 时显示「谁在这集里」，提供 podcast:alternateEnclosure 时显示「这一集的其他音源」并可复制直链；两者都没有时整块不渲染\n" +
-                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 广告区间与自动跳过 / 本集问答本地检索 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON 文件式同步 / 壁纸与染色强度 / 收听统计\n" +
+                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 悬浮字幕 / 代理与镜像 / 广告区间与自动跳过 / 本集问答本地检索 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON 文件式同步 / 壁纸与染色强度 / 收听统计\n" +
                             "· 明确限制：账号同步仍无云端后端（仅本地 JSON 导出导入）；广告扫描是文本启发式、没有接 AI 语义识别，可能漏判或误判；本集问答仅本地检索原话，没有接 AI 接口也不生成答案；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 是否提供对应数据；摘录本、精听进度与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
                         color = Tokens.T2,
                         fontSize = 13.sp,

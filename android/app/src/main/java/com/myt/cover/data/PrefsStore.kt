@@ -75,6 +75,11 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("module_stats", true)
         set(value) = sp.edit().putBoolean("module_stats", value).apply()
 
+    /** 悬浮字幕：默认关闭；开启需要系统“显示在其他应用上层”权限与文字稿模块。 */
+    var moduleFloat: Boolean
+        get() = sp.getBoolean("module_float", false)
+        set(value) = sp.edit().putBoolean("module_float", value).apply()
+
     // 设置 → 自动刷新：外部 RSS 刷新间隔（小时，0=手动）、收件箱范围、新单集自动下载。
     var refreshHours: Int
         get() = sp.getInt("refresh_hours", 6)

@@ -67,6 +67,9 @@ import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.VocabItem
 import com.myt.cover.reader.VocabStore
+import com.myt.cover.subtitle.FloatingSubtitleBus
+import com.myt.cover.subtitle.FloatingSubtitleService
+import com.myt.cover.subtitle.FloatingSubtitleText
 import com.myt.cover.reader.TAG_AD
 import java.io.File
 import java.util.Locale
@@ -263,6 +266,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var moduleStats by mutableStateOf(prefs.moduleStats)
         private set
+    var moduleFloat by mutableStateOf(prefs.moduleFloat)
+        private set
     var refreshHours by mutableStateOf(prefs.refreshHours)
         private set
     var autoInbox by mutableStateOf(prefs.autoInbox)
@@ -352,6 +357,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chartFeedUrls.putAll(prefs.chartFeedMap)
         externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
         maybeAutoRefreshFeeds()
+        if (moduleFloat && (!moduleTranscript || !android.provider.Settings.canDrawOverlays(getApplication()))) {
+            moduleFloat = false
+            prefs.moduleFloat = false
+        }
+        if (moduleFloat) FloatingSubtitleService.start(getApplication())
         playback.connect()
         reload()
         viewModelScope.launch {
@@ -359,6 +369,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 delay(500)
                 playback.refresh()
                 tickProgress()
+                tickFloatingSubtitle()
                 tickRepeatLoop()
                 tickAdAutoSkip()
                 checkSleepTimer()
@@ -1567,7 +1578,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun applyModuleTranscript(value: Boolean) {
         moduleTranscript = value
         prefs.moduleTranscript = value
-        toast(if (value) "文字稿与字幕已开启" else "文字稿与字幕已关闭，相关入口不再显示")
+        if (!value && moduleFloat) {
+            applyModuleFloat(false)
+            toast("文字稿与字幕已关闭，悬浮字幕也一并关闭")
+        } else {
+            toast(if (value) "文字稿与字幕已开启" else "文字稿与字幕已关闭，相关入口不再显示")
+        }
+    }
+
+    /** 悬浮字幕开关：需文字稿模块 + 系统悬浮窗权限；开关立即启停前台服务，不落假开关。 */
+    fun applyModuleFloat(value: Boolean) {
+        if (value) {
+            if (!moduleTranscript) {
+                moduleFloat = false
+                prefs.moduleFloat = false
+                toast("请先开启文字稿与字幕模块")
+                return
+            }
+            if (!android.provider.Settings.canDrawOverlays(getApplication())) {
+                moduleFloat = false
+                prefs.moduleFloat = false
+                toast("未授予“显示在其他应用上层”权限，悬浮字幕未开启")
+                return
+            }
+        }
+        moduleFloat = value
+        prefs.moduleFloat = value
+        if (value) {
+            val ep = playbackState.currentMediaId?.let { episode(it) } ?: currentEpisode()
+            if (ep != null && !(transcriptEpisodeId == ep.id && transcriptState is TranscriptUiState.Ready)) {
+                ensureTranscript(ep.id)
+            }
+            FloatingSubtitleBus.publish(
+                header = "",
+                primary = "悬浮字幕已开启",
+                secondary = "播放时显示当前句，字幕窗可拖动",
+            )
+            tickFloatingSubtitle()
+            FloatingSubtitleService.start(getApplication())
+            toast("悬浮字幕已开启")
+        } else {
+            FloatingSubtitleService.stop(getApplication())
+            FloatingSubtitleBus.reset()
+            toast("悬浮字幕已关闭")
+        }
     }
 
     fun applyModuleNotes(value: Boolean) {
@@ -2473,6 +2527,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else if (tick.pause) {
             repeatEpisodeId = null
             playback.pause()
+        }
+    }
+
+    // ---------- 悬浮字幕 ----------
+    private fun tickFloatingSubtitle() {
+        if (!moduleFloat) return
+        val state = playbackState
+        val ep = state.currentMediaId?.let { episode(it) } ?: currentEpisode()
+        if (ep == null) {
+            FloatingSubtitleBus.publish("", "还没有正在播放的单集", "", "")
+            return
+        }
+        val showName = show(ep.showId)?.name.orEmpty()
+        val header = listOf(showName, ep.title).filter { it.isNotBlank() }.joinToString(" · ")
+        val sameEpisode = transcriptEpisodeId == ep.id
+        val lines = if (sameEpisode) transcriptLinesFor(ep.id) else emptyList()
+        if (lines.isEmpty()) {
+            if (!sameEpisode) {
+                ensureTranscript(ep.id)
+            }
+            val msg = when {
+                sameEpisode && transcriptState is TranscriptUiState.Loading -> "正在加载文字稿…"
+                sameEpisode && transcriptState is TranscriptUiState.Error -> "这一集文字稿加载失败"
+                else -> "等待播放…"
+            }
+            val footer = if (state.isPlaying && state.currentMediaId == ep.id) "播放中" else ""
+            FloatingSubtitleBus.publish(header, msg, "", footer)
+            return
+        }
+        val timeSec = if (state.currentMediaId == ep.id) state.positionMs / 1000.0 else elapsedSecFor(ep)
+        val composed = FloatingSubtitleText.compose(lines, timeSec, bilingual)
+        if (composed == null) {
+            FloatingSubtitleBus.publish(header, "等待播放…", "", "")
+        } else {
+            FloatingSubtitleBus.publish(header, composed.primary, composed.secondary, composed.footer)
         }
     }
 
