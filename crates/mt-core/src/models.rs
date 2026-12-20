@@ -4,6 +4,8 @@
 //! 不带缓存、不带线程、不带 `cx`。任何派生逻辑（排序、筛选、统计）放在
 //! [`crate::catalog`] 或调用方，保持类型本身可自由构造与比较。
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::hash::hash_key;
@@ -209,6 +211,17 @@ pub struct Rank {
 }
 
 // —— 电台（radio-browser）——
+
+/// 本机 `media/` 里的一集（真壳 `app.offline` 的等价物：key + 大小 + 文字稿）。
+/// 扫描在后台线程完成，结果通过事件回填 `Library::dl_files`，因此模型放在领域层。
+#[derive(Clone, Debug)]
+pub struct DlFile {
+    pub id: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub has_tr: bool,
+    pub tr_bytes: u64,
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Station {

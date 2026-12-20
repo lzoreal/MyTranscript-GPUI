@@ -11,7 +11,7 @@ pub use mt_core::catalog::{
     Catalog, LIB_ORDER, clock, demo, duration_label, parse_catalog, relative_day, seconds_of,
     short_date, stamp_of,
 };
-pub use mt_core::models::{Chapter, CustomItem, CustomShow, Episode, Show};
+pub use mt_core::models::{Chapter, CustomItem, CustomShow, DlFile, Episode, Show};
 
 /// 线上站点根（`catalog.json` 与 `feed.xml` 都在这里，已实测 200）。
 pub const SITE: &str = "https://lzoreal.github.io/MyTranscript/";

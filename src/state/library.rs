@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::data::{Catalog, CustomShow, Episode};
 use crate::store::{Bookmark, PlaylistSaved, ShowGroup, SmartRule, Study};
+pub use mt_core::models::DlFile;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NoteItem {
@@ -16,16 +17,6 @@ pub struct NoteItem {
     pub body: String,
     pub show: String,
     pub at: String,
-}
-
-/// 本机 `media/` 里的一集（真壳 `app.offline` 的等价物：key + 大小 + 文字稿）。
-#[derive(Clone, Debug)]
-pub struct DlFile {
-    pub id: String,
-    pub path: std::path::PathBuf,
-    pub bytes: u64,
-    pub has_tr: bool,
-    pub tr_bytes: u64,
 }
 
 /// 内容库：**故意不派生 `Clone`** —— 它是整份目录 + 队列 + 收藏，误克隆一次就是全量深拷贝。

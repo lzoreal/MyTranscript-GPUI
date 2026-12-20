@@ -20,7 +20,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use crate::asr::Seg;
 use crate::audiograph::Graph;
-use crate::data::CustomShow;
+use crate::data::{CustomShow, DlFile};
 use crate::error::AppResult;
 use crate::transcript::Doc;
 
@@ -202,7 +202,7 @@ pub enum AppEvent {
     /// 本地数据 JSON 导出完成：成功带回导出路径，失败带回 AppError（文案由分发处生成）。
     DataExport(AppResult<PathBuf>),
     /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。
-    MediaScan(Vec<crate::state::library::DlFile>),
+    MediaScan(Vec<DlFile>),
     /// 下载完成后后台确认了这集有没有可用文字稿，由分发处继续离线分流。
     PostDownload {
         id: String,
