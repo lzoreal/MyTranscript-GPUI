@@ -232,6 +232,7 @@ impl AppState {
             );
         }
         let surv = p.pack == crate::theme::Pack::Surveillance;
+        let mt = p.pack == crate::theme::Pack::MonoTech;
         let hero = div()
             .relative()
             .flex()
@@ -247,12 +248,22 @@ impl AppState {
                 ))
                 .border_color(gpui::rgba(0x5c2a24ff))
             })
-            .when(!surv, |el| el.bg(if p.sharp { p.panel2 } else { p.panel }))
+            .when(mt, |el| {
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(gpui::rgba(0x435123ff), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x2c351aff), 1.),
+                ))
+                .border_color(gpui::rgba(0xc6ff3d4d))
+            })
+            .when(!surv && !mt, |el| {
+                el.bg(if p.sharp { p.panel2 } else { p.panel })
+            })
             .border_1()
-            .when(!surv, |el| el.border_color(p.line))
+            .when(!surv && !mt, |el| el.border_color(p.line))
             .rounded(if p.sharp { px(0.) } else { px(12.) })
             .overflow_hidden()
-            .when(p.sharp && !surv, |el| {
+            .when(p.sharp && !surv && !mt, |el| {
                 el.child(
                     div()
                         .absolute()
