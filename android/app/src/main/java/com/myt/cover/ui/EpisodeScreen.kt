@@ -85,7 +85,9 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CoverImage(
                             show = show,
-                            modifier = Modifier.size(132.dp),
+                            modifier = Modifier
+                                .size(132.dp)
+                                .cleanClick { vm.openShow(show.id) },
                             shape = RoundedCornerShape(14.dp),
                             monoSize = 36.sp,
                         )

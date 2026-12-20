@@ -133,7 +133,12 @@ fun ShowScreen(vm: AppViewModel, showId: String) {
                         ) {
                             CoverImage(
                                 show = show,
-                                modifier = Modifier.size(84.dp),
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .cleanClick {
+                                        val latest = vm.episodesOf(show.id).firstOrNull()
+                                        if (latest != null) vm.openEpisode(latest.id)
+                                    },
                                 shape = RoundedCornerShape(14.dp),
                                 monoSize = 26.sp,
                             )
