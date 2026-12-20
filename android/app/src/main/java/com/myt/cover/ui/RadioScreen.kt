@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,35 +101,57 @@ fun RadioScreen(vm: AppViewModel) {
 
     val stations = if (category == "fav") vm.radioFavorites else vm.radioStations
     val live = vm.liveStation()
+    val dockPad = if (vm.currentEpisode() == null && vm.liveStation() == null) 36.dp
+        else if (vm.dockExpanded) 176.dp else 116.dp
 
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            CrumbBar(
-                title = "电台",
-                onBack = { if (!vm.handleBack()) vm.goHome() },
-                trailing = {
-                    CircleButton(
-                        icon = MpIconKind.Refresh,
-                        contentDescription = "刷新电台",
-                        onClick = {
-                            if (category == "fav") {
-                                vm.toast("收藏电台保存在本机，无需刷新")
-                            } else {
-                                vm.loadRadio(category, force = true)
-                            }
-                        },
-                        size = 36.dp,
-                        iconSize = 18.dp,
-                        background = Tokens.A10,
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "电台",
+                        color = Tokens.T1,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.7).sp,
                     )
-                },
-            )
+                    Text(
+                        text = if (vm.radioLoading && category != "fav") "正在加载电台目录…" else "${stations.size} 个台 · 直播",
+                        color = Tokens.T2,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                CircleButton(
+                    icon = MpIconKind.Person,
+                    contentDescription = "我的",
+                    onClick = vm::openMe,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    background = Tokens.A10,
+                )
+                Spacer(Modifier.width(8.dp))
+                CircleButton(
+                    icon = MpIconKind.Sliders,
+                    contentDescription = "设置",
+                    onClick = { vm.openSettings() },
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    background = Tokens.A10,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 RADIO_CATS.forEach { (key, label) ->
                     val count = when (key) {
@@ -140,52 +167,51 @@ fun RadioScreen(vm: AppViewModel) {
                     )
                 }
             }
-            if (category != "fav" && vm.radioLoading) {
-                Text(
-                    text = "正在加载电台目录…",
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 20.dp, top = 8.dp),
-                )
-            }
             if (category != "fav" && vm.radioFallback && !vm.radioLoading) {
                 Text(
-                    text = "在线目录暂不可用，正在使用内置 HTTPS 直播源",
+                    text = "在线目录暂不可用 · 点此重试刷新（当前使用内置 HTTPS 直播源）",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 20.dp, top = 8.dp),
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 4.dp)
+                        .cleanClick { vm.loadRadio(category, force = true) },
                 )
             }
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    top = 6.dp,
-                    bottom = if (vm.currentEpisode() == null && vm.liveStation() == null) 36.dp
-                    else if (vm.dockExpanded) 176.dp else 116.dp,
-                ),
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = dockPad),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (stations.isEmpty() && !vm.radioLoading) {
-                    item(key = "empty") {
+                    item(span = { GridItemSpan(3) }) {
                         if (category == "fav") {
                             EmptyHint("还没有收藏电台。点开任意电台，在详情里点「收藏」，收藏的台会出现在这里。")
                         } else {
-                            EmptyHint("暂时没有可用的电台。点右上角刷新，或切换其他分类。")
+                            EmptyHint("暂时没有可用的电台。切换其他分类，或点击上方提示重试刷新。")
                         }
                     }
                 } else {
-                    items(stations, key = { "radio:${it.id}" }) { station ->
-                        RadioStationRow(
-                            vm = vm,
+                    itemsIndexed(
+                        items = stations,
+                        key = { _, station -> "radio:${station.id}" },
+                        span = { idx, _ -> GridItemSpan(if (idx % 5 == 0) 2 else 1) },
+                    ) { idx, station ->
+                        RadioWallCell(
                             station = station,
+                            wide = idx % 5 == 0,
                             isLive = live?.id == station.id,
-                            playing = live?.id == station.id && vm.playbackState.currentMediaId == vm.radioMediaId(station) && vm.playbackState.isPlaying,
+                            playing = live?.id == station.id &&
+                                vm.playbackState.currentMediaId == vm.radioMediaId(station) &&
+                                vm.playbackState.isPlaying,
                             onOpen = { selected = station },
                         )
                     }
                 }
-                item(key = "note") {
-                    Spacer(Modifier.height(8.dp))
-                    GlassNote("电台目录来自 radio-browser（仅 HTTPS 流），外网不可用时回退到内置直播源。点任意电台查看详情并收听直播；播放控制与睡眠定时复用全局播放器。")
+                item(span = { GridItemSpan(3) }) {
+                    GlassNote("电台目录来自 radio-browser（仅 HTTPS 流），外网不可用时回退到内置直播源。点台标查看详情并收听直播；播放控制与睡眠定时复用全局播放器。")
                 }
             }
         }
@@ -196,6 +222,107 @@ fun RadioScreen(vm: AppViewModel) {
     }
 }
 
+/** 顶层电台封面墙的格子：满铺台标渐变 + 中央台名缩写 + 底部台名/城市角标。 */
+@Composable
+private fun RadioWallCell(
+    station: RadioStation,
+    wide: Boolean,
+    isLive: Boolean,
+    playing: Boolean,
+    onOpen: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(if (wide) 2f else 1f)
+            .cleanClick(pressScale = 0.985f, onClick = onOpen)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(stationColor1(station.id), stationColor2(station.id))))
+            .border(
+                width = if (isLive) 1.4.dp else 0.8.dp,
+                color = if (isLive) Tokens.Accent else Color.White.copy(alpha = 0.14f),
+                shape = shape,
+            ),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stationMono(station.name),
+                color = Color.White.copy(alpha = 0.26f),
+                fontSize = if (wide) 62.sp else 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.62f),
+                    )
+                )
+        )
+        if (isLive) {
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(Tokens.Live)
+                )
+                if (playing) {
+                    Spacer(Modifier.width(5.dp))
+                    EqualizerBars(tint = Tokens.Accent, barHeight = 11.dp)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 7.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.34f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(MpIconKind.Radio, Modifier.size(12.dp), if (isLive) Tokens.Accent else Color.White)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = station.name,
+                    color = Tokens.T1,
+                    fontSize = if (wide) 15.sp else 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = listOf(station.city, station.country, station.tags)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                    .ifBlank { "网络电台直播" }
+                Text(
+                    text = meta,
+                    color = Tokens.T2,
+                    fontSize = if (wide) 11.sp else 9.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 @Composable
 internal fun StationArt(station: RadioStation, size: Int) {
     val c1 = stationColor1(station.id)
