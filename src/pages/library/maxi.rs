@@ -185,16 +185,7 @@ impl AppState {
             } else {
                 format!("{meta} · 英语")
             };
-            let desc = if show.desc.trim().is_empty() {
-                "暂无简介".to_string()
-            } else {
-                let plain = strip_tags(show.desc.trim());
-                if plain.chars().count() > 76 {
-                    format!("{}…", plain.chars().take(76).collect::<String>())
-                } else {
-                    plain
-                }
-            };
+            let desc = wrap_desc(&strip_tags(show.desc.trim()), 26, 3);
             let latest = episodes
                 .iter()
                 .find(|e| e.show == show.name)
@@ -258,12 +249,11 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(8.))
-                        .h(px(52.))
-                        .w(px(card_w - 28.))
+                        .h(px(54.))
+                        .w(px(card_w - 24.))
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(dim)
-                        .line_clamp(3)
                         .child(desc),
                 )
                 .child(
@@ -389,4 +379,85 @@ fn strip_tags(raw: &str) -> String {
         .replace("&quot;", "\"")
         .trim()
         .to_string()
+}
+
+/// 按显示宽度把简介手动折成最多 `max_lines` 行（ASCII 宽 1、中文宽 2），
+/// 最后一行放不下时补省略号；避免 GPUI `line_clamp` 在某些宽度下横向硬裁切。
+fn wrap_desc(raw: &str, max_units: usize, max_lines: usize) -> String {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut buf = String::new();
+    for ch in raw.chars() {
+        if ch.is_whitespace() {
+            if !buf.is_empty() {
+                tokens.push(std::mem::take(&mut buf));
+            }
+        } else if !ch.is_ascii() {
+            if !buf.is_empty() {
+                tokens.push(std::mem::take(&mut buf));
+            }
+            tokens.push(ch.to_string());
+        } else {
+            buf.push(ch);
+        }
+    }
+    if !buf.is_empty() {
+        tokens.push(buf);
+    }
+    if tokens.is_empty() {
+        return "暂无简介".to_string();
+    }
+    let units = |s: &str| {
+        s.chars()
+            .map(|c| if c.is_ascii() { 1 } else { 2 })
+            .sum::<usize>()
+    };
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut cu = 0usize;
+    let mut i = 0usize;
+    while i < tokens.len() {
+        let w = &tokens[i];
+        let wu = units(w);
+        let sep = if cur.is_empty() { 0 } else { 1 };
+        if cu + sep + wu <= max_units {
+            if sep > 0 {
+                cur.push(' ');
+            }
+            cur.push_str(w);
+            cu += sep + wu;
+            i += 1;
+        } else if cur.is_empty() {
+            // 单个词超宽：按宽度硬裁
+            let mut cut = String::new();
+            let mut u = 0usize;
+            for ch in w.chars() {
+                let cu1 = if ch.is_ascii() { 1 } else { 2 };
+                if u + cu1 > max_units.saturating_sub(1) {
+                    break;
+                }
+                u += cu1;
+                cut.push(ch);
+            }
+            if lines.len() + 1 >= max_lines {
+                lines.push(format!("{cut}…"));
+                return lines.join("\n");
+            }
+            lines.push(cut);
+            cu = 0;
+            i += 1;
+        } else if lines.len() + 1 >= max_lines {
+            lines.push(format!("{cur}…"));
+            return lines.join("\n");
+        } else {
+            lines.push(std::mem::take(&mut cur));
+            cu = 0;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    while lines.len() > max_lines {
+        lines.pop();
+    }
+    lines.join("\n")
 }
