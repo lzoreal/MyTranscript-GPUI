@@ -9,12 +9,26 @@
 //! 一个普通 dll），真正交叉编译见 `tools/build-mobile-core.ps1`。
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Mutex, OnceLock};
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jfloat, jint, jstring};
+use jni::sys::{jfloat, jint, jlong, jstring};
 use mt_core::adscan::AdRange;
 use serde::Serialize;
+
+/// 查找会话表：进程内唯一，所有句柄操作在锁内串行；不保存任何用户数据，仅缓存已解析/折叠的文字稿。
+fn search_sessions() -> &'static Mutex<mt_mobile::search::Sessions> {
+    static SESSIONS: OnceLock<Mutex<mt_mobile::search::Sessions>> = OnceLock::new();
+    SESSIONS.get_or_init(|| Mutex::new(mt_mobile::search::Sessions::new()))
+}
+
+fn lock_search_sessions()
+-> Result<std::sync::MutexGuard<'static, mt_mobile::search::Sessions>, String> {
+    search_sessions()
+        .lock()
+        .map_err(|_| "search sessions lock poisoned".to_string())
+}
 
 fn to_jstring(env: &mut JNIEnv<'_>, s: &str) -> jstring {
     match env.new_string(s) {
@@ -136,6 +150,63 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeTranscriptSearch<'
     guard(&mut env, "hits", move || {
         let lines = parse_lines_arg(&lines_json)?;
         Ok(mt_mobile::search::find(&lines, &query))
+    })
+}
+
+/// 打开一份查找会话：解析并折叠一次文字稿，返回 `{"ok":true,"handle":1}`。句柄 0 永不用作有效值。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeTranscriptSearchOpen<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    lines_json: JString<'local>,
+) -> jstring {
+    let lines_json = match read_jstring(&mut env, &lines_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "handle", move || {
+        let lines = parse_lines_arg(&lines_json)?;
+        let mut sessions = lock_search_sessions()?;
+        Ok(sessions.open(&lines))
+    })
+}
+
+/// 在已打开的会话里查找（不再传 lines JSON）；句柄未知 / 已关闭返回 `ok:false`。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeTranscriptSearchHandle<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    handle: jlong,
+    query: JString<'local>,
+) -> jstring {
+    let query = match read_jstring(&mut env, &query) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "hits", move || {
+        let Ok(handle) = u64::try_from(handle) else {
+            return Err(format!("invalid search handle: {handle}"));
+        };
+        let sessions = lock_search_sessions()?;
+        sessions
+            .find(handle, &query)
+            .ok_or_else(|| format!("unknown search handle: {handle}"))
+    })
+}
+
+/// 关闭查找会话并释放缓存的文字稿；`{"ok":true,"closed":true|false}`。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeTranscriptSearchClose<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    handle: jlong,
+) -> jstring {
+    guard(&mut env, "closed", move || {
+        let Ok(handle) = u64::try_from(handle) else {
+            return Ok(false);
+        };
+        let mut sessions = lock_search_sessions()?;
+        Ok(sessions.close(handle))
     })
 }
 
