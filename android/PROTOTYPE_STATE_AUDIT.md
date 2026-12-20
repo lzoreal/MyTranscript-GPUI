@@ -281,3 +281,8 @@
 ## 收尾记录（2026-12-21 · 二十三）
 
 - **下载页补齐「连文字稿一起存」（对齐原型 `dlsub` 默认开）**：此前下载完成后无条件缓存在线文字稿，缺少原型开关。现在 `PrefsStore` 持久化 `download_transcript`（默认 `true`），`AppViewModel.startDownloadInternal` 仅在 `downloadTranscript` 开启时调用 `TranscriptRepository.load` 缓存文字稿；下载页在「只在 Wi-Fi 下下载」上方新增真实 `ToggleRow("连文字稿一起存")` 并更新说明文案。新增 `scripts/download-transcript-toggle.ps1` 5 项 UI 断言实测 `pass=5 fail=0`；Debug 构建与全工程 JVM 单测通过。
+
+## 收尾记录（2026-12-21 · 二十四）
+
+- **设置 → AI 接口补齐独立「缓存」面板（对齐原型 `SHEETS.cache`）**：此前「缓存」行点击即清空且不显示占用。现在 `TranscriptRepository.cacheInfo()` 统计 `files/transcripts` 与 `files/transcripts_asr`，`CoverRepository.remoteCacheInfo()` / `clearRemoteCovers()` 统计并清空 `files/covers/remote-*.img` 与内存封面缓存；`AppViewModel.refreshCacheInfo()` / `clearAllCaches()` 在 IO 线程统计与清理并刷新面板。设置 → AI 接口 → 缓存打开 `GlassSheet("缓存")`，分「磁盘占用」「清理」两组：文字稿 / 译文缓存（文件数 · 真实大小）、封面临时文件（张数 · 真实大小）、清空缓存（保留已下载音频、离线语音模型、订阅、笔记与书签）；小文件按 B/KB/MB/GB 显示，不再四舍五入成 0.0 MB。
+- **验证**：新增 `android/scripts/cache-panel.ps1` 6 项断言（种入 2 个文字稿/转写缓存文件共 3.0 KB、1 张远程封面 3.0 KB 与一份 777 B 已下载音频 → 面板显示「2 个 · 3.0 KB」「1 张 · 3.0 KB」→ 点清空后显示「0 个 · 0 B」「0 张 · 0 B」→ 两类缓存文件真实删除 → 已下载音频保留）实测 `pass=6 fail=0`；截图 `out/mobile/settings-cache.png`、`settings-cache-cleared.png`；全工程 JVM 单测与 Debug 构建通过。

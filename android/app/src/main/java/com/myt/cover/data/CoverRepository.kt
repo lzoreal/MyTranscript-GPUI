@@ -119,6 +119,24 @@ class CoverRepository(private val context: Context) {
         remoteCoverFile(show.imageUrl)?.let { runCatching { it.delete() } }
     }
 
+    /** 远程封面临时文件占用（files/covers/remote-*.img）。 */
+    fun remoteCacheInfo(): CacheInfo {
+        var files = 0
+        var bytes = 0L
+        remoteDir.listFiles()?.filter { it.isFile && it.name.startsWith("remote-") && !it.name.endsWith(".tmp") }?.forEach {
+            files += 1
+            bytes += it.length()
+        }
+        return CacheInfo(files, bytes)
+    }
+
+    /** 清空远程封面临时文件与内存缓存；下次显示外部节目时按需重新下载。 */
+    fun clearRemoteCovers() {
+        cache.evictAll()
+        tintCache.clear()
+        remoteDir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+    }
+
     private fun putCover(id: String, bitmap: Bitmap): ImageBitmap {
         val image = bitmap.asImageBitmap()
         cache.put(id, image)

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myt.cover.data.CatalogRepository
+import com.myt.cover.data.CacheInfo
 import com.myt.cover.data.AtomicFiles
 import com.myt.cover.data.BackupRules
 import com.myt.cover.data.AiAnswerState
@@ -267,6 +268,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 播放/单集页的「分享」面板目标单集；null 时面板关闭。 */
     var shareEpisodeId by mutableStateOf<String?>(null)
+        private set
+    /** 设置 → 缓存面板的真实磁盘占用：文字稿/译文缓存与远程封面临时文件。 */
+    var transcriptCacheInfo by mutableStateOf(CacheInfo(0, 0L))
+        private set
+    var coverCacheInfo by mutableStateOf(CacheInfo(0, 0L))
         private set
     var wallpaper by mutableStateOf(prefs.wallpaper)
         private set
@@ -4118,6 +4124,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         asrCacheMemo.clear()
         transcriptRepoClearAsync()
         toast("已清空文字稿缓存")
+    }
+
+    /** 读取 settings → 缓存面板的真实磁盘占用（不阻塞主线程）。 */
+    fun refreshCacheInfo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val transcripts = transcriptRepository.cacheInfo()
+            val covers = coverRepository.remoteCacheInfo()
+            mainHandler.post {
+                transcriptCacheInfo = transcripts
+                coverCacheInfo = covers
+            }
+        }
+    }
+
+    /** 设置 → 缓存「清空缓存」：真实删除文字稿/译文缓存与远程封面临时文件。 */
+    fun clearAllCaches() {
+        transcriptJob?.cancel()
+        transcriptState = TranscriptUiState.Idle
+        asrCacheMemo.clear()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                transcriptRepository.clearCache()
+                coverRepository.clearRemoteCovers()
+            }
+            transcriptCacheInfo = transcriptRepository.cacheInfo()
+            coverCacheInfo = coverRepository.remoteCacheInfo()
+            toast("缓存已清空")
+        }
     }
 
     private fun transcriptRepoClearAsync() {

@@ -496,11 +496,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 SheetRow(
                     label = "缓存",
-                    supporting = "清空在线文字稿与本机 ASR 转写结果缓存（内置稿与语音模型不受影响）",
-                    value = "清空缓存",
+                    supporting = "查看文字稿 / 译文缓存与封面临时文件的真实占用，或一键清空（内置稿与语音模型不受影响）",
+                    value = "查看 / 清理",
                 ) {
-                    vm.clearTranscriptCache()
-                    sheet = null
+                    sheet = "cache"
                 }
                 SheetSectionLabel("本地能力")
                 SheetRow(
@@ -523,6 +522,35 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 Text(
                     text = "密钥用 Android Keystore 的 AES-GCM 加密后只存本机，界面只显示末四位、不可查看；只有点击 AI 按钮时才会携带密钥请求 Gemini。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
+            "cache" -> GlassSheet(title = "缓存", onDismiss = { sheet = null }) {
+                LaunchedEffect(Unit) { vm.refreshCacheInfo() }
+                SheetSectionLabel("磁盘占用")
+                SheetRow(
+                    label = "文字稿 / 译文缓存",
+                    supporting = "在线文字稿、双语译文与本机 Vosk 转写结果（files/transcripts、files/transcripts_asr）；内置稿与随应用打包内容不计入",
+                    value = "${vm.transcriptCacheInfo.files} 个 · ${formatCacheSize(vm.transcriptCacheInfo.bytes)}",
+                ) {}
+                SheetRow(
+                    label = "封面临时文件",
+                    supporting = "外部 RSS 节目下载的封面原图（files/covers/remote-*.img）；清空后下次显示会按需重新下载",
+                    value = "${vm.coverCacheInfo.files} 张 · ${formatCacheSize(vm.coverCacheInfo.bytes)}",
+                ) {}
+                SheetSectionLabel("清理")
+                SheetRow(
+                    label = "清空缓存",
+                    supporting = "删除上面两类缓存；已下载音频、离线语音模型、订阅、笔记与书签均保留",
+                    value = "清空",
+                ) {
+                    vm.clearAllCaches()
+                }
+                Text(
+                    text = "缓存大小来自本机真实文件统计，不显示虚构占用；内置双语文字稿随应用打包，不占这两类缓存，清空后仍可离线阅读。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -1486,4 +1514,13 @@ private fun SettingsInputBox(
 private fun formatDateTime(ms: Long): String {
     if (ms <= 0L) return "—"
     return java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+}
+
+/** 缓存面板按真实字节显示：小文件用 B/KB，避免 2 KB 被四舍五入成 0.0 MB。 */
+private fun formatCacheSize(bytes: Long): String = when {
+    bytes <= 0L -> "0 B"
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+    bytes < 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format(java.util.Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
 }

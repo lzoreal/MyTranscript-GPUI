@@ -8,6 +8,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** 磁盘缓存统计（文件数与字节数），供设置页展示真实占用。 */
+data class CacheInfo(val files: Int, val bytes: Long)
+
 class TranscriptRepository(private val context: Context) {
     // 近 N 集文字稿 LRU（访问序）：连续浏览多集不再无限累积堆内存。
     private val memory = object : LinkedHashMap<String, TranscriptResult>(16, 0.75f, true) {
@@ -116,6 +119,18 @@ class TranscriptRepository(private val context: Context) {
         }
         if (!force) remember(episode.id, fallback)
         fallback
+    }
+
+    fun cacheInfo(): CacheInfo {
+        var files = 0
+        var bytes = 0L
+        listOf(cacheDir, asrDir).forEach { dir ->
+            dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }?.forEach {
+                files += 1
+                bytes += it.length()
+            }
+        }
+        return CacheInfo(files, bytes)
     }
 
     fun clearCache() {
