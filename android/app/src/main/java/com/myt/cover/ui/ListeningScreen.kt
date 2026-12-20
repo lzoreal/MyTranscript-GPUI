@@ -32,12 +32,6 @@ import com.myt.cover.AppViewModel
 @Composable
 fun ListeningScreen(vm: AppViewModel) {
     val ep = vm.currentEpisode()
-    val state = vm.playbackState
-    val duration = if (ep != null) {
-        (if (state.durationMs > 0L && state.currentMediaId == ep.id) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
-    } else 1L
-    val pos = if (ep != null) vm.progressMs(ep).coerceIn(0L, duration) else 0L
-    val playing = ep != null && state.isPlaying && state.currentMediaId == ep.id
     TintBackground(show = vm.currentShow()) {
         Column(
             modifier = Modifier
@@ -80,44 +74,7 @@ fun ListeningScreen(vm: AppViewModel) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                    Spacer(Modifier.height(34.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Tokens.A22),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth((pos.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
-                                .height(5.dp)
-                                .background(Tokens.Accent),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(formatListeningClock(pos), color = Tokens.T2, fontSize = 12.sp)
-                        Text("-${formatListeningClock((duration - pos).coerceAtLeast(0L))}", color = Tokens.T2, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(30.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(76.dp)
-                            .cleanClick { vm.togglePlay() }
-                            .clip(CircleShape)
-                            .background(Tokens.T1)
-                            .semantics { contentDescription = if (playing) "暂停" else "播放" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MpIcon(
-                            if (playing) MpIconKind.Pause else MpIconKind.Play,
-                            Modifier.size(29.dp),
-                            Tokens.Ink,
-                        )
-                    }
+                    ListeningTransport(vm, ep)
                 }
             }
             Row(
@@ -130,6 +87,54 @@ fun ListeningScreen(vm: AppViewModel) {
                 )
             }
         }
+    }
+}
+
+/** 进度条/时间/播放键独立订阅 tick，标题与封面保持静态。 */
+@Composable
+private fun ListeningTransport(vm: AppViewModel, ep: com.myt.cover.model.Episode) {
+    val state = vm.playbackState
+    val duration = (if (state.durationMs > 0L && state.currentMediaId == ep.id) state.durationMs else ep.durationSec * 1000L)
+        .coerceAtLeast(1L)
+    val pos = vm.progressMs(ep).coerceIn(0L, duration)
+    val playing = state.isPlaying && state.currentMediaId == ep.id
+    Spacer(Modifier.height(34.dp))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(Tokens.A22),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth((pos.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
+                .height(5.dp)
+                .background(Tokens.Accent),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(formatListeningClock(pos), color = Tokens.T2, fontSize = 12.sp)
+        Text("-${formatListeningClock((duration - pos).coerceAtLeast(0L))}", color = Tokens.T2, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(30.dp))
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .cleanClick { vm.togglePlay() }
+            .clip(CircleShape)
+            .background(Tokens.T1)
+            .semantics { contentDescription = if (playing) "暂停" else "播放" },
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(
+            if (playing) MpIconKind.Pause else MpIconKind.Play,
+            Modifier.size(29.dp),
+            Tokens.Ink,
+        )
     }
 }
 
