@@ -204,7 +204,8 @@ impl AppState {
                             .get(text)
                             .map(|(n, _)| n.saturating_add(1))
                             .unwrap_or(1);
-                        let secs = 15u64.saturating_mul(1u64 << (fails.min(4) - 1)).min(240);
+                        let shift = fails.saturating_sub(1).min(4);
+                        let secs = 15u64.saturating_mul(1u64 << shift).min(240);
                         self.rt.tr_failed_mut().insert(
                             text.clone(),
                             (fails, now + std::time::Duration::from_secs(secs)),
