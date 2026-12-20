@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.ColorMatrix
@@ -512,6 +514,14 @@ fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, ba
             )
         }
     }
+}
+
+fun copyPlainText(context: Context, label: String, text: String): Boolean {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+    return runCatching {
+        manager.setPrimaryClip(ClipData.newPlainText(label, text))
+        true
+    }.getOrDefault(false)
 }
 
 fun shareText(context: Context, text: String) {

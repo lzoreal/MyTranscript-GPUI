@@ -251,3 +251,14 @@
 
 - **单集页补齐文字稿预览（对齐原型 `episodeScreen`）**：Android 单集页此前只有顶部「读文字稿」按钮，章节后直接进入广告区间/工具/简介，缺少原型的文字稿预览段落。`EpisodeScreen` 在章节下方新增「文字稿 + 读全文」区：展示 `lines.take(3)` 的真实英文句，开启双语且译文非空时追加中文；「读全文」调用 `vm.openReader(ep.id)`，点任意句调用 `vm.openReaderAt(ep.id, startSec)` 带时间定位；无文字稿时不渲染空壳。
 - **验证**：新增 `android/scripts/episode-preview.ps1` 5 项 UI 断言（节目页打开单集、文字稿/读全文/首句真实稿出现、点读全文进入阅读页并显示「本地真实文字稿」、返回单集后预览仍在）`pass=5 fail=0`，使用内置 SmartLess 真实稿离线复现；全工程 JVM 单测保持 169 项 / 30 suites / failures=0；测试后已清理应用数据。
+
+## 收尾记录（2026-12-21 · 十八）
+
+- **下载时同步缓存文字稿（离线可读）**：对齐原型 `downloadsScreen`「下载的单集会连文字稿一起存下来，离线也能读」，此前 Android 只下载音频/视频，在线文字稿只有在用户主动打开文字稿后才会缓存。现在 `AppViewModel.startDownloadInternal` 在下载成功后，若该集带内置 `transcriptAsset` 或在线 `transcriptUrl`，顺带调用 `TranscriptRepository.load(ep, force = false)` 把在线稿落盘到 `files/transcripts`；`TranscriptRepository` 的在线稿写缓存改为 `.tmp` + `AtomicFiles.replace` 原子替换。下载页说明同步更新。
+- **验证**：新增 `android/scripts/mock-podcast.py`（回环 RSS + 64 KB 假音频 + 远程文字稿 JSON）与 `android/scripts/download-transcript.ps1` 13 项断言：添加订阅 → 进入外部节目页时确认 `files/transcripts` 尚为空 → 点「最新一集」只播放不打开单集页 → 从「我的 → 下载 → 下载当前单集」触发下载 → 校验 `files/downloads/*.audio` 与 `files/transcripts/*.json` 均存在且含真实转写正文 → 移除 `adb reverse` 并停 mock、重启应用后从节目页点「文字稿」仍显示「已缓存的在线真实文字稿」与两句缓存正文，实测 `pass=13 fail=0`；截图 `out/mobile/download-transcript-cached.png`、`download-transcript-offline-reader.png`；测试后已清理应用数据与反向代理。
+
+## 收尾记录（2026-12-21 · 十九）
+
+- **阅读页「更多文字稿操作」补齐原型 `rdmore`**：阅读页顶栏原先直接摆着「离线转写」「重新加载」两个图标，缺少原型中的统一「文字稿」更多面板与复制/导出能力。现在顶栏改为保留「Aa」与「在本集里查找」，新增 `contentDescription="更多文字稿操作"` 的 More 按钮；点击打开「文字稿」面板，含「复制全文」（剪贴板并 toast「已复制 N 段」）、「导出文字稿」（SRT / JSON）、「书签列表」（切到书签 tab）、「阅读设置」、「离线转写（Vosk）」、「重新加载文字稿」。
+- **真实导出与格式化**：新增 `reader/TranscriptExport.kt`（`plain` / `srt` / `json` 纯函数，按双语偏好决定是否附中文；SRT 标准 cue 编号与毫秒时间戳，结束时间不小于开始时间 +1ms）；导出面板选格式后经系统 `CreateDocument` 保存器真实写入用户选择的位置并 toast 文件名，失败给可读 toast。新增 `TranscriptExportTest` 3 项 JVM 单测。
+- **验证**：`android/scripts/reader-more.ps1` 10 项 UI 断言：更多面板展示六项功能；复制全文后在查找框粘贴可看到真实首句「Are you prepared to have your mind expanded…」；导出 SRT/JSON 经系统保存器落盘，`/sdcard/Download/_RE-RELEASE_ Bill Hader_.srt` 头为 `1 / 00:00:01,040 --> 00:00:14,380 / Are you prepared...`，JSON 含 `version: 1`、`bilingual: true`、首句 `text`，实测 `pass=10 fail=0`；截图 `out/mobile/reader-more.png`。回归 `episode-preview.ps1` 5/5、`state-matrix.ps1` 20/20；全工程 JVM 单测 176 项 / 32 suites / failures=0；测试后清理应用数据与临时导出文件。

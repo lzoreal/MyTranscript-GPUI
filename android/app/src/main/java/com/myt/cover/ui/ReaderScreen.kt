@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -45,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -66,6 +69,7 @@ import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.ReaderTextMetrics
 import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
+import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
 
 @Composable
@@ -80,6 +84,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var searchQuery by remember(episodeId) { mutableStateOf("") }
     var hitIndex by remember(episodeId) { mutableStateOf(0) }
     var readerSheet by remember(episodeId) { mutableStateOf(false) }
+    var moreSheet by remember(episodeId) { mutableStateOf(false) }
+    var exportSheet by remember(episodeId) { mutableStateOf(false) }
+    var pendingExport by remember(episodeId) { mutableStateOf<Pair<String, String>?>(null) }
     var asrSheet by remember(episodeId) { mutableStateOf(false) }
     var askSheet by remember(episodeId) { mutableStateOf(false) }
     var adSheet by remember(episodeId) { mutableStateOf(false) }
@@ -89,6 +96,24 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var wordTarget by remember(episodeId) { mutableStateOf<WordTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val writeExport: (android.net.Uri?) -> Unit = { uri ->
+        val pending = pendingExport
+        if (uri != null && pending != null) {
+            val ok = runCatching {
+                val out = context.contentResolver.openOutputStream(uri) ?: error("无法打开目标文件")
+                out.use { it.write(pending.second.toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+            vm.toast(if (ok) "已导出 ${pending.first}" else "导出文字稿失败")
+        }
+        pendingExport = null
+    }
+    val exportSrtLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/x-subrip")
+    ) { uri -> writeExport(uri) }
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> writeExport(uri) }
 
     val lines = (state as? TranscriptUiState.Ready)?.result?.lines.orEmpty()
     val pb = vm.playbackState
@@ -186,16 +211,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .cleanClick { asrSheet = true }
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "离线转写" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(MpIconKind.Mic, Modifier.size(18.dp), Tokens.T2)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
                         .cleanClick { readerSheet = true }
                         .clip(CircleShape)
                         .semantics { contentDescription = "阅读设置" },
@@ -206,12 +221,12 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .cleanClick { vm.loadTranscript(episodeId, force = true) }
+                        .cleanClick { moreSheet = true }
                         .clip(CircleShape)
-                        .semantics { contentDescription = "重新加载文字稿" },
+                        .semantics { contentDescription = "更多文字稿操作" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    MpIcon(MpIconKind.Refresh, Modifier.size(18.dp), Tokens.T2)
+                    MpIcon(MpIconKind.More, Modifier.size(18.dp), Tokens.T2)
                 }
             }
             Row(
@@ -553,6 +568,106 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         if (readerSheet) {
             GlassSheet(title = "阅读设置", onDismiss = { readerSheet = false }) {
                 ReaderSettingsContent(vm)
+            }
+        }
+        if (moreSheet) {
+            GlassSheet(title = "文字稿", onDismiss = { moreSheet = false }) {
+                SheetSectionLabel("本集文字稿")
+                SheetRow(
+                    label = "复制全文",
+                    supporting = if (lines.isEmpty()) "当前没有可复制的文字稿" else "${lines.size} 段 · ${if (vm.bilingual) "英中双语" else "英文原文"}",
+                    onClick = {
+                        if (lines.isEmpty()) {
+                            vm.toast("当前没有可复制的文字稿")
+                        } else {
+                            val ok = copyPlainText(context, "文字稿", TranscriptExport.plain(lines, vm.bilingual))
+                            vm.toast(if (ok) "已复制 ${lines.size} 段" else "复制失败：剪贴板不可用")
+                        }
+                        moreSheet = false
+                    },
+                )
+                SheetRow(
+                    label = "导出文字稿",
+                    supporting = "SRT 字幕 / JSON 数据",
+                    value = "SRT / JSON",
+                    onClick = {
+                        moreSheet = false
+                        exportSheet = true
+                    },
+                )
+                SheetRow(
+                    label = "书签列表",
+                    supporting = "查看这一集保存的全部书签",
+                    value = "${vm.bookmarks.count { it.episodeId == ep.id }} 条",
+                    onClick = {
+                        rdTab = "marks"
+                        moreSheet = false
+                    },
+                )
+                SheetSectionLabel("工具")
+                SheetRow(
+                    label = "阅读设置",
+                    supporting = "字号、行距、双语与自动滚动",
+                    onClick = {
+                        moreSheet = false
+                        readerSheet = true
+                    },
+                )
+                SheetRow(
+                    label = "离线转写（Vosk）",
+                    supporting = "用本机离线语音识别生成本集文字稿",
+                    onClick = {
+                        moreSheet = false
+                        asrSheet = true
+                    },
+                )
+                SheetRow(
+                    label = "重新加载文字稿",
+                    supporting = "忽略缓存，重新读取内置稿或在线稿",
+                    onClick = {
+                        moreSheet = false
+                        vm.loadTranscript(episodeId, force = true)
+                        vm.toast("正在重新加载文字稿…")
+                    },
+                )
+            }
+        }
+        if (exportSheet) {
+            val baseName = ep.title
+                .replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_")
+                .trim()
+                .take(60)
+                .ifBlank { "transcript" }
+            GlassSheet(title = "导出文字稿", onDismiss = { exportSheet = false }) {
+                SheetSectionLabel("选择格式")
+                SheetRow(
+                    label = "SRT 字幕",
+                    supporting = if (lines.isEmpty()) "当前没有可导出的文字稿" else "${lines.size} 段 · 可导入播放器或剪辑软件",
+                    value = if (lines.isEmpty()) null else ".srt",
+                    onClick = {
+                        if (lines.isEmpty()) {
+                            vm.toast("当前没有可导出的文字稿")
+                        } else {
+                            pendingExport = "$baseName.srt" to TranscriptExport.srt(lines, vm.bilingual)
+                            exportSheet = false
+                            exportSrtLauncher.launch("$baseName.srt")
+                        }
+                    },
+                )
+                SheetRow(
+                    label = "JSON 数据",
+                    supporting = if (lines.isEmpty()) "当前没有可导出的文字稿" else "${lines.size} 段 · 起始/结束时间与英中文本",
+                    value = if (lines.isEmpty()) null else ".json",
+                    onClick = {
+                        if (lines.isEmpty()) {
+                            vm.toast("当前没有可导出的文字稿")
+                        } else {
+                            pendingExport = "$baseName.json" to TranscriptExport.json(lines, vm.bilingual)
+                            exportSheet = false
+                            exportJsonLauncher.launch("$baseName.json")
+                        }
+                    },
+                )
             }
         }
         if (asrSheet) {
