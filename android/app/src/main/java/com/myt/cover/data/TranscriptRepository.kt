@@ -33,8 +33,8 @@ class TranscriptRepository(private val context: Context) {
         return AsrTranscriptCodec.decode(raw)
     }
 
-    /** 保存离线 ASR 结果到独立缓存目录；下次打开文字稿优先展示（force 刷新可回退在线稿）。 */
-    fun saveAsrCache(episodeId: String, result: TranscriptResult) {
+    /** 保存离线 ASR 结果到独立缓存目录；编码/写盘/替换全部在 IO 线程完成。 */
+    suspend fun saveAsrCache(episodeId: String, result: TranscriptResult) = withContext(Dispatchers.IO) {
         val file = asrCacheFile(episodeId)
         runCatching {
             val tmp = File(asrDir, file.name + ".tmp")
