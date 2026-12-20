@@ -334,6 +334,7 @@ pub fn page_head(
                     .min_w(px(0.))
                     .child(
                         div()
+                            .font_family("Consolas")
                             .text_size(px(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent)
@@ -343,7 +344,8 @@ pub fn page_head(
                         div()
                             .mt(px(6.))
                             .font_family("Segoe UI")
-                            .text_size(px(28.))
+                            .text_size(px(26.))
+                            .line_height(px(30.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.ink)
                             .child(title.to_string()),
@@ -351,7 +353,7 @@ pub fn page_head(
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(13.))
+                            .text_size(px(12.5))
                             .text_color(p.muted)
                             .child(sub.to_string()),
                     ),
@@ -405,6 +407,13 @@ pub fn page_head(
             .child(right);
     }
     if p.pack.island() {
+        // Glass2 沿用基础 `.page h1{font:800 var(--fs-h2)/1.15}` = 26px；
+        // 液态玻璃覆写为 `font:600 clamp(26px,2.6vw,34px)/1.15`，1440 下 34px。
+        let (title_size, title_weight) = if p.pack == crate::theme::Pack::Glass2 {
+            (26., FontWeight::EXTRA_BOLD)
+        } else {
+            (34., FontWeight::SEMIBOLD)
+        };
         return div()
             .flex()
             .flex_wrap()
@@ -424,15 +433,16 @@ pub fn page_head(
                         div()
                             .mt(px(6.))
                             .font_family(p.font())
-                            .text_size(px(40.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(title_size))
+                            .font_weight(title_weight)
                             .text_color(p.ink)
                             .child(title.to_string()),
                     )
                     .child(
                         div()
-                            .mt(px(8.))
+                            .mt(px(6.))
                             .text_size(px(12.5))
+                            .line_height(px(20.))
                             .text_color(p.muted)
                             .child(sub.to_string()),
                     ),
