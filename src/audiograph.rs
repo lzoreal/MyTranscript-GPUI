@@ -238,43 +238,90 @@ pub fn store_cached(id: &str, g: &Graph) {
 }
 
 /// 简易 WAV（16bit PCM）读取，只给测试和「没有 symphonia 编解码器」时兜底。
+///
+/// 所有 chunk 都按文件边界校验：坏 WAV 只返回错误，不能越界 panic 或死循环。
 pub fn analyze_wav(path: &Path) -> crate::error::AppResult<Graph> {
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
     f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-    if bytes.len() < 44 || &bytes[0..4] != b"RIFF" {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("不是 WAV".into());
     }
     let mut rate = 44_100usize;
     let mut ch = 1usize;
     let mut bits = 16usize;
-    let mut data_at = 44usize;
+    let mut saw_fmt = false;
+    let mut saw_data = false;
+    let mut data_at = 0usize;
+    let mut data_end = 0usize;
     let mut i = 12usize;
     while i + 8 <= bytes.len() {
         let id = &bytes[i..i + 4];
         let size =
             u32::from_le_bytes([bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]]) as usize;
+        let body = i + 8;
+        let end = body.checked_add(size).ok_or("WAV chunk 长度溢出")?;
         if id == b"fmt " {
-            ch = u16::from_le_bytes([bytes[i + 10], bytes[i + 11]]) as usize;
-            rate = u32::from_le_bytes([bytes[i + 12], bytes[i + 13], bytes[i + 14], bytes[i + 15]])
-                as usize;
-            bits = u16::from_le_bytes([bytes[i + 22], bytes[i + 23]]) as usize;
+            if size < 16 {
+                return Err("WAV fmt 块过短".into());
+            }
+            if end > bytes.len() {
+                return Err("WAV fmt 块超出文件长度".into());
+            }
+            ch = u16::from_le_bytes([bytes[body + 2], bytes[body + 3]]) as usize;
+            rate = u32::from_le_bytes([
+                bytes[body + 4],
+                bytes[body + 5],
+                bytes[body + 6],
+                bytes[body + 7],
+            ]) as usize;
+            bits = u16::from_le_bytes([bytes[body + 14], bytes[body + 15]]) as usize;
+            if ch == 0 || ch > 64 {
+                return Err("WAV 声道数不合法".into());
+            }
+            if rate == 0 || rate > 768_000 {
+                return Err("WAV 采样率不合法".into());
+            }
+            saw_fmt = true;
         } else if id == b"data" {
-            data_at = i + 8;
+            // 流式生成的 WAV 常把 data 长度写成 0/0xFFFFFFFF：夹到文件尾，不越界。
+            data_at = body;
+            data_end = end.min(bytes.len());
+            saw_data = true;
             break;
+        } else if end > bytes.len() {
+            return Err("WAV chunk 超出文件长度".into());
         }
-        i += 8 + size + (size & 1);
+        let next = body
+            .checked_add(size)
+            .and_then(|x| x.checked_add(size & 1))
+            .ok_or("WAV chunk 偏移溢出")?;
+        if next <= i {
+            return Err("WAV chunk 偏移异常".into());
+        }
+        i = next;
+    }
+    if !saw_fmt {
+        return Err("WAV 缺少 fmt 块".into());
+    }
+    if !saw_data {
+        return Err("WAV 缺少 data 块".into());
     }
     if bits != 16 {
         return Err("只支持 16bit PCM".into());
     }
-    let per = (rate as f32 * STEP).round().max(1.) as usize;
+    let data_len = data_end.saturating_sub(data_at);
+    let step = 2usize.checked_mul(ch).ok_or("WAV 声道数过大")?;
+    if step == 0 {
+        return Err("WAV 声道数不合法".into());
+    }
+    let per = ((rate as f32 * STEP).round().max(1.)) as usize;
     let mut rms = Vec::new();
     let mut acc = 0f64;
     let mut n = 0usize;
     let mut peak = 0f32;
     let mut j = data_at;
-    while j + 2 * ch <= bytes.len() {
+    while j + step <= data_at + data_len {
         let mut s = 0f32;
         for c in 0..ch {
             let v = i16::from_le_bytes([bytes[j + c * 2], bytes[j + c * 2 + 1]]) as f32 / 32768.;
@@ -289,7 +336,7 @@ pub fn analyze_wav(path: &Path) -> crate::error::AppResult<Graph> {
             acc = 0.;
             n = 0;
         }
-        j += 2 * ch;
+        j += step;
     }
     if n > 0 {
         rms.push((acc / n as f64).sqrt() as f32);
@@ -376,6 +423,66 @@ mod tests {
         assert!(!g2.silences.is_empty());
         assert!((g2.len_secs() - 4.0).abs() < 0.2);
         let _ = std::fs::remove_file(path);
+    }
+
+    /// 畸形 WAV 不能 panic / 死循环：fmt 太短、声道 0、块越界、未知块 size=0 都要有确定结果。
+    #[test]
+    fn malformed_wav_is_rejected_without_panic() {
+        fn analyze_bytes(name: &str, bytes: &[u8]) -> crate::error::AppResult<Graph> {
+            let path = std::env::temp_dir()
+                .join(format!("myt-graph-bad-{}-{name}.wav", std::process::id()));
+            std::fs::write(&path, bytes).unwrap();
+            let r = analyze_wav(&path);
+            let _ = std::fs::remove_file(&path);
+            r
+        }
+        let mut base = Vec::new();
+        base.extend(b"RIFF");
+        base.extend(&0u32.to_le_bytes());
+        base.extend(b"WAVE");
+        // fmt 长度只有 8（旧实现会越界读 bytes[i+22..i+23]）
+        let mut short_fmt = base.clone();
+        short_fmt.extend(b"fmt ");
+        short_fmt.extend(&8u32.to_le_bytes());
+        short_fmt.extend(&[0u8; 8]);
+        assert!(analyze_bytes("short-fmt", &short_fmt).is_err());
+        // 声道数为 0
+        let mut zero_ch = base.clone();
+        zero_ch.extend(b"fmt ");
+        zero_ch.extend(&16u32.to_le_bytes());
+        zero_ch.extend(&1u16.to_le_bytes());
+        zero_ch.extend(&0u16.to_le_bytes()); // ch = 0
+        zero_ch.extend(&16_000u32.to_le_bytes());
+        zero_ch.extend(&32_000u32.to_le_bytes());
+        zero_ch.extend(&2u16.to_le_bytes());
+        zero_ch.extend(&16u16.to_le_bytes());
+        zero_ch.extend(b"data");
+        zero_ch.extend(&4u32.to_le_bytes());
+        zero_ch.extend(&[0u8; 4]);
+        assert!(analyze_bytes("zero-ch", &zero_ch).is_err());
+        // fmt 块声称长度超出文件
+        let mut huge_fmt = base.clone();
+        huge_fmt.extend(b"fmt ");
+        huge_fmt.extend(&(10_000u32).to_le_bytes());
+        huge_fmt.extend(&[0u8; 16]);
+        assert!(analyze_bytes("huge-fmt", &huge_fmt).is_err());
+        // 未知块 size=0 后仍能继续读到 fmt + data（不能死循环）
+        let mut zero_chunk = base.clone();
+        zero_chunk.extend(b"junk");
+        zero_chunk.extend(&0u32.to_le_bytes());
+        zero_chunk.extend(b"fmt ");
+        zero_chunk.extend(&16u32.to_le_bytes());
+        zero_chunk.extend(&1u16.to_le_bytes());
+        zero_chunk.extend(&1u16.to_le_bytes());
+        zero_chunk.extend(&16_000u32.to_le_bytes());
+        zero_chunk.extend(&32_000u32.to_le_bytes());
+        zero_chunk.extend(&2u16.to_le_bytes());
+        zero_chunk.extend(&16u16.to_le_bytes());
+        zero_chunk.extend(b"data");
+        zero_chunk.extend(&4u32.to_le_bytes());
+        zero_chunk.extend(&[1u8, 0, 1, 0]);
+        let g = analyze_bytes("zero-chunk", &zero_chunk).expect("未知空块应跳过");
+        assert!(!g.rms.is_empty());
     }
 
     #[test]
