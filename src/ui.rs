@@ -316,6 +316,48 @@ pub fn page_head(
     }
     // 玻璃包（液态玻璃）：真壳 `.page-head` 无底线，眉标是 11px 字距 accent，
     // 标题 sans 40/1.1，副标 12.5 muted（对齐 1440-liquid-glass-settings/library）。
+    if p.pack == crate::theme::Pack::MinimalMaxi {
+        return div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap(px(16.))
+            .pt(px(18.))
+            .pb(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .flex_shrink_1()
+                    .min_w(px(0.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.accent)
+                            .child(tracked(kicker)),
+                    )
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .font_family("Segoe UI")
+                            .text_size(px(28.))
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .text_color(p.ink)
+                            .child(title.to_string()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .text_size(px(13.))
+                            .text_color(p.muted)
+                            .child(sub.to_string()),
+                    ),
+            )
+            .child(right);
+    }
     if p.pack.island() {
         return div()
             .flex()

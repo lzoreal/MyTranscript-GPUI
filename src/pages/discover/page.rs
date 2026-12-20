@@ -17,8 +17,9 @@ impl AppState {
             return self.discover_console(p, cx);
         }
         let liquid = p.pack == crate::theme::Pack::LiquidGlass;
-        let light = p.pack == crate::theme::Pack::Glass2;
-        let custom = liquid || light;
+        let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
+        let light = p.pack == crate::theme::Pack::Glass2 || maxi;
+        let custom = liquid || light || maxi;
         let dtab = self.ui.disc_tab().min(2);
         let shows = self.library.catalog().shows.clone();
         let tab = self.ui.tab();
@@ -73,6 +74,11 @@ impl AppState {
                 .child(
                     ui::pill_button(self.rt.motion(), p, "选择导入内置源", custom)
                         .when(custom, |d| d.rounded(px(999.)))
+                        .when(maxi, |d| {
+                            d.bg(gpui::rgb(0x0b0b0c))
+                                .border_color(gpui::rgb(0x0b0b0c))
+                                .text_color(gpui::rgb(0xffffff))
+                        })
                         .id("disc-builtin")
                         .on_click(cx.listener(|this, _, _, cx| {
                             *this.ui.sheet_mut() = Some(crate::app::Sheet::Builtin);
@@ -87,7 +93,13 @@ impl AppState {
                                 .border_color(gpui::rgba(0xffffff26))
                                 .text_color(gpui::rgba(0xe6f2ffff))
                         })
-                        .when(light, |d| {
+                        .when(maxi, |d| {
+                            d.rounded(px(999.))
+                                .bg(gpui::rgb(0xffffff))
+                                .border_color(p.ink)
+                                .text_color(p.ink)
+                        })
+                        .when(light && !maxi, |d| {
                             d.rounded(px(999.))
                                 .bg(gpui::rgba(0xffffffe6))
                                 .border_color(gpui::rgba(0xffffffd9))
@@ -139,6 +151,13 @@ impl AppState {
             if poster {
                 // AES-01「去容器」：海报墙下正文卡不留底/描边/圆角，内容直接落在暗房底上。
                 d.child(inner)
+            } else if maxi {
+                d.mb(px(16.))
+                    .border_1()
+                    .border_color(gpui::rgb(0xdeddd6))
+                    .bg(gpui::rgb(0xffffff))
+                    .rounded(px(2.))
+                    .child(inner)
             } else if light {
                 // 真壳 glass2 `.card`：白 45% 玻璃 + 白 72% 边 + 22 圆角。
                 d.border_1()
@@ -158,6 +177,24 @@ impl AppState {
             }
         };
         let card_head = |title: &str, tail: String| {
+            if maxi {
+                return div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .px(px(24.))
+                    .pt(px(22.))
+                    .pb(px(14.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child(title.to_string()),
+                    )
+                    .child(div().text_size(px(10.5)).text_color(p.muted).child(tail));
+            }
             if custom {
                 // 真壳玻璃包区块头：无底线，14 半粗标题 + 右侧 11 muted 尾标。
                 let title_c = if light { p.ink } else { gpui::rgba(0xeef6ffff) };
@@ -262,16 +299,21 @@ impl AppState {
                     .px(px(11.))
                     .rounded(px(if light { 12. } else { 8. }))
                     .border_1()
-                    .border_color(if light {
+                    .border_color(if maxi {
+                        p.line
+                    } else if light {
                         gpui::rgba(0x16223a14)
                     } else {
                         gpui::rgba(0xffffff1a)
                     })
-                    .bg(if light {
+                    .bg(if maxi {
+                        p.bg
+                    } else if light {
                         gpui::rgba(0xffffff8c)
                     } else {
                         gpui::rgba(0xffffff0b)
                     })
+                    .when(maxi, |d| d.rounded(px(2.)))
                     .cursor_text()
                     .child(
                         div()
@@ -362,16 +404,21 @@ impl AppState {
                     .py(px(5.))
                     .rounded(px(11.))
                     .border_1()
-                    .border_color(if light {
+                    .border_color(if maxi {
+                        p.line
+                    } else if light {
                         gpui::rgba(0xffffffd9)
                     } else {
                         gpui::rgba(0xffffff1a)
                     })
-                    .bg(if light {
+                    .bg(if maxi {
+                        gpui::rgb(0xffffff)
+                    } else if light {
                         gpui::rgba(0xffffffb8)
                     } else {
                         gpui::rgba(0xffffff0b)
                     })
+                    .when(maxi, |d| d.rounded(px(2.)))
                     .child(icons::icon("search", 14., p.muted))
                     .child(div().flex_1().min_w(px(0.)).child(field))
                     .child(go)
@@ -607,7 +654,9 @@ impl AppState {
                     .px(px(10.))
                     .rounded(px(if light { 999. } else { 8. }))
                     .border_1()
-                    .border_color(if light {
+                    .border_color(if maxi {
+                        p.line
+                    } else if light {
                         gpui::rgba(0x16223a14)
                     } else {
                         gpui::rgba(0xffffff1a)
@@ -619,7 +668,8 @@ impl AppState {
                     })
                     .line_height(px(12.5))
                     .text_size(px(12.5))
-                    .text_color(p.ink);
+                    .text_color(p.ink)
+                    .when(maxi, |d| d.rounded(px(999.)).bg(gpui::rgb(0xffffff)));
             } else {
                 d = d
                     .gap(px(10.))
@@ -658,7 +708,9 @@ impl AppState {
 
         // 4 列封面网格。真站 `.pod-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}`
         // 是等分列、随容器收缩，不是写死 320 —— 浮岛侧栏吃掉一条竖带后照样四列放得下。
-        let page_w = if custom {
+        let page_w = if maxi {
+            (self.ui.content_w() - 310.).max(320.)
+        } else if custom {
             (self.ui.content_w() - 34.).max(320.)
         } else {
             match p.kind {
@@ -684,7 +736,9 @@ impl AppState {
                     .border_1()
                     .border_color(self.rt.motion().hover_color(
                         format!("disccard-{slug}"),
-                        if light {
+                        if maxi {
+                            p.line
+                        } else if light {
                             gpui::rgba(0xffffffcc)
                         } else if liquid {
                             gpui::rgba(0xffffff1f)
@@ -693,7 +747,9 @@ impl AppState {
                         },
                         p.accent,
                     ))
-                    .bg(if light {
+                    .bg(if maxi {
+                        gpui::rgb(0xffffff)
+                    } else if light {
                         gpui::rgba(0xffffff8c)
                     } else if liquid {
                         gpui::rgba(0xffffff0d)
@@ -701,6 +757,7 @@ impl AppState {
                         p.surface()
                     })
                     .when(custom, |d| d.rounded(px(16.)).overflow_hidden())
+                    .when(maxi, |d| d.rounded(px(2.)))
                     .cursor_pointer()
                     .child(
                         self.rt
