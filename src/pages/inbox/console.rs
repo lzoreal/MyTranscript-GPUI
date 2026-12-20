@@ -293,7 +293,11 @@ impl AppState {
             p,
             "FAVORITES",
             "收藏",
-            "单集级收藏；书签收藏的是文字稿里的句子。",
+            if p.pack.island() {
+                "单集级收藏。"
+            } else {
+                "单集级收藏；书签收藏的是文字稿里的句子。"
+            },
             div(),
         );
         let mut favs: Vec<Episode> = self
@@ -557,7 +561,7 @@ impl AppState {
             .gap(px(10.))
             // AES-01：海报墙「去容器」——快速记录表单不留外层卡，输入框自己就是控件。
             .when(!p.pack.poster(), |d| {
-                d.p(px(18.))
+                d.p(px(if p.pack.island() { 22. } else { 18. }))
                     .border_1()
                     .border_color(p.surface_line())
                     .rounded(p.r(13.))
@@ -595,8 +599,20 @@ impl AppState {
                             .px(px(11.))
                             .border_1()
                             .border_color(p.line)
-                            .rounded(if p.pack.poster() { p.r(8.) } else { p.r(9.) })
-                            .bg(if p.pack.poster() { p.panel } else { p.bg })
+                            .rounded(if p.pack.island() {
+                                px(12.)
+                            } else if p.pack.poster() {
+                                p.r(8.)
+                            } else {
+                                p.r(9.)
+                            })
+                            .bg(if p.pack.island() {
+                                gpui::rgba(0xffffff0e)
+                            } else if p.pack.poster() {
+                                p.panel
+                            } else {
+                                p.bg
+                            })
                             .cursor_pointer()
                             .child(div().text_size(px(12.5)).text_color(p.ink).child(
                                 if self.ui.note_show().is_empty() {
@@ -851,8 +867,13 @@ impl AppState {
                 div()
                     .flex()
                     .items_start()
-                    .gap(px(16.))
-                    .child(div().w(px(551.)).flex_none().child(form))
+                    .gap(px(if p.pack.island() { 17. } else { 16. }))
+                    .child(
+                        div()
+                            .w(px(if p.pack.island() { 575. } else { 551. }))
+                            .flex_none()
+                            .child(form),
+                    )
                     .child(div().flex_1().min_w(px(0.)).child(recent)),
             )
     }

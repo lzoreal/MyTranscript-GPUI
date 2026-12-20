@@ -150,20 +150,33 @@ impl AppState {
             .when(!p.pack.poster(), |d| d.h(px(41.)))
             .pl(px(13.))
             .pr(px(6.))
-            .rounded(px(11.))
-            .border_1()
-            .border_color(if focused {
-                p.accent
-            } else if p.pack.poster() {
-                gpui::rgba(0xffffff1a)
-            } else {
-                p.line
+            .when(p.pack.island(), |d| {
+                d.rounded_full()
+                    .border_1()
+                    .border_color(if focused {
+                        p.accent
+                    } else {
+                        gpui::rgba(0xffffff20)
+                    })
+                    .bg(gpui::rgba(0x060b1566))
             })
-            .bg(if p.pack.poster() {
-                gpui::rgba(0xffffff0b)
-            } else {
-                p.panel
+            .when(!p.pack.island(), |d| {
+                d.rounded(px(11.))
+                    .border_1()
+                    .border_color(if focused {
+                        p.accent
+                    } else if p.pack.poster() {
+                        gpui::rgba(0xffffff1a)
+                    } else {
+                        p.line
+                    })
+                    .bg(if p.pack.poster() {
+                        gpui::rgba(0xffffff0b)
+                    } else {
+                        p.panel
+                    })
             })
+            .when(p.pack.island() && focused, |d| d.border_color(p.accent))
             .cursor_text()
             .child(icons::icon("search", 14., p.dim))
             .child(field)
@@ -231,12 +244,15 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .px(px(11.))
-                .py(px(8.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(p.line)
-                .when(p.pack.poster(), |d| d.bg(gpui::rgba(0xffffff0b)))
+                .when(p.pack.island(), |d| d.mt(px(4.)).mb(px(6.)))
+                .when(!p.pack.island(), |d| {
+                    d.px(px(11.))
+                        .py(px(8.))
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(p.line)
+                        .when(p.pack.poster(), |x| x.bg(gpui::rgba(0xffffff0b)))
+                })
                 .child(
                     div()
                         .flex_1()
@@ -444,9 +460,23 @@ impl AppState {
                         })),
                 );
             }
-            let empty_text =
-                "还没有下载到本机的单集。在单集页点「⤓ 整集下载」，离线后可在没有网络时播放。";
-            if p.pack.poster() {
+            let empty_text = if p.pack.island() {
+                "还没有下载到本机的单集。在单集页点「⤓ 整集下载」。"
+            } else {
+                "还没有下载到本机的单集。在单集页点「⤓ 整集下载」，离线后可在没有网络时播放。"
+            };
+            if p.pack.island() {
+                card = card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .h(px(260.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child(empty_text),
+                );
+            } else if p.pack.poster() {
                 card = card.child(div().my(px(14.)).child(Self::con_empty(
                     p,
                     empty_text,

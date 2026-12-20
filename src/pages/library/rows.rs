@@ -42,6 +42,88 @@ impl AppState {
             .current_episode()
             .map(|e| e.id == id && self.library.playing())
             .unwrap_or(false);
+        if removable && p.pack.island() {
+            // 真壳收藏页 `.ep-row`：封面 + 标题 + `show · 日期`，右侧只有星标取消按钮。
+            return div()
+                .id(format!("eprow-{}", id))
+                .relative()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(64.))
+                .px(px(16.))
+                .py(px(12.))
+                .border_b_1()
+                .border_color(p.line2)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(found) = this
+                        .library
+                        .episodes()
+                        .iter()
+                        .find(|e| e.id == click_id)
+                        .cloned()
+                    {
+                        this.play_episode(found, cx);
+                    }
+                }))
+                .child(ui::cover(
+                    self.rt.art(),
+                    ui::initial_of(&ep.show),
+                    40.,
+                    &ep.slug,
+                    6.,
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_family(p.font())
+                                .text_size(px(13.))
+                                .line_height(px(18.85))
+                                .overflow_hidden()
+                                .child(short(&ep.title, 52)),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .text_size(px(10.))
+                                .text_color(p.muted)
+                                .child(format!("{} · {}", ep.show, ep.date)),
+                        ),
+                )
+                .child(
+                    div()
+                        .id(format!("eprow-unfav-{}", id))
+                        .size(px(30.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(14.))
+                        .text_color(gpui::rgba(0xffffffb0))
+                        .cursor_pointer()
+                        .hover(|s| s.text_color(p.accent))
+                        .tooltip(crate::ui::tip("取消收藏"))
+                        .child("★")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.library.favorites_mut().remove(&fav_id);
+                            this.save();
+                            let undo_id = fav_id.clone();
+                            this.toast_undo(
+                                "已取消收藏",
+                                crate::state::ui::UndoAction::FavEpisode { id: undo_id },
+                                cx,
+                            );
+                            cx.notify();
+                        })),
+                )
+                .into_any_element();
+        }
         div()
             .id(format!("eprow-{}", id))
             .relative()

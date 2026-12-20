@@ -311,16 +311,27 @@ impl AppState {
         let mut area = div().relative().h(px(h));
         if !bare {
             let poster = p.pack.poster();
+            let island = p.pack.island();
             area = area
                 .rounded(if poster {
                     p.r(8.)
+                } else if island && note {
+                    px(12.)
                 } else {
                     p.r(if note { 9. } else { 8. })
                 })
                 .border_1()
-                .border_color(if focused { p.accent } else { p.line })
+                .border_color(if focused {
+                    p.accent
+                } else if island && note {
+                    gpui::rgba(0xffffff24)
+                } else {
+                    p.line
+                })
                 .bg(if poster {
                     p.panel
+                } else if island && note {
+                    gpui::rgba(0xffffff0e)
                 } else if note {
                     p.bg
                 } else if focused {
