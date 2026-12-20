@@ -554,11 +554,11 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                     Spacer(Modifier.width(8.dp))
                     PrimaryPill(
-                        text = "保存",
+                        text = if (vm.aiKeySaving) "保存中…" else "保存",
                         height = 32.dp,
                         fontSize = 12.sp,
                         onClick = {
-                            if (vm.saveAiKey(keyInput)) keyInput = ""
+                            if (!vm.aiKeySaving && vm.saveAiKey(keyInput)) keyInput = ""
                         },
                     )
                 }
@@ -1058,11 +1058,11 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                     Spacer(Modifier.width(8.dp))
                     PrimaryPill(
-                        text = "保存",
+                        text = if (vm.webDavSaving) "保存中…" else "保存",
                         height = 32.dp,
                         fontSize = 12.sp,
                         onClick = {
-                            if (vm.saveWebDavConfig(urlInput, userInput, passInput)) passInput = ""
+                            if (!vm.webDavSaving && vm.saveWebDavConfig(urlInput, userInput, passInput)) passInput = ""
                         },
                     )
                 }

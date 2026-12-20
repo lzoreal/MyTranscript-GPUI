@@ -361,6 +361,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var webDavHasPassword by mutableStateOf(false)
         private set
+    /** Keystore 加解密在 IO 线程进行，期间置位供设置页显示「保存中…」并防重复提交。 */
+    var webDavSaving by mutableStateOf(false)
+        private set
     var syncBusy by mutableStateOf(false)
         private set
     var syncMessage by mutableStateOf<String?>(null)
@@ -429,6 +432,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 只展示「已配置 · …末四位」；完整密钥不进 UI/日志。 */
     var aiKeyMask by mutableStateOf(AiKeyRules.mask(null))
+        private set
+    var aiKeySaving by mutableStateOf(false)
         private set
     var aiTesting by mutableStateOf(false)
         private set
@@ -1791,19 +1796,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val newUser = userRaw.trim()
         val endpointChanged = normalized != webDavUrl || newUser != webDavUser
         if (passwordRaw.isEmpty() && endpointChanged && webDavHasPassword) {
-            runCatching { webDavSecretStore.clear() }
+            if (webDavSaving) return false
             webDavPassword = ""
             webDavHasPassword = false
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { runCatching { webDavSecretStore.clear() } }
+            }
             toast("WebDAV 地址或用户名已变更，请重新输入应用密码后保存")
             return false
         }
         if (passwordRaw.isNotEmpty()) {
-            if (!webDavSecretStore.save(passwordRaw)) {
-                toast("无法加密保存 WebDAV 密码，未保存配置")
-                return false
+            if (webDavSaving) return false
+            webDavSaving = true
+            viewModelScope.launch {
+                val ok = withContext(Dispatchers.IO) { webDavSecretStore.save(passwordRaw) }
+                webDavSaving = false
+                if (!ok) {
+                    toast("无法加密保存 WebDAV 密码，未保存配置")
+                    return@launch
+                }
+                webDavPassword = passwordRaw
+                webDavHasPassword = true
+                webDavUrl = normalized
+                webDavUser = newUser
+                prefs.webDavUrl = webDavUrl
+                prefs.webDavUser = webDavUser
+                syncMessage = null
+                toast("已保存 WebDAV 配置 · ${WebDavRules.hostLabel(normalized)}")
             }
-            webDavPassword = passwordRaw
-            webDavHasPassword = true
+            return true
         }
         webDavUrl = normalized
         webDavUser = newUser
@@ -2148,15 +2169,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("API Key 格式无效：不能含空格，长度需在 12–256 位之间")
             return false
         }
-        if (!aiSecretStore.save(key)) {
-            toast("保存失败：本机安全密钥库不可用")
-            return false
+        // Keystore 查找、AES-GCM 加密与落盘在 IO 线程完成，主线程只贴状态。
+        if (aiKeySaving) return false
+        aiKeySaving = true
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { aiSecretStore.save(key) }
+            aiKeySaving = false
+            if (ok) {
+                aiApiKey = key
+                aiConfigured = true
+                aiKeyMask = AiKeyRules.mask(key)
+                aiTestMessage = null
+                toast("已保存 Gemini API Key（界面只显示末四位）")
+            } else {
+                toast("保存失败：本机安全密钥库不可用")
+            }
         }
-        aiApiKey = key
-        aiConfigured = true
-        aiKeyMask = AiKeyRules.mask(key)
-        aiTestMessage = null
-        toast("已保存 Gemini API Key（界面只显示末四位）")
         return true
     }
 
@@ -2164,11 +2192,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         aiTestJob?.cancel()
         aiTesting = false
         aiTestMessage = null
-        aiSecretStore.clear()
         aiApiKey = null
         aiConfigured = false
         aiKeyMask = AiKeyRules.mask(null)
-        toast("已清除 Gemini API Key")
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { aiSecretStore.clear() }
+            toast("已清除 Gemini API Key")
+        }
     }
 
     fun applyAiModel(model: String) {
