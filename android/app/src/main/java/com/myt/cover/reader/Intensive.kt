@@ -1,5 +1,6 @@
 package com.myt.cover.reader
 
+import com.myt.cover.rust.RustCore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,17 +15,22 @@ data class NoteItem(
 /**
  * 「精听四步」（对齐 gpui-probe `src/player/intensive.rs`）：
  * 盲听 / 看稿 / 跟读 / 复述；进度按集落盘，提示文案与空态逐字对齐。
+ * 步骤推进、提示文案与持久化编解码优先走共享 Rust 内核（`mt_mobile::intensive`），失败时回退 `*Kotlin`。
  */
 object Intensive {
 
-    val NAMES = listOf("盲听", "看稿", "跟读", "复述")
+    private val NAMES_FALLBACK = listOf("盲听", "看稿", "跟读", "复述")
 
-    val HINTS = listOf(
+    val NAMES: List<String> = RustCore.intensiveNames() ?: NAMES_FALLBACK
+
+    private val HINTS_FALLBACK = listOf(
         "先不看文字，听 30 秒抓大意。文字会被模糊，但不锁滚动。",
         "恢复文字：对着当前句看一遍生词和连读。",
         "当前句连播 3 遍，跟着音频开口。",
         "合上文字，用一句话复述；写下来就存进本集笔记。",
     )
+
+    val HINTS: List<String> = RustCore.intensiveHints() ?: HINTS_FALLBACK
 
     const val DONE_HINT = "这集四步都走完了。可以重来，或去下一集。"
 
@@ -32,15 +38,30 @@ object Intensive {
 
     /** 当前步骤里第一个未完成的下标；四步都完成返回 null。 */
     fun nextStep(steps: List<Boolean>): Int? {
+        val r = RustCore.intensiveNextStep(steps)
+        if (r != null) return if (r < 0) null else r
+        return nextStepKotlin(steps)
+    }
+
+    internal fun nextStepKotlin(steps: List<Boolean>): Int? {
         for (i in 0 until 4) if (steps.getOrNull(i) != true) return i
         return null
     }
 
-    fun doneCount(steps: List<Boolean>): Int = (0 until 4).count { steps.getOrNull(it) == true }
+    fun doneCount(steps: List<Boolean>): Int =
+        RustCore.intensiveDoneCount(steps) ?: doneCountKotlin(steps)
 
-    fun hint(steps: List<Boolean>): String = nextStep(steps)?.let { HINTS[it] } ?: DONE_HINT
+    internal fun doneCountKotlin(steps: List<Boolean>): Int = (0 until 4).count { steps.getOrNull(it) == true }
 
-    fun markStep(steps: List<Boolean>, index: Int): List<Boolean> {
+    fun hint(steps: List<Boolean>): String =
+        RustCore.intensiveHint(steps) ?: hintKotlin(steps)
+
+    internal fun hintKotlin(steps: List<Boolean>): String = nextStepKotlin(steps)?.let { HINTS_FALLBACK[it] } ?: DONE_HINT
+
+    fun markStep(steps: List<Boolean>, index: Int): List<Boolean> =
+        RustCore.intensiveMarkStep(steps, index) ?: markStepKotlin(steps, index)
+
+    internal fun markStepKotlin(steps: List<Boolean>, index: Int): List<Boolean> {
         val out = MutableList(4) { steps.getOrNull(it) == true }
         if (index in 0..3) out[index] = true
         return out
@@ -50,7 +71,10 @@ object Intensive {
 
     // ---------- 持久化编解码 ----------
 
-    fun encodeProgress(progress: Map<String, List<Boolean>>): String {
+    fun encodeProgress(progress: Map<String, List<Boolean>>): String =
+        RustCore.intensiveEncodeProgress(progress) ?: encodeProgressKotlin(progress)
+
+    internal fun encodeProgressKotlin(progress: Map<String, List<Boolean>>): String {
         val root = JSONObject()
         progress.forEach { (id, steps) ->
             val arr = JSONArray()
@@ -61,6 +85,12 @@ object Intensive {
     }
 
     fun decodeProgress(raw: String?): Map<String, List<Boolean>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        RustCore.intensiveDecodeProgress(raw)?.let { return it }
+        return decodeProgressKotlin(raw)
+    }
+
+    internal fun decodeProgressKotlin(raw: String?): Map<String, List<Boolean>> {
         if (raw.isNullOrBlank()) return emptyMap()
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
         val out = LinkedHashMap<String, List<Boolean>>()
@@ -74,7 +104,10 @@ object Intensive {
         return out
     }
 
-    fun encodeNotes(notes: List<NoteItem>): String {
+    fun encodeNotes(notes: List<NoteItem>): String =
+        RustCore.intensiveEncodeNotes(notes) ?: encodeNotesKotlin(notes)
+
+    internal fun encodeNotesKotlin(notes: List<NoteItem>): String {
         val arr = JSONArray()
         notes.forEach { n ->
             arr.put(
@@ -89,6 +122,12 @@ object Intensive {
     }
 
     fun decodeNotes(raw: String?): List<NoteItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        RustCore.intensiveDecodeNotes(raw)?.let { return it }
+        return decodeNotesKotlin(raw)
+    }
+
+    internal fun decodeNotesKotlin(raw: String?): List<NoteItem> {
         if (raw.isNullOrBlank()) return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val out = ArrayList<NoteItem>(arr.length())

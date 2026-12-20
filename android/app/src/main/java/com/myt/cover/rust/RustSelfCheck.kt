@@ -9,14 +9,22 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.StatsRules
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.model.WordTime
 import com.myt.cover.reader.AdCue
 import com.myt.cover.reader.AdScan
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.EpisodeAsk
+import com.myt.cover.reader.Excerpt
+import com.myt.cover.reader.Excerpts
+import com.myt.cover.reader.Intensive
+import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.StudyCards
 import com.myt.cover.reader.TranscriptSearch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 调试包启动时的「共享 Rust 内核 ↔ Kotlin 回退」一致性自检。
@@ -49,6 +57,15 @@ object RustSelfCheck {
                 ok = false
                 Log.w(TAG, "PARITY FAIL $name $detail")
             }
+        }
+        // JSON 语义相等：对象忽略键顺序、数字按数值比较（org.json 把 5.0 写成 5，serde_json 写成 5.0）。
+        fun sameJson(a: Any?, b: Any?): Boolean = when {
+            a is JSONObject && b is JSONObject ->
+                a.length() == b.length() && a.keys().asSequence().all { k -> b.has(k) && sameJson(a.opt(k), b.opt(k)) }
+            a is JSONArray && b is JSONArray ->
+                a.length() == b.length() && (0 until a.length()).all { i -> sameJson(a.opt(i), b.opt(i)) }
+            a is Number && b is Number -> a.toDouble() == b.toDouble()
+            else -> a == b
         }
 
         // 1) 真实字幕：Rust 解析 == Kotlin 解析（全字段，含词级时间 double）
@@ -206,6 +223,107 @@ object RustSelfCheck {
         val kParts = EpisodeAsk.splitCitationsKotlin(answer)
         val rParts = RustCore.askSplitCitations(answer)
         check("ask:citations", rParts == kParts, "kotlin=$kParts rust=$rParts")
+
+        // 7a) 摘录本（mt-mobile::excerpt）
+        val exLines = listOf(
+            TranscriptLine(0, 0.0, 4.0, "First sentence.", "", emptyList()),
+            TranscriptLine(1, 5.0, 9.0, "Second sentence.", "", emptyList()),
+            TranscriptLine(2, 10.0, 14.0, "Third sentence.", "", listOf(WordTime("Third", 10.0, 12.5))),
+        )
+        val hintCases = listOf<Int?>(null, 1, 9, -1)
+        for (t in listOf(-0.04, -1.0, 4.94, 6.0, 12.0, 99.0)) {
+            for (h in hintCases) {
+                val k = Excerpts.cueIndexAtKotlin(exLines, t, h)
+                val r = RustCore.excerptsCueIndex(exLines, t, h)?.let { if (it.isPresent) it.asInt else null }
+                check("excerpt:cueAt:$t/$h", r == k, "kotlin=$k rust=$r")
+            }
+        }
+        for (idx in listOf(-1, 0, 1, 2, 3)) {
+            val kw = Excerpts.windowKotlin(exLines, idx)
+            val rw = RustCore.excerptsWindow(exLines, idx)
+            check("excerpt:window:$idx", rw == kw, "kotlin=$kw rust=$rw")
+            val ke = Excerpts.cueEndKotlin(exLines, idx)
+            val re = RustCore.excerptsCueEnd(exLines, idx)
+            check("excerpt:cueEnd:$idx", re == ke, "kotlin=$ke rust=$re")
+        }
+        val ex1 = Excerpt("dst-1-0001", "ep1", "Title", "Show", 5.0, 9.0, "hello", 1_700_000_000_000L, "")
+        val ex2 = Excerpt("dst-2-00ff", "ep2", "", "", 0.0, 1.5, "second", 42L, "clip.mp3")
+        val kAppend = Excerpts.appendKotlin(listOf(ex2), ex1, 3)
+        val rAppend = RustCore.excerptsAppend(listOf(ex2), ex1, 3)
+        check("excerpt:append", rAppend == kAppend, "kotlin=$kAppend rust=$rAppend")
+        val kId = Excerpts.newIdKotlin(1_700_000_000_000L, 0xABCDL)
+        val rId = RustCore.excerptsNewId(1_700_000_000_000L, 0xABCDL)
+        check("excerpt:newId", rId == kId, "kotlin=$kId rust=$rId")
+        val exItems = listOf(ex1, ex2)
+        val kEnc = JSONArray(Excerpts.encodeKotlin(exItems))
+        val rEnc = JSONArray(RustCore.excerptsEncode(exItems))
+        check("excerpt:encode", sameJson(rEnc, kEnc), "kotlin=$kEnc rust=$rEnc")
+        val kExp = JSONObject(Excerpts.exportJsonKotlin(exItems, 123456L))
+        val rExp = JSONObject(RustCore.excerptsExport(exItems, 123456L))
+        check("excerpt:export", sameJson(rExp, kExp), "kotlin=$kExp rust=$rExp")
+        for (raw in listOf(
+            "",
+            "not json",
+            Excerpts.encodeKotlin(exItems),
+            """[{"id":"a","ep":"ep","show":"Sh","text":"ok"},{"id":"b","episodeId":"ep"},{"id":"","episodeId":"ep","text":"x"}]""",
+        )) {
+            val k = Excerpts.decodeKotlin(raw)
+            val r = RustCore.excerptsDecode(raw)
+            check("excerpt:decode:${raw.take(12)}", r == k, "kotlin=${k.size} rust=${r?.size}")
+        }
+
+        // 7a2) 精听四步（mt-mobile::intensive）
+        check("intensive:names", RustCore.intensiveNames() == listOf("盲听", "看稿", "跟读", "复述"), "rust=${RustCore.intensiveNames()}")
+        check("intensive:hints", RustCore.intensiveHints()?.size == 4, "rust=${RustCore.intensiveHints()}")
+        for (steps in listOf(
+            listOf(false, false, false, false),
+            listOf(true, false, false, false),
+            listOf(true, false, true, false),
+            listOf(true, true, true, true),
+        )) {
+            val kNext = Intensive.nextStepKotlin(steps)
+            val rNext = RustCore.intensiveNextStep(steps)?.let { if (it < 0) null else it }
+            check("intensive:next:${steps.joinToString("") { if (it) "1" else "0" }}", rNext == kNext, "kotlin=$kNext rust=$rNext")
+            check("intensive:done:${steps.count { it }}", RustCore.intensiveDoneCount(steps) == Intensive.doneCountKotlin(steps), "kotlin=${Intensive.doneCountKotlin(steps)} rust=${RustCore.intensiveDoneCount(steps)}")
+            val kHint = Intensive.hintKotlin(steps)
+            val rHint = RustCore.intensiveHint(steps)
+            check("intensive:hint:${steps.indexOf(true)}", rHint == kHint, "kotlin=$kHint rust=$rHint")
+            for (idx in listOf(-1, 0, 1, 2, 3, 4)) {
+                val kMark = Intensive.markStepKotlin(steps, idx)
+                val rMark = RustCore.intensiveMarkStep(steps, idx)
+                check("intensive:mark:${steps.count { it }}/$idx", rMark == kMark, "kotlin=$kMark rust=$rMark")
+            }
+        }
+        val prog = linkedMapOf(
+            "ep1" to listOf(true, false, true, false),
+            "none" to listOf(false, false, false, false),
+            "ep2" to listOf(false, true, false, false),
+        )
+        val kProg = Intensive.encodeProgressKotlin(prog)
+        val rProg = RustCore.intensiveEncodeProgress(prog)
+        check("intensive:encProg", rProg == kProg, "kotlin=$kProg rust=$rProg")
+        for (raw in listOf("", "bad", kProg)) {
+            val k = Intensive.decodeProgressKotlin(raw)
+            val r = RustCore.intensiveDecodeProgress(raw)
+            check("intensive:decProg:${raw.take(8)}", r == k, "kotlin=$k rust=$r")
+        }
+        val notes = listOf(
+            NoteItem("ep1", "精听复述", "一句话复述", 100L),
+            NoteItem("ep2", "精听复述", "另一句", 200L),
+        )
+        val kNotes = Intensive.encodeNotesKotlin(notes)
+        val rNotes = RustCore.intensiveEncodeNotes(notes)
+        check("intensive:encNotes", rNotes == kNotes, "kotlin=$kNotes rust=$rNotes")
+        for (raw in listOf(
+            "",
+            "bad",
+            kNotes,
+            """[{"episodeId":"ep","body":" ok "},{"episodeId":"ep","body":""},{"title":"t","episodeId":"e2","body":"b","at":7}]""",
+        )) {
+            val k = Intensive.decodeNotesKotlin(raw)
+            val r = RustCore.intensiveDecodeNotes(raw)
+            check("intensive:decNotes:${raw.take(8)}", r == k, "kotlin=$k rust=$r")
+        }
 
         // 7) OPML（mt-mobile::opml）
         val opmlXml = """

@@ -629,3 +629,289 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeOpmlBuild<'local>(
         Ok(mt_mobile::opml::build(&title, &feeds))
     })
 }
+
+// ---------------------------------------------------------------- 摘录本（mt-mobile::excerpt）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsCueIndex<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    lines_json: JString<'local>,
+    time_sec: jdouble,
+    hint: jint,
+) -> jstring {
+    let lines_json = match read_jstring(&mut env, &lines_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "index", move || {
+        let lines = parse_lines_arg(&lines_json)?;
+        let hint = if hint < 0 { None } else { Some(hint as i64) };
+        Ok(mt_mobile::excerpt::cue_index_at(&lines, time_sec, hint))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsWindow<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    lines_json: JString<'local>,
+    idx: jint,
+) -> jstring {
+    let lines_json = match read_jstring(&mut env, &lines_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "window", move || {
+        let lines = parse_lines_arg(&lines_json)?;
+        Ok(mt_mobile::excerpt::window(&lines, idx as i64))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsCueEnd<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    lines_json: JString<'local>,
+    idx: jint,
+) -> jstring {
+    let lines_json = match read_jstring(&mut env, &lines_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "sec", move || {
+        let lines = parse_lines_arg(&lines_json)?;
+        Ok(mt_mobile::excerpt::cue_end(&lines, idx as i64))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsAppend<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    items_json: JString<'local>,
+    item_json: JString<'local>,
+    max: jint,
+) -> jstring {
+    let items_json = match read_jstring(&mut env, &items_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let item_json = match read_jstring(&mut env, &item_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "excerpts", move || {
+        let items: Vec<mt_mobile::excerpt::Excerpt> =
+            serde_json::from_str(&items_json).map_err(|e| format!("excerpts JSON: {e}"))?;
+        let item: mt_mobile::excerpt::Excerpt =
+            serde_json::from_str(&item_json).map_err(|e| format!("excerpt JSON: {e}"))?;
+        Ok(mt_mobile::excerpt::append(&items, item, max as i64))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsNewId(
+    mut env: JNIEnv<'_>,
+    _this: JClass<'_>,
+    now_ms: jlong,
+    nonce: jlong,
+) -> jstring {
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::excerpt::new_id(now_ms, nonce))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsEncode<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    items_json: JString<'local>,
+) -> jstring {
+    let items_json = match read_jstring(&mut env, &items_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "json", move || {
+        let items: Vec<mt_mobile::excerpt::Excerpt> =
+            serde_json::from_str(&items_json).map_err(|e| format!("excerpts JSON: {e}"))?;
+        Ok(mt_mobile::excerpt::encode(&items))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsDecode<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "excerpts", move || {
+        Ok(mt_mobile::excerpt::decode(&raw))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeExcerptsExport<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    items_json: JString<'local>,
+    exported_at: jlong,
+) -> jstring {
+    let items_json = match read_jstring(&mut env, &items_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "json", move || {
+        let items: Vec<mt_mobile::excerpt::Excerpt> =
+            serde_json::from_str(&items_json).map_err(|e| format!("excerpts JSON: {e}"))?;
+        Ok(mt_mobile::excerpt::export_json(&items, exported_at))
+    })
+}
+
+// ---------------------------------------------------------------- 精听四步（mt-mobile::intensive）
+
+fn steps_from_mask(mask: jint) -> Vec<bool> {
+    (0..4).map(|i| (mask >> i) & 1 == 1).collect()
+}
+
+fn mask_from_steps(steps: &[bool]) -> i64 {
+    steps
+        .iter()
+        .take(4)
+        .enumerate()
+        .fold(0i64, |m, (i, &b)| if b { m | (1 << i) } else { m })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveNames<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+) -> jstring {
+    guard(&mut env, "names", || Ok(mt_mobile::intensive::NAMES))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveHints<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+) -> jstring {
+    guard(&mut env, "hints", || Ok(mt_mobile::intensive::HINTS))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveNextStep(
+    mut env: JNIEnv<'_>,
+    _this: JClass<'_>,
+    mask: jint,
+) -> jstring {
+    guard(&mut env, "index", move || {
+        let steps = steps_from_mask(mask);
+        Ok(mt_mobile::intensive::next_step(&steps).map_or(-1i64, |i| i as i64))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveDoneCount(
+    mut env: JNIEnv<'_>,
+    _this: JClass<'_>,
+    mask: jint,
+) -> jstring {
+    guard(&mut env, "count", move || {
+        let steps = steps_from_mask(mask);
+        Ok(mt_mobile::intensive::done_count(&steps) as i64)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveHint(
+    mut env: JNIEnv<'_>,
+    _this: JClass<'_>,
+    mask: jint,
+) -> jstring {
+    guard(&mut env, "text", move || {
+        let steps = steps_from_mask(mask);
+        Ok(mt_mobile::intensive::hint(&steps))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveMarkStep(
+    mut env: JNIEnv<'_>,
+    _this: JClass<'_>,
+    mask: jint,
+    index: jint,
+) -> jstring {
+    guard(&mut env, "mask", move || {
+        let steps = steps_from_mask(mask);
+        let out = mt_mobile::intensive::mark_step(&steps, index as i64);
+        Ok(mask_from_steps(&out))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveEncodeProgress<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    pairs_json: JString<'local>,
+) -> jstring {
+    let pairs_json = match read_jstring(&mut env, &pairs_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "json", move || {
+        let pairs: Vec<(String, Vec<bool>)> =
+            serde_json::from_str(&pairs_json).map_err(|e| format!("progress pairs JSON: {e}"))?;
+        Ok(mt_mobile::intensive::encode_progress(&pairs))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveDecodeProgress<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "entries", move || {
+        Ok(mt_mobile::intensive::decode_progress(&raw))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveEncodeNotes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    notes_json: JString<'local>,
+) -> jstring {
+    let notes_json = match read_jstring(&mut env, &notes_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "json", move || {
+        let notes: Vec<mt_mobile::intensive::NoteItem> =
+            serde_json::from_str(&notes_json).map_err(|e| format!("notes JSON: {e}"))?;
+        Ok(mt_mobile::intensive::encode_notes(&notes))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeIntensiveDecodeNotes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let raw = match read_jstring(&mut env, &raw) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "notes", move || {
+        Ok(mt_mobile::intensive::decode_notes(&raw))
+    })
+}

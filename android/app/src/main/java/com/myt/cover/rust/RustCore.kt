@@ -13,7 +13,12 @@ import com.myt.cover.reader.AdCue
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.AskHit
+import com.myt.cover.reader.Excerpt
+import com.myt.cover.reader.ExcerptWindow
+import com.myt.cover.reader.Intensive
+import com.myt.cover.reader.NoteItem
 import java.util.OptionalDouble
+import java.util.OptionalInt
 import com.myt.cover.reader.ReaderTextMetrics
 import com.myt.cover.reader.SearchField
 import org.json.JSONArray
@@ -89,6 +94,24 @@ object RustCore {
     private external fun nativeAskParseClock(text: String): String
     private external fun nativeAskSplitCitations(answer: String): String
     private external fun nativeAskHighlight(text: String, query: String): String
+    private external fun nativeExcerptsCueIndex(linesJson: String, timeSec: Double, hint: Int): String
+    private external fun nativeExcerptsWindow(linesJson: String, idx: Int): String
+    private external fun nativeExcerptsCueEnd(linesJson: String, idx: Int): String
+    private external fun nativeExcerptsAppend(itemsJson: String, itemJson: String, max: Int): String
+    private external fun nativeExcerptsNewId(nowMs: Long, nonce: Long): String
+    private external fun nativeExcerptsEncode(itemsJson: String): String
+    private external fun nativeExcerptsDecode(raw: String): String
+    private external fun nativeExcerptsExport(itemsJson: String, exportedAt: Long): String
+    private external fun nativeIntensiveNames(): String
+    private external fun nativeIntensiveHints(): String
+    private external fun nativeIntensiveNextStep(mask: Int): String
+    private external fun nativeIntensiveDoneCount(mask: Int): String
+    private external fun nativeIntensiveHint(mask: Int): String
+    private external fun nativeIntensiveMarkStep(mask: Int, index: Int): String
+    private external fun nativeIntensiveEncodeProgress(pairsJson: String): String
+    private external fun nativeIntensiveDecodeProgress(raw: String): String
+    private external fun nativeIntensiveEncodeNotes(notesJson: String): String
+    private external fun nativeIntensiveDecodeNotes(raw: String): String
 
     // ------------------------------------------------------------ 文字稿
 
@@ -512,6 +535,245 @@ object RustCore {
                 val s = pair.optInt(0, -1)
                 val e = pair.optInt(1, -1)
                 if (s >= 0 && e > s) out.add(s until e)
+            }
+            out
+        }
+    }
+
+    // ------------------------------------------------------------ 摘录本（mt-mobile::excerpt）
+
+    private fun encodeExcerptItem(c: Excerpt): JSONObject =
+        JSONObject()
+            .put("id", c.id)
+            .put("episodeId", c.episodeId)
+            .put("title", c.title)
+            .put("showName", c.showName)
+            .put("start", c.start)
+            .put("end", c.end)
+            .put("text", c.text)
+            .put("at", c.at)
+            .put("clip", c.clip)
+
+    private fun encodeExcerpts(items: List<Excerpt>): String {
+        val arr = JSONArray()
+        items.forEach { arr.put(encodeExcerptItem(it)) }
+        return arr.toString()
+    }
+
+    private fun decodeExcerpts(root: JSONObject, key: String): List<Excerpt>? {
+        val arr = root.optJSONArray(key) ?: return null
+        val out = ArrayList<Excerpt>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                Excerpt(
+                    id = o.optString("id"),
+                    episodeId = o.optString("episodeId"),
+                    title = o.optString("title"),
+                    showName = o.optString("showName"),
+                    start = o.optDouble("start", 0.0),
+                    end = o.optDouble("end", 0.0),
+                    text = o.optString("text"),
+                    at = o.optLong("at", 0L),
+                    clip = o.optString("clip"),
+                )
+            )
+        }
+        return out
+    }
+
+    /** 返回 null 表示内核不可用；`OptionalInt.empty()` 表示没有命中的句。 */
+    fun excerptsCueIndex(lines: List<TranscriptLine>, timeSec: Double, hint: Int?): OptionalInt? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsCueIndex(encodeLines(lines), timeSec, hint ?: -1) }.getOrNull()
+        return envelope(rawJson, "index") { root ->
+            if (!root.has("index")) null
+            else if (root.isNull("index")) OptionalInt.empty()
+            else OptionalInt.of(root.optInt("index", 0))
+        }
+    }
+
+    fun excerptsWindow(lines: List<TranscriptLine>, idx: Int): ExcerptWindow? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsWindow(encodeLines(lines), idx) }.getOrNull()
+        return envelope(rawJson, "window") { root ->
+            val w = root.optJSONObject("window") ?: return@envelope null
+            ExcerptWindow(w.optString("text"), w.optDouble("start", 0.0), w.optDouble("end", 0.0))
+        }
+    }
+
+    fun excerptsCueEnd(lines: List<TranscriptLine>, idx: Int): Double? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsCueEnd(encodeLines(lines), idx) }.getOrNull()
+        return envelope(rawJson, "sec") { root ->
+            if (!root.has("sec")) null else root.optDouble("sec", 0.0)
+        }
+    }
+
+    fun excerptsAppend(items: List<Excerpt>, item: Excerpt, max: Int): List<Excerpt>? {
+        if (!available) return null
+        val rawJson = runCatching {
+            nativeExcerptsAppend(encodeExcerpts(items), encodeExcerptItem(item).toString(), max)
+        }.getOrNull()
+        return envelope(rawJson, "excerpts") { root -> decodeExcerpts(root, "excerpts") }
+    }
+
+    fun excerptsNewId(nowMs: Long, nonce: Long): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsNewId(nowMs, nonce) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    fun excerptsEncode(items: List<Excerpt>): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsEncode(encodeExcerpts(items)) }.getOrNull()
+        return envelope(rawJson, "json") { root ->
+            if (!root.has("json")) null else root.optString("json")
+        }
+    }
+
+    fun excerptsDecode(raw: String): List<Excerpt>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsDecode(raw) }.getOrNull()
+        return envelope(rawJson, "excerpts") { root -> decodeExcerpts(root, "excerpts") }
+    }
+
+    fun excerptsExport(items: List<Excerpt>, exportedAt: Long): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeExcerptsExport(encodeExcerpts(items), exportedAt) }.getOrNull()
+        return envelope(rawJson, "json") { root ->
+            if (!root.has("json")) null else root.optString("json")
+        }
+    }
+
+    // ------------------------------------------------------------ 精听四步（mt-mobile::intensive）
+
+    private fun stepsMask(steps: List<Boolean>): Int =
+        (0 until 4).fold(0) { m, i -> if (steps.getOrNull(i) == true) m or (1 shl i) else m }
+
+    private fun maskSteps(mask: Int): List<Boolean> = List(4) { i -> (mask shr i) and 1 == 1 }
+
+    fun intensiveNames(): List<String>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveNames() }.getOrNull()
+        return envelope(rawJson, "names") { root ->
+            val arr = root.optJSONArray("names") ?: return@envelope null
+            List(arr.length()) { arr.optString(it) }
+        }
+    }
+
+    fun intensiveHints(): List<String>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveHints() }.getOrNull()
+        return envelope(rawJson, "hints") { root ->
+            val arr = root.optJSONArray("hints") ?: return@envelope null
+            List(arr.length()) { arr.optString(it) }
+        }
+    }
+
+    /** 返回「下一个未完成步骤下标」：`null` = 内核不可用；`-1` = 四步都完成。 */
+    fun intensiveNextStep(steps: List<Boolean>): Int? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveNextStep(stepsMask(steps)) }.getOrNull()
+        return envelope(rawJson, "index") { root ->
+            if (!root.has("index")) null else root.optInt("index", -1)
+        }
+    }
+
+    fun intensiveDoneCount(steps: List<Boolean>): Int? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveDoneCount(stepsMask(steps)) }.getOrNull()
+        return envelope(rawJson, "count") { root ->
+            if (!root.has("count")) null else root.optInt("count", 0)
+        }
+    }
+
+    fun intensiveHint(steps: List<Boolean>): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveHint(stepsMask(steps)) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    fun intensiveMarkStep(steps: List<Boolean>, index: Int): List<Boolean>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveMarkStep(stepsMask(steps), index) }.getOrNull()
+        return envelope(rawJson, "mask") { root ->
+            if (!root.has("mask")) null else maskSteps(root.optInt("mask", 0))
+        }
+    }
+
+    fun intensiveEncodeProgress(progress: Map<String, List<Boolean>>): String? {
+        if (!available) return null
+        val pairs = JSONArray()
+        progress.forEach { (id, steps) ->
+            val arr = JSONArray()
+            for (i in 0 until 4) arr.put(steps.getOrNull(i) == true)
+            pairs.put(JSONArray().put(id).put(arr))
+        }
+        val rawJson = runCatching { nativeIntensiveEncodeProgress(pairs.toString()) }.getOrNull()
+        return envelope(rawJson, "json") { root ->
+            if (!root.has("json")) null else root.optString("json")
+        }
+    }
+
+    fun intensiveDecodeProgress(raw: String): Map<String, List<Boolean>>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveDecodeProgress(raw) }.getOrNull()
+        return envelope(rawJson, "entries") { root ->
+            val arr = root.optJSONArray("entries") ?: return@envelope null
+            val out = LinkedHashMap<String, List<Boolean>>()
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                val id = pair.optString(0)
+                val steps = pair.optJSONArray(1) ?: continue
+                out[id] = List(4) { j -> steps.optBoolean(j, false) }
+            }
+            out
+        }
+    }
+
+    private fun encodeNoteItems(notes: List<NoteItem>): String {
+        val arr = JSONArray()
+        notes.forEach { n ->
+            arr.put(
+                JSONObject()
+                    .put("episodeId", n.episodeId)
+                    .put("title", n.title)
+                    .put("body", n.body)
+                    .put("at", n.at)
+            )
+        }
+        return arr.toString()
+    }
+
+    fun intensiveEncodeNotes(notes: List<NoteItem>): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveEncodeNotes(encodeNoteItems(notes)) }.getOrNull()
+        return envelope(rawJson, "json") { root ->
+            if (!root.has("json")) null else root.optString("json")
+        }
+    }
+
+    fun intensiveDecodeNotes(raw: String): List<NoteItem>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeIntensiveDecodeNotes(raw) }.getOrNull()
+        return envelope(rawJson, "notes") { root ->
+            val arr = root.optJSONArray("notes") ?: return@envelope null
+            val out = ArrayList<NoteItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    NoteItem(
+                        episodeId = o.optString("episodeId"),
+                        title = o.optString("title"),
+                        body = o.optString("body"),
+                        at = o.optLong("at", 0L),
+                    )
+                )
             }
             out
         }

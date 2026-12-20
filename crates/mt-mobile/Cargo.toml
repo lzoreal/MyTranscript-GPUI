@@ -11,7 +11,7 @@ path = "src/lib.rs"
 [dependencies]
 mt-core = { path = "../mt-core" }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 
 [lints]
 workspace = true
