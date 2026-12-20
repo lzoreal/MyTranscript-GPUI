@@ -3963,19 +3963,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        tickJob?.cancel()
-        transcriptJob?.cancel()
-        askJob?.cancel()
-        aiAnswerJob?.cancel()
-        aiTestJob?.cancel()
-        aiAdJobs.values.forEach { it.cancel() }
-        aiChapterJobs.values.forEach { it.cancel() }
-        syncJob?.cancel()
-        autoBackupJob?.cancel()
-        localBatchJob?.cancel()
+        // 收尾：逐一取消全部在飞协程/任务表，并摘除 mainHandler 里尚未派发的延迟回调。
+        listOf(
+            tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, localBatchJob, radioJob,
+            syncJob, autoBackupJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
+        ).forEach { it?.cancel() }
+        listOf(downloadJobs, externalJobs, chapterJobs, aiAdJobs, aiChapterJobs).forEach { jobs ->
+            jobs.values.forEach { it.cancel() }
+            jobs.clear()
+        }
         runCatching { updateProgressFromPlayback(save = true) }
         runCatching { persistListenLog() }
         playback.release()
+        mainHandler.removeCallbacksAndMessages(null)
         super.onCleared()
     }
 
