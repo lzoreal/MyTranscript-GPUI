@@ -107,7 +107,8 @@ impl AppState {
         } else {
             2.
         };
-        let card_w = ((inner_w - (cols - 1.) * 16.) / cols).floor().max(150.);
+        // 预留 4px 亚像素余量：GPUI flex-wrap 在总宽恰好等于容器宽时会折行。
+        let card_w = (((inner_w - (cols - 1.) * 16.) / cols).floor() - 1.).max(150.);
         let cover = (card_w - 24.).max(120.);
         let text_w = cover;
 
