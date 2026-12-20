@@ -7,12 +7,21 @@ import com.myt.cover.model.TranscriptSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 class TranscriptRepository(private val context: Context) {
-    private val memory = ConcurrentHashMap<String, TranscriptResult>()
+    // 近 N 集文字稿 LRU（访问序）：连续浏览多集不再无限累积堆内存。
+    private val memory = object : LinkedHashMap<String, TranscriptResult>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TranscriptResult>?): Boolean =
+            size > MAX_MEMORY_EPISODES
+    }
     private val cacheDir = File(context.filesDir, "transcripts").apply { mkdirs() }
     private val asrDir = File(context.filesDir, "transcripts_asr").apply { mkdirs() }
+
+    private fun recall(episodeId: String): TranscriptResult? = synchronized(memory) { memory[episodeId] }
+
+    private fun remember(episodeId: String, result: TranscriptResult) {
+        synchronized(memory) { memory[episodeId] = result }
+    }
 
     private fun asrCacheFile(episodeId: String): File =
         File(asrDir, "${SafeNames.stem(episodeId)}.json")
@@ -32,14 +41,14 @@ class TranscriptRepository(private val context: Context) {
             tmp.writeText(AsrTranscriptCodec.encode(result), Charsets.UTF_8)
             AtomicFiles.replace(tmp, file)
         }
-        memory[episodeId] = result
+        remember(episodeId, result)
     }
 
     fun hasAsrCache(episodeId: String): Boolean = asrCacheFile(episodeId).let { it.isFile && it.length() > 0L }
 
     suspend fun load(episode: Episode, force: Boolean = false): TranscriptResult = withContext(Dispatchers.IO) {
         if (!force) {
-            memory[episode.id]?.let { return@withContext it }
+            recall(episode.id)?.let { return@withContext it }
         }
         val cacheFile = File(cacheDir, "${SafeNames.stem(episode.id)}.json")
 
@@ -51,7 +60,7 @@ class TranscriptRepository(private val context: Context) {
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
                 if (lines.isNotEmpty()) {
                     val result = TranscriptResult(lines, TranscriptSource.LOCAL, "本地真实文字稿")
-                    memory[episode.id] = result
+                    remember(episode.id, result)
                     return@withContext result
                 }
             }
@@ -60,7 +69,7 @@ class TranscriptRepository(private val context: Context) {
         if (!force) {
             // 用户已经对本集做过离线转写：优先展示真实的离线识别结果，避免离线时长时间等待网络超时。
             readAsrCache(episode.id)?.let { asr ->
-                memory[episode.id] = asr
+                remember(episode.id, asr)
                 return@withContext asr
             }
         }
@@ -71,7 +80,7 @@ class TranscriptRepository(private val context: Context) {
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
                 if (lines.isNotEmpty()) {
                     val result = TranscriptResult(lines, TranscriptSource.REMOTE, "已缓存的在线真实文字稿")
-                    memory[episode.id] = result
+                    remember(episode.id, result)
                     return@withContext result
                 }
             }
@@ -88,7 +97,7 @@ class TranscriptRepository(private val context: Context) {
                         AtomicFiles.replace(tmp, cacheFile)
                     }
                     val result = TranscriptResult(lines, TranscriptSource.REMOTE, "在线真实文字稿")
-                    memory[episode.id] = result
+                    remember(episode.id, result)
                     return@withContext result
                 }
             }
@@ -105,14 +114,18 @@ class TranscriptRepository(private val context: Context) {
         } else {
             TranscriptParser.SAMPLE.copy(note = "网络不可用，暂时显示示例文字稿 · 点右上角重试")
         }
-        if (!force) memory[episode.id] = fallback
+        if (!force) remember(episode.id, fallback)
         fallback
     }
 
     fun clearCache() {
-        memory.clear()
+        synchronized(memory) { memory.clear() }
         cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
         asrDir.listFiles()?.forEach { runCatching { it.delete() } }
+    }
+
+    companion object {
+        private const val MAX_MEMORY_EPISODES = 12
     }
 
     private fun download(url: String): String {
