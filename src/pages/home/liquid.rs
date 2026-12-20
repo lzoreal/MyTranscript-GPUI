@@ -37,6 +37,7 @@ impl AppState {
                 .gap(px(10.))
                 .h(px(46.))
                 .w_full()
+                .max_w(px(520.))
                 .mt(px(18.))
                 .pb(px(8.))
                 .border_b_1()
