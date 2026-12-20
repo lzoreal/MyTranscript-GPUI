@@ -20,7 +20,14 @@ impl AppState {
         let island = p.pack.island();
         let light = p.pack == crate::theme::Pack::Glass2;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
-        let (act_bg, act_fg, act_ico) = if maxi {
+        let mono = p.pack == crate::theme::Pack::MonoTech;
+        let (act_bg, act_fg, act_ico) = if mono {
+            (
+                gpui::rgb(0xc6ff3d),
+                gpui::rgb(0x0a0b0c),
+                gpui::rgb(0x0a0b0c),
+            )
+        } else if maxi {
             (
                 gpui::rgba(0x00000000),
                 gpui::rgb(0x0b0b0c),
@@ -62,7 +69,7 @@ impl AppState {
                 _ => (p.accent.opacity(0.24), p.nav_in, p.accent_ink),
             }
         };
-        let radius = if p.sharp || maxi {
+        let radius = if p.sharp || maxi || mono {
             px(0.)
         } else if island {
             px(14.)
@@ -80,12 +87,30 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(12.))
-            .h(px(if maxi { 34. } else { 30. }))
-            .mb(px(if maxi { 2. } else { 4. }))
-            .px(px(if maxi { 6. } else { 12. }))
+            .h(px(if maxi {
+                34.
+            } else if mono {
+                28.
+            } else {
+                30.
+            }))
+            .mb(px(if maxi || mono { 2. } else { 4. }))
+            .px(px(if maxi {
+                6.
+            } else if mono {
+                10.
+            } else {
+                12.
+            }))
             .rounded(radius)
             .cursor_pointer()
-            .text_size(px(if maxi { 11. } else { 12.5 }))
+            .font_family(if mono { "Consolas" } else { ".SystemUIFont" })
+            .text_size(px(if maxi || mono { 11. } else { 12.5 }))
+            .when(mono, |el| {
+                el.text_color(p.nav_muted)
+                    .gap(px(10.))
+                    .font_weight(FontWeight::MEDIUM)
+            })
             .when(maxi, |el| {
                 el.text_color(p.dim)
                     .font_weight(FontWeight::SEMIBOLD)
@@ -193,7 +218,15 @@ impl AppState {
                 )
                 .child(div().child(ui::tracked(label)))
             })
-            .when(!maxi, |el| {
+            .when(mono, |el| {
+                el.child(icons::icon(
+                    icon,
+                    14.,
+                    if active { act_ico } else { p.nav_muted },
+                ))
+                .child(div().child(ui::tracked(label)))
+            })
+            .when(!maxi && !mono, |el| {
                 el.child(icons::icon(
                     icon,
                     16.,
@@ -222,7 +255,54 @@ impl AppState {
         let island = p.pack.island();
         let light = p.pack == crate::theme::Pack::Glass2;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
-        let brand = if maxi {
+        let mono = p.pack == crate::theme::Pack::MonoTech;
+        let brand = if mono {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(11.))
+                .mx(px(6.))
+                .px(px(0.))
+                .pb(px(16.))
+                .mb(px(12.))
+                .border_b_1()
+                .border_color(gpui::rgb(0x2a2c2e))
+                .child(
+                    div()
+                        .size(px(36.))
+                        .rounded(px(4.))
+                        .bg(linear_gradient(
+                            145.,
+                            linear_color_stop(gpui::rgb(0xb7f22f), 0.),
+                            linear_color_stop(gpui::rgb(0xd6ff6a), 1.),
+                        ))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("chart", 19., gpui::rgb(0x0a0b0c))),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .font_family("Consolas")
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(p.ink)
+                                .child(ui::tracked("MYTRANSCRIPT")),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .font_family("Consolas")
+                                .text_size(px(9.))
+                                .text_color(p.muted)
+                                .child(ui::tracked("LISTEN · READ")),
+                        ),
+                )
+        } else if maxi {
             div()
                 .flex()
                 .items_center()
@@ -471,12 +551,16 @@ impl AppState {
                         ))
                 } else if maxi {
                     d.bg(p.bg).border_r_1().border_color(gpui::rgb(0xe3e2db))
+                } else if mono {
+                    d.bg(p.nav).border_r_1().border_color(p.line)
                 } else {
                     d.bg(p.panel).border_r_1().border_color(p.hair())
                 }
             })
             .px(px(if maxi {
                 18.
+            } else if mono {
+                12.
             } else if light || surv {
                 14.
             } else if island {
@@ -486,6 +570,8 @@ impl AppState {
             }))
             .pt(px(if maxi {
                 28.
+            } else if mono {
+                18.
             } else if light {
                 24.
             } else if island {

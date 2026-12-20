@@ -46,13 +46,14 @@ impl AppState {
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
+        let mt = p.pack == crate::theme::Pack::MonoTech;
         // 真壳 `.icon-btn`：常规 36×36 / 圆角 8 / panel 底 / line 描边；
         // 播控台覆写为 26×26 / 直角 / 透明底 / line2 描边。悬停描边与图标颜色都走
         // Motion 渐变（不再瞬间跳色），且按钮完整落在顶栏边框内。
         let icon_button = |id: &'static str, icon: &'static str, console_style: bool| {
             let motion = self.rt.motion();
             let size = if console_style { 26. } else { 36. };
-            let radius = if console_style || p.sharp || maxi {
+            let radius = if console_style || p.sharp || maxi || mt {
                 0.
             } else if p.pack == crate::theme::Pack::Glass2 {
                 999.
@@ -78,7 +79,13 @@ impl AppState {
             } else {
                 gpui::Hsla::from(p.accent).opacity(0.45)
             };
-            let to_icon = if console_style { p.accent_ink } else { p.ink };
+            let to_icon = if mt {
+                p.on_accent
+            } else if console_style {
+                p.accent_ink
+            } else {
+                p.ink
+            };
             let border = motion.hover_color(id, line, to_border);
             let fg = motion.hover_color(id, p.muted, to_icon);
             div()
@@ -94,6 +101,9 @@ impl AppState {
                 .cursor_pointer()
                 .when(maxi, |d| {
                     d.child(motion.hover_wash(id, gpui::Hsla::from(gpui::rgb(0xf1f0ea)), px(0.)))
+                })
+                .when(mt, |d| {
+                    d.child(motion.hover_wash(id, gpui::Hsla::from(p.accent), px(0.)))
                 })
                 .child(icons::icon(
                     icon,
@@ -307,6 +317,8 @@ impl AppState {
             .justify_between()
             .h(px(if maxi {
                 76.
+            } else if mt {
+                52.
             } else if console {
                 44.
             } else if p.pack.island() {
@@ -318,6 +330,8 @@ impl AppState {
             }))
             .px(px(if maxi {
                 6.
+            } else if mt {
+                14.
             } else if console {
                 22.
             } else if surv {
@@ -360,6 +374,8 @@ impl AppState {
             })
             .bg(if maxi {
                 gpui::Background::from(gpui::rgba(0xfafaf7eb))
+            } else if mt {
+                gpui::Background::from(p.nav)
             } else if surv {
                 gpui::Background::from(gpui::rgba(0x0a0e0cff))
             } else if p.pack == crate::theme::Pack::LiquidGlass {
@@ -395,11 +411,17 @@ impl AppState {
                             .gap(px(7.))
                             .child(
                                 div()
+                                    .font_family(if mt { "Consolas" } else { "Segoe UI" })
                                     .text_size(px(12.5))
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .font_weight(if mt {
+                                        FontWeight::BOLD
+                                    } else {
+                                        FontWeight::MEDIUM
+                                    })
+                                    .when(mt, |d| d.text_color(p.ink))
                                     .child(title),
                             )
-                            .when(!surv && !p.pack.island() && !maxi, |d| {
+                            .when(!surv && !p.pack.island() && !maxi && !mt, |d| {
                                 d.child(div().text_size(px(10.5)).text_color(p.muted).child(
                                     format!(
                                         "· {}",
@@ -422,13 +444,15 @@ impl AppState {
                     // 只保留主题选择与设置两颗 36px 方按钮（没有账号头像）。
                     // 监控美学顶栏：非首页显示真壳的搜索输入条（275×34 方框 + 提示词）。
                     .when(
-                        (surv || p.pack.island() || maxi) && self.ui.page() != Page::Home,
+                        (surv || p.pack.island() || maxi || mt) && self.ui.page() != Page::Home,
                         |d| {
                             let glass = p.pack == crate::theme::Pack::LiquidGlass;
                             let g2 = p.pack == crate::theme::Pack::Glass2;
                             d.child(
                                 div()
-                                    .id(if maxi {
+                                    .id(if mt {
+                                        "tb-mono-search"
+                                    } else if maxi {
                                         "tb-maxi-search"
                                     } else if g2 {
                                         "tb-g2-search"
@@ -442,7 +466,9 @@ impl AppState {
                                     .mr(px(if maxi { 30. } else { 6. }))
                                     .rounded(px(if glass || g2 { 999. } else { 0. }))
                                     .border_1()
-                                    .border_color(if maxi {
+                                    .border_color(if mt {
+                                        p.line
+                                    } else if maxi {
                                         gpui::rgb(0xdeddd6)
                                     } else if glass {
                                         gpui::rgba(0xffffff24)
@@ -451,7 +477,9 @@ impl AppState {
                                     } else {
                                         p.line
                                     })
-                                    .bg(if maxi {
+                                    .bg(if mt {
+                                        p.panel
+                                    } else if maxi {
                                         gpui::rgba(0x00000000)
                                     } else if glass {
                                         gpui::rgba(0x060a1466)
