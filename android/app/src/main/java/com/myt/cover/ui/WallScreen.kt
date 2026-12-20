@@ -67,6 +67,21 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+private val WallOverlayFadeBrush = Brush.verticalGradient(
+    0.00f to Color(0xFA060608),
+    0.72f to Color(0xF0060608),
+    0.90f to Color(0xD8060608),
+    1.00f to Color.Transparent,
+)
+private val WallContinueBorderBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+)
+private val WallHeroScrimBrush = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.55f),
+    0.40f to Color.Black.copy(alpha = 0.10f),
+    1f to Color.Black.copy(alpha = 0.62f),
+)
+
 internal val ROWS = arrayOf(
     intArrayOf(1, 1, 1, 1),
     intArrayOf(2, 1, 1),
@@ -153,14 +168,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.00f to Color(0xFA060608),
-                            0.72f to Color(0xF0060608),
-                            0.90f to Color(0xD8060608),
-                            1.00f to Color.Transparent,
-                        )
-                    )
+                    .background(WallOverlayFadeBrush)
             )
         }
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp)) {
@@ -463,9 +471,7 @@ private fun WallContent(vm: AppViewModel) {
                         .background(Tokens.A10)
                         .border(
                             0.8.dp,
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
-                            ),
+                            WallContinueBorderBrush,
                             RoundedCornerShape(999.dp),
                         )
                         .padding(horizontal = 13.dp, vertical = 8.dp),
@@ -517,13 +523,7 @@ private fun HeroCell(
         Box(
             Modifier
                 .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.55f),
-                        0.40f to Color.Black.copy(alpha = 0.10f),
-                        1f to Color.Black.copy(alpha = 0.62f),
-                    )
-                )
+                .background(WallHeroScrimBrush)
         )
         Column(
             modifier = Modifier
@@ -722,7 +722,7 @@ private fun WallCardCell(
             .fillMaxSize()
             .cleanClick(pressScale = 0.985f, onClick = onClick)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color)))
+            .background(remember(show.c1Color, show.c2Color) { Brush.linearGradient(listOf(show.c1Color, show.c2Color)) })
             .border(0.8.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
         // mid 档 1 格只画分类/节目名/时长；big 档 2/3 栏才增加最新一集标题并放大排版

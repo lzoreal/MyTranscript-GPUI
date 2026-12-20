@@ -55,6 +55,9 @@ import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs
 
+private val SettingsSearchTextStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp)
+private val SettingsFieldTextStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp)
+
 private data class SettingRow(
     val key: String,
     val icon: MpIconKind,
@@ -229,7 +232,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,
-                                textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+                                textStyle = SettingsSearchTextStyle,
                                 cursorBrush = SolidColor(Tokens.Accent),
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -556,7 +559,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            textStyle = SettingsFieldTextStyle,
                             cursorBrush = SolidColor(Tokens.Accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -761,7 +764,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             value = feedInput,
                             onValueChange = { feedInput = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            textStyle = SettingsFieldTextStyle,
                             cursorBrush = SolidColor(Tokens.Accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1060,7 +1063,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            textStyle = SettingsFieldTextStyle,
                             cursorBrush = SolidColor(Tokens.Accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1218,7 +1221,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             value = mirrorInput,
                             onValueChange = { mirrorInput = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                            textStyle = SettingsFieldTextStyle,
                             cursorBrush = SolidColor(Tokens.Accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1473,7 +1476,7 @@ private fun SettingsInputBox(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+            textStyle = SettingsFieldTextStyle,
             cursorBrush = SolidColor(Tokens.Accent),
             modifier = Modifier.fillMaxWidth(),
         )

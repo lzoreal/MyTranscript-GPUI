@@ -78,6 +78,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val FileNameIllegalChars = Regex("[\\\\/:*?\"<>|\\r\\n]")
+
 @Composable
 fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     val ep = vm.episode(episodeId) ?: return
@@ -293,7 +295,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
-                                textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                                textStyle = remember { TextStyle(color = Tokens.T1, fontSize = 14.sp) },
                                 cursorBrush = SolidColor(Tokens.Accent),
                                 modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                             )
