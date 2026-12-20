@@ -548,6 +548,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
+        StartupTrace.mark("ViewModel.init")
         NetRoute.apply(prefs.netMode, prefs.mirrorBase)
         proxyMode = NetRoute.mode.key
         mirrorBase = prefs.mirrorBase.trim()
@@ -620,6 +621,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             intensiveSteps = boot.intensiveSteps
             boot.externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
             maybeAutoRefreshFeeds()
+            StartupTrace.mark("boot.hydrate")
         }
         if (moduleFloat && (!moduleTranscript || !android.provider.Settings.canDrawOverlays(getApplication()))) {
             moduleFloat = false
@@ -690,6 +692,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!isLoading && loadError == null && data != null) return
         isLoading = true
         loadError = null
+        StartupTrace.mark("catalog.load.start")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { catalogRepository.load() }
@@ -711,10 +714,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ?: loaded.episodesById.values.firstOrNull()
                 selectedEpisodeId = defaultEp?.id
                 isLoading = false
+                StartupTrace.mark("catalog.loaded")
                 resumePendingDownloads()
             }.onFailure { error ->
                 loadError = error.message ?: error.javaClass.simpleName
                 isLoading = false
+                StartupTrace.mark("catalog.failed")
             }
         }
     }

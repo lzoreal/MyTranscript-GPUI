@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
@@ -75,11 +77,19 @@ import com.myt.cover.ui.WallStyle
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    private var fullyDrawnReported = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        // 全局禁止截屏与最近任务缩略图，避免文字稿/笔记/偏好等隐私内容被系统截图或侧栏暴露。
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        StartupTrace.mark("Activity.onCreate")
+        // 数据（目录 + 偏好水合后的首屏）未就绪前保持系统 Splash，避免闪白/闪空列表。
+        splashScreen.setKeepOnScreenCondition { vm.isLoading }
+        // 发布包禁止截屏与最近任务缩略图，避免文字稿/笔记/偏好等隐私内容被系统截图或侧栏暴露；
+        // Debug 包保留截图能力，确保 adb/screencap 页面验收与设计对照有真实画面证据。
+        if (!BuildConfig.DEBUG) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -89,7 +99,13 @@ class MainActivity : ComponentActivity() {
             android.widget.Toast.makeText(this, "已清除全部本地数据，应用已重置", android.widget.Toast.LENGTH_SHORT).show()
         }
         setContent {
-            AppRoot(vm, debugError)
+            AppRoot(vm, debugError) {
+                StartupTrace.mark("wall.firstFrame")
+                if (!fullyDrawnReported) {
+                    fullyDrawnReported = true
+                    reportFullyDrawn()
+                }
+            }
         }
     }
 
@@ -105,8 +121,16 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
+private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: () -> Unit = {}) {
     var searchOpen by remember { mutableStateOf(false) }
+    val contentReady = !vm.isLoading && vm.loadError == null
+    LaunchedEffect(contentReady) {
+        if (contentReady) {
+            // 等首屏组合提交后的下一帧再上报，reportFullyDrawn 才对应真实可见内容。
+            withFrameNanos { }
+            onFirstFrame()
+        }
+    }
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
