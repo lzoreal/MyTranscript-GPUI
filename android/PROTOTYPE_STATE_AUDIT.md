@@ -100,3 +100,14 @@
 - 订阅状态持久化：`ChartParsing.encodeFeedMap/decodeFeedMap` + `PrefsStore.chartFeedMap`（`chart_feeds`）保存 `appleId → 规范化 feedUrl`；`AppViewModel` 启动时载入映射，榜单订阅 lookup 后立即落盘。MuMu 实测：美国总榜第 1 行 The Daily 点击订阅 → 按钮变「已订阅」、`myt_cover_prefs.xml` 出现 `external_feeds` / `chart_feeds`；force-stop 重启（且模拟器冷重启后）再开排行榜仍显示「已订阅」。
 - 榜单离线缓存：新增纯逻辑 `ChartCache`（`chart-json` 原子写盘、网络失败/空响应回退缓存、坏缓存忽略），`ChartRepository` 接入 JSON 缓存与封面磁盘缓存（`chart-art`，上限 300 张按时间清理，内存 LRU 16MB）。`ChartParsingTest` 增至 7 项（缓存/映射编解码、离线回退/坏档），JVM 全部 104 项单测通过（failures=0）。MuMu 实测线上打开榜单后 `cache/chart-cache/chart-json/us-top.json` 与 `chart-art/*.img` 落盘；在系统快捷设置打开飞行模式后点「刷新」，等待后榜单仍显示 The Daily 及封面列表且无错误态，随后已关闭飞行模式恢复网络。
 - 最终回归：安装包含缓存/持久化的 APK 后 `state-matrix.ps1` `pass=17 fail=0`、`empty-error-states.ps1` `pass=6 fail=0`、`press-regression.ps1` 9 项全部 PASS（亮度比 1.031–1.135）；`ChartParsingTest` 7 项、全工程 JVM 104 项单测 failures=0。
+
+## 收尾记录（2026-12-20 晚 · 四）
+
+- **悬浮字幕（`bc1f217`）**：原型 `modfloat` 模块开关与插件页「悬浮字幕 内置 · 已启用」不再写成“暂未提供”。新增 `subtitle/FloatingSubtitleBus.kt` + `FloatingSubtitleService.kt`（前台 `specialUse` 服务 + `TYPE_APPLICATION_OVERLAY` 悬浮窗，`SYSTEM_ALERT_WINDOW` 权限）、`res/drawable/ic_stat_subtitle.xml`；`FloatingSubtitleText` 按当前播放秒数选句并生成英/中/时间三段，`AppViewModel` 500ms tick 更新，`moduleFloat` 落盘，启动时若权限与文字稿模块满足自动恢复，文字稿关闭时一并关闭。设置 → 模块开关与 设置 → 插件 均为真实 ToggleRow，未授权时拉起 `ACTION_MANAGE_OVERLAY_PERMISSION`，授权返回后开启；关闭立即 `stopService` 并移除窗口。
+  - MuMu 实测：开启后悬浮窗覆盖桌面，英文 + 中文译文 + 时间区间排版正常；拖动从底部移到屏幕中部；播放后字幕从 `0:00–0:08` 推进到 `0:09–0:18`；force-stop 重启后服务自动恢复；关闭后服务与窗口消失且 `module_float=false`。截图 `out/mobile/float-enabled.png`、`float-home.png`、`float-drag.png`、`float-playing2.png`。
+  - `FloatingSubtitleTextTest` 3 项 JVM 单测覆盖边界选句、双语开关、时间格式。
+- **代理与镜像（`8fddd6a`）**：新增 `data/NetRoute.kt`（`NetMode` + `NetRouteRules` 纯规则 + `NetRoute` 统一连接出口），接入 Apple 榜单/封面、RSS 与章节、电台目录、在线文字稿；`PrefsStore` 新增 `net_mode` / `mirror_base`；设置 → 订阅与 RSS 新增「网络 → 代理与镜像」入口与独立面板：直连 / 走系统代理 / 自建镜像、镜像网关输入与保存校验、当前路由回显。原型提示为“代理只影响抓取 RSS 与封面，文字稿读的是本站镜像”；Android 无本站镜像服务器，落地为三种路由影响榜单/RSS/电台/封面/在线文字稿，音频下载与离线模型保持系统网络，并在面板中明示。
+  - 自建镜像规则：`{url}` 占位符替换为 URL 编码原地址；以 `?url=` / `=` 结尾直接拼编码地址；否则作为路径前缀 `base/原地址`；未配置有效地址时点击自建镜像仅 toast 不切换。
+  - 实测：未配置点击被拒；切「走系统代理」落盘 `net_mode=system` 且路由文案更新；切回直连；输入 `https://mirror.example.com` 保存后自动启用并落盘 `net_mode=mirror` / `mirror_base=...`；最后恢复直连。`NetRouteTest` 4 项 JVM 单测（含本地 `ServerSocket` 回环网关真实改写请求）通过；`android/scripts/floating-proxy.ps1` 16 项自动化断言 `pass=16 fail=0`，截图 `out/mobile/proxy-sheet.png`。
+- **最终回归**：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 112 项 failures=0；`state-matrix.ps1` 17/17、`empty-error-states.ps1` 6/6、`press-regression.ps1` 9/9、`floating-proxy.ps1` 16/16。
+- **仍未完成**：真机 60fps 逐帧复核（当前只有 MuMu 软件渲染基线，真机不可用；封面墙 p50 113ms 瓶颈判断为模拟器渲染）；其余逐屏视觉细节按双图六维巡检继续滚动处理。

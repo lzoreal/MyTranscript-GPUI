@@ -97,8 +97,9 @@ JVM 单元测试（不依赖设备）：
 - 自动连播仅在同节目内按列表顺序播放下一集（从开头开始，不跨节目）；可在 设置 → 播放 关闭。
 - 在线文字稿、真实音频、外部 RSS、章节 JSON、电台目录与直播流依赖外网可达性；网络失败时文字稿优先回退离线 ASR 缓存，否则显示明确标注的示例稿；外部 RSS 解析失败会保留已缓存内容并显示错误与重试。
 - 下载的单集文件只存在应用私有目录，清理应用数据会一并删除；JSON 同步快照不包含音频、文字稿缓存与下载文件。下载中断后需重新打开应用自动续传（不做系统级后台下载服务）；服务端不支持 Range 时从头重下。
-- 插件页只包含内置「学习卡片」，不加载外部插件包。
+- 插件页只包含内置「悬浮字幕」与「学习卡片」，不加载外部插件包；悬浮字幕使用系统级悬浮窗（需授予“显示在其他应用上层”权限），播放时显示当前句英文与可选中文译文，可拖动，关闭开关即停止前台服务并移除窗口；未授予权限时不会落假开关。
 - 电台直播没有固定时长与可拖动进度；暂停直播取决于已缓冲数据，界面隐藏进度条与快进/快退。
+- 代理与镜像只影响抓取 RSS、Apple 榜单、电台目录、封面与在线文字稿；音频下载与离线 Vosk 模型仍走系统网络。自建镜像不内置公共网关，需要用户提供可访问的 http/https 镜像地址（支持 `{url}` 占位符、`?url=` 查询参数或路径前缀三种改写方式），镜像网关本身的可用性与转发实现由用户负责；未配置有效地址时不允许启用。系统代理依赖 Android Wi-Fi/移动网络代理设置（如 Clash）。
 
 ## 2026-12-20 原型交互补齐（Android）
 
@@ -113,3 +114,5 @@ JVM 单元测试（不依赖设备）：
 - **电台顶层封面墙**与**设置 11 组**见上文对应条目。
 - **发现页 / 排行榜 / 全部功能**：底栏浏览/电台/搜索长按菜单新增「发现」「排行榜」；发现页含搜索入口、8 个分类 chips、本地目录排行榜横滑（按节目集数排序）、按分类聚合的精选合集与本站目录；右上角入口打开 **Apple Podcasts 公开 RSS 榜**：`ChartRepository.kt` 实时拉取 `itunes.apple.com` 22 个地区总榜与 11 个分类榜（科技/设计/心理/历史/犯罪/商业/科学/音乐/社会/喜剧；Apple 无独立心理榜，心理取 Health & Fitness 1512 榜并显式标注），支持刷新、加载转圈、错误重试、空态；榜单 JSON 按 `地区码-分类` 原子落盘到 `cache/chart-cache/chart-json`，网络失败/空响应自动回退上次成功缓存，远端封面内存 LRU（16MB）+ 磁盘缓存（最多 300 张，`chart-art`）支持离线显示；订阅时先 `lookup?id=…&entity=podcast` 取真实 `feedUrl`，规范化后走已有外部 RSS 订阅流水线，并把 `appleId → feedUrl` 映射持久化到 `chart_feeds`，重启后仍显示「已订阅」。发现页本地目录榜保留为“按集数”横滑。我的页新增「全部功能」面板，聚合快捷项（播放速度/主题/下载）、浏览/收听/资料与工具/正在播放及 11 组设置深链（直接打开对应设置面板）。
 - **自动化与性能抽查**：`android/scripts/state-matrix.ps1` 用 UIAutomator dump 对 17 项关键状态逐一断言（含发现页、真实 Apple 榜 `The Daily`、本地目录榜、全部功能面板、设置深链），当前 `pass=17 fail=0`；`android/scripts/empty-error-states.ps1` 覆盖搜索零命中、队列/摘录/下载空态、Debug 强制错误页与重试恢复 6 项，当前 `pass=6 fail=0`；`android/scripts/press-regression.ps1` 对 9 个关键可点元素做按住截屏与中心亮度比回归，当前 9 项全部 PASS（亮度比 1.031–1.135，其中白底主按钮 episode-action 1.086）；60fps 连续操作录屏 `out/mobile/ops-60fps-v3.mp4` 16s/96 帧中位间隔 17ms，contact sheet 逐帧复核未发现空白帧/花屏/层级错乱；`android/scripts/perf-gfxinfo.ps1` 分场景测 `wall-scroll / search-open-close / dock-expand / settings-scroll` 并写 `out/mobile/perf/gfxinfo-report.txt`，最新一轮为 wall 19 帧 / janky 6（31.58%）/ p50 113ms、search 23 帧 / 1（4.35%）、dock 21 帧 / 2（9.52%）、settings 128 帧 / 0（0.00%）。封面墙已改为按格桶静态定位 + 单层 `graphicsLayer` 平移，但仍受 MuMu 软件渲染绘制整屏位图瓦片限制，真机 60fps 待验。
+- **悬浮字幕（`bc1f217`）**：`FloatingSubtitleService` 真前台服务（`specialUse`）+ `TYPE_APPLICATION_OVERLAY` 悬浮窗，需 `SYSTEM_ALERT_WINDOW`；`FloatingSubtitleBus` 由播放 tick 驱动，按当前进度选句并显示英文 + 可选中文译文 + 时间区间；可全屏拖动，标题显示节目与单集；`模块开关` 与 `插件` 面板均为真实 ToggleRow，首次开启拉起系统悬浮窗授权，关闭即停服务并移除窗口，状态落盘 `module_float`，重启自动恢复；文字稿模块关闭时拒绝开启并同步关闭悬浮字幕。MuMu 实测：开启后悬浮窗出现在桌面/其他应用上层，播放 7 秒后当前句由 0:00–0:08 推进到 0:09–0:18，拖动有效，关闭后服务停止；`FloatingSubtitleTextTest` 3 项 JVM 单测。
+- **代理与镜像（`8fddd6a`）**：`data/NetRoute.kt` 统一出口（直连 `Proxy.NO_PROXY` / 走系统代理 / 自建镜像 URL 改写），接入 `ChartRepository`（榜单、lookup、封面）、`PodcastFeedRepository`（RSS 与章节）、`RadioRepository`、`TranscriptRepository`；`PrefsStore` 持久化 `net_mode` / `mirror_base`；设置 → 订阅与 RSS → 网络 → 代理与镜像面板提供三种模式、镜像网关输入与校验（未配置不允许启用，支持 `{url}` / `?url=` / 路径前缀），当前路由实时显示；`NetRouteTest` 4 项 JVM 单测覆盖改写规则、持久化守卫与本地回环网关真实改写请求；`android/scripts/floating-proxy.ps1` 16 项自动化断言（含悬浮字幕服务/窗口/落盘与代理三模式、镜像保存恢复）当前 `pass=16 fail=0`。全工程 JVM 单测当前 112 项 failures=0；最终回归 `state-matrix=17/17`、`empty-error=6/6`、`press=9/9`。
