@@ -600,7 +600,7 @@ object RustSelfCheck {
         check("opml:roundtrip", RustCore.opmlParse(kXml) == kFeeds.let { OpmlCodec.parseKotlin(kXml) })
 
         // 8) 本机缓存文件名 stem（mt-mobile::safe_names / mt-core::hash::safe_id）
-        for (id in listOf(
+        for ((idx, id) in listOf(
             "guid-123_abc",
             "",
             "a",
@@ -608,10 +608,10 @@ object RustSelfCheck {
             "https://cdn.example/ep?id=2",
             "中文 id/含空格",
             "x".repeat(100),
-        )) {
+        ).withIndex()) {
             val kStem = SafeNames.stemKotlin(id)
             val rStem = RustCore.safeNameStem(id)
-            check("safeName:${id.take(16)}", rStem == kStem, "kotlin=$kStem rust=$rStem")
+            check("safeName[$idx]", rStem == kStem, "id=$id kotlin=$kStem rust=$rStem")
         }
 
         val summary = "PARITY ${if (ok) "PASS" else "FAIL"} ${passed.size} checks: ${passed.joinToString(",")}"

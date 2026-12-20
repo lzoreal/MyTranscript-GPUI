@@ -45,13 +45,13 @@ pwsh -NoProfile -File scripts\webdav-sync.ps1
 
 纯逻辑不写两遍：文字稿解析 / 查找 / 学习卡片挑句 / 阅读排版 / 广告区间扫描由同仓库 `crates/` 的 Rust crate 提供，Android 侧只做薄门面与回退。**文字稿解析已收敛到 `mt_core::transcript`**：桌面端 `src/transcript.rs` 只是 IO 薄层（缓存/拉取），解析规则（`parse` / VTT / 词时间戳 / 零时长词簇归一化 / Folia 加权补全）与 Android 共用同一份 Rust 实现。
 
-- Rust 源码：`crates/mt-core/src/transcript.rs`（共享解析）+ `crates/mt-mobile`（移动端纯逻辑，复用 `mt-core`）+ `crates/mt-mobile-jni`（JNI 桥，cdylib → `libmt_mobile_jni.so`）
+- Rust 源码：`crates/mt-core/src/transcript.rs`（共享解析）+ `crates/mt-core/src/hash.rs`（`safe_id`，本机缓存文件名口径）+ `crates/mt-mobile`（移动端纯逻辑，复用 `mt-core`，含 `safe_names`）+ `crates/mt-mobile-jni`（JNI 桥，cdylib → `libmt_mobile_jni.so`）
 - 编译投放：`pwsh -File ..\tools\build-mobile-core.ps1`（在仓库根执行；`app/src/main/jniLibs/` 已 gitignore，不入库）（NDK 28.2 + `C:\rustup` 的 `aarch64-linux-android` / `x86_64-linux-android`）→ 写入 `app/src/main/jniLibs/{arm64-v8a,x86_64}/libmt_mobile_jni.so`
 - Kotlin 门面：`com.myt.cover.rust.RustCore`，加载后校验 ABI（当前 1）；每个方法失败 / 不可用时返回 null，公开入口自动回退 `*Kotlin()` 原实现——JVM 单测没有 `.so`，走的正是回退路径
-- 已切到 Rust 的入口：`TranscriptParser.parseLines / sampleLines`、`TranscriptSearch.find`、`StudyCards.pick`、`ReaderStyle.metrics`、`AdScan.analyze / mergeAdRanges / applyAdEdits`、`PlaybackRules.repeatTick / autoNextEpisode / startPositionMs`、`StatsRules.summarize / formatListened`、`OpmlCodec.parse / build`（Kotlin 实现保留为回退与自检参照，回退口径与共享内核对齐：词文本取 `words` 数组、零时长词簇均分、缺词时间按加权补全）
+- 已切到 Rust 的入口：`TranscriptParser.parseLines / sampleLines`、`TranscriptSearch.find`、`StudyCards.pick`、`ReaderStyle.metrics`、`AdScan.analyze / mergeAdRanges / applyAdEdits`、`PlaybackRules.repeatTick / autoNextEpisode / startPositionMs`、`StatsRules.summarize / formatListened`、`OpmlCodec.parse / build`、`SafeNames.stem`（`mt-core::hash::safe_id` 同口径，`stemKotlin` 回退）（Kotlin 实现保留为回退与自检参照，回退口径与共享内核对齐：词文本取 `words` 数组、零时长词簇均分、缺词时间按加权补全）
 - 第二批纯逻辑迁移已完成一部分：播放/统计规则在 `mt-mobile::rules`，OPML 在 `mt-mobile::opml`（轻量标签扫描器，不引第三方 XML 库）；`PodcastRss / EpisodeAsk / Excerpts·Intensive（SyncCodec 依赖）` 仍为纯 Kotlin，待下一批迁入
 - 查找会话：`RustCore.transcriptSearch` 首次查同一份文字稿时调 `nativeTranscriptSearchOpen` 把整份 lines 交给 Rust 打开成句柄（Rust 侧解析并折叠 UTF-16 码元一次），之后每次按键只传 `(handle, query)` 走 `nativeTranscriptSearchHandle`，不再每次编码整份 JSON；切换稿件时 `nativeTranscriptSearchClose` 关旧句柄再开新的；句柄不可用时退回一次性 `nativeTranscriptSearch`
-- 真机一致性自检：debug 包启动时 `RustSelfCheck` 用 1492 段真实稿对比 Rust 与 Kotlin 的输出（解析逐字段、8 组查询、查找句柄切换稿件后切回、挑句、广告、示例稿、4 组排版、复读循环 / 自动连播 / 起播位置 / 收听汇总 / 时长文案、OPML 解析与生成），结果看 `adb logcat -s MtRustCore`：`PARITY PASS 46 checks: …`
+- 真机一致性自检：debug 包启动时 `RustSelfCheck` 用 1492 段真实稿对比 Rust 与 Kotlin 的输出（解析逐字段、8 组查询、查找句柄切换稿件后切回、挑句、广告、示例稿、4 组排版、复读循环 / 自动连播 / 起播位置 / 收听汇总 / 时长文案、OPML 解析与生成、本机缓存文件名 stem），结果看 `adb logcat -s MtRustCore`：`PARITY PASS <N> checks: …`（N 为本次实际检查项数）
 - Rust 单测：`cd <仓库根>; $env:CARGO_TARGET_DIR='D:\gpui-target'; cargo test -p mt-mobile`（33 项）；共享解析在 `cargo test -p mt-core`（150 项，含 `transcript::tests` 7 项）
 
 ## 已实现
