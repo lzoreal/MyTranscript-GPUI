@@ -74,14 +74,15 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        val debugError = if (BuildConfig.DEBUG) intent?.getStringExtra("myt_error") else null
         setContent {
-            AppRoot(vm)
+            AppRoot(vm, debugError)
         }
     }
 }
 
 @Composable
-private fun AppRoot(vm: AppViewModel) {
+private fun AppRoot(vm: AppViewModel, debugError: String? = null) {
     var searchOpen by remember { mutableStateOf(false) }
 
     val notificationPermission = rememberLauncherForActivityResult(
@@ -96,6 +97,10 @@ private fun AppRoot(vm: AppViewModel) {
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        if (BuildConfig.DEBUG && debugError != null) vm.debugForceError(debugError)
     }
 
     CompositionLocalProvider(
