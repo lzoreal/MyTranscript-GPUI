@@ -1304,6 +1304,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 downloadedIds = downloadRepo.listIds()
                 downloadProgress = downloadProgress - episodeId
+                // 对齐原型「下载的单集会连文字稿一起存下来，离线也能读」：
+                // 下载完成后顺带把在线文字稿落盘到 files/transcripts；内置/离线 ASR 稿本就可离线读取。
+                episode(episodeId)?.let { ep ->
+                    if (!ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank()) {
+                        runCatching { transcriptRepository.load(ep, force = false) }
+                    }
+                }
+                toast("已下载：${task.title}")
+            } catch (c: CancellationException) {
                 downloadProgress = downloadProgress - episodeId
                 throw c
             } catch (t: Throwable) {

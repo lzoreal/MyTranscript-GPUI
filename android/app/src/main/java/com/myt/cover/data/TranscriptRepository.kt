@@ -82,7 +82,11 @@ class TranscriptRepository(private val context: Context) {
             if (!raw.isNullOrBlank()) {
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
                 if (lines.isNotEmpty()) {
-                    runCatching { cacheFile.writeText(raw, Charsets.UTF_8) }
+                    runCatching {
+                        val tmp = File(cacheDir, cacheFile.name + ".tmp")
+                        tmp.writeText(raw, Charsets.UTF_8)
+                        AtomicFiles.replace(tmp, cacheFile)
+                    }
                     val result = TranscriptResult(lines, TranscriptSource.REMOTE, "在线真实文字稿")
                     memory[episode.id] = result
                     return@withContext result
