@@ -200,7 +200,13 @@ pub(crate) fn open_secret(stored: &str) -> crate::error::AppResult<String> {
 /// DPAPI 解不开的密文不能直接丢：保留到同目录的 `state.json.secrets-kept`，
 /// 即使后续自动写档把内存里的空 Key 写回 state.json，原密文仍可人工恢复。
 fn keep_unreadable_secret(p: &Path, name: &str, stored: &str) {
-    let keep = p.with_extension("json.secrets-kept");
+    // 从 `.bak` 恢复时也要落到主档旁边的同一个 sidecar，不能拼出 `state.json.json.secrets-kept`。
+    let file = p
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("state.json");
+    let base = file.strip_suffix(".bak").unwrap_or(file);
+    let keep = p.with_file_name(format!("{base}.secrets-kept"));
     let line = format!("{name}\t{stored}");
     let mut body = fs::read_to_string(&keep).unwrap_or_default();
     if body.lines().any(|l| l == line) {
@@ -215,8 +221,8 @@ fn keep_unreadable_secret(p: &Path, name: &str, stored: &str) {
 }
 
 /// 解析一段存档文本并把磁盘密文解成内存明文。返回 `(存档, 是否含旧版明文密钥)`。
-fn decode_saved_at(p: &Path, raw: &str) -> Result<(Saved, bool), String> {
-    let mut v = parse(raw).map_err(|e| e.to_string())?;
+fn decode_saved_at(p: &Path, raw: &str) -> crate::error::AppResult<(Saved, bool)> {
+    let mut v = parse(raw)?;
     let mut legacy_plain = false;
     for (slot, name) in [(&mut v.ai_key, "ai_key"), (&mut v.tr_key, "tr_key")] {
         if slot.is_empty() {
@@ -273,7 +279,8 @@ pub fn load_from(p: &std::path::Path) -> Option<Saved> {
         Some(raw) => match decode_saved_at(p, &raw) {
             Ok(ok) => ok,
             Err(e) => {
-                isolate_bad(p, &raw, &e);
+                let msg = e.to_string();
+                isolate_bad(p, &raw, &msg);
                 let back_raw = fs::read_to_string(&bak).ok()?;
                 match decode_saved_at(&bak, &back_raw) {
                     Ok((v, legacy)) => {
@@ -672,6 +679,37 @@ mod tests {
         save_at(&dir, &loaded).unwrap();
         let keep2 = fs::read_to_string(p.with_extension("json.secrets-kept")).unwrap();
         assert!(keep2.contains("ai_key\tdpapi:v1:zz"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 从 `.bak` 恢复且密钥解不开时，密文应留在主档的 `state.json.secrets-kept`。
+    #[test]
+    fn backup_with_unreadable_secret_uses_main_sidecar_name() {
+        let dir = std::env::temp_dir().join(format!(
+            "myt-store-bak-secret-{}-{}",
+            std::process::id(),
+            now_stamp()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("state.json");
+        let bak = p.with_extension("json.bak");
+        let s = Saved {
+            v: SCHEMA,
+            ai_key: "dpapi:v1:zz".into(),
+            favorites: vec!["bak-only".into()],
+            ..Default::default()
+        };
+        fs::write(&bak, serde_json::to_string_pretty(&s).unwrap()).unwrap();
+        let recovered = load_from(&p).expect("主档缺失时应从 .bak 恢复");
+        assert_eq!(recovered.favorites, vec!["bak-only".to_string()]);
+        assert!(recovered.ai_key.is_empty());
+        let keep = fs::read_to_string(p.with_extension("json.secrets-kept")).unwrap();
+        assert!(keep.contains("ai_key\tdpapi:v1:zz"), "{keep}");
+        assert!(
+            !dir.join("state.json.json.secrets-kept").exists(),
+            "不能拼出重复 .json 的 sidecar 名"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

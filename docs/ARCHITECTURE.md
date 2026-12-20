@@ -54,9 +54,10 @@
 | `crates/mt-core/src/llm.rs` | 7 家服务商的协议层：`Protocol`/`Provider`/`chat_url`/`models_url`/`auth_headers`/`chat_body`/`parse_chat`/`parse_models` | 不碰网络；请求体与解析可单测 |
 | `crates/mt-core/src/study_ai/` | `model`（类型）/ `parse`（宽松 JSON）/ `prompt`（提示词）/ `episode`（`EpisodeAcc`、广告合并、整集提示词与 `episode_text`）/ `chapter`（章节金句：分段、提示词、解析、合并）/ `term`（术语匹配）/ `tests`（23 条） | 与真壳 `study/ui.js` 逐字对齐；无 IO；按职责分文件，`mod.rs` 只做 `pub use` |
 | `crates/mt-core/src/time.rs` | `fmt_hours`、`ymd` | 纯函数 |
-| `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹 | 封面缓存键/slug |
+| `crates/mt-core/src/hash.rs` | FNV-1a 稳定指纹；本机缓存/下载文件名 `safe_id` / `legacy_safe_id`（桌面与 Android 同口径） | 封面缓存键/slug/缓存文件名 |
+| `crates/mt-core/src/text.rs` | `clip_utf8` 多字节安全截断 | RSS/封面文案共用 |
 | `src/data.rs` | 目录路径候选、读盘、`merge_extra` | re-export `mt-core`，老代码路径不变 |
-| `src/store.rs` | 原子写、`.bad-<ts>` 隔离、`dir()/path()/study_path()` | schema 不在这里 |
+| `src/store.rs` | 原子写（tmp → 备份上一版 → rename）、`.bad-<ts>` 隔离、`.bak` 恢复、不可解密文 sidecar、`dir()/path()/study_path()` | schema 不在这里 |
 | `src/events.rs` | `AppEvent`（全部后台结果）/ `Task`（在飞任务）/ `Bus`（一条通道）/ `StreamEnd`（多块流的 RAII 结束符）/ `DlMsg` | 后台线程只往这里发；分发在 `src/app/dispatch.rs` |
 | `src/app/writer.rs` | 单通道写队列：`push_state` / `push_study` / `flush`、降级同步写 | 唯一允许起「写线程」的地方（ADR 0004） |
 | `src/feed.rs`（+`feed/radio.rs`） | RSS 解析、Apple 搜索、radio-browser 的**纯**网络与解析（无状态） | 缓存/线程协调在 `services/feed.rs`（旧的 `feed/search.rs` 全局槽位已删） |
@@ -66,7 +67,7 @@
 | `src/ai.rs` | LLM 的 HTTP 层：`LlmConfig`、`chat`、`models`、`test_connection` | 同步 ureq，跑在后台线程；错误统一 `AppError::ai` |
 | `src/error.rs` | `AppError`（Io/Net/Parse/Audio/Ai/NotFound/Other）+ `AppResult` | 跨层错误分类名稳定，供日志/UI 复用 |
 | `src/log.rs` | 日志门面 `Level` + `MYT_LOG` + `log_info!/log_warn!/log_error!/log_debug!` | crate 根导出宏；不引第三方 tracing |
-| `src/app/`（20 文件 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`（console 播控台）、`chrome_top`（44 顶栏）、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分 |
+| `src/app/`（按功能拆分 + `study_ai/` 目录） | `mod.rs` 路由/`run`、`boot`、`theme`、`chrome_nav`、`chrome_bar`（console 播控台）、`chrome_top`（44 顶栏）、`chrome_mini`、`ai`、`feed_ops`、`video`、`tick`、`tick_study`（学英语后台消息泵）、`persist`、`writer`（单通道写档）、`share`、`playback`、`float`、`playlists`、`marks`、`render`、`search_docs`（搜索页文字稿库后台缓存）、`study_ai/{mod,config,current,ask,episode,quote,extra}`（一屏一文件） | 原 4259 行 `app.rs` 按功能切分 |
 | `src/pages/*` | 每页 `impl AppState` 渲染 | `common.rs` 放跨页小部件 |
 | `src/player/`（16 文件 + `studysheet/` 目录） | `overlay`、`live`、`drawer_tools`、`chapters`、`drawer_episodes`、`typesheet`、`sheet(_arms_a/_arms_b)`、`reader_page/full/top`、`episode(_console)`、`wordpanel`（查词面板，挂窗口根）、`studysheet/{mod,actions,frame,widgets,vocab,review,card,practice,current,ask,episode,quote_card}`（AI 学英语浮层：动作 / 骨架 / 共用小件 + 一屏一文件） | `sheet_overlay` 拆成 title/body(13 arms)/frame；`studysheet/widgets.rs` 的 `study_annotated` 是术语高亮的唯一入口 |
 | `src/word.rs` | 查词客户端 + 词典响应解析 + 老 `vocab.json` 迁移（`clean_word`/`lookup`/`parse`/`meaning_of`/`import_legacy_vocab`） | 12s 超时；解析可脱离网络单测；`clean_word` 与 `mt-core::study::clean` 同一套规则 |
@@ -134,7 +135,7 @@
   可整份丢弃）；写：tmp → `.bak` → rename（原子），两份都由 `app::writer` 的同一条队列串行写（ADR 0004）。
 - 版本：`mt-core::store::SCHEMA`；加字段用 `#[serde(default)]`，**语义变化**才升版本并写 `migrate` 分支。
   `study-cache.json` 自带 `V`，与 `SCHEMA` 无关（缓存丢 = 重算一次）。
-- 读档失败：原文改名 `.bad-<ts>` 留证，返回空档，界面回落默认值。
+- 读档失败：主档解析失败时，原文改名 `.bad-<ts>` 留证；若存在上一版 `state.json.bak` 则尝试从备份恢复并原子修回主档，备份也不可用才返回空档、界面回落默认值。主档缺失但有 `.bak` 时同样从备份恢复。DPAPI 解不开的密文不丢，追加保留到同目录的 `state.json.secrets-kept`。
 - 测试要求：至少覆盖「v1 老档」「未知字段」「roundtrip」「坏档隔离」。
 
 ## 7. UI 契约
