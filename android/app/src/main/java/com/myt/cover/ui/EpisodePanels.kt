@@ -444,10 +444,12 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                             lineHeight = 19.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
-                        val citations = EpisodeAsk.splitCitations(ai.answer)
-                            .mapNotNull { (label, sec) -> sec?.let { label to it } }
-                            .distinctBy { it.first }
-                            .take(6)
+                        val citations = remember(ai.answer) {
+                            EpisodeAsk.splitCitations(ai.answer)
+                                .mapNotNull { (label, sec) -> sec?.let { label to it } }
+                                .distinctBy { it.first }
+                                .take(6)
+                        }
                         if (citations.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
@@ -517,7 +519,8 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                     modifier = Modifier.padding(top = 9.dp, bottom = 2.dp),
                 )
                 hits.forEach { hit ->
-                    val marked = buildAnnotatedString {
+                    val marked = remember(hit.text, query) {
+                        buildAnnotatedString {
                         val ranges = EpisodeAsk.highlightRanges(hit.text, query)
                         var cursor = 0
                         ranges.forEach { r ->
@@ -535,6 +538,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                             }
                         }
                         if (cursor < hit.text.length) append(hit.text.substring(cursor))
+                        }
                     }
                     Column(
                         modifier = Modifier
@@ -709,7 +713,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
     val steps = vm.intensiveStepsFor(episodeId)
     val done = com.myt.cover.reader.Intensive.doneCount(steps)
     val hint = com.myt.cover.reader.Intensive.hint(steps)
-    val episodeNotes = vm.notes.count { it.episodeId == episodeId }
+    val episodeNotes = remember(vm.notes, episodeId) { vm.notes.count { it.episodeId == episodeId } }
     Column(
         modifier = modifier
             .fillMaxWidth()
