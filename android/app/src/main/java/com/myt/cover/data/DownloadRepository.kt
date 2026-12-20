@@ -68,8 +68,6 @@ object DownloadTaskCodec {
 class DownloadRepository(private val context: Context) {
     private val dir: File = File(context.filesDir, "downloads").apply { mkdirs() }
     private val tasksFile: File = File(dir, "tasks.json")
-    private val lock = Any()
-    private val episodeLocks = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
 
     fun fileFor(episodeId: String): File {
         return File(dir, "${SafeNames.stem(episodeId)}.audio")
@@ -279,5 +277,12 @@ class DownloadRepository(private val context: Context) {
             tmp.writeText(DownloadTaskCodec.encode(tasks), Charsets.UTF_8)
             AtomicFiles.replace(tmp, tasksFile)
         }
+    }
+
+    companion object {
+        // 前台下载仓库与 WorkManager Worker 各建实例，任务清单锁与逐集锁必须进程内共享。
+        private val lock = Any()
+        private val episodeLocks =
+            java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
     }
 }
