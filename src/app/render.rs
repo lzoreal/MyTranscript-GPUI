@@ -861,10 +861,13 @@ impl Render for AppState {
             && !self.ui.immersive()
             && !surv_reader
         {
-            // 浮岛侧栏（液态玻璃 / 玻璃 2.0）是 14 外边 + 262 岛宽，底栏必须让出 276，
-            // 否则会压进侧栏底部按钮（添加 RSS 等）上沿 56px。
+            // 浮岛侧栏要让出 rail_w（液态玻璃 276 / Glass2 238），底栏不压侧栏底部按钮。
             let left = if self.prefs.sidebar() {
-                if p.pack.island() { 276. } else { 220. }
+                if p.pack.island() {
+                    crate::layout::rail_w(p.pack)
+                } else {
+                    220.
+                }
             } else {
                 0.
             };

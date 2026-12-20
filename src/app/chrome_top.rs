@@ -410,8 +410,9 @@ impl AppState {
                 28.
             }))
             .when(p.pack.island(), |d| {
+                // 真壳 `.main` 左右内距：液态玻璃 26、Glass2 32；顶栏跟正文同边距。
                 d.relative()
-                    .mx(px(14.))
+                    .mx(px(crate::layout::main_gutter(p.pack)))
                     .mt(px(14.))
                     .rounded(px(if p.pack == crate::theme::Pack::LiquidGlass {
                         22.

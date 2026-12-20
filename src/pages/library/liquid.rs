@@ -194,6 +194,7 @@ impl AppState {
                 .flex()
                 .flex_col()
                 .w(px(card_w))
+                .h(px(if light { 460. } else { 461. }))
                 .p(px(12.))
                 .rounded(if light { px(22.) } else { px(18.) })
                 .border_1()
@@ -269,93 +270,78 @@ impl AppState {
                         .mt(px(10.))
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(4.))
                         .child(
+                            // 真壳基础 `.pill.dim`：圆角 8px、无边框、ink 7% 底、muted 字、micro 字号。
+                            // 旧实现套成白边白底胶囊，在 Glass2 白卡上几乎隐形，也丢了真壳的圆角语言。
                             div()
-                                .h(px(22.))
-                                .px(px(8.))
+                                .h(px(21.))
+                                .px(px(7.))
                                 .flex()
                                 .items_center()
-                                .rounded_full()
-                                .border_1()
-                                .border_color(if light {
-                                    gpui::rgba(0xffffffcc)
-                                } else {
-                                    rgba(0xffffff1f)
-                                })
+                                .rounded(px(8.))
                                 .bg(if light {
-                                    gpui::rgba(0xffffff8c)
+                                    gpui::rgba(0x16223a12)
                                 } else {
-                                    rgba(0xffffff0a)
+                                    rgba(0xffffff12)
                                 })
                                 .text_size(px(10.5))
-                                .text_color(p.soft)
+                                .text_color(p.muted)
                                 .child("网页版仅音频"),
                         )
                         .child(
                             div()
-                                .h(px(22.))
-                                .px(px(8.))
+                                .h(px(21.))
+                                .px(px(7.))
                                 .flex()
                                 .items_center()
-                                .rounded_full()
-                                .border_1()
-                                .border_color(if light {
-                                    gpui::rgba(0xffffffcc)
-                                } else {
-                                    rgba(0xffffff1f)
-                                })
+                                .rounded(px(8.))
                                 .bg(if light {
-                                    gpui::rgba(0xffffff8c)
+                                    gpui::rgba(0x16223a12)
                                 } else {
-                                    rgba(0xffffff0a)
+                                    rgba(0xffffff12)
                                 })
                                 .text_size(px(10.5))
-                                .text_color(p.soft)
+                                .text_color(p.muted)
                                 .child(format!("{} 集", show.episodes)),
                         ),
                 )
                 .child(
                     div()
                         .w(px(text_w))
-                        .mt(px(12.))
-                        .flex()
-                        .items_end()
-                        .justify_between()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .overflow_hidden()
-                                .text_size(px(11.))
-                                .line_height(px(15.))
-                                .text_color(p.muted)
-                                .line_clamp(2)
-                                .child(latest),
-                        )
-                        .child(
-                            div()
-                                .h(px(26.))
-                                .px(px(10.))
-                                .flex()
-                                .items_center()
-                                .rounded_full()
-                                .border_1()
-                                .border_color(if light {
-                                    gpui::rgba(0xffffffcc)
-                                } else {
-                                    rgba(0xffffff24)
-                                })
-                                .bg(if light {
-                                    gpui::rgba(0xffffff8c)
-                                } else {
-                                    rgba(0xffffff0a)
-                                })
-                                .text_size(px(11.))
-                                .text_color(p.soft)
-                                .child("管理中"),
-                        ),
+                        .mt(px(10.))
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(p.muted)
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(latest),
+                )
+                .child(div().flex_1())
+                .child(
+                    // 真壳 `.pod-actions` 在卡片主链之外独立一行、右对齐、贴底。
+                    div().w(px(text_w)).mt(px(4.)).flex().justify_end().child(
+                        div()
+                            .h(px(26.))
+                            .px(px(10.))
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .border_1()
+                            .border_color(if light {
+                                gpui::rgba(0xffffffcc)
+                            } else {
+                                rgba(0xffffff24)
+                            })
+                            .bg(if light {
+                                gpui::rgba(0xffffff8c)
+                            } else {
+                                rgba(0xffffff0a)
+                            })
+                            .text_size(px(11.))
+                            .text_color(p.soft)
+                            .child("管理中"),
+                    ),
                 );
             grid = grid.child(tile);
         }

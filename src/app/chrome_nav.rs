@@ -489,7 +489,8 @@ impl AppState {
             .flex()
             .flex_col()
             .w(px(if island {
-                262.
+                // 液态玻璃 262（列 276-14 边）；Glass2 继承基础列 238 → 岛宽 224
+                crate::layout::rail_w(p.pack) - 14.
             } else {
                 crate::layout::SIDEBAR_W
             }))

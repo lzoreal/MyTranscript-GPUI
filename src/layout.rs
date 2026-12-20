@@ -18,10 +18,20 @@ pub const PAGE_PAD: f32 = 26.;
 /// 1120 窗口扣掉左右 26 内距后的版心宽度（`REF_W - 2×PAGE_PAD`）
 pub const CONTENT_W: f32 = 1068.;
 
-/// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）从整幅里吃掉的竖带：14 边距 + 262 岛宽
+/// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）从整幅里吃掉的竖带：14 边距 + 岛宽
 pub const RAIL_W: f32 = 276.;
 /// 真壳 `.app{grid-template-columns:238px minmax(0,1fr)}`：普通侧栏固定宽
 pub const SIDEBAR_W: f32 = 238.;
+
+/// 当前主题包侧栏占用的整幅竖带。液态玻璃把 `.app` 列宽改成 276（14 边 + 262 岛）；
+/// 玻璃拟态 2.0 继承基础 `.app` 的 238px 列（14 边 + 224 岛），内容从 238 起算。
+pub fn rail_w(pack: Pack) -> f32 {
+    match pack {
+        Pack::LiquidGlass => RAIL_W,
+        Pack::Glass2 => SIDEBAR_W,
+        _ => 0.,
+    }
+}
 
 /// 真壳基础 `.page{max-width:1480px;margin:0 auto}`：页面版心上限（不含 `.main` 左右内距）
 pub const PAGE_MAX_W: f32 = 1480.;
@@ -101,6 +111,10 @@ mod tests {
         assert_eq!(page_w(1920., SIDEBAR_W, 20., PAGE_MAX_W), 1520.);
         assert_eq!(main_gutter(Pack::LiquidGlass), 26.);
         assert_eq!(main_gutter(Pack::Surveillance), 20.);
+        // 液态玻璃列宽 276；Glass2 继承基础 238 列（不是 276）
+        assert_eq!(rail_w(Pack::LiquidGlass), RAIL_W);
+        assert_eq!(rail_w(Pack::Glass2), SIDEBAR_W);
+        assert_eq!(rail_w(Pack::None), 0.);
     }
 
     #[test]

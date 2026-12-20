@@ -190,11 +190,7 @@ impl AppState {
         }
         // 窄窗判定要在组装页面之前算：真壳 600 宽时首页右列会整块折到左列下方。
         {
-            let rail0: f32 = if p.pack.island() {
-                crate::layout::RAIL_W
-            } else {
-                0.
-            };
+            let rail0: f32 = crate::layout::rail_w(p.pack);
             let side0 = if p.kind == crate::theme::Kind::Console {
                 rail0
             } else if self.prefs.sidebar() {
@@ -244,11 +240,10 @@ impl AppState {
         // 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）仍从整幅里吃掉 RAIL_W 竖带。
         let pack = p.pack;
         let poster = pack.poster();
-        let island = pack.island();
         let console = p.kind == crate::theme::Kind::Console;
         let page_now = self.ui.page();
         let vw0 = window.viewport_size().width.as_f32();
-        let rail = if island { crate::layout::RAIL_W } else { 0. };
+        let rail = crate::layout::rail_w(pack);
         let gutter = crate::layout::main_gutter(pack);
         let side = if poster {
             0.

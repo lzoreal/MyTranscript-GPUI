@@ -123,8 +123,10 @@ impl AppState {
             // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32），
             // 标题走独立的 clamp(32px, 4.6vw, 56px) / 800，而不是通用 26px。
             div()
-                .mb(px(16.))
-                .p(px(32.))
+                .mt(px(18.))
+                .mb(px(18.))
+                .py(px(30.))
+                .px(px(32.))
                 .rounded(px(28.))
                 .border_1()
                 .border_color(gpui::rgba(0xffffffcc))
