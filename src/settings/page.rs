@@ -21,6 +21,7 @@ impl AppState {
         let island = p.pack.island();
         let light = p.pack == crate::theme::Pack::Glass2;
         let mx = p.pack == Pack::MinimalMaxi;
+        let mt = p.pack == Pack::MonoTech;
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
         let poster = p.pack.poster();
         // AES-01：海报墙设置页不再套描边圆角卡——左菜单与右面板都靠留白分区（标准①④）。
@@ -124,6 +125,13 @@ impl AppState {
                             .rounded(px(4.))
                             .font_weight(FontWeight::BOLD)
                     })
+                    .when(mt && on, |d| {
+                        // 真壳 mono-tech 选中项：橄榄绿底 + 荧光 lime 字，4px 小圆角。
+                        d.text_color(gpui::rgb(0xb7f22f))
+                            .bg(gpui::rgb(0x2f3d1a))
+                            .rounded(px(4.))
+                            .font_weight(FontWeight::BOLD)
+                    })
                     .when(light && on, |d| {
                         d.text_color(p.accent)
                             .bg(gpui::rgba(0xdfe4ffe6))
@@ -191,8 +199,8 @@ impl AppState {
                 .flex_col()
                 .flex_1()
                 .min_w(px(0.))
-        } else if mx {
-            // 真壳 minimal-maxi 右栏不套白卡：内容直接落在页面底上，靠行间细线分隔。
+        } else if mx || mt {
+            // 真壳 minimal-maxi / mono-tech 右栏不套卡片：内容直接落在页面底上，靠行间细线分隔。
             div()
                 .w_full()
                 .pt(px(2.))
