@@ -121,6 +121,22 @@ pub fn store_doc(id: &str, doc: &Doc) {
     }
 }
 
+/// 远程文字稿最大 12MB（与 Android 端上限一致）：既防止异常大响应吃光内存，
+/// 也限制一次读取的量；超过上限按拉取失败处理。
+const MAX_TRANSCRIPT_BYTES: u64 = 12 * 1024 * 1024;
+
+fn read_body_limited<R: std::io::Read>(r: R) -> Option<String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    r.take(MAX_TRANSCRIPT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_TRANSCRIPT_BYTES {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
 /// 后台下载并解析，结果走 [`crate::events::AppEvent::Doc`]。
 ///
 /// 事件带单集 id：换集之后迟到的旧稿在分发处被丢掉（以前靠把接收端置 `None` 作废）。
@@ -136,11 +152,7 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
             .timeout(std::time::Duration::from_secs(25))
             .call()
             .ok()
-            .and_then(|r| {
-                let mut body = String::new();
-                use std::io::Read;
-                r.into_reader().read_to_string(&mut body).ok().map(|_| body)
-            });
+            .and_then(|r| read_body_limited(r.into_reader()));
         let doc = match got {
             Some(body) => {
                 // 先解析再落盘：错误页 / 截断的响应解析不出来，落盘了只会让
@@ -160,4 +172,22 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
         };
         let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_body_is_capped_at_12mb() {
+        let ok = r#"{"segments":[]}"#.to_string();
+        assert_eq!(
+            read_body_limited(std::io::Cursor::new(ok.as_bytes())).as_deref(),
+            Some(ok.as_str())
+        );
+        let huge = vec![b'a'; MAX_TRANSCRIPT_BYTES as usize + 1];
+        assert!(read_body_limited(std::io::Cursor::new(huge)).is_none());
+        let exact = vec![b'a'; MAX_TRANSCRIPT_BYTES as usize];
+        assert!(read_body_limited(std::io::Cursor::new(exact)).is_some());
+    }
 }
