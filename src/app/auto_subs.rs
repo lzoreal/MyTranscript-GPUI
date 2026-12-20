@@ -241,7 +241,6 @@ impl AppState {
         for id in &victims {
             self.remove_download_file(id);
         }
-        self.refresh_media();
         self.save();
         crate::log_info!("subs", "自动清理 {} 个离线文件", victims.len());
     }
