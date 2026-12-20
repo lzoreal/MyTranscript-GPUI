@@ -25,6 +25,59 @@ pub fn switch(p: &Palette, on: bool) -> Div {
 
 /// 细进度线：底轨 + 已播段。
 /// 官方 `.stat` 小卡：上标签、大数字、下说明，三张并排（历史 / 统计页头下面那排）。
+/// 历史页的 `.stat`：玻璃主题只在 `#page-stats` 给大号强调样式，历史页走基础
+/// `.stat`（20px 数值、20 圆角、无左侧彩条）。
+pub fn kv_card_hist(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
+    if p.pack == crate::theme::Pack::Glass2 || p.pack == crate::theme::Pack::LiquidGlass {
+        let g2 = p.pack == crate::theme::Pack::Glass2;
+        return div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .px(px(16.))
+            .py(px(18.))
+            .rounded(px(20.))
+            .border_1()
+            .border_color(if g2 {
+                gpui::rgba(0xffffffb8)
+            } else {
+                gpui::rgba(0xffffff1f)
+            })
+            .bg(if g2 {
+                gpui::rgba(0xffffff73)
+            } else {
+                gpui::rgba(0xffffff0d)
+            })
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(p.muted)
+                    .child(label.to_string()),
+            )
+            .child(
+                div()
+                    .mt(px(7.))
+                    .mb(px(2.))
+                    .font_family(p.font())
+                    .text_size(px(20.))
+                    .line_height(px(23.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.ink)
+                    .child(value.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(p.muted)
+                    .child(sub.to_string()),
+            );
+    }
+    kv_card(p, label, value, sub)
+}
+
 pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
     let poster = p.pack.poster();
     if p.pack == crate::theme::Pack::Surveillance {
@@ -77,7 +130,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             );
     }
     if p.pack == crate::theme::Pack::Glass2 {
-        // 真壳 glass2 `.stat`：白玻璃圆角 22，左缘 2px 蓝→粉竖条，数值 32 粗体。
+        // 真壳 glass2 `#page-stats .stat`：白玻璃圆角 22，左缘 2px 蓝→粉竖条，
+        // 数值 32 粗体，眉标 0.16em 大写。
         return div()
             .relative()
             .flex()
@@ -130,6 +184,66 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .text_size(px(11.))
                     .line_height(px(15.4))
                     .text_color(p.muted)
+                    .child(sub.to_string()),
+            );
+    }
+    if p.pack == crate::theme::Pack::LiquidGlass {
+        // 真壳 liquid-glass `#page-stats .stat`：圆角 24、p22/24、左缘 3px accent→accent2，
+        // 数值 30 粗体渐变文字（GPUI 无渐变文字，取最亮端近白青色）。
+        return div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .px(px(24.))
+            .py(px(22.))
+            .rounded(px(24.))
+            .border_1()
+            .border_color(gpui::rgba(0xffffff29))
+            .bg(gpui::linear_gradient(
+                155.,
+                gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                gpui::linear_color_stop(gpui::rgba(0x0a12204d), 1.),
+            ))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .bottom(px(0.))
+                    .w(px(3.))
+                    .bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(p.accent, 0.),
+                        gpui::linear_color_stop(p.accent2, 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(gpui::rgb(0x9db3d4))
+                    .child(tracked(label)),
+            )
+            .child(
+                div()
+                    .mt(px(10.))
+                    .mb(px(4.))
+                    .font_family(p.font())
+                    .text_size(px(30.))
+                    .line_height(px(34.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(gpui::rgb(0xe8f6ff))
+                    .child(value.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(15.4))
+                    .text_color(gpui::rgb(0x8ea6c6))
                     .child(sub.to_string()),
             );
     }

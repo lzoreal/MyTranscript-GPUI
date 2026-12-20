@@ -83,6 +83,7 @@ impl AppState {
         let total_sec: u32 = ep_secs.iter().map(|(id, sec)| capped(id, *sec)).sum();
 
         let g2 = p.pack == crate::theme::Pack::Glass2;
+        let lg = p.pack == crate::theme::Pack::LiquidGlass;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         let head = if mx {
@@ -157,6 +158,49 @@ impl AppState {
                         .text_size(px(13.))
                         .line_height(px(20.))
                         .text_color(p.muted)
+                        .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
+                )
+        } else if lg {
+            // 真壳 liquid-glass `#page-stats .page-head`：深色玻璃块（圆角 30、p26/28），
+            // 34px 半粗白青标题，副标 56ch 内收。
+            div()
+                .mb(px(18.))
+                .px(px(28.))
+                .py(px(26.))
+                .rounded(px(30.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffff29))
+                .bg(gpui::linear_gradient(
+                    150.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x090f1b6b), 1.),
+                ))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.accent)
+                        .child(ui::tracked("LISTENING STATS")),
+                )
+                .child(
+                    div()
+                        .mt(px(8.))
+                        .font_family(p.font())
+                        .text_size(px(34.))
+                        .line_height(px(38.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gpui::rgb(0xeef7ff))
+                        .child("统计与年度回顾"),
+                )
+                .child(
+                    div()
+                        .mt(px(8.))
+                        .max_w(px(560.))
+                        .text_size(px(12.5))
+                        .line_height(px(20.))
+                        .text_color(gpui::rgb(0xa3b8d5))
                         .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
                 )
         } else {
@@ -317,11 +361,20 @@ impl AppState {
                     div()
                         .flex()
                         .flex_col()
-                        .py(px(if surv { 7. } else { 8. }))
-                        .when(i + 1 < top.len(), |d| {
-                            d.border_b_1()
-                                .when(surv, |x| x.border_dashed())
-                                .border_color(p.line)
+                        .when(lg, |d| {
+                            d.px(px(14.))
+                                .py(px(11.))
+                                .my(px(6.))
+                                .rounded(px(16.))
+                                .bg(gpui::rgba(0xffffff0b))
+                        })
+                        .when(!lg, |d| {
+                            d.py(px(if surv { 7. } else { 8. }))
+                                .when(i + 1 < top.len(), |x| {
+                                    x.border_b_1()
+                                        .when(surv, |y| y.border_dashed())
+                                        .border_color(p.line)
+                                })
                         })
                         .child(
                             div()
@@ -333,8 +386,14 @@ impl AppState {
                                 .child(
                                     div()
                                         .when(surv, |d| d.font_family("Consolas"))
-                                        .text_size(px(if surv { 11. } else { 12.5 }))
-                                        .text_color(p.ink)
+                                        .text_size(px(if lg {
+                                            12.5
+                                        } else if surv {
+                                            11.
+                                        } else {
+                                            12.5
+                                        }))
+                                        .text_color(if lg { gpui::rgb(0xe6efff) } else { p.ink })
                                         .child(short(&name, 40)),
                                 )
                                 .child(
@@ -353,6 +412,8 @@ impl AppState {
                                 4.
                             } else if mx {
                                 2.
+                            } else if lg {
+                                8.
                             } else {
                                 5.
                             },
@@ -385,6 +446,44 @@ impl AppState {
                             .child(div().text_size(px(11.)).text_color(p.muted).child(small)),
                     )
                     .child(body)
+            } else if lg {
+                div()
+                    .flex()
+                    .flex_col()
+                    .px(px(22.))
+                    .py(px(20.))
+                    .rounded(px(26.))
+                    .border_1()
+                    .border_color(gpui::rgba(0xffffff24))
+                    .bg(gpui::linear_gradient(
+                        155.,
+                        gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .justify_between()
+                            .pb(px(10.))
+                            .mb(px(4.))
+                            .border_b_1()
+                            .border_color(gpui::rgba(0xffffff1a))
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(gpui::rgb(0xeef7ff))
+                                    .child("听最多的节目"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(gpui::rgb(0x8ea6c6))
+                                    .child(small),
+                            ),
+                    )
+                    .child(body)
             } else {
                 card_shell(p, "听最多的节目", small).child(body)
             }
@@ -408,12 +507,21 @@ impl AppState {
                 .id(format!("day-{}", i))
                 .flex()
                 .flex_col()
-                .py(px(if surv { 7. } else { 8. }))
-                // week-row-border：真壳 `.stat-bar` 行间点线，最后一行没有
-                .when(!last, |el| {
-                    el.border_b_1()
-                        .when(surv, |d| d.border_dashed())
-                        .border_color(if surv { p.line } else { p.line2 })
+                .when(lg, |d| {
+                    d.px(px(14.))
+                        .py(px(8.))
+                        .my(px(3.))
+                        .rounded(px(16.))
+                        .bg(gpui::rgba(0xffffff0b))
+                })
+                .when(!lg, |d| {
+                    d.py(px(if surv { 7. } else { 8. }))
+                        // week-row-border：真壳 `.stat-bar` 行间点线，最后一行没有
+                        .when(!last, |el| {
+                            el.border_b_1()
+                                .when(surv, |x| x.border_dashed())
+                                .border_color(if surv { p.line } else { p.line2 })
+                        })
                 })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -457,18 +565,23 @@ impl AppState {
                                 }),
                         ),
                 );
+            let week_row = row;
             if secs > 0 {
-                row = row.child(ui::meter(
+                row = week_row.child(ui::meter(
                     p,
                     frac,
                     if surv {
                         4.
                     } else if mx {
                         2.
+                    } else if lg {
+                        8.
                     } else {
                         5.
                     },
                 ));
+            } else {
+                row = week_row;
             }
             week_body = week_body.child(row);
         }
@@ -488,6 +601,45 @@ impl AppState {
                         .text_color(p.ink)
                         .mb(px(10.))
                         .child("最近 7 天"),
+                )
+                .child(week_body)
+        } else if lg {
+            div()
+                .flex()
+                .flex_col()
+                .mt(px(15.))
+                .px(px(22.))
+                .py(px(20.))
+                .rounded(px(26.))
+                .border_1()
+                .border_color(gpui::rgba(0xffffff24))
+                .bg(gpui::linear_gradient(
+                    155.,
+                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .justify_between()
+                        .pb(px(10.))
+                        .mb(px(4.))
+                        .border_b_1()
+                        .border_color(gpui::rgba(0xffffff1a))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(gpui::rgb(0xeef7ff))
+                                .child("最近 7 天"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(gpui::rgb(0x8ea6c6))
+                                .child("点一天看明细"),
+                        ),
                 )
                 .child(week_body)
         } else {

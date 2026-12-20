@@ -275,14 +275,19 @@ impl AppState {
             // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
             .gap(px(if p.pack.poster() { 32. } else { 0. }))
             .mb(px(16.))
-            .child(ui::kv_card(
+            .child(ui::kv_card_hist(
                 p,
                 "收听记录",
                 &format!("{}", n),
                 "有播放位置的单集",
             ))
-            .child(ui::kv_card(p, "听完", &format!("{}", finished), "接近结尾"))
-            .child(ui::kv_card(p, "最近一次", &last, ""));
+            .child(ui::kv_card_hist(
+                p,
+                "听完",
+                &format!("{}", finished),
+                "接近结尾",
+            ))
+            .child(ui::kv_card_hist(p, "最近一次", &last, ""));
         let mut root = div()
             .flex()
             .flex_col()

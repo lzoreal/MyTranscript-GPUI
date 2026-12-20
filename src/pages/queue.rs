@@ -12,10 +12,10 @@ impl AppState {
         let queue = self.library.queue().clone();
         let current = self.library.current();
         let _total: u32 = queue.iter().map(|e| e.seconds).sum();
-        let sub = if p.kind == crate::theme::Kind::Console {
-            format!("{} 集待播", queue.len())
-        } else {
+        let sub = if queue.is_empty() {
             "按加入顺序依次播放。".to_string()
+        } else {
+            format!("{} 集待播", queue.len())
         };
         let head = ui::page_head(
             p,
