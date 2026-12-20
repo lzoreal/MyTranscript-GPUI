@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,7 +91,10 @@ private fun PanelHead(title: String, sub: String) {
 @Composable
 fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifier: Modifier = Modifier) {
     if (lines.isEmpty()) return
-    val ranges = vm.adRangesForLines(lines, ep.id)
+    // 广告扫描是 O(文字稿行数) 的正则/启发式计算，只在输入变化时重算，不随重组重跑。
+    val ranges = remember(ep.id, lines, vm.adEdits, vm.aiAdRanges[ep.id]) {
+        vm.adRangesForLines(lines, ep.id)
+    }
     val aiCount = ranges.count { it.ai }
     val aiBusy = vm.aiAdsBusy(ep.id)
     val aiError = vm.aiAdsError(ep.id)
