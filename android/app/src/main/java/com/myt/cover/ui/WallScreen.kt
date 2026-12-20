@@ -244,6 +244,13 @@ private fun WallContent(vm: AppViewModel) {
     val shows = vm.shows
     val currentEp = vm.currentEpisode()
     val currentShow = currentEp?.let { vm.show(it.showId) }
+    // 500ms tick 只驱动该派生值重算；结果未变时墙面可见卡片不重组。
+    val playingShowId by remember(vm) {
+        derivedStateOf {
+            val state = vm.playbackState
+            if (state.isPlaying) state.currentMediaId?.let { id -> vm.episode(id)?.showId } else null
+        }
+    }
     var showContinueSheet by remember { mutableStateOf(false) }
     val deck = remember(shows, currentShow?.id) {
         val heroId = currentShow?.id
@@ -428,8 +435,7 @@ private fun WallContent(vm: AppViewModel) {
                                         show = show,
                                         span = sp,
                                         density = wallDensity,
-                                        playing = vm.playbackState.isPlaying &&
-                                            vm.playbackState.currentMediaId?.let { id -> vm.episode(id)?.showId } == show.id,
+                                        playing = playingShowId == show.id,
                                     ) { vm.openShow(show.id) }
                                 }
                             }
@@ -485,25 +491,15 @@ private fun HeroCell(
     compact: Boolean = false,
     onOpenContinue: () -> Unit,
 ) {
-    val state = vm.playbackState
-    val isCurrent = state.currentMediaId == episode.id
-    val playingThis = isCurrent && state.isPlaying
-    val progress = vm.progressMs(episode)
-    val duration = episode.durationSec * 1000L
-    val fraction = if (duration > 0) (progress.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val remainText = when {
-        duration <= 0L -> ""
-        progress >= duration - 15_000L -> "已听完"
-        progress <= 0L -> formatDurationLabel(episode.durationSec)
-        else -> "剩 ${((duration - progress) / 60_000.0).roundToInt().coerceAtLeast(1)} 分钟"
-    }
     val shape = RoundedCornerShape(7.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .cleanClick(pressScale = 0.985f) {
-                if (vm.playbackState.currentMediaId == episode.id) {
-                    if (!vm.playbackState.isPlaying) vm.togglePlay()
+                // 点击时才读取播放态，组合阶段不订阅 tick。
+                val state = vm.playbackState
+                if (state.currentMediaId == episode.id) {
+                    if (!state.isPlaying) vm.togglePlay()
                 } else {
                     vm.playEpisode(episode)
                 }
@@ -559,7 +555,7 @@ private fun HeroCell(
             }
             if (compact) {
                 Spacer(Modifier.weight(1f))
-                ProgressRow(fraction, remainText)
+                HeroProgressRow(vm, episode)
             } else {
                 Text(
                     text = episode.title,
@@ -580,27 +576,48 @@ private fun HeroCell(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.weight(1f))
-                ProgressRow(fraction, remainText)
+                HeroProgressRow(vm, episode)
             }
         }
         if (!compact) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 10.dp)
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(
-                    kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
-                    modifier = Modifier.size(14.dp),
-                    tint = Color.White,
-                )
-            }
+            HeroPlayBadge(vm, episode, Modifier.align(Alignment.CenterEnd))
         }
+    }
+}
+
+/** Hero 进度/剩余时间只在该小组合体里订阅 500ms tick。 */
+@Composable
+private fun HeroProgressRow(vm: AppViewModel, episode: Episode) {
+    val progress = vm.progressMs(episode)
+    val duration = episode.durationSec * 1000L
+    val fraction = if (duration > 0) (progress.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val remainText = when {
+        duration <= 0L -> ""
+        progress >= duration - 15_000L -> "已听完"
+        progress <= 0L -> formatDurationLabel(episode.durationSec)
+        else -> "剩 ${((duration - progress) / 60_000.0).roundToInt().coerceAtLeast(1)} 分钟"
+    }
+    ProgressRow(fraction, remainText)
+}
+
+@Composable
+private fun HeroPlayBadge(vm: AppViewModel, episode: Episode, modifier: Modifier = Modifier) {
+    val state = vm.playbackState
+    val playingThis = state.isPlaying && state.currentMediaId == episode.id
+    Box(
+        modifier = modifier
+            .padding(end = 10.dp)
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.22f))
+            .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(
+            kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
+            modifier = Modifier.size(14.dp),
+            tint = Color.White,
+        )
     }
 }
 
@@ -903,7 +920,6 @@ private fun ListHeader(text: String) {
 @Composable
 private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = false) {
     val show = vm.show(ep.showId) ?: return
-    val playing = vm.isEpisodePlaying(ep.id)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -952,13 +968,20 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
                 .background(Tokens.A10),
             contentAlignment = Alignment.Center,
         ) {
-            MpIcon(
-                kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                modifier = Modifier.size(15.dp),
-                tint = Tokens.T1,
-            )
+            EpisodePlayIcon(vm, ep.id)
         }
     }
+}
+
+/** 列表行的播放/暂停图标只订阅该单集是否在播放，避免整行随 tick 重组。 */
+@Composable
+private fun EpisodePlayIcon(vm: AppViewModel, episodeId: String) {
+    val playing = vm.isEpisodePlaying(episodeId)
+    MpIcon(
+        kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+        modifier = Modifier.size(15.dp),
+        tint = Tokens.T1,
+    )
 }
 
 @Composable
