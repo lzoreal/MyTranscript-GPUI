@@ -757,8 +757,16 @@ impl AppState {
                 self.toast(msg, cx);
                 true
             }
-            AppEvent::MediaScan(files) => {
+            AppEvent::MediaScan { seq, files } => {
+                // 旧扫描晚到会覆盖新结果（例如下载后立刻删除），按世代号丢弃。
+                if seq != *self.rt.media_scan_gen() {
+                    return false;
+                }
                 *self.library.dl_files_mut() = files;
+                if *self.rt.media_cleanup_pending() {
+                    *self.rt.media_cleanup_pending_mut() = false;
+                    self.cleanup_offline_now();
+                }
                 true
             }
             AppEvent::PostDownload { id, n, has_doc } => {

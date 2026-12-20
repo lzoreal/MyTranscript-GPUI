@@ -136,6 +136,7 @@ fn scan_media(known: &[String]) -> Vec<DlFile> {
 
 impl AppState {
     /// 异步重扫 `media/`，把结果灌进 `library.dl_files`（真壳 `refreshOffline()`）。
+    /// 每次发起递增世代号，分发处只接受最新一次回包，避免旧扫描覆盖新结果。
     pub fn refresh_media(&mut self) {
         let known: Vec<String> = self
             .library
@@ -145,10 +146,14 @@ impl AppState {
             .chain(self.library.queue().iter().map(|e| e.id.clone()))
             .collect();
         let tx = self.rt.bus().sender();
+        let prev = *self.rt.media_scan_gen();
+        let seq = prev.wrapping_add(1);
+        *self.rt.media_scan_gen_mut() = seq;
         if !crate::task::spawn("media-scan", move || {
-            let out = scan_media(&known);
-            let _ = tx.send(crate::events::AppEvent::MediaScan(out));
+            let files = scan_media(&known);
+            let _ = tx.send(crate::events::AppEvent::MediaScan { seq, files });
         }) {
+            *self.rt.media_scan_gen_mut() = prev;
             crate::log_warn!("download", "media 重扫线程启动失败，保留上一次列表");
         }
     }
@@ -253,6 +258,7 @@ impl AppState {
         if let Some(f) = self.library.dl_files().iter().find(|f| f.id == id).cloned() {
             let _ = std::fs::remove_file(&f.path);
         }
+        self.library.dl_files_mut().retain(|f| f.id != id);
         if let Some(p) = local_media(id) {
             let _ = std::fs::remove_file(p);
         }
@@ -308,7 +314,6 @@ impl AppState {
         match msg {
             DlMsg::Done(n) => {
                 self.library.downloaded_mut().insert(id.clone());
-                self.refresh_media();
                 self.save();
                 crate::log_info!("download", "完成 {id} · {n} B");
                 self.after_audio_done(&id, n, cx);

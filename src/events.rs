@@ -201,8 +201,11 @@ pub enum AppEvent {
     MediaButton(crate::smtc::MediaButton),
     /// 本地数据 JSON 导出完成：成功带回导出路径，失败带回 AppError（文案由分发处生成）。
     DataExport(AppResult<PathBuf>),
-    /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。
-    MediaScan(Vec<DlFile>),
+    /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。`seq` 是最新扫描代号，旧回包会被丢弃。
+    MediaScan {
+        seq: u64,
+        files: Vec<DlFile>,
+    },
     /// 下载完成后后台确认了这集有没有可用文字稿，由分发处继续离线分流。
     PostDownload {
         id: String,
@@ -273,7 +276,7 @@ impl AppEvent {
             Self::IndexScan { .. } => "index-scan",
             Self::AskLibHits { .. } => "ask-lib-hits",
             Self::DataExport(_) => "data-export",
-            Self::MediaScan(_) => "media-scan",
+            Self::MediaScan { .. } => "media-scan",
             Self::PostDownload { .. } => "post-download",
         }
     }

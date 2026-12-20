@@ -175,6 +175,10 @@ pub struct Runtime {
     dl_asr_err: HashMap<String, String>,
     /// 下载编排里的公开文字稿补拉：集 id → 是否下载完成后自动发起
     dl_tr_wait: HashMap<String, bool>,
+    /// 媒体扫描世代号：只接受最新一次扫描回包，避免旧扫描覆盖新结果。
+    media_scan_gen: u64,
+    /// 离线清理请求先挂起，等最新 `MediaScan` 回填 `dl_files` 后再按真实文件执行。
+    media_cleanup_pending: bool,
     /// 下载管理页转写进度：(集 id, 百分比)；百分比 None 表示仍在载入模型
     dl_asr_prog: Option<(String, Option<f32>)>,
     /// 下载管理页转写取消开关（单个 / 批量共用）
@@ -314,6 +318,8 @@ impl Runtime {
             dl_asr_batch: None,
             dl_asr_err: HashMap::new(),
             dl_tr_wait: HashMap::new(),
+            media_scan_gen: 0,
+            media_cleanup_pending: false,
             dl_asr_prog: None,
             dl_asr_cancel: None,
             models: crate::models::ModelState::default(),
@@ -860,6 +866,18 @@ impl Runtime {
     }
     pub fn dl_tr_wait_mut(&mut self) -> &mut HashMap<String, bool> {
         &mut self.dl_tr_wait
+    }
+    pub fn media_scan_gen(&self) -> &u64 {
+        &self.media_scan_gen
+    }
+    pub fn media_scan_gen_mut(&mut self) -> &mut u64 {
+        &mut self.media_scan_gen
+    }
+    pub fn media_cleanup_pending(&self) -> &bool {
+        &self.media_cleanup_pending
+    }
+    pub fn media_cleanup_pending_mut(&mut self) -> &mut bool {
+        &mut self.media_cleanup_pending
     }
     pub fn dl_asr_prog(&self) -> &Option<(String, Option<f32>)> {
         &self.dl_asr_prog

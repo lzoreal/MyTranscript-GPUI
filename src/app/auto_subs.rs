@@ -147,8 +147,15 @@ impl AppState {
         }
     }
 
-    /// 自动清理：队列外离线 / 收藏保护 / 容量上限（都不动正在播放的单集）。
+    /// 请求离线清理：先重扫 `media/`，等最新扫描结果回填 `dl_files` 后再按真实文件执行。
     pub fn cleanup_offline(&mut self, cx: &mut Context<Self>) {
+        *self.rt.media_cleanup_pending_mut() = true;
+        self.refresh_media();
+        let _ = cx;
+    }
+
+    /// 在最新 `dl_files` 上执行自动清理：队列外离线 / 收藏保护 / 容量上限（都不动正在播放的单集）。
+    pub(crate) fn cleanup_offline_now(&mut self) {
         let playing = self.current_episode().map(|e| e.id.clone());
         let queue_ids: Vec<String> = self.library.queue().iter().map(|e| e.id.clone()).collect();
         let fav_ids: Vec<String> = self.library.favorites().iter().cloned().collect();
@@ -232,7 +239,6 @@ impl AppState {
         self.refresh_media();
         self.save();
         crate::log_info!("subs", "自动清理 {} 个离线文件", victims.len());
-        let _ = cx;
     }
 
     /// 播完删除离线：单集自然播完（切下一集/回到开头前）调用。
