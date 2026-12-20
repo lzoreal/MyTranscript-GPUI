@@ -70,6 +70,24 @@ pub(crate) fn decide_post_download(
     }
 }
 
+/// 官方稿补拉失败后的去向：按是否有稿 & 是否有本机音频决定。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FetchFailedAction {
+    Ready,
+    OfferTranscribe,
+    AudioOnly,
+}
+
+pub(crate) fn decide_fetch_failed(has_doc: bool, has_media: bool) -> FetchFailedAction {
+    if has_doc {
+        FetchFailedAction::Ready
+    } else if has_media {
+        FetchFailedAction::OfferTranscribe
+    } else {
+        FetchFailedAction::AudioOnly
+    }
+}
+
 /// 文字稿缓存的大小：真壳行里会写「文字稿 N KB」，没有就只写「仅音频」。
 fn transcript_size(id: &str) -> Option<u64> {
     if !crate::transcript::has_valid_cache(id) {
@@ -363,14 +381,17 @@ impl AppState {
         cx: &mut Context<Self>,
     ) {
         if fetch_failed {
-            if has_doc {
-                self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx);
-            } else if self.library.downloaded().contains(id)
-                || crate::app::soundbite::find_local_media(id).is_some()
-            {
-                self.offer_transcribe_after_download(id, true, cx);
-            } else {
-                self.toast_ms("文字稿下载失败", 3600, cx);
+            let has_media = !has_doc
+                && (self.library.downloaded().contains(id)
+                    || crate::app::soundbite::find_local_media(id).is_some());
+            match decide_fetch_failed(has_doc, has_media) {
+                FetchFailedAction::Ready => {
+                    self.toast_ms("已下载音频与文字稿，断网也能跟读", 3600, cx)
+                }
+                FetchFailedAction::OfferTranscribe => {
+                    self.offer_transcribe_after_download(id, true, cx)
+                }
+                FetchFailedAction::AudioOnly => self.toast_ms("文字稿下载失败", 3600, cx),
             }
             return;
         }
@@ -805,7 +826,7 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use super::{PostDownload, decide_post_download};
+    use super::{FetchFailedAction, PostDownload, decide_fetch_failed, decide_post_download};
 
     #[test]
     fn ready_when_transcript_already_cached() {
@@ -852,6 +873,20 @@ mod tests {
         assert_eq!(
             decide_post_download(false, true, false, false),
             PostDownload::AudioOnlyUnavailable
+        );
+    }
+
+    #[test]
+    fn fetch_failure_prefers_cached_doc_then_asks_when_audio_exists() {
+        assert_eq!(decide_fetch_failed(true, false), FetchFailedAction::Ready);
+        assert_eq!(decide_fetch_failed(true, true), FetchFailedAction::Ready);
+        assert_eq!(
+            decide_fetch_failed(false, true),
+            FetchFailedAction::OfferTranscribe
+        );
+        assert_eq!(
+            decide_fetch_failed(false, false),
+            FetchFailedAction::AudioOnly
         );
     }
 }
