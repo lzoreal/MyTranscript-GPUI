@@ -543,6 +543,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // 首帧先用空集合占位，hydrate 完成后一次性贴回 Compose 状态。
         viewModelScope.launch {
             val boot = withContext(Dispatchers.IO) {
+                // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
+                @Suppress("UNUSED_EXPRESSION") runCatching { com.myt.cover.rust.RustCore.available }
                 val storedAiKey = runCatching { aiSecretStore.load() }.getOrNull()
                 val localAll = LocalFilesCodec.decode(prefs.localFilesJson)
                 val localFiltered = localAll.filter { File(it.audioPath).isFile }
