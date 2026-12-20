@@ -1,0 +1,17 @@
+[package]
+name = "mt-mobile"
+version = "0.1.0"
+edition = "2024"
+description = "MyTranscript 移动端共享 Rust 内核：Android/iOS 薄壳经 JNI/FFI 调用的纯逻辑（复用 mt-core）"
+
+[lib]
+name = "mt_mobile"
+path = "src/lib.rs"
+
+[dependencies]
+mt-core = { path = "../mt-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

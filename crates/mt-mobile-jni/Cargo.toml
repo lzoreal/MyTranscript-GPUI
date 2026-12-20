@@ -1,0 +1,20 @@
+[package]
+name = "mt-mobile-jni"
+version = "0.1.0"
+edition = "2024"
+description = "mt-mobile 的 Android JNI 桥：产物 libmt_mobile_jni.so，供 com.myt.cover.rust.RustCore 加载"
+
+[lib]
+name = "mt_mobile_jni"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+mt-mobile = { path = "../mt-mobile" }
+mt-core = { path = "../mt-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+jni = "0.21"
+
+[lints]
+workspace = true

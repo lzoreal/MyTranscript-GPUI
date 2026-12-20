@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/mt-core"]
+members = ["crates/mt-core", "crates/mt-mobile", "crates/mt-mobile-jni"]
 resolver = "3"
 
 # 少踩坑的组：`-D warnings` 在 CI/verify.ps1 里已经是硬门禁，这里只把**明确是 bug**的
