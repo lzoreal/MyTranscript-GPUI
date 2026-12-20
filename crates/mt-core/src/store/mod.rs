@@ -482,6 +482,12 @@ pub fn parse(raw: &str) -> Result<Saved, serde_json::Error> {
     }
     let mut val: serde_json::Value = serde_json::from_str(raw)?;
     let from = val.get("v").and_then(|x| x.as_u64()).unwrap_or(1) as u32;
+    if from > SCHEMA {
+        // 新版本存档里的字段我们还不认识：绝不能当成旧档迁移后静默丢掉未知数据。
+        return Err(<serde_json::Error as serde::de::Error>::custom(format!(
+            "存档版本 v{from} 高于当前支持的 v{SCHEMA}，请升级应用后再打开"
+        )));
+    }
     if let Some(obj) = val.as_object_mut() {
         migrate(obj, from);
     }

@@ -70,6 +70,17 @@ fn roundtrip_keeps_version_and_values() {
     assert_eq!(back.radio_segs[0].text, "一句摘录");
 }
 
+/// 未来版本存档必须拒绝解析，而不是迁移时静默丢掉新字段、再用当前版本覆盖写回。
+#[test]
+fn future_schema_version_is_rejected() {
+    let raw = format!(
+        r#"{{"v":{},"favorites":["a"],"future_field":{{"x":1}}}}"#,
+        SCHEMA + 1
+    );
+    let err = parse(&raw).expect_err("高于当前版本的存档必须报错");
+    assert!(err.to_string().contains("高于当前支持"), "{err}");
+}
+
 /// 当前版本走快速路径：`v == SCHEMA` 时不建 `Value` 树。
 /// 这里没法直接断言"没建树"，就钉行为两端：当前档原样读出、老档仍然迁移。
 #[test]

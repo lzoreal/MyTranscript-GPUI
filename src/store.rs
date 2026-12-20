@@ -197,57 +197,121 @@ pub(crate) fn open_secret(stored: &str) -> crate::error::AppResult<String> {
     }
 }
 
-/// 读档：先按版本迁移，再反序列化。
-/// 解析失败**不静默丢掉用户数据**，而是把原文件改名成 `state.json.bad-<时间戳>` 留证。
-pub fn load_from(p: &std::path::Path) -> Option<Saved> {
-    let raw = fs::read_to_string(p).ok()?;
-    match parse(&raw) {
-        Ok(mut v) => {
-            // 机密字段：磁盘密文 → 内存明文；旧版明文存档顺手迁移成密文并清掉旧备份。
-            let mut legacy_plain = false;
-            for (slot, name) in [(&mut v.ai_key, "ai_key"), (&mut v.tr_key, "tr_key")] {
-                if slot.is_empty() {
-                    continue;
-                }
-                if slot.starts_with(SECRET_PREFIX) {
-                    match open_secret(slot) {
-                        Ok(plain) => *slot = plain,
-                        Err(e) => {
-                            crate::log_warn!(
-                                "store",
-                                "{name} 解密失败（可能换了 Windows 用户/机器），已忽略：{e}"
-                            );
-                            *slot = String::new();
-                        }
-                    }
-                } else {
-                    legacy_plain = true;
-                }
-            }
-            if legacy_plain && cfg!(windows) {
-                let dir = p.parent().unwrap_or_else(|| Path::new("."));
-                match save_at(dir, &v) {
-                    Ok(()) => crate::log_info!("store", "已把旧版明文密钥迁移为 DPAPI 密文"),
-                    Err(e) => crate::log_warn!("store", "明文密钥迁移加密失败：{e}"),
-                }
-            }
-            Some(v)
+/// DPAPI 解不开的密文不能直接丢：保留到同目录的 `state.json.secrets-kept`，
+/// 即使后续自动写档把内存里的空 Key 写回 state.json，原密文仍可人工恢复。
+fn keep_unreadable_secret(p: &Path, name: &str, stored: &str) {
+    let keep = p.with_extension("json.secrets-kept");
+    let line = format!("{name}\t{stored}");
+    let mut body = fs::read_to_string(&keep).unwrap_or_default();
+    if body.lines().any(|l| l == line) {
+        return;
+    }
+    if !body.is_empty() && !body.ends_with('\n') {
+        body.push('\n');
+    }
+    body.push_str(&line);
+    body.push('\n');
+    let _ = fs::write(&keep, body);
+}
+
+/// 解析一段存档文本并把磁盘密文解成内存明文。返回 `(存档, 是否含旧版明文密钥)`。
+fn decode_saved_at(p: &Path, raw: &str) -> Result<(Saved, bool), String> {
+    let mut v = parse(raw).map_err(|e| e.to_string())?;
+    let mut legacy_plain = false;
+    for (slot, name) in [(&mut v.ai_key, "ai_key"), (&mut v.tr_key, "tr_key")] {
+        if slot.is_empty() {
+            continue;
         }
-        Err(e) => {
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            let bad = p.with_extension(format!("json.bad-{stamp}"));
-            let _ = fs::write(&bad, &raw);
-            crate::log_warn!(
-                "store",
-                "state.json 解析失败（{e}），原档保留在 {}",
-                bad.display()
-            );
-            None
+        if slot.starts_with(SECRET_PREFIX) {
+            match open_secret(slot) {
+                Ok(plain) => *slot = plain,
+                Err(e) => {
+                    keep_unreadable_secret(p, name, slot);
+                    crate::log_warn!(
+                        "store",
+                        "{name} 解密失败（可能换了 Windows 用户/机器），已忽略并保留密文：{e}"
+                    );
+                    *slot = String::new();
+                }
+            }
+        } else {
+            legacy_plain = true;
         }
     }
+    Ok((v, legacy_plain))
+}
+
+fn isolate_bad(p: &Path, raw: &str, e: &str) -> PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let bad = p.with_extension(format!("json.bad-{stamp}"));
+    let _ = fs::write(&bad, raw);
+    crate::log_warn!(
+        "store",
+        "state.json 解析失败（{e}），原档保留在 {}",
+        bad.display()
+    );
+    bad
+}
+
+fn restore_main(p: &Path, raw: &str) {
+    let tmp = p.with_extension("json.tmp");
+    if fs::write(&tmp, raw).is_ok() {
+        let _ = fs::rename(&tmp, p);
+    }
+}
+
+/// 读档：先按版本迁移，再反序列化。
+/// 主档解析失败**不静默丢掉用户数据**：原文件写成 `state.json.bad-<时间戳>` 留证，
+/// 随后尝试从上一版 `state.json.bak` 恢复并修回主档。
+pub fn load_from(p: &std::path::Path) -> Option<Saved> {
+    let bak = p.with_extension("json.bak");
+    let main_raw = fs::read_to_string(p).ok();
+    let (v, legacy_plain) = match main_raw {
+        Some(raw) => match decode_saved_at(p, &raw) {
+            Ok(ok) => ok,
+            Err(e) => {
+                isolate_bad(p, &raw, &e);
+                let back_raw = fs::read_to_string(&bak).ok()?;
+                match decode_saved_at(&bak, &back_raw) {
+                    Ok((v, legacy)) => {
+                        crate::log_info!("store", "已从上一版备份 {} 恢复存档", bak.display());
+                        restore_main(p, &back_raw);
+                        (v, legacy)
+                    }
+                    Err(be) => {
+                        crate::log_warn!("store", "备份 {} 也无法解析：{be}", bak.display());
+                        return None;
+                    }
+                }
+            }
+        },
+        None => {
+            // 主档不存在（首次启动或被杀毒软件误删）：有备份就先用备份恢复。
+            let back_raw = fs::read_to_string(&bak).ok()?;
+            match decode_saved_at(&bak, &back_raw) {
+                Ok((v, legacy)) => {
+                    crate::log_info!("store", "主档缺失，已从备份 {} 恢复存档", bak.display());
+                    restore_main(p, &back_raw);
+                    (v, legacy)
+                }
+                Err(be) => {
+                    crate::log_warn!("store", "备份 {} 也无法解析：{be}", bak.display());
+                    return None;
+                }
+            }
+        }
+    };
+    if legacy_plain && cfg!(windows) {
+        let dir = p.parent().unwrap_or_else(|| Path::new("."));
+        match save_at(dir, &v) {
+            Ok(()) => crate::log_info!("store", "已把旧版明文密钥迁移为 DPAPI 密文"),
+            Err(e) => crate::log_warn!("store", "明文密钥迁移加密失败：{e}"),
+        }
+    }
+    Some(v)
 }
 
 /// 学习缓存 + 问答线程：`study-cache.json`（与 `state.json` 分离，见 `mt-core::study_store`）。
@@ -379,20 +443,41 @@ pub fn save(v: &Saved) -> crate::error::AppResult<()> {
     save_at(&dir(), v)
 }
 
-/// 显式指定目录原子写档（写线程 / 单测用，不依赖全局路径）。
-pub fn save_at(dir: &Path, v: &Saved) -> crate::error::AppResult<()> {
-    let _ = fs::create_dir_all(dir);
-    // 落盘前把 AI / 翻译密钥用当前 Windows 用户的 DPAPI 加密，state.json 里不再留明文。
+/// 把一份存档处理成可落盘文本：内存明文密钥先用当前用户 DPAPI 加密。
+fn sealed_json(v: &Saved) -> crate::error::AppResult<String> {
     let mut disk = v.clone();
     disk.ai_key = seal_secret(&disk.ai_key)?;
     disk.tr_key = seal_secret(&disk.tr_key)?;
-    let raw = serde_json::to_string_pretty(&disk)?;
+    Ok(serde_json::to_string_pretty(&disk)?)
+}
+
+/// 显式指定目录原子写档（写线程 / 单测用，不依赖全局路径）。
+pub fn save_at(dir: &Path, v: &Saved) -> crate::error::AppResult<()> {
+    let _ = fs::create_dir_all(dir);
+    let raw = sealed_json(v)?;
     let p = dir.join("state.json");
     let tmp = p.with_extension("json.tmp");
     fs::write(&tmp, &raw)?;
+    let bak = p.with_extension("json.bak");
+    // 备份的是「上一版主档」：只备份能解析的旧档（坏档/未来版本不覆盖已有好备份），
+    // 并且把旧档里的明文密钥重新封成密文，绝不在 .bak 里留下旧版明文密钥。
+    let mut backed = false;
+    if let Ok(old) = fs::read_to_string(&p)
+        && let Ok(prev) = parse(&old)
+    {
+        match sealed_json(&prev) {
+            Ok(prev_raw) => {
+                let _ = fs::write(&bak, prev_raw);
+                backed = true;
+            }
+            Err(e) => crate::log_warn!("store", "上一版备份加密失败，保留旧备份：{e}"),
+        }
+    }
+    if !backed && !bak.exists() {
+        // 首次写档还没有上一版：至少留一份同版备份，坏档时也能回退。
+        let _ = fs::write(&bak, &raw);
+    }
     fs::rename(&tmp, &p)?;
-    // 备份也写加密后的最新版本：绝不能在 .bak 里留下旧版明文密钥。
-    let _ = fs::write(p.with_extension("json.bak"), &raw);
     Ok(())
 }
 
@@ -510,6 +595,84 @@ mod tests {
             resolve_dir(None, Some("".into())),
             std::env::temp_dir().join("myt-gpui")
         );
+    }
+
+    /// 备份应保存上一版主档；主档坏掉时从 .bak 恢复并修回主档。
+    #[test]
+    fn backup_keeps_previous_and_recovers_bad_main() {
+        let dir = std::env::temp_dir().join(format!(
+            "myt-store-bak-{}-{}",
+            std::process::id(),
+            now_stamp()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let p = dir.join("state.json");
+        let v1 = Saved {
+            favorites: vec!["old".into()],
+            ..Default::default()
+        };
+        save_at(&dir, &v1).unwrap();
+        let v2 = Saved {
+            favorites: vec!["new".into()],
+            ..Default::default()
+        };
+        save_at(&dir, &v2).unwrap();
+        let bak = p.with_extension("json.bak");
+        let bak_saved = parse(&fs::read_to_string(&bak).unwrap()).unwrap();
+        assert_eq!(
+            bak_saved.favorites,
+            vec!["old".to_string()],
+            "备份应为上一版"
+        );
+        assert_eq!(load_from(&p).unwrap().favorites, vec!["new".to_string()]);
+
+        fs::write(&p, "{ 坏档").unwrap();
+        let recovered = load_from(&p).expect("主档坏掉时应从 .bak 恢复");
+        assert_eq!(recovered.favorites, vec!["old".to_string()]);
+        // 主档已修回可解析状态，坏档原文也保留了
+        let repaired = parse(&fs::read_to_string(&p).unwrap()).unwrap();
+        assert_eq!(repaired.favorites, vec!["old".to_string()]);
+        let bad_count = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("state.json.bad-")
+            })
+            .count();
+        assert_eq!(bad_count, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// DPAPI 解不开的密文要留 sidecar，后续 autosave 写回空 Key 也不能把它弄丢。
+    #[test]
+    fn unreadable_ciphertext_is_kept_beside_state() {
+        let dir = std::env::temp_dir().join(format!(
+            "myt-store-kept-{}-{}",
+            std::process::id(),
+            now_stamp()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("state.json");
+        let s = Saved {
+            v: SCHEMA,
+            ai_key: "dpapi:v1:zz".into(),
+            favorites: vec!["x".into()],
+            ..Default::default()
+        };
+        fs::write(&p, serde_json::to_string_pretty(&s).unwrap()).unwrap();
+        let loaded = load_from(&p).unwrap();
+        assert!(loaded.ai_key.is_empty(), "解不开的 Key 不应直接当明文用");
+        assert_eq!(loaded.favorites, vec!["x".to_string()]);
+        let keep = fs::read_to_string(p.with_extension("json.secrets-kept")).unwrap();
+        assert!(keep.contains("ai_key\tdpapi:v1:zz"), "{keep}");
+        // 模拟之后一次自动写档把内存态空 Key 写回主档：sidecar 仍在
+        save_at(&dir, &loaded).unwrap();
+        let keep2 = fs::read_to_string(p.with_extension("json.secrets-kept")).unwrap();
+        assert!(keep2.contains("ai_key\tdpapi:v1:zz"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
