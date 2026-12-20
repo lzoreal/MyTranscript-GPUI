@@ -1,0 +1,117 @@
+param(
+    [string]$Adb = "D:\Program Files\Netease\MuMu\nx_main\adb.exe",
+    [string]$Serial = "127.0.0.1:16384",
+    [string]$Package = "com.myt.cover"
+)
+
+# 状态矩阵冒烟：按原型关键交互逐屏校验可见文本（不依赖手工截图）。
+$ErrorActionPreference = "Stop"
+$script:pass = 0
+$script:fail = 0
+$ui = Join-Path $env:TEMP "myt-matrix-ui.xml"
+
+function Adb {
+    & $AdbBin -s $Serial @args | Out-Null
+}
+function Start-App {
+    Adb shell am force-stop $Package
+    Adb shell am start -n "$Package/.MainActivity"
+    Start-Sleep -Seconds 6
+}
+function Dump-Text {
+    Adb shell uiautomator dump /sdcard/matrix-ui.xml
+    & $AdbBin -s $Serial pull /sdcard/matrix-ui.xml $ui | Out-Null
+    [xml]$xml = Get-Content -Raw -Encoding UTF8 -LiteralPath $ui
+    return @($xml.SelectNodes('//node[@text]') | ForEach-Object { $_.text } | Where-Object { $_ })
+}
+function Expect([string]$name, [string[]]$texts, [string[]]$all, [string[]]$absent = @()) {
+    $missing = @($texts | Where-Object { $p = $_; -not ($all | Where-Object { $_ -like $p }) })
+    $unexpected = @($absent | Where-Object { $_ -in $all })
+    if ($missing.Count -eq 0 -and $unexpected.Count -eq 0) {
+        $script:pass++
+        Write-Host "PASS  $name"
+    } else {
+        $script:fail++
+        Write-Host "FAIL  $name  missing=[$($missing -join ', ')] unexpected=[$($unexpected -join ', ')]"
+    }
+}
+function Wait-Text([string]$pattern, [int]$seconds = 12) {
+    $until = (Get-Date).AddSeconds($seconds)
+    do {
+        $t = Dump-Text
+        if ($t -match $pattern) { return $t }
+        Start-Sleep -Milliseconds 700
+    } while ((Get-Date) -lt $until)
+    return (Dump-Text)
+}
+
+$AdbBin = $Adb
+if (-not (Test-Path -LiteralPath $AdbBin)) { throw "adb not found: $AdbBin" }
+
+# 1. 启动 + 封面墙
+Start-App
+$t = Dump-Text
+Expect "wall-launch" @("播客") $t
+
+# 2. 我的 → 设置：11 组（先看首屏 8 组，再滚动看后 3 组）
+Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
+Adb shell input tap 981 159; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "settings-first-8" @("播放","文字稿与字幕","外观","模块开关","本地模型","自动刷新","订阅与 RSS","AI 接口") $t
+Adb shell input swipe 540 1500 540 500 350; Start-Sleep -Milliseconds 600
+$t = Dump-Text
+Expect "settings-last-3" @("插件","数据管理","关于") $t
+
+# 3. 重启回首页并展开底栏三段标签（避免设置二级浮层返回栈干扰）
+Adb shell am force-stop $Package
+Adb shell am start -n "$Package/.MainActivity" | Out-Null
+Start-Sleep -Seconds 6
+Adb shell input tap 117 1751; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "dock-expanded-tabs" @("播客","电台","搜索") $t
+
+# 4. 电台顶层封面墙
+Adb shell input tap 540 1805; Start-Sleep -Milliseconds 500
+$t = Wait-Text "个台 · 直播" 18
+Expect "radio-wall" @("电台","全部*","收藏*","新闻","音乐","谈话") $t
+
+# 5. 浏览菜单去重：含队列/收件箱，不含与底栏重复的电台
+Adb shell input tap 216 1805; Start-Sleep -Milliseconds 500
+Adb shell input swipe 117 1751 117 1751 900; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "dock-library-menu" @("浏览","封面墙","队列","收件箱","下载管理") $t
+if (@($t | Where-Object { $_ -eq "电台" }).Count -gt 1) { $script:fail++; Write-Host "FAIL  dock-library-menu-radio-dedupe (电台重复)" } else { $script:pass++; Write-Host "PASS  dock-library-menu-radio-dedupe" }
+Adb shell input tap 540 700; Start-Sleep -Milliseconds 400
+
+# 6. 搜索 5 作用域与最近搜索（底栏此时仍是展开态）
+Adb shell input tap 864 1805; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "search-scopes" @("全部","节目","单集","文字稿","文字稿库") $t
+# 搜索菜单去重：不再出现当前屏已有的「搜索节目与单集」和底栏「电台」
+Adb shell input swipe 864 1805 864 1805 900; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "dock-search-menu" @("搜索","清空最近搜索","收件箱","队列","下载管理") $t @("搜索节目与单集")
+
+# 7. 关闭搜索，重置到首页
+Adb shell input keyevent 4; Start-Sleep -Milliseconds 300
+Adb shell input keyevent 4; Start-Sleep -Milliseconds 300
+Adb shell am force-stop $Package
+Adb shell am start -n "$Package/.MainActivity" | Out-Null
+Start-Sleep -Seconds 6
+
+# 8. 我的快捷入口 + 队列空态 / 收件箱
+Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
+$t = Dump-Text
+Expect "me-quick-links" @("下载","电台","摘录","队列","收件箱") $t
+Adb shell input tap 832 668; Start-Sleep -Milliseconds 600
+$t = Dump-Text
+Expect "queue-screen" @("队列") $t
+Adb shell input keyevent 4; Start-Sleep -Milliseconds 400
+Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
+Adb shell input tap 982 668; Start-Sleep -Milliseconds 600
+$t = Dump-Text
+Expect "inbox-screen" @("收件箱") $t
+
+Write-Host ""
+Write-Host "matrix summary: pass=$($script:pass) fail=$($script:fail)"
+if ($script:fail -gt 0) { exit 1 }
