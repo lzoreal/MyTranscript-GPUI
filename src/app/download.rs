@@ -347,7 +347,14 @@ impl AppState {
             });
         });
         if !ok {
-            self.toast_ms(format!("已下载到本机 · {}", bytes_label(n)), 3200, cx);
+            self.toast_ms(
+                format!(
+                    "已下载到本机 · {}（未能检查文字稿，可到下载管理补拉或转写）",
+                    bytes_label(n)
+                ),
+                4200,
+                cx,
+            );
         }
     }
 
