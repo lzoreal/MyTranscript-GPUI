@@ -87,7 +87,7 @@ impl AppState {
     /// LiquidGlass 对齐真壳 `body` + `body::before` 的三团 radial：
     /// 左上蓝（rgb(56,132,255)）、右上紫（rgb(168,96,255)）、底部青（rgb(24,214,196)）。
     /// GPUI 0.3 只有线性渐变，用 64 层同心圆叠加近似径向衰减（每层仅增 A/64 alpha，无硬边/色带）。
-    pub(crate) fn glass_backdrop(&self, p: &Palette) -> Div {
+    pub(crate) fn glass_backdrop(&self, p: &Palette, vw: f32, vh: f32) -> Div {
         use gpui::{linear_color_stop, linear_gradient};
         let glow = |color: gpui::Rgba, size: f32, x: f32, y: f32| {
             div()
@@ -102,27 +102,33 @@ impl AppState {
                     linear_color_stop(crate::theme::tokens::clear(), 0.92),
                 ))
         };
+        // GPUI 0.3 没有径向渐变：用 n 层同心椭圆叠出 CSS `radial-gradient` 的线性 alpha 衰减。
+        // 每层 alpha 不能简单取 a/n（那样中心最多只能叠到 ~63% 不透明，且颜色被整体冲淡）；
+        // 按 1 - Π(1-α_i) = a·(覆盖层数/n) 反解，第 i 层（由外向内 i=n→1）α_i = a/(n-a·(n-i))：
+        // 中心完整达到 a，半径处严格线性回落到 0，外层色相/明度都与真壳 CSS 一致。
+        let radial = |color: gpui::Rgba, rx: f32, ry: f32, cx: f32, cy: f32| -> Div {
+            let n = 64usize;
+            let mut layer = div().absolute().top_0().left_0().size_full();
+            for i in (1..=n).rev() {
+                let t = i as f32 / n as f32;
+                let a = color.a / (n as f32 - color.a * (n - i) as f32);
+                layer = layer.child(
+                    div()
+                        .absolute()
+                        .left(px(cx - rx * t))
+                        .top(px(cy - ry * t))
+                        .w(px(rx * t * 2.))
+                        .h(px(ry * t * 2.))
+                        .rounded_full()
+                        .bg(gpui::Rgba { a, ..color }),
+                );
+            }
+            layer
+        };
         if p.pack == crate::theme::Pack::LiquidGlass {
-            let radial = |color: gpui::Rgba, radius: f32, cx: f32, cy: f32| {
-                let n = 64;
-                let mut layer = div().absolute().top_0().left_0().size_full();
-                for i in (1..=n).rev() {
-                    let r = radius * (i as f32 / n as f32);
-                    layer = layer.child(
-                        div()
-                            .absolute()
-                            .left(px(cx - r))
-                            .top(px(cy - r))
-                            .size(px(r * 2.))
-                            .rounded_full()
-                            .bg(gpui::Rgba {
-                                a: color.a / n as f32,
-                                ..color
-                            }),
-                    );
-                }
-                layer
-            };
+            // 真壳 liquid-glass.css 42–50：三团 radial 的尺寸是渐变半径（38vw/34vw/30vw），
+            // 分别在 62%/64%/66% 处落到透明；乘以 vw/vh 后与 CSS 精确一致。
+            // 旧实现把半径拉到 820/780/760 且 alpha 放大 1.4–1.6 倍，整页被叠成发灰的蓝绿。
             return div()
                 .absolute()
                 .top_0()
@@ -134,46 +140,40 @@ impl AppState {
                     linear_color_stop(gpui::rgb(0x070d1a), 0.),
                     linear_color_stop(gpui::rgb(0x04060d), 1.),
                 ))
-                .child(radial(gpui::rgba(0x3c7cff94), 820., 160., 0.))
-                .child(radial(gpui::rgba(0xa860ff80), 780., 1270., 40.))
-                .child(radial(gpui::rgba(0x18d6c459), 760., 900., 900.));
+                .child(radial(
+                    gpui::rgba(0x2f7bff6b),
+                    vw * 0.38 * 0.62,
+                    vw * 0.38 * 0.62,
+                    vw * 0.12,
+                    vh * 0.10,
+                ))
+                .child(radial(
+                    gpui::rgba(0xa35cff5c),
+                    vw * 0.34 * 0.64,
+                    vw * 0.34 * 0.64,
+                    vw * 0.88,
+                    vh * 0.06,
+                ))
+                .child(radial(
+                    gpui::rgba(0x17d6c438),
+                    vw * 0.30 * 0.66,
+                    vw * 0.30 * 0.66,
+                    vw * 0.62,
+                    vh * 1.0,
+                ));
         }
         if p.pack == crate::theme::Pack::Glass2 {
-            // 真壳 glass2 body：蓝/粉/薄荷三团径向光 + 160° 浅底（#eef3fb→#e6ecf7→#e9eef8）。
-            let radial = |color: gpui::Rgba, radius: f32, cx: f32, cy: f32| {
-                let n = 64;
-                let mut layer = div().absolute().top_0().left_0().size_full();
-                for i in (1..=n).rev() {
-                    let r = radius * (i as f32 / n as f32);
-                    layer = layer.child(
-                        div()
-                            .absolute()
-                            .left(px(cx - r))
-                            .top(px(cy - r))
-                            .size(px(r * 2.))
-                            .rounded_full()
-                            .bg(gpui::Rgba {
-                                a: color.a / n as f32,
-                                ..color
-                            }),
-                    );
-                }
-                layer
-            };
+            // 真壳 audit 实拍（1440-glass2-home.png）整页裸底是均匀 --bg #e9eef7：
+            // 各采样点 #e9eef7/#e8edf6，看不到 glass2.css 里 body 的三团椭圆粉蓝光。
+            // 之前按 CSS 叠 720/760/820px 径向光，把浅灰蓝底染成高饱和蓝粉，玻璃通透感反而丢了。
+            // 以实拍为准：纯 --bg 底，让白玻璃卡片承担高光与层次。
             return div()
                 .absolute()
                 .top_0()
                 .left_0()
                 .size_full()
                 .overflow_hidden()
-                .bg(linear_gradient(
-                    160.,
-                    linear_color_stop(gpui::rgb(0xeef3fb), 0.),
-                    linear_color_stop(gpui::rgb(0xe6ecf7), 1.),
-                ))
-                .child(radial(gpui::rgba(0xbcd4ffff), 620., 110., 30.))
-                .child(radial(gpui::rgba(0xffc9e0ff), 650., 1330., 70.))
-                .child(radial(gpui::rgba(0xbff2e4ff), 680., 720., 1010.));
+                .bg(p.bg);
         }
         let (a, b): (gpui::Rgba, gpui::Rgba) = (
             crate::theme::tokens::glass_alt_a(),

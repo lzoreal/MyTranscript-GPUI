@@ -469,7 +469,7 @@ impl Render for AppState {
 
         // 玻璃包的背景光晕垫在侧栏 / 主区之下（先挂 absolute 底光，再挂内容）
         if p.pack.island() {
-            root = root.child(self.glass_backdrop(&p));
+            root = root.child(self.glass_backdrop(&p, vw, vh));
         }
         if p.pack == crate::theme::Pack::MonoTech {
             // 真壳 mono-tech `body`：28px 白 2.8% 方格纸底（横向 100%/28px、纵向 28px/100%）。
