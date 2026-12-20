@@ -67,7 +67,7 @@ impl AppState {
         let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("sq-go")
             .on_click(cx.listener(|this, _, _, cx| {
-                this.ui.set_search_tab(SearchTab::All);
+                *this.ui.search_tab_mut() = SearchTab::All;
                 cx.notify();
             }));
 
@@ -148,7 +148,7 @@ impl AppState {
                 })
                 .child(n.to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.ui.set_search_tab(target);
+                    *this.ui.search_tab_mut() = target;
                     cx.notify();
                 }));
             tabs = tabs.child(tab_el);

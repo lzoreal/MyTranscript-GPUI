@@ -1169,8 +1169,8 @@ impl Ui {
     pub(crate) fn search_tab(&self) -> SearchTab {
         self.search_tab
     }
-    pub(crate) fn set_search_tab(&mut self, tab: SearchTab) {
-        self.search_tab = tab;
+    pub(crate) fn search_tab_mut(&mut self) -> &mut SearchTab {
+        &mut self.search_tab
     }
     pub fn query(&self) -> &String {
         &self.query
