@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,10 +61,10 @@ fun AsrPanel(
     showDeleteModel: Boolean = false,
 ) {
     val modelReady = vm.asrModelReady
-    val modelFraction = vm.asrModelFraction
     val modelError = vm.asrModelError
     val deletingModel = vm.asrModelDeleting
-    val downModel = modelFraction != null
+    // 只派生「是否正在下载」布尔；进度刻度由 AsrModelDownloading 独立订阅。
+    val downModel by remember(vm) { derivedStateOf { vm.asrModelFraction != null } }
 
     Column(
         modifier = Modifier
@@ -93,23 +96,7 @@ fun AsrPanel(
         if (!modelReady) {
             Spacer(Modifier.height(10.dp))
             if (downModel) {
-                Text(
-                    text = "${vm.asrModelStage.ifBlank { "正在下载模型" }} · ${((modelFraction ?: 0f) * 100).toInt()}%",
-                    color = Tokens.T2,
-                    fontSize = 12.sp,
-                )
-                AsrBar(modelFraction ?: 0f)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PrimaryPill(
-                        text = "暂停下载（保留已下载部分）",
-                        primary = false,
-                        height = 34.dp,
-                        fontSize = 12.sp,
-                        onClick = { vm.cancelAsrModelDownload() },
-                    )
-                    Text("约 42 MB", color = Tokens.T3, fontSize = 11.sp)
-                }
+                AsrModelDownloading(vm)
             } else {
                 if (modelError != null) {
                     Text(
@@ -164,42 +151,14 @@ fun AsrPanel(
             } else {
                 Spacer(Modifier.height(10.dp))
                 val local = vm.hasLocalAudio(ep.id)
-                val fracDownload = vm.downloadFraction(ep.id)
                 val transcribing = vm.isTranscribing(ep.id)
                 val result = vm.asrResultFor(ep.id)
                 when {
                     !local -> {
-                        Text(
-                            text = if (fracDownload != null) {
-                                "正在下载本集音频 ${((fracDownload) * 100).toInt()}% · 完成后才能离线转写"
-                            } else {
-                                "本集尚未下载到本机；离线转写只读取已下载的音频文件。"
-                            },
-                            color = Tokens.T2,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                        )
-                        if (fracDownload != null) {
-                            AsrBar(fracDownload)
-                        } else {
-                            Spacer(Modifier.height(8.dp))
-                            PrimaryPill(
-                                text = if (ep.hasAudio) "下载本集音频" else "本集没有可下载音频",
-                                primary = false,
-                                enabled = ep.hasAudio,
-                                height = 36.dp,
-                                fontSize = 13.sp,
-                                onClick = { vm.startDownload(ep) },
-                            )
-                        }
+                        AsrNotLocalContent(vm, ep)
                     }
                     transcribing -> {
-                        Text(
-                            text = "${vm.asrStage.ifBlank { "离线转写中" }} · ${((vm.asrFraction ?: 0f) * 100).toInt()}%",
-                            color = Tokens.T2,
-                            fontSize = 12.sp,
-                        )
-                        AsrBar(vm.asrFraction ?: 0f)
+                        AsrTranscribingProgress(vm)
                         Spacer(Modifier.height(8.dp))
                         PrimaryPill(
                             text = "取消转写",
@@ -264,5 +223,69 @@ fun AsrPanel(
                 }
             }
         }
+    }
+}
+
+/** 模型下载进度子树：只有文案、进度条与暂停按钮随模型 fraction 重组。 */
+@Composable
+private fun AsrModelDownloading(vm: AppViewModel) {
+    val fraction = vm.asrModelFraction ?: 0f
+    Text(
+        text = "${vm.asrModelStage.ifBlank { "正在下载模型" }} · ${(fraction * 100).toInt()}%",
+        color = Tokens.T2,
+        fontSize = 12.sp,
+    )
+    AsrBar(fraction)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PrimaryPill(
+            text = "暂停下载（保留已下载部分）",
+            primary = false,
+            height = 34.dp,
+            fontSize = 12.sp,
+            onClick = { vm.cancelAsrModelDownload() },
+        )
+        Text("约 42 MB", color = Tokens.T3, fontSize = 11.sp)
+    }
+}
+
+/** 离线转写进度子树：只随 asrFraction 重组。 */
+@Composable
+private fun AsrTranscribingProgress(vm: AppViewModel) {
+    val fraction = vm.asrFraction ?: 0f
+    Text(
+        text = "${vm.asrStage.ifBlank { "离线转写中" }} · ${(fraction * 100).toInt()}%",
+        color = Tokens.T2,
+        fontSize = 12.sp,
+    )
+    AsrBar(fraction)
+}
+
+/** 未下载本机音频时的提示/下载进度子树，避免下载 fraction 带动整个 AsrPanel。 */
+@Composable
+private fun AsrNotLocalContent(vm: AppViewModel, ep: Episode) {
+    val fracDownload = vm.downloadFraction(ep.id)
+    Text(
+        text = if (fracDownload != null) {
+            "正在下载本集音频 ${((fracDownload) * 100).toInt()}% · 完成后才能离线转写"
+        } else {
+            "本集尚未下载到本机；离线转写只读取已下载的音频文件。"
+        },
+        color = Tokens.T2,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+    )
+    if (fracDownload != null) {
+        AsrBar(fracDownload)
+    } else {
+        Spacer(Modifier.height(8.dp))
+        PrimaryPill(
+            text = if (ep.hasAudio) "下载本集音频" else "本集没有可下载音频",
+            primary = false,
+            enabled = ep.hasAudio,
+            height = 36.dp,
+            fontSize = 13.sp,
+            onClick = { vm.startDownload(ep) },
+        )
     }
 }
