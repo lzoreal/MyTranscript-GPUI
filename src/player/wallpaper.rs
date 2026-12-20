@@ -238,6 +238,7 @@ struct Look {
     shade_bottom: Option<(Rgba, Rgba)>,
     panel_light: bool,
     poster_wall: bool,
+    tui: bool,
     kicker_dot: Dot,
     kicker_box: bool,
     kicker_rule: bool,
@@ -288,6 +289,7 @@ impl Look {
             shade_bottom: Some((rgba(0x080503c7), rgba(0x08050300))),
             panel_light: false,
             poster_wall: false,
+            tui: false,
             kicker_dot: Dot::None,
             kicker_box: false,
             kicker_rule: false,
@@ -624,6 +626,9 @@ impl Look {
                 l.bg = rgba(0x08090aff);
                 l.grad = None;
                 l.fg = rgba(0xf2f2f2ff);
+                l.bg = rgba(0x08090aff);
+                l.grad = None;
+                l.tui = true;
                 l.kicker = rgba(0xc6ff3dff);
                 l.title = rgba(0xf2f2f2ff);
                 l.side = rgba(0x9a9a9ad9);
@@ -1036,6 +1041,43 @@ impl AppState {
                 ));
             }
             WpShade::Cover => {
+                if look.tui {
+                    // mono-tech `.wp-shade`：深色横向渐隐 + 64px 荧光绿细网格，
+                    // 把模糊封面压成终端底色上的暗纹。
+                    layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
+                        linear_gradient(
+                            90.,
+                            linear_color_stop(rgba(0x08090af2), 0.),
+                            linear_color_stop(rgba(0x0b0c0edb), 0.52),
+                        ),
+                    ));
+                    let mut gx = 0.;
+                    while gx < vw {
+                        layer = layer.child(
+                            div()
+                                .absolute()
+                                .left(px(gx))
+                                .top_0()
+                                .w(px(1.))
+                                .h_full()
+                                .bg(rgba(0xc6ff3d0b)),
+                        );
+                        gx += 64.;
+                    }
+                    let mut gy = 0.;
+                    while gy < vh {
+                        layer = layer.child(
+                            div()
+                                .absolute()
+                                .top(px(gy))
+                                .left_0()
+                                .h(px(1.))
+                                .w_full()
+                                .bg(rgba(0xc6ff3d0b)),
+                        );
+                        gy += 64.;
+                    }
+                }
                 if let Some((angle, a, _b, c)) = look.shade_top {
                     layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
                         linear_gradient(angle, linear_color_stop(a, 0.), linear_color_stop(c, 1.)),
@@ -1171,8 +1213,7 @@ impl AppState {
                 .gap(px(8.))
                 .text_size(px(if look.log { 11. } else { 12. }))
                 .font_weight(FontWeight::BOLD)
-                .text_color(look.kicker)
-                .child(crate::ui::tracked(&text));
+                .text_color(look.kicker);
             if look.mono || look.serif {
                 k = k.font_family(if look.mono { "Consolas" } else { "Georgia" });
             }
@@ -1193,9 +1234,11 @@ impl AppState {
                 k = k.child(
                     div()
                         .text_color(look.kicker)
+                        .opacity(0.6)
                         .child(look.kicker_prefix.to_string()),
                 );
             }
+            k = k.child(crate::ui::tracked(&text));
             if look.kicker_box {
                 k = k
                     .px(px(14.))
@@ -1230,7 +1273,20 @@ impl AppState {
             } else {
                 text.to_string()
             };
-            if look.poster_wall {
+            if look.tui {
+                // 真壳 mono-tech `.wp-title::before`：荧光绿 "$ " 提示符。
+                d = d
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(title_size * 0.74))
+                            .text_color(look.accent)
+                            .child("$"),
+                    )
+                    .child(shown);
+            } else if look.poster_wall {
                 d = d
                     .child(
                         div()
@@ -1627,13 +1683,25 @@ impl AppState {
                                     div()
                                         .absolute()
                                         .left(px(0.))
-                                        .top(px(10.))
+                                        .top(px(0.))
                                         .font_family("Consolas")
-                                        .text_size(px(20.))
+                                        .text_size(px(clamp_v(18., 0.016, 28., vw)))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(look.accent)
                                         .child(">"),
                                 );
+                                if look.tui {
+                                    block = block.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(22.))
+                                            .top(px(8.))
+                                            .font_family("Consolas")
+                                            .text_size(px(11.))
+                                            .text_color(rgba(0xc6ff3d8c))
+                                            .child(format!("{ordinal:02}")),
+                                    );
+                                }
                             }
                             BarKind::None => {}
                         }
@@ -1672,6 +1740,16 @@ impl AppState {
                                 1.
                             };
                             wrow = wrow.child(wp_word(w, st, level, act_fs, &look, false));
+                        }
+                        if look.tui {
+                            // 真壳 mono-tech 当前句尾部：荧光绿块光标 █。
+                            wrow = wrow.child(
+                                div()
+                                    .font_family("Consolas")
+                                    .text_size(px(act_fs * 0.82))
+                                    .text_color(look.accent)
+                                    .child("█"),
+                            );
                         }
                         block = block.child(wrow);
                     }
@@ -2193,6 +2271,7 @@ impl AppState {
             .cursor_pointer()
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
+            .when(look.mono, |d| d.font_family("Consolas"))
             .text_color(btn_text)
             .on_mouse_down(
                 MouseButton::Left,
@@ -2222,6 +2301,7 @@ impl AppState {
             .cursor_pointer()
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
+            .when(look.mono, |d| d.font_family("Consolas"))
             .text_color(btn_text)
             .on_mouse_down(
                 MouseButton::Left,
@@ -2249,6 +2329,7 @@ impl AppState {
             .cursor_pointer()
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
+            .when(look.mono, |d| d.font_family("Consolas"))
             .text_color(btn_text)
             .on_mouse_down(
                 MouseButton::Left,
@@ -2272,6 +2353,32 @@ impl AppState {
             .child(style_btn)
             .child(exit_btn);
         layer = layer.child(controls);
+
+        // mono-tech 终端窗口框：1px 荧光绿 20% 内框 + 左下会话题签。
+        if look.tui {
+            layer = layer.child(
+                div()
+                    .absolute()
+                    .top(px(16.))
+                    .left(px(16.))
+                    .right(px(16.))
+                    .bottom(px(16.))
+                    .border_1()
+                    .border_color(rgba(0xc6ff3d33))
+                    .flex()
+                    .items_end()
+                    .pb(px(10.))
+                    .pl(px(12.))
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgba(0xc6ff3d80))
+                            .child(crate::ui::tracked("[ NOW_PLAYING · SESSION 001 ]")),
+                    ),
+            );
+        }
 
         // —— 4. 样式面板（`#wpStylePanel`） ——
         if self.ui.wp_style_open() {
@@ -2625,6 +2732,13 @@ fn btn_colors(look: &Look, shade: WpShade) -> (Rgba, Rgba, Rgba, gpui::Pixels) {
         }
         _ => {}
     }
+    if look.tui {
+        // 真壳 mono-tech `.wpbtn`：方角暗底 + 荧光绿 hover。
+        bg = rgba(0x0e1012ff);
+        border = rgba(0x2a2c2eff);
+        text = rgba(0xe8e8e8ff);
+        radius = px(0.);
+    }
     if look.panel_light {
         // 玻璃拟态 / 极简放大 / 海报墙（浅底包）
         match look.arr {
@@ -2722,6 +2836,22 @@ fn panel_colors(look: &Look, shade: WpShade) -> PanelColors {
         radius: px(16.),
         seg_radius: px(999.),
     };
+    if look.tui {
+        // 真壳 mono-tech `.wp-style`：方角终端面板 + 荧光绿选中段。
+        pc.bg = rgba(0x0b0c0dff);
+        pc.border = rgba(0x2a2c2eff);
+        pc.text = rgba(0xe8e8e8ff);
+        pc.head = rgba(0x9a9a9aff);
+        pc.head_line = rgba(0x232628ff);
+        pc.row_label = rgba(0xb8b8b8ff);
+        pc.seg_bg = rgba(0x0e1012ff);
+        pc.seg_border = rgba(0x232628ff);
+        pc.seg_text = rgba(0x9a9a9aff);
+        pc.on_bg = rgba(0xc6ff3dff);
+        pc.on_text = rgba(0x0a0b0cff);
+        pc.radius = px(0.);
+        pc.seg_radius = px(0.);
+    }
     if look.panel_light {
         if look.arr == Arr::Footer {
             pc.bg = rgba(0xfaf4e6ff);
