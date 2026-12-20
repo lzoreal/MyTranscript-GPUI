@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,13 +118,13 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     ) { uri -> writeExport(uri) }
 
     val lines = (state as? TranscriptUiState.Ready)?.result?.lines.orEmpty()
-    val pb = vm.playbackState
-    val isCurrentEp = pb.currentMediaId == ep.id
-    val posMs = if (isCurrentEp) vm.progressMs(ep) else 0L
-    val currentLineIndex = if (lines.isEmpty()) -1 else findLineIndex(lines, posMs / 1000.0)
     LaunchedEffect(vm.intensiveScrollSignal) {
-        if (vm.intensiveScrollSignal > 0 && currentLineIndex >= 0) {
-            listState.animateScrollToItem((currentLineIndex - 1).coerceAtLeast(0))
+        if (vm.intensiveScrollSignal > 0 && lines.isNotEmpty()) {
+            val posMs = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
+            val currentLineIndex = findLineIndex(lines, posMs / 1000.0)
+            if (currentLineIndex >= 0) {
+                listState.animateScrollToItem((currentLineIndex - 1).coerceAtLeast(0))
+            }
         }
     }
     LaunchedEffect(vm.readerJumpSignal, lines) {
@@ -431,8 +433,15 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     onClick = {
                         if (vm.repeatLoop != null) {
                             vm.stopRepeat()
-                        } else if (currentLineIndex >= 0) {
-                            vm.repeatLine(episodeId, currentLineIndex, 3)
+                        } else if (lines.isNotEmpty()) {
+                            // 点击时再读播放进度，组合阶段不订阅 tick。
+                            val pos = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
+                            val idx = findLineIndex(lines, pos / 1000.0)
+                            if (idx >= 0) {
+                                vm.repeatLine(episodeId, idx, 3)
+                            } else {
+                                vm.toast("这一集还没有可复读的文字稿。")
+                            }
                         } else {
                             vm.toast("这一集还没有可复读的文字稿。")
                         }
@@ -550,13 +559,12 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     vm = vm,
                     ep = ep,
                     tab = rdTab,
-                    isCurrentEp = isCurrentEp,
                     onSeek = { sec ->
                         if (!ep.hasAudio) {
                             vm.toast("该集没有可播放的音频或视频地址")
                         } else {
                             val target = (sec.coerceAtLeast(0.0) * 1000.0).toLong()
-                            if (isCurrentEp) vm.seekTo(target) else vm.playAndSeek(ep, target)
+                            if (vm.playbackState.currentMediaId == ep.id) vm.seekTo(target) else vm.playAndSeek(ep, target)
                             rdTab = "text"
                         }
                     },
@@ -708,7 +716,6 @@ private fun ReaderExtraPanel(
     vm: AppViewModel,
     ep: com.myt.cover.model.Episode,
     tab: String,
-    isCurrentEp: Boolean,
     onSeek: (Double) -> Unit,
     onBackToText: () -> Unit,
     modifier: Modifier = Modifier,
@@ -738,6 +745,32 @@ private fun ReaderExtraPanel(
         return
     }
     val fmt = remember { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()) }
+    if (tab == "vocab") {
+        // 生词本最多 1000 条：用 LazyColumn 只组合视口内行，避免首帧全量建卡片节点。
+        val vocabSorted = remember(vm.vocab) { vm.vocab.sortedByDescending { it.at } }
+        LazyColumn(
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(vocabSorted, key = { it.word }) { v ->
+                ReaderPanelRow(
+                    icon = MpIconKind.Book,
+                    title = v.word,
+                    subtitle = v.meaning.ifBlank { "还没写释义，点一下可切换已掌握 / 学习中" },
+                    detail = buildString {
+                        append(if (v.known) "已掌握" else "学习中")
+                        append(" · 点击切换状态")
+                        if (v.context.isNotBlank()) append("\n${v.context}")
+                    },
+                    onClick = { vm.toggleVocabKnown(v.word) },
+                    onRemove = { vm.removeVocab(v.word) },
+                )
+            }
+            item { Spacer(Modifier.height(18.dp)) }
+        }
+        return
+    }
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -762,21 +795,6 @@ private fun ReaderExtraPanel(
                     subtitle = b.showName.ifBlank { ep.title },
                     detail = fmtSecLabel(b.startSec),
                     onClick = { onSeek(b.startSec) },
-                )
-            }
-        } else if (tab == "vocab") {
-            vm.vocab.sortedByDescending { it.at }.forEach { v ->
-                ReaderPanelRow(
-                    icon = MpIconKind.Book,
-                    title = v.word,
-                    subtitle = v.meaning.ifBlank { "还没写释义，点一下可切换已掌握 / 学习中" },
-                    detail = buildString {
-                        append(if (v.known) "已掌握" else "学习中")
-                        append(" · 点击切换状态")
-                        if (v.context.isNotBlank()) append("\n${v.context}")
-                    },
-                    onClick = { vm.toggleVocabKnown(v.word) },
-                    onRemove = { vm.removeVocab(v.word) },
                 )
             }
         } else if (tab == "series") {
@@ -927,18 +945,20 @@ private fun TranscriptList(
     onWordTap: (WordTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = vm.playbackState
-    val isCurrentEp = state.currentMediaId == ep.id
-    val posMs = if (isCurrentEp) vm.progressMs(ep) else -1L
-    val tSec = posMs / 1000.0
-    val currentIndex = remember(result.lines, posMs, isCurrentEp) {
-        if (isCurrentEp && posMs >= 0L) findLineIndex(result.lines, tSec) else -1
+    // 只派生「当前集/当前行索引」；播放位置每 tick 变化但行索引不变时不会通知列表重组。
+    val focus by remember(vm, ep.id, result.lines) {
+        derivedStateOf {
+            val isCurrent = vm.playbackState.currentMediaId == ep.id
+            val posMs = if (isCurrent) vm.progressMs(ep) else -1L
+            val idx = if (isCurrent && posMs >= 0L) findLineIndex(result.lines, posMs / 1000.0) else -1
+            TranscriptFocus(isCurrent, idx)
+        }
     }
     // 未在播放这一集时把首句当作视觉焦点，其余按阅读层级变暗。
-    val focusIndex = if (currentIndex >= 0) currentIndex else 0
-    LaunchedEffect(currentIndex, result.lines.size, autoScroll) {
-        if (autoScroll && currentIndex >= 0) {
-            listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
+    val focusIndex = if (focus.currentIndex >= 0) focus.currentIndex else 0
+    LaunchedEffect(focus.currentIndex, result.lines.size, autoScroll) {
+        if (autoScroll && focus.currentIndex >= 0) {
+            listState.animateScrollToItem((focus.currentIndex - 2).coerceAtLeast(0))
         }
     }
     LazyColumn(
@@ -948,7 +968,6 @@ private fun TranscriptList(
     ) {
         itemsIndexed(result.lines, key = { _, line -> line.index }) { i, line ->
             val offset = i - focusIndex
-            val isCur = offset == 0
             val lineColor = when {
                 offset == 0 -> Tokens.T1
                 offset < 0 -> Tokens.T3
@@ -960,91 +979,140 @@ private fun TranscriptList(
             val zhRanges = searchZh[i].orEmpty()
             val activeEnRange = activeHit?.takeIf { it.lineIndex == i && it.field == SearchField.EN }?.range
             val activeZhRange = activeHit?.takeIf { it.lineIndex == i && it.field == SearchField.ZH }?.range
-            val text: AnnotatedString = if (isCur && isCurrentEp && line.words.isNotEmpty() && posMs >= 0L) {
-                buildAnnotatedString {
-                    line.words.forEachIndexed { wi, w ->
-                        if (wi > 0) append(" ")
-                        val color = when {
-                            tSec >= w.endSec -> Tokens.T1
-                            tSec >= w.startSec -> Tokens.Accent
-                            else -> Tokens.T3
+            TranscriptRow(
+                vm = vm,
+                ep = ep,
+                line = line,
+                isFocus = offset == 0,
+                focusIsCurrentEp = focus.isCurrentEp,
+                lineColor = lineColor,
+                enRanges = enRanges,
+                activeEnRange = activeEnRange,
+                zhRanges = zhRanges,
+                activeZhRange = activeZhRange,
+                bilingual = bilingual,
+                metrics = metrics,
+                wordLookupMode = wordLookupMode,
+                onLineLongPress = onLineLongPress,
+                onWordTap = onWordTap,
+            )
+        }
+    }
+}
+
+private data class TranscriptFocus(val isCurrentEp: Boolean, val currentIndex: Int)
+
+/** 单行文字稿：静态行不读 tick；只有当前集焦点行内部按词时间着色时订阅播放进度。 */
+@Composable
+private fun TranscriptRow(
+    vm: AppViewModel,
+    ep: Episode,
+    line: TranscriptLine,
+    isFocus: Boolean,
+    focusIsCurrentEp: Boolean,
+    lineColor: Color,
+    enRanges: List<IntRange>,
+    activeEnRange: IntRange?,
+    zhRanges: List<IntRange>,
+    activeZhRange: IntRange?,
+    bilingual: Boolean,
+    metrics: ReaderTextMetrics,
+    wordLookupMode: Boolean,
+    onLineLongPress: (TranscriptLine) -> Unit,
+    onWordTap: (WordTarget) -> Unit,
+) {
+    val activeWords = isFocus && focusIsCurrentEp && line.words.isNotEmpty()
+    val text: AnnotatedString = if (activeWords) {
+        val posMs = vm.progressMs(ep)
+        val tSec = posMs / 1000.0
+        remember(line, enRanges, activeEnRange, tSec) {
+            buildAnnotatedString {
+                line.words.forEachIndexed { wi, w ->
+                    if (wi > 0) append(" ")
+                    val color = when {
+                        tSec >= w.endSec -> Tokens.T1
+                        tSec >= w.startSec -> Tokens.Accent
+                        else -> Tokens.T3
+                    }
+                    withStyle(SpanStyle(color = color)) { append(w.text) }
+                }
+                applySearchHighlight(enRanges, activeEnRange)
+            }
+        }
+    } else {
+        remember(line, enRanges, activeEnRange) {
+            buildAnnotatedString {
+                append(line.en)
+                applySearchHighlight(enRanges, activeEnRange)
+            }
+        }
+    }
+    var layout by remember(line.index) { mutableStateOf<TextLayoutResult?>(null) }
+    val seekHere: () -> Unit = {
+        if (!ep.hasAudio) {
+            vm.toast("该集没有可播放的音频或视频地址")
+        } else {
+            val target = (line.startSec * 1000L).toLong()
+            if (vm.playbackState.currentMediaId == ep.id) vm.seekTo(target) else vm.playAndSeek(ep, target)
+        }
+    }
+    val baseModifier = if (wordLookupMode) {
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(line.index, wordLookupMode) {
+                detectTapGestures(
+                    onTap = { pos ->
+                        val idx = layout?.getOffsetForPosition(pos)
+                        val word = idx?.let { wordAt(text.text, it) }
+                        if (word != null) {
+                            onWordTap(
+                                WordTarget(
+                                    word = word,
+                                    episodeId = ep.id,
+                                    sentenceEn = line.en,
+                                    sentenceZh = line.zh,
+                                    startSec = line.startSec,
+                                )
+                            )
                         }
-                        withStyle(SpanStyle(color = color)) { append(w.text) }
-                    }
-                    applySearchHighlight(enRanges, activeEnRange)
-                }
-            } else {
-                buildAnnotatedString {
-                    append(line.en)
-                    applySearchHighlight(enRanges, activeEnRange)
-                }
-            }
-            var layout by remember(line.index) { mutableStateOf<TextLayoutResult?>(null) }
-            val seekHere: () -> Unit = {
-                if (!ep.hasAudio) {
-                    vm.toast("该集没有可播放的音频或视频地址")
-                } else {
-                    val target = (line.startSec * 1000L).toLong()
-                    if (isCurrentEp) vm.seekTo(target) else vm.playAndSeek(ep, target)
-                }
-            }
-            val baseModifier = if (wordLookupMode) {
-                Modifier
-                    .fillMaxWidth()
-                    .pointerInput(line.index, wordLookupMode) {
-                        detectTapGestures(
-                            onTap = { pos ->
-                                val idx = layout?.getOffsetForPosition(pos)
-                                val word = idx?.let { wordAt(text.text, it) }
-                                if (word != null) {
-                                    onWordTap(
-                                        WordTarget(
-                                            word = word,
-                                            episodeId = ep.id,
-                                            sentenceEn = line.en,
-                                            sentenceZh = line.zh,
-                                            startSec = line.startSec,
-                                        )
-                                    )
-                                }
-                            },
-                            onLongPress = { onLineLongPress(line) },
-                        )
-                    }
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .cleanCombinedClick(
-                        onClick = { seekHere() },
-                        onLongClick = { onLineLongPress(line) },
-                    )
-            }
-            Column(
-                modifier = baseModifier.padding(vertical = 7.dp),
-            ) {
-                Text(
-                    text = text,
-                    onTextLayout = { layout = it },
-                    color = lineColor,
-                    fontSize = (if (isCur) metrics.currentEnSp else metrics.normalEnSp).sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = (if (isCur) metrics.currentEnLineHeightSp else metrics.normalEnLineHeightSp).sp,
-                    letterSpacing = (-0.4).sp,
+                    },
+                    onLongPress = { onLineLongPress(line) },
                 )
-                if (bilingual && line.zh.isNotBlank()) {
-                    val zhText = buildAnnotatedString {
-                        append(line.zh)
-                        applySearchHighlight(zhRanges, activeZhRange)
-                    }
-                    Text(
-                        text = zhText,
-                        color = lineColor.copy(alpha = lineColor.alpha * 0.86f),
-                        fontSize = (if (isCur) metrics.currentZhSp else metrics.normalZhSp).sp,
-                        lineHeight = (if (isCur) metrics.currentZhLineHeightSp else metrics.normalZhLineHeightSp).sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+            }
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .cleanCombinedClick(
+                onClick = { seekHere() },
+                onLongClick = { onLineLongPress(line) },
+            )
+    }
+    Column(
+        modifier = baseModifier.padding(vertical = 7.dp),
+    ) {
+        Text(
+            text = text,
+            onTextLayout = { layout = it },
+            color = lineColor,
+            fontSize = (if (isFocus) metrics.currentEnSp else metrics.normalEnSp).sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = (if (isFocus) metrics.currentEnLineHeightSp else metrics.normalEnLineHeightSp).sp,
+            letterSpacing = (-0.4).sp,
+        )
+        if (bilingual && line.zh.isNotBlank()) {
+            val zhText = remember(line, zhRanges, activeZhRange) {
+                buildAnnotatedString {
+                    append(line.zh)
+                    applySearchHighlight(zhRanges, activeZhRange)
                 }
             }
+            Text(
+                text = zhText,
+                color = lineColor.copy(alpha = lineColor.alpha * 0.86f),
+                fontSize = (if (isFocus) metrics.currentZhSp else metrics.normalZhSp).sp,
+                lineHeight = (if (isFocus) metrics.currentZhLineHeightSp else metrics.normalZhLineHeightSp).sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
