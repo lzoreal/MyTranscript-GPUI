@@ -160,25 +160,32 @@ impl AppState {
         let pick_id = play_id.clone();
         let pick = div()
             .id("lg-home-pick")
-            .w(px(331.))
-            .h(px(270.))
-            .flex_shrink_0()
-            .rounded(px(20.))
-            .border_1()
-            .border_color(if light {
-                gpui::rgba(0xffffff8c)
-            } else {
-                rgba(0xffffff1c)
+            .when(light, |d| {
+                // 真壳 glass2 `.ledger-mast` 右列：不是内嵌白卡，而是左侧 1px 分隔线 + 底对齐文字块。
+                d.w(px(260.))
+                    .h(px(150.))
+                    .flex_shrink_0()
+                    .border_l_1()
+                    .border_color(gpui::rgba(0x16223a1f))
+                    .bg(gpui::Background::from(rgba(0xffffff00)))
+                    .pl(px(24.))
+                    .flex()
+                    .flex_col()
+                    .justify_end()
             })
-            .bg(if light {
-                gpui::rgba(0xffffff2e)
-            } else {
-                rgba(0xffffff0a)
+            .when(!light, |d| {
+                d.w(px(331.))
+                    .h(px(270.))
+                    .flex_shrink_0()
+                    .rounded(px(20.))
+                    .border_1()
+                    .border_color(rgba(0xffffff1c))
+                    .bg(rgba(0xffffff0a))
+                    .px(px(26.))
+                    .flex()
+                    .flex_col()
+                    .justify_center()
             })
-            .px(px(26.))
-            .flex()
-            .flex_col()
-            .justify_center()
             .cursor_pointer()
             .when(!pick_id.is_empty(), |d| {
                 d.on_click(cx.listener(move |this, _, _, cx| {
@@ -245,7 +252,8 @@ impl AppState {
         let hero = div()
             .flex()
             .items_center()
-            .gap(px(36.))
+            .when(light, |d| d.items_end())
+            .gap(px(if light { 28. } else { 36. }))
             .p(px(if light { 32. } else { 36. }))
             .rounded(px(if light { 28. } else { 24. }))
             .border_1()
@@ -526,8 +534,12 @@ impl AppState {
                             div()
                                 .mt(px(6.))
                                 .font_family(p.font())
-                                .text_size(px(if light { 26. } else { 24. }))
-                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(if light { 25. } else { 24. }))
+                                .font_weight(if light {
+                                    FontWeight::MEDIUM
+                                } else {
+                                    FontWeight::BOLD
+                                })
                                 .text_color(p.ink)
                                 .overflow_hidden()
                                 .child(short(&ep.title, 52)),
