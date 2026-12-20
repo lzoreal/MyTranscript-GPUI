@@ -90,11 +90,16 @@ fun Modifier.cleanClick(
         label = "pressScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
-    return this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        renderEffect = bright
-    }.clickable(
+    // 未按下且缩放已回到 1 时不挂 graphicsLayer：封面墙一屏十几块瓦片，
+    // 每块常驻一个 RenderNode 会明显拖慢平移绘制；按下瞬间再挂层，缩放/提亮照常生效。
+    val base = if (pressed || scale != 1f || bright != null) {
+        this.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            renderEffect = bright
+        }
+    } else this
+    return base.clickable(
         interactionSource = source,
         indication = null,
         enabled = enabled,
@@ -121,11 +126,14 @@ fun Modifier.cleanCombinedClick(
         label = "pressScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
-    return this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        renderEffect = bright
-    }.combinedClickable(
+    val base = if (pressed || scale != 1f || bright != null) {
+        this.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            renderEffect = bright
+        }
+    } else this
+    return base.combinedClickable(
         interactionSource = source,
         indication = null,
         enabled = enabled,

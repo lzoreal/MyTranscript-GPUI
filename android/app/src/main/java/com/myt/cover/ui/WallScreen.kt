@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -297,8 +299,23 @@ private fun WallContent(vm: AppViewModel) {
             }
         }
 
-        val ox = offsetX
-        val oy = offsetY ?: homeY
+        // 平移时只让 graphicsLayer 读真实偏移（绘制阶段），组合阶段只在跨过一格时重算可见范围，
+        // 避免每个触摸事件都重组整面墙。
+        val bucketX by remember(pitch, homeY) { derivedStateOf { floor(offsetX / pitch).toInt() } }
+        val bucketY by remember(pitch, homeY) { derivedStateOf { floor((offsetY ?: homeY) / pitch).toInt() } }
+        val heroW = 2 * cellPx + gapPx
+        val heroH = cellPx
+        val heroVisible by remember(pitch, cellPx, gapPx, widthPx, heightPx, currentEp, currentShow?.id, homeY) {
+            derivedStateOf {
+                val oxNow = offsetX
+                val oyNow = offsetY ?: homeY
+                val hx = 1 * pitch - oxNow
+                val hy = HERO_R * pitch - oyNow
+                val vw = minOf(hx + heroW, widthPx) - maxOf(hx, 0f)
+                val vh = minOf(hy + heroH, heightPx) - maxOf(hy, 0f)
+                vw >= heroW * 0.5f && vh >= heroH * 0.5f
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -334,13 +351,25 @@ private fun WallContent(vm: AppViewModel) {
                     }
                 }
         ) {
-            val r0 = floor(oy / pitch).toInt() - 1
-            val r1 = floor((oy + heightPx) / pitch).toInt() + 1
-            val c0 = floor(ox / pitch).toInt() - 1
-            val c1 = floor((ox + widthPx) / pitch).toInt() + 1
+            val r0 = bucketY - 1
+            val r1 = floor(((bucketY * pitch) + heightPx) / pitch).toInt() + 1
+            val c0 = bucketX - 1
+            val c1 = floor(((bucketX * pitch) + widthPx) / pitch).toInt() + 1
             val b0 = floor(c0.toDouble() / activeCols).toInt()
             val b1 = floor(c1.toDouble() / activeCols).toInt()
+            // 单元格相对「当前格桶原点」静态定位，整面墙的实时平移只改这一层
+            // 的 graphicsLayer translation（纯绘制阶段），逐帧不再触发几十个格子的布局/绘制节点更新。
+            val baseX = bucketX * pitch
+            val baseY = bucketY * pitch
 
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = baseX - offsetX
+                        translationY = baseY - (offsetY ?: homeY)
+                    },
+            ) {
             for (r in r0..r1) {
                 val rowPattern = ROWS[mod(r, ROWS.size)]
                 var offCols = 0
@@ -358,8 +387,8 @@ private fun WallContent(vm: AppViewModel) {
                         }
                         val asCard = !hero && cardOf(r, b, k)
                         val wPx = sp * cellPx + (sp - 1) * gapPx
-                        val xPx = col * pitch - ox
-                        val yPx = r * pitch - oy
+                        val xPx = col * pitch - baseX
+                        val yPx = r * pitch - baseY
                         val wDp = with(density) { wPx.toDp() }
                         val hDp = with(density) { cellPx.toDp() }
                         val cellKey = "$r:$b:$k"
@@ -393,14 +422,10 @@ private fun WallContent(vm: AppViewModel) {
                 }
             }
 
-            // hero 看不见时浮出的「继续收听」快捷复位
-            val heroX = 1 * pitch - ox
-            val heroY = HERO_R * pitch - oy
-            val heroW = 2 * cellPx + gapPx
-            val heroH = cellPx
-            val visibleW = minOf(heroX + heroW, widthPx) - maxOf(heroX, 0f)
-            val visibleH = minOf(heroY + heroH, heightPx) - maxOf(heroY, 0f)
-            val heroVisible = visibleW >= heroW * 0.5f && visibleH >= heroH * 0.5f
+            }
+
+            // hero 看不见时浮出的「继续收听」快捷复位（heroVisible 为派生布尔值，
+            // 只有真正跨过一半可见阈值时才触发重组，普通平移不会刷新这里）
             if (currentEp != null && !heroVisible) {
                 Row(
                     modifier = Modifier
