@@ -790,6 +790,10 @@ private fun DockMenu(
                             onClose()
                             vm.openVideo(ep.id)
                         }
+                        DockMenuRow(index = rowIdx++, MpIconKind.Info, "查看节目", vm.currentShow()?.name) {
+                            onClose()
+                            vm.openShowAndClosePlayer(ep.showId)
+                        }
                         DockMenuRow(index = rowIdx++,MpIconKind.Info, "单集详情") {
                             onClose()
                             vm.openEpisodeAndClosePlayer(ep.id)

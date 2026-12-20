@@ -485,6 +485,13 @@ fun PlayerScreen(vm: AppViewModel) {
                         vm.openReader(ep.id)
                     }
                     SheetRow(
+                        label = "查看节目",
+                        supporting = "${show.name} · 最新一集与筛选",
+                    ) {
+                        sheet = null
+                        vm.openShowAndClosePlayer(ep.showId)
+                    }
+                    SheetRow(
                         label = "单集详情",
                         supporting = "单集信息与章节列表",
                     ) {

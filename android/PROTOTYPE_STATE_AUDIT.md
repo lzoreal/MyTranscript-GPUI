@@ -267,3 +267,8 @@
 
 - **下载页补齐「只在 Wi-Fi 下下载」（对齐原型 `dlwifi` 默认开启）**：此前 Android 下载不受网络类型限制。新增 `data/DownloadNetworkRules.kt` 纯规则（`shouldBlock(wifiOnly, onUnmeteredTransport)`，Wi-Fi 或以太网放行，移动网络/无网时拦截）与 2 项 JVM 单测；`PrefsStore.wifiOnlyDownload` 默认 `true`（key `wifi_only_download`），`AppViewModel.startDownload` 发起新下载前读取 `ConnectivityManager` 活动网络能力，不满足时 toast「已开启只在 Wi-Fi 下下载，请连接 Wi-Fi 后重试」并返回；已在进行中的下载不被打断。下载页顶部新增真实 `ToggleRow("只在 Wi-Fi 下下载")`。
 - **验证**：新增 `android/scripts/download-wifi.ps1` 5 项界面断言（下载页显示开关与说明、默认开启、关闭落盘 `wifi_only_download=false`、重启保留关闭状态、再点打开落盘 `true`）实测 `pass=5 fail=0`；回归 `download-transcript.ps1` 13/13 在默认开启且模拟器 Wi-Fi 下正常下载并缓存文字稿；全工程 JVM 单测 178 项 / 33 suites / failures=0；测试后已清理应用数据。
+
+## 收尾记录（2026-12-21 · 二十一）
+
+- **播放器 / 底栏播放菜单补齐「查看节目」**：对照原型 `pcmore`，底栏胶囊长按菜单与播放页更多面板在「单集详情」前新增「查看节目」，调用 `AppViewModel.openShowAndClosePlayer(ep.showId)` 关闭播放器浮层并进入当前节目页（保留正在播放状态）。新增 `scripts/player-show-jump.ps1` 6 项 UI 断言实测 `pass=6 fail=0`，截图 `out/mobile/player-menu-view-show.png`、`player-show-jump.png`。
+- **修复 Debug 包截图全黑的验收盲区**：`MainActivity` 自 `50f7dac` 起无条件加 `FLAG_SECURE`，导致 `50f7dac` 之后的 `screencap` 证据图全部变成黑色（UIAutomator 断言正常但与视觉验收不符）。现改为仅 `!BuildConfig.DEBUG` 时启用：发布包继续禁止截屏/最近任务缩略图，Debug 包恢复真实截图。修复后重截的截图文件大小恢复至 0.6–1.2 MB，可正常肉眼对照原型。
