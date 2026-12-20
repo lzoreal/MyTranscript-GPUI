@@ -19,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -35,21 +38,13 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
     val ep = vm.episode(episodeId) ?: return
     val show = vm.show(ep.showId) ?: return
     val context = LocalContext.current
-    val isCurrent = vm.playbackState.currentMediaId == ep.id
-    val playing = isCurrent && vm.playbackState.isPlaying
     val fav = vm.isFavorite(ep.id)
-    val progressMs = vm.progressMs(ep)
-    val durationMs = ep.durationSec * 1000L
-    val partial = progressMs > 3_000L && progressMs < durationMs - 15_000L
     val fracDownload = vm.downloadFraction(ep.id)
     val chaptersLoading = vm.chaptersLoading(ep.id)
     val chaptersChecked = vm.chaptersChecked(ep.id)
     val chapterError = vm.chapterError(ep.id)
     val aiChaptersBusy = vm.aiChaptersBusy(ep.id)
     val aiChapterError = vm.aiChapterError(ep.id)
-    val activeChapter = if (isCurrent && ep.chapters.isNotEmpty()) {
-        ep.chapters.indexOfLast { progressMs >= it.startSec * 1000L }.coerceAtLeast(0)
-    } else -1
     LaunchedEffect(ep.id) {
         vm.ensureChapters(ep.id)
         vm.ensureTranscript(ep.id)
@@ -116,17 +111,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        PrimaryPill(
-                            text = when {
-                                playing -> "暂停"
-                                partial -> "继续播放"
-                                else -> "播放"
-                            },
-                            icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                            onClick = { vm.onEpisodePlayClicked(ep) },
-                            modifier = Modifier.weight(1f),
-                            height = 46.dp,
-                        )
+                        EpisodePlayPill(vm, ep, Modifier.weight(1f))
                         PrimaryPill(
                             text = "读文字稿",
                             onClick = { vm.openReader(ep.id) },
@@ -314,57 +299,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 onClick = { vm.refreshChapters(ep.id) },
                             )
                         }
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                            ep.chapters.forEachIndexed { index, ch ->
-                                if (index > 0) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(1.dp)
-                                            .background(Color.White.copy(alpha = 0.06f))
-                                    )
-                                }
-                                val isActive = index == activeChapter
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .cleanClick {
-                                            if (!ep.hasAudio) {
-                                                vm.toast("该集没有可播放的音频或视频地址")
-                                            } else {
-                                                val targetMs = ch.startSec * 1000L
-                                                if (isCurrent) vm.seekTo(targetMs) else vm.playAndSeek(ep, targetMs)
-                                                vm.openPlayer()
-                                            }
-                                        }
-                                        .padding(vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        text = (index + 1).toString().padStart(2, '0'),
-                                        color = if (isActive) Tokens.T1 else Tokens.T3,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.width(24.dp),
-                                    )
-                                    Text(
-                                        text = ch.title,
-                                        color = Tokens.T1,
-                                        fontSize = 15.sp,
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 2,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = formatClock(ch.startSec.toLong()),
-                                        color = if (isActive) Tokens.Accent else Tokens.T3,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                        }
+                        EpisodeChapterList(vm, ep)
                     }
                     if (lines.isNotEmpty()) {
                         Row(
@@ -451,6 +386,99 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** 播放按钮只在该子组合体里订阅播放态/进度，500ms tick 不重排整页。 */
+@Composable
+private fun EpisodePlayPill(vm: AppViewModel, ep: com.myt.cover.model.Episode, modifier: Modifier = Modifier) {
+    val state = vm.playbackState
+    val isCurrent = state.currentMediaId == ep.id
+    val playing = isCurrent && state.isPlaying
+    val progressMs = vm.progressMs(ep)
+    val durationMs = ep.durationSec * 1000L
+    val partial = progressMs > 3_000L && progressMs < durationMs - 15_000L
+    PrimaryPill(
+        text = when {
+            playing -> "暂停"
+            partial -> "继续播放"
+            else -> "播放"
+        },
+        icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
+        onClick = { vm.onEpisodePlayClicked(ep) },
+        modifier = modifier,
+        height = 46.dp,
+    )
+}
+
+/** 章节列表：当前高亮索引经 derivedStateOf 仅在跨章时通知，行本身不订阅 tick。 */
+@Composable
+private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode) {
+    val activeChapter by remember(ep.id, ep.chapters) {
+        derivedStateOf {
+            val state = vm.playbackState
+            if (state.currentMediaId != ep.id || ep.chapters.isEmpty()) {
+                -1
+            } else {
+                val pos = vm.progressMs(ep)
+                ep.chapters.indexOfLast { pos >= it.startSec * 1000L }.coerceAtLeast(0)
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+        ep.chapters.forEachIndexed { index, ch ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.06f))
+                )
+            }
+            val isActive = index == activeChapter
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cleanClick {
+                        if (!ep.hasAudio) {
+                            vm.toast("该集没有可播放的音频或视频地址")
+                        } else {
+                            val targetMs = ch.startSec * 1000L
+                            if (vm.playbackState.currentMediaId == ep.id) {
+                                vm.seekTo(targetMs)
+                            } else {
+                                vm.playAndSeek(ep, targetMs)
+                            }
+                            vm.openPlayer()
+                        }
+                    }
+                    .padding(vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = (index + 1).toString().padStart(2, '0'),
+                    color = if (isActive) Tokens.T1 else Tokens.T3,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(24.dp),
+                )
+                Text(
+                    text = ch.title,
+                    color = Tokens.T1,
+                    fontSize = 15.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatClock(ch.startSec.toLong()),
+                    color = if (isActive) Tokens.Accent else Tokens.T3,
+                    fontSize = 12.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                )
             }
         }
     }
