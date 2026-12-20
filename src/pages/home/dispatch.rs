@@ -18,7 +18,7 @@ impl AppState {
         if p.pack == crate::theme::Pack::Surveillance {
             return self.home_surv(p, cx);
         }
-        if p.pack == crate::theme::Pack::LiquidGlass {
+        if p.pack == crate::theme::Pack::LiquidGlass || p.pack == crate::theme::Pack::Glass2 {
             return self.home_liquid(p, cx);
         }
         match p.kind {

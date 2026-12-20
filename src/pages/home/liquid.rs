@@ -14,6 +14,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
+        let light = p.pack == crate::theme::Pack::Glass2;
         let episodes = self.library.episodes().clone();
         let subscribed = self.library.subscribed().clone();
         let n_subs = subscribed.len();
@@ -27,41 +28,80 @@ impl AppState {
         let play_id = first.as_ref().map(|e| e.id.clone()).unwrap_or_default();
 
         // ---- hero 左列：眉标 / 两行大标题 / 副标 / 搜索胶囊 ----
-        let hero_search = div()
-            .id("lg-home-search")
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .h(px(48.))
-            .w_full()
-            .mt(px(20.))
-            .px(px(16.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(rgba(0xffffff24))
-            .bg(rgba(0x060a1466))
-            .cursor_pointer()
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.go(Page::Search, cx);
-            }))
-            .child(icons::icon("search", 15., p.accent))
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(13.5))
-                    .text_color(p.muted)
-                    .child("在播客和单集里搜索…"),
-            )
-            .child(
-                div()
-                    .size(px(38.))
-                    .rounded_full()
-                    .bg(rgba(0x9fe8ffff))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icons::icon("chevron_right", 16., rgba(0x06101cff))),
-            );
+        let hero_search = if light {
+            // 真壳 glass2：hero 内是下划线式搜索（无胶囊底），右侧圆形描边箭头。
+            div()
+                .id("lg-home-search")
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .h(px(46.))
+                .w_full()
+                .mt(px(18.))
+                .pb(px(8.))
+                .border_b_1()
+                .border_color(gpui::rgba(0x16223a26))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.go(Page::Search, cx);
+                }))
+                .child(icons::icon("search", 15., p.accent))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(14.))
+                        .text_color(p.muted)
+                        .child("在播客和单集里搜索…"),
+                )
+                .child(
+                    div()
+                        .size(px(34.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(gpui::rgba(0x16223a59))
+                        .bg(gpui::rgba(0xffffffb8))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("chevron_right", 15., p.ink)),
+                )
+        } else {
+            div()
+                .id("lg-home-search")
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .h(px(48.))
+                .w_full()
+                .mt(px(20.))
+                .px(px(16.))
+                .rounded(px(14.))
+                .border_1()
+                .border_color(rgba(0xffffff24))
+                .bg(rgba(0x060a1466))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.go(Page::Search, cx);
+                }))
+                .child(icons::icon("search", 15., p.accent))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(13.5))
+                        .text_color(p.muted)
+                        .child("在播客和单集里搜索…"),
+                )
+                .child(
+                    div()
+                        .size(px(38.))
+                        .rounded_full()
+                        .bg(rgba(0x9fe8ffff))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon("chevron_right", 16., rgba(0x06101cff))),
+                )
+        };
 
         let hero_left = div()
             .flex()
@@ -86,7 +126,11 @@ impl AppState {
                     .line_height(px(72.))
                     .font_family(p.font())
                     .text_size(px(74.))
-                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .font_weight(if light {
+                        FontWeight::MEDIUM
+                    } else {
+                        FontWeight::EXTRA_BOLD
+                    })
                     .text_color(p.ink)
                     .child("Listen."),
             )
@@ -95,8 +139,12 @@ impl AppState {
                     .line_height(px(72.))
                     .font_family(p.font())
                     .text_size(px(74.))
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .text_color(p.accent2)
+                    .font_weight(if light {
+                        FontWeight::MEDIUM
+                    } else {
+                        FontWeight::EXTRA_BOLD
+                    })
+                    .text_color(if light { p.accent } else { p.accent2 })
                     .child("Read."),
             )
             .child(
@@ -117,8 +165,16 @@ impl AppState {
             .flex_shrink_0()
             .rounded(px(20.))
             .border_1()
-            .border_color(rgba(0xffffff1c))
-            .bg(rgba(0xffffff0a))
+            .border_color(if light {
+                gpui::rgba(0xffffff8c)
+            } else {
+                rgba(0xffffff1c)
+            })
+            .bg(if light {
+                gpui::rgba(0xffffff2e)
+            } else {
+                rgba(0xffffff0a)
+            })
             .px(px(26.))
             .flex()
             .flex_col()
@@ -167,25 +223,38 @@ impl AppState {
                             .text_size(px(36.))
                             .line_height(px(36.))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(p.accent2)
+                            .text_color(if light { p.accent } else { p.accent2 })
                             .child(format!("{n_subs}")),
                     )
                     .child("个节目"),
             );
 
+        let hero_bg: gpui::Background = if light {
+            gpui::linear_gradient(
+                150.,
+                gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
+                gpui::linear_color_stop(gpui::rgba(0xffffff4d), 1.),
+            )
+        } else {
+            gpui::linear_gradient(
+                150.,
+                gpui::linear_color_stop(rgba(0xffffff1c), 0.),
+                gpui::linear_color_stop(rgba(0x0a12229c), 1.),
+            )
+        };
         let hero = div()
             .flex()
             .items_center()
             .gap(px(36.))
-            .p(px(36.))
-            .rounded(px(24.))
+            .p(px(if light { 32. } else { 36. }))
+            .rounded(px(if light { 28. } else { 24. }))
             .border_1()
-            .border_color(p.line)
-            .bg(gpui::linear_gradient(
-                150.,
-                gpui::linear_color_stop(rgba(0xffffff1c), 0.),
-                gpui::linear_color_stop(rgba(0x0a12229c), 1.),
-            ))
+            .border_color(if light {
+                gpui::rgba(0xffffffc7)
+            } else {
+                p.line
+            })
+            .bg(hero_bg)
             .child(hero_left)
             .child(pick);
 
@@ -208,14 +277,30 @@ impl AppState {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(if done {
-                    rgba(0x8fe3ff4d)
+                    if light {
+                        gpui::rgba(0x3356ff40)
+                    } else {
+                        rgba(0x8fe3ff4d)
+                    }
                 } else {
-                    rgba(0xffffff1f)
+                    if light {
+                        gpui::rgba(0x16223a1f)
+                    } else {
+                        rgba(0xffffff1f)
+                    }
                 })
                 .bg(if done {
-                    rgba(0x8fe3ff17)
+                    if light {
+                        gpui::rgba(0x3356ff12)
+                    } else {
+                        rgba(0x8fe3ff17)
+                    }
                 } else {
-                    rgba(0xffffff08)
+                    if light {
+                        gpui::rgba(0xffffff40)
+                    } else {
+                        rgba(0xffffff08)
+                    }
                 })
                 .cursor_pointer()
                 .child(
@@ -228,7 +313,15 @@ impl AppState {
                         .when(done, |d| d.bg(p.accent))
                         .when(!done, |d| d.border_1().border_color(rgba(0xffffff40)))
                         .when(done, |d| {
-                            d.child(icons::icon("check", 11., rgba(0x06101cff)))
+                            d.child(icons::icon(
+                                "check",
+                                11.,
+                                if light {
+                                    gpui::rgb(0xffffffff)
+                                } else {
+                                    rgba(0x06101cff)
+                                },
+                            ))
                         })
                         .when(!done, |d| {
                             d.text_size(px(10.5))
@@ -387,15 +480,23 @@ impl AppState {
             let left = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
             div()
                 .id("lg-home-continue")
-                .mt(px(14.))
+                .mt(px(if light { 18. } else { 14. }))
                 .flex()
                 .items_center()
                 .gap(px(22.))
-                .p(px(16.))
-                .rounded(px(20.))
+                .p(px(if light { 20. } else { 16. }))
+                .rounded(px(if light { 22. } else { 20. }))
                 .border_1()
-                .border_color(rgba(0xffffff1c))
-                .bg(rgba(0xffffff0d))
+                .border_color(if light {
+                    gpui::rgba(0xffffffc7)
+                } else {
+                    rgba(0xffffff1c)
+                })
+                .bg(if light {
+                    gpui::rgba(0xffffff85)
+                } else {
+                    rgba(0xffffff0d)
+                })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(ep) = this.library.episodes().iter().find(|e| e.id == id).cloned() {
@@ -405,7 +506,7 @@ impl AppState {
                 .child(div().rounded(px(14.)).overflow_hidden().child(ui::cover(
                     self.rt.art(),
                     ui::initial_of(&ep.show),
-                    132.,
+                    if light { 176. } else { 132. },
                     &ep.slug,
                     0.,
                 )))
@@ -425,7 +526,7 @@ impl AppState {
                             div()
                                 .mt(px(6.))
                                 .font_family(p.font())
-                                .text_size(px(24.))
+                                .text_size(px(if light { 26. } else { 24. }))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.ink)
                                 .overflow_hidden()
@@ -457,11 +558,24 @@ impl AppState {
                     div()
                         .size(px(50.))
                         .rounded_full()
-                        .bg(rgba(0x9fe8ffff))
+                        .when(light, |d| {
+                            d.bg(gpui::rgba(0xffffffe6))
+                                .border_1()
+                                .border_color(gpui::rgba(0x16223a40))
+                        })
+                        .when(!light, |d| d.bg(rgba(0x9fe8ffff)))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon("play", 18., rgba(0x06101cff))),
+                        .child(icons::icon(
+                            "play",
+                            18.,
+                            if light {
+                                gpui::rgb(0x16223a)
+                            } else {
+                                rgba(0x06101cff)
+                            },
+                        )),
                 )
         } else {
             div()
@@ -482,7 +596,7 @@ impl AppState {
             .w_full()
             .mt(px(26.))
             .child(hero)
-            .when(!self.ui.guide_hidden(), |d| d.child(guide))
+            .when(!light && !self.ui.guide_hidden(), |d| d.child(guide))
             .child(
                 div()
                     .mt(px(26.))
