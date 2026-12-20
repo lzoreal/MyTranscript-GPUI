@@ -962,6 +962,7 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
         .put("bilingual", p.bilingual)
         .put("autoNext", p.autoNext)
         .put("skipIntro", p.skipIntro)
+        .put("gapless", p.gapless)
         .put("seekBackSec", p.seekBackSec)
         .put("seekForwardSec", p.seekForwardSec)
         .put("readerFontSp", p.readerFontSp.toDouble())
@@ -1010,6 +1011,7 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             bilingual = po.optBoolean("bilingual", true),
             autoNext = po.optBoolean("autoNext", true),
             skipIntro = po.optBoolean("skipIntro", true),
+            gapless = po.optBoolean("gapless", false),
             seekBackSec = po.optInt("seekBackSec", 15),
             seekForwardSec = po.optInt("seekForwardSec", 30),
             readerFontSp = po.optDouble("readerFontSp", 20.0).toFloat(),

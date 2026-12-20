@@ -236,3 +236,8 @@
 - **节目详情补齐「已下载」筛选与搜索入口**：对照原型 `showScreen`，`ShowScreen` 原本只有 最新/最早/未听/已听完 四个筛选，缺少原型明确给出的「已下载」和搜索按钮。`ShowScreen` 新增 `onSearch` 参数并接入 `MainActivity` 的全局 `SearchOverlay`；筛选行新增「已下载」（`vm.isDownloaded`）与搜索圆钮（`contentDescription="搜索节目与单集"`），已下载空态提示「还没有下载这一集的音频。」。新增 `scripts/show-filters.ps1` 8 项断言：筛选芯片齐全、搜索入口存在、已下载空态且不显示未下载单集、经 `run-as` 预置 `files/downloads/seed.audio` + `.audio.id` 后重启只显示对应已下载单集、搜索按钮打开搜索页且有关闭入口；实测 `pass=8 fail=0`。
 - **测试脚本修复通知权限弹窗误报**：`state-matrix.ps1`、`press-regression.ps1`、`listening-mode.ps1`、`remote-cover.ps1`、`perf-gfxinfo.ps1` 未在启动前授予 `POST_NOTIFICATIONS`，在 `pm clear` 之后首次启动会被系统通知权限弹窗挡住，导致 `state-matrix.ps1` 大面积误报失败。五个脚本统一在启动前 `pm grant $Package android.permission.POST_NOTIFICATIONS`；在 `pm clear` 后的干净状态复跑 `state-matrix.ps1` `pass=20 fail=0`。
 - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过（166 项 / 30 suites / failures=0），`show-filters.ps1` 8/8，`state-matrix.ps1` 20/20；测试后 `pm clear` 清理应用数据。
+
+## 收尾记录（2026-12-21 · 十五）
+
+- **设置 → 播放补齐「无缝接续（跳过片尾）」**：对照原型 `SET_PANES`（`gapless` 默认 `false`），此前 Android 播放面板只有自动连播与跳过片头，缺少无缝接续。新增 `PrefsStore.gapless`、`AppViewModel.gapless` / `applyGapless`，播放设置面板新增真实 `ToggleRow`；`PlaybackRules.shouldGaplessAdvance` 纯规则判定「开启无缝接续 + 自动连播 + 非播完本集睡眠 + 时长 ≥60 秒 + 位置进入最后 15 秒」，`tickGapless` 在 500ms tick 中把当前集进度记为 duration（视为听完）并调用已有自动连播选择下一集；`gapless` 同步纳入 `SyncPrefs` / `SyncCodec` / `RustCore` 与 `crates/mt-mobile/src/sync.rs`（旧 JSON 缺字段按 `false`），Rust `mt-mobile` 57 项单测通过并重编 `x86_64/aarch64` `.so`。
+- **验证**：`PlaybackRulesTest` 新增 2 项（条件与阈值边界、短片/未知时长忽略），`SyncCodecTest` 覆盖 `gapless=true` 往返与旧 JSON 默认 `false`，全工程 JVM 单测 168 项 / 30 suites / failures=0；新增 `scripts/play-settings.ps1` 5 项 UI 断言（面板显示开关、默认关闭、打开落盘 `true`、重启保留、关闭落盘 `false`）`pass=5 fail=0`；重新安装 APK 到 MuMu 并清理应用数据。

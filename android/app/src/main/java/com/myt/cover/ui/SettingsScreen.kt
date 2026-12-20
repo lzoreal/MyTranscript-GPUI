@@ -301,6 +301,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     onCheckedChange = { vm.applyAutoNext(it) },
                 )
                 ToggleRow(
+                    label = "无缝接续（跳过片尾）",
+                    supporting = "单集剩余不到 15 秒时提前切入下一集；需开启自动连播，睡眠选「播完本集」时不生效",
+                    checked = vm.gapless,
+                    onCheckedChange = { vm.applyGapless(it) },
+                )
+                ToggleRow(
                     label = "跳过片头",
                     supporting = "从开头播放时自动跳过前 15 秒；从上次进度续播不受影响",
                     checked = vm.skipIntro,

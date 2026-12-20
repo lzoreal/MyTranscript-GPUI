@@ -19,6 +19,7 @@ pub struct SyncPrefs {
     pub bilingual: bool,
     pub auto_next: bool,
     pub skip_intro: bool,
+    pub gapless: bool,
     pub seek_back_sec: i64,
     pub seek_forward_sec: i64,
     pub reader_font_sp: f32,
@@ -43,6 +44,7 @@ impl Default for SyncPrefs {
             bilingual: true,
             auto_next: true,
             skip_intro: true,
+            gapless: false,
             seek_back_sec: 15,
             seek_forward_sec: 30,
             reader_font_sp: 20.0,
@@ -222,6 +224,7 @@ pub fn encode(snapshot: &SyncSnapshot) -> Result<String, String> {
     prefs.insert("bilingual".into(), Value::from(p.bilingual));
     prefs.insert("autoNext".into(), Value::from(p.auto_next));
     prefs.insert("skipIntro".into(), Value::from(p.skip_intro));
+    prefs.insert("gapless".into(), Value::from(p.gapless));
     prefs.insert("seekBackSec".into(), Value::from(p.seek_back_sec));
     prefs.insert("seekForwardSec".into(), Value::from(p.seek_forward_sec));
     prefs.insert("readerFontSp".into(), f64_of(p.reader_font_sp));
@@ -315,6 +318,7 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
         bilingual: opt_bool(p.get("bilingual"), d.bilingual),
         auto_next: opt_bool(p.get("autoNext"), d.auto_next),
         skip_intro: opt_bool(p.get("skipIntro"), d.skip_intro),
+        gapless: opt_bool(p.get("gapless"), d.gapless),
         seek_back_sec: opt_int(p.get("seekBackSec"), d.seek_back_sec),
         seek_forward_sec: opt_int(p.get("seekForwardSec"), d.seek_forward_sec),
         reader_font_sp: opt_double(p.get("readerFontSp"), f64::from(d.reader_font_sp)) as f32,
@@ -399,6 +403,7 @@ mod tests {
                 bilingual: false,
                 auto_next: false,
                 skip_intro: false,
+                gapless: true,
                 seek_back_sec: 30,
                 seek_forward_sec: 45,
                 reader_font_sp: 24.0,
@@ -434,6 +439,7 @@ mod tests {
         let d =
             decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}"#).unwrap();
         assert_eq!(d.prefs.speed, 1.5);
+        assert!(!d.prefs.gapless);
         let d = decode(
             r#"{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}"#,
         )

@@ -18,6 +18,11 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("auto_next", true)
         set(value) = sp.edit().putBoolean("auto_next", value).apply()
 
+    /** 无缝接续（跳过片尾）：单集剩余不到 15 秒时提前切到下一集。 */
+    var gapless: Boolean
+        get() = sp.getBoolean("gapless", false)
+        set(value) = sp.edit().putBoolean("gapless", value).apply()
+
     var readerFontSp: Float
         get() = sp.getFloat("reader_font", 20f)
         set(value) = sp.edit().putFloat("reader_font", value).apply()

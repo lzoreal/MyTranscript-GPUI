@@ -234,6 +234,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var skipIntro by mutableStateOf(prefs.skipIntro)
         private set
+    /** 无缝接续（跳过片尾）：提前约 15 秒切入下一集。 */
+    var gapless by mutableStateOf(prefs.gapless)
+        private set
     var seekBackSec by mutableStateOf(prefs.seekBackSec.coerceIn(5, 60))
         private set
     var seekForwardSec by mutableStateOf(prefs.seekForwardSec.coerceIn(5, 90))
@@ -525,6 +528,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tickFloatingSubtitle()
                 tickRepeatLoop()
                 tickAdAutoSkip()
+                tickGapless()
                 checkSleepTimer()
                 val nowTick = SystemClock.elapsedRealtime()
                 if (nowTick - lastBackupCheckAt > 60_000L) {
@@ -1452,6 +1456,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             bilingual = bilingual,
             autoNext = autoNext,
             skipIntro = skipIntro,
+            gapless = gapless,
             seekBackSec = seekBackSec,
             seekForwardSec = seekForwardSec,
             readerFontSp = readerFontSp,
@@ -1496,6 +1501,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.autoNext = autoNext
         skipIntro = p.skipIntro
         prefs.skipIntro = skipIntro
+        gapless = p.gapless
+        prefs.gapless = gapless
         seekBackSec = p.seekBackSec.coerceIn(5, 60)
         prefs.seekBackSec = seekBackSec
         seekForwardSec = p.seekForwardSec.coerceIn(5, 90)
@@ -2763,6 +2770,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast(if (value) "已开启跳过片头（前 15 秒）" else "已关闭跳过片头")
     }
 
+    fun applyGapless(value: Boolean) {
+        gapless = value
+        prefs.gapless = value
+        toast(if (value) "已开启无缝接续（剩余 15 秒切下一集）" else "已关闭无缝接续")
+    }
+
     fun applySeekBack(sec: Int) {
         seekBackSec = sec.coerceIn(5, 60)
         prefs.seekBackSec = seekBackSec
@@ -3015,6 +3028,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "已跳过${AdScan.tagLabel(target.tagName())} " +
                 "${EpisodeAsk.clockLabel(target.start.toDouble())}–${EpisodeAsk.clockLabel(target.end.toDouble())}"
         )
+    }
+
+    /** 无缝接续：在最后 15 秒提前把当前集记为听完并切到下一集；不等 ExoPlayer 播完。 */
+    private fun tickGapless() {
+        if (!gapless) return
+        val state = playbackState
+        if (!state.isPlaying || state.ended) return
+        val id = state.currentMediaId ?: return
+        if (liveStation() != null) return
+        val ep = episode(id) ?: return
+        val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
+        if (!PlaybackRules.shouldGaplessAdvance(gapless, autoNext, sleepAtEnd, state.positionMs, duration)) return
+        val next = PlaybackRules.autoNextEpisode(
+            episodes = episodesOf(ep.showId),
+            currentId = ep.id,
+            autoNext = autoNext,
+            sleepAtEnd = sleepAtEnd,
+        ) ?: return
+        progress = progress + (ep.id to duration)
+        prefs.saveProgress(progress)
+        toast("已无缝接续下一集")
+        playEpisode(next)
     }
 
     // ---------- 本集问答（本地检索，350ms 防抖） ----------

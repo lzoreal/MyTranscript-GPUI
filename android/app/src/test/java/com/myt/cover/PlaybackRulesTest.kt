@@ -3,7 +3,9 @@ package com.myt.cover
 import com.myt.cover.model.Episode
 import com.myt.cover.playback.PlaybackRules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackRulesTest {
@@ -110,5 +112,22 @@ class PlaybackRulesTest {
             0L,
             PlaybackRules.startPositionMs(0L, 0L, fromBeginning = false, skipIntro = true),
         )
+    }
+
+    @Test
+    fun gaplessAdvancesOnlyInFinalTailWithAllConditionsMet() {
+        val duration = 3_600_000L
+        assertTrue(PlaybackRules.shouldGaplessAdvance(true, true, false, duration - 14_000L, duration))
+        assertFalse(PlaybackRules.shouldGaplessAdvance(false, true, false, duration - 14_000L, duration))
+        assertFalse(PlaybackRules.shouldGaplessAdvance(true, false, false, duration - 14_000L, duration))
+        assertFalse(PlaybackRules.shouldGaplessAdvance(true, true, true, duration - 14_000L, duration))
+        assertFalse(PlaybackRules.shouldGaplessAdvance(true, true, false, duration - 16_000L, duration))
+    }
+
+    @Test
+    fun gaplessIgnoresShortEpisodesAndUnknownDuration() {
+        assertFalse(PlaybackRules.shouldGaplessAdvance(true, true, false, 45_000L, 59_000L))
+        assertFalse(PlaybackRules.shouldGaplessAdvance(true, true, false, 0L, 0L))
+        assertTrue(PlaybackRules.shouldGaplessAdvance(true, true, false, 50_000L, 60_000L))
     }
 }

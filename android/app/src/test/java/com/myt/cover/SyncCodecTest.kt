@@ -29,6 +29,7 @@ class SyncCodecTest {
                 bilingual = false,
                 autoNext = false,
                 skipIntro = false,
+                gapless = true,
                 seekBackSec = 30,
                 seekForwardSec = 45,
                 readerFontSp = 24f,
@@ -124,6 +125,7 @@ class SyncCodecTest {
             """{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}"""
         )
         assertEquals(1.5f, decoded.prefs.speed, 0.0001f)
+        assertFalse(decoded.prefs.gapless)
         assertFalse(decoded.prefs.skipAds)
         assertEquals(SkipLevel.AdsPromo.key, decoded.prefs.skipLevel)
         assertTrue(decoded.prefs.excerpts.isEmpty())

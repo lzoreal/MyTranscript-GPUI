@@ -66,6 +66,28 @@ object PlaybackRules {
         return episodes.getOrNull(index + 1)?.takeIf { it.hasAudio }
     }
 
+    /** 无缝接续提前量：单集剩余不足 15 秒时切到下一集。 */
+    const val GAPLESS_TAIL_MS = 15_000L
+
+    /** 过短的单集不做提前切集，避免连 15 秒提前量都不够分。 */
+    const val GAPLESS_MIN_DURATION_MS = 60_000L
+
+    /**
+     * 是否应在播完前提前接入下一集：需开启「无缝接续」与「自动连播」，
+     * 非「播完本集」睡眠模式，单集不少于 60 秒且已进入最后 15 秒。
+     */
+    fun shouldGaplessAdvance(
+        gapless: Boolean,
+        autoNext: Boolean,
+        sleepAtEnd: Boolean,
+        positionMs: Long,
+        durationMs: Long,
+    ): Boolean {
+        if (!gapless || !autoNext || sleepAtEnd) return false
+        if (durationMs < GAPLESS_MIN_DURATION_MS) return false
+        return positionMs >= durationMs - GAPLESS_TAIL_MS
+    }
+
     /**
      * 决定从哪个位置开始播放一集（毫秒）。
      * 有未听完的进度时从上次位置续播；从头开始（首次、已听完或显式重播）时，

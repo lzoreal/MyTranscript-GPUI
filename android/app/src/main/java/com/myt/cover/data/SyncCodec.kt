@@ -16,6 +16,7 @@ data class SyncPrefs(
     val bilingual: Boolean = true,
     val autoNext: Boolean = true,
     val skipIntro: Boolean = true,
+    val gapless: Boolean = false,
     val seekBackSec: Int = 15,
     val seekForwardSec: Int = 30,
     val readerFontSp: Float = 20f,
@@ -70,6 +71,7 @@ object SyncCodec {
                 .put("bilingual", p.bilingual)
                 .put("autoNext", p.autoNext)
                 .put("skipIntro", p.skipIntro)
+                .put("gapless", p.gapless)
                 .put("seekBackSec", p.seekBackSec)
                 .put("seekForwardSec", p.seekForwardSec)
                 .put("readerFontSp", p.readerFontSp.toDouble())
@@ -112,6 +114,7 @@ object SyncCodec {
             bilingual = p.optBoolean("bilingual", defaults.bilingual),
             autoNext = p.optBoolean("autoNext", defaults.autoNext),
             skipIntro = p.optBoolean("skipIntro", defaults.skipIntro),
+            gapless = p.optBoolean("gapless", defaults.gapless),
             seekBackSec = p.optInt("seekBackSec", defaults.seekBackSec),
             seekForwardSec = p.optInt("seekForwardSec", defaults.seekForwardSec),
             readerFontSp = p.optDouble("readerFontSp", defaults.readerFontSp.toDouble()).toFloat(),
