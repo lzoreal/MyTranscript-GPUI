@@ -93,7 +93,7 @@ impl AppState {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(self.ui.drawer_scroll());
-        for orig in rows {
+        for (row_idx, orig) in rows.iter().copied().enumerate() {
             let ep = &eps[orig];
             let id = ep.id.clone();
             let on = id == cur_id;
@@ -107,10 +107,12 @@ impl AppState {
                     .gap(px(12.))
                     .px(px(8.))
                     .py(px(11.))
-                    .border_b_1()
-                    .border_color(crate::theme::tokens::white_04())
+                    // 真壳 `.ep`：分隔线走 --line2、末行无线；选中底 = accent 5% + 左 1px 竖条。
+                    .when(row_idx + 1 < rows_n, |d| {
+                        d.border_b_1().border_color(p.line2)
+                    })
                     .cursor_pointer()
-                    .when(on, |d| d.bg(crate::theme::tokens::console_accent_07()))
+                    .when(on, |d| d.bg(p.accent.opacity(0.05)))
                     .child(self.rt.motion().hover_wash(
                         format!("epd-{orig}"),
                         gpui::Hsla::from(p.wash()),
@@ -156,7 +158,7 @@ impl AppState {
                                 div()
                                     .font_family("Consolas")
                                     .text_size(px(11.))
-                                    .text_color(p.dim)
+                                    .text_color(p.muted)
                                     // 真壳写的是集号（#269 = 最新一集），不是内部 id
                                     .child(format!("#{}", total.saturating_sub(orig))),
                             )
@@ -198,7 +200,23 @@ impl AppState {
                                         }
                                     }),
                             ),
-                    ),
+                    )
+                    // 真壳 `.ep.active .eq`：右侧三根 1px 音柱（3/6/4 高），accent 90%。
+                    .when(on, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .right(px(8.))
+                                .top(px(12.))
+                                .flex()
+                                .items_end()
+                                .gap(px(2.))
+                                .h(px(9.))
+                                .child(div().w(px(1.)).h(px(3.)).bg(p.accent.opacity(0.9)))
+                                .child(div().w(px(1.)).h(px(6.)).bg(p.accent.opacity(0.9)))
+                                .child(div().w(px(1.)).h(px(4.)).bg(p.accent.opacity(0.9))),
+                        )
+                    }),
             );
         }
 
@@ -220,7 +238,13 @@ impl AppState {
         let panel = if p.pack.poster() {
             panel.bg(gpui::rgb(0x151413))
         } else {
-            panel.bg(p.panel2)
+            // 真壳 `.drawer`：`linear-gradient(175deg, var(--panel2), var(--panel) 60%, var(--bg))`。
+            // 浮岛主题 panel2/panel 带透明度，只铺 panel2 会把阅读页正文透出来。
+            panel.bg(linear_gradient(
+                175.,
+                linear_color_stop(p.panel2, 0.),
+                linear_color_stop(p.bg, 1.),
+            ))
         };
         let ghost = self.ui.sheet_ghost();
         div()
@@ -237,6 +261,7 @@ impl AppState {
                     linear_color_stop(rgba(0x000000a6), 1.),
                 ))
             })
+            .when(!p.pack.poster(), |d| d.bg(rgba(0x00000085)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -270,7 +295,7 @@ impl AppState {
                                     .pb(px(12.))
                                     .mb(px(16.))
                                     .border_b_1()
-                                    .border_color(crate::theme::tokens::white_04())
+                                    .border_color(p.line2)
                                     .child(
                                         div()
                                             .flex()
