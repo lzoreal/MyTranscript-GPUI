@@ -508,6 +508,38 @@ pub fn export_json_to(v: &Saved, path: &Path) -> crate::error::AppResult<()> {
     Ok(())
 }
 
+/// 读取用户选择的文本文件（OPML 等，设置页后台任务走这里）。
+pub fn read_text_file(path: &Path) -> crate::error::AppResult<String> {
+    Ok(fs::read_to_string(path)?)
+}
+
+/// 原子写文本文件：自动建父目录，先写同目录 `.tmp` 再 rename。
+pub fn write_text_file(path: &Path, body: &str) -> crate::error::AppResult<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, body)?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// 批量写目录内相对路径文件（知识库导出）；返回成功写入的数量。
+pub fn write_dir_files(dir: &Path, files: &[(String, String)]) -> usize {
+    let mut ok = 0;
+    for (rel, body) in files {
+        let path = dir.join(rel);
+        match write_text_file(&path, body) {
+            Ok(()) => ok += 1,
+            Err(e) => crate::log_warn!("store", "写入 {} 失败：{e}", path.display()),
+        }
+    }
+    ok
+}
+
 /// 解析并合并另一台设备导出的 JSON：走统一版本迁移，尝试解开旧导出里的 DPAPI 密文
 /// （跨机器解不开则丢弃并告警），再与本地存档按字段合并，绝不整档覆盖。
 pub fn import_json(raw: &str, local: &Saved) -> crate::error::AppResult<Saved> {
@@ -798,6 +830,28 @@ mod tests {
         assert!(
             !path.with_extension("tmp").exists(),
             "临时文件应已 rename 掉"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn text_file_helpers_roundtrip_and_batch_write() {
+        let dir = std::env::temp_dir().join(format!("myt-textio-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("nested").join("notes.opml");
+        write_text_file(&path, "first").unwrap();
+        assert_eq!(read_text_file(&path).unwrap(), "first");
+        write_text_file(&path, "second").unwrap();
+        assert_eq!(read_text_file(&path).unwrap(), "second");
+        assert!(!path.with_extension("tmp").exists());
+        let files = vec![
+            ("MyTranscript/a.md".to_string(), "# A".to_string()),
+            ("MyTranscript/sub/b.md".to_string(), "# B".to_string()),
+        ];
+        assert_eq!(write_dir_files(&dir, &files), 2);
+        assert_eq!(
+            read_text_file(&dir.join("MyTranscript/sub/b.md")).unwrap(),
+            "# B"
         );
         let _ = fs::remove_dir_all(&dir);
     }
