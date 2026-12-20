@@ -506,6 +506,11 @@ enum ParentDir {
     CreateIfMissing,
 }
 
+fn atomic_tmp_candidate(path: &Path, pid: u32, index: u32) -> PathBuf {
+    let name = path.file_name().and_then(|x| x.to_str()).unwrap_or("file");
+    path.with_file_name(format!(".{name}.{pid}.{index}.tmp"))
+}
+
 /// 原子写文本：用进程/序号唯一的同目录临时文件写入后 rename，失败清理临时文件。
 fn write_text_atomic(
     path: &Path,
@@ -517,11 +522,10 @@ fn write_text_atomic(
     {
         fs::create_dir_all(parent)?;
     }
-    let name = path.file_name().and_then(|x| x.to_str()).unwrap_or("file");
     let pid = std::process::id();
     let mut tmp = None;
     for i in 0..100u32 {
-        let cand = path.with_file_name(format!(".{name}.{pid}.{i}.tmp"));
+        let cand = atomic_tmp_candidate(path, pid, i);
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -961,7 +965,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("retry.opml");
-        let occupied = dir.join(format!(".retry.opml.{}.0.tmp", std::process::id()));
+        let occupied = atomic_tmp_candidate(&path, std::process::id(), 0);
         fs::write(&occupied, "other").unwrap();
         write_text_file(&path, "body").unwrap();
         assert_eq!(read_text_file(&path).unwrap(), "body");
