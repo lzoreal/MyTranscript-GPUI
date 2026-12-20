@@ -610,6 +610,8 @@ impl AppState {
                             p.accent
                         } else if lg {
                             gpui::rgba(0x00000000)
+                        } else if light {
+                            gpui::rgba(0x16223a24)
                         } else {
                             p.ink
                         })
@@ -620,6 +622,10 @@ impl AppState {
                                 gpui::linear_color_stop(gpui::rgba(0x9fe8ffff), 0.),
                                 gpui::linear_color_stop(gpui::rgba(0xc9b4ffff), 1.),
                             ))
+                        })
+                        .when(light, |d| {
+                            // 玻璃 2.0：白玻璃胶囊（与设置/发现页按钮一致），不再是方角黑描边。
+                            d.rounded(px(999.)).py(px(11.)).bg(gpui::rgba(0xffffffb8))
                         })
                         .flex()
                         .items_center()
@@ -632,6 +638,8 @@ impl AppState {
                             gpui::Hsla::from(p.on_accent)
                         } else if lg {
                             gpui::Hsla::from(gpui::rgb(0x06101c))
+                        } else if light {
+                            gpui::Hsla::from(p.ink)
                         } else {
                             self.rt.motion().hover_color("add-rss", p.ink, p.bg)
                         })
@@ -642,6 +650,8 @@ impl AppState {
                                 gpui::hsla(0., 0., 1., 0.18)
                             } else if lg {
                                 gpui::hsla(0., 0., 1., 0.)
+                            } else if light {
+                                gpui::Hsla::from(gpui::rgba(0x16223a14))
                             } else {
                                 gpui::Hsla::from(p.ink)
                             },
@@ -654,6 +664,8 @@ impl AppState {
                                 p.on_accent
                             } else if lg {
                                 gpui::rgb(0x06101c)
+                            } else if light {
+                                gpui::Rgba::from(p.ink)
                             } else {
                                 gpui::Rgba::from(
                                     self.rt.motion().hover_color("add-rss", p.ink, p.bg),
