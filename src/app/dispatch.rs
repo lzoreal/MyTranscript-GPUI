@@ -808,7 +808,7 @@ impl AppState {
             AppEvent::OpmlExport { n, path, res } => {
                 let msg = match res {
                     Ok(()) => format!("已导出 {n} 条订阅到 {}", path.display()),
-                    Err(e) => format!("写不进去：{e}"),
+                    Err(e) => format!("写不进去：{}", io_error_text(&e)),
                 };
                 self.toast(&msg, cx);
                 true
@@ -819,7 +819,7 @@ impl AppState {
                         "已导出 {n} 个生词到 {}（Anki「导入文件」选它）",
                         path.display()
                     ),
-                    Err(e) => format!("导出失败：{e}"),
+                    Err(e) => format!("导出失败：{}", io_error_text(&e)),
                 };
                 self.toast(&msg, cx);
                 true
