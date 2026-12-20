@@ -20,6 +20,7 @@ impl AppState {
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
         let island = p.pack.island();
         let light = p.pack == crate::theme::Pack::Glass2;
+        let mx = p.pack == Pack::MinimalMaxi;
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
         let poster = p.pack.poster();
         // AES-01：海报墙设置页不再套描边圆角卡——左菜单与右面板都靠留白分区（标准①④）。
@@ -30,7 +31,13 @@ impl AppState {
             .flex_col()
             .gap(px(2.))
             .when(!poster, |d| {
-                if light {
+                if mx {
+                    // 真壳 minimal-maxi `.settings-menu`：白底细边、2px 小圆角。
+                    d.bg(p.panel)
+                        .border_1()
+                        .border_color(p.line2)
+                        .rounded(px(2.))
+                } else if light {
                     // 真壳 glass2 `.settings-menu`：白玻璃卡（白 45% 底 + 白 72% 边 + 22 圆角）。
                     d.bg(gpui::rgba(0xffffff73))
                         .border_1()
@@ -110,6 +117,13 @@ impl AppState {
                             .bg(p.accent.opacity(0.16))
                             .font_weight(FontWeight::BOLD)
                     })
+                    .when(mx && on, |d| {
+                        // 真壳 minimal-maxi 选中项：浅红底 + 红字，4px 小圆角。
+                        d.text_color(p.accent)
+                            .bg(gpui::rgba(0xe10d0014))
+                            .rounded(px(4.))
+                            .font_weight(FontWeight::BOLD)
+                    })
                     .when(light && on, |d| {
                         d.text_color(p.accent)
                             .bg(gpui::rgba(0xdfe4ffe6))
@@ -177,6 +191,15 @@ impl AppState {
                 .flex_col()
                 .flex_1()
                 .min_w(px(0.))
+        } else if mx {
+            // 真壳 minimal-maxi 右栏不套白卡：内容直接落在页面底上，靠行间细线分隔。
+            div()
+                .w_full()
+                .pt(px(2.))
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
         } else if island {
             // 真壳液态玻璃右栏不套卡片：直接铺在渐变底上，行间靠 1px 线分隔。
             div()
@@ -216,7 +239,7 @@ impl AppState {
                     .flex()
                     .w_full()
                     .min_w(px(0.))
-                    .gap(px(16.))
+                    .gap(px(if mx { 12. } else { 16. }))
                     .child(rail)
                     .child(main_card),
             )
