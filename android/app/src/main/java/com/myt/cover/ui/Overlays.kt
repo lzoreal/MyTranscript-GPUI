@@ -52,6 +52,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,138 +105,198 @@ fun AppDock(
     }
     val tabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val menuKey = menu
+    val haptic = LocalHapticFeedback.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, bottom = 22.dp, top = 8.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        // 菜单外任意点击：只收起菜单并吞掉这一下（对齐原型 document capture 弹层语义）。
         if (menuKey != null) {
-            DockMenu(
-                vm = vm,
-                key = menuKey,
-                liveStationId = live?.id,
-                onClose = { menu = null },
-                onOpenSearch = {
-                    menu = null
-                    onOpenSearch()
-                },
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .cleanClick(role = null, pressScale = 1f) { menu = null }
             )
-            Spacer(Modifier.height(12.dp))
         }
-        AnimatedContent(
-            targetState = expanded,
-            transitionSpec = {
-                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-            },
-            label = "dockForm",
-        ) { open ->
-            if (!open) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircleButton(
-                        icon = MpIconKind.Grid,
-                        contentDescription = "展开底栏",
-                        onClick = {
-                            menu = null
-                            vm.toggleDock()
-                        },
-                        onLongClick = { menu = if (menu == "library") null else "library" },
-                        size = 50.dp,
-                        iconSize = 24.dp,
-                        background = Color(0xC711171D),
-                        tint = Tokens.Accent,
-                    )
-                    DockPill(
-                        vm = vm,
-                        expanded = false,
-                        modifier = Modifier.weight(1f),
-                        onOpenPlayer = {
-                            menu = null
-                            vm.openPlayer()
-                        },
-                        onLongClick = { menu = if (menu == "player") null else "player" },
-                    )
-                    CircleButton(
-                        icon = MpIconKind.Search,
-                        contentDescription = "搜索（长按更多）",
-                        onClick = {
-                            menu = null
-                            onOpenSearch()
-                        },
-                        onLongClick = { menu = if (menu == "search") null else "search" },
-                        size = 50.dp,
-                        iconSize = 24.dp,
-                        background = Color(0xC711171D),
-                    )
-                }
-            } else {
-                Column(Modifier.fillMaxWidth()) {
-                    DockPill(
-                        vm = vm,
-                        expanded = true,
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 14.dp, end = 14.dp, bottom = 22.dp, top = 8.dp),
+        ) {
+            if (menuKey != null) {
+                DockMenu(
+                    vm = vm,
+                    key = menuKey,
+                    liveStationId = live?.id,
+                    onClose = { menu = null },
+                    onOpenSearch = {
+                        menu = null
+                        onOpenSearch()
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                },
+                label = "dockForm",
+            ) { open ->
+                if (!open) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        onOpenPlayer = {
-                            menu = null
-                            vm.openPlayer()
-                        },
-                        onLongClick = { menu = if (menu == "player") null else "player" },
-                    )
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(tween(240, easing = tabEase)) +
-                            slideInVertically(tween(240, easing = tabEase)) { it / 2 } +
-                            scaleIn(tween(240, easing = tabEase), initialScale = 0.97f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column {
-                            Spacer(Modifier.height(8.dp))
-                            DockTabBar(
-                                active = activeTab,
-                                onTab = { id ->
+                        CircleButton(
+                            icon = MpIconKind.Grid,
+                            contentDescription = "展开底栏",
+                            onClick = {
+                                if (menu != null) {
                                     menu = null
-                                    when (id) {
-                                        "wall" -> {
-                                            if (searchOpen) {
-                                                onCloseSearch()
-                                                vm.goHome()
-                                            } else if (vm.screen == Screen.Wall) {
-                                                vm.collapseDock()
-                                            } else {
-                                                vm.goHome()
+                                } else {
+                                    vm.toggleDock()
+                                }
+                            },
+                            onLongClick = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    menu = "library"
+                                }
+                            },
+                            size = 50.dp,
+                            iconSize = 24.dp,
+                            background = Color(0xC711171D),
+                            tint = Tokens.Accent,
+                        )
+                        DockPill(
+                            vm = vm,
+                            expanded = false,
+                            modifier = Modifier.weight(1f),
+                            onOpenPlayer = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    vm.openPlayer()
+                                }
+                            },
+                            onLongClick = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    menu = "player"
+                                }
+                            },
+                        )
+                        CircleButton(
+                            icon = MpIconKind.Search,
+                            contentDescription = "搜索（长按更多）",
+                            onClick = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    onOpenSearch()
+                                }
+                            },
+                            onLongClick = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    menu = "search"
+                                }
+                            },
+                            size = 50.dp,
+                            iconSize = 24.dp,
+                            background = Color(0xC711171D),
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        DockPill(
+                            vm = vm,
+                            expanded = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            onOpenPlayer = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    vm.openPlayer()
+                                }
+                            },
+                            onLongClick = {
+                                if (menu != null) {
+                                    menu = null
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    menu = "player"
+                                }
+                            },
+                        )
+                        AnimatedVisibility(
+                            visible = true,
+                            enter = fadeIn(tween(240, easing = tabEase)) +
+                                slideInVertically(tween(240, easing = tabEase)) { it / 2 } +
+                                scaleIn(tween(240, easing = tabEase), initialScale = 0.97f),
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(8.dp))
+                                DockTabBar(
+                                    active = activeTab,
+                                    onTab = { id ->
+                                        if (menu != null) {
+                                            menu = null
+                                        } else {
+                                            when (id) {
+                                                "wall" -> {
+                                                    if (searchOpen) {
+                                                        onCloseSearch()
+                                                        vm.goHome()
+                                                    } else if (vm.screen == Screen.Wall) {
+                                                        vm.collapseDock()
+                                                    } else {
+                                                        vm.goHome()
+                                                    }
+                                                }
+                                                "radio" -> {
+                                                    if (searchOpen) {
+                                                        onCloseSearch()
+                                                        vm.openRadioTab()
+                                                    } else if (vm.screen == Screen.Radio) {
+                                                        vm.collapseDock()
+                                                    } else {
+                                                        vm.openRadioTab()
+                                                    }
+                                                }
+                                                else -> {
+                                                    if (searchOpen) {
+                                                        vm.collapseDock()
+                                                    } else {
+                                                        onOpenSearch()
+                                                    }
+                                                }
                                             }
                                         }
-                                        "radio" -> {
-                                            if (searchOpen) {
-                                                onCloseSearch()
-                                                vm.openRadioTab()
-                                            } else if (vm.screen == Screen.Radio) {
-                                                vm.collapseDock()
-                                            } else {
-                                                vm.openRadioTab()
+                                    },
+                                    onLongTab = { id ->
+                                        if (menu != null) {
+                                            menu = null
+                                        } else {
+                                            val key = when (id) {
+                                                "wall" -> "library"
+                                                "radio" -> "radio"
+                                                else -> "search"
                                             }
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            menu = key
                                         }
-                                        else -> {
-                                            if (searchOpen) {
-                                                vm.collapseDock()
-                                            } else {
-                                                onOpenSearch()
-                                            }
-                                        }
-                                    }
-                                },
-                                onLongTab = { id ->
-                                    val key = when (id) {
-                                        "wall" -> "library"
-                                        "radio" -> "radio"
-                                        else -> "search"
-                                    }
-                                    menu = if (menu == key) null else key
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -487,7 +552,33 @@ private fun DockMenu(
         "search" -> Alignment.CenterEnd
         else -> Alignment.Center
     }
-    Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+    val menuEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    var entered by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) { entered = true }
+    val enter by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 260, easing = menuEase),
+        label = "dockMenuEnter",
+    )
+    val density = LocalDensity.current
+    val lift = with(density) { 26.dp.toPx() }
+    val originX = when (key) {
+        "library" -> 0.12f
+        "search" -> 0.88f
+        else -> 0.5f
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = enter
+                translationY = lift * (1f - enter)
+                scaleX = 0.9f + 0.1f * enter
+                scaleY = 0.9f + 0.1f * enter
+                transformOrigin = TransformOrigin(originX, 1f)
+            },
+        contentAlignment = alignment,
+    ) {
         Column(
             modifier = Modifier
                 .width(252.dp)
@@ -519,13 +610,14 @@ private fun DockMenu(
                     MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
                 }
             }
+            var rowIdx = 0
             when (key) {
                 "library" -> {
-                    DockMenuRow(MpIconKind.Grid, "封面墙", if (vm.screen == Screen.Wall) "当前" else null, active = vm.screen == Screen.Wall) {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Grid, "封面墙", if (vm.screen == Screen.Wall) "当前" else null, active = vm.screen == Screen.Wall) {
                         onClose()
                         vm.goHome()
                     }
-                    DockMenuRow(
+                    DockMenuRow(index = rowIdx++,
                         MpIconKind.Download,
                         "下载管理",
                         if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null,
@@ -533,23 +625,23 @@ private fun DockMenu(
                         onClose()
                         vm.openDownloads()
                     }
-                    DockMenuRow(MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
                         onClose()
                         vm.openStats()
                     }
-                    DockMenuRow(MpIconKind.Radio, "电台", "直播") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Radio, "电台", "直播") {
                         onClose()
                         vm.openRadio()
                     }
                     if (vm.pluginCardsEnabled) {
-                        DockMenuRow(MpIconKind.Plug, "学习卡片", "插件") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Plug, "学习卡片", "插件") {
                             onClose()
                             vm.openPluginCards()
                         }
                     }
                     val targetEp = ep
                     if (targetEp != null) {
-                        DockMenuRow(MpIconKind.Play, if (targetEp.hasVideo) "播放视频" else "视频单集") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Play, if (targetEp.hasVideo) "播放视频" else "视频单集") {
                             onClose()
                             vm.openVideo(targetEp.id)
                         }
@@ -558,24 +650,24 @@ private fun DockMenu(
                 "player" -> {
                     if (live != null) {
                         val fav = vm.isRadioFavorite(live.id)
-                        DockMenuRow(MpIconKind.Star, if (fav) "取消收藏电台" else "收藏电台") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Star, if (fav) "取消收藏电台" else "收藏电台") {
                             vm.toggleRadioFavorite(live)
                             onClose()
                         }
-                        DockMenuRow(
+                        DockMenuRow(index = rowIdx++,
                             if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
                             if (state.isPlaying) "暂停直播" else "继续直播",
                         ) {
                             vm.togglePlay()
                             onClose()
                         }
-                        DockMenuRow(MpIconKind.Radio, "打开播放页") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Radio, "打开播放页") {
                             onClose()
                             vm.openPlayer()
                         }
                     } else if (ep != null) {
                         val fav = vm.isFavorite(ep.id)
-                        DockMenuRow(
+                        DockMenuRow(index = rowIdx++,
                             MpIconKind.Sleep,
                             "睡眠定时",
                             if (vm.sleepKey == "off") "关闭" else vm.sleepLabel,
@@ -586,22 +678,22 @@ private fun DockMenu(
                             vm.toast("睡眠定时：${if (next == "off") "关闭" else SLEEP_OPTIONS.first { it.key == next }.label}")
                             onClose()
                         }
-                        DockMenuRow(MpIconKind.Speed, "播放速度", formatSpeed(vm.speed)) {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Speed, "播放速度", formatSpeed(vm.speed)) {
                             val opts = AppViewModel.SPEED_OPTIONS
                             val next = opts[(opts.indexOfFirst { kotlin.math.abs(it - vm.speed) < 0.01f }.coerceAtLeast(0) + 1) % opts.size]
                             vm.applySpeed(next)
                             onClose()
                         }
-                        DockMenuRow(MpIconKind.Star, if (fav) "取消收藏这一集" else "收藏这一集") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Star, if (fav) "取消收藏这一集" else "收藏这一集") {
                             vm.toggleFavorite(ep.id)
                             onClose()
                         }
-                        DockMenuRow(MpIconKind.Book, "看文字稿") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Book, "看文字稿") {
                             onClose()
                             vm.openReader(ep.id)
                         }
                         val frac = vm.downloadFraction(ep.id)
-                        DockMenuRow(
+                        DockMenuRow(index = rowIdx++,
                             MpIconKind.Download,
                             "下载这一集",
                             when {
@@ -613,54 +705,54 @@ private fun DockMenu(
                             if (!vm.isDownloaded(ep.id) && vm.downloadFraction(ep.id) == null) vm.startDownload(ep)
                             onClose()
                         }
-                        DockMenuRow(MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
                             onClose()
                             vm.openVideo(ep.id)
                         }
-                        DockMenuRow(MpIconKind.Info, "单集详情") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Info, "单集详情") {
                             onClose()
                             vm.openEpisodeAndClosePlayer(ep.id)
                         }
                     }
                 }
                 "radio" -> {
-                    DockMenuRow(MpIconKind.Grid, "播客库") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Grid, "播客库") {
                         onClose()
                         vm.goHome()
                     }
-                    DockMenuRow(MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
                         onClose()
                         vm.openStats()
                     }
-                    DockMenuRow(MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
                         onClose()
                         vm.openDownloads()
                     }
                     if (vm.pluginCardsEnabled) {
-                        DockMenuRow(MpIconKind.Plug, "学习卡片", "插件") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Plug, "学习卡片", "插件") {
                             onClose()
                             vm.openPluginCards()
                         }
                     }
                 }
                 else -> {
-                    DockMenuRow(MpIconKind.Search, "搜索节目与单集") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Search, "搜索节目与单集") {
                         onOpenSearch()
                     }
-                    DockMenuRow(MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Download, "下载管理", if (vm.downloadedIds.isNotEmpty()) "${vm.downloadedIds.size} 集" else null) {
                         onClose()
                         vm.openDownloads()
                     }
-                    DockMenuRow(MpIconKind.Chart, "收听统计") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计") {
                         onClose()
                         vm.openStats()
                     }
-                    DockMenuRow(MpIconKind.Radio, "电台", "直播") {
+                    DockMenuRow(index = rowIdx++,MpIconKind.Radio, "电台", "直播") {
                         onClose()
                         vm.openRadio()
                     }
                     if (vm.pluginCardsEnabled) {
-                        DockMenuRow(MpIconKind.Plug, "学习卡片", "插件") {
+                        DockMenuRow(index = rowIdx++,MpIconKind.Plug, "学习卡片", "插件") {
                             onClose()
                             vm.openPluginCards()
                         }
@@ -673,15 +765,32 @@ private fun DockMenu(
 
 @Composable
 private fun DockMenuRow(
+    index: Int = 0,
     icon: MpIconKind,
     label: String,
     value: String? = null,
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val rowEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (index > 0) kotlinx.coroutines.delay(index * 22L)
+        shown = true
+    }
+    val rowAlpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = rowEase),
+        label = "dockRowEnter",
+    )
+    val rowLift = with(LocalDensity.current) { 8.dp.toPx() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                alpha = rowAlpha
+                translationY = rowLift * (1f - rowAlpha)
+            }
             .cleanClick(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
