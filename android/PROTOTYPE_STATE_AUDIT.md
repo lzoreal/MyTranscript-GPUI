@@ -272,3 +272,12 @@
 
 - **播放器 / 底栏播放菜单补齐「查看节目」**：对照原型 `pcmore`，底栏胶囊长按菜单与播放页更多面板在「单集详情」前新增「查看节目」，调用 `AppViewModel.openShowAndClosePlayer(ep.showId)` 关闭播放器浮层并进入当前节目页（保留正在播放状态）。新增 `scripts/player-show-jump.ps1` 6 项 UI 断言实测 `pass=6 fail=0`，截图 `out/mobile/player-menu-view-show.png`、`player-show-jump.png`。
 - **修复 Debug 包截图全黑的验收盲区**：`MainActivity` 自 `50f7dac` 起无条件加 `FLAG_SECURE`，导致 `50f7dac` 之后的 `screencap` 证据图全部变成黑色（UIAutomator 断言正常但与视觉验收不符）。现改为仅 `!BuildConfig.DEBUG` 时启用：发布包继续禁止截屏/最近任务缩略图，Debug 包恢复真实截图。修复后重截的截图文件大小恢复至 0.6–1.2 MB，可正常肉眼对照原型。
+
+## 收尾记录（2026-12-21 · 二十二）
+
+- **单集分享面板补齐原型 `SHEETS.share`**：此前各入口（底栏长按「分享这一集」、播放页分享芯片/more 面板、单集页/视频页分享、全部功能「分享当前单集」）直接调系统文本分享。现在统一打开 `EpisodeShareSheet` 四行面板：复制单集链接、复制当前位置（m:ss）、系统分享、生成分享卡；新增 `ShareRules` 纯规则（真实音频 URL → feed → 标题文本降级；真实 URL 追加 `t=秒`）与 3 项 JVM 单测；分享卡用原生 Canvas 真实绘制 1080×1080 PNG 并落盘 `cache/share-cards`，经 `FileProvider` + `share_paths.xml` 以图片分享，Release 不允许截屏的隐私约束不受影响。
+- **验证**：新增 `scripts/share-sheet.ps1` 11 项断言（四行齐全、复制单集链接粘贴搜索框得到真实 `simplecastaudio.com` 地址、复制当前位置带 `t=`、分享卡拉起系统 Chooser、PNG 落盘/大小/魔数）实测 `pass=11 fail=0`；截图 `out/mobile/share-sheet.png`、`share-card.png`、`share-card-chooser.png`；`polish-menus.ps1` 更新并 `pass=14 fail=0`；全工程 JVM 单测 185 项 / 35 suites / failures=0。
+
+## 收尾记录（2026-12-21 · 二十三）
+
+- **下载页补齐「连文字稿一起存」（对齐原型 `dlsub` 默认开）**：此前下载完成后无条件缓存在线文字稿，缺少原型开关。现在 `PrefsStore` 持久化 `download_transcript`（默认 `true`），`AppViewModel.startDownloadInternal` 仅在 `downloadTranscript` 开启时调用 `TranscriptRepository.load` 缓存文字稿；下载页在「只在 Wi-Fi 下下载」上方新增真实 `ToggleRow("连文字稿一起存")` 并更新说明文案。新增 `scripts/download-transcript-toggle.ps1` 5 项 UI 断言实测 `pass=5 fail=0`；Debug 构建与全工程 JVM 单测通过。

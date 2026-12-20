@@ -28,6 +28,11 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("wifi_only_download", true)
         set(value) = sp.edit().putBoolean("wifi_only_download", value).apply()
 
+    /** 下载完成时连在线文字稿一起缓存（默认开启，对齐原型 dlsub）。 */
+    var downloadTranscript: Boolean
+        get() = sp.getBoolean("download_transcript", true)
+        set(value) = sp.edit().putBoolean("download_transcript", value).apply()
+
     var readerFontSp: Float
         get() = sp.getFloat("reader_font", 20f)
         set(value) = sp.edit().putFloat("reader_font", value).apply()

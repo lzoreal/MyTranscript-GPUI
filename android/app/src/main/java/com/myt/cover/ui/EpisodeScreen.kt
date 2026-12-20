@@ -136,7 +136,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         FilterChip(
                             text = "分享",
                             selected = false,
-                            onClick = { shareText(context, "${ep.title} — ${show.name}") },
+                            onClick = { vm.openEpisodeShare(ep.id) },
                         )
                         FilterChip(
                             text = if (vm.isInQueue(ep.id)) "已在队列" else "加入队列",

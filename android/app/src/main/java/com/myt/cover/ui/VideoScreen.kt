@@ -202,7 +202,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                     FilterChip(
                         text = "分享",
                         selected = false,
-                        onClick = { shareText(context, "${ep.title} — ${show.name}") },
+                        onClick = { vm.openEpisodeShare(ep.id) },
                     )
                     FilterChip(
                         text = when {

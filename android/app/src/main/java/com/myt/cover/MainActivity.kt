@@ -51,6 +51,7 @@ import com.myt.cover.ui.NotesScreen
 import com.myt.cover.ui.DownloadsScreen
 import com.myt.cover.ui.EmptyHint
 import com.myt.cover.ui.EpisodeScreen
+import com.myt.cover.ui.EpisodeShareSheet
 import com.myt.cover.ui.ExcerptsScreen
 import com.myt.cover.ui.HistoryScreen
 import com.myt.cover.ui.InboxScreen
@@ -233,6 +234,9 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                     }
                     if (vm.libraryAddSheetOpen && !vm.isPlayerOpen) {
                         AddFeedSheet(vm = vm, onDismiss = vm::closeLibraryAddSheet)
+                    }
+                    vm.shareEpisodeId?.let { id -> vm.episode(id) }?.let { ep ->
+                        vm.show(ep.showId)?.let { show -> EpisodeShareSheet(vm, ep, show) }
                     }
                 }
             }

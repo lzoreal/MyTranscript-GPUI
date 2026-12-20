@@ -773,7 +773,7 @@ private fun DockMenu(
                         }
                         DockMenuRow(index = rowIdx++, MpIconKind.Share, "分享这一集") {
                             onClose()
-                            shareText(ctx, "${ep.title} — ${vm.currentShow()?.name ?: "MyTranscript"}")
+                            vm.openEpisodeShare(ep.id)
                         }
                         val frac = vm.downloadFraction(ep.id)
                         DockMenuRow(index = rowIdx++,
@@ -1544,9 +1544,8 @@ private fun AllFunctionsSheet(
             add(AllFuncItem("笔记", MpIconKind.Info) { leaveMe(); vm.openNotes() })
             add(AllFuncItem("分享当前单集", MpIconKind.Share) {
                 if (current != null) {
-                    val text = "${current.title} — ${vm.currentShow()?.name ?: "MyTranscript"}"
                     leaveMe()
-                    shareText(ctx, text)
+                    vm.openEpisodeShare(current.id)
                 } else {
                     vm.toast("当前没有正在播放的单集")
                 }

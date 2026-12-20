@@ -93,6 +93,10 @@ $t = Dump-Text
 Expect "player-menu-share" @("正在播放","睡眠定时","播放速度","看文字稿","分享这一集","下载这一集","单集详情") $t
 Capture (Join-Path $outDir "polish-player-menu.png")
 Click-Text "分享这一集"; Start-Sleep -Milliseconds 900
+$t = Wait-Text "复制单集链接" 8
+Expect "share-sheet-rows" @("分享","复制单集链接","复制当前位置*","系统分享","生成分享卡") $t
+Capture (Join-Path $outDir "polish-share-sheet.png")
+Click-Text "系统分享"; Start-Sleep -Milliseconds 900
 $resumed = (& $AdbBin -s $Serial shell dumpsys activity activities 2>&1 | Select-String 'topResumedActivity|mResumedActivity' | Select-Object -First 1) -join ''
 Expect-True "share-chooser-opened" ($resumed -notmatch 'com\.myt\.cover') "resumed=$resumed"
 Capture (Join-Path $outDir "polish-share-chooser.png")

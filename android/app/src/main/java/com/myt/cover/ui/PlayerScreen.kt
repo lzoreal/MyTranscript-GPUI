@@ -289,7 +289,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         icon = MpIconKind.Share,
                         label = "分享",
                         modifier = Modifier.width(62.dp),
-                        onClick = { shareText(context, "${ep.title} — ${show.name}") },
+                        onClick = { vm.openEpisodeShare(ep.id) },
                     )
                     PlayerChip(
                         icon = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
@@ -520,10 +520,10 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                     SheetRow(
                         label = "分享",
-                        supporting = "系统分享",
+                        supporting = "复制单集链接 / 当前位置 / 分享卡",
                     ) {
-                        shareText(context, "${ep.title} — ${show.name}")
                         sheet = null
+                        vm.openEpisodeShare(ep.id)
                     }
                 }
             }

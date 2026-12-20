@@ -247,6 +247,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 只在 Wi-Fi / 以太网下下载（默认开启，对齐原型 dlwifi）。 */
     var wifiOnlyDownload by mutableStateOf(prefs.wifiOnlyDownload)
         private set
+    /** 下载完成时连在线文字稿一起缓存（默认开启，对齐原型 dlsub）。 */
+    var downloadTranscript by mutableStateOf(prefs.downloadTranscript)
+        private set
     var seekBackSec by mutableStateOf(prefs.seekBackSec.coerceIn(5, 60))
         private set
     var seekForwardSec by mutableStateOf(prefs.seekForwardSec.coerceIn(5, 90))
@@ -261,6 +264,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var libraryQuery by mutableStateOf("")
         private set
     var libraryAddSheetOpen by mutableStateOf(false)
+        private set
+    /** 播放/单集页的「分享」面板目标单集；null 时面板关闭。 */
+    var shareEpisodeId by mutableStateOf<String?>(null)
         private set
     var wallpaper by mutableStateOf(prefs.wallpaper)
         private set
@@ -1184,6 +1190,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         navigate(Screen.ShowDetail(showId))
     }
 
+    /** 打开单集分享面板（复制单集链接 / 复制当前位置 / 系统分享 / 生成分享卡）。 */
+    fun openEpisodeShare(episodeId: String) {
+        if (episode(episodeId) != null) shareEpisodeId = episodeId
+    }
+
+    fun openCurrentShare() {
+        currentEpisode()?.let { shareEpisodeId = it.id }
+    }
+
+    fun closeShare() {
+        shareEpisodeId = null
+    }
+
     fun playAndOpenPlayer(episode: Episode) {
         if (playbackState.currentMediaId != episode.id) {
             playEpisode(episode)
@@ -1519,7 +1538,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 对齐原型「下载的单集会连文字稿一起存下来，离线也能读」：
                 // 下载完成后顺带把在线文字稿落盘到 files/transcripts；内置/离线 ASR 稿本就可离线读取。
                 episode(episodeId)?.let { ep ->
-                    if (!ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank()) {
+                    if (downloadTranscript && (!ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank())) {
                         runCatching { transcriptRepository.load(ep, force = false) }
                     }
                 }
@@ -3081,6 +3100,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         wifiOnlyDownload = value
         prefs.wifiOnlyDownload = value
         toast(if (value) "已开启只在 Wi-Fi 下下载" else "已关闭只在 Wi-Fi 下下载")
+    }
+
+    fun applyDownloadTranscript(value: Boolean) {
+        downloadTranscript = value
+        prefs.downloadTranscript = value
+        toast(if (value) "下载完成时会连文字稿一起缓存" else "下载完成时不再缓存文字稿")
     }
 
     /** 当前活动网络是否 Wi-Fi 或以太网（耳机/未联网时返回 false，由下载策略决定是否拦截）。 */
