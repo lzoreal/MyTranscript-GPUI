@@ -646,7 +646,7 @@ impl AppState {
         let off_note = if poster {
             // 海报墙：离线列表以 media/ 实际落盘（dl_files）为准，体积/文字稿大小
             // 都读真实元数据；✕ 走 dl_remove，真的删本机文件与派生文字稿。
-            let files: Vec<crate::state::library::DlFile> = self.library.dl_files().clone();
+            let files: Vec<crate::data::DlFile> = self.library.dl_files().clone();
             if files.is_empty() {
                 off_rows = off_rows.child(poster_empty(
                     p,

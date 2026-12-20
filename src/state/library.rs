@@ -7,9 +7,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::data::{Catalog, CustomShow, Episode};
+use crate::data::{Catalog, CustomShow, DlFile, Episode};
 use crate::store::{Bookmark, PlaylistSaved, ShowGroup, SmartRule, Study};
-pub use mt_core::models::DlFile;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NoteItem {

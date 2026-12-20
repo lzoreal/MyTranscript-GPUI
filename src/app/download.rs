@@ -7,8 +7,7 @@
 
 use crate::app::soundbite::{MEDIA_EXTS, bytes_label, media_dir};
 use crate::app::*;
-use crate::data::Episode;
-use crate::state::library::DlFile;
+use crate::data::{DlFile, Episode};
 use crate::state::ui::ConfirmAction;
 use mt_core::hash::{SafeStem, safe_id};
 use std::io::{Read, Write};
