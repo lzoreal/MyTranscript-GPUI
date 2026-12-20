@@ -564,8 +564,13 @@ impl AppState {
             }
         };
 
-        let title_field = self.input_row_note(p, crate::form::Field::NoteTitle, "标题", 513., cx);
-        let body_field = self.input_row_note(p, crate::form::Field::NoteBody, "内容", 513., cx);
+        let note_w = if p.pack.island() {
+            (self.ui.page_w() * 0.516 - 36.).max(200.)
+        } else {
+            513.
+        };
+        let title_field = self.input_row_note(p, crate::form::Field::NoteTitle, "标题", note_w, cx);
+        let body_field = self.input_row_note(p, crate::form::Field::NoteBody, "内容", note_w, cx);
 
         let form = div()
             .flex()
@@ -578,6 +583,25 @@ impl AppState {
                     .border_color(p.surface_line())
                     .rounded(p.card_r())
                     .bg(p.surface())
+            })
+            // 浮岛主题走真壳 `.card` 玻璃渐变，而不是普通白底卡片。
+            .when(p.pack == crate::theme::Pack::Glass2, |d| {
+                d.rounded(px(22.))
+                    .border_color(gpui::rgba(0xffffffb8))
+                    .bg(gpui::linear_gradient(
+                        160.,
+                        gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                    ))
+            })
+            .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
+                d.rounded(px(26.))
+                    .border_color(gpui::rgba(0xffffff24))
+                    .bg(gpui::linear_gradient(
+                        155.,
+                        gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                    ))
             })
             .child(sub_title(p, "快速记录", ""))
             .child(title_field)
@@ -618,7 +642,6 @@ impl AppState {
                                     short(self.ui.note_show(), 34)
                                 },
                             ))
-                            .child(icons::icon("chevron_down", 11., p.muted))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 *this.ui.note_show_open_mut() = !this.ui.note_show_open();
                                 cx.notify();
@@ -742,7 +765,25 @@ impl AppState {
                 .border_1()
                 .border_color(p.surface_line())
                 .rounded(p.card_r())
-                .bg(p.surface());
+                .bg(p.surface())
+                .when(p.pack == crate::theme::Pack::Glass2, |d| {
+                    d.rounded(px(22.)).border_color(gpui::rgba(0xffffffb8)).bg(
+                        gpui::linear_gradient(
+                            160.,
+                            gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
+                            gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                        ),
+                    )
+                })
+                .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
+                    d.rounded(px(26.)).border_color(gpui::rgba(0xffffff24)).bg(
+                        gpui::linear_gradient(
+                            155.,
+                            gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
+                            gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                        ),
+                    )
+                });
         }
         recent = recent.child(sub_title(
             p,
