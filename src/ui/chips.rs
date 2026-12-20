@@ -247,7 +247,11 @@ pub fn btn_ghost(
         .gap(px(8.))
         .h(px(36.))
         .px(px(14.))
-        .rounded(p.r(8.))
+        .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+            px(999.)
+        } else {
+            p.r(8.)
+        })
         .border_1()
         .border_color(p.line)
         .bg(p.panel)

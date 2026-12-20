@@ -262,7 +262,10 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         .h(px(36.))
         .px(px(14.))
         // 主题各自覆盖 `.btn` 圆角：apple / spotify 是 999px 胶囊，news / plate 是直角
-        .rounded(px(if p.sharp {
+        .rounded(px(if p.pack == crate::theme::Pack::MinimalMaxi {
+            // 真壳 minimal-maxi `.btn`：无衬线大写胶囊（border-radius 999px）。
+            999.
+        } else if p.sharp {
             0.
         } else {
             match p.kind {
@@ -279,9 +282,14 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         .cursor_pointer();
     if filled {
         // `.btn.primary`：accent 实心；news 是 ink 实心
-        let (bg, fg) = match p.kind {
-            crate::theme::Kind::News => (p.ink, p.panel),
-            _ => (p.accent, p.on_accent),
+        let (bg, fg) = if p.pack == crate::theme::Pack::MinimalMaxi {
+            // 真壳 minimal-maxi `.btn.primary`：墨黑底白字（红色只用于眉标/进度）。
+            (p.ink, p.panel)
+        } else {
+            match p.kind {
+                crate::theme::Kind::News => (p.ink, p.panel),
+                _ => (p.accent, p.on_accent),
+            }
         };
         // 实心钮 hover 是「底色换成 accent2」，描边同色跟着走；底色也用 wash 叠一层，
         // 保证按下瞬间不出白闪（透明 wash 在 0 进度时不可见）。

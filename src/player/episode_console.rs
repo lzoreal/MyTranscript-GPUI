@@ -40,6 +40,7 @@ impl AppState {
         let poster = p.pack.poster();
         let g2 = p.pack == crate::theme::Pack::Glass2;
         let mt = p.pack == crate::theme::Pack::MonoTech;
+        let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         let ep_label = if poster {
             "网页版仅音频"
         } else if !cap_on {
@@ -188,7 +189,13 @@ impl AppState {
 
         let cover_r = if p.sharp { 0. } else { 8. };
         // AES-01：单集页改成大幅封面左栏（海报墙包 220px、无圆角无描边），不再是 46px 缩略图。
-        let art_size = if poster { 220. } else { 44. };
+        let art_size = if poster {
+            220.
+        } else if mx {
+            60.
+        } else {
+            44.
+        };
         let art = div()
             .flex_none()
             .w(px(44.))
@@ -201,6 +208,9 @@ impl AppState {
                 d.size(px(220.))
                     .rounded(px(0.))
                     .border_color(gpui::rgba(0x00000000))
+            })
+            .when(mx, |d| {
+                d.size(px(60.)).rounded(px(4.)).border_color(p.line2)
             })
             .child(ui::cover(
                 self.rt.art(),
@@ -225,6 +235,12 @@ impl AppState {
             .when(mt, |d| {
                 d.font_family("Consolas").text_color(p.accent).mb(px(8.))
             })
+            .when(mx, |d| {
+                d.font_family(p.font())
+                    .text_size(px(10.5))
+                    .text_color(p.accent)
+                    .mb(px(5.))
+            })
             .mb(px(7.))
             .child(ui::tracked("EPISODE"));
         let title = div()
@@ -242,6 +258,12 @@ impl AppState {
                     .text_size(px(27.))
                     .text_color(p.bright)
             })
+            .when(mx, |d| {
+                d.text_size(px(26.))
+                    .line_height(px(32.))
+                    .font_weight(FontWeight::BOLD)
+                    .mb(px(8.))
+            })
             .text_color(p.ink)
             .mt(px(4.))
             .mb(px(10.))
@@ -258,6 +280,7 @@ impl AppState {
             .text_size(px(11.))
             .line_height(px(15.5))
             .when(mt, |d| d.font_family("Consolas").text_size(px(11.5)))
+            .when(mx, |d| d.text_size(px(12.)).gap(px(10.)).mb(px(10.)))
             .text_color(p.muted)
             .child(div().child(ep.show.clone()))
             .child(div().child(ep_label));
@@ -295,6 +318,19 @@ impl AppState {
                         gpui::linear_color_stop(gpui::rgba(0x2f381bff), 1.),
                     ))
             })
+            .when(mx, |d| {
+                // 真壳 minimal-maxi 单集 hero：浅粉渐变、8px 圆角、细粉描边、无左竖条。
+                d.px(px(22.))
+                    .py(px(18.))
+                    .gap(px(16.))
+                    .rounded(px(8.))
+                    .border_color(gpui::rgba(0xe4938d80))
+                    .bg(gpui::linear_gradient(
+                        135.,
+                        gpui::linear_color_stop(gpui::rgba(0xf8cbc6ff), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0xf3b5b0ff), 1.),
+                    ))
+            })
             .when(poster, |d| {
                 // AES-01：单集页不再套描边圆角大卡——大幅封面左栏 + 正文右栏直接落在暗房底上。
                 d.p(px(6.))
@@ -304,7 +340,7 @@ impl AppState {
                     .gap(px(28.))
             })
             .overflow_hidden()
-            .when(p.sharp && !mt, |el| {
+            .when(p.sharp && !mt && !mx, |el| {
                 el.child(
                     div()
                         .absolute()
@@ -380,6 +416,13 @@ impl AppState {
                     .border_color(p.line)
                     .rounded(px(0.))
             })
+            .when(mx, |d| {
+                d.mt(px(16.))
+                    .p(px(24.))
+                    .bg(p.panel)
+                    .border_color(p.line2)
+                    .rounded(px(2.))
+            })
             .when(g2, |d| d.mt(px(18.)).p(px(26.)))
             // AES-01：单集页简介不再套描边圆角卡——靠留白分区，文字直接落在暗房底上。
             .when(poster, |d| {
@@ -397,6 +440,15 @@ impl AppState {
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.ink)
                     .mb(px(16.))
+                    .child("简介"),
+            );
+        } else if mx {
+            intro = intro.child(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.ink)
+                    .mb(px(14.))
                     .child("简介"),
             );
         } else if p.sharp {
@@ -444,6 +496,13 @@ impl AppState {
                                 .text_size(px(14.5))
                                 .line_height(px(28.))
                                 .text_color(p.soft)
+                        })
+                        .when(mx, |d| {
+                            d.font_family(p.font())
+                                .max_w(px(680.))
+                                .text_size(px(15.5))
+                                .line_height(px(27.))
+                                .text_color(p.muted)
                         })
                         .font_family(if p.sharp { SERIF } else { "Segoe UI" })
                         .text_size(px(if poster || g2 { 15.5 } else { 15. }))
@@ -586,7 +645,11 @@ impl AppState {
             .gap(px(7.))
             .h(px(36.))
             .px(px(14.))
-            .rounded(p.r(8.))
+            .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                px(999.)
+            } else {
+                p.r(8.)
+            })
             .border_1()
             .border_color(border_col)
             .bg(p.panel)
