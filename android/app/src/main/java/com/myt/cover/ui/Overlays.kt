@@ -622,6 +622,14 @@ private fun DockMenu(
                         onClose()
                         vm.goHome()
                     }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
+                        onClose()
+                        vm.openDiscover()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Chart, "排行榜", "本站榜") {
+                        onClose()
+                        vm.openDiscover(chart = true)
+                    }
                     DockMenuRow(index = rowIdx++,
                         MpIconKind.Download,
                         "下载管理",
@@ -736,6 +744,14 @@ private fun DockMenu(
                         onClose()
                         vm.goHome()
                     }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
+                        onClose()
+                        vm.openDiscover()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Chart, "排行榜", "本站榜") {
+                        onClose()
+                        vm.openDiscover(chart = true)
+                    }
                     if (vm.moduleStats) {
                         DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
                             onClose()
@@ -757,6 +773,16 @@ private fun DockMenu(
                     DockMenuRow(index = rowIdx++, MpIconKind.Search, "清空最近搜索", if (vm.recentSearches.isEmpty()) null else "${vm.recentSearches.size} 条") {
                         vm.clearRecentSearches()
                         onClose()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
+                        onClose()
+                        onCloseSearch()
+                        vm.openDiscover()
+                    }
+                    DockMenuRow(index = rowIdx++, MpIconKind.Chart, "排行榜", "本站榜") {
+                        onClose()
+                        onCloseSearch()
+                        vm.openDiscover(chart = true)
                     }
                     DockMenuRow(index = rowIdx++, MpIconKind.Info, "收件箱", if (vm.inboxItems().any { it.first.id !in vm.inboxReadIds }) "${vm.inboxItems().count { it.first.id !in vm.inboxReadIds }} 未读" else null) {
                         onClose()
@@ -1124,12 +1150,14 @@ fun Modifier.rotateChevron(): Modifier = this.then(Modifier.rotate(180f))
 
 @Composable
 fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+    var showAllFunctions by remember { mutableStateOf(false) }
     val currentShow = vm.currentShow()
     val listenedCount = vm.progress.count { it.value > 5_000L }
     val subscribedShows = vm.shows.filter { it.id in vm.subscriptions }
     val favoriteEpisodes = vm.shows.flatMap { s ->
         vm.episodesOf(s.id).filter { it.id in vm.favorites }
     }
+    Box(Modifier.fillMaxSize()) {
     TintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(
@@ -1205,6 +1233,27 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         }
                     }
                 }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                            .cleanClick { showAllFunctions = true }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MpIcon(MpIconKind.Grid, Modifier.size(18.dp), Tokens.Accent)
+                        Column(Modifier.weight(1f)) {
+                            Text("全部功能", color = Tokens.T1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("浏览、收听、资料与工具、正在播放、11 组设置", color = Tokens.T3, fontSize = 11.sp)
+                        }
+                        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
+                    }
+                }
                 if (favoriteEpisodes.isNotEmpty()) {
                     item { SectionLabel("收藏单集 · ${favoriteEpisodes.size}") }
                     items(favoriteEpisodes, key = { "fav:${it.id}" }) { ep ->
@@ -1246,6 +1295,175 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                 }
             }
         }
+    }
+        if (showAllFunctions) {
+            AllFunctionsSheet(
+                vm = vm,
+                onDismiss = { showAllFunctions = false },
+                leaveMe = {
+                    showAllFunctions = false
+                    onClose()
+                },
+                onOpenSettingsPane = { pane ->
+                    showAllFunctions = false
+                    onClose()
+                    vm.openSettingsPane(pane)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AllFunctionsSheet(
+    vm: AppViewModel,
+    onDismiss: () -> Unit,
+    leaveMe: () -> Unit,
+    onOpenSettingsPane: (String) -> Unit,
+) {
+    val current = vm.currentEpisode()
+    GlassSheet(title = "全部功能", onDismiss = onDismiss) {
+        SectionLabel("快捷")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AllFuncPill("播放速度 ${formatSpeed(vm.speed)}", MpIconKind.Play, Modifier.weight(1f)) {
+                val opts = AppViewModel.SPEED_OPTIONS
+                val next = opts[(opts.indexOfFirst { kotlin.math.abs(it - vm.speed) < 0.01f }.coerceAtLeast(0) + 1) % opts.size]
+                vm.applySpeed(next)
+                vm.toast("播放速度 ${formatSpeed(next)}")
+            }
+            AllFuncPill("主题", MpIconKind.Sliders, Modifier.weight(1f)) {
+                leaveMe()
+                onOpenSettingsPane("theme")
+            }
+            AllFuncPill("下载", MpIconKind.Download, Modifier.weight(1f)) {
+                leaveMe()
+                vm.openDownloads()
+            }
+        }
+
+        val browse = listOf(
+            AllFuncItem("首页", MpIconKind.Grid) { leaveMe(); vm.goHome() },
+            AllFuncItem("播客库", MpIconKind.List) { leaveMe(); vm.goHome() },
+            AllFuncItem("发现", MpIconKind.Search) { leaveMe(); vm.openDiscover() },
+            AllFuncItem("电台", MpIconKind.Radio) { leaveMe(); vm.openRadio() },
+        )
+        val listen = buildList {
+            add(AllFuncItem("收件箱", MpIconKind.Info) { leaveMe(); vm.openInbox() })
+            add(AllFuncItem("播放队列", MpIconKind.List) { leaveMe(); vm.openQueue() })
+            add(AllFuncItem("摘录与笔记", MpIconKind.Book) { leaveMe(); vm.openExcerpts() })
+            if (vm.moduleStats) add(AllFuncItem("统计与回顾", MpIconKind.Chart) { leaveMe(); vm.openStats() })
+            if (vm.pluginCardsEnabled) add(AllFuncItem("学习卡片", MpIconKind.Plug) { leaveMe(); vm.openPluginCards() })
+        }
+        val tools = listOf(
+            AllFuncItem("下载管理", MpIconKind.Download) { leaveMe(); vm.openDownloads() },
+            AllFuncItem("设置", MpIconKind.Sliders) { leaveMe(); vm.openSettings() },
+        )
+        val nowPlaying = buildList {
+            add(AllFuncItem("播放页", MpIconKind.Play) {
+                leaveMe()
+                if (current != null) vm.openPlayer() else vm.toast("当前没有正在播放的单集")
+            })
+            add(AllFuncItem("阅读页", MpIconKind.Book) {
+                leaveMe()
+                if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
+            })
+            add(AllFuncItem("视频播放", MpIconKind.Play) {
+                leaveMe()
+                if (current != null) vm.openVideo(current.id) else vm.toast("当前没有正在播放的单集")
+            })
+        }
+        val settings = listOf(
+            Triple("play", "播放", MpIconKind.Play),
+            Triple("reader", "文字稿与字幕", MpIconKind.Book),
+            Triple("theme", "外观", MpIconKind.Sliders),
+            Triple("modules", "模块开关", MpIconKind.Grid),
+            Triple("models", "本地模型", MpIconKind.Download),
+            Triple("auto", "自动刷新", MpIconKind.Refresh),
+            Triple("subs", "订阅与 RSS", MpIconKind.Plus),
+            Triple("study", "AI 接口", MpIconKind.Sliders),
+            Triple("plugin", "插件", MpIconKind.Plug),
+            Triple("data", "数据管理", MpIconKind.Folder),
+            Triple("about", "关于", MpIconKind.Info),
+        )
+        val settingItems = settings.map { (key, label, icon) ->
+            AllFuncItem(label, icon) { onOpenSettingsPane(key) }
+        }
+
+        AllFuncGroup("浏览", browse)
+        AllFuncGroup("收听", listen)
+        AllFuncGroup("资料与工具", tools)
+        AllFuncGroup("正在播放", nowPlaying)
+        AllFuncGroup("设置", settingItems)
+    }
+}
+
+private data class AllFuncItem(val label: String, val icon: MpIconKind, val onClick: () -> Unit)
+
+@Composable
+private fun AllFuncGroup(title: String, items: List<AllFuncItem>) {
+    SectionLabel(title)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.chunked(4).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { item ->
+                    AllFuncCell(item, Modifier.weight(1f))
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun AllFuncCell(item: AllFuncItem, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .height(62.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tokens.A10)
+            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .cleanClick { item.onClick() }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+    ) {
+        MpIcon(item.icon, Modifier.size(18.dp), Tokens.Accent)
+        Text(
+            text = item.label,
+            color = Tokens.T1,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(Tokens.A10)
+            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(21.dp))
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        MpIcon(icon, Modifier.size(14.dp), Tokens.Accent)
+        Spacer(Modifier.width(5.dp))
+        Text(text = label, color = Tokens.T1, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

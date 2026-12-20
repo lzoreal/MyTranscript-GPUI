@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.myt.cover.model.Screen
 import com.myt.cover.ui.AppDock
+import com.myt.cover.ui.DiscoverScreen
 import com.myt.cover.ui.DownloadsScreen
 import com.myt.cover.ui.EmptyHint
 import com.myt.cover.ui.EpisodeScreen
@@ -134,15 +135,17 @@ private fun AppRoot(vm: AppViewModel) {
                         is Screen.Video -> VideoScreen(vm, screen.episodeId)
                         Screen.Excerpts -> ExcerptsScreen(vm)
                 Screen.Queue -> QueueScreen(vm)
-                Screen.Inbox -> InboxScreen(vm)
+                        Screen.Inbox -> InboxScreen(vm)
+                        Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
                     }
 
                     if (searchOpen) {
                         SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
-                    if ((screen == Screen.Wall || screen == Screen.Radio) &&
+                    if ((screen == Screen.Wall || screen == Screen.Radio || screen == Screen.Discover) &&
                         !vm.isMeOpen && !vm.isPlayerOpen &&
                         !(screen == Screen.Radio && vm.radioSheetOpen) &&
+                        !(screen == Screen.Discover && vm.discoverChartOpen) &&
                         (vm.currentEpisode() != null || vm.liveStation() != null)
                     ) {
                         Box(Modifier.align(Alignment.BottomCenter)) {

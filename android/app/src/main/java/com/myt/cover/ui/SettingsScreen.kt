@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,9 @@ fun SettingsScreen(vm: AppViewModel) {
     val show = vm.currentShow()
     var query by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        vm.consumeRequestedSettingsPane()?.let { sheet = it }
+    }
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) vm.exportToUri(uri) }

@@ -137,6 +137,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 搜索页「最近搜索」（进程内状态，对齐原型 S.recent）。 */
     var recentSearches by mutableStateOf(listOf("剧本", "排练", "地铁图"))
         private set
+    /** 全部功能面板/底栏菜单进入设置时请求直接打开的 pane（11 组 key 之一），进入设置后消费。 */
+    var requestedSettingsPane by mutableStateOf<String?>(null)
+        private set
+    /** 发现页排行榜面板是否展开（展开时隐藏底栏，避免底栏浮在弹层之上）。 */
+    var discoverChartOpen by mutableStateOf(false)
     var wallSegment by mutableStateOf(WallSegment.Shows)
         private set
     var homeSignal by mutableIntStateOf(0)
@@ -447,6 +452,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openShow(showId: String) = navigate(Screen.ShowDetail(showId))
     fun openEpisode(episodeId: String) = navigate(Screen.EpisodeDetail(episodeId))
     fun openSettings() = navigate(Screen.Settings)
+    /** 直接打开指定设置分组；pane 为 SettingsScreen 的 11 组 key（play/reader/theme/...）。 */
+    fun openSettingsPane(pane: String?) {
+        requestedSettingsPane = pane
+        navigate(Screen.Settings)
+    }
+    fun consumeRequestedSettingsPane(): String? {
+        val pane = requestedSettingsPane
+        requestedSettingsPane = null
+        return pane
+    }
+    /** 打开发现页；chart=true 时直接展开排行榜面板。 */
+    fun openDiscover(chart: Boolean = false) {
+        discoverChartOpen = chart
+        navigate(Screen.Discover)
+    }
     fun openDownloads() = navigate(Screen.Downloads)
     fun openStats() {
         if (!moduleStats) {

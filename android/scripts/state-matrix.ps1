@@ -79,9 +79,9 @@ Expect "radio-wall" @("电台","全部*","收藏*","新闻","音乐","谈话") $
 Adb shell input tap 216 1805; Start-Sleep -Milliseconds 500
 Adb shell input swipe 117 1751 117 1751 900; Start-Sleep -Milliseconds 700
 $t = Dump-Text
-Expect "dock-library-menu" @("浏览","封面墙","队列","收件箱","下载管理") $t
+Expect "dock-library-menu" @("浏览","封面墙","发现","排行榜","队列","收件箱","下载管理") $t
 if (@($t | Where-Object { $_ -eq "电台" }).Count -gt 1) { $script:fail++; Write-Host "FAIL  dock-library-menu-radio-dedupe (电台重复)" } else { $script:pass++; Write-Host "PASS  dock-library-menu-radio-dedupe" }
-Adb shell input tap 540 700; Start-Sleep -Milliseconds 400
+Adb shell input tap 540 120; Start-Sleep -Milliseconds 400
 
 # 6. 搜索 5 作用域与最近搜索（底栏此时仍是展开态）
 Adb shell input tap 864 1805; Start-Sleep -Milliseconds 700
@@ -111,6 +111,37 @@ Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
 Adb shell input tap 982 668; Start-Sleep -Milliseconds 600
 $t = Dump-Text
 Expect "inbox-screen" @("收件箱") $t
+
+# 9. 全部功能面板 → 发现页 → 排行榜面板
+Adb shell am force-stop $Package
+Adb shell am start -n "$Package/.MainActivity" | Out-Null
+Start-Sleep -Seconds 6
+Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
+Adb shell input tap 540 860; Start-Sleep -Milliseconds 600
+$t = Dump-Text
+Expect "all-functions-sheet" @("全部功能","快捷","浏览","收听","资料与工具") $t
+Adb shell input tap 669 940; Start-Sleep -Milliseconds 900
+$t = Dump-Text
+Expect "discover-screen" @("发现","排行榜") $t
+Adb shell input tap 852 690; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "discover-chart" @("排行榜","总榜","科技","设计","*22 个地区*") $t
+Adb shell input keyevent 4; Start-Sleep -Milliseconds 300
+Adb shell input swipe 540 1500 540 500 350; Start-Sleep -Milliseconds 500
+$t = Dump-Text
+Expect "discover-catalog" @("本站目录") $t
+Adb shell input keyevent 4; Start-Sleep -Milliseconds 300
+
+# 10. 全部功能 → 设置分组深链（模块开关）
+Adb shell am force-stop $Package
+Adb shell am start -n "$Package/.MainActivity" | Out-Null
+Start-Sleep -Seconds 6
+Adb shell input tap 834 159; Start-Sleep -Milliseconds 600
+Adb shell input tap 540 860; Start-Sleep -Milliseconds 600
+Adb shell input swipe 540 1500 540 350 350; Start-Sleep -Milliseconds 500
+Adb shell input tap 918 1290; Start-Sleep -Milliseconds 700
+$t = Dump-Text
+Expect "all-functions-settings-pane" @("模块开关","悬浮字幕") $t
 
 Write-Host ""
 Write-Host "matrix summary: pass=$($script:pass) fail=$($script:fail)"
