@@ -33,7 +33,7 @@ impl AppState {
         let head = ui::page_head(p, "INBOX", "收件箱", &hint, clear_btn);
         // 海报墙空态本身就是唯一面板，不再套外层卡片（避免双框）；
         // 有数据时卡片与全站共用 surface / surface_line 令牌。
-        let empty_panel = p.pack.poster() && items.is_empty();
+        let empty_panel = items.is_empty() && (p.pack.poster() || p.pack.island());
         let mut card = div().flex().flex_col();
         // AES-01：海报墙「去容器」——收件箱外层卡不留底/描边/圆角，行直接落在暗房底上。
         if !empty_panel && !p.pack.poster() {
