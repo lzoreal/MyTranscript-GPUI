@@ -122,10 +122,10 @@ impl AppState {
             )
             .child(
                 div()
-                    .mt(px(14.))
+                    .mt(px(if light { 9. } else { 14. }))
                     .line_height(px(72.))
                     .font_family(p.font())
-                    .text_size(px(74.))
+                    .text_size(px(if light { 70. } else { 74. }))
                     .font_weight(if light {
                         FontWeight::MEDIUM
                     } else {
@@ -138,7 +138,7 @@ impl AppState {
                 div()
                     .line_height(px(72.))
                     .font_family(p.font())
-                    .text_size(px(74.))
+                    .text_size(px(if light { 70. } else { 74. }))
                     .font_weight(if light {
                         FontWeight::MEDIUM
                     } else {
@@ -150,7 +150,10 @@ impl AppState {
             .child(
                 div()
                     .mt(px(16.))
-                    .text_size(px(13.5))
+                    .when(light, |d| {
+                        d.max_w(px(460.)).text_size(px(15.)).line_height(px(26.))
+                    })
+                    .when(!light, |d| d.text_size(px(13.5)))
                     .text_color(p.soft)
                     .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
             )
@@ -250,6 +253,7 @@ impl AppState {
             )
         };
         let hero = div()
+            .relative()
             .flex()
             .items_center()
             .when(light, |d| d.items_end())
@@ -262,7 +266,32 @@ impl AppState {
             } else {
                 p.line
             })
-            .bg(hero_bg)
+            .when(light, |d| d.bg(hero_bg))
+            .when(!light, |d| {
+                // 真壳 liquid `.ledger-mast` 是 150° 白→深底渐变 + 左上青色径向高光 + 顶部 1px
+                // 内高光；底层页面蓝紫光会透上来。旧实现用单条不透明灰渐变整个盖住，卡片发灰。
+                d.overflow_hidden()
+                    .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+                        150.,
+                        gpui::linear_color_stop(rgba(0xffffff2b), 0.),
+                        gpui::linear_color_stop(rgba(0xffffff0d), 1.),
+                    )))
+                    .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+                        150.,
+                        gpui::linear_color_stop(rgba(0x09101e00), 0.45),
+                        gpui::linear_color_stop(rgba(0x09101e57), 1.),
+                    )))
+                    .child(radial_glow(rgba(0x8fe3ff29), 600., 170., 89., 0.))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .h(px(1.))
+                            .bg(rgba(0xffffff8c)),
+                    )
+            })
             .child(hero_left)
             .child(pick);
 
@@ -609,7 +638,10 @@ impl AppState {
             .w_full()
             .max_w(px(if light { 1120. } else { 1240. }))
             .mx_auto()
-            .mt(px(26.))
+            // 真壳 `.page{padding-top:26px}` + `.ledger-home{padding-top:34px(glass2)/30px(lg)}`
+            // + glass2 `.ledger-mast{margin-top:20px}`；外层这里补 ledger-home 内垫与 margin。
+            .when(light, |d| d.mt(px(20.)).pt(px(34.)))
+            .when(!light, |d| d.mt(px(0.)).pt(px(30.)))
             .child(hero)
             .when(!light && !self.ui.guide_hidden(), |d| d.child(guide))
             .child(
@@ -634,6 +666,27 @@ impl AppState {
             )
             .child(cont)
     }
+}
+
+/// GPUI 0.3 无径向渐变：用同心椭圆叠出线性 alpha 回落的径向光斑（与 `app/theme.rs::glass_backdrop` 同法）。
+fn radial_glow(color: gpui::Rgba, rx: f32, ry: f32, cx: f32, cy: f32) -> Div {
+    let n = 32usize;
+    let mut layer = div().absolute().top_0().left_0().size_full();
+    for i in (1..=n).rev() {
+        let t = i as f32 / n as f32;
+        let a = color.a / (n as f32 - color.a * (n - i) as f32);
+        layer = layer.child(
+            div()
+                .absolute()
+                .left(px(cx - rx * t))
+                .top(px(cy - ry * t))
+                .w(px(rx * t * 2.))
+                .h(px(ry * t * 2.))
+                .rounded_full()
+                .bg(gpui::Rgba { a, ..color }),
+        );
+    }
+    layer
 }
 
 /// 与真壳 `fmt()` 一致：不足一小时显示 `mm:ss`，超过才带小时。
