@@ -60,13 +60,38 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .h(px(32.))
-                .px(px(12.))
-                .rounded(p.r(8.))
+                .h(px(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    34.
+                } else {
+                    32.
+                }))
+                .px(px(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    16.
+                } else {
+                    12.
+                }))
+                .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    px(999.)
+                } else {
+                    p.r(8.)
+                })
                 .border_1()
-                .border_color(p.line)
+                .border_color(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    p.ink
+                } else {
+                    p.line
+                })
                 .text_size(px(11.5))
-                .text_color(back_col)
+                .font_weight(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::NORMAL
+                })
+                .text_color(if p.pack == crate::theme::Pack::MinimalMaxi {
+                    gpui::Hsla::from(p.ink)
+                } else {
+                    back_col
+                })
                 .cursor_pointer()
                 .child("←")
                 .child(back_label)
@@ -219,20 +244,29 @@ impl AppState {
             .flex()
             .items_center()
             .flex_wrap()
-            .gap_x(px(10.))
+            .gap_x(px(if p.pack == crate::theme::Pack::MinimalMaxi {
+                14.
+            } else {
+                10.
+            }))
             .gap_y(px(4.))
             .mb(px(13.));
         for t in &meta {
             meta_row = meta_row.child(
                 div()
-                    .font_family(MONO)
-                    .text_size(px(10.5))
+                    .when(p.pack != crate::theme::Pack::MinimalMaxi, |d| {
+                        d.font_family(MONO).text_size(px(10.5))
+                    })
+                    .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
+                        d.font_family(p.font()).text_size(px(11.5))
+                    })
                     .text_color(p.muted)
                     .child(t.clone()),
             );
         }
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
+        let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         let hero = div()
             .relative()
             .flex()
@@ -256,14 +290,32 @@ impl AppState {
                 ))
                 .border_color(gpui::rgba(0xc6ff3d4d))
             })
-            .when(!surv && !mt, |el| {
+            .when(mx, |el| {
+                // 真壳 minimal-maxi 节目 hero：与单集页同款浅粉渐变、细粉描边、8px 圆角。
+                el.gap(px(16.))
+                    .px(px(22.))
+                    .py(px(18.))
+                    .border_color(gpui::rgba(0xe4938d80))
+                    .bg(gpui::linear_gradient(
+                        135.,
+                        gpui::linear_color_stop(gpui::rgba(0xf8cbc6ff), 0.),
+                        gpui::linear_color_stop(gpui::rgba(0xf3b5b0ff), 1.),
+                    ))
+            })
+            .when(!surv && !mt && !mx, |el| {
                 el.bg(if p.sharp { p.panel2 } else { p.panel })
             })
             .border_1()
-            .when(!surv && !mt, |el| el.border_color(p.line))
-            .rounded(if p.sharp { px(0.) } else { px(12.) })
+            .when(!surv && !mt && !mx, |el| el.border_color(p.line))
+            .rounded(if mx {
+                px(8.)
+            } else if p.sharp {
+                px(0.)
+            } else {
+                px(12.)
+            })
             .overflow_hidden()
-            .when(p.sharp && !surv && !mt, |el| {
+            .when(p.sharp && !surv && !mt && !mx, |el| {
                 el.child(
                     div()
                         .absolute()
@@ -280,7 +332,8 @@ impl AppState {
                     .w(px(150.))
                     .h(px(150.))
                     .overflow_hidden()
-                    .rounded(if p.sharp { px(0.) } else { px(10.) })
+                    .when(mx, |d| d.rounded(px(4.)))
+                    .when(!mx, |d| d.rounded(if p.sharp { px(0.) } else { px(10.) }))
                     .child(ui::cover(
                         self.rt.art(),
                         ui::initial_of(&show.name),

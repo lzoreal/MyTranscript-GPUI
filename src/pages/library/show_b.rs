@@ -24,6 +24,7 @@ impl AppState {
         mid: Option<gpui::AnyElement>,
         right: Option<gpui::AnyElement>,
     ) -> Div {
+        let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         let left = if p.pack.poster() {
             div()
                 .font_family(p.font())
@@ -32,6 +33,15 @@ impl AppState {
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .text_color(gpui::rgba(0xf7f4ee9e))
                 .child(ui::tracked(title))
+        } else if mx {
+            // 真壳 minimal-maxi `.section-title`：无衬线 15 粗体，无顶部虚线。
+            div()
+                .font_family(p.font())
+                .text_size(px(15.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(p.ink)
+                .child(title.to_string())
         } else if p.sharp {
             div()
                 .font_family(MONO)
@@ -53,12 +63,20 @@ impl AppState {
             .justify_between()
             .gap(px(12.))
             .w_full()
-            .pt(px(if p.pack.poster() { 0. } else { 9. }))
-            .pb(px(if p.pack.poster() { 10. } else { 13. }))
+            .pt(px(if p.pack.poster() || mx { 0. } else { 9. }))
+            .pb(px(if p.pack.poster() {
+                10.
+            } else if mx {
+                12.
+            } else {
+                13.
+            }))
             .when(p.pack.poster(), |d| {
                 d.border_b_1().border_color(gpui::rgba(0xffffff1a))
             })
-            .when(!p.pack.poster(), |d| d.border_t_1().border_color(p.line));
+            .when(!p.pack.poster() && !mx, |d| {
+                d.border_t_1().border_color(p.line)
+            });
         match (mid, right) {
             (Some(m), Some(r)) => base.child(left.into_any_element()).child(m).child(r),
             (Some(m), None) => base.child(left.into_any_element()).child(m),
@@ -467,7 +485,13 @@ impl AppState {
                     .bg(p.panel)
                     .border_1()
                     .border_color(p.line)
-                    .rounded(if p.sharp { px(0.) } else { px(12.) })
+                    .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                        px(2.)
+                    } else if p.sharp {
+                        px(0.)
+                    } else {
+                        px(12.)
+                    })
             })
             .flex()
             .flex_col()
@@ -488,10 +512,24 @@ impl AppState {
                         .items_center()
                         .gap(px(6.))
                         .border_1()
-                        .border_color(p.line)
-                        .rounded(p.r(8.))
-                        .font_family(MONO)
-                        .text_size(px(10.5))
+                        .border_color(if p.pack == crate::theme::Pack::MinimalMaxi {
+                            p.ink
+                        } else {
+                            p.line
+                        })
+                        .rounded(if p.pack == crate::theme::Pack::MinimalMaxi {
+                            px(999.)
+                        } else {
+                            p.r(8.)
+                        })
+                        .when(p.pack != crate::theme::Pack::MinimalMaxi, |d| {
+                            d.font_family(MONO).text_size(px(10.5))
+                        })
+                        .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
+                            d.font_family(p.font())
+                                .text_size(px(11.5))
+                                .font_weight(FontWeight::BOLD)
+                        })
                         .text_color(col)
                         .cursor_pointer()
                         .child("复制 Feed 地址")

@@ -330,17 +330,28 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
             )
         }
     } else {
+        let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         let (ghost_bg, ghost_line) = if p.pack.poster() {
             (p.panel, p.line)
         } else {
             (crate::theme::tokens::clear(), p.line)
         };
         let hover_line = gpui::Hsla::from(p.accent).opacity(0.45);
-        motion.hover_fade(format!("pill-{label}"), p.line, hover_line, p.muted, p.ink)(
-            base.bg(ghost_bg)
-                .border_color(ghost_line)
-                .text_color(p.muted)
-                .child(label_node(p, label)),
-        )
+        if mx {
+            // 真壳 minimal-maxi `.btn` 非主按钮：黑描边胶囊 + 黑字。
+            motion.hover_fade(format!("pill-{label}"), p.ink, p.accent, p.ink, p.accent)(
+                base.bg(ghost_bg)
+                    .border_color(p.ink)
+                    .text_color(p.ink)
+                    .child(label_node(p, label)),
+            )
+        } else {
+            motion.hover_fade(format!("pill-{label}"), p.line, hover_line, p.muted, p.ink)(
+                base.bg(ghost_bg)
+                    .border_color(ghost_line)
+                    .text_color(p.muted)
+                    .child(label_node(p, label)),
+            )
+        }
     }
 }
