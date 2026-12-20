@@ -941,6 +941,60 @@ mod tests {
     }
 
     #[test]
+    fn atomic_write_retries_when_first_tmp_name_is_taken() {
+        let dir = std::env::temp_dir().join(format!("myt-atomic-retry-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("retry.opml");
+        let occupied = dir.join(format!(".retry.opml.{}.0.tmp", std::process::id()));
+        fs::write(&occupied, "other").unwrap();
+        write_text_file(&path, "body").unwrap();
+        assert_eq!(read_text_file(&path).unwrap(), "body");
+        assert_eq!(read_text_file(&occupied).unwrap(), "other");
+        assert!(
+            fs::read_dir(&dir).unwrap().all(|e| {
+                let p = e.unwrap().path();
+                p == occupied || p.extension().and_then(|x| x.to_str()) != Some("tmp")
+            }),
+            "除预占文件外不应残留临时文件"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_writes_with_same_stem_do_not_collide_across_threads() {
+        use std::sync::{Arc, Barrier};
+
+        let dir = std::env::temp_dir().join(format!("myt-atomic-race-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for round in 0..20 {
+            let opml = dir.join(format!("same{round}.opml"));
+            let tsv = dir.join(format!("same{round}.tsv"));
+            let barrier = Arc::new(Barrier::new(2));
+            let (t_barrier, main_barrier) = (barrier.clone(), barrier);
+            let a_path = opml.clone();
+            let t = std::thread::spawn(move || {
+                t_barrier.wait();
+                write_text_file(&a_path, "opml-body").unwrap();
+            });
+            main_barrier.wait();
+            write_text_file(&tsv, "tsv-body").unwrap();
+            t.join().unwrap();
+            assert_eq!(read_text_file(&opml).unwrap(), "opml-body");
+            assert_eq!(read_text_file(&tsv).unwrap(), "tsv-body");
+        }
+        assert!(
+            fs::read_dir(&dir).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn show_feed_cache_roundtrip_and_expires() {
         let dir = std::env::temp_dir().join(format!("myt-feedcache-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
