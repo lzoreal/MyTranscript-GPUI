@@ -30,11 +30,12 @@ impl AppState {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icons::icon("panel", 14., p.accent_ink)),
+                    .child(icons::icon("brand", 14., p.accent_ink)),
             )
             .child(
                 div()
                     .font_family("Consolas")
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_size(px(11.))
                     .text_color(p.ink)
                     .child(ui::tracked("MYTRANSCRIPT")),
