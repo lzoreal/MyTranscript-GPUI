@@ -352,6 +352,10 @@ impl Palette {
         if self.pack == Pack::Glass2 {
             return rgba(0xffffffe0);
         }
+        if self.pack == Pack::LiquidGlass {
+            // 液态玻璃功能卡（广告/问答/概览/导图）：深海军蓝玻璃，避免通用暖褐浮层底。
+            return rgba(0x112033eb);
+        }
         self.overlay_bg()
     }
 
