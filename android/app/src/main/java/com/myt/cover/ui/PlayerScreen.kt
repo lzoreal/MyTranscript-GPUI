@@ -310,41 +310,74 @@ fun PlayerScreen(vm: AppViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 12.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlayerChip(
                         icon = MpIconKind.Speed,
                         label = formatSpeed(vm.speed),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(62.dp),
                         onClick = { sheet = "speed" },
                     )
                     PlayerChip(
                         icon = MpIconKind.Sleep,
                         label = if (vm.sleepKey == "off") "睡眠" else vm.sleepLabel,
                         active = vm.sleepKey != "off",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(62.dp),
                         onClick = { sheet = "sleep" },
                     )
                     PlayerChip(
                         icon = MpIconKind.List,
                         label = "章节",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(62.dp),
                         onClick = { sheet = "chapters" },
                     )
                     PlayerChip(
                         icon = MpIconKind.SkipNext,
                         label = "队列",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(62.dp),
                         onClick = { sheet = "queue" },
                     )
                     PlayerChip(
                         icon = MpIconKind.Book,
                         label = if (vm.bilingual) "译文" else "仅英文",
                         active = vm.bilingual,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(62.dp),
                         onClick = { sheet = "translation" },
+                    )
+                    val chipFrac = vm.downloadFraction(ep.id)
+                    val chipDone = vm.isDownloaded(ep.id)
+                    PlayerChip(
+                        icon = MpIconKind.Download,
+                        label = when {
+                            chipDone -> "已下载"
+                            chipFrac != null -> "下载中"
+                            else -> "下载"
+                        },
+                        active = chipDone,
+                        modifier = Modifier.width(62.dp),
+                        onClick = {
+                            when {
+                                chipDone -> vm.toast("已下载这一集")
+                                vm.downloadFraction(ep.id) != null -> vm.toast("正在下载这一集…")
+                                else -> vm.startDownload(ep)
+                            }
+                        },
+                    )
+                    PlayerChip(
+                        icon = MpIconKind.Share,
+                        label = "分享",
+                        modifier = Modifier.width(62.dp),
+                        onClick = { shareText(context, "${ep.title} — ${show.name}") },
+                    )
+                    PlayerChip(
+                        icon = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
+                        label = if (fav) "已收藏" else "收藏",
+                        active = fav,
+                        modifier = Modifier.width(62.dp),
+                        onClick = { vm.toggleFavorite(ep.id) },
                     )
                 }
                 Spacer(Modifier.height(4.dp))
