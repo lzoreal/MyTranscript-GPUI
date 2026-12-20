@@ -512,10 +512,10 @@ impl AppState {
             )
             });
 
-        let list = if queue.is_empty() && (p.kind == crate::theme::Kind::Console || p.pack.poster())
-        {
-            // 统一走公共空态（海报墙为无外层卡片的 `.empty-line`，面板底 + 细边）。
-            let empty = Self::con_empty(
+        // 真壳空队列走 `emptyLine(..., 去播客库)`，且 `.card:has(.empty-line)` 会撤掉
+        // 外层卡片；所有主题统一为独立的 `.empty-line`（上下 14px 外距），不再套双框。
+        let list = if queue.is_empty() {
+            div().my(px(14.)).child(Self::con_empty(
                 p,
                 "队列是空的。在播客或单集页点“＋ 队列”。",
                 Some(
@@ -526,12 +526,7 @@ impl AppState {
                 ),
                 210.,
                 0.,
-            );
-            if p.pack.poster() {
-                div().my(px(14.)).child(empty)
-            } else {
-                empty
-            }
+            ))
         } else {
             let body = card_shell(p, "", "").child(list);
             if p.pack.island() {
