@@ -749,7 +749,11 @@ impl AppState {
                 true
             }
             AppEvent::MediaButton(b) => self.on_media_button(b, cx),
-            AppEvent::DataExport(msg) => {
+            AppEvent::DataExport(res) => {
+                let msg = match res {
+                    Ok(path) => format!("已导出到 {}（密钥不会导出）", path.display()),
+                    Err(e) => format!("导出失败：{e}"),
+                };
                 self.toast(msg, cx);
                 true
             }

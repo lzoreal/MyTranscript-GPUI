@@ -15,6 +15,7 @@
 //! 事件带**身份**（`ep` / `path` / `key`）而不是靠「谁先到谁算」：换集之后迟到的旧结果
 //! 在分发处被丢掉，不需要像以前那样把接收端置 `None` 来作废。
 
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use crate::asr::Seg;
@@ -198,8 +199,8 @@ pub enum AppEvent {
     Hotkey(crate::hotkey::HotkeyAction),
     /// 系统媒体控制按钮（通知中心 / 锁屏 / 蓝牙耳机媒体键 → UI）。
     MediaButton(crate::smtc::MediaButton),
-    /// 本地数据 JSON 导出完成（后台写盘结果文案）。
-    DataExport(String),
+    /// 本地数据 JSON 导出完成：成功带回导出路径，失败带回 AppError（文案由分发处生成）。
+    DataExport(AppResult<PathBuf>),
     /// 后台扫描 `media/` 的结果，回填 `library.dl_files`。
     MediaScan(Vec<crate::state::library::DlFile>),
     /// 下载完成后后台确认了这集有没有可用文字稿，由分发处继续离线分流。

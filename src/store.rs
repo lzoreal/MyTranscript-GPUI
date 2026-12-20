@@ -496,6 +496,13 @@ pub fn export_json(v: &Saved) -> crate::error::AppResult<String> {
     Ok(serde_json::to_string_pretty(&out)?)
 }
 
+/// 把导出 JSON 落盘到指定路径（IO 边界唯一出口；密钥不会导出）。
+pub fn export_json_to(v: &Saved, path: &Path) -> crate::error::AppResult<()> {
+    let raw = export_json(v)?;
+    fs::write(path, raw)?;
+    Ok(())
+}
+
 /// 解析并合并另一台设备导出的 JSON：走统一版本迁移，尝试解开旧导出里的 DPAPI 密文
 /// （跨机器解不开则丢弃并告警），再与本地存档按字段合并，绝不整档覆盖。
 pub fn import_json(raw: &str, local: &Saved) -> crate::error::AppResult<Saved> {
@@ -762,6 +769,26 @@ mod tests {
         let merged_old = import_json(old, &local).unwrap();
         assert_eq!(merged_old.ai_key, "local-key");
         assert!(merged_old.favorites.iter().any(|x| x == "c"));
+    }
+
+    #[test]
+    fn export_json_to_writes_file_without_secrets() {
+        let dir = std::env::temp_dir().join(format!("myt-export-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("export.json");
+        let saved = Saved {
+            favorites: vec!["a".into()],
+            ai_key: "sk-secret".into(),
+            tr_key: "tr-secret".into(),
+            ..Default::default()
+        };
+        export_json_to(&saved, &path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"favorites\""));
+        assert!(!text.contains("sk-secret"));
+        assert!(!text.contains("tr-secret"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

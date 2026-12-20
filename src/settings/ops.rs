@@ -6,32 +6,6 @@ use crate::app::AppState;
 use crate::settings::*;
 
 impl AppState {
-    /// 导出本地数据 JSON（后台写盘；页面/外壳线程不做同步文件 IO）。
-    pub fn export_saved_json(&mut self, cx: &mut gpui::Context<Self>) {
-        self.save();
-        let saved = self.rt.saved().clone();
-        let dst = crate::store::dir().join("export.json");
-        let tx = self.rt.bus().sender();
-        let out = dst.clone();
-        let ok = crate::task::spawn("export-json", move || {
-            let msg = match crate::store::export_json(&saved).and_then(
-                |raw| -> crate::error::AppResult<()> {
-                    std::fs::write(&out, raw)?;
-                    Ok(())
-                },
-            ) {
-                Ok(()) => format!("已导出到 {}（密钥不会导出）", out.display()),
-                Err(e) => format!("导出失败：{e}"),
-            };
-            let _ = tx.send(crate::events::AppEvent::DataExport(msg));
-        });
-        if ok {
-            self.toast("正在导出 JSON…", cx);
-        } else {
-            self.toast("起后台导出线程失败，请重试", cx);
-        }
-    }
-
     /// OPML 导入（库页 / 设置页同一个实现）：
     /// 目录里有的直接订阅；没有的排进后台队列，真去拉 feed、解析出单集。
     pub fn opml_import(&mut self, cx: &mut gpui::Context<Self>) {
