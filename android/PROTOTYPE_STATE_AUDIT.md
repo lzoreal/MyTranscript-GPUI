@@ -108,6 +108,16 @@
   - `FloatingSubtitleTextTest` 3 项 JVM 单测覆盖边界选句、双语开关、时间格式。
 - **代理与镜像（`8fddd6a`）**：新增 `data/NetRoute.kt`（`NetMode` + `NetRouteRules` 纯规则 + `NetRoute` 统一连接出口），接入 Apple 榜单/封面、RSS 与章节、电台目录、在线文字稿；`PrefsStore` 新增 `net_mode` / `mirror_base`；设置 → 订阅与 RSS 新增「网络 → 代理与镜像」入口与独立面板：直连 / 走系统代理 / 自建镜像、镜像网关输入与保存校验、当前路由回显。原型提示为“代理只影响抓取 RSS 与封面，文字稿读的是本站镜像”；Android 无本站镜像服务器，落地为三种路由影响榜单/RSS/电台/封面/在线文字稿，音频下载与离线模型保持系统网络，并在面板中明示。
   - 自建镜像规则：`{url}` 占位符替换为 URL 编码原地址；以 `?url=` / `=` 结尾直接拼编码地址；否则作为路径前缀 `base/原地址`；未配置有效地址时点击自建镜像仅 toast 不切换。
-  - 实测：未配置点击被拒；切「走系统代理」落盘 `net_mode=system` 且路由文案更新；切回直连；输入 `https://mirror.example.com` 保存后自动启用并落盘 `net_mode=mirror` / `mirror_base=...`；最后恢复直连。`NetRouteTest` 4 项 JVM 单测（含本地 `ServerSocket` 回环网关真实改写请求）通过；`android/scripts/floating-proxy.ps1` 16 项自动化断言 `pass=16 fail=0`，截图 `out/mobile/proxy-sheet.png`。
+  - 实测：未配置点击被拒；切「走系统代理」落盘 `net_mode=system` 且路由文案更新；切回直连；输入 `https://mirror.example.com` 保存后自动启用并落盘 `net_mode=mirror` / `mirror_base=...`；最后恢复直连。`NetRouteTest` 5 项 JVM 单测（含本地 `ServerSocket` 回环网关真实改写请求）通过；`android/scripts/floating-proxy.ps1` 16 项自动化断言 `pass=16 fail=0`，截图 `out/mobile/proxy-sheet.png`。
 - **最终回归**：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 112 项 failures=0；`state-matrix.ps1` 17/17、`empty-error-states.ps1` 6/6、`press-regression.ps1` 9/9、`floating-proxy.ps1` 16/16。
 - **仍未完成**：真机 60fps 逐帧复核（当前只有 MuMu 软件渲染基线，真机不可用；封面墙 p50 113ms 瓶颈判断为模拟器渲染）；其余逐屏视觉细节按双图六维巡检继续滚动处理。
+
+## 收尾记录（2026-12-20 晚 · 五）
+
+- **播客库固定形态（wall / grid / list）**：对照原型 `libraryScreen` 与 CONTRACT §2.1，发现 Android 只有封面墙、长按浏览菜单缺「网格视图 / 列表视图」且首次安装 `subscriptions` 为空（详情库/收件箱无默认订阅，与原型默认 6 个订阅不符）。
+  - 新增纯逻辑 `data/LibraryRules.kt`：视图/筛选 chip 归一化、默认 6 个订阅（hwmym / 99pi / daily / office / hidden / prag）、按订阅与 chip（全部 / 最近更新 / 有未读 / 按分类中文 Collator 排序）过滤及节目名/主播大小写不敏感搜索；新增 `LibraryRulesTest.kt` 3 项 JVM 单测。
+  - `PrefsStore` 新增 `lib_view`（默认 wall）与 `lib_chip`（默认 all）；`AppViewModel` 首次加载若从未落过 `subscriptions` 则写入原型默认 6 个订阅（之后用户取消全部不会被覆盖），新增 `libraryView / libraryChip / libraryQuery / libraryAddSheetOpen` 状态与 `selectLibraryView / toggleLibraryView / selectLibraryChip / updateLibraryQuery / openLibraryAddSheet / closeLibraryAddSheet / showCoverWall`；`goHome()` 保留当前库形态，只有菜单「封面墙」/全部功能「首页」/返回键回封面墙。
+  - 新增 `ui/LibraryScreen.kt`：标题「播客」+「N 个订阅」、右上切换网格/列表与「＋」、搜索框（含清除钮）、4 个 `FilterChip`、2 列网格（封面 + 未读角标 + 集数 · 频率）与列表行（48dp 封面 + 集数 · 频率 + 箭头）；切换筛选/搜索自动回到顶部；「＋」添加订阅浮层（RSS/Atom 输入 + 订阅、OPML 导入跳设置、The Daily / Hidden Brain 推荐），浮层打开时隐藏底栏且非法地址留在浮层并 toast。`WallScreen` 在 `libraryView != wall` 时路由到 `LibraryScreen`。
+  - 底栏浏览菜单与全部功能面板接入三种形态并显示「当前」；`MainActivity` 返回键在库网格/列表时先回封面墙。实测：默认 6 个订阅；按分类列表顺序 科技（How We Made Your Mother、The Pragmatic Engineer）→ 设计（99% Invisible）→ 喜剧（Office Ladies）→ 心理（Hidden Brain）→ 新闻（The Daily）；搜索 `hidden` 只剩 Hidden Brain、`pragmatic` +「有未读」显示「没有匹配的播客。」；进节目详情/切电台再切回仍为列表；添加订阅非法地址 toast 且不落盘；重启后 `lib_view` / `lib_chip` 恢复。
+  - 新增 `android/scripts/library-view.ps1` 29 项自动化断言，在最终 APK 上 `pass=29 fail=0`；截图 `out/mobile/lib-grid.png`、`lib-list2.png`、`lib-addsheet.png`、`lib-toast.png`。全工程 JVM 单测升至 115 项（22 suites，failures=0）；回归 `library-view=29/29`、`state-matrix=17/17`、`empty-error=6/6`、`press=9/9`、`floating-proxy=16/16`。同时修正 README / AUDIT 中 `NetRouteTest` 数量笔误（4 → 5）。
+- **仍未完成**：真机 60fps 逐帧复核（无真机，MuMu 为软件渲染基线）；其余逐屏视觉/交互细节继续按双图六维巡检滚动处理。
