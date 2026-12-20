@@ -514,6 +514,7 @@ fn write_text_atomic(path: &Path, body: &str, ensure_parent: bool) -> crate::err
             .open(&cand)
         {
             Ok(mut f) => {
+                // 磁盘写失败难以在单测里稳定注入；失败即清理本次创建的临时文件。
                 if let Err(e) = f.write_all(body.as_bytes()).and_then(|()| f.flush()) {
                     drop(f);
                     let _ = fs::remove_file(&cand);
