@@ -1,6 +1,7 @@
 package com.myt.cover.reader
 
 import com.myt.cover.model.TranscriptLine
+import com.myt.cover.rust.RustCore
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.min
@@ -26,6 +27,7 @@ data class AskHit(
 /**
  * 「本集问答」本地检索纯逻辑（对齐 gpui-probe `mt_core::ask`）：
  * 检索原话的打分规则、上下文挑取、提示词拼装、时间点解析。
+ * 优先走共享 Rust 内核（`mt_mobile::ask`），失败 / 内核不可用时回退 `*Kotlin`。
  * Android 当前未接 LLM，UI 只展示本地检索原话并明确标注。
  */
 object EpisodeAsk {
@@ -58,7 +60,10 @@ object EpisodeAsk {
     fun hasCjk(text: String): Boolean = text.any { it in '\u4e00'..'\u9fff' }
 
     /** 真壳 `queryTerms`：返回（整句、词表），词表已去重且保序。 */
-    fun queryTerms(query: String): Pair<String, List<String>> {
+    fun queryTerms(query: String): Pair<String, List<String>> =
+        RustCore.askQueryTerms(query) ?: queryTermsKotlin(query)
+
+    internal fun queryTermsKotlin(query: String): Pair<String, List<String>> {
         val base = query.trim().lowercase(Locale.ROOT)
         if (!hasCjk(base)) {
             val phrase = base.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
@@ -108,8 +113,11 @@ object EpisodeAsk {
     }
 
     /** 真壳 `search`：整句命中 +100、每个 term +12、全命中再 +12、覆盖补分 0..6。 */
-    fun search(cues: List<AskCue>, query: String): List<AskHit> {
-        val (phrase, terms) = queryTerms(query)
+    fun search(cues: List<AskCue>, query: String): List<AskHit> =
+        RustCore.askSearch(cues, query) ?: searchKotlin(cues, query)
+
+    internal fun searchKotlin(cues: List<AskCue>, query: String): List<AskHit> {
+        val (phrase, terms) = queryTermsKotlin(query)
         val out = ArrayList<AskHit>()
         cues.forEachIndexed { index, cue ->
             val low = cue.text.lowercase(Locale.ROOT)
@@ -139,8 +147,11 @@ object EpisodeAsk {
         search(lines.map { AskCue(it.startSec, it.endSec, it.en, it.zh) }, query)
 
     /** 真壳 `pickContext`：取前 `limit` 条命中，正文拼上「下一句」，空白压成一个空格。 */
-    fun pickContext(cues: List<AskCue>, query: String, limit: Int = ASK_TOP): List<AskHit> {
-        return search(cues, query).take(limit).map { hit ->
+    fun pickContext(cues: List<AskCue>, query: String, limit: Int = ASK_TOP): List<AskHit> =
+        RustCore.askPickContext(cues, query, limit) ?: pickContextKotlin(cues, query, limit)
+
+    internal fun pickContextKotlin(cues: List<AskCue>, query: String, limit: Int = ASK_TOP): List<AskHit> {
+        return searchKotlin(cues, query).take(limit).map { hit ->
             val next = cues.getOrNull(hit.index + 1)?.text.orEmpty()
             val joined = listOf(hit.text, next).filter { it.isNotEmpty() }.joinToString(" ")
             val collapsed = joined.trim().replace(Regex("\\s+"), " ")
@@ -149,13 +160,19 @@ object EpisodeAsk {
     }
 
     /** 真壳 `buildPrompt`。 */
-    fun buildPrompt(question: String, hits: List<AskHit>): String {
-        val body = hits.joinToString("\n") { "[${clockLabel(it.start)}] ${it.text}" }
+    fun buildPrompt(question: String, hits: List<AskHit>): String =
+        RustCore.askBuildPrompt(question, hits) ?: buildPromptKotlin(question, hits)
+
+    internal fun buildPromptKotlin(question: String, hits: List<AskHit>): String {
+        val body = hits.joinToString("\n") { "[${clockLabelKotlin(it.start)}] ${it.text}" }
         return "<片段>\n$body\n</片段>\n\n问题：$question"
     }
 
     /** 真壳 `fmtClock`：有小时就是 `h:mm:ss`，否则 `m:ss`。 */
-    fun clockLabel(sec: Double): String {
+    fun clockLabel(sec: Double): String =
+        RustCore.askClockLabel(sec) ?: clockLabelKotlin(sec)
+
+    internal fun clockLabelKotlin(sec: Double): String {
         val total = floor(sec.coerceAtLeast(0.0)).toLong()
         val h = total / 3600
         val m = (total % 3600) / 60
@@ -169,6 +186,13 @@ object EpisodeAsk {
 
     /** 真壳 `parseClock`：`m:ss` 或 `h:mm:ss` → 秒。 */
     fun parseClock(text: String): Double? {
+        when (val r = RustCore.askParseClock(text)) {
+            null -> return parseClockKotlin(text)
+            else -> return if (r.isPresent) r.asDouble else null
+        }
+    }
+
+    internal fun parseClockKotlin(text: String): Double? {
         val parts = text.split(':').map { it.trim().toDoubleOrNull() ?: return null }
         return when (parts.size) {
             3 -> parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
@@ -181,7 +205,10 @@ object EpisodeAsk {
      * 回答正文里的 `[m:ss]` / `[h:mm:ss]` 片段清单：返回 (纯文本段, 时间点) 交替序列。
      * 当前未接 LLM，保留供解析引用与单测。
      */
-    fun splitCitations(answer: String): List<Pair<String, Double?>> {
+    fun splitCitations(answer: String): List<Pair<String, Double?>> =
+        RustCore.askSplitCitations(answer) ?: splitCitationsKotlin(answer)
+
+    internal fun splitCitationsKotlin(answer: String): List<Pair<String, Double?>> {
         val out = ArrayList<Pair<String, Double?>>()
         val buf = StringBuilder()
         var i = 0
@@ -199,7 +226,7 @@ object EpisodeAsk {
                     }
                 }
                 if (j < answer.length && answer[j] == ']') {
-                    val at = parseClock(inner.toString())
+                    val at = parseClockKotlin(inner.toString())
                     if (at != null) {
                         if (buf.isNotEmpty()) {
                             out.add(buf.toString() to null)
@@ -219,8 +246,11 @@ object EpisodeAsk {
     }
 
     /** 命中行里按当前词表做大小写不敏感匹配的高亮区间（可重叠，按起点排序）。 */
-    fun highlightRanges(text: String, query: String): List<IntRange> {
-        val (_, terms) = queryTerms(query)
+    fun highlightRanges(text: String, query: String): List<IntRange> =
+        RustCore.askHighlight(text, query) ?: highlightRangesKotlin(text, query)
+
+    internal fun highlightRangesKotlin(text: String, query: String): List<IntRange> {
+        val (_, terms) = queryTermsKotlin(query)
         if (terms.isEmpty() || text.isEmpty()) return emptyList()
         val low = text.lowercase(Locale.ROOT)
         val out = ArrayList<IntRange>()

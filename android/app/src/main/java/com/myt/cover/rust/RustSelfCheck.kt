@@ -11,6 +11,8 @@ import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.StatsRules
 import com.myt.cover.reader.AdCue
 import com.myt.cover.reader.AdScan
+import com.myt.cover.reader.AskCue
+import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.StudyCards
@@ -164,6 +166,46 @@ object RustSelfCheck {
             val r = RustCore.statsFormatListened(ms)
             check("listened:$ms", r == k, "kotlin=$k rust=$r")
         }
+
+        // 7b) 本集问答检索（mt-mobile::ask）
+        val askCues = listOf(
+            AskCue(0.0, 3.0, "Welcome to the show about coffee.", "欢迎收听这档聊咖啡的节目。"),
+            AskCue(10.0, 14.0, "Coffee is best in the morning.", "早上喝咖啡最好。"),
+            AskCue(20.0, 25.0, "The guest talks about AI and coffee.", ""),
+            AskCue(30.0, 34.0, "Nothing relevant here.", ""),
+        )
+        for (q in listOf("coffee", "Coffee morning", "这集里提到的播客主是谁", "AI", "")) {
+            val k = EpisodeAsk.queryTermsKotlin(q)
+            val r = RustCore.askQueryTerms(q)
+            check("ask:terms:$q", r == k, "kotlin=$k rust=$r")
+            val kS = EpisodeAsk.searchKotlin(askCues, q)
+            val rS = RustCore.askSearch(askCues, q)
+            check("ask:search:$q", rS == kS, "kotlin=${kS.size} rust=${rS?.size}")
+            val kP = EpisodeAsk.pickContextKotlin(askCues, q, 2)
+            val rP = RustCore.askPickContext(askCues, q, 2)
+            check("ask:pick:$q", rP == kP, "kotlin=$kP rust=$rP")
+            val kH = EpisodeAsk.highlightRangesKotlin("Coffee and COFFEE 咖啡", q)
+            val rH = RustCore.askHighlight("Coffee and COFFEE 咖啡", q)
+            check("ask:hi:$q", rH == kH, "kotlin=$kH rust=$rH")
+        }
+        val kHits = EpisodeAsk.searchKotlin(askCues, "coffee")
+        val kPrompt = EpisodeAsk.buildPromptKotlin("咖啡在哪句？", kHits)
+        val rPrompt = RustCore.askBuildPrompt("咖啡在哪句？", kHits)
+        check("ask:prompt", rPrompt == kPrompt, "kotlin=${kPrompt.length} rust=${rPrompt?.length}")
+        for (sec in listOf(0.0, 75.9, 3725.0, -3.0, 59.999)) {
+            val k = EpisodeAsk.clockLabelKotlin(sec)
+            val r = RustCore.askClockLabel(sec)
+            check("ask:clock:$sec", r == k, "kotlin=$k rust=$r")
+        }
+        for (tc in listOf("1:15", "1:02:05", "bad", "1:2:3:4", " 2 : 05 ")) {
+            val k = EpisodeAsk.parseClockKotlin(tc)
+            val r = RustCore.askParseClock(tc)?.let { if (it.isPresent) it.asDouble else null }
+            check("ask:parse:$tc", r == k, "kotlin=$k rust=$r")
+        }
+        val answer = "答案是 [1:15]，另见 [0:05] 结束"
+        val kParts = EpisodeAsk.splitCitationsKotlin(answer)
+        val rParts = RustCore.askSplitCitations(answer)
+        check("ask:citations", rParts == kParts, "kotlin=$kParts rust=$rParts")
 
         // 7) OPML（mt-mobile::opml）
         val opmlXml = """

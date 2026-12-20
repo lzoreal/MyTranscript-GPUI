@@ -313,6 +313,153 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAdScanApplyEdits<'
     })
 }
 
+// ---------------------------------------------------------------- 本集问答检索（mt-mobile::ask）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskSearch<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    cues_json: JString<'local>,
+    query: JString<'local>,
+) -> jstring {
+    let cues_json = match read_jstring(&mut env, &cues_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let query = match read_jstring(&mut env, &query) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "hits", move || {
+        let cues: Vec<mt_mobile::ask::AskCue> =
+            serde_json::from_str(&cues_json).map_err(|e| format!("ask cues JSON: {e}"))?;
+        Ok(mt_mobile::ask::search(&cues, &query))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskPickContext<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    cues_json: JString<'local>,
+    query: JString<'local>,
+    limit: jint,
+) -> jstring {
+    let cues_json = match read_jstring(&mut env, &cues_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let query = match read_jstring(&mut env, &query) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "hits", move || {
+        let cues: Vec<mt_mobile::ask::AskCue> =
+            serde_json::from_str(&cues_json).map_err(|e| format!("ask cues JSON: {e}"))?;
+        let n = usize::try_from(limit).unwrap_or(0);
+        Ok(mt_mobile::ask::pick_context(&cues, &query, n))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskQueryTerms<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    query: JString<'local>,
+) -> jstring {
+    let query = match read_jstring(&mut env, &query) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "result", move || {
+        let (phrase, terms) = mt_mobile::ask::query_terms(&query);
+        Ok(serde_json::json!({ "phrase": phrase, "terms": terms }))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskBuildPrompt<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    question: JString<'local>,
+    hits_json: JString<'local>,
+) -> jstring {
+    let question = match read_jstring(&mut env, &question) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let hits_json = match read_jstring(&mut env, &hits_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "prompt", move || {
+        let hits: Vec<mt_mobile::ask::AskHit> =
+            serde_json::from_str(&hits_json).map_err(|e| format!("ask hits JSON: {e}"))?;
+        Ok(mt_mobile::ask::build_prompt(&question, &hits))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskClockLabel<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    sec: jdouble,
+) -> jstring {
+    guard(&mut env, "text", move || {
+        Ok(mt_mobile::ask::clock_label(sec))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskParseClock<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    text: JString<'local>,
+) -> jstring {
+    let text = match read_jstring(&mut env, &text) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "sec", move || {
+        Ok(mt_mobile::ask::parse_clock(&text))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskSplitCitations<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    answer: JString<'local>,
+) -> jstring {
+    let answer = match read_jstring(&mut env, &answer) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "parts", move || {
+        Ok(mt_mobile::ask::split_citations(&answer))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeAskHighlight<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    text: JString<'local>,
+    query: JString<'local>,
+) -> jstring {
+    let text = match read_jstring(&mut env, &text) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let query = match read_jstring(&mut env, &query) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "ranges", move || {
+        Ok(mt_mobile::ask::highlight_ranges(&text, &query))
+    })
+}
+
 // ---------------------------------------------------------------- 播放 / 统计规则（mt-mobile::rules）
 
 #[unsafe(no_mangle)]

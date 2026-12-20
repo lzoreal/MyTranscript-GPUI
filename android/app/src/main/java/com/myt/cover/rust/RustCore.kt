@@ -11,6 +11,9 @@ import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.ShowListening
 import com.myt.cover.reader.AdCue
 import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.AskCue
+import com.myt.cover.reader.AskHit
+import java.util.OptionalDouble
 import com.myt.cover.reader.ReaderTextMetrics
 import com.myt.cover.reader.SearchField
 import org.json.JSONArray
@@ -78,6 +81,14 @@ object RustCore {
     private external fun nativeStatsFormatListened(totalMs: Long): String
     private external fun nativeOpmlParse(xml: String): String
     private external fun nativeOpmlBuild(title: String, feedsJson: String): String
+    private external fun nativeAskSearch(cuesJson: String, query: String): String
+    private external fun nativeAskPickContext(cuesJson: String, query: String, limit: Int): String
+    private external fun nativeAskQueryTerms(query: String): String
+    private external fun nativeAskBuildPrompt(question: String, hitsJson: String): String
+    private external fun nativeAskClockLabel(sec: Double): String
+    private external fun nativeAskParseClock(text: String): String
+    private external fun nativeAskSplitCitations(answer: String): String
+    private external fun nativeAskHighlight(text: String, query: String): String
 
     // ------------------------------------------------------------ 文字稿
 
@@ -370,6 +381,139 @@ object RustCore {
         val rawJson = runCatching { nativeOpmlBuild(title, arr.toString()) }.getOrNull()
         return envelope(rawJson, "xml") { root ->
             if (!root.has("xml")) null else root.optString("xml")
+        }
+    }
+
+    // ------------------------------------------------------------ 本集问答检索
+
+    private fun encodeAskCues(cues: List<AskCue>): String {
+        val arr = JSONArray()
+        cues.forEach { c ->
+            arr.put(
+                JSONObject()
+                    .put("start", c.start)
+                    .put("end", c.end)
+                    .put("text", c.text)
+                    .put("zh", c.zh)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun encodeAskHits(hits: List<AskHit>): String {
+        val arr = JSONArray()
+        hits.forEach { h ->
+            arr.put(
+                JSONObject()
+                    .put("index", h.index)
+                    .put("start", h.start)
+                    .put("end", h.end)
+                    .put("text", h.text)
+                    .put("zh", h.zh)
+                    .put("score", h.score)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeAskHits(root: JSONObject, key: String): List<AskHit>? {
+        val arr = root.optJSONArray(key) ?: return null
+        val out = ArrayList<AskHit>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                AskHit(
+                    index = o.optInt("index", 0),
+                    start = o.optDouble("start", 0.0),
+                    end = o.optDouble("end", 0.0),
+                    text = o.optString("text"),
+                    zh = o.optString("zh"),
+                    score = o.optInt("score", 0),
+                )
+            )
+        }
+        return out
+    }
+
+    fun askSearch(cues: List<AskCue>, query: String): List<AskHit>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskSearch(encodeAskCues(cues), query) }.getOrNull()
+        return envelope(rawJson, "hits") { root -> decodeAskHits(root, "hits") }
+    }
+
+    fun askPickContext(cues: List<AskCue>, query: String, limit: Int): List<AskHit>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskPickContext(encodeAskCues(cues), query, limit) }.getOrNull()
+        return envelope(rawJson, "hits") { root -> decodeAskHits(root, "hits") }
+    }
+
+    fun askQueryTerms(query: String): Pair<String, List<String>>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskQueryTerms(query) }.getOrNull()
+        return envelope(rawJson, "result") { root ->
+            val r = root.optJSONObject("result") ?: return@envelope null
+            val arr = r.optJSONArray("terms") ?: JSONArray()
+            val terms = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) terms.add(arr.optString(i))
+            r.optString("phrase") to terms
+        }
+    }
+
+    fun askBuildPrompt(question: String, hits: List<AskHit>): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskBuildPrompt(question, encodeAskHits(hits)) }.getOrNull()
+        return envelope(rawJson, "prompt") { root ->
+            if (!root.has("prompt")) null else root.optString("prompt")
+        }
+    }
+
+    fun askClockLabel(sec: Double): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskClockLabel(sec) }.getOrNull()
+        return envelope(rawJson, "text") { root ->
+            if (!root.has("text")) null else root.optString("text")
+        }
+    }
+
+    /** 返回 null 表示内核不可用；`OptionalDouble.empty()` 表示文本不是合法时间码。 */
+    fun askParseClock(text: String): OptionalDouble? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskParseClock(text) }.getOrNull()
+        return envelope(rawJson, "sec") { root ->
+            if (!root.has("sec")) null
+            else if (root.isNull("sec")) OptionalDouble.empty()
+            else OptionalDouble.of(root.optDouble("sec", 0.0))
+        }
+    }
+
+    fun askSplitCitations(answer: String): List<Pair<String, Double?>>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskSplitCitations(answer) }.getOrNull()
+        return envelope(rawJson, "parts") { root ->
+            val arr = root.optJSONArray("parts") ?: return@envelope null
+            val out = ArrayList<Pair<String, Double?>>(arr.length())
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                val at = if (pair.isNull(1)) null else pair.optDouble(1, 0.0)
+                out.add(pair.optString(0) to at)
+            }
+            out
+        }
+    }
+
+    fun askHighlight(text: String, query: String): List<IntRange>? {
+        if (!available) return null
+        val rawJson = runCatching { nativeAskHighlight(text, query) }.getOrNull()
+        return envelope(rawJson, "ranges") { root ->
+            val arr = root.optJSONArray("ranges") ?: return@envelope null
+            val out = ArrayList<IntRange>(arr.length())
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                val s = pair.optInt(0, -1)
+                val e = pair.optInt(1, -1)
+                if (s >= 0 && e > s) out.add(s until e)
+            }
+            out
         }
     }
 

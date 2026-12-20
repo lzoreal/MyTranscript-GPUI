@@ -8,6 +8,7 @@
 //! （JNI 桥在 `mt-mobile-jni`）。所有函数可在宿主 `cargo test -p mt-mobile` 直接跑。
 
 pub mod adscan;
+pub mod ask;
 pub mod opml;
 pub mod reader;
 pub mod rules;
