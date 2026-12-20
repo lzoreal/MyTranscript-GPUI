@@ -36,6 +36,7 @@ impl AppState {
         for (i, ep) in queue.iter().enumerate() {
             let id = ep.id.clone();
             let remove_id = id.clone();
+            let row_remove_id = id.clone();
             let is_current = i == current;
             let stale = self.show_by_slug(&ep.slug).is_none();
             let drag_label = format!("第 {} 集 · {}", i + 1, short(&ep.title, 22));
@@ -64,6 +65,13 @@ impl AppState {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.play_index(i, cx);
                     }))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.remove_queue_episode(&row_remove_id, cx);
+                        }),
+                    )
                     .child(
                         div()
                             .w(px(25.))
@@ -164,26 +172,7 @@ impl AppState {
                             .child(icons::icon("x", 13., p.muted))
                             .tooltip(ui::tip("从队列移除"))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(pos) =
-                                    this.library.queue().iter().position(|e| e.id == remove_id)
-                                {
-                                    // 只有删掉的正好是正在播的那一集才归零；
-                                    // 删别的行不能把当前播放位置也一并 reset 掉（以前会把音频拉回 0）
-                                    let was_current = this.library.current() == pos;
-                                    this.library.queue_mut().remove(pos);
-                                    if this.library.current() > pos {
-                                        *this.library.current_mut() -= 1;
-                                    }
-                                    if this.library.current() >= this.library.queue().len() {
-                                        *this.library.current_mut() =
-                                            this.library.queue().len().saturating_sub(1);
-                                    }
-                                    if was_current {
-                                        this.set_elapsed(0.);
-                                    }
-                                    this.save();
-                                    cx.notify();
-                                }
+                                this.remove_queue_episode(&remove_id, cx);
                             })),
                     ),
             );
@@ -569,10 +558,35 @@ impl AppState {
             .child(rules_box)
             .child(radio_box)
             .child(list);
-        if p.kind == crate::theme::Kind::Console || p.pack.poster() {
+        if p.kind == crate::theme::Kind::Console
+            || p.pack.poster()
+            || self.library.queue().is_empty()
+        {
             page
         } else {
             page.child(footer)
+        }
+    }
+
+    /// 从队列按单集 id 移除：末尾 × 与右键共用同一逻辑。
+    fn remove_queue_episode(&mut self, remove_id: &str, cx: &mut gpui::Context<Self>) {
+        if let Some(pos) = self.library.queue().iter().position(|e| e.id == remove_id) {
+            // 只有删掉的正好是正在播的那一集才归零；
+            // 删别的行不能把当前播放位置也一并 reset 掉（以前会把音频拉回 0）
+            let was_current = self.library.current() == pos;
+            self.library.queue_mut().remove(pos);
+            if self.library.current() > pos {
+                *self.library.current_mut() -= 1;
+            }
+            if self.library.current() >= self.library.queue().len() {
+                *self.library.current_mut() = self.library.queue().len().saturating_sub(1);
+            }
+            if was_current {
+                self.set_elapsed(0.);
+            }
+            self.save();
+            self.toast("已从队列移除", cx);
+            cx.notify();
         }
     }
 
