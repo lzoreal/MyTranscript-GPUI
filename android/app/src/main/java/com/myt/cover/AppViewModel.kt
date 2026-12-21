@@ -47,6 +47,9 @@ import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidExternalFeedsGateway
+import com.myt.cover.feature.SettingsController
+import com.myt.cover.feature.SettingsPrefs
+import com.myt.cover.feature.SettingsState
 import com.myt.cover.feature.AndroidFloatingGateway
 import com.myt.cover.feature.FloatingSubtitleController
 import com.myt.cover.feature.FloatingSubtitlePrefs
@@ -265,35 +268,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var listenLog by mutableStateOf(ListenLog())
         private set
 
-    var speed by mutableStateOf(prefs.speed)
-        private set
-    var bilingual by mutableStateOf(prefs.bilingual)
-        private set
-    var autoNext by mutableStateOf(prefs.autoNext)
-        private set
-    var readerFontSp by mutableStateOf(ReaderStyle.clampFont(prefs.readerFontSp))
-        private set
-    var readerLead by mutableStateOf(ReaderStyle.clampLead(prefs.readerLead))
-        private set
-    var autoScroll by mutableStateOf(prefs.autoScroll)
-        private set
-    var skipIntro by mutableStateOf(prefs.skipIntro)
-        private set
-    /** 无缝接续（跳过片尾）：提前约 15 秒切入下一集。 */
-    var gapless by mutableStateOf(prefs.gapless)
-        private set
-    /** 只在 Wi-Fi / 以太网下下载（默认开启，对齐原型 dlwifi）。 */
-    var wifiOnlyDownload by mutableStateOf(prefs.wifiOnlyDownload)
-        private set
-    /** 下载完成时连在线文字稿一起缓存（默认开启，对齐原型 dlsub）。 */
-    var downloadTranscript by mutableStateOf(prefs.downloadTranscript)
-        private set
-    var seekBackSec by mutableStateOf(prefs.seekBackSec.coerceIn(5, 60))
-        private set
-    var seekForwardSec by mutableStateOf(prefs.seekForwardSec.coerceIn(5, 90))
-        private set
-    var wallCols by mutableStateOf(prefs.wallCols)
-        private set
     /** 播客库固定形态：wall / grid / list；在二级页往返与底栏切换后保持不变。 */
     var libraryView by mutableStateOf(LibraryRules.normalizeView(prefs.libraryView))
         private set
@@ -311,10 +285,118 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var coverCacheInfo by mutableStateOf(CacheInfo(0, 0L))
         private set
-    var wallpaper by mutableStateOf(prefs.wallpaper)
+    // ---------- 设置：播放/阅读/外观/网络/模块/下载策略（委托 SettingsController） ----------
+    private var settingsState by mutableStateOf(SettingsState())
         private set
-    var tintStrength by mutableStateOf(prefs.tintStrength)
-        private set
+    private val settingsPrefs = object : SettingsPrefs {
+        override var speed: Float
+            get() = prefs.speed
+            set(value) { prefs.speed = value }
+        override var bilingual: Boolean
+            get() = prefs.bilingual
+            set(value) { prefs.bilingual = value }
+        override var autoNext: Boolean
+            get() = prefs.autoNext
+            set(value) { prefs.autoNext = value }
+        override var skipIntro: Boolean
+            get() = prefs.skipIntro
+            set(value) { prefs.skipIntro = value }
+        override var gapless: Boolean
+            get() = prefs.gapless
+            set(value) { prefs.gapless = value }
+        override var seekBackSec: Int
+            get() = prefs.seekBackSec
+            set(value) { prefs.seekBackSec = value }
+        override var seekForwardSec: Int
+            get() = prefs.seekForwardSec
+            set(value) { prefs.seekForwardSec = value }
+        override var readerFontSp: Float
+            get() = prefs.readerFontSp
+            set(value) { prefs.readerFontSp = value }
+        override var readerLead: Float
+            get() = prefs.readerLead
+            set(value) { prefs.readerLead = value }
+        override var autoScroll: Boolean
+            get() = prefs.autoScroll
+            set(value) { prefs.autoScroll = value }
+        override var wallCols: Int
+            get() = prefs.wallCols
+            set(value) { prefs.wallCols = value }
+        override var wallpaper: String
+            get() = prefs.wallpaper
+            set(value) { prefs.wallpaper = value }
+        override var tintStrength: Float
+            get() = prefs.tintStrength
+            set(value) { prefs.tintStrength = value }
+        override var wifiOnlyDownload: Boolean
+            get() = prefs.wifiOnlyDownload
+            set(value) { prefs.wifiOnlyDownload = value }
+        override var downloadTranscript: Boolean
+            get() = prefs.downloadTranscript
+            set(value) { prefs.downloadTranscript = value }
+        override var moduleNotes: Boolean
+            get() = prefs.moduleNotes
+            set(value) { prefs.moduleNotes = value }
+        override var moduleStats: Boolean
+            get() = prefs.moduleStats
+            set(value) { prefs.moduleStats = value }
+        override var netMode: String
+            get() = prefs.netMode
+            set(value) { prefs.netMode = value }
+        override var mirrorBase: String
+            get() = prefs.mirrorBase
+            set(value) { prefs.mirrorBase = value }
+        override var refreshHours: Int
+            get() = prefs.refreshHours
+            set(value) { prefs.refreshHours = value }
+        override var autoInbox: Boolean
+            get() = prefs.autoInbox
+            set(value) { prefs.autoInbox = value }
+        override var inboxSubsOnly: Boolean
+            get() = prefs.inboxSubsOnly
+            set(value) { prefs.inboxSubsOnly = value }
+        override var autoDownloadLatest: Boolean
+            get() = prefs.autoDownloadLatest
+            set(value) { prefs.autoDownloadLatest = value }
+    }
+    private val settingsController: SettingsController by lazy {
+        SettingsController(
+            prefs = settingsPrefs,
+            applyNetRoute = { mode, mirror -> NetRoute.apply(mode, mirror) },
+            currentNetMode = { NetRoute.mode.key },
+            onSpeedChanged = { value -> playback.setSpeed(value) },
+            toast = { msg -> toast(msg) },
+            onChange = { settingsState = it },
+            wallpaperLabel = { key -> wallpaperLabel(key) },
+            tintStrengthLabel = { v -> tintStrengthLabel(v) },
+            validWallpapers = WALLPAPERS.map { it.first }.toSet(),
+        ).also { settingsState = it.state }
+    }
+    val speed: Float get() = settingsState.speed
+    val bilingual: Boolean get() = settingsState.bilingual
+    val autoNext: Boolean get() = settingsState.autoNext
+    val skipIntro: Boolean get() = settingsState.skipIntro
+    val gapless: Boolean get() = settingsState.gapless
+    val wifiOnlyDownload: Boolean get() = settingsState.wifiOnlyDownload
+    val downloadTranscript: Boolean get() = settingsState.downloadTranscript
+    val seekBackSec: Int get() = settingsState.seekBackSec
+    val seekForwardSec: Int get() = settingsState.seekForwardSec
+    val readerFontSp: Float get() = settingsState.readerFontSp
+    val readerLead: Float get() = settingsState.readerLead
+    val autoScroll: Boolean get() = settingsState.autoScroll
+    val wallCols: Int get() = settingsState.wallCols
+    val wallpaper: String get() = settingsState.wallpaper
+    val tintStrength: Float get() = settingsState.tintStrength
+    val moduleNotes: Boolean get() = settingsState.moduleNotes
+    val moduleStats: Boolean get() = settingsState.moduleStats
+    val proxyMode: String get() = settingsState.netMode
+    val mirrorBase: String get() = settingsState.mirrorBase
+    val proxyLabel: String get() = settingsController.proxyLabel
+    val refreshHours: Int get() = settingsState.refreshHours
+    val autoInbox: Boolean get() = settingsState.autoInbox
+    val inboxSubsOnly: Boolean get() = settingsState.inboxSubsOnly
+    val autoDownloadLatest: Boolean get() = settingsState.autoDownloadLatest
+
     // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
     // 状态与任务在 DownloadsController；这里只保留 Compose 可观察镜像与 UI 兼容属性。
     private var downloadsState by mutableStateOf(DownloadsState())
@@ -600,23 +682,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     val moduleTranscript: Boolean get() = floatingState.transcriptModule
     val moduleFloat: Boolean get() = floatingState.floatModule
-    var moduleNotes by mutableStateOf(prefs.moduleNotes)
-        private set
-    var moduleStats by mutableStateOf(prefs.moduleStats)
-        private set
-    var proxyMode by mutableStateOf(prefs.netMode)
-        private set
-    var mirrorBase by mutableStateOf(prefs.mirrorBase)
-        private set
-    val proxyLabel: String get() = NetRouteRules.describe(proxyMode, mirrorBase)
-    var refreshHours by mutableStateOf(prefs.refreshHours)
-        private set
-    var autoInbox by mutableStateOf(prefs.autoInbox)
-        private set
-    var inboxSubsOnly by mutableStateOf(prefs.inboxSubsOnly)
-        private set
-    var autoDownloadLatest by mutableStateOf(prefs.autoDownloadLatest)
-        private set
     var subscriptions by mutableStateOf(prefs.subscriptions)
         private set
     var favorites by mutableStateOf(prefs.favorites)
@@ -870,9 +935,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         StartupTrace.mark("ViewModel.init")
-        NetRoute.apply(prefs.netMode, prefs.mirrorBase)
-        proxyMode = NetRoute.mode.key
-        mirrorBase = prefs.mirrorBase.trim()
+        settingsController.initNetRoute()
         // 冷启动：偏好 JSON 解码、Keystore 解密、模型/备份/下载/插件目录扫描全部在 IO 线程完成，
         // 首帧先用空集合占位，hydrate 完成后一次性贴回 Compose 状态。
         viewModelScope.launch {
@@ -1729,33 +1792,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applySyncPrefs(p: SyncPrefs) {
-        speed = p.speed.coerceIn(0.5f, 3f)
-        prefs.speed = speed
-        playback.setSpeed(speed)
-        bilingual = p.bilingual
-        prefs.bilingual = bilingual
-        autoNext = p.autoNext
-        prefs.autoNext = autoNext
-        skipIntro = p.skipIntro
-        prefs.skipIntro = skipIntro
-        gapless = p.gapless
-        prefs.gapless = gapless
-        seekBackSec = p.seekBackSec.coerceIn(5, 60)
-        prefs.seekBackSec = seekBackSec
-        seekForwardSec = p.seekForwardSec.coerceIn(5, 90)
-        prefs.seekForwardSec = seekForwardSec
-        readerFontSp = ReaderStyle.clampFont(p.readerFontSp)
-        prefs.readerFontSp = readerFontSp
-        readerLead = ReaderStyle.clampLead(p.readerLead)
-        prefs.readerLead = readerLead
-        autoScroll = p.autoScroll
-        prefs.autoScroll = autoScroll
-        wallCols = p.wallCols.coerceIn(2, 8)
-        prefs.wallCols = wallCols
-        wallpaper = if (p.wallpaper in WALLPAPERS.map { it.first }) p.wallpaper else "tint"
-        prefs.wallpaper = wallpaper
-        tintStrength = p.tintStrength.coerceIn(0.6f, 1.4f)
-        prefs.tintStrength = tintStrength
+        settingsController.applyImportedSync(
+            speed = p.speed,
+            bilingual = p.bilingual,
+            autoNext = p.autoNext,
+            skipIntro = p.skipIntro,
+            gapless = p.gapless,
+            seekBackSec = p.seekBackSec,
+            seekForwardSec = p.seekForwardSec,
+            readerFontSp = p.readerFontSp,
+            readerLead = p.readerLead,
+            autoScroll = p.autoScroll,
+            wallCols = p.wallCols,
+            wallpaper = p.wallpaper,
+            tintStrength = p.tintStrength,
+        )
         adSkipController.applyImportedSync(p.skipAds, p.skipLevel, p.adEdits)
         notesController.applyImportedSync(
             excerpts = p.excerpts,
@@ -1929,69 +1980,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 悬浮字幕开关：需文字稿模块 + 系统悬浮窗权限；开关立即启停前台服务，不落假开关。 */
     fun applyModuleFloat(value: Boolean) = floatingController.applyFloatModule(value)
-    fun applyModuleNotes(value: Boolean) {
-        moduleNotes = value
-        prefs.moduleNotes = value
-        toast(if (value) "笔记与书签已开启" else "笔记与书签已关闭，句子长按卡不再显示记笔记/书签")
-    }
-
-    // ---------- 网络路由：代理与镜像 ----------
-    fun applyNetMode(key: String) {
-        val mode = NetMode.fromKey(key)
-        if (mode == NetMode.MIRROR && NetRouteRules.normalizeMirrorBase(mirrorBase) == null) {
-            toast("请先填写有效的镜像地址，再启用自建镜像")
-            return
-        }
-        proxyMode = mode.key
-        prefs.netMode = proxyMode
-        NetRoute.apply(proxyMode, mirrorBase)
-        toast("网络路由已切换：${proxyLabel}")
-    }
-
-    fun applyMirrorBase(raw: String): Boolean {
-        val normalized = NetRouteRules.normalizeMirrorBase(raw)
-        if (normalized == null) {
-            toast("镜像地址无效：需 http/https 且包含主机名")
-            return false
-        }
-        mirrorBase = normalized
-        prefs.mirrorBase = normalized
-        proxyMode = NetMode.MIRROR.key
-        prefs.netMode = proxyMode
-        NetRoute.apply(proxyMode, mirrorBase)
-        toast("已保存并启用自建镜像")
-        return true
-    }
-
-    fun applyModuleStats(value: Boolean) {
-        moduleStats = value
-        prefs.moduleStats = value
-        toast(if (value) "统计与回顾已开启" else "统计与回顾已关闭，统计入口不再显示")
-    }
-
-    fun applyRefreshHours(hours: Int) {
-        refreshHours = hours
-        prefs.refreshHours = hours
-        toast(if (hours == 0) "已关闭定时刷新，仍可手动刷新全部订阅" else "外部 RSS 每 $hours 小时刷新一次")
-    }
-
-    fun applyAutoInbox(value: Boolean) {
-        autoInbox = value
-        prefs.autoInbox = value
-        toast(if (value) "新单集会自动进入收件箱" else "已关闭：收件箱不再自动收集新单集")
-    }
-
-    fun applyInboxSubsOnly(value: Boolean) {
-        inboxSubsOnly = value
-        prefs.inboxSubsOnly = value
-        toast(if (value) "收件箱只显示已订阅节目" else "收件箱显示全部节目的最新一集")
-    }
-
-    fun applyAutoDownloadLatest(value: Boolean) {
-        autoDownloadLatest = value
-        prefs.autoDownloadLatest = value
-        toast(if (value) "刷新到新单集时会自动下载最新一集" else "已关闭新单集自动下载")
-    }
+    // ---------- 模块 / 网络 / 外观 / 下载 / 阅读设置（委托 SettingsController） ----------
+    fun applyModuleNotes(value: Boolean) = settingsController.applyModuleNotes(value)
+    fun applyModuleStats(value: Boolean) = settingsController.applyModuleStats(value)
+    fun applyNetMode(key: String) = settingsController.applyNetMode(key)
+    fun applyMirrorBase(raw: String): Boolean = settingsController.applyMirrorBase(raw)
+    fun applyRefreshHours(hours: Int) = settingsController.applyRefreshHours(hours)
+    fun applyAutoInbox(value: Boolean) = settingsController.applyAutoInbox(value)
+    fun applyInboxSubsOnly(value: Boolean) = settingsController.applyInboxSubsOnly(value)
+    fun applyAutoDownloadLatest(value: Boolean) = settingsController.applyAutoDownloadLatest(value)
+    fun applyWallCols(cols: Int) = settingsController.applyWallCols(cols)
+    fun applyWallpaper(key: String) = settingsController.applyWallpaper(key)
+    fun applyTintStrength(value: Float) = settingsController.applyTintStrength(value)
+    fun applySpeed(value: Float) = settingsController.applySpeed(value)
+    fun applyAutoNext(value: Boolean) = settingsController.applyAutoNext(value)
+    fun applySkipIntro(value: Boolean) = settingsController.applySkipIntro(value)
+    fun applyGapless(value: Boolean) = settingsController.applyGapless(value)
+    fun applyWifiOnlyDownload(value: Boolean) = settingsController.applyWifiOnlyDownload(value)
+    fun applyDownloadTranscript(value: Boolean) = settingsController.applyDownloadTranscript(value)
+    fun applySeekBack(sec: Int) = settingsController.applySeekBack(sec)
+    fun applySeekForward(sec: Int) = settingsController.applySeekForward(sec)
+    fun applyReaderFont(sp: Float) = settingsController.applyReaderFont(sp)
+    fun applyReaderLead(lead: Float) = settingsController.applyReaderLead(lead)
+    fun applyAutoScroll(value: Boolean) = settingsController.applyAutoScroll(value)
+    fun applyBilingual(value: Boolean) = settingsController.applyBilingual(value)
 
     /** 打开应用时按设置的间隔刷新外部 RSS；间隔为 0 或未到时间时什么也不做。 */
     private fun maybeAutoRefreshFeeds() {
@@ -2013,30 +2025,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.lastRefreshAt = System.currentTimeMillis()
         externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = true, notify = false) }
         toast("正在刷新 ${externalFeedUrls.size} 个外部 RSS 源…")
-    }
-
-    // ---------- 外观 ----------
-    fun applyWallCols(cols: Int) {
-        val value = cols.coerceIn(2, 8)
-        if (value == wallCols) return
-        wallCols = value
-        prefs.wallCols = value
-        toast("封面墙：$value 栏")
-    }
-
-    fun applyWallpaper(key: String) {
-        if (key == wallpaper) return
-        wallpaper = key
-        prefs.wallpaper = key
-        toast("壁纸：${wallpaperLabel(key)}")
-    }
-
-    fun applyTintStrength(value: Float) {
-        val v = value.coerceIn(0.6f, 1.4f)
-        if (kotlin.math.abs(v - tintStrength) < 0.005f) return
-        tintStrength = v
-        prefs.tintStrength = v
-        toast("染色强度：${tintStrengthLabel(v)}")
     }
 
     fun seekTo(positionMs: Long) {
@@ -2086,76 +2074,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         skipEpisode(1)
     }
 
-    fun applySpeed(value: Float) {
-        speed = value
-        prefs.speed = value
-        playback.setSpeed(value)
-    }
-
-    fun applyAutoNext(value: Boolean) {
-        autoNext = value
-        prefs.autoNext = value
-        toast(if (value) "已开启自动连播下一集" else "已关闭自动连播下一集")
-    }
-
-    fun applySkipIntro(value: Boolean) {
-        skipIntro = value
-        prefs.skipIntro = value
-        toast(if (value) "已开启跳过片头（前 15 秒）" else "已关闭跳过片头")
-    }
-
-    fun applyGapless(value: Boolean) {
-        gapless = value
-        prefs.gapless = value
-        toast(if (value) "已开启无缝接续（剩余 15 秒切下一集）" else "已关闭无缝接续")
-    }
-
-    fun applyWifiOnlyDownload(value: Boolean) {
-        wifiOnlyDownload = value
-        prefs.wifiOnlyDownload = value
-        toast(if (value) "已开启只在 Wi-Fi 下下载" else "已关闭只在 Wi-Fi 下下载")
-    }
-
-    fun applyDownloadTranscript(value: Boolean) {
-        downloadTranscript = value
-        prefs.downloadTranscript = value
-        toast(if (value) "下载完成时会连文字稿一起缓存" else "下载完成时不再缓存文字稿")
-    }
-
     /** 当前活动网络是否 Wi-Fi 或以太网（耳机/未联网时返回 false，由下载策略决定是否拦截）。 */
     private fun isOnUnmeteredTransport(): Boolean {
         val cm = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-    }
-
-    fun applySeekBack(sec: Int) {
-        seekBackSec = sec.coerceIn(5, 60)
-        prefs.seekBackSec = seekBackSec
-        toast("快退步长：${seekBackSec} 秒")
-    }
-
-    fun applySeekForward(sec: Int) {
-        seekForwardSec = sec.coerceIn(5, 90)
-        prefs.seekForwardSec = seekForwardSec
-        toast("快进步长：${seekForwardSec} 秒")
-    }
-
-    fun applyReaderFont(sp: Float) {
-        readerFontSp = ReaderStyle.clampFont(sp)
-        prefs.readerFontSp = readerFontSp
-    }
-
-    fun applyReaderLead(lead: Float) {
-        readerLead = ReaderStyle.clampLead(lead)
-        prefs.readerLead = readerLead
-    }
-
-    fun applyAutoScroll(value: Boolean) {
-        autoScroll = value
-        prefs.autoScroll = value
-        toast(if (value) "已开启跟随播放自动滚动" else "已关闭跟随播放自动滚动")
     }
 
     // ---------- 睡眠定时 ----------
@@ -2533,11 +2457,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 设置 ----------
-    fun applyBilingual(value: Boolean) {
-        bilingual = value
-        prefs.bilingual = value
-    }
-
     fun toggleSubscription(showId: String) {
         val removing = showId in subscriptions
         subscriptions = if (removing) subscriptions - showId else subscriptions + showId
