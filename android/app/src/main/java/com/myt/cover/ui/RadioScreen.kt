@@ -51,6 +51,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,11 +61,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.ProgramTiming
 import com.myt.cover.data.RadioParsing
+import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.WallRules
+import java.time.ZoneId
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val RADIO_CATS = listOf(
     "all" to "全部",
@@ -416,6 +422,7 @@ private fun RadioWallCell(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .semantics { contentDescription = if (isLive) "${station.name}，正在播" else station.name }
             .cleanClick(pressScale = 0.985f, onClick = onOpen)
             .clip(shape)
             .background(stBrush)
@@ -646,6 +653,22 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
     val fav = vm.isRadioFavorite(station.id)
     val context = LocalContext.current
     val homepage = remember(station.homepage) { RadioParsing.homepageUrl(station.homepage) }
+    val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
+    val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
+    val scheduleError = if (vm.radioScheduleStationId == station.id) vm.radioScheduleError else null
+    val scheduleUnsupported = vm.radioScheduleStationId == station.id && vm.radioScheduleUnsupported
+    val scheduleFromCache = vm.radioScheduleStationId == station.id && vm.radioScheduleFromCache
+    LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
+    var clockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(station.id) {
+        while (true) {
+            delay(30_000)
+            clockMs = System.currentTimeMillis()
+        }
+    }
+    val nowMin = remember(schedule, clockMs) {
+        schedule?.let { RadioScheduleRules.minutesOfDay(clockMs, ZoneId.of(it.zoneId)) } ?: 0
+    }
     GlassSheet(title = station.name, onDismiss = onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
@@ -746,6 +769,168 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
             )
+        }
+        Text(
+            text = "今天节目单",
+            color = Tokens.T1,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 4.dp),
+        )
+        when {
+            scheduleUnsupported -> {
+                Text(
+                    text = "这个台没有已适配的公开节目单。电台目录（radio-browser）不提供节目表；目前接入 NPO Radio 1、Deutschlandfunk、SWR3、SomaFM Specials 的官方节目单，不编造节目时间。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+            }
+            scheduleLoading && schedule == null -> {
+                Text(
+                    text = "正在获取官方节目单…",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
+            }
+            scheduleError != null && schedule == null -> {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp)) {
+                    Text(
+                        text = "节目单获取失败：$scheduleError",
+                        color = Tokens.Danger,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    PrimaryPill(
+                        text = "重试",
+                        icon = MpIconKind.Refresh,
+                        primary = false,
+                        height = 36.dp,
+                        fontSize = 13.sp,
+                        onClick = { vm.loadRadioSchedule(station, force = true) },
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            schedule != null -> {
+                val current = RadioScheduleRules.currentProgram(schedule, nowMin)
+                val next = RadioScheduleRules.nextProgram(schedule, nowMin)
+                Text(
+                    text = buildString {
+                        append(schedule.providerLabel).append(" 官方节目单 · ")
+                        append(RadioScheduleRules.zoneLabel(schedule.zoneId))
+                        if (scheduleFromCache) append(" · 离线缓存")
+                        if (scheduleLoading) append(" · 刷新中…")
+                    },
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
+                )
+                if (current != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 5.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Tokens.Accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
+                            Text("正在播出", color = Tokens.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+                            Text(
+                                text = "还有 ${RadioScheduleRules.remainingMinutes(schedule, current, nowMin)} 分钟",
+                                color = Tokens.T3,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                        Text(
+                            text = current.title,
+                            color = Tokens.T1,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                        if (current.presenter.isNotBlank()) {
+                            Text(current.presenter, color = Tokens.T2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                } else if (next != null) {
+                    Text(
+                        text = "即将播出 · ${RadioScheduleRules.formatClock(next.startMin)} · ${next.title}",
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+                    schedule.programs.forEach { program ->
+                        val timing = RadioScheduleRules.timing(schedule, program, nowMin)
+                        val isNow = timing == ProgramTiming.CURRENT
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 1.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isNow) Tokens.Accent.copy(alpha = 0.10f) else Color.Transparent)
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = RadioScheduleRules.formatClock(program.startMin),
+                                color = if (isNow) Tokens.Accent else Tokens.T3,
+                                fontSize = 12.sp,
+                                fontWeight = if (isNow) FontWeight.Bold else FontWeight.SemiBold,
+                                modifier = Modifier.width(46.dp),
+                            )
+                            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                Text(
+                                    text = program.title,
+                                    color = if (timing == ProgramTiming.PAST) Tokens.T3 else Tokens.T1,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isNow) FontWeight.Bold else FontWeight.Medium,
+                                    lineHeight = 19.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (program.presenter.isNotBlank()) {
+                                    Text(
+                                        text = program.presenter,
+                                        color = Tokens.T3,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 1.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = RadioScheduleRules.statusText(schedule, program, nowMin),
+                                color = when (timing) {
+                                    ProgramTiming.CURRENT -> Tokens.Accent
+                                    ProgramTiming.PAST -> Tokens.T4
+                                    ProgramTiming.UPCOMING -> Tokens.T3
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (isNow) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "节目单来自官方页面，按电台当地时区（${RadioScheduleRules.zoneLabel(schedule.zoneId)}）显示；直播可能临时调整。",
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                )
+            }
         }
         Text(
             text = "流地址：${station.url}",

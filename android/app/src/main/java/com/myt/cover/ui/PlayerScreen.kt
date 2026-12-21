@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -773,6 +774,19 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
             .joinToString(" · ")
             .ifBlank { "网络电台 · 直播" }
     }
+    val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
+    val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
+    LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
+    var liveClockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(station.id) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            liveClockMs = System.currentTimeMillis()
+        }
+    }
+    val liveNowMin = remember(schedule, liveClockMs) {
+        schedule?.let { RadioScheduleRules.minutesOfDay(liveClockMs, java.time.ZoneId.of(it.zoneId)) } ?: 0
+    }
 
     TintBackground(show = show) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -865,6 +879,53 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (schedule != null) {
+                    val currentProgram = RadioScheduleRules.currentProgram(schedule, liveNowMin)
+                    val nextProgram = RadioScheduleRules.nextProgram(schedule, liveNowMin)
+                    if (currentProgram != null) {
+                        Text(
+                            text = "正在播出 · ${currentProgram.title}",
+                            color = Tokens.T1,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 19.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text(
+                            text = buildString {
+                                append("还有 ").append(RadioScheduleRules.remainingMinutes(schedule, currentProgram, liveNowMin)).append(" 分钟")
+                                if (nextProgram != null) {
+                                    append(" · 接下来 ").append(RadioScheduleRules.formatClock(nextProgram.startMin)).append(" ").append(nextProgram.title)
+                                }
+                            },
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    } else if (nextProgram != null) {
+                        Text(
+                            text = "即将播出 · ${RadioScheduleRules.formatClock(nextProgram.startMin)} · ${nextProgram.title}",
+                            color = Tokens.T2,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                } else if (scheduleLoading) {
+                    Text(
+                        text = "正在获取今天节目单…",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
 
                 if (isCurrent && state.error != null) {
                     Row(

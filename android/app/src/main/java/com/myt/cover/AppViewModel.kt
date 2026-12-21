@@ -64,6 +64,10 @@ import com.myt.cover.data.PodcastRss
 import com.myt.cover.data.PrefsStore
 import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioRepository
+import com.myt.cover.data.RadioSchedule
+import com.myt.cover.data.RadioScheduleProvider
+import com.myt.cover.data.RadioScheduleRepository
+import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
@@ -152,6 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val feedRepository = PodcastFeedRepository(app)
     private val asrRepository = OfflineAsrRepository(app)
     private val radioRepository = RadioRepository()
+    private val radioScheduleRepository = RadioScheduleRepository(File(app.cacheDir, "radio-schedule-cache"))
     private val mainHandler = Handler(Looper.getMainLooper())
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
@@ -371,8 +376,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var activeStation by mutableStateOf<RadioStation?>(null)
         private set
+    var radioScheduleStationId by mutableStateOf<String?>(null)
+        private set
+    var radioSchedule by mutableStateOf<RadioSchedule?>(null)
+        private set
+    var radioScheduleLoading by mutableStateOf(false)
+        private set
+    var radioScheduleError by mutableStateOf<String?>(null)
+        private set
+    var radioScheduleFromCache by mutableStateOf(false)
+        private set
+    var radioScheduleUnsupported by mutableStateOf(false)
+        private set
     private var radioCategoryLoaded: String? = null
     private var radioJob: Job? = null
+    private var radioScheduleJob: Job? = null
     var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
         private set
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
@@ -1860,6 +1878,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 radioError = error.message ?: error.javaClass.simpleName
             }
             radioLoading = false
+        }
+    }
+
+    /** 拉取电台所在时区今天的真实节目单；只适配有公开官方页面的电台，其余明确标为不支持。 */
+    fun loadRadioSchedule(station: RadioStation, force: Boolean = false) {
+        val provider = RadioScheduleRules.providerFor(station)
+        if (provider == RadioScheduleProvider.NONE) {
+            radioScheduleJob?.cancel()
+            radioScheduleStationId = station.id
+            radioSchedule = null
+            radioScheduleLoading = false
+            radioScheduleError = null
+            radioScheduleFromCache = false
+            radioScheduleUnsupported = true
+            return
+        }
+        val now = System.currentTimeMillis()
+        val today = RadioScheduleRules.dayKey(now, RadioScheduleRules.zone(provider))
+        if (!force && radioScheduleStationId == station.id && !radioScheduleLoading &&
+            radioScheduleError == null && radioSchedule != null && radioSchedule?.day == today
+        ) return
+        radioScheduleJob?.cancel()
+        radioScheduleStationId = station.id
+        radioScheduleUnsupported = false
+        radioScheduleLoading = true
+        radioScheduleError = null
+        radioScheduleJob = viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { radioScheduleRepository.fetch(station, now, force) }
+            }
+            if (radioScheduleStationId != station.id) return@launch
+            result.onSuccess { res ->
+                radioSchedule = res.schedule
+                radioScheduleFromCache = res.fromCache
+                radioScheduleError = null
+            }.onFailure { error ->
+                radioSchedule = null
+                radioScheduleFromCache = false
+                radioScheduleError = error.message ?: "节目单获取失败"
+            }
+            radioScheduleLoading = false
         }
     }
 
@@ -4385,7 +4444,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { localRecordTimerJob?.cancel() }
         runCatching { localRecorder?.cancel() }
         listOf(
-            tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, localBatchJob, radioJob,
+            tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, localBatchJob, radioJob, radioScheduleJob,
             syncJob, autoBackupJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
         ).forEach { it?.cancel() }
         listOf(downloadJobs, externalJobs, chapterJobs, aiAdJobs, aiChapterJobs).forEach { jobs ->
