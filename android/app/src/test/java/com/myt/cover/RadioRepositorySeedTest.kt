@@ -14,6 +14,44 @@ import org.junit.Test
 class RadioRepositorySeedTest {
 
     @Test
+    fun coldStartWithOnlySeedReturnsOfflineCatalogImmediatelyAndNextStartSkipsSeed() = runBlocking {
+        val dir = Files.createTempDirectory("radio-repo-offline").toFile()
+        try {
+            val seed = RadioParsing.encodeStations(
+                listOf(
+                    RadioStation("cooltv:offline_a", "Offline A", "https://off.example/a", "news, talk"),
+                    RadioStation("cooltv:offline_b", "Offline B", "http://off.example/b", "music"),
+                )
+            )
+            var firstLoads = 0
+            val first = RadioRepository(dir, { firstLoads++; seed }, seedVersion = "seed-offline")
+            val (stations, fallback) = first.fetch("all", force = false)
+            assertTrue(fallback)
+            assertEquals(1, firstLoads)
+            assertTrue(stations.any { it.id == "cooltv:offline_a" })
+            assertTrue(stations.any { it.id == "cooltv:offline_b" && it.url == "http://off.example/b" })
+            val meta = File(dir, RadioRepository.CACHE_META_NAME).readText(Charsets.UTF_8)
+            assertTrue(meta.contains("\"source\":\"offline\""))
+            assertTrue(meta.contains("\"seed_version\":\"seed-offline\""))
+
+            // 同版本再次启动：命中离线缓存快速路径，不解析种子、不依赖网络。
+            var secondLoads = 0
+            val second = RadioRepository(dir, { secondLoads++; seed }, seedVersion = "seed-offline")
+            val (cached, cachedFallback) = second.fetch("all", force = false)
+            assertTrue(cachedFallback)
+            assertEquals(0, secondLoads)
+            assertEquals(stations.map { it.id }, cached.map { it.id })
+            // 分类过滤仍可直接本地完成。
+            val (music, _) = second.fetch("music", force = false)
+            assertEquals(0, secondLoads)
+            assertTrue(music.all { it.matches("music") })
+            assertTrue(music.any { it.id == "cooltv:offline_b" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun freshCacheMergesBundledSeedAndReusesMemoryAcrossCategories() = runBlocking {
         val dir = Files.createTempDirectory("radio-repo-seed").toFile()
         try {
@@ -33,10 +71,7 @@ class RadioRepositorySeedTest {
                 )
             )
             var seedLoads = 0
-            val repo = RadioRepository(dir) {
-                seedLoads++
-                seed
-            }
+            val repo = RadioRepository(dir, { seedLoads++; seed }, seedVersion = "seed-v1")
 
             val (all, fallback) = repo.fetch("all", force = false)
             assertFalse(fallback)
@@ -55,6 +90,37 @@ class RadioRepositorySeedTest {
             assertFalse(news.any { it.id == "cooltv:seed_music" })
             assertFalse(news.any { it.id == "cooltv:seed_http" })
             assertEquals(1, seedLoads)
+            val meta = File(dir, RadioRepository.CACHE_META_NAME)
+            assertTrue(meta.isFile)
+            assertTrue(meta.readText(Charsets.UTF_8).contains("\"seed_version\":\"seed-v1\""))
+            assertTrue(meta.readText(Charsets.UTF_8).contains("\"schema\":${RadioRepository.CACHE_SCHEMA}"))
+
+            // 同版本新仓库命中带 meta 的缓存快速路径：完全不读取/解析 17MB 种子。
+            var secondLoads = 0
+            val second = RadioRepository(dir, { secondLoads++; seed }, seedVersion = "seed-v1")
+            val (secondAll, secondFallback) = second.fetch("all", force = false)
+            assertFalse(secondFallback)
+            assertEquals(0, secondLoads)
+            assertEquals(all.map { it.id }, secondAll.map { it.id })
+
+            // 种子版本漂移：只做一次缓存+新种子合并，并重写 meta；不触发在线抓取。
+            val seedV2 = RadioParsing.encodeStations(
+                RadioParsing.decodeStations(seed) + RadioStation(
+                    "cooltv:seed_new", "Seed New", "https://seed.example/new", "music",
+                )
+            )
+            var v2Loads = 0
+            val drifted = RadioRepository(dir, { v2Loads++; seedV2 }, seedVersion = "seed-v2")
+            val (driftedAll, driftedFallback) = drifted.fetch("all", force = false)
+            assertFalse(driftedFallback)
+            assertEquals(1, v2Loads)
+            assertTrue(driftedAll.any { it.id == "cooltv:seed_new" })
+            assertEquals(driftedAll.size, driftedAll.map { it.id }.distinct().size)
+            var v2FastLoads = 0
+            val fastAfter = RadioRepository(dir, { v2FastLoads++; seedV2 }, seedVersion = "seed-v2")
+            val (fastAll, _) = fastAfter.fetch("all", force = false)
+            assertEquals(0, v2FastLoads)
+            assertEquals(driftedAll.size, fastAll.size)
         } finally {
             dir.deleteRecursively()
         }

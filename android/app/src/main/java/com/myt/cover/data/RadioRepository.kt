@@ -2,13 +2,20 @@ package com.myt.cover.data
 
 import java.io.File
 import java.io.IOException
+import java.io.Reader
+import java.io.StringReader
+import java.io.StringWriter
+import java.io.Writer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** 一个网络电台：id、名称、直播流 URL 与展示元数据。 */
@@ -157,85 +164,248 @@ private fun RadioStation.withInferredClassification(): RadioStation {
     return copy(tags = display, categories = orderedCats, subcategories = orderedSubs)
 }
 
+private fun RadioStation.ensureClassified(): RadioStation =
+    if (categories.isEmpty() || subcategories.isEmpty() || tags.isBlank()) withInferredClassification() else this
+
 /** 电台 JSON 解析/编码纯逻辑（不碰 Android / 网络），JVM 单测可直接验证。 */
 object RadioParsing {
 
-    fun parseStations(raw: String): List<RadioStation> {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return emptyList()
-        val array = if (trimmed.startsWith("[")) JSONArray(trimmed) else {
-            JSONObject(trimmed).optJSONArray("stations") ?: JSONArray()
-        }
-        val out = ArrayList<RadioStation>(array.length())
-        val seen = HashSet<String>()
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val candidates = listOf(obj.optString("url_resolved").trim(), obj.optString("url").trim())
-                .filter { it.isNotEmpty() }
-            val url = candidates.firstOrNull { it.startsWith("https://", ignoreCase = true) && homepageUrl(it) != null }
-                ?: candidates.firstOrNull { homepageUrl(it) != null }
-                ?: continue
-            val name = obj.optString("name").trim().ifBlank { continue }
-            val id = obj.optString("stationuuid").ifBlank { "st-${url.hashCode()}" }
-            if (!seen.add(url)) continue
-            out.add(
-                RadioStation(
-                    id = id,
-                    name = name,
-                    url = url,
-                    tags = obj.optString("tags").trim(),
-                    country = obj.optString("country").trim(),
-                    city = obj.optString("city").trim(),
-                    favicon = obj.optString("favicon").trim(),
-                    codec = obj.optString("codec").trim(),
-                    bitrate = obj.optInt("bitrate", 0),
-                    homepage = obj.optString("homepage").trim(),
-                    builtin = obj.optBoolean("builtin", false),
-                    categories = parseStringList(obj, "categories"),
-                    subcategories = parseStringList(obj, "subcategories"),
-                )
-            )
+    private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
+
+    fun parseStations(raw: String): List<RadioStation> =
+        if (raw.isBlank()) emptyList() else parseStations(StringReader(raw))
+
+    /** 流式解析，避免为 17MB 种子 / 16MB 缓存构建完整的 org.json DOM 树。 */
+    fun parseStations(reader: Reader): List<RadioStation> {
+        val source = JsonSource(reader)
+        val pool = HashMap<String, String>(512)
+        val out = ArrayList<RadioStation>(4096)
+        val seen = HashSet<String>(8192)
+        source.skipWs()
+        when (source.peek()) {
+            '['.code -> parseStationArray(source, pool, out, seen)
+            '{'.code -> parseWrapper(source, pool, out, seen)
+            -1 -> return emptyList()
+            else -> throw IllegalArgumentException("radio catalog must be a JSON array")
         }
         return out
     }
 
-    private fun parseStringList(obj: JSONObject, key: String): List<String> {
-        val arr = obj.optJSONArray(key)
-        if (arr != null) {
-            val out = ArrayList<String>(arr.length())
-            for (i in 0 until arr.length()) {
-                val v = arr.optString(i).trim()
-                if (v.isNotEmpty()) out.add(v)
-            }
-            return out
+    private fun parseWrapper(
+        source: JsonSource,
+        pool: HashMap<String, String>,
+        out: ArrayList<RadioStation>,
+        seen: HashSet<String>,
+    ) {
+        source.skipWs()
+        if (source.next() != '{'.code) throw IllegalArgumentException("expected '{'")
+        source.skipWs()
+        if (source.peek() == '}'.code) {
+            source.next()
+            return
         }
-        // 兼容旧缓存/旧种子逗号分隔字符串。
-        val raw = obj.optString(key).trim()
-        if (raw.isEmpty()) return emptyList()
-        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        while (true) {
+            source.skipWs()
+            val key = source.readString()
+            source.skipWs()
+            if (source.next() != ':'.code) throw IllegalArgumentException("expected ':'")
+            source.skipWs()
+            if (key == "stations" && source.peek() == '['.code) {
+                parseStationArray(source, pool, out, seen)
+                return
+            }
+            source.skipValue()
+            source.skipWs()
+            when (source.next()) {
+                ','.code -> Unit
+                '}'.code -> return
+                else -> throw IllegalArgumentException("expected ',' or '}'")
+            }
+        }
+    }
+
+    private fun parseStationArray(
+        source: JsonSource,
+        pool: HashMap<String, String>,
+        out: ArrayList<RadioStation>,
+        seen: HashSet<String>,
+    ) {
+        source.skipWs()
+        if (source.next() != '['.code) throw IllegalArgumentException("expected '['")
+        source.skipWs()
+        if (source.peek() == ']'.code) {
+            source.next()
+            return
+        }
+        while (true) {
+            source.skipWs()
+            if (source.peek() == '{'.code) {
+                val station = parseStationObject(source, pool)
+                if (station != null && seen.add(station.url)) out.add(station)
+            } else {
+                source.skipValue()
+            }
+            source.skipWs()
+            when (source.next()) {
+                ','.code -> Unit
+                ']'.code -> return
+                else -> throw IllegalArgumentException("expected ',' or ']'")
+            }
+        }
+    }
+
+    private fun parseStationObject(source: JsonSource, pool: HashMap<String, String>): RadioStation? {
+        source.skipWs()
+        if (source.next() != '{'.code) throw IllegalArgumentException("expected '{'")
+        source.skipWs()
+        if (source.peek() == '}'.code) {
+            source.next()
+            return null
+        }
+        var id = ""
+        var name = ""
+        var urlResolved = ""
+        var urlPlain = ""
+        var tags = ""
+        var country = ""
+        var city = ""
+        var favicon = ""
+        var codec = ""
+        var bitrate = 0
+        var homepage = ""
+        var builtin = false
+        var categories: List<String> = emptyList()
+        var subcategories: List<String> = emptyList()
+        while (true) {
+            source.skipWs()
+            val key = source.readString()
+            source.skipWs()
+            if (source.next() != ':'.code) throw IllegalArgumentException("expected ':'")
+            when (key) {
+                "stationuuid" -> id = source.readScalar().trim()
+                "name" -> name = source.readScalar().trim()
+                "url_resolved" -> urlResolved = source.readScalar().trim()
+                "url" -> urlPlain = source.readScalar().trim()
+                "tags" -> tags = pool.canonical(source.readScalar().trim())
+                "country" -> country = pool.canonical(source.readScalar().trim())
+                "city" -> city = pool.canonical(source.readScalar().trim())
+                "favicon" -> favicon = source.readScalar().trim()
+                "codec" -> codec = pool.canonical(source.readScalar().trim())
+                "bitrate" -> bitrate = source.readInt()
+                "homepage" -> homepage = source.readScalar().trim()
+                "builtin" -> builtin = source.readBoolean()
+                "categories" -> categories = source.readStringArray().map { pool.canonical(it) }
+                "subcategories" -> subcategories = source.readStringArray().map { pool.canonical(it) }
+                else -> source.skipValue()
+            }
+            source.skipWs()
+            when (source.next()) {
+                ','.code -> Unit
+                '}'.code -> break
+                else -> throw IllegalArgumentException("expected ',' or '}'")
+            }
+        }
+        if (name.isBlank()) return null
+        val candidates = ArrayList<String>(2)
+        if (urlResolved.isNotEmpty()) candidates.add(urlResolved)
+        if (urlPlain.isNotEmpty() && urlPlain != urlResolved) candidates.add(urlPlain)
+        val url = candidates.firstOrNull { it.startsWith("https://", ignoreCase = true) && homepageUrl(it) != null }
+            ?: candidates.firstOrNull { homepageUrl(it) != null }
+            ?: return null
+        val stationId = id.ifBlank { "st-${url.hashCode()}" }
+        return RadioStation(
+            id = stationId,
+            name = name,
+            url = url,
+            tags = tags,
+            country = country,
+            city = city,
+            favicon = favicon,
+            codec = codec,
+            bitrate = bitrate,
+            homepage = homepage,
+            builtin = builtin,
+            categories = categories,
+            subcategories = subcategories,
+        )
     }
 
     fun encodeStations(stations: List<RadioStation>): String {
-        val array = JSONArray()
-        stations.forEach { s ->
-            array.put(
-                JSONObject()
-                    .put("stationuuid", s.id)
-                    .put("name", s.name)
-                    .put("url_resolved", s.url)
-                    .put("tags", s.tags)
-                    .put("country", s.country)
-                    .put("city", s.city)
-                    .put("favicon", s.favicon)
-                    .put("codec", s.codec)
-                    .put("bitrate", s.bitrate)
-                    .put("homepage", s.homepage)
-                    .put("builtin", s.builtin)
-                    .put("categories", JSONArray(s.categories))
-                    .put("subcategories", JSONArray(s.subcategories))
-            )
+        val writer = StringWriter(stations.size * 160 + 2)
+        writeStations(writer, stations)
+        return writer.toString()
+    }
+
+    /** 流式写入 JSON 数组，避免为 16MB 缓存再分配整份 CharSequence。 */
+    fun writeStations(writer: Writer, stations: List<RadioStation>) {
+        val sb = StringBuilder(32 * 1024)
+        sb.append('[')
+        var first = true
+        for (s in stations) {
+            if (!first) sb.append(',')
+            first = false
+            sb.append("{\"stationuuid\":")
+            appendJsonString(sb, s.id)
+            sb.append(",\"name\":")
+            appendJsonString(sb, s.name)
+            sb.append(",\"url_resolved\":")
+            appendJsonString(sb, s.url)
+            sb.append(",\"tags\":")
+            appendJsonString(sb, s.tags)
+            sb.append(",\"country\":")
+            appendJsonString(sb, s.country)
+            sb.append(",\"city\":")
+            appendJsonString(sb, s.city)
+            sb.append(",\"favicon\":")
+            appendJsonString(sb, s.favicon)
+            sb.append(",\"codec\":")
+            appendJsonString(sb, s.codec)
+            sb.append(",\"bitrate\":").append(s.bitrate)
+            sb.append(",\"homepage\":")
+            appendJsonString(sb, s.homepage)
+            sb.append(",\"builtin\":").append(s.builtin)
+            sb.append(",\"categories\":")
+            appendJsonStringArray(sb, s.categories)
+            sb.append(",\"subcategories\":")
+            appendJsonStringArray(sb, s.subcategories)
+            sb.append('}')
+            if (sb.length >= 32 * 1024) {
+                writer.write(sb.toString())
+                sb.setLength(0)
+            }
         }
-        return array.toString()
+        sb.append(']')
+        if (sb.isNotEmpty()) writer.write(sb.toString())
+    }
+
+    private fun appendJsonStringArray(sb: StringBuilder, values: List<String>) {
+        sb.append('[')
+        for ((index, value) in values.withIndex()) {
+            if (index > 0) sb.append(',')
+            appendJsonString(sb, value)
+        }
+        sb.append(']')
+    }
+
+    private fun appendJsonString(sb: StringBuilder, value: String) {
+        sb.append('"')
+        for (ch in value) {
+            when (ch) {
+                '"' -> sb.append("\\\"")
+                '\\' -> sb.append("\\\\")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                else -> if (ch.code < 0x20) {
+                    sb.append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                } else {
+                    sb.append(ch)
+                }
+            }
+        }
+        sb.append('"')
     }
 
     /** 校验电台主页链接：只接受 http/https，拒绝空串、空白与控制字符，避免把非法值交给系统 Intent。 */
@@ -254,41 +424,49 @@ object RadioParsing {
 
     /** 合并目录：primary 优先保留，再按直播流 URL、主页+台名根、台名根+国家去重补入 extras，保证多目录不重复也不误伤同名异地台。 */
     fun mergeStations(primary: List<RadioStation>, extras: List<RadioStation>, category: String = "all"): List<RadioStation> {
-        val extrasReady = extras.map { s ->
-            if (s.categories.isEmpty() || s.subcategories.isEmpty() || s.tags.isBlank()) {
-                s.withInferredClassification()
-            } else {
-                s
-            }
+        if (extras.isEmpty()) {
+            return primary.map { it.ensureClassified() }
         }
-        val byKey = HashMap<String, RadioStation>()
+        val extrasReady = extras.map { it.ensureClassified() }
+        val extrasKeys = ArrayList<List<String>>(extrasReady.size)
+        val byKey = HashMap<String, RadioStation>(extrasReady.size * 2)
         for (s in extrasReady) {
-            for (k in stationKeys(s)) byKey.putIfAbsent(k, s)
+            val keys = stationKeys(s)
+            extrasKeys.add(keys)
+            for (k in keys) byKey.putIfAbsent(k, s)
         }
-        // 在线结果/缓存/内置兜底优先级更高但可能缺分类；命中同一台时把共享种子的分类与展示标签补回来。
-        val out = primary.map { s ->
-            if (s.categories.isNotEmpty()) s
-            else stationKeys(s).firstNotNullOfOrNull { byKey[it] }?.let { enriched ->
-                if (enriched.categories.isEmpty()) s
-                else s.copy(tags = enriched.tags, categories = enriched.categories, subcategories = enriched.subcategories)
-            } ?: s
-        }.toMutableList()
-        val keys = HashSet<String>()
-        primary.forEach { keys.addAll(stationKeys(it)) }
-        extrasReady.filter { category == "all" || it.matches(category) }.forEach { s ->
-            val k = stationKeys(s)
-            if (k.none { it in keys }) {
-                out.add(s)
-                keys.addAll(k)
-            }
-        }
-        return out.map { s ->
-            if (s.categories.isEmpty() || s.subcategories.isEmpty() || s.tags.isBlank()) {
-                s.withInferredClassification()
+        val out = ArrayList<RadioStation>(primary.size + extrasReady.size)
+        val usedKeys = HashSet<String>(primary.size * 3 + extrasReady.size)
+        for (s in primary) {
+            val sourceKeys = stationKeys(s)
+            val enriched = if (s.categories.isEmpty()) {
+                sourceKeys.firstNotNullOfOrNull { byKey[it] }?.let { seed ->
+                    if (seed.categories.isEmpty()) s
+                    else s.copy(tags = seed.tags, categories = seed.categories, subcategories = seed.subcategories)
+                } ?: s
             } else {
                 s
             }
+            out.add(enriched.ensureClassified())
+            usedKeys.addAll(sourceKeys)
         }
+        for (i in extrasReady.indices) {
+            val s = extrasReady[i]
+            if (category != "all" && !s.matches(category)) continue
+            val keys = extrasKeys[i]
+            var duplicate = false
+            for (k in keys) {
+                if (k in usedKeys) {
+                    duplicate = true
+                    break
+                }
+            }
+            if (!duplicate) {
+                out.add(s)
+                usedKeys.addAll(keys)
+            }
+        }
+        return out
     }
 
     private fun stationKeys(s: RadioStation): List<String> {
@@ -298,10 +476,8 @@ object RadioParsing {
         val home = s.homepage.trim().lowercase()
             .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
         // 展示名可能带“ | DLF | MP3 128k”等后缀，取首段归一化，避免同名后缀导致跨源去重漏网。
-        val nameRoot = s.name.substringBefore('|').trim().lowercase()
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-        val country = s.country.trim().lowercase()
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val nameRoot = normalizeKeyPart(s.name.substringBefore('|'))
+        val country = normalizeKeyPart(s.country)
         // 不能只用裸台名或裸主页：不同地区的 “Radio 1” 会撞名，同一广播集团多个台也会共用官网。
         if (home.isNotBlank() && nameRoot.isNotBlank()) keys.add("hn:$home|$nameRoot")
         if (nameRoot.isNotBlank() && country.isNotBlank()) keys.add("nc:$nameRoot|$country")
@@ -311,6 +487,9 @@ object RadioParsing {
         if (nameRoot.startsWith("somafm ")) keys.add("somaname:$nameRoot")
         return keys
     }
+
+    private fun normalizeKeyPart(raw: String): String =
+        raw.trim().lowercase().replace(NON_ALNUM, " ").trim()
 
     private fun somaChannelKey(homepage: String): String? {
         val h = homepage.trim().lowercase()
@@ -325,6 +504,207 @@ object RadioParsing {
     fun fallbackStations(): List<RadioStation> = RadioCatalogSources.fallbackStations()
 }
 
+private fun HashMap<String, String>.canonical(value: String): String {
+    if (value.isEmpty()) return value
+    return get(value) ?: value.also { put(value, it) }
+}
+
+/** 轻量 JSON 流式读取器：只解析电台目录需要的字段，避免 org.json 整文件 DOM 解析带来的内存峰值。 */
+private class JsonSource(private val reader: Reader) {
+    private val buffer = CharArray(64 * 1024)
+    private var length = 0
+    private var position = 0
+    private var eof = false
+
+    private fun refill() {
+        if (eof) return
+        val n = reader.read(buffer)
+        if (n <= 0) {
+            eof = true
+            length = 0
+            position = 0
+        } else {
+            length = n
+            position = 0
+        }
+    }
+
+    fun peek(): Int {
+        if (position >= length) {
+            refill()
+            if (position >= length) return -1
+        }
+        return buffer[position].code
+    }
+
+    fun next(): Int {
+        val c = peek()
+        if (c >= 0) position++
+        return c
+    }
+
+    fun skipWs() {
+        while (true) {
+            val c = peek()
+            if (c == 32 || c == 10 || c == 13 || c == 9 || c == 0xFEFF) position++ else return
+        }
+    }
+
+    fun readString(): String {
+        skipWs()
+        if (next() != '"'.code) throw IllegalArgumentException("expected JSON string")
+        val sb = StringBuilder(32)
+        while (true) {
+            val c = next()
+            if (c < 0) throw IllegalArgumentException("unterminated JSON string")
+            if (c == '"'.code) return sb.toString()
+            if (c == '\\'.code) {
+                when (val escaped = next()) {
+                    '"'.code -> sb.append('"')
+                    '\\'.code -> sb.append('\\')
+                    '/'.code -> sb.append('/')
+                    'b'.code -> sb.append('\b')
+                    'f'.code -> sb.append('\u000C')
+                    'n'.code -> sb.append('\n')
+                    'r'.code -> sb.append('\r')
+                    't'.code -> sb.append('\t')
+                    'u'.code -> {
+                        var code = 0
+                        repeat(4) { code = (code shl 4) or hex(next()) }
+                        sb.append(code.toChar())
+                    }
+                    else -> throw IllegalArgumentException("unsupported JSON escape \\${escaped.toChar()}")
+                }
+            } else {
+                sb.append(c.toChar())
+            }
+        }
+    }
+
+    private fun hex(c: Int): Int = when (c) {
+        in '0'.code..'9'.code -> c - '0'.code
+        in 'a'.code..'f'.code -> c - 'a'.code + 10
+        in 'A'.code..'F'.code -> c - 'A'.code + 10
+        else -> throw IllegalArgumentException("invalid unicode escape")
+    }
+
+    fun readScalar(): String {
+        skipWs()
+        val first = peek()
+        if (first < 0) return ""
+        if (first == '"'.code) return readString()
+        if (first == '{'.code || first == '['.code) {
+            skipValue()
+            return ""
+        }
+        val sb = StringBuilder(16)
+        while (true) {
+            val c = peek()
+            if (
+                c < 0 || c == ','.code || c == '}'.code || c == ']'.code || c == ':'.code ||
+                c == '['.code || c == '{'.code || c == 32 || c == 10 || c == 13 || c == 9
+            ) break
+            sb.append(next().toChar())
+        }
+        val token = sb.toString()
+        return if (token == "null") "" else token
+    }
+
+    fun readInt(): Int {
+        val raw = readScalar().trim()
+        return raw.toIntOrNull() ?: raw.toDoubleOrNull()?.toInt() ?: 0
+    }
+
+    fun readBoolean(): Boolean = readScalar().trim().equals("true", ignoreCase = true)
+
+    fun readStringArray(): List<String> {
+        skipWs()
+        val first = peek()
+        if (first == '['.code) {
+            next()
+            val out = ArrayList<String>(2)
+            skipWs()
+            if (peek() == ']'.code) {
+                next()
+                return out
+            }
+            while (true) {
+                skipWs()
+                val value = if (peek() == '"'.code) readString() else readScalar()
+                val trimmed = value.trim()
+                if (trimmed.isNotEmpty()) out.add(trimmed)
+                skipWs()
+                when (next()) {
+                    ','.code -> Unit
+                    ']'.code -> return out
+                    else -> throw IllegalArgumentException("expected ',' or ']' in string array")
+                }
+            }
+        }
+        if (first == '"'.code) {
+            val raw = readString()
+            if (raw.isBlank()) return emptyList()
+            return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        if (first == '{'.code) {
+            skipValue()
+            return emptyList()
+        }
+        readScalar()
+        return emptyList()
+    }
+
+    fun skipValue() {
+        skipWs()
+        when (peek()) {
+            '"'.code -> {
+                readString()
+                return
+            }
+            '{'.code -> {
+                next()
+                skipWs()
+                if (peek() == '}'.code) {
+                    next()
+                    return
+                }
+                while (true) {
+                    skipWs()
+                    readString()
+                    skipWs()
+                    if (next() != ':'.code) throw IllegalArgumentException("expected ':'")
+                    skipValue()
+                    skipWs()
+                    when (next()) {
+                        ','.code -> Unit
+                        '}'.code -> return
+                        else -> throw IllegalArgumentException("expected ',' or '}'")
+                    }
+                }
+            }
+            '['.code -> {
+                next()
+                skipWs()
+                if (peek() == ']'.code) {
+                    next()
+                    return
+                }
+                while (true) {
+                    skipValue()
+                    skipWs()
+                    when (next()) {
+                        ','.code -> Unit
+                        ']'.code -> return
+                        else -> throw IllegalArgumentException("expected ',' or ']'")
+                    }
+                }
+            }
+            -1 -> return
+            else -> readScalar()
+        }
+    }
+}
+
 /**
  * 电台聚合目录仓库（多源并发 + 12h 磁盘缓存 + 离线种子/兜底）：
  * - COOL Radio 公开聚合目录（多源汇总，优先 HTTPS，回退 HTTP 直播流）；
@@ -334,16 +714,25 @@ object RadioParsing {
  * - 内置 catalog_seed.json 大目录种子（离线可用，覆盖 HTTP/HTTPS 直播流，在线刷新后作为长尾补齐）；
  * - 核心内置公共台（保留官方节目单与 now_playing 适配）。
  * 合并优先级：核心内置 → 在线结果（或磁盘缓存）→ 内置大目录种子；按 URL / 主页 / 台名去重。
+ *
+ * 性能约定：
+ * - 磁盘缓存带 `catalog.meta.json`，记录 schema 与种子版本；命中且版本一致时直接流式读缓存返回，
+ *   完全不解析 17MB 内置种子；种子版本变化时只做一次合并并重写缓存。
+ * - 内存缓存按完整目录复用；多协程并发 fetch 用 Mutex single-flight，避免重复解析种子/缓存。
  */
 class RadioRepository(
     private val cacheRoot: File? = null,
-    seedLoader: () -> String? = { null },
+    private val seedLoader: () -> String? = { null },
+    private val seedVersion: String? = null,
+    private val backgroundScope: CoroutineScope? = null,
 ) {
 
-    private val seedStations: List<RadioStation> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        runCatching { seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList() }
-            .getOrDefault(emptyList())
-    }
+    private data class Loaded(val stations: List<RadioStation>, val fallback: Boolean)
+
+    private val loadMutex = Mutex()
+
+    @Volatile
+    private var refreshing = false
 
     @Volatile
     private var memoryStations: List<RadioStation>? = null
@@ -351,38 +740,133 @@ class RadioRepository(
     @Volatile
     private var memoryAt: Long = 0L
 
+    @Volatile
+    private var memoryFallback: Boolean = false
+
     suspend fun fetch(category: String = "all", force: Boolean = false): Pair<List<RadioStation>, Boolean> {
         if (!force) {
-            val memory = memoryStations
-            val age = System.currentTimeMillis() - memoryAt
-            if (memory != null && memory.isNotEmpty() && age in 0..CACHE_TTL_MS) {
-                return filterCategory(memory, category) to false
+            memoryFastPath()?.let { return filterCategory(it.stations, category) to it.fallback }
+        }
+        val loaded = loadMutex.withLock {
+            if (!force) {
+                memoryFastPath()?.let { return@withLock it }
             }
+            loadCatalogLocked(force)
         }
-        val fallback = RadioCatalogSources.fallbackStations()
-        val seed = seedStations
-        val offline = RadioParsing.mergeStations(fallback, seed, "all")
-        val cached = readCache()?.let {
-            RadioParsing.mergeStations(RadioParsing.mergeStations(fallback, it, "all"), seed, "all")
-        }
-        if (!force && cached != null && cacheFresh()) {
-            remember(cached)
-            return filterCategory(cached, category) to false
-        }
-        val online = fetchOnline()
-        if (online.isNotEmpty()) {
-            val merged = RadioParsing.mergeStations(RadioParsing.mergeStations(fallback, online, "all"), seed, "all")
-            writeCache(merged)
-            remember(merged)
-            return filterCategory(merged, category) to false
-        }
-        if (cached != null) return filterCategory(cached, category) to true
-        return filterCategory(offline, category) to true
+        return filterCategory(loaded.stations, category) to loaded.fallback
     }
 
-    private fun remember(stations: List<RadioStation>) {
+    private fun memoryFastPath(): Loaded? {
+        val memory = memoryStations ?: return null
+        val age = System.currentTimeMillis() - memoryAt
+        if (memory.isEmpty() || age !in 0..CACHE_TTL_MS) return null
+        return Loaded(memory, memoryFallback)
+    }
+
+    private suspend fun loadCatalogLocked(force: Boolean): Loaded {
+        val fallback = RadioCatalogSources.fallbackStations()
+        val cached = if (!force) readCache() else null
+        val metaMatches = cacheMetaMatches()
+        val cacheIsFresh = cacheFresh()
+        val cachedSource = cacheMetaSource()
+
+        // 1) 快速路径：命中缓存且种子版本未漂移时，只流式读缓存；离线种子缓存带 fallback 标记。
+        if (!force && cacheIsFresh && metaMatches && cached != null && cached.isNotEmpty()) {
+            val offlineOnly = cachedSource == "offline"
+            if (offlineOnly && cacheAgeMs() > OFFLINE_REFRESH_INTERVAL_MS) {
+                scheduleBackgroundRefresh(cached)
+            }
+            remember(cached, offlineOnly)
+            return Loaded(cached, offlineOnly)
+        }
+
+        // 2) 强制刷新：同步抓在线源（用户主动点重试）；成功则合并当前共享种子并写 online 缓存。
+        if (force) {
+            val online = fetchOnline()
+            if (online.isNotEmpty()) {
+                val seed = loadSeedStations()
+                val merged = RadioParsing.mergeStations(fallback, online + seed, "all")
+                writeCache(merged, "online")
+                remember(merged, false)
+                return Loaded(merged, false)
+            }
+            val stale = readCache()?.takeIf { it.isNotEmpty() }
+            if (stale != null) {
+                val merged = if (metaMatches) stale else RadioParsing.mergeStations(fallback, stale + loadSeedStations(), "all")
+                remember(merged, true)
+                return Loaded(merged, true)
+            }
+            val offline = RadioParsing.mergeStations(fallback, loadSeedStations(), "all")
+            remember(offline, true)
+            return Loaded(offline, true)
+        }
+
+        // 3) 非强制且缓存存在（过期、版本漂移或旧版无 meta）：先用本地目录秒开，在线刷新放后台。
+        if (cached != null && cached.isNotEmpty()) {
+            val offlineOnly = metaMatches && cachedSource == "offline"
+            val merged = if (metaMatches) {
+                cached
+            } else {
+                // 种子版本变化：用新种子补一轮分类，同时保留旧缓存里的在线长尾。
+                RadioParsing.mergeStations(fallback, cached + loadSeedStations(), "all")
+            }
+            if (!metaMatches || !cacheIsFresh) {
+                val source = when {
+                    !metaMatches -> "online"
+                    offlineOnly -> "offline"
+                    else -> cachedSource.ifBlank { "online" }
+                }
+                writeCache(merged, source)
+            }
+            if (!cacheIsFresh || offlineOnly) scheduleBackgroundRefresh(merged)
+            val useFallback = !cacheIsFresh || offlineOnly
+            remember(merged, useFallback)
+            return Loaded(merged, useFallback)
+        }
+
+        // 4) 首次冷启动（无缓存）：不等待网络，直接以共享种子构建离线目录并落盘（后续启动秒开）。
+        val offline = RadioParsing.mergeStations(fallback, loadSeedStations(), "all")
+        writeCache(offline, "offline")
+        remember(offline, true)
+        return Loaded(offline, true)
+    }
+
+    /**
+     * 后台刷新在线增量：不阻塞首屏、不重新解析 17MB 种子（以当前离线/缓存目录作为长尾基础），
+     * 成功后写回 online 缓存与内存，下次启动直接命中版本化缓存。
+     */
+    private fun scheduleBackgroundRefresh(base: List<RadioStation>) {
+        val scope = backgroundScope ?: return
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            try {
+                val online = fetchOnline()
+                if (online.isEmpty()) return@launch
+                loadMutex.withLock {
+                    val fallback = RadioCatalogSources.fallbackStations()
+                    val merged = RadioParsing.mergeStations(fallback, online + base, "all")
+                    writeCache(merged, "online")
+                    remember(merged, false)
+                }
+            } catch (_: CancellationException) {
+                // 进程退出/作用域取消：保留离线缓存，下次启动再刷新。
+            } catch (_: Exception) {
+                // 后台刷新失败不打扰用户；离线目录继续可用，banner 可手动重试。
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
+    private fun loadSeedStations(): List<RadioStation> = runCatching {
+        seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList()
+    }.getOrDefault(emptyList())
+
+    private fun remember(stations: List<RadioStation>, fallback: Boolean) {
         memoryStations = stations
         memoryAt = System.currentTimeMillis()
+        memoryFallback = fallback
     }
 
     private suspend fun fetchOnline(): List<RadioStation> = coroutineScope {
@@ -464,8 +948,8 @@ class RadioRepository(
         userAgent: String = DEFAULT_USER_AGENT,
     ): String {
         val conn = NetRoute.open(url, NetKind.CATALOG).apply {
-            connectTimeout = 8_000
-            readTimeout = 14_000
+            connectTimeout = 4_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", accept)
@@ -489,27 +973,64 @@ class RadioRepository(
         return File(dir, "catalog.json")
     }
 
+    private fun metaFile(): File? = cacheRoot?.let { File(it, CACHE_META_NAME) }
+
     private fun readCache(): List<RadioStation>? {
         val f = cacheFile() ?: return null
         return runCatching {
             if (!f.isFile || f.length() <= 2) null
-            else RadioParsing.decodeStations(f.readText(Charsets.UTF_8)).takeIf { it.isNotEmpty() }
+            else f.bufferedReader(Charsets.UTF_8).use { RadioParsing.parseStations(it) }.takeIf { it.isNotEmpty() }
         }.getOrNull()
     }
 
+    private fun cacheAgeMs(): Long {
+        val f = cacheFile() ?: return Long.MAX_VALUE
+        if (!f.isFile) return Long.MAX_VALUE
+        return System.currentTimeMillis() - f.lastModified()
+    }
+
     private fun cacheFresh(): Boolean {
-        val f = cacheFile() ?: return false
-        if (!f.isFile) return false
-        val age = System.currentTimeMillis() - f.lastModified()
+        val age = cacheAgeMs()
         return age in 0..CACHE_TTL_MS
     }
 
-    private fun writeCache(stations: List<RadioStation>) {
+    private fun readMeta(): JSONObject? {
+        val f = metaFile() ?: return null
+        if (!f.isFile) return null
+        return runCatching { JSONObject(f.readText(Charsets.UTF_8)) }.getOrNull()
+    }
+
+    private fun cacheMetaSource(): String = readMeta()?.optString("source").orEmpty()
+
+    private fun cacheMetaMatches(): Boolean {
+        val meta = readMeta() ?: return false
+        return runCatching {
+            meta.optInt("schema") == CACHE_SCHEMA &&
+                meta.optString("seed_version") == (seedVersion ?: "") &&
+                meta.optInt("count") > 0
+        }.getOrDefault(false)
+    }
+
+    private fun writeCache(stations: List<RadioStation>, source: String) {
         val target = cacheFile() ?: return
         runCatching {
             val tmp = File(target.parentFile, "${target.name}.tmp")
-            tmp.writeText(RadioParsing.encodeStations(stations), Charsets.UTF_8)
+            tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
+                RadioParsing.writeStations(writer, stations)
+            }
             AtomicFiles.replace(tmp, target)
+        }
+        val meta = metaFile() ?: return
+        runCatching {
+            val tmp = File(meta.parentFile, "${meta.name}.tmp")
+            val doc = JSONObject()
+                .put("schema", CACHE_SCHEMA)
+                .put("seed_version", seedVersion ?: "")
+                .put("source", source)
+                .put("count", stations.size)
+                .put("saved_at", System.currentTimeMillis())
+            tmp.writeText(doc.toString(), Charsets.UTF_8)
+            AtomicFiles.replace(tmp, meta)
         }
     }
 
@@ -518,6 +1039,9 @@ class RadioRepository(
 
     companion object {
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
+        const val OFFLINE_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        const val CACHE_SCHEMA = 2
+        const val CACHE_META_NAME = "catalog.meta.json"
         const val COOLTV_CATALOG_URL = "https://cooltv.top/radio_public.json"
         private const val DEFAULT_USER_AGENT = "MyTranscript-Android/0.1"
         private const val BROWSER_USER_AGENT =

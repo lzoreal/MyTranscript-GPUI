@@ -74,6 +74,23 @@ class RadioParsingTest {
     }
 
     @Test
+    fun writeStationsStreamsLargeCatalogInChunksWithoutBreakingJson() {
+        val input = (0 until 600).map { i ->
+            RadioStation(
+                id = "chunk:$i",
+                name = "Chunk Station $i ${"名称".repeat(8)}",
+                url = "https://chunk.example/$i",
+                tags = "music,news",
+            )
+        }
+        val out = java.io.StringWriter(1024)
+        RadioParsing.writeStations(out, input)
+        val decoded = RadioParsing.parseStations(out.toString())
+        assertEquals(input.size, decoded.size)
+        assertEquals(input, decoded)
+    }
+
+    @Test
     fun fallbackStationsAreAllHttpsAndSupportCategories() {
         val all = RadioParsing.fallbackStations()
         assertTrue(all.size >= 8)
@@ -235,6 +252,43 @@ class RadioParsingTest {
         assertEquals(listOf("music"), merged[2].categories)
         assertEquals(listOf("variety"), merged[2].subcategories)
         assertEquals("音乐 · 综合", merged[2].tags)
+    }
+
+    @Test
+    fun streamingParserHandlesWrappersEscapesNestedFieldsAndLegacyCsvCategories() {
+        val raw = "\uFEFF{\"meta\":{\"v\":1},\"stations\":[" +
+            "{\"stationuuid\":\"w1\",\"name\":\"Line\\n\\\"Quote\\\" 中\\u6587\",\"url_resolved\":\"https:\\/\\/stream.example\\/a?x=1\",\"tags\":\"news, talk\",\"bitrate\":\"128\",\"builtin\":true,\"categories\":\"news, talk\",\"subcategories\":[\"news\", \"talk\"],\"extra\":{\"nested\":[1,2,null]}}," +
+            "{\"stationuuid\":\"w2\",\"name\":\"Null Media\",\"url_resolved\":null,\"url\":\"http://stream.example/b.mp3\",\"categories\":[\"music\", \"pop\"]}" +
+            "],\"total\":2}"
+        val stations = RadioParsing.parseStations(raw)
+        assertEquals(2, stations.size)
+        assertEquals("w1", stations[0].id)
+        assertEquals("Line\n\"Quote\" 中文", stations[0].name)
+        assertEquals("https://stream.example/a?x=1", stations[0].url)
+        assertEquals(128, stations[0].bitrate)
+        assertTrue(stations[0].builtin)
+        assertEquals(listOf("news", "talk"), stations[0].categories)
+        assertEquals(listOf("news", "talk"), stations[0].subcategories)
+        assertEquals("w2", stations[1].id)
+        assertEquals("http://stream.example/b.mp3", stations[1].url)
+        assertEquals(listOf("music", "pop"), stations[1].categories)
+        assertTrue(stations[1].subcategories.isEmpty())
+    }
+
+    @Test
+    fun encodeStationsEscapesControlCharsAndSpecialCharactersForStreamingParser() {
+        val input = RadioStation(
+            id = "esc\\1",
+            name = "A \"quoted\"\nline",
+            url = "https://example.com/live?a=1&b=2",
+            tags = "音乐 · 爵士\t\\",
+            categories = listOf("music"),
+            subcategories = listOf("jazz"),
+        )
+        val encoded = RadioParsing.encodeStations(listOf(input))
+        assertFalse(encoded.contains("\n"))
+        val decoded = RadioParsing.parseStations(encoded)
+        assertEquals(listOf(input), decoded)
     }
 
     @Test
