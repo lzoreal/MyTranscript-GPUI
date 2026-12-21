@@ -180,13 +180,15 @@ fun RadioScreen(vm: AppViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val favoriteCount = vm.radioFavorites.size
+                val allCount = if (vm.radioTotalCount > 0) vm.radioTotalCount else vm.radioStations.size
                 RADIO_CATS.forEach { (key, label) ->
-                    val count = when (key) {
-                        "fav" -> vm.radioFavorites.size
-                        "all" -> if (vm.radioTotalCount > 0) vm.radioTotalCount else vm.radioStations.size
-                        else -> vm.radioStations.count { it.matches(key) }
+                    // 只有「全部 / 收藏」展示计数；其余分类不要在组合期对 37k 全表 count（见性能评审 P0-2）。
+                    val labelText = when (key) {
+                        "fav" -> "$label $favoriteCount"
+                        "all" -> "$label $allCount"
+                        else -> label
                     }
-                    val labelText = if (key == "fav" || key == "all") "$label $count" else label
                     FilterChip(
                         text = labelText,
                         selected = category == key,
@@ -196,7 +198,7 @@ fun RadioScreen(vm: AppViewModel) {
             }
             if (category != "fav" && vm.radioFallback && !vm.radioLoading) {
                 Text(
-                    text = "在线目录暂不可用 · 点此重试刷新（当前使用内置 HTTPS 直播源）",
+                    text = "当前使用本地离线电台目录 · 点此刷新在线目录（可能较慢）",
                     color = Tokens.T3,
                     fontSize = 11.sp,
                     modifier = Modifier
@@ -285,7 +287,7 @@ private fun RadioWall(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(stations.size) {
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val startCols = colsState.value
