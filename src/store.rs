@@ -61,8 +61,6 @@ pub fn load() -> Option<Saved> {
     load_from(&path())
 }
 
-/// 读档：先按版本迁移，再反序列化。
-/// 解析失败**不静默丢掉用户数据**，而是把原文件改名成 `state.json.bad-<时间戳>` 留证。
 /// 机密字段（AI Key / 翻译 Key）在磁盘上的加密前缀。
 /// 形如 `dpapi:v1:<hex>`，由 Windows DPAPI（当前登录用户作用域）保护；
 /// 内存里的 `Saved` / `Prefs` 仍是明文，只在落盘/读盘边界加解密。
