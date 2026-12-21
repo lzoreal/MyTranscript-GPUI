@@ -94,8 +94,11 @@ class AIController(
     /** 完整密钥只留在内存私有字段，不进入 AiState / 日志 / Compose。 */
     private var apiKey: String? = null
     private var testJob: Job? = null
+    private var testGeneration = 0L
     private val adJobs = HashMap<String, Job>()
+    private val adTokens = HashMap<String, Any>()
     private val chapterJobs = HashMap<String, Job>()
+    private val chapterTokens = HashMap<String, Any>()
     private var answerJob: Job? = null
     private var askJob: Job? = null
     private var askSeq = 0
@@ -154,6 +157,7 @@ class AIController(
     }
 
     fun clearAiKey() {
+        testGeneration++
         testJob?.cancel()
         apiKey = null
         emit(
@@ -185,9 +189,10 @@ class AIController(
         }
         if (state.testing) return
         testJob?.cancel()
+        val generation = ++testGeneration
         emit(state.copy(testing = true, testMessage = null))
         testJob = scope.launch {
-            val result = runCatching {
+            val result = callAi {
                 gateway.generate(
                     apiKey = apiKey,
                     model = state.model,
@@ -197,12 +202,13 @@ class AIController(
                     readTimeoutMs = 20_000,
                 )
             }
+            // 过期任务（被 clearAiKey / 新一次测试取消）不得再改新任务的 testing / 结果。
+            if (generation != testGeneration) return@launch
             emit(state.copy(testing = false))
             result.onSuccess {
                 emit(state.copy(testMessage = "连接成功 · ${state.model} 可用"))
                 toast("Gemini 连接成功")
             }.onFailure { error ->
-                if (error is CancellationException) throw error
                 val message = error.message ?: error.javaClass.simpleName
                 emit(state.copy(testMessage = "连接失败：$message"))
                 toast("Gemini 连接失败：$message")
@@ -233,8 +239,10 @@ class AIController(
                 adBusyIds = state.adBusyIds + episodeId,
             )
         )
+        val token = Any()
+        adTokens[episodeId] = token
         adJobs[episodeId] = scope.launch {
-            val result = runCatching {
+            val result = callAi {
                 gateway.generate(
                     apiKey = apiKey,
                     model = model,
@@ -242,6 +250,9 @@ class AIController(
                     jsonMode = true,
                 )
             }
+            // 被取消 / 新任务取代的旧任务：不改 map、不清 busy、不写结果。
+            if (adTokens[episodeId] !== token) return@launch
+            adTokens.remove(episodeId)
             adJobs.remove(episodeId)
             emit(state.copy(adBusyIds = state.adBusyIds - episodeId))
             result.onSuccess { raw ->
@@ -251,7 +262,6 @@ class AIController(
                 emit(state.copy(adRanges = next, adErrors = state.adErrors - episodeId))
                 toast(if (ranges.isEmpty()) "AI 语义扫描完成：未发现广告区间" else "AI 已找出 ${ranges.size} 段广告/推广，可手动忽略")
             }.onFailure { error ->
-                if (error is CancellationException) throw error
                 val message = error.message ?: error.javaClass.simpleName
                 emit(state.copy(adErrors = state.adErrors + (episodeId to message)))
                 toast("AI 扫描失败：$message")
@@ -283,8 +293,10 @@ class AIController(
                 chapterBusyIds = state.chapterBusyIds + episodeId,
             )
         )
+        val token = Any()
+        chapterTokens[episodeId] = token
         chapterJobs[episodeId] = scope.launch {
-            val result = runCatching {
+            val result = callAi {
                 gateway.generate(
                     apiKey = apiKey,
                     model = model,
@@ -292,6 +304,9 @@ class AIController(
                     jsonMode = true,
                 )
             }
+            // 被 reset / 新任务取代的旧任务：不改 map、不清 busy、不写章节。
+            if (chapterTokens[episodeId] !== token) return@launch
+            chapterTokens.remove(episodeId)
             chapterJobs.remove(episodeId)
             emit(state.copy(chapterBusyIds = state.chapterBusyIds - episodeId))
             result.onSuccess { raw ->
@@ -308,7 +323,6 @@ class AIController(
                 onChaptersGenerated(episodeId, chapters)
                 toast("AI 已生成 ${chapters.size} 个章节")
             }.onFailure { error ->
-                if (error is CancellationException) throw error
                 val message = error.message ?: error.javaClass.simpleName
                 emit(state.copy(chapterErrors = state.chapterErrors + (episodeId to message)))
                 toast("AI 生成章节失败：$message")
@@ -318,6 +332,7 @@ class AIController(
 
     /** 刷新 RSS 章节前清掉该集 AI 章节、在飞任务与错误态。 */
     fun resetGeneratedChapters(episodeId: String) {
+        chapterTokens.remove(episodeId)
         chapterJobs.remove(episodeId)?.cancel()
         val next = state.chapters - episodeId
         if (state.chapters.containsKey(episodeId)) {
@@ -357,7 +372,7 @@ class AIController(
         emit(state.copy(answer = origin))
         val model = state.model
         answerJob = scope.launch {
-            val result = runCatching {
+            val result = callAi {
                 gateway.generate(
                     apiKey = apiKey,
                     model = model,
@@ -370,7 +385,6 @@ class AIController(
             result.onSuccess { raw ->
                 emit(state.copy(answer = current.copy(loading = false, answer = raw, error = "")))
             }.onFailure { error ->
-                if (error is CancellationException) throw error
                 emit(state.copy(answer = current.copy(loading = false, error = error.message ?: error.javaClass.simpleName)))
             }
         }
@@ -382,7 +396,7 @@ class AIController(
             return Result.failure(GeminiException("未配置 Gemini API Key，请到 设置 → AI 接口 配置"))
         }
         val model = state.model
-        return runCatching {
+        return callAi {
             val raw = gateway.generate(
                 apiKey = apiKey,
                 model = model,
@@ -392,6 +406,16 @@ class AIController(
             GeminiProtocol.parseWordDefinition(raw) ?: throw GeminiException("Gemini 返回的释义无法解析")
         }
     }
+
+    /** 统一 AI 调用边界：取消异常原样上抛，只有真实失败才进入状态更新。 */
+    private suspend fun <T> callAi(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
 
     // ---------- 本集问答本地检索（350ms 防抖） ----------
     fun resetAsk(episodeId: String) {
@@ -449,11 +473,14 @@ class AIController(
 
     /** VM 销毁 / 清空数据时取消全部在飞 AI 任务。 */
     fun cancelAll() {
+        testGeneration++
         testJob?.cancel()
         answerJob?.cancel()
         askJob?.cancel()
+        adTokens.clear()
         adJobs.values.forEach { it.cancel() }
         adJobs.clear()
+        chapterTokens.clear()
         chapterJobs.values.forEach { it.cancel() }
         chapterJobs.clear()
         emit(

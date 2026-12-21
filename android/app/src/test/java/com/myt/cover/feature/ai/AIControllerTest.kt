@@ -8,18 +8,21 @@ import com.myt.cover.model.TranscriptLine
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskHit
 import com.myt.cover.reader.EpisodeAsk
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
 
 class AIControllerTest {
 
@@ -536,6 +539,43 @@ class AIControllerTest {
         assertFalse(h.controller.state.testing)
         h.queue.runAll()
         assertTrue(h.gateway.calls.isEmpty())
+        h.close()
+    }
+
+    @Test fun resetThenRegenerateKeepsNewChapterJobOwnedAndCancellable() {
+        val h = Harness(queued = true)
+        h.controller.restore("sk-valid-key-1234")
+        h.transcriptLines = lines
+        var call = 0
+        var second: CancellableContinuation<String>? = null
+        h.gateway.handler = {
+            call += 1
+            if (call == 1) {
+                suspendCancellableCoroutine { }
+            } else {
+                suspendCancellableCoroutine { cont -> second = cont }
+            }
+        }
+        h.controller.generateAiChapters("ep1")
+        h.queue.runAll()
+        assertTrue(h.controller.aiChaptersBusy("ep1"))
+
+        // reset 取消了旧任务，但旧任务的取消续体尚未得到调度；此时立刻重新发起新任务。
+        h.controller.resetGeneratedChapters("ep1")
+        h.controller.generateAiChapters("ep1")
+        h.queue.runAll()
+        // 旧任务的清理不得摘掉新任务的 busy 状态。
+        assertTrue(h.controller.aiChaptersBusy("ep1"))
+
+        // 新任务仍必须归 chapterJobs 管：reset 能取消它，之后即使网关返回也不会落章节。
+        h.controller.resetGeneratedChapters("ep1")
+        h.queue.runAll()
+        assertFalse(h.controller.aiChaptersBusy("ep1"))
+        assertTrue(second != null)
+        second!!.resume(chaptersJson)
+        h.queue.runAll()
+        assertTrue(h.generated.isEmpty())
+        assertTrue(h.controller.state.chapters.isEmpty())
         h.close()
     }
 }
