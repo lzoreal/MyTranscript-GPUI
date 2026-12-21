@@ -57,7 +57,12 @@ class BaselineProfileGenerator {
                 Thread.sleep(900L)
                 device.waitForIdle()
             }
-            device.findVisibleObject(By.desc("关闭搜索"), minTop = h / 10)?.click()
+            // 关闭按钮位于左上角状态栏下方（top≈87），不能按高度比例过滤，否则浮层不会关闭、后续旅程全部偏移。
+            val close = device.wait(Until.findObject(By.desc("关闭搜索")), 2_000L)
+            if (close != null) {
+                close.click()
+                device.wait(Until.gone(By.clazz("android.widget.EditText")), 3_000L)
+            }
             device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 3_000L)
 
             // 节目详情 -> 文字稿阅读器（覆盖详情页、文字稿加载与长列表滚动）。
@@ -68,11 +73,12 @@ class BaselineProfileGenerator {
                     .firstOrNull { it.visibleBounds.centerY() > h / 2 }
                 transcript?.click()
                 if (device.wait(Until.hasObject(By.text("精听")), 5_000L)) {
-                    device.wait(Until.hasObject(By.text("在本集里查找")), 3_000L)
-                    device.swipe(w / 2, (h * 0.78f).toInt(), w / 2, (h * 0.35f).toInt(), 18)
-                    device.waitForIdle()
-                    device.swipe(w / 2, (h * 0.35f).toInt(), w / 2, (h * 0.78f).toInt(), 18)
-                    device.waitForIdle()
+                    if (device.wait(Until.hasObject(By.desc("在本集里查找")), 4_000L)) {
+                        device.swipe(w / 2, (h * 0.78f).toInt(), w / 2, (h * 0.35f).toInt(), 18)
+                        device.waitForIdle()
+                        device.swipe(w / 2, (h * 0.35f).toInt(), w / 2, (h * 0.78f).toInt(), 18)
+                        device.waitForIdle()
+                    }
                     device.findVisibleObject(By.desc("返回"), minTop = 0)?.click()
                     device.wait(Until.hasObject(By.text("最新一集")), 3_000L)
                 }
