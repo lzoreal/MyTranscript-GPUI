@@ -2238,7 +2238,7 @@ impl AppState {
                         content = content.child(div().mt(px(9.)).child(title_el(&title)));
                     }
                     let body_w = match look.mono || look.log {
-                        true => (vw * 0.84).min(1120.),
+                        true => (vw * 0.84).min(crate::layout::REF_W),
                         false => vw,
                     };
                     content = content.child(

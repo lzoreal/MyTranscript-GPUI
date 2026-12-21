@@ -1384,7 +1384,11 @@ impl AppState {
         *self.ui.poster_wall_last_mut() = Some(now);
 
         let vw_ui = self.ui.page_w();
-        let avail = if vw_ui > 100. { vw_ui } else { 1120. };
+        let avail = if vw_ui > 100. {
+            vw_ui
+        } else {
+            crate::layout::REF_W
+        };
         let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
 
         // 点选放大/收起的弹簧飞行：按真实布局逐帧改几何，命中区跟着卡片走；
@@ -1530,7 +1534,7 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let vw = self.ui.page_w();
-        let avail = if vw > 100. { vw } else { 1120. };
+        let avail = if vw > 100. { vw } else { crate::layout::REF_W };
         let col_w = (avail - (COLS as f32 - 1.) * GAP) / COLS as f32;
         let row_h = col_w;
 

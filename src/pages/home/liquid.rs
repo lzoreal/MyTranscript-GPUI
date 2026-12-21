@@ -637,7 +637,7 @@ impl AppState {
             .flex()
             .flex_col()
             .w_full()
-            .max_w(px(if light { 1120. } else { 1240. }))
+            .max_w(px(if light { crate::layout::REF_W } else { 1240. }))
             .mx_auto()
             // 真壳 `.page{padding-top:26px}` + `.ledger-home{padding-top:34px(glass2)/30px(lg)}`
             // + glass2 `.ledger-mast{margin-top:20px}`；外层这里补 ledger-home 内垫与 margin。
