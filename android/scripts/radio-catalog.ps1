@@ -146,7 +146,7 @@ function Open-RadioWall {
         } | Select-Object -First 1
         if ($null -ne $dockRadio) { Tap-Node $dockRadio; Start-Sleep -Seconds 2; continue }
         $expand = $xml.SelectNodes('//node[@content-desc="展开底栏"]') | Select-Object -First 1
-        if ($null -ne $expand) { Tap-Node $expand; Start-Sleep -Milliseconds 900; continue }
+        if ($null -ne $expand) { Tap-Node $expand; Start-Sleep -Milliseconds 1600; continue }
         Adb shell input keyevent 4
         Start-Sleep -Milliseconds 800
     } while ((Get-Date) -lt $until)
