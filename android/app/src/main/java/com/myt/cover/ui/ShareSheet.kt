@@ -1,7 +1,6 @@
 package com.myt.cover.ui
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,19 +10,17 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.FileProvider
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.ShareRules
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
-import java.io.File
+import com.myt.cover.feature.ShareCardSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,23 +99,7 @@ internal object ShareCardRenderer {
 
     fun buildAndShare(context: Context, ep: Episode, show: Show, positionSec: Int, cover: Bitmap?): Boolean {
         val bitmap = render(ep, show, positionSec, cover)
-        val dir = File(context.cacheDir, "share-cards").apply { mkdirs() }
-        val file = File(dir, ShareRules.shareCardFileName(ep.id))
-        val saved = file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        bitmap.recycle()
-        if (!saved) return false
-        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, "${ep.title} — ${show.name}")
-            clipData = android.content.ClipData.newRawUri("分享卡", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        return runCatching {
-            context.startActivity(Intent.createChooser(intent, "分享"))
-            true
-        }.getOrDefault(false)
+        return ShareCardSaver.saveAndShare(context, ep.id, ep.title, show.name, bitmap)
     }
 
     fun render(ep: Episode, show: Show, positionSec: Int, cover: Bitmap?): Bitmap {
