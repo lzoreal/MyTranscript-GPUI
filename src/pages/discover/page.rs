@@ -79,9 +79,9 @@ impl AppState {
                             d.font_weight(FontWeight::SEMIBOLD)
                         })
                         .when(maxi, |d| {
-                            d.bg(gpui::rgb(0x0b0b0c))
-                                .border_color(gpui::rgb(0x0b0b0c))
-                                .text_color(gpui::rgb(0xffffff))
+                            d.bg(crate::theme::tokens::fixed_rgb_0b0b0c())
+                                .border_color(crate::theme::tokens::fixed_rgb_0b0b0c())
+                                .text_color(crate::theme::tokens::fixed_rgb_ffffff())
                         })
                         .when(mono, |d| {
                             d.rounded(px(2.))
@@ -99,20 +99,20 @@ impl AppState {
                     ui::pill_button(self.rt.motion(), p, "＋ 通过 RSS 添加", false)
                         .when(liquid, |d| {
                             d.rounded(px(999.))
-                                .bg(gpui::rgba(0xffffff12))
-                                .border_color(gpui::rgba(0xffffff26))
-                                .text_color(gpui::rgba(0xe6f2ffff))
+                                .bg(crate::theme::tokens::fixed_rgba_ffffff12())
+                                .border_color(crate::theme::tokens::fixed_rgba_ffffff26())
+                                .text_color(crate::theme::tokens::fixed_rgba_e6f2ffff())
                         })
                         .when(maxi, |d| {
                             d.rounded(px(999.))
-                                .bg(gpui::rgb(0xffffff))
+                                .bg(crate::theme::tokens::fixed_rgb_ffffff())
                                 .border_color(p.ink)
                                 .text_color(p.ink)
                         })
                         .when(light && !maxi, |d| {
                             d.rounded(px(999.))
-                                .bg(gpui::rgba(0xffffffe6))
-                                .border_color(gpui::rgba(0xffffffd9))
+                                .bg(crate::theme::tokens::fixed_rgba_ffffffe6())
+                                .border_color(crate::theme::tokens::fixed_rgba_ffffffd9())
                                 .text_color(p.ink)
                         })
                         .when(mono, |d| {
@@ -143,7 +143,11 @@ impl AppState {
                     .pb(px(12.))
                     .pt(px(2.))
                     .border_b_2()
-                    .border_color(if on { p.accent } else { gpui::rgba(0x00000000) })
+                    .border_color(if on {
+                        p.accent
+                    } else {
+                        crate::theme::tokens::clear()
+                    })
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if on { p.accent } else { p.muted })
@@ -174,22 +178,22 @@ impl AppState {
             } else if maxi {
                 d.mb(px(16.))
                     .border_1()
-                    .border_color(gpui::rgb(0xdeddd6))
-                    .bg(gpui::rgb(0xffffff))
+                    .border_color(crate::theme::tokens::fixed_rgb_deddd6())
+                    .bg(crate::theme::tokens::fixed_rgb_ffffff())
                     .rounded(px(2.))
                     .child(inner)
             } else if light {
                 // 真壳 glass2 `.card`：白 45% 玻璃 + 白 72% 边 + 22 圆角。
                 d.border_1()
-                    .border_color(gpui::rgba(0xffffffb8))
-                    .bg(gpui::rgba(0xffffff73))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
+                    .bg(crate::theme::tokens::fixed_rgba_ffffff73())
                     .rounded(px(22.))
                     .child(inner)
             } else if liquid {
                 // 真壳液态玻璃 `.card`：白 5% 暗玻璃 + 白 12% 边 + 20 圆角。
                 d.border_1()
-                    .border_color(gpui::rgba(0xffffff1f))
-                    .bg(gpui::rgba(0xffffff0d))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
+                    .bg(crate::theme::tokens::fixed_rgba_ffffff0d())
                     .rounded(px(20.))
                     .child(inner)
             } else {
@@ -225,11 +229,15 @@ impl AppState {
             }
             if custom {
                 // 真壳玻璃包区块头：无底线，14 半粗标题 + 右侧 11 muted 尾标。
-                let title_c = if light { p.ink } else { gpui::rgba(0xeef6ffff) };
+                let title_c = if light {
+                    p.ink
+                } else {
+                    crate::theme::tokens::fixed_rgba_eef6ffff()
+                };
                 let tail_c = if light {
                     p.muted
                 } else {
-                    gpui::rgba(0xb9cde6ff)
+                    crate::theme::tokens::fixed_rgba_b9cde6ff()
                 };
                 return div()
                     .flex()
@@ -330,18 +338,18 @@ impl AppState {
                     .border_color(if maxi || mono {
                         p.line
                     } else if light {
-                        gpui::rgba(0x16223a14)
+                        crate::theme::tokens::fixed_rgba_16223a14()
                     } else {
-                        gpui::rgba(0xffffff1a)
+                        crate::theme::tokens::fixed_rgba_ffffff1a()
                     })
                     .bg(if maxi {
                         p.bg
                     } else if mono {
                         p.nav
                     } else if light {
-                        gpui::rgba(0xffffff8c)
+                        crate::theme::tokens::fixed_rgba_ffffff8c()
                     } else {
-                        gpui::rgba(0xffffff0b)
+                        crate::theme::tokens::fixed_rgba_ffffff0b()
                     })
                     .when(maxi || mono, |d| d.rounded(px(2.)))
                     .cursor_text()
@@ -399,11 +407,11 @@ impl AppState {
                 .line_height(px(11.))
                 .text_size(px(11.))
                 .text_color(if light {
-                    gpui::rgb(0xffffffff)
+                    crate::theme::tokens::fixed_rgb_ffffffff()
                 } else if mono {
                     p.on_accent
                 } else {
-                    gpui::rgb(0x141008)
+                    crate::theme::tokens::fixed_rgb_141008()
                 })
                 .cursor_pointer()
                 .hover(move |s| s.bg(go_accent2))
@@ -439,18 +447,18 @@ impl AppState {
                     .border_color(if maxi || mono {
                         p.line
                     } else if light {
-                        gpui::rgba(0xffffffd9)
+                        crate::theme::tokens::fixed_rgba_ffffffd9()
                     } else {
-                        gpui::rgba(0xffffff1a)
+                        crate::theme::tokens::fixed_rgba_ffffff1a()
                     })
                     .bg(if maxi {
-                        gpui::rgb(0xffffff)
+                        crate::theme::tokens::fixed_rgb_ffffff()
                     } else if mono {
                         p.nav
                     } else if light {
-                        gpui::rgba(0xffffffb8)
+                        crate::theme::tokens::fixed_rgba_ffffffb8()
                     } else {
-                        gpui::rgba(0xffffff0b)
+                        crate::theme::tokens::fixed_rgba_ffffff0b()
                     })
                     .when(maxi || mono, |d| d.rounded(px(2.)))
                     .child(icons::icon("search", 14., p.muted))
@@ -492,9 +500,9 @@ impl AppState {
                                 .border_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
                                     if light {
-                                        gpui::rgba(0x16223a1f)
+                                        crate::theme::tokens::fixed_rgba_16223a1f()
                                     } else if pstyle {
-                                        gpui::rgba(0xffffff1a)
+                                        crate::theme::tokens::fixed_rgba_ffffff1a()
                                     } else {
                                         p.line
                                     },
@@ -503,7 +511,7 @@ impl AppState {
                                 .when(pstyle, |d| {
                                     d.h(px(30.))
                                         .px(px(10.))
-                                        .bg(gpui::rgba(0x00000000))
+                                        .bg(crate::theme::tokens::clear())
                                         .line_height(px(11.))
                                         .text_size(px(11.))
                                 })
@@ -515,7 +523,7 @@ impl AppState {
                                     if light {
                                         p.muted
                                     } else if pstyle {
-                                        gpui::rgba(0xf7f4ee9e)
+                                        crate::theme::tokens::fixed_rgba_f7f4ee9e()
                                     } else {
                                         p.muted
                                     },
@@ -563,7 +571,7 @@ impl AppState {
                                     .text_color(if light {
                                         p.muted
                                     } else {
-                                        gpui::rgba(0xf7f4ee9e)
+                                        crate::theme::tokens::fixed_rgba_f7f4ee9e()
                                     })
                             })
                             .when(!pstyle, |d| d.text_size(px(11.5)).text_color(p.dim))
@@ -691,22 +699,25 @@ impl AppState {
                     .border_color(if maxi || mono {
                         p.line
                     } else if light {
-                        gpui::rgba(0x16223a14)
+                        crate::theme::tokens::fixed_rgba_16223a14()
                     } else {
-                        gpui::rgba(0xffffff1a)
+                        crate::theme::tokens::fixed_rgba_ffffff1a()
                     })
                     .bg(if light {
-                        gpui::rgba(0xffffff8c)
+                        crate::theme::tokens::fixed_rgba_ffffff8c()
                     } else if mono {
                         p.nav
                     } else {
-                        gpui::rgba(0xffffff0b)
+                        crate::theme::tokens::fixed_rgba_ffffff0b()
                     })
                     .line_height(px(12.5))
                     .text_size(px(12.5))
                     .when(mono, |d| d.font_family("Consolas"))
                     .text_color(p.ink)
-                    .when(maxi, |d| d.rounded(px(999.)).bg(gpui::rgb(0xffffff)))
+                    .when(maxi, |d| {
+                        d.rounded(px(999.))
+                            .bg(crate::theme::tokens::fixed_rgb_ffffff())
+                    })
                     .when(mono, |d| d.rounded(px(0.)));
             } else {
                 d = d
@@ -782,22 +793,22 @@ impl AppState {
                         if maxi || mono {
                             p.line
                         } else if light {
-                            gpui::rgba(0xffffffcc)
+                            crate::theme::tokens::white_80()
                         } else if liquid {
-                            gpui::rgba(0xffffff1f)
+                            crate::theme::tokens::fixed_rgba_ffffff1f()
                         } else {
                             p.surface_line()
                         },
                         p.accent,
                     ))
                     .bg(if maxi {
-                        gpui::rgb(0xffffff)
+                        crate::theme::tokens::fixed_rgb_ffffff()
                     } else if mono {
                         p.nav
                     } else if light {
-                        gpui::rgba(0xffffff8c)
+                        crate::theme::tokens::fixed_rgba_ffffff8c()
                     } else if liquid {
-                        gpui::rgba(0xffffff0d)
+                        crate::theme::tokens::fixed_rgba_ffffff0d()
                     } else {
                         p.surface()
                     })

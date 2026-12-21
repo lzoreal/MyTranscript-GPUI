@@ -3,7 +3,7 @@
 //! GPUI 0.3 的 `.tooltip(..)` 需要一个返回 `AnyView` 的闭包；这里把文字包成
 //! 一个最小 `Render` 视图，不依赖全局主题，固定用深色实底 + 浅色字。
 
-use gpui::{AnyView, App, Context, Render, Window, div, px, rgb, rgba};
+use gpui::{AnyView, App, Context, Render, Window, div, px};
 
 use gpui::prelude::*;
 
@@ -17,12 +17,12 @@ impl Render for TipText {
             .px(px(9.))
             .py(px(5.))
             .rounded(px(6.))
-            .bg(rgba(0x171411f5))
+            .bg(crate::theme::tokens::fixed_rgba_171411f5())
             .border_1()
-            .border_color(rgba(0xffffff1f))
+            .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
             .text_size(px(11.))
             .line_height(px(16.))
-            .text_color(rgb(0xf7f4ee))
+            .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
             .child(self.label.clone())
     }
 }

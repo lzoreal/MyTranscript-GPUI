@@ -56,7 +56,7 @@ impl AppState {
                     .bg(if on {
                         p.accent.opacity(0.08)
                     } else {
-                        gpui::rgba(0x00000000)
+                        crate::theme::tokens::clear()
                     })
                     .font_family("Consolas")
                     .text_size(px(11.))
@@ -187,7 +187,7 @@ impl AppState {
                     .bg(if on {
                         p.accent.opacity(0.08)
                     } else {
-                        gpui::rgba(0x00000000)
+                        crate::theme::tokens::clear()
                     })
                     .font_family("Consolas")
                     .text_size(px(11.))
@@ -225,7 +225,7 @@ impl AppState {
                 .px(px(16.))
                 .when(pad_l > 0., |d| d.pl(px(pad_l)))
                 .when(pad_r > 0., |d| d.pr(px(pad_r)))
-                .bg(gpui::rgba(0x0a0e0cff))
+                .bg(crate::theme::tokens::fixed_rgba_0a0e0cff())
                 .border_b_1()
                 .border_color(p.line)
                 .child(

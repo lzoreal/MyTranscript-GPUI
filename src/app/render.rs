@@ -479,7 +479,7 @@ impl Render for AppState {
                 .left_0()
                 .size_full()
                 .overflow_hidden();
-            let line = gpui::rgba(0xffffff07);
+            let line = crate::theme::tokens::fixed_rgba_ffffff07();
             let mut x = 0.;
             while x < vw {
                 grid = grid.child(
@@ -521,7 +521,7 @@ impl Render for AppState {
                         .top(px(0.))
                         .left(px(0.))
                         .size_full()
-                        .bg(gpui::rgb(0x070708)),
+                        .bg(crate::theme::tokens::fixed_rgb_070708()),
                 );
             }
             let body = self.page_body(&p, window, cx);
@@ -660,11 +660,11 @@ impl Render for AppState {
                             .h(px(80.))
                             .border_1()
                             .border_l_0()
-                            .border_color(gpui::rgba(0xffffff1a))
-                            .bg(gpui::rgba(0x121214d1))
+                            .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
+                            .bg(crate::theme::tokens::fixed_rgba_121214d1())
                             .rounded_r(px(14.))
                             .shadow(vec![gpui::BoxShadow {
-                                color: gpui::rgba(0x000000cc).into(),
+                                color: crate::theme::tokens::black_80().into(),
                                 offset: gpui::point(px(8.), px(0.)),
                                 blur_radius: px(26.),
                                 spread_radius: px(-10.),

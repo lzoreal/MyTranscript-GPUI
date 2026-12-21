@@ -129,11 +129,11 @@ impl AppState {
                 .px(px(32.))
                 .rounded(px(28.))
                 .border_1()
-                .border_color(gpui::rgba(0xffffffcc))
+                .border_color(crate::theme::tokens::white_80())
                 .bg(gpui::linear_gradient(
                     150.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xffffff45), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff9e(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff45(), 1.),
                 ))
                 .flex()
                 .flex_col()
@@ -151,7 +151,7 @@ impl AppState {
                         .text_size(px(56.))
                         .line_height(px(64.))
                         .font_weight(FontWeight::EXTRA_BOLD)
-                        .text_color(gpui::rgb(0x16223a))
+                        .text_color(crate::theme::tokens::fixed_rgb_16223a())
                         .child("统计与年度回顾"),
                 )
                 .child(
@@ -173,15 +173,27 @@ impl AppState {
                 .py(px(26.))
                 .rounded(px(30.))
                 .border_1()
-                .border_color(gpui::rgba(0xffffff29))
+                .border_color(crate::theme::tokens::fixed_rgba_ffffff29())
                 .bg(gpui::linear_gradient(
                     150.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x090f1b6b), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_090f1b6b(), 1.),
                 ))
                 // 真壳两团 radial：620×220 @ 8% -30% 青、560×200 @ 92% -40% 紫。
-                .child(radial_glow(gpui::rgba(0x8fe3ff3d), 620., 220., 89., -42.))
-                .child(radial_glow(gpui::rgba(0xc9b4ff38), 560., 200., 1022., -56.))
+                .child(radial_glow(
+                    crate::theme::tokens::fixed_rgba_8fe3ff3d(),
+                    620.,
+                    220.,
+                    89.,
+                    -42.,
+                ))
+                .child(radial_glow(
+                    crate::theme::tokens::fixed_rgba_c9b4ff38(),
+                    560.,
+                    200.,
+                    1022.,
+                    -56.,
+                ))
                 .flex()
                 .flex_col()
                 .child(
@@ -205,7 +217,7 @@ impl AppState {
                         .max_w(px(560.))
                         .text_size(px(12.5))
                         .line_height(px(20.))
-                        .text_color(gpui::rgb(0xa3b8d5))
+                        .text_color(crate::theme::tokens::fixed_rgb_a3b8d5())
                         .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
                 )
         } else {
@@ -231,8 +243,8 @@ impl AppState {
                     .px(px(20.))
                     .py(px(18.))
                     .border_1()
-                    .border_color(gpui::rgba(0x334039ff))
-                    .bg(gpui::rgba(0x0b100eff))
+                    .border_color(crate::theme::tokens::fixed_rgba_334039ff())
+                    .bg(crate::theme::tokens::fixed_rgba_0b100eff())
             })
         };
         let mut range_bar = div().flex().items_center().gap(px(8.)).mb(px(14.));
@@ -371,7 +383,7 @@ impl AppState {
                                 .py(px(11.))
                                 .my(px(6.))
                                 .rounded(px(16.))
-                                .bg(gpui::rgba(0xffffff0b))
+                                .bg(crate::theme::tokens::fixed_rgba_ffffff0b())
                         })
                         .when(!lg, |d| {
                             d.py(px(if surv { 7. } else { 8. }))
@@ -398,7 +410,11 @@ impl AppState {
                                         } else {
                                             12.5
                                         }))
-                                        .text_color(if lg { gpui::rgb(0xe6efff) } else { p.ink })
+                                        .text_color(if lg {
+                                            crate::theme::tokens::fixed_rgb_e6efff()
+                                        } else {
+                                            p.ink
+                                        })
                                         .child(short(&name, 40)),
                                 )
                                 .child(
@@ -459,11 +475,11 @@ impl AppState {
                     .py(px(20.))
                     .rounded(px(26.))
                     .border_1()
-                    .border_color(gpui::rgba(0xffffff24))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                     .bg(gpui::linear_gradient(
                         155.,
-                        gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
                     ))
                     .child(
                         div()
@@ -473,18 +489,18 @@ impl AppState {
                             .pb(px(10.))
                             .mb(px(4.))
                             .border_b_1()
-                            .border_color(gpui::rgba(0xffffff1a))
+                            .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
                             .child(
                                 div()
                                     .text_size(px(15.))
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(gpui::rgb(0xeef7ff))
+                                    .text_color(crate::theme::tokens::fixed_rgb_eef7ff())
                                     .child("听最多的节目"),
                             )
                             .child(
                                 div()
                                     .text_size(px(11.))
-                                    .text_color(gpui::rgb(0x8ea6c6))
+                                    .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                                     .child(small),
                             ),
                     )
@@ -517,7 +533,7 @@ impl AppState {
                         .py(px(8.))
                         .my(px(3.))
                         .rounded(px(16.))
-                        .bg(gpui::rgba(0xffffff0b))
+                        .bg(crate::theme::tokens::fixed_rgba_ffffff0b())
                 })
                 .when(!lg, |d| {
                     d.py(px(if surv { 7. } else { 8. }))
@@ -617,11 +633,11 @@ impl AppState {
                 .py(px(20.))
                 .rounded(px(26.))
                 .border_1()
-                .border_color(gpui::rgba(0xffffff24))
+                .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                 .bg(gpui::linear_gradient(
                     155.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
                 ))
                 .child(
                     div()
@@ -631,18 +647,18 @@ impl AppState {
                         .pb(px(10.))
                         .mb(px(4.))
                         .border_b_1()
-                        .border_color(gpui::rgba(0xffffff1a))
+                        .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
                         .child(
                             div()
                                 .text_size(px(15.))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(gpui::rgb(0xeef7ff))
+                                .text_color(crate::theme::tokens::fixed_rgb_eef7ff())
                                 .child("最近 7 天"),
                         )
                         .child(
                             div()
                                 .text_size(px(11.))
-                                .text_color(gpui::rgb(0x8ea6c6))
+                                .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                                 .child("点一天看明细"),
                         ),
                 )

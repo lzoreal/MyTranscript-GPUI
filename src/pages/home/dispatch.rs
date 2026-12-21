@@ -408,7 +408,7 @@ impl AppState {
         let kicker = self
             .region_text("home.kicker", "PERSONAL PODCAST LEDGER · 12月12日星期六")
             .to_uppercase();
-        let edge = gpui::rgba(0x334039ff);
+        let edge = crate::theme::tokens::fixed_rgba_334039ff();
 
         // —— mast 框 ——
         let title_col = div()
@@ -500,8 +500,8 @@ impl AppState {
             .border_color(edge)
             .bg(gpui::linear_gradient(
                 180.,
-                gpui::linear_color_stop(gpui::rgba(0x141b18ff), 0.),
-                gpui::linear_color_stop(gpui::rgba(0x0b100eff), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_141b18ff(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0b100eff(), 1.),
             ))
             .child(
                 div()
@@ -907,7 +907,11 @@ impl AppState {
                             .py(px(5.))
                             .border_1()
                             .border_color(if on { p.line } else { p.accent })
-                            .bg(if on { gpui::rgba(0x00000000) } else { p.accent })
+                            .bg(if on {
+                                crate::theme::tokens::clear()
+                            } else {
+                                p.accent
+                            })
                             .font_family("Consolas")
                             .text_size(px(10.5))
                             .text_color(if on {

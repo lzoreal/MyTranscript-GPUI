@@ -7,7 +7,7 @@ use crate::form::Field;
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, MouseButton, div, px, rgba};
+use gpui::{Div, FontWeight, MouseButton, div, px};
 
 impl AppState {
     pub(in crate::pages) fn library_liquid(
@@ -76,14 +76,14 @@ impl AppState {
             .border_color(if focused {
                 p.accent
             } else if light {
-                gpui::rgba(0xffffffd9)
+                crate::theme::tokens::fixed_rgba_ffffffd9()
             } else {
-                rgba(0xffffff24)
+                crate::theme::tokens::fixed_rgba_ffffff24()
             })
             .bg(if light {
-                gpui::rgba(0xffffffb3)
+                crate::theme::tokens::fixed_rgba_ffffffb3()
             } else {
-                rgba(0x060a1466)
+                crate::theme::tokens::fixed_rgba_060a1466()
             })
             .cursor_text()
             .child(icons::icon("search", 14., p.muted))
@@ -199,18 +199,18 @@ impl AppState {
                 .rounded(if light { px(22.) } else { px(18.) })
                 .border_1()
                 .border_color(if light {
-                    gpui::rgba(0xffffffcc)
+                    crate::theme::tokens::white_80()
                 } else {
-                    rgba(0xffffff1c)
+                    crate::theme::tokens::fixed_rgba_ffffff1c()
                 })
                 .bg(if light {
                     gpui::linear_gradient(
                         160.,
-                        gpui::linear_color_stop(gpui::rgba(0xfffffff2), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0xffffff8c), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_fffffff2(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8c(), 1.),
                     )
                 } else {
-                    gpui::Background::from(rgba(0xffffff0d))
+                    gpui::Background::from(crate::theme::tokens::fixed_rgba_ffffff0d())
                 })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -281,9 +281,9 @@ impl AppState {
                                 .items_center()
                                 .rounded(px(8.))
                                 .bg(if light {
-                                    gpui::rgba(0x16223a12)
+                                    crate::theme::tokens::fixed_rgba_16223a12()
                                 } else {
-                                    rgba(0xffffff12)
+                                    crate::theme::tokens::fixed_rgba_ffffff12()
                                 })
                                 .text_size(px(10.5))
                                 .text_color(p.muted)
@@ -297,9 +297,9 @@ impl AppState {
                                 .items_center()
                                 .rounded(px(8.))
                                 .bg(if light {
-                                    gpui::rgba(0x16223a12)
+                                    crate::theme::tokens::fixed_rgba_16223a12()
                                 } else {
-                                    rgba(0xffffff12)
+                                    crate::theme::tokens::fixed_rgba_ffffff12()
                                 })
                                 .text_size(px(10.5))
                                 .text_color(p.muted)
@@ -329,14 +329,14 @@ impl AppState {
                             .rounded_full()
                             .border_1()
                             .border_color(if light {
-                                gpui::rgba(0xffffffcc)
+                                crate::theme::tokens::white_80()
                             } else {
-                                rgba(0xffffff24)
+                                crate::theme::tokens::fixed_rgba_ffffff24()
                             })
                             .bg(if light {
-                                gpui::rgba(0xffffff8c)
+                                crate::theme::tokens::fixed_rgba_ffffff8c()
                             } else {
-                                rgba(0xffffff0a)
+                                crate::theme::tokens::white_04()
                             })
                             .text_size(px(11.))
                             .text_color(p.soft)
@@ -353,14 +353,14 @@ impl AppState {
                 .rounded(if light { px(22.) } else { px(20.) })
                 .border_1()
                 .border_color(if light {
-                    gpui::rgba(0xffffffc7)
+                    crate::theme::tokens::fixed_rgba_ffffffc7()
                 } else {
-                    rgba(0xffffff1c)
+                    crate::theme::tokens::fixed_rgba_ffffff1c()
                 })
                 .bg(if light {
-                    gpui::rgba(0xffffff59)
+                    crate::theme::tokens::fixed_rgba_ffffff59()
                 } else {
-                    rgba(0xffffff0d)
+                    crate::theme::tokens::fixed_rgba_ffffff0d()
                 })
                 .flex()
                 .flex_col()

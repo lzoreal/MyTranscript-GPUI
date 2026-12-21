@@ -114,7 +114,7 @@ impl AppState {
             )
             .child({
                 let (btn_bg, btn_fg) = if surv {
-                    (p.accent, gpui::rgba(0xffffffff))
+                    (p.accent, crate::theme::tokens::white_solid())
                 } else if p.kind == crate::theme::Kind::Console {
                     (p.accent, p.bg)
                 } else {
@@ -299,12 +299,12 @@ impl AppState {
                 .bg(if p.kind == crate::theme::Kind::Console {
                     crate::theme::tokens::tab_dark()
                 } else if surv {
-                    gpui::rgba(0x0a0e0cff)
+                    crate::theme::tokens::fixed_rgba_0a0e0cff()
                 } else if p.pack == crate::theme::Pack::Glass2 {
                     // GPUI 没有 backdrop-filter，高透明度会把正文透上来；用 98% 白近似磨砂玻璃。
-                    gpui::rgba(0xf7f9fffa)
+                    crate::theme::tokens::fixed_rgba_f7f9fffa()
                 } else if p.pack == crate::theme::Pack::MinimalMaxi {
-                    gpui::rgba(0xffffffff)
+                    crate::theme::tokens::white_solid()
                 } else {
                     p.bg
                 });
@@ -319,34 +319,41 @@ impl AppState {
                 |d| {
                     d.bg(gpui::linear_gradient(
                         165.,
-                        gpui::linear_color_stop(gpui::rgba(0x182640ff), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x070c17ff), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_182640ff(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_070c17ff(), 1.),
                     ))
                 },
             )
-            .when(surv, |d| d.border_1().border_color(gpui::rgba(0x334039ff)))
+            .when(surv, |d| {
+                d.border_1()
+                    .border_color(crate::theme::tokens::fixed_rgba_334039ff())
+            })
             .when(p.pack == crate::theme::Pack::MonoTech, |d| {
                 d.border_1()
-                    .border_color(gpui::rgba(0x2a2c2eff))
-                    .bg(gpui::rgba(0x0b0d0fff))
+                    .border_color(crate::theme::tokens::fixed_rgba_2a2c2eff())
+                    .bg(crate::theme::tokens::fixed_rgba_0b0d0fff())
             })
             .when(!surv && p.pack == crate::theme::Pack::LiquidGlass, |d| {
                 d.rounded(px(30.))
                     .border_1()
-                    .border_color(gpui::rgba(0xffffff33))
+                    .border_color(crate::theme::tokens::white_20())
             })
             .when(p.pack == crate::theme::Pack::Glass2, |d| {
                 d.rounded(px(26.))
                     .border_1()
-                    .border_color(gpui::rgba(0xffffffe0))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffffe0())
             })
             .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
                 d.rounded(px(999.))
                     .border_1()
                     .border_color(p.line)
                     .shadow(vec![
-                        gpui::BoxShadow::new(px(0.), px(30.), gpui::rgba(0x00000066).into())
-                            .blur_radius(px(70.)),
+                        gpui::BoxShadow::new(
+                            px(0.),
+                            px(30.),
+                            crate::theme::tokens::black_40().into(),
+                        )
+                        .blur_radius(px(70.)),
                     ])
             })
             .when(
@@ -491,8 +498,8 @@ impl AppState {
                             .h(px(vh * 0.42))
                             .bg(gpui::linear_gradient(
                                 180.,
-                                gpui::linear_color_stop(gpui::rgba(0x000000b3), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0x00000000), 1.),
+                                gpui::linear_color_stop(crate::theme::tokens::black_70(), 0.),
+                                gpui::linear_color_stop(crate::theme::tokens::clear(), 1.),
                             )),
                     )
                     .child(
@@ -504,8 +511,8 @@ impl AppState {
                             .h(px(vh * 0.5))
                             .bg(gpui::linear_gradient(
                                 180.,
-                                gpui::linear_color_stop(gpui::rgba(0x00000000), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0x000000cc), 1.),
+                                gpui::linear_color_stop(crate::theme::tokens::clear(), 0.),
+                                gpui::linear_color_stop(crate::theme::tokens::black_80(), 1.),
                             )),
                     )
                     .child(
@@ -530,7 +537,7 @@ impl AppState {
                                     .text_size(px(h2))
                                     .line_height(px(h2 * 1.02))
                                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                                    .text_color(gpui::rgb(0xf7f4ee))
+                                    .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
                                     .child(ep.title.clone()),
                             )
                             .child(
@@ -539,7 +546,7 @@ impl AppState {
                                     .text_size(px(11.5))
                                     .line_height(px(16.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(gpui::rgba(0xf7f4ee8f))
+                                    .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8f())
                                     .child(format!("{} · {}", ep.date, clock(duration))),
                             ),
                     ),
@@ -590,8 +597,8 @@ impl AppState {
                     .bg(p.overlay_bg())
                     .when(surv, |d| {
                         d.rounded(px(0.))
-                            .bg(gpui::rgba(0x0a0e0cff))
-                            .border_color(gpui::rgba(0x334039ff))
+                            .bg(crate::theme::tokens::fixed_rgba_0a0e0cff())
+                            .border_color(crate::theme::tokens::fixed_rgba_334039ff())
                     })
                     .text_size(px(12.))
                     .text_color(p.ink)

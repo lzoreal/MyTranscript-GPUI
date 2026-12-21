@@ -281,45 +281,45 @@ impl AppState {
             .when(surv, |el| {
                 el.bg(gpui::linear_gradient(
                     115.,
-                    gpui::linear_color_stop(gpui::rgba(0x3e1613ff), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x28100eff), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_3e1613ff(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_28100eff(), 1.),
                 ))
-                .border_color(gpui::rgba(0x5c2a24ff))
+                .border_color(crate::theme::tokens::fixed_rgba_5c2a24ff())
             })
             .when(mt, |el| {
                 el.bg(gpui::linear_gradient(
                     115.,
-                    gpui::linear_color_stop(gpui::rgba(0x435123ff), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x2c351aff), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_435123ff(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_2c351aff(), 1.),
                 ))
-                .border_color(gpui::rgba(0xc6ff3d4d))
+                .border_color(crate::theme::tokens::fixed_rgba_c6ff3d4d())
             })
             .when(mx, |el| {
                 // 真壳 minimal-maxi 节目 hero：与单集页同款浅粉渐变、细粉描边、8px 圆角。
                 el.gap(px(16.))
                     .px(px(22.))
                     .py(px(18.))
-                    .border_color(gpui::rgba(0xe4938d80))
+                    .border_color(crate::theme::tokens::fixed_rgba_e4938d80())
                     .bg(gpui::linear_gradient(
                         135.,
-                        gpui::linear_color_stop(gpui::rgba(0xf8cbc6ff), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0xf3b5b0ff), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f8cbc6ff(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f3b5b0ff(), 1.),
                     ))
             })
             .when(g2, |el| {
                 // 真壳 `.detail-hero`：115° 的 accent 12%→28% 分别与 --panel/.45、--panel2/.62 混色。
                 el.bg(gpui::linear_gradient(
                     115.,
-                    gpui::linear_color_stop(gpui::rgba(0xd0d8ff84), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xadbbfce9), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_d0d8ff84(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_adbbfce9(), 1.),
                 ))
             })
             .when(lg, |el| {
                 // LG：同一公式代入 accent #8fe3ff、panel .055、panel2 .085 → 青蓝玻璃渐变。
                 el.bg(gpui::linear_gradient(
                     115.,
-                    gpui::linear_color_stop(gpui::rgba(0xafebff2b), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xa3e8ff57), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_afebff2b(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_a3e8ff57(), 1.),
                 ))
             })
             .when(!surv && !mt && !mx && !g2 && !lg, |el| {

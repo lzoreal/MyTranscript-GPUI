@@ -4,7 +4,7 @@ use super::super::*;
 use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{Context, Div, FontWeight, Hsla, div, px, rgba};
+use gpui::{Context, Div, FontWeight, Hsla, div, px};
 
 impl AppState {
     /// 列表点进来查看单集详情（不影响正在播放的队列位置）。
@@ -31,7 +31,7 @@ impl AppState {
                 .text_size(px(11.))
                 .line_height(px(11.))
                 .font_weight(FontWeight::EXTRA_BOLD)
-                .text_color(gpui::rgba(0xf7f4ee9e))
+                .text_color(crate::theme::tokens::fixed_rgba_f7f4ee9e())
                 .child(ui::tracked(title))
         } else if mx {
             // 真壳 minimal-maxi `.section-title`：无衬线 15 粗体，无顶部虚线。
@@ -72,7 +72,8 @@ impl AppState {
                 13.
             }))
             .when(p.pack.poster(), |d| {
-                d.border_b_1().border_color(gpui::rgba(0xffffff1a))
+                d.border_b_1()
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
             })
             .when(!p.pack.poster() && !mx, |d| {
                 d.border_t_1().border_color(p.line)
@@ -169,18 +170,22 @@ impl AppState {
         let is_playing_row = cur_ep_id.as_deref() == Some(ep.id.as_str());
         let is_live_row = is_playing_row && self.library.playing();
         let play_col = if poster {
-            self.rt
-                .motion()
-                .hover_color(&play_key, gpui::rgba(0xf7f4eeb8), p.accent)
+            self.rt.motion().hover_color(
+                &play_key,
+                crate::theme::tokens::fixed_rgba_f7f4eeb8(),
+                p.accent,
+            )
         } else {
             self.rt
                 .motion()
                 .hover_color(&play_key, p.muted, p.accent_ink)
         };
         let add_col = if poster {
-            self.rt
-                .motion()
-                .hover_color(&add_key, gpui::rgba(0xf7f4eeb8), p.accent)
+            self.rt.motion().hover_color(
+                &add_key,
+                crate::theme::tokens::fixed_rgba_f7f4eeb8(),
+                p.accent,
+            )
         } else {
             self.rt
                 .motion()
@@ -225,7 +230,7 @@ impl AppState {
         let mut row = row_bg;
         if !last || poster {
             row = row.border_b_1().border_color(if poster {
-                gpui::rgba(0xffffff14)
+                crate::theme::tokens::white_08()
             } else {
                 p.line
             });
@@ -251,8 +256,11 @@ impl AppState {
                         .right(px(0.))
                         .bg(gpui::linear_gradient(
                             90.,
-                            gpui::linear_color_stop(gpui::rgba(0xfd5c4724), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0x00000000), 0.5),
+                            gpui::linear_color_stop(
+                                crate::theme::tokens::fixed_rgba_fd5c4724(),
+                                0.,
+                            ),
+                            gpui::linear_color_stop(crate::theme::tokens::clear(), 0.5),
                         )),
                 );
         }
@@ -300,7 +308,7 @@ impl AppState {
                         .when(poster, |d| {
                             d.text_size(px(12.))
                                 .line_height(px(18.6))
-                                .text_color(gpui::rgba(0xf7f4ee8c))
+                                .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8c())
                         })
                         .when(!poster, |d| {
                             d.text_size(px(10.5))
@@ -336,10 +344,13 @@ impl AppState {
                         .when(!poster, |d| d.size(px(32.)))
                         .when(poster, |d| {
                             d.rounded_full()
-                                .bg(rgba(0xffffff12))
+                                .bg(crate::theme::tokens::fixed_rgba_ffffff12())
                                 .border_1()
-                                .border_color(rgba(0xffffff14))
-                                .hover(|s| s.bg(rgba(0xfd5c472e)).border_color(rgba(0xfd5c4770)))
+                                .border_color(crate::theme::tokens::white_08())
+                                .hover(|s| {
+                                    s.bg(crate::theme::tokens::fixed_rgba_fd5c472e())
+                                        .border_color(crate::theme::tokens::fixed_rgba_fd5c4770())
+                                })
                         })
                         .flex()
                         .items_center()
@@ -375,10 +386,13 @@ impl AppState {
                         .when(!poster, |d| d.size(px(32.)))
                         .when(poster, |d| {
                             d.rounded_full()
-                                .bg(rgba(0xffffff12))
+                                .bg(crate::theme::tokens::fixed_rgba_ffffff12())
                                 .border_1()
-                                .border_color(rgba(0xffffff14))
-                                .hover(|s| s.bg(rgba(0xfd5c472e)).border_color(rgba(0xfd5c4770)))
+                                .border_color(crate::theme::tokens::white_08())
+                                .hover(|s| {
+                                    s.bg(crate::theme::tokens::fixed_rgba_fd5c472e())
+                                        .border_color(crate::theme::tokens::fixed_rgba_fd5c4770())
+                                })
                         })
                         .flex()
                         .items_center()
@@ -448,7 +462,7 @@ impl AppState {
                 .when(!poster, |d| d.py(px(9.)))
                 .border_b_1()
                 .border_color(if poster {
-                    gpui::rgba(0xffffff14)
+                    crate::theme::tokens::white_08()
                 } else {
                     p.line
                 });
@@ -478,7 +492,7 @@ impl AppState {
                     .p(px(0.))
                     .border_0()
                     .rounded(px(0.))
-                    .bg(gpui::rgba(0x00000000))
+                    .bg(crate::theme::tokens::clear())
             })
             .when(!poster, |d| {
                 d.p(px(18.))

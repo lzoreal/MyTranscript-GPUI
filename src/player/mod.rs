@@ -37,19 +37,19 @@ pub(super) fn island_glass(p: &Palette, d: gpui::Div) -> gpui::Div {
     match p.pack {
         crate::theme::Pack::Glass2 => d
             .rounded(gpui::px(22.))
-            .border_color(gpui::rgba(0xffffffb8))
+            .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
             .bg(gpui::linear_gradient(
                 160.,
-                gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
-                gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
             )),
         crate::theme::Pack::LiquidGlass => d
             .rounded(gpui::px(26.))
-            .border_color(gpui::rgba(0xffffff24))
+            .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
             .bg(gpui::linear_gradient(
                 155.,
-                gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
             )),
         _ => d,
     }
@@ -109,10 +109,18 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> gpui::Div {
         use crate::app::Page;
-        use gpui::{FontWeight, div, px, rgb, rgba};
+        use gpui::{FontWeight, div, px};
         let btn = |id: &'static str, label: &'static str, primary: bool| {
-            let bg = if primary { p.accent } else { rgba(0xffffff12) };
-            let fg = if primary { rgb(0x140b0a) } else { p.ink };
+            let bg = if primary {
+                p.accent
+            } else {
+                crate::theme::tokens::fixed_rgba_ffffff12()
+            };
+            let fg = if primary {
+                crate::theme::tokens::fixed_rgb_140b0a()
+            } else {
+                p.ink
+            };
             div()
                 .id(id)
                 .px(px(18.))
@@ -121,9 +129,9 @@ impl AppState {
                 .bg(bg)
                 .border_1()
                 .border_color(if primary {
-                    rgba(0x00000000)
+                    crate::theme::tokens::clear()
                 } else {
-                    rgba(0xffffff26)
+                    crate::theme::tokens::fixed_rgba_ffffff26()
                 })
                 .cursor_pointer()
                 .text_size(px(12.))
@@ -145,9 +153,9 @@ impl AppState {
                 div()
                     .size(px(54.))
                     .rounded_full()
-                    .bg(rgba(0xffffff0d))
+                    .bg(crate::theme::tokens::fixed_rgba_ffffff0d())
                     .border_1()
-                    .border_color(rgba(0xffffff1c))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1c())
                     .flex()
                     .items_center()
                     .justify_center()

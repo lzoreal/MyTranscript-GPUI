@@ -587,20 +587,20 @@ impl AppState {
             // 浮岛主题走真壳 `.card` 玻璃渐变，而不是普通白底卡片。
             .when(p.pack == crate::theme::Pack::Glass2, |d| {
                 d.rounded(px(22.))
-                    .border_color(gpui::rgba(0xffffffb8))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
                     .bg(gpui::linear_gradient(
                         160.,
-                        gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
                     ))
             })
             .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
                 d.rounded(px(26.))
-                    .border_color(gpui::rgba(0xffffff24))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                     .bg(gpui::linear_gradient(
                         155.,
-                        gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
                     ))
             })
             .child(sub_title(p, "快速记录", ""))
@@ -767,22 +767,34 @@ impl AppState {
                 .rounded(p.card_r())
                 .bg(p.surface())
                 .when(p.pack == crate::theme::Pack::Glass2, |d| {
-                    d.rounded(px(22.)).border_color(gpui::rgba(0xffffffb8)).bg(
-                        gpui::linear_gradient(
+                    d.rounded(px(22.))
+                        .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
+                        .bg(gpui::linear_gradient(
                             160.,
-                            gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
-                        ),
-                    )
+                            gpui::linear_color_stop(
+                                crate::theme::tokens::fixed_rgba_ffffff8f(),
+                                0.,
+                            ),
+                            gpui::linear_color_stop(
+                                crate::theme::tokens::fixed_rgba_ffffff42(),
+                                1.,
+                            ),
+                        ))
                 })
                 .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                    d.rounded(px(26.)).border_color(gpui::rgba(0xffffff24)).bg(
-                        gpui::linear_gradient(
+                    d.rounded(px(26.))
+                        .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
+                        .bg(gpui::linear_gradient(
                             155.,
-                            gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                            gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
-                        ),
-                    )
+                            gpui::linear_color_stop(
+                                crate::theme::tokens::fixed_rgba_ffffff1a(),
+                                0.,
+                            ),
+                            gpui::linear_color_stop(
+                                crate::theme::tokens::fixed_rgba_0a122038(),
+                                1.,
+                            ),
+                        ))
                 });
         }
         recent = recent.child(sub_title(

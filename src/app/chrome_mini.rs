@@ -230,7 +230,7 @@ impl AppState {
             };
             let total = if self.library.live() { 0 } else { ep.seconds };
             let mono = "Consolas";
-            let edge = gpui::rgba(0x334039ff);
+            let edge = crate::theme::tokens::fixed_rgba_334039ff();
             let step = |id: &'static str, icon: &'static str| {
                 div()
                     .id(id)
@@ -270,7 +270,7 @@ impl AppState {
                         .py(px(10.))
                         .border_1()
                         .border_color(edge)
-                        .bg(gpui::rgba(0x0a0e0cff))
+                        .bg(crate::theme::tokens::fixed_rgba_0a0e0cff())
                         .shadow(vec![
                             gpui::BoxShadow::new(
                                 px(0.),
@@ -430,41 +430,62 @@ impl AppState {
         // 规则取值（Glass2 白玻璃大圆角、LG 深海军蓝渐变+青紫渐变播放键、极简白胶囊、
         // 单色直角深底、新闻/影集直角无影、Spotify 黑底、Apple 白玻璃）。
         let base_shadow = || {
-            gpui::BoxShadow::new(px(0.), px(24.), gpui::rgba(0x000000b3).into())
+            gpui::BoxShadow::new(px(0.), px(24.), crate::theme::tokens::black_70().into())
                 .blur_radius(px(55.))
                 .spread_radius(px(-30.))
         };
         let (mini_r, mini_bg, mini_border, mini_shadow) = match p.pack {
             crate::theme::Pack::Glass2 => (
                 20.,
-                gpui::rgba(0xffffff99),
-                gpui::rgba(0xffffffcc),
+                crate::theme::tokens::fixed_rgba_ffffff99(),
+                crate::theme::tokens::white_80(),
                 Some(
-                    gpui::BoxShadow::new(px(0.), px(20.), gpui::rgba(0x1e2e5873).into())
-                        .blur_radius(px(40.))
-                        .spread_radius(px(-30.)),
+                    gpui::BoxShadow::new(
+                        px(0.),
+                        px(20.),
+                        crate::theme::tokens::fixed_rgba_1e2e5873().into(),
+                    )
+                    .blur_radius(px(40.))
+                    .spread_radius(px(-30.)),
                 ),
             ),
             crate::theme::Pack::LiquidGlass => (
                 26.,
-                gpui::rgba(0x090e1abd),
-                gpui::rgba(0xffffff2e),
+                crate::theme::tokens::fixed_rgba_090e1abd(),
+                crate::theme::tokens::white_18(),
                 Some(
-                    gpui::BoxShadow::new(px(0.), px(30.), gpui::rgba(0x00040ef2).into())
-                        .blur_radius(px(74.))
-                        .spread_radius(px(-30.)),
+                    gpui::BoxShadow::new(
+                        px(0.),
+                        px(30.),
+                        crate::theme::tokens::fixed_rgba_00040ef2().into(),
+                    )
+                    .blur_radius(px(74.))
+                    .spread_radius(px(-30.)),
                 ),
             ),
-            crate::theme::Pack::MinimalMaxi => {
-                (999., gpui::rgb(0xffffff), gpui::rgb(0xdeddd6), None)
-            }
-            crate::theme::Pack::MonoTech => (0., gpui::rgb(0x0b0d0f), gpui::rgb(0x2a2c2e), None),
+            crate::theme::Pack::MinimalMaxi => (
+                999.,
+                crate::theme::tokens::fixed_rgb_ffffff(),
+                crate::theme::tokens::fixed_rgb_deddd6(),
+                None,
+            ),
+            crate::theme::Pack::MonoTech => (
+                0.,
+                crate::theme::tokens::fixed_rgb_0b0d0f(),
+                crate::theme::tokens::fixed_rgb_2a2c2e(),
+                None,
+            ),
             _ => match p.kind {
-                Kind::Apple => (8., gpui::rgba(0xffffffe6), p.line, Some(base_shadow())),
+                Kind::Apple => (
+                    8.,
+                    crate::theme::tokens::fixed_rgba_ffffffe6(),
+                    p.line,
+                    Some(base_shadow()),
+                ),
                 Kind::Spotify => (
                     8.,
-                    gpui::rgb(0x121212),
-                    gpui::rgb(0x2c2c2c),
+                    crate::theme::tokens::fixed_rgb_121212(),
+                    crate::theme::tokens::fixed_rgb_2c2c2c(),
                     Some(base_shadow()),
                 ),
                 Kind::News => (0., p.panel, p.ink, None),
@@ -494,8 +515,8 @@ impl AppState {
         pill = if p.pack == crate::theme::Pack::LiquidGlass {
             pill.bg(gpui::linear_gradient(
                 160.,
-                gpui::linear_color_stop(gpui::rgba(0x192234ff), 0.),
-                gpui::linear_color_stop(gpui::rgba(0x090e1aff), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_192234ff(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_090e1aff(), 1.),
             ))
         } else {
             pill.bg(mini_bg)
@@ -504,7 +525,7 @@ impl AppState {
             pill = pill.shadow(vec![sh]);
         }
         let play_icon_color = if p.pack == crate::theme::Pack::LiquidGlass {
-            gpui::rgba(0x05101bff)
+            crate::theme::tokens::fixed_rgba_05101bff()
         } else {
             p.on_accent
         };
@@ -526,8 +547,8 @@ impl AppState {
         play_btn = if p.pack == crate::theme::Pack::LiquidGlass {
             play_btn.bg(gpui::linear_gradient(
                 140.,
-                gpui::linear_color_stop(gpui::rgba(0x9fe8ffff), 0.),
-                gpui::linear_color_stop(gpui::rgba(0xc9b4ffff), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_9fe8ffff(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_c9b4ffff(), 1.),
             ))
         } else {
             play_btn.bg(p.accent)

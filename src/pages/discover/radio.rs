@@ -174,12 +174,12 @@ impl AppState {
                             .border_color(if on {
                                 p.accent.opacity(0.65)
                             } else {
-                                gpui::rgba(0xffffff14)
+                                crate::theme::tokens::white_08()
                             })
                             .bg(if on {
                                 p.accent.opacity(0.16)
                             } else {
-                                gpui::rgba(0xffffff0a)
+                                crate::theme::tokens::white_04()
                             })
                     })
                     .when(!poster && on, |d| d.bg(p.accent.opacity(0.1)))
@@ -306,8 +306,8 @@ impl AppState {
                     .w_full()
                     .rounded(px(8.))
                     .border_1()
-                    .border_color(gpui::rgba(0xfd5c472e))
-                    .bg(gpui::rgba(0xfd5c470f))
+                    .border_color(crate::theme::tokens::fixed_rgba_fd5c472e())
+                    .bg(crate::theme::tokens::fixed_rgba_fd5c470f())
                     .text_size(px(12.5))
                     .text_color(p.ink)
                     .child(radio_err.clone());
@@ -387,7 +387,7 @@ impl AppState {
                                 div()
                                     .size(px(40.))
                                     .rounded(px(8.))
-                                    .bg(gpui::rgba(0xffffff14)),
+                                    .bg(crate::theme::tokens::white_08()),
                             )
                             .child(
                                 div()
@@ -400,14 +400,14 @@ impl AppState {
                                             .h(px(11.))
                                             .w(px(0.62 * card_w))
                                             .rounded(px(4.))
-                                            .bg(gpui::rgba(0xffffff14)),
+                                            .bg(crate::theme::tokens::white_08()),
                                     )
                                     .child(
                                         div()
                                             .h(px(9.))
                                             .w(px(0.4 * card_w))
                                             .rounded(px(4.))
-                                            .bg(gpui::rgba(0xffffff0d)),
+                                            .bg(crate::theme::tokens::fixed_rgba_ffffff0d()),
                                     ),
                             ),
                     );

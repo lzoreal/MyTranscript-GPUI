@@ -6,7 +6,7 @@ use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{
     Animation, AnimationExt, AnyElement, BoxShadow, MouseButton, div, linear_color_stop,
-    linear_gradient, px, rgba,
+    linear_gradient, px,
 };
 impl AppState {
     /// 真壳 `#drawer`（剧集栏）：右侧整高抽屉 368×700，`padding 20/20/16`，
@@ -236,7 +236,7 @@ impl AppState {
         // 海报墙主题的 --panel2 是 7% 白玻璃，直接铺满会透出顶栏文字；
         // 真壳 CSS 是叠在变暗的遮罩上，这里用同色系不透明渐变还原合成后的观感。
         let panel = if p.pack.poster() {
-            panel.bg(gpui::rgb(0x151413))
+            panel.bg(crate::theme::tokens::fixed_rgb_151413())
         } else {
             // 真壳 `.drawer`：`linear-gradient(175deg, var(--panel2), var(--panel) 60%, var(--bg))`。
             // 浮岛主题 panel2/panel 带透明度，只铺 panel2 会把阅读页正文透出来。
@@ -257,11 +257,13 @@ impl AppState {
             .when(p.pack.poster(), |d| {
                 d.bg(linear_gradient(
                     90.,
-                    linear_color_stop(rgba(0x00000000), 0.),
-                    linear_color_stop(rgba(0x000000a6), 1.),
+                    linear_color_stop(crate::theme::tokens::clear(), 0.),
+                    linear_color_stop(crate::theme::tokens::fixed_rgba_000000a6(), 1.),
                 ))
             })
-            .when(!p.pack.poster(), |d| d.bg(rgba(0x00000085)))
+            .when(!p.pack.poster(), |d| {
+                d.bg(crate::theme::tokens::fixed_rgba_00000085())
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {

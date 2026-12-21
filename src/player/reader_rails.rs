@@ -36,9 +36,13 @@ impl AppState {
         let text_w = inner_w - 26. - 10.;
         // 普通主题的 reader-rail 直接吃 `--bg/--line/--ink/--accent-ink` 变量；
         // 海报墙与监控保留各自的暗房/终端配色。
-        let edge = if poster { rgba(0xffffff1a) } else { p.line };
+        let edge = if poster {
+            crate::theme::tokens::fixed_rgba_ffffff1a()
+        } else {
+            p.line
+        };
         let kicker_color = if poster {
-            rgba(0xf7f4ee73)
+            crate::theme::tokens::fixed_rgba_f7f4ee73()
         } else if surv {
             p.accent
         } else {
@@ -104,17 +108,21 @@ impl AppState {
                         px(0.)
                     })
                     .border_1()
-                    .border_color(rgba(0x00000000))
+                    .border_color(crate::theme::tokens::clear())
                     .text_size(px(12.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .hover(|s| {
-                        s.bg(if poster { rgba(0xffffff0f) } else { p.wash() })
-                            .text_color(if poster || surv {
-                                p.accent
-                            } else {
-                                p.accent_ink
-                            })
+                        s.bg(if poster {
+                            crate::theme::tokens::fixed_rgba_ffffff0f()
+                        } else {
+                            p.wash()
+                        })
+                        .text_color(if poster || surv {
+                            p.accent
+                        } else {
+                            p.accent_ink
+                        })
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         close(this);
@@ -345,7 +353,11 @@ impl AppState {
         let open = self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
         let (line, edge, muted, accent, ink, r_small) = (
             if poster { rgba(LINE) } else { p.line },
-            if poster { rgba(0xffffff1a) } else { p.line },
+            if poster {
+                crate::theme::tokens::fixed_rgba_ffffff1a()
+            } else {
+                p.line
+            },
             p.muted,
             if poster || surv {
                 p.accent

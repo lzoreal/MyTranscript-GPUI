@@ -23,15 +23,15 @@ impl AppState {
         let mono = p.pack == crate::theme::Pack::MonoTech;
         let (act_bg, act_fg, act_ico) = if mono {
             (
-                gpui::rgb(0xc6ff3d),
-                gpui::rgb(0x0a0b0c),
-                gpui::rgb(0x0a0b0c),
+                crate::theme::tokens::fixed_rgb_c6ff3d(),
+                crate::theme::tokens::fixed_rgb_0a0b0c(),
+                crate::theme::tokens::fixed_rgb_0a0b0c(),
             )
         } else if maxi {
             (
-                gpui::rgba(0x00000000),
-                gpui::rgb(0x0b0b0c),
-                gpui::rgb(0xe10d00),
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::fixed_rgb_0b0b0c(),
+                crate::theme::tokens::fixed_rgb_e10d00(),
             )
         } else if surv {
             (
@@ -42,9 +42,9 @@ impl AppState {
         } else if light {
             // 真壳 glass2 `.nav button.active`：白 82% 玻璃胶囊 + 深字 + 蓝图标。
             (
-                gpui::rgba(0xffffffd1),
-                gpui::rgb(0x16223a),
-                gpui::rgb(0x3356ff),
+                crate::theme::tokens::fixed_rgba_ffffffd1(),
+                crate::theme::tokens::fixed_rgb_16223a(),
+                crate::theme::tokens::fixed_rgb_3356ff(),
             )
         } else if island {
             // 真壳液态玻璃 `.nav button.active`：120° 青 26%→紫 16% 渐变玻璃 + 青 42% 边。
@@ -127,7 +127,7 @@ impl AppState {
                         .pl(px(12.))
                 } else if island {
                     el.border_1()
-                        .border_color(gpui::rgba(0x8fe3ff6b))
+                        .border_color(crate::theme::tokens::fixed_rgba_8fe3ff6b())
                         .text_color(act_fg)
                 } else {
                     el.border_l_1()
@@ -159,7 +159,7 @@ impl AppState {
                         .left_0()
                         .bottom(px(2.))
                         .w(px(2.))
-                        .bg(gpui::rgb(0xff3b2f)),
+                        .bg(crate::theme::tokens::fixed_rgb_ff3b2f()),
                 )
             })
             .when(!active, |el| el.text_color(p.muted))
@@ -210,9 +210,9 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .bg(if active {
-                            gpui::rgb(0xfbe4e1)
+                            crate::theme::tokens::fixed_rgb_fbe4e1()
                         } else {
-                            gpui::rgb(0xf0efe9)
+                            crate::theme::tokens::fixed_rgb_f0efe9()
                         })
                         .child(icons::icon(icon, 14., if active { act_ico } else { p.dim })),
                 )
@@ -267,7 +267,7 @@ impl AppState {
                 .pb(px(16.))
                 .mb(px(12.))
                 .border_b_1()
-                .border_color(gpui::rgb(0x2a2c2e))
+                .border_color(crate::theme::tokens::fixed_rgb_2a2c2e())
                 .child(
                     div()
                         .size(px(38.))
@@ -320,7 +320,7 @@ impl AppState {
                 .pb(px(28.))
                 .mb(px(18.))
                 .border_b_1()
-                .border_color(gpui::rgb(0xe3e2db))
+                .border_color(crate::theme::tokens::fixed_rgb_e3e2db())
                 .child(
                     div()
                         .size(px(38.))
@@ -426,20 +426,101 @@ impl AppState {
             };
             // 真壳 `.brand-mark` 底座：38×38 / radius 8 / 140° accent2→accent / 24px 气泡声纹图标；
             // 只有 apple、spotify、news、plate、console 与液态玻璃各自覆盖尺寸或底色。
-            let (mk_size, mk_round, mk_bg, mk_fg, mk_icon, mk_border, mk_shadow) =
-                if p.pack.poster() {
-                    (
-                        34.,
-                        999.,
-                        gpui::Background::from(gpui::rgba(0xffffff0f)),
+            let (mk_size, mk_round, mk_bg, mk_fg, mk_icon, mk_border, mk_shadow) = if p
+                .pack
+                .poster()
+            {
+                (
+                    34.,
+                    999.,
+                    gpui::Background::from(crate::theme::tokens::fixed_rgba_ffffff0f()),
+                    p.ink,
+                    16.,
+                    Some(crate::theme::tokens::fixed_rgba_ffffff1a()),
+                    Vec::new(),
+                )
+            } else if light {
+                // glass2 只改外壳与页面卡片，品牌标沿用底座 formula：粉 accent2 → 蓝 accent。
+                (
+                    38.,
+                    8.,
+                    linear_gradient(
+                        140.,
+                        linear_color_stop(p.accent2, 0.),
+                        linear_color_stop(p.accent, 1.),
+                    ),
+                    p.on_accent,
+                    24.,
+                    None,
+                    drop_shadow(crate::theme::tokens::fixed_rgba_3356ffb3(), 22., -12., 10.),
+                )
+            } else if island {
+                // 液态玻璃 `.brand-mark`：40 / radius 14 / 白→青蓝淡紫渐变，24px 图标。
+                (
+                    40.,
+                    14.,
+                    linear_gradient(
+                        145.,
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_ffffffeb(), 0.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_9bd0ffd9(), 1.),
+                    ),
+                    crate::theme::tokens::fixed_rgba_06101cff(),
+                    24.,
+                    None,
+                    Vec::new(),
+                )
+            } else {
+                match p.kind {
+                    crate::theme::Kind::Apple => (
+                        38.,
+                        8.,
+                        linear_gradient(
+                            145.,
+                            linear_color_stop(crate::theme::tokens::fixed_rgb_9b4bd6(), 0.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgb_7d2bbd(), 1.),
+                        ),
+                        crate::theme::tokens::fixed_rgb_ffffffff(),
+                        24.,
+                        None,
+                        drop_shadow(crate::theme::tokens::fixed_rgba_7d2bbd73(), 24., -12., 10.),
+                    ),
+                    crate::theme::Kind::Spotify => (
+                        38.,
+                        19.,
+                        gpui::Background::from(crate::theme::tokens::fixed_rgb_1db954()),
+                        crate::theme::tokens::fixed_rgb_000000(),
+                        24.,
+                        None,
+                        drop_shadow(crate::theme::tokens::fixed_rgba_1db954a6(), 24., -10., 8.),
+                    ),
+                    crate::theme::Kind::News => (
+                        30.,
+                        0.,
+                        gpui::Background::from(crate::theme::tokens::clear()),
                         p.ink,
-                        16.,
-                        Some(gpui::rgba(0xffffff1a)),
+                        15.,
+                        Some(p.ink),
                         Vec::new(),
-                    )
-                } else if light {
-                    // glass2 只改外壳与页面卡片，品牌标沿用底座 formula：粉 accent2 → 蓝 accent。
-                    (
+                    ),
+                    crate::theme::Kind::Plate => (
+                        30.,
+                        0.,
+                        gpui::Background::from(crate::theme::tokens::clear()),
+                        p.accent_ink,
+                        15.,
+                        Some(p.line),
+                        Vec::new(),
+                    ),
+                    crate::theme::Kind::Console => (
+                        26.,
+                        0.,
+                        gpui::Background::from(crate::theme::tokens::clear()),
+                        p.accent_ink,
+                        14.,
+                        Some(p.line),
+                        Vec::new(),
+                    ),
+                    crate::theme::Kind::Prototype => (
                         38.,
                         8.,
                         linear_gradient(
@@ -450,89 +531,10 @@ impl AppState {
                         p.on_accent,
                         24.,
                         None,
-                        drop_shadow(gpui::rgba(0x3356ffb3), 22., -12., 10.),
-                    )
-                } else if island {
-                    // 液态玻璃 `.brand-mark`：40 / radius 14 / 白→青蓝淡紫渐变，24px 图标。
-                    (
-                        40.,
-                        14.,
-                        linear_gradient(
-                            145.,
-                            linear_color_stop(gpui::rgba(0xffffffeb), 0.),
-                            linear_color_stop(gpui::rgba(0x9bd0ffd9), 1.),
-                        ),
-                        gpui::rgba(0x06101cff),
-                        24.,
-                        None,
-                        Vec::new(),
-                    )
-                } else {
-                    match p.kind {
-                        crate::theme::Kind::Apple => (
-                            38.,
-                            8.,
-                            linear_gradient(
-                                145.,
-                                linear_color_stop(gpui::rgb(0x9b4bd6), 0.),
-                                linear_color_stop(gpui::rgb(0x7d2bbd), 1.),
-                            ),
-                            gpui::rgb(0xffffffff),
-                            24.,
-                            None,
-                            drop_shadow(gpui::rgba(0x7d2bbd73), 24., -12., 10.),
-                        ),
-                        crate::theme::Kind::Spotify => (
-                            38.,
-                            19.,
-                            gpui::Background::from(gpui::rgb(0x1db954)),
-                            gpui::rgb(0x000000),
-                            24.,
-                            None,
-                            drop_shadow(gpui::rgba(0x1db954a6), 24., -10., 8.),
-                        ),
-                        crate::theme::Kind::News => (
-                            30.,
-                            0.,
-                            gpui::Background::from(gpui::rgba(0x00000000)),
-                            p.ink,
-                            15.,
-                            Some(p.ink),
-                            Vec::new(),
-                        ),
-                        crate::theme::Kind::Plate => (
-                            30.,
-                            0.,
-                            gpui::Background::from(gpui::rgba(0x00000000)),
-                            p.accent_ink,
-                            15.,
-                            Some(p.line),
-                            Vec::new(),
-                        ),
-                        crate::theme::Kind::Console => (
-                            26.,
-                            0.,
-                            gpui::Background::from(gpui::rgba(0x00000000)),
-                            p.accent_ink,
-                            14.,
-                            Some(p.line),
-                            Vec::new(),
-                        ),
-                        crate::theme::Kind::Prototype => (
-                            38.,
-                            8.,
-                            linear_gradient(
-                                140.,
-                                linear_color_stop(p.accent2, 0.),
-                                linear_color_stop(p.accent, 1.),
-                            ),
-                            p.on_accent,
-                            24.,
-                            None,
-                            drop_shadow(p.accent.opacity(0.7), 22., -12., 10.),
-                        ),
-                    }
-                };
+                        drop_shadow(p.accent.opacity(0.7), 22., -12., 10.),
+                    ),
+                }
+            };
             div()
                 .flex()
                 .items_center()
@@ -633,15 +635,15 @@ impl AppState {
                     .bg(if lg {
                         linear_gradient(
                             152.,
-                            linear_color_stop(gpui::rgba(0xffffff2b), 0.),
-                            linear_color_stop(gpui::rgba(0x080e1a6b), 1.),
+                            linear_color_stop(crate::theme::tokens::white_17(), 0.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_080e1a6b(), 1.),
                         )
                     } else if light {
                         // 真壳 glass2 `.sidebar`：170° 白 50% → 白 22%。
                         linear_gradient(
                             170.,
-                            linear_color_stop(gpui::rgba(0xffffff80), 0.),
-                            linear_color_stop(gpui::rgba(0xffffff38), 1.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff80(), 0.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff38(), 1.),
                         )
                     } else {
                         gpui::Background::from(p.panel)
@@ -679,11 +681,13 @@ impl AppState {
                         .border_color(p.line)
                         .bg(linear_gradient(
                             180.,
-                            linear_color_stop(gpui::rgba(0x0d1210ff), 0.),
-                            linear_color_stop(gpui::rgba(0x080c0aff), 1.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_0d1210ff(), 0.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_080c0aff(), 1.),
                         ))
                 } else if maxi {
-                    d.bg(p.bg).border_r_1().border_color(gpui::rgb(0xe3e2db))
+                    d.bg(p.bg)
+                        .border_r_1()
+                        .border_color(crate::theme::tokens::fixed_rgb_e3e2db())
                 } else if mono {
                     d.bg(p.nav).border_r_1().border_color(p.line)
                 } else {
@@ -741,9 +745,9 @@ impl AppState {
                         .border_color(if surv {
                             p.accent
                         } else if lg {
-                            gpui::rgba(0x00000000)
+                            crate::theme::tokens::clear()
                         } else if light {
-                            gpui::rgba(0x16223a24)
+                            crate::theme::tokens::fixed_rgba_16223a24()
                         } else {
                             p.ink
                         })
@@ -751,13 +755,21 @@ impl AppState {
                         .when(lg, |d| {
                             d.rounded(px(14.)).py(px(11.)).bg(gpui::linear_gradient(
                                 120.,
-                                gpui::linear_color_stop(gpui::rgba(0x9fe8ffff), 0.),
-                                gpui::linear_color_stop(gpui::rgba(0xc9b4ffff), 1.),
+                                gpui::linear_color_stop(
+                                    crate::theme::tokens::fixed_rgba_9fe8ffff(),
+                                    0.,
+                                ),
+                                gpui::linear_color_stop(
+                                    crate::theme::tokens::fixed_rgba_c9b4ffff(),
+                                    1.,
+                                ),
                             ))
                         })
                         .when(light, |d| {
                             // 玻璃 2.0：白玻璃胶囊（与设置/发现页按钮一致），不再是方角黑描边。
-                            d.rounded(px(999.)).py(px(11.)).bg(gpui::rgba(0xffffffb8))
+                            d.rounded(px(999.))
+                                .py(px(11.))
+                                .bg(crate::theme::tokens::fixed_rgba_ffffffb8())
                         })
                         .flex()
                         .items_center()
@@ -769,7 +781,7 @@ impl AppState {
                         .text_color(if surv {
                             gpui::Hsla::from(p.on_accent)
                         } else if lg {
-                            gpui::Hsla::from(gpui::rgb(0x06101c))
+                            gpui::Hsla::from(crate::theme::tokens::fixed_rgb_06101c())
                         } else if light {
                             gpui::Hsla::from(p.ink)
                         } else {
@@ -783,7 +795,7 @@ impl AppState {
                             } else if lg {
                                 gpui::hsla(0., 0., 1., 0.)
                             } else if light {
-                                gpui::Hsla::from(gpui::rgba(0x16223a14))
+                                gpui::Hsla::from(crate::theme::tokens::fixed_rgba_16223a14())
                             } else {
                                 gpui::Hsla::from(p.ink)
                             },
@@ -795,7 +807,7 @@ impl AppState {
                             if surv {
                                 p.on_accent
                             } else if lg {
-                                gpui::rgb(0x06101c)
+                                crate::theme::tokens::fixed_rgb_06101c()
                             } else if light {
                                 p.ink
                             } else {

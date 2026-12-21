@@ -137,25 +137,25 @@ impl AppState {
                 .overflow_hidden()
                 .bg(linear_gradient(
                     170.,
-                    linear_color_stop(gpui::rgb(0x070d1a), 0.),
-                    linear_color_stop(gpui::rgb(0x04060d), 1.),
+                    linear_color_stop(crate::theme::tokens::fixed_rgb_070d1a(), 0.),
+                    linear_color_stop(crate::theme::tokens::fixed_rgb_04060d(), 1.),
                 ))
                 .child(radial(
-                    gpui::rgba(0x2f7bff6b),
+                    crate::theme::tokens::fixed_rgba_2f7bff6b(),
                     vw * 0.38 * 0.62,
                     vw * 0.38 * 0.62,
                     vw * 0.12,
                     vh * 0.10,
                 ))
                 .child(radial(
-                    gpui::rgba(0xa35cff5c),
+                    crate::theme::tokens::fixed_rgba_a35cff5c(),
                     vw * 0.34 * 0.64,
                     vw * 0.34 * 0.64,
                     vw * 0.88,
                     vh * 0.06,
                 ))
                 .child(radial(
-                    gpui::rgba(0x17d6c438),
+                    crate::theme::tokens::fixed_rgba_17d6c438(),
                     vw * 0.30 * 0.66,
                     vw * 0.30 * 0.66,
                     vw * 0.62,
@@ -189,25 +189,25 @@ impl AppState {
                 .overflow_hidden()
                 .bg(linear_gradient(
                     160.,
-                    linear_color_stop(gpui::rgb(0xeef3fb), 0.),
-                    linear_color_stop(gpui::rgb(0xe9eef8), 1.),
+                    linear_color_stop(crate::theme::tokens::fixed_rgb_eef3fb(), 0.),
+                    linear_color_stop(crate::theme::tokens::fixed_rgb_e9eef8(), 1.),
                 ))
                 .child(radial(
-                    gpui::rgba(0xbcd4ffff),
+                    crate::theme::tokens::fixed_rgba_bcd4ffff(),
                     720. * 0.62,
                     520. * 0.62,
                     vw * 0.08,
                     vh * 0.04,
                 ))
                 .child(radial(
-                    gpui::rgba(0xffc9e0ff),
+                    crate::theme::tokens::fixed_rgba_ffc9e0ff(),
                     760. * 0.62,
                     540. * 0.62,
                     vw * 0.92,
                     vh * 0.08,
                 ))
                 .child(radial(
-                    gpui::rgba(0xbff2e4ff),
+                    crate::theme::tokens::fixed_rgba_bff2e4ff(),
                     820. * 0.66,
                     600. * 0.66,
                     vw * 0.50,
@@ -237,7 +237,7 @@ impl AppState {
     /// 真壳普通页面没有四角机位框/OSD/边缘色散/玻壳，那些只属于 `.wallpaper` CRT。
     pub(crate) fn crt_layer(&self, _p: &Palette) -> Div {
         use gpui::{linear_color_stop, linear_gradient};
-        let line = gpui::rgba(0xffffff0d);
+        let line = crate::theme::tokens::fixed_rgba_ffffff0d();
         let mut scan = div()
             .absolute()
             .top_0()
@@ -267,8 +267,8 @@ impl AppState {
                     .h(px(110.))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
-                        linear_color_stop(gpui::rgba(0x00000000), 1.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000003d(), 0.),
+                        linear_color_stop(crate::theme::tokens::clear(), 1.),
                     )),
             )
             .child(
@@ -280,8 +280,8 @@ impl AppState {
                     .h(px(120.))
                     .bg(linear_gradient(
                         0.,
-                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
-                        linear_color_stop(gpui::rgba(0x00000000), 1.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000003d(), 0.),
+                        linear_color_stop(crate::theme::tokens::clear(), 1.),
                     )),
             )
             .child(
@@ -293,8 +293,8 @@ impl AppState {
                     .w(px(120.))
                     .bg(linear_gradient(
                         90.,
-                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
-                        linear_color_stop(gpui::rgba(0x00000000), 1.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000003d(), 0.),
+                        linear_color_stop(crate::theme::tokens::clear(), 1.),
                     )),
             )
             .child(
@@ -306,8 +306,8 @@ impl AppState {
                     .w(px(120.))
                     .bg(linear_gradient(
                         270.,
-                        linear_color_stop(gpui::rgba(0x0000003d), 0.),
-                        linear_color_stop(gpui::rgba(0x00000000), 1.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000003d(), 0.),
+                        linear_color_stop(crate::theme::tokens::clear(), 1.),
                     )),
             )
     }

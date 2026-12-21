@@ -107,7 +107,7 @@ impl AppState {
                         .justify_center()
                         .text_size(px(16.))
                         .text_color(if p.pack == crate::theme::Pack::LiquidGlass {
-                            gpui::rgba(0xffffffb0)
+                            crate::theme::tokens::fixed_rgba_ffffffb0()
                         } else {
                             p.muted
                         })

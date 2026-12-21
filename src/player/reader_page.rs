@@ -309,8 +309,8 @@ impl AppState {
         let mut top = div()
             .when(poster, |d| {
                 d.h(px(56.))
-                    .bg(gpui::rgba(0x08080ae6))
-                    .border_color(gpui::rgba(0xffffff0e))
+                    .bg(crate::theme::tokens::fixed_rgba_08080ae6())
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff0e())
             })
             .when(!poster, |d| d.h(px(44.)).border_color(p.line))
             .w_full()
@@ -524,8 +524,14 @@ impl AppState {
                             .when(poster && is_active, |d| {
                                 d.bg(gpui::linear_gradient(
                                     90.,
-                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
-                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
+                                    gpui::linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_fd5c4721(),
+                                        0.,
+                                    ),
+                                    gpui::linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_fd5c4700(),
+                                        0.64,
+                                    ),
                                 ))
                             })
                             .when(!poster && is_active, |d| d.bg(p.wash()))
@@ -652,8 +658,14 @@ impl AppState {
                             el.when(is_active, |d| {
                                 d.bg(gpui::linear_gradient(
                                     90.,
-                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4721), 0.),
-                                    gpui::linear_color_stop(gpui::rgba(0xfd5c4700), 0.64),
+                                    gpui::linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_fd5c4721(),
+                                        0.,
+                                    ),
+                                    gpui::linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_fd5c4700(),
+                                        0.64,
+                                    ),
                                 ))
                             })
                         })
@@ -786,9 +798,7 @@ impl AppState {
                                                                                 .top(px(dy))
                                                                                 .whitespace_nowrap()
                                                                                 .text_color(
-                                                                                    gpui::rgba(
-                                                                                        0xfd5c4766,
-                                                                                    ),
+                                                                                    crate::theme::tokens::fixed_rgba_fd5c4766(),
                                                                                 )
                                                                                 .child(
                                                                                     w.text.clone(),

@@ -788,7 +788,7 @@ impl AppState {
                                         played: p.accent.into(),
                                         idle: p.line2.into(),
                                         chapter: p.muted.opacity(0.55).into(),
-                                        ad: gpui::rgba(0xf5c04ed9).into(),
+                                        ad: crate::theme::tokens::fixed_rgba_f5c04ed9().into(),
                                         height: 20.,
                                     })
                                     .into_any_element()
@@ -845,7 +845,8 @@ impl AppState {
                                 let x = hf.clamp(0.05, 0.95);
                                 let line: gpui::Hsla = p.line.into();
                                 let ink: gpui::Hsla = p.ink.into();
-                                let ad_c: gpui::Hsla = gpui::rgba(0xf5c04ed9).into();
+                                let ad_c: gpui::Hsla =
+                                    crate::theme::tokens::fixed_rgba_f5c04ed9().into();
                                 div()
                                     .absolute()
                                     .left(gpui::relative(x))

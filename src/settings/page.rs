@@ -39,15 +39,15 @@ impl AppState {
                         .rounded(px(2.))
                 } else if light {
                     // 真壳 glass2 `.settings-menu`：白玻璃卡（白 45% 底 + 白 72% 边 + 22 圆角）。
-                    d.bg(gpui::rgba(0xffffff73))
+                    d.bg(crate::theme::tokens::fixed_rgba_ffffff73())
                         .border_1()
-                        .border_color(gpui::rgba(0xffffffb8))
+                        .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
                         .rounded(px(22.))
                 } else if island {
                     // 真壳液态玻璃 `.settings-menu`：暗玻璃卡（白 5% 底 + 白 12% 边 + 18 圆角）。
-                    d.bg(gpui::rgba(0xffffff0d))
+                    d.bg(crate::theme::tokens::fixed_rgba_ffffff0d())
                         .border_1()
-                        .border_color(gpui::rgba(0xffffff1f))
+                        .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
                         .rounded(px(18.))
                 } else {
                     d.bg(p.surface())
@@ -120,26 +120,26 @@ impl AppState {
                     .when(mx && on, |d| {
                         // 真壳 minimal-maxi 选中项：浅红底 + 红字，4px 小圆角。
                         d.text_color(p.accent)
-                            .bg(gpui::rgba(0xe10d0014))
+                            .bg(crate::theme::tokens::fixed_rgba_e10d0014())
                             .rounded(px(4.))
                             .font_weight(FontWeight::BOLD)
                     })
                     .when(mt && on, |d| {
                         // 真壳 mono-tech 选中项：橄榄绿底 + 荧光 lime 字，4px 小圆角。
-                        d.text_color(gpui::rgb(0xb7f22f))
-                            .bg(gpui::rgb(0x2f3d1a))
+                        d.text_color(crate::theme::tokens::fixed_rgb_b7f22f())
+                            .bg(crate::theme::tokens::fixed_rgb_2f3d1a())
                             .rounded(px(4.))
                             .font_weight(FontWeight::BOLD)
                     })
                     .when(light && on, |d| {
                         d.text_color(p.accent)
-                            .bg(gpui::rgba(0xdfe4ffe6))
+                            .bg(crate::theme::tokens::fixed_rgba_dfe4ffe6())
                             .rounded(px(12.))
                             .font_weight(FontWeight::BOLD)
                     })
                     .when(island && !light && on, |d| {
-                        d.text_color(gpui::rgba(0xe6f6ffff))
-                            .bg(gpui::rgba(0x8fc8ff30))
+                        d.text_color(crate::theme::tokens::fixed_rgba_e6f6ffff())
+                            .bg(crate::theme::tokens::fixed_rgba_8fc8ff30())
                             .rounded(px(12.))
                             .font_weight(FontWeight::BOLD)
                     })

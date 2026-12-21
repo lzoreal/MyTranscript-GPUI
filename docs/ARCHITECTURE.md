@@ -74,7 +74,7 @@
 | `crates/mt-core/src/study.rs` | 生词本 + 三态 + SRS（SM-2 变体，逐行移植真壳 `study/engine.js`）+ 老档 `vocab.json` 归一 | 纯逻辑，无 IO；5 条单测覆盖 clean/去重/四档评分/到期队列/老档默认值 |
 | `crates/mt-core/src/practice.rs` | 逐句练习算法：比较口径 `norm`、挖空目标词、挖空串、填空判定、听写逐位正确率（真壳 `00-kernel.js:13` + `study/ui.js:935/1000`） | 纯逻辑；6 条单测 |
 | `src/settings/`（9 文件） | `mod`（PANES/PAGE_MODULES + model_*）、`layout`、`page`、`ops` + 5 个 `pane_*` | 原 2914 行按 pane 切分 |
-| `src/theme.rs`（+`theme/{pack,css,impls,tokens}.rs`）/ `motion.rs`（`Motion` 实例）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text,input}.rs`） | 语义色板、主题包、固定色令牌 `theme::tokens`、组件、动效表 `Motion`、命名几何常量、文本输入（`input.rs` = 四种 `input_row*` 行族） | 页面禁止裸色值/裸宽度（固定色只经 `theme::tokens`，已清零）；输入法只走 `form::ime` |
+| `src/theme.rs`（+`theme/{pack,css,impls,tokens}.rs`）/ `motion.rs`（`Motion` 实例）/ `ui.rs`（+`ui/{chips,covers,parts}.rs`）/ `layout.rs` / `form.rs`（+`form/{ime,text,input}.rs`） | 语义色板、主题包、固定色令牌 `theme::tokens`、组件、动效表 `Motion`、命名几何常量、文本输入（`input.rs` = 四种 `input_row*` 行族） | 页面禁止裸色值/裸宽度（固定色只经 `theme::tokens`；`node tools/color-audit.mjs` 扫描生产代码，排除 `src/theme.rs`、`src/theme/**` 与 `#[cfg(test)]`，当前 0 处）；输入法只走 `form::ime` |
 
 ## 3.1 「改这个要动哪几个文件」速查
 
@@ -140,7 +140,7 @@
 
 ## 7. UI 契约
 
-- 色值/圆角/字体只从 `Palette`（`theme.rs`）取；`Kind` 与 `Pack` 决定形态，页面不写十六进制。
+- 色值/圆角/字体只从 `Palette`（`theme.rs`）或固定色令牌 `theme::tokens` 取；`Kind` 与 `Pack` 决定形态，页面不写十六进制；`node tools/color-audit.mjs` 纳入 `verify.ps1` 守卫（口径：扫描 `src/**/*.rs` 生产代码，排除 `src/theme.rs`、`src/theme/**`、注释/字符串与 `#[cfg(test)]`）。
 - 几何常量只从 `layout.rs` 取（`REF_W_1120` 等）；禁止页面裸 `1120/1440/1068`。
 - 浮层定位只走 `place.rs`（翻转 + 夹边）；关闭判定按落点矩形，不在根节点无脑 `take()`。
 - 可点元素三件套：`.id()`、`cursor_pointer`、hover 反馈。
@@ -263,7 +263,7 @@
 | ~~P1~~ | ~~文档漂移：`docs/开发方法论.md` 的数字全部失效；`eprintln!` 残留~~ | — | 已完成（2026-12-15）：过期文档顶部加「已被取代」横幅指向本文件 / `AGENTS.md` / ADR；4 处调试 `eprintln!`（启动分段、迷你窗 3 条、`MYT_GEO`）改走 `crate::log_*!`；`pages/search/mod.rs` 的 `#![allow(unused_imports)]` 已删，两个子模块改为各自显式导入 |
 | ~~P1~~ | ~~71 个 `MYT_*`、75 处 `env::var` 散在 `src/`~~ | — | 已完成（2026-12-15）：新增 `src/probe.rs`（`var` / `var_os` / `on` / `flag` / `num`），`MYT_*`（含 `MYT_LOG` / `MYT_STATE_DIR` / `MYT_FFMPEG`）与 `boot` 的 9 个注入项全部走它；`tick.rs` 里那段 `OpenOptions` 直写 `graph-debug.log` 改成 `log_debug!`。`persist::write_allowed` 仍需扫描 `vars_os` 前缀，属于唯一的例外 |
 | ~~P1~~ | ~~设置页把 6 套主题色 + 7 个包的三色又抄了一遍~~ | — | 已完成（2026-12-15）：`sw_of_kind` / `sw_of_pack` 搬成 `theme::Kind::swatch()` / `theme::Pack::swatch()`（注释写明这是真壳 `.swatch` 的 `--sw-bg/--sw-accent`，**不等于** `palette()`），设置页只调用 |
-| ~~P1~~ | ~~裸色值仍有 42 处 / 18 文件~~ | — | 已完成（2026-12-15）：新增 `src/theme/tokens.rs` 固定色令牌（`white_91`/`poster_*`/`crt_*`/`practice_*`… 均返回 `Rgba`，带 `alpha_suffix_matches_channel` 单测），38 个文件的 `rgb(0xRRGGBB)`/`rgba(0xRRGGBBAA)` 全部替换；`src` 非 `theme/` 下 6/8 位裸 hex 计数 **0**（剩的 `0xEF/0xBB/0xBF/0x8000` 是 UTF-8 BOM / Win32 标志无关色值） |
+| ~~P1~~ | ~~裸色值仍有 42 处 / 18 文件~~ | — | 已完成（2026-12-15）：新增 `src/theme/tokens.rs` 固定色令牌（`white_91`/`poster_*`/`crt_*`/`practice_*`… 均返回 `Rgba`，带 `alpha_suffix_matches_channel` 单测），38 个文件的 `rgb(0xRRGGBB)`/`rgba(0xRRGGBBAA)` 全部替换；2026-12-15 曾声称 6/8 位裸 hex 计数 0（实际漏扫了 `src/app/theme.rs` 与多行 `rgba(\n 0x…)`）。2026-12-21 复核出生产代码回潮至 **1,037 处 / 44 个非主题文件**（重灾区 `player/wallpaper.rs` 366、`app/chrome_poster.rs` 105、`pages/home/poster.rs` 63），已全部收口进 `src/theme/tokens.rs`（新增 458 个固定色令牌，页面只调用令牌函数），并新增 `tools/color-audit.mjs` 接入 `verify.ps1`；当前生产代码裸色值 **0 处**（`node tools/color-audit.mjs` 退出码 0） |
 | ~~P1~~ | ~~`tick()` 仍 352 行（原 460）~~ | — | 已完成（2026-12-15）：`tick.rs` 只留 ~60 行骨架（`float_sync` → `drain_events` → `poll_quote` → `poll_video` → `poll_practice` → `poll_toast` → `poll_tr_prime` → `poll_silence` → `poll_probe_hooks` → `poll_ads` → `poll_sleep` → `poll_audio_error` → `poll_art_motion` → 5s/20s 存盘），其余全部搬进 `tick_poll.rs` 的 `poll_*` 方法；听本句/复读的顺序敏感注释随代码一起搬走 |
 | ~~P2~~ | ~~`skip_level`/`cont_mode`/`study_lang` 用 `u8`，`Saved` 里 `kind/pack/queue_order/lang` 用 `String` 存枚举~~ | — | 已完成（2026-12-15）：新增 `mt-core/store/enums.rs`（`SkipLevel`/`ContMode`/`StudyLang`/`LangMode`/`QueueOrder`/`ThemeKind`/`ThemePack`），手写 serde 保持线格式不变（数字枚举仍写 `u8`、字符串枚举仍写 id，越界走 `from_u8/from_id` 兜底），`Prefs`/`Saved` 与设置页 `spec` 全部枚举化；单测 `wire_shape_stays_legacy` / `numeric_enums_clamp_like_old_code` / `string_enums_roundtrip` |
 | ~~P2~~ | ~~状态可见性只做了一半：`prefs/library/ui/rt` 仍全 `pub`~~ | — | 已完成（2026-12-15）：四个状态结构体字段全部私有，访问器（`x()` / `x_mut()`，Copy 类型按值、其余返回引用；`Runtime.writer` 为 `pub(crate)`）生成在各自 state 文件里；全仓 1573 处读、839 处写改走访问器（含 `settings/spec.rs` 的 `&Prefs` 参数；`Page` 补 `Copy`）。`_mut()` 直接赋值写作 `*x.f_mut() = v`；嵌套会话结构体（`StudySheet`/`AskPanel` 等）仍是普通数据，字段保持 `pub`。cargo fmt / clippy `-D warnings` / 单测全绿 |

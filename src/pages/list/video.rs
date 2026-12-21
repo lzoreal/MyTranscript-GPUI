@@ -87,11 +87,11 @@ impl AppState {
                 .h(px(220.))
                 .rounded(px(14.))
                 .border_1()
-                .border_color(gpui::rgba(0xffffff1a))
+                .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
                 .bg(gpui::linear_gradient(
                     180.,
-                    gpui::linear_color_stop(gpui::rgb(0x262320), 0.),
-                    gpui::linear_color_stop(gpui::rgb(0x151311), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_262320(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_151311(), 1.),
                 ))
                 .child(
                     div()
@@ -100,7 +100,7 @@ impl AppState {
                         .justify_center()
                         .size(px(44.))
                         .rounded_full()
-                        .bg(gpui::rgba(0xffffff12))
+                        .bg(crate::theme::tokens::fixed_rgba_ffffff12())
                         .child(icons::icon("play", 16., crate::theme::tokens::white_87())),
                 )
                 .child(
@@ -113,7 +113,7 @@ impl AppState {
                 .child(
                     div()
                         .text_size(px(12.))
-                        .text_color(gpui::rgba(0xffffff8c))
+                        .text_color(crate::theme::tokens::fixed_rgba_ffffff8c())
                         .child("从本机选择视频导入，或先在「本地文件」里放入视频文件。"),
                 )
                 .child(

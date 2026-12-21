@@ -261,25 +261,25 @@ impl AppState {
             .when(floating, |d| {
                 d.mb(px(0.))
                     .rounded(px(14.))
-                    .border_color(gpui::rgba(0xffffff1f))
-                    .bg(gpui::rgba(0x131318f7))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
+                    .bg(crate::theme::tokens::fixed_rgba_131318f7())
                     .shadow(vec![
                         gpui::BoxShadow {
-                            color: gpui::rgba(0x000000b8).into(),
+                            color: crate::theme::tokens::black_72().into(),
                             blur_radius: px(46.),
                             spread_radius: px(-10.),
                             inset: false,
                             offset: gpui::point(px(0.), px(18.)),
                         },
                         gpui::BoxShadow {
-                            color: gpui::rgba(0x00000073).into(),
+                            color: crate::theme::tokens::fixed_rgba_00000073().into(),
                             blur_radius: px(14.),
                             spread_radius: px(0.),
                             inset: false,
                             offset: gpui::point(px(0.), px(2.)),
                         },
                         gpui::BoxShadow {
-                            color: gpui::rgba(0xffffff12).into(),
+                            color: crate::theme::tokens::fixed_rgba_ffffff12().into(),
                             blur_radius: px(0.),
                             spread_radius: px(0.),
                             inset: true,

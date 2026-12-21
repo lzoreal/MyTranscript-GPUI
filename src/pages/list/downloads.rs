@@ -156,9 +156,9 @@ impl AppState {
                     .border_color(if focused {
                         p.accent
                     } else {
-                        gpui::rgba(0xffffff20)
+                        crate::theme::tokens::fixed_rgba_ffffff20()
                     })
-                    .bg(gpui::rgba(0x060b1566))
+                    .bg(crate::theme::tokens::fixed_rgba_060b1566())
             })
             .when(p.pack == crate::theme::Pack::Glass2, |d| {
                 d.rounded(px(14.))
@@ -166,9 +166,9 @@ impl AppState {
                     .border_color(if focused {
                         p.accent
                     } else {
-                        gpui::rgba(0xffffffcc)
+                        crate::theme::tokens::white_80()
                     })
-                    .bg(gpui::rgba(0xffffffb8))
+                    .bg(crate::theme::tokens::fixed_rgba_ffffffb8())
             })
             .when(!p.pack.island(), |d| {
                 d.rounded(px(11.))
@@ -176,12 +176,12 @@ impl AppState {
                     .border_color(if focused {
                         p.accent
                     } else if p.pack.poster() {
-                        gpui::rgba(0xffffff1a)
+                        crate::theme::tokens::fixed_rgba_ffffff1a()
                     } else {
                         p.line
                     })
                     .bg(if p.pack.poster() {
-                        gpui::rgba(0xffffff0b)
+                        crate::theme::tokens::fixed_rgba_ffffff0b()
                     } else {
                         p.panel
                     })
@@ -263,7 +263,9 @@ impl AppState {
                         .rounded(px(8.))
                         .border_1()
                         .border_color(p.line)
-                        .when(p.pack.poster(), |x| x.bg(gpui::rgba(0xffffff0b)))
+                        .when(p.pack.poster(), |x| {
+                            x.bg(crate::theme::tokens::fixed_rgba_ffffff0b())
+                        })
                 })
                 .child(
                     div()

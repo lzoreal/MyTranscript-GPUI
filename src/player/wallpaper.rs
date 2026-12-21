@@ -262,22 +262,26 @@ struct Look {
 impl Look {
     fn of(kind: Kind, pack: Pack) -> Self {
         let mut l = Self {
-            bg: rgba(0x0d0906ff),
-            grad: Some((160., rgba(0x3a2517ff), rgba(0x0d0906ff))),
-            fg: rgba(0xfff8ecff),
-            kicker: rgba(0xd7f27aff),
-            title: rgba(0xf8f0e4ff),
-            side: rgba(0xfff5e8d1),
+            bg: crate::theme::tokens::fixed_rgba_0d0906ff(),
+            grad: Some((
+                160.,
+                crate::theme::tokens::fixed_rgba_3a2517ff(),
+                crate::theme::tokens::fixed_rgba_0d0906ff(),
+            )),
+            fg: crate::theme::tokens::fixed_rgba_fff8ecff(),
+            kicker: crate::theme::tokens::fixed_rgba_d7f27aff(),
+            title: crate::theme::tokens::fixed_rgba_f8f0e4ff(),
+            side: crate::theme::tokens::fixed_rgba_fff5e8d1(),
             side_past_op: 0.92,
             side_future_op: 0.3,
-            zh: rgba(0xf4e8d79e),
-            accent: rgba(0xd7f27aff),
-            on_accent: rgba(0x0a0a0aff),
+            zh: crate::theme::tokens::fixed_rgba_f4e8d79e(),
+            accent: crate::theme::tokens::fixed_rgba_d7f27aff(),
+            on_accent: crate::theme::tokens::fixed_rgba_0a0a0aff(),
             pending: 0.42,
-            word_past: rgba(0xfff8ecff),
-            word_active: rgba(0xffffffff),
+            word_past: crate::theme::tokens::fixed_rgba_fff8ecff(),
+            word_active: crate::theme::tokens::white_solid(),
             word_solid: None,
-            band: rgba(0xd7f27a57),
+            band: crate::theme::tokens::fixed_rgba_d7f27a57(),
             mono: false,
             serif: false,
             arr: Arr::TopLeft,
@@ -288,8 +292,16 @@ impl Look {
             bg_opacity: 0.94,
             bg_clear: false,
             plain_keep_grad: false,
-            shade_top: Some((90., rgba(0x120b06f0), rgba(0x2214098f), rgba(0x100a06db))),
-            shade_bottom: Some((rgba(0x080503c7), rgba(0x08050300))),
+            shade_top: Some((
+                90.,
+                crate::theme::tokens::fixed_rgba_120b06f0(),
+                crate::theme::tokens::fixed_rgba_2214098f(),
+                crate::theme::tokens::fixed_rgba_100a06db(),
+            )),
+            shade_bottom: Some((
+                crate::theme::tokens::fixed_rgba_080503c7(),
+                crate::theme::tokens::fixed_rgba_08050300(),
+            )),
             panel_light: false,
             poster_wall: false,
             maxi_wall: false,
@@ -313,21 +325,21 @@ impl Look {
         // 先按 6 套基础主题
         match kind {
             Kind::Prototype => {
-                l.bg = rgba(0xf3f4f9ff);
+                l.bg = crate::theme::tokens::fixed_rgba_f3f4f9ff();
                 l.grad = None;
-                l.fg = rgba(0x151824ff);
-                l.kicker = rgba(0x6558eeff);
-                l.title = rgba(0x151824ff);
-                l.side = rgba(0x4d5262ff);
+                l.fg = crate::theme::tokens::fixed_rgba_151824ff();
+                l.kicker = crate::theme::tokens::fixed_rgba_6558eeff();
+                l.title = crate::theme::tokens::fixed_rgba_151824ff();
+                l.side = crate::theme::tokens::fixed_rgba_4d5262ff();
                 l.side_past_op = 0.42;
                 l.side_future_op = 0.42;
-                l.zh = rgba(0x6a6f80ff);
-                l.accent = rgba(0x6558eeff);
-                l.on_accent = rgba(0xffffffff);
+                l.zh = crate::theme::tokens::fixed_rgba_6a6f80ff();
+                l.accent = crate::theme::tokens::fixed_rgba_6558eeff();
+                l.on_accent = crate::theme::tokens::white_solid();
                 l.pending = 0.62;
-                l.word_past = rgba(0x151824ff);
-                l.word_active = rgba(0xffffffff);
-                l.band = rgba(0x6558eeff);
+                l.word_past = crate::theme::tokens::fixed_rgba_151824ff();
+                l.word_active = crate::theme::tokens::white_solid();
+                l.band = crate::theme::tokens::fixed_rgba_6558eeff();
                 l.arr = Arr::Prototype;
                 l.bar = BarKind::Number;
                 l.bg_opacity = 0.14;
@@ -343,21 +355,25 @@ impl Look {
                 l.side_l = (14., 0.013, 21.);
             }
             Kind::Apple => {
-                l.bg = rgba(0xf5f5f7ff);
-                l.grad = Some((180., rgba(0xffffffff), rgba(0xe6e6ecff)));
-                l.fg = rgba(0x1d1d1fff);
-                l.kicker = rgba(0x7d2bbdff);
-                l.title = rgba(0x1d1d1fff);
-                l.side = rgba(0x1d1d1f94);
+                l.bg = crate::theme::tokens::fixed_rgba_f5f5f7ff();
+                l.grad = Some((
+                    180.,
+                    crate::theme::tokens::white_solid(),
+                    crate::theme::tokens::fixed_rgba_e6e6ecff(),
+                ));
+                l.fg = crate::theme::tokens::fixed_rgba_1d1d1fff();
+                l.kicker = crate::theme::tokens::fixed_rgba_7d2bbdff();
+                l.title = crate::theme::tokens::fixed_rgba_1d1d1fff();
+                l.side = crate::theme::tokens::fixed_rgba_1d1d1f94();
                 l.side_past_op = 0.46;
                 l.side_future_op = 0.46;
-                l.zh = rgba(0x1d1d1f8f);
-                l.accent = rgba(0x7d2bbdff);
-                l.on_accent = rgba(0xffffffff);
+                l.zh = crate::theme::tokens::fixed_rgba_1d1d1f8f();
+                l.accent = crate::theme::tokens::fixed_rgba_7d2bbdff();
+                l.on_accent = crate::theme::tokens::white_solid();
                 l.pending = 0.62;
-                l.word_past = rgba(0x1d1d1fff);
-                l.word_active = rgba(0x000000ff);
-                l.band = rgba(0x7d2bbd33);
+                l.word_past = crate::theme::tokens::fixed_rgba_1d1d1fff();
+                l.word_active = crate::theme::tokens::black_solid();
+                l.band = crate::theme::tokens::fixed_rgba_7d2bbd33();
                 l.arr = Arr::Center;
                 l.forced_center = true;
                 l.bar = BarKind::None;
@@ -373,26 +389,29 @@ impl Look {
                 l.side_l = (13., 0.0115, 18.);
             }
             Kind::Spotify => {
-                l.bg = rgba(0x000000ff);
+                l.bg = crate::theme::tokens::black_solid();
                 l.grad = None;
-                l.fg = rgba(0xffffffff);
-                l.kicker = rgba(0x1ed760ff);
-                l.title = rgba(0xffffffff);
-                l.side = rgba(0xffffff9e);
+                l.fg = crate::theme::tokens::white_solid();
+                l.kicker = crate::theme::tokens::fixed_rgba_1ed760ff();
+                l.title = crate::theme::tokens::white_solid();
+                l.side = crate::theme::tokens::fixed_rgba_ffffff9e();
                 l.side_past_op = 0.46;
                 l.side_future_op = 0.46;
-                l.zh = rgba(0xffffff94);
-                l.accent = rgba(0x1ed760ff);
-                l.on_accent = rgba(0x000000ff);
+                l.zh = crate::theme::tokens::fixed_rgba_ffffff94();
+                l.accent = crate::theme::tokens::fixed_rgba_1ed760ff();
+                l.on_accent = crate::theme::tokens::black_solid();
                 l.pending = 0.55;
-                l.word_past = rgba(0xffffffff);
-                l.word_active = rgba(0xffffffff);
-                l.band = rgba(0x1ed7608c);
+                l.word_past = crate::theme::tokens::white_solid();
+                l.word_active = crate::theme::tokens::white_solid();
+                l.band = crate::theme::tokens::fixed_rgba_1ed7608c();
                 l.arr = Arr::Spotify;
                 l.bar = BarKind::None;
                 l.bg_opacity = 0.5;
                 l.shade_top = None;
-                l.shade_bottom = Some((rgba(0x000000ff), rgba(0x00000000)));
+                l.shade_bottom = Some((
+                    crate::theme::tokens::black_solid(),
+                    crate::theme::tokens::clear(),
+                ));
                 l.kicker_dot = Dot::Circle;
                 l.title_size = (26., 0.031, 58.);
                 l.act_s = (21., 0.0235, 40.);
@@ -403,21 +422,21 @@ impl Look {
                 l.side_l = (14., 0.0135, 22.);
             }
             Kind::News => {
-                l.bg = rgba(0xf2eee3ff);
+                l.bg = crate::theme::tokens::fixed_rgba_f2eee3ff();
                 l.grad = None;
-                l.fg = rgba(0x17140fff);
-                l.kicker = rgba(0x5a5244ff);
-                l.title = rgba(0x17140fff);
-                l.side = rgba(0x6b635485);
+                l.fg = crate::theme::tokens::fixed_rgba_17140fff();
+                l.kicker = crate::theme::tokens::fixed_rgba_5a5244ff();
+                l.title = crate::theme::tokens::fixed_rgba_17140fff();
+                l.side = crate::theme::tokens::fixed_rgba_6b635485();
                 l.side_past_op = 0.52;
                 l.side_future_op = 0.52;
-                l.zh = rgba(0x5a5244ff);
-                l.accent = rgba(0xa24f2aff);
-                l.on_accent = rgba(0xffffffff);
+                l.zh = crate::theme::tokens::fixed_rgba_5a5244ff();
+                l.accent = crate::theme::tokens::fixed_rgba_a24f2aff();
+                l.on_accent = crate::theme::tokens::white_solid();
                 l.pending = 0.62;
-                l.word_past = rgba(0x17140fff);
-                l.word_active = rgba(0x17140fff);
-                l.band = rgba(0xa24f2a29);
+                l.word_past = crate::theme::tokens::fixed_rgba_17140fff();
+                l.word_active = crate::theme::tokens::fixed_rgba_17140fff();
+                l.band = crate::theme::tokens::fixed_rgba_a24f2a29();
                 l.arr = Arr::Center;
                 l.forced_center = true;
                 l.bar = BarKind::None;
@@ -436,25 +455,33 @@ impl Look {
                 l.side_l = (13., 0.0125, 20.);
             }
             Kind::Plate => {
-                l.bg = rgba(0x0b0b0cff);
+                l.bg = crate::theme::tokens::fixed_rgba_0b0b0cff();
                 l.grad = None;
-                l.fg = rgba(0xffffffff);
-                l.kicker = rgba(0xffffffa3);
-                l.title = rgba(0xf2eee5ff);
-                l.side = rgba(0xffffffbd);
+                l.fg = crate::theme::tokens::white_solid();
+                l.kicker = crate::theme::tokens::fixed_rgba_ffffffa3();
+                l.title = crate::theme::tokens::fixed_rgba_f2eee5ff();
+                l.side = crate::theme::tokens::fixed_rgba_ffffffbd();
                 l.side_past_op = 0.56;
                 l.side_future_op = 0.56;
-                l.zh = rgba(0xffffffa8);
-                l.accent = rgba(0xffffffff);
-                l.word_past = rgba(0xffffffff);
-                l.word_active = rgba(0xffffffff);
-                l.band = rgba(0xffffff47);
+                l.zh = crate::theme::tokens::fixed_rgba_ffffffa8();
+                l.accent = crate::theme::tokens::white_solid();
+                l.word_past = crate::theme::tokens::white_solid();
+                l.word_active = crate::theme::tokens::white_solid();
+                l.band = crate::theme::tokens::fixed_rgba_ffffff47();
                 l.arr = Arr::Plate;
                 l.bar = BarKind::None;
                 l.bg_opacity = 1.0;
                 l.bg_clear = true;
-                l.shade_top = Some((180., rgba(0x0000008c), rgba(0x00000000), rgba(0x00000000)));
-                l.shade_bottom = Some((rgba(0x000000f0), rgba(0x00000000)));
+                l.shade_top = Some((
+                    180.,
+                    crate::theme::tokens::fixed_rgba_0000008c(),
+                    crate::theme::tokens::clear(),
+                    crate::theme::tokens::clear(),
+                ));
+                l.shade_bottom = Some((
+                    crate::theme::tokens::fixed_rgba_000000f0(),
+                    crate::theme::tokens::clear(),
+                ));
                 l.serif = true;
                 l.title_size = (18., 0.0155, 28.);
                 l.act_s = (21., 0.021, 36.);
@@ -465,27 +492,32 @@ impl Look {
                 l.side_l = (14., 0.013, 21.);
             }
             Kind::Console => {
-                l.bg = rgba(0x080b0dff);
+                l.bg = crate::theme::tokens::fixed_rgba_080b0dff();
                 l.grad = None;
-                l.fg = rgba(0xf2fff7ff);
-                l.kicker = rgba(0x8dffb9ff);
-                l.title = rgba(0xe2fff0ff);
-                l.side = rgba(0xd6e7deff);
+                l.fg = crate::theme::tokens::fixed_rgba_f2fff7ff();
+                l.kicker = crate::theme::tokens::fixed_rgba_8dffb9ff();
+                l.title = crate::theme::tokens::fixed_rgba_e2fff0ff();
+                l.side = crate::theme::tokens::fixed_rgba_d6e7deff();
                 l.side_past_op = 0.56;
                 l.side_future_op = 0.56;
-                l.zh = rgba(0xc4e8d4b3);
-                l.accent = rgba(0x78ffaaff);
-                l.on_accent = rgba(0x06120aff);
+                l.zh = crate::theme::tokens::fixed_rgba_c4e8d4b3();
+                l.accent = crate::theme::tokens::fixed_rgba_78ffaaff();
+                l.on_accent = crate::theme::tokens::fixed_rgba_06120aff();
                 l.pending = 0.55;
-                l.word_past = rgba(0xeafff2ff);
-                l.word_active = rgba(0xffffffff);
-                l.band = rgba(0x78ffaa6b);
+                l.word_past = crate::theme::tokens::fixed_rgba_eafff2ff();
+                l.word_active = crate::theme::tokens::white_solid();
+                l.band = crate::theme::tokens::fixed_rgba_78ffaa6b();
                 l.arr = Arr::Center;
                 l.forced_center = true;
                 l.bar = BarKind::None;
                 l.mono = true;
                 l.bg_opacity = 0.5;
-                l.shade_top = Some((180., rgba(0x060a0cf0), rgba(0x060a0cdb), rgba(0x060a0cdb)));
+                l.shade_top = Some((
+                    180.,
+                    crate::theme::tokens::fixed_rgba_060a0cf0(),
+                    crate::theme::tokens::fixed_rgba_060a0cdb(),
+                    crate::theme::tokens::fixed_rgba_060a0cdb(),
+                ));
                 l.shade_bottom = None;
                 l.kicker_box = true;
                 l.lines_plate = true;
@@ -502,22 +534,26 @@ impl Look {
         // 主题包覆盖（真壳 `themes/*.css` 里 `html[data-theme] .wallpaper …`）：
         // 每个包都是一套独立版面，先把基础主题留下的版式/装饰字段清回默认，再套包自己的。
         if pack != Pack::None {
-            l.bg = rgba(0x0d0906ff);
-            l.grad = Some((160., rgba(0x3a2517ff), rgba(0x0d0906ff)));
-            l.fg = rgba(0xfff8ecff);
-            l.kicker = rgba(0xd7f27aff);
-            l.title = rgba(0xf8f0e4ff);
-            l.side = rgba(0xfff5e8d1);
+            l.bg = crate::theme::tokens::fixed_rgba_0d0906ff();
+            l.grad = Some((
+                160.,
+                crate::theme::tokens::fixed_rgba_3a2517ff(),
+                crate::theme::tokens::fixed_rgba_0d0906ff(),
+            ));
+            l.fg = crate::theme::tokens::fixed_rgba_fff8ecff();
+            l.kicker = crate::theme::tokens::fixed_rgba_d7f27aff();
+            l.title = crate::theme::tokens::fixed_rgba_f8f0e4ff();
+            l.side = crate::theme::tokens::fixed_rgba_fff5e8d1();
             l.side_past_op = 0.92;
             l.side_future_op = 0.3;
-            l.zh = rgba(0xf4e8d79e);
-            l.accent = rgba(0xd7f27aff);
-            l.on_accent = rgba(0x0a0a0aff);
+            l.zh = crate::theme::tokens::fixed_rgba_f4e8d79e();
+            l.accent = crate::theme::tokens::fixed_rgba_d7f27aff();
+            l.on_accent = crate::theme::tokens::fixed_rgba_0a0a0aff();
             l.pending = 0.42;
-            l.word_past = rgba(0xfff8ecff);
-            l.word_active = rgba(0xffffffff);
+            l.word_past = crate::theme::tokens::fixed_rgba_fff8ecff();
+            l.word_active = crate::theme::tokens::white_solid();
             l.word_solid = None;
-            l.band = rgba(0xd7f27a57);
+            l.band = crate::theme::tokens::fixed_rgba_d7f27a57();
             l.mono = false;
             l.serif = false;
             l.arr = Arr::TopLeft;
@@ -527,8 +563,16 @@ impl Look {
             l.log = false;
             l.bg_opacity = 0.94;
             l.bg_clear = false;
-            l.shade_top = Some((90., rgba(0x120b06f0), rgba(0x2214098f), rgba(0x100a06db)));
-            l.shade_bottom = Some((rgba(0x080503c7), rgba(0x08050300)));
+            l.shade_top = Some((
+                90.,
+                crate::theme::tokens::fixed_rgba_120b06f0(),
+                crate::theme::tokens::fixed_rgba_2214098f(),
+                crate::theme::tokens::fixed_rgba_100a06db(),
+            ));
+            l.shade_bottom = Some((
+                crate::theme::tokens::fixed_rgba_080503c7(),
+                crate::theme::tokens::fixed_rgba_08050300(),
+            ));
             l.panel_light = false;
             l.kicker_dot = Dot::None;
             l.kicker_box = false;
@@ -551,19 +595,26 @@ impl Look {
             Pack::LiquidGlass => {
                 // 不再用近实黑的 shade_top 盖住整幅；只保留底部压暗保证歌词可读，让海军蓝渐变透出来。
                 l.shade_top = None;
-                l.shade_bottom = Some((rgba(0x040711a8), rgba(0x04071100)));
-                l.bg = rgba(0x03060dff);
-                l.grad = Some((160., rgba(0x122a55ff), rgba(0x040812ff)));
-                l.fg = rgba(0xffffffff);
-                l.kicker = rgba(0x8fe3ffeb);
-                l.title = rgba(0xeef4ffff);
-                l.side = rgba(0xdce9ffc7);
+                l.shade_bottom = Some((
+                    crate::theme::tokens::fixed_rgba_040711a8(),
+                    crate::theme::tokens::fixed_rgba_04071100(),
+                ));
+                l.bg = crate::theme::tokens::fixed_rgba_03060dff();
+                l.grad = Some((
+                    160.,
+                    crate::theme::tokens::fixed_rgba_122a55ff(),
+                    crate::theme::tokens::fixed_rgba_040812ff(),
+                ));
+                l.fg = crate::theme::tokens::white_solid();
+                l.kicker = crate::theme::tokens::fixed_rgba_8fe3ffeb();
+                l.title = crate::theme::tokens::fixed_rgba_eef4ffff();
+                l.side = crate::theme::tokens::fixed_rgba_dce9ffc7();
                 l.side_past_op = 0.72;
                 l.side_future_op = 0.4;
-                l.accent = rgba(0x9fe8ffff);
-                l.word_past = rgba(0xffffffff);
-                l.word_active = rgba(0xfffffff5);
-                l.band = rgba(0x8fe3ff8c);
+                l.accent = crate::theme::tokens::fixed_rgba_9fe8ffff();
+                l.word_past = crate::theme::tokens::white_solid();
+                l.word_active = crate::theme::tokens::fixed_rgba_fffffff5();
+                l.band = crate::theme::tokens::fixed_rgba_8fe3ff8c();
                 l.kicker_dot = Dot::Circle;
                 l.arr = Arr::Center;
                 l.forced_center = true;
@@ -571,25 +622,29 @@ impl Look {
                 // 模糊封面只留 44% 作为色晕，让海军蓝渐变透出来（原 88% 把底光全压成纯黑）。
                 l.bg_opacity = 0.44;
                 l.plain_keep_grad = true;
-                l.zh = rgba(0xc7d6f0b8);
+                l.zh = crate::theme::tokens::fixed_rgba_c7d6f0b8();
                 l.active_frame = true;
                 l.title_size = (22., 0.0195, 36.);
             }
             Pack::Glass2 => {
-                l.bg = rgba(0xeef2faff);
-                l.grad = Some((150., rgba(0xeef2faff), rgba(0xf4eef7ff)));
-                l.fg = rgba(0x16223aff);
-                l.kicker = rgba(0x3356ffff);
-                l.title = rgba(0x16223aff);
-                l.side = rgba(0x16223aad);
+                l.bg = crate::theme::tokens::fixed_rgba_eef2faff();
+                l.grad = Some((
+                    150.,
+                    crate::theme::tokens::fixed_rgba_eef2faff(),
+                    crate::theme::tokens::fixed_rgba_f4eef7ff(),
+                ));
+                l.fg = crate::theme::tokens::fixed_rgba_16223aff();
+                l.kicker = crate::theme::tokens::fixed_rgba_3356ffff();
+                l.title = crate::theme::tokens::fixed_rgba_16223aff();
+                l.side = crate::theme::tokens::fixed_rgba_16223aad();
                 l.side_past_op = 0.72;
                 l.side_future_op = 0.4;
-                l.zh = rgba(0x16223a99);
-                l.accent = rgba(0x4d6bffff);
-                l.on_accent = rgba(0xffffffff);
-                l.word_past = rgba(0x16223aff);
-                l.word_active = rgba(0x20305cff);
-                l.band = rgba(0x4d6bff57);
+                l.zh = crate::theme::tokens::fixed_rgba_16223a99();
+                l.accent = crate::theme::tokens::fixed_rgba_4d6bffff();
+                l.on_accent = crate::theme::tokens::white_solid();
+                l.word_past = crate::theme::tokens::fixed_rgba_16223aff();
+                l.word_active = crate::theme::tokens::fixed_rgba_20305cff();
+                l.band = crate::theme::tokens::fixed_rgba_4d6bff57();
                 l.arr = Arr::RightPane;
                 l.bar = BarKind::Rule;
                 l.bg_opacity = 0.26;
@@ -601,18 +656,18 @@ impl Look {
                 l.act_m = (28., 0.032, 64.);
             }
             Pack::MinimalMaxi => {
-                l.bg = rgba(0xfafaf7ff);
+                l.bg = crate::theme::tokens::fixed_rgba_fafaf7ff();
                 l.grad = None;
-                l.fg = rgba(0x0b0b0cff);
-                l.kicker = rgba(0xe10d00ff);
-                l.title = rgba(0x0b0b0cff);
-                l.side = rgba(0x0b0b0c9e);
-                l.zh = rgba(0x0b0b0c8c);
-                l.accent = rgba(0xe10d00ff);
-                l.on_accent = rgba(0xffffffff);
-                l.word_past = rgba(0x0b0b0cff);
-                l.word_active = rgba(0x0b0b0cff);
-                l.band = rgba(0xe10d0057);
+                l.fg = crate::theme::tokens::fixed_rgba_0b0b0cff();
+                l.kicker = crate::theme::tokens::fixed_rgba_e10d00ff();
+                l.title = crate::theme::tokens::fixed_rgba_0b0b0cff();
+                l.side = crate::theme::tokens::fixed_rgba_0b0b0c9e();
+                l.zh = crate::theme::tokens::fixed_rgba_0b0b0c8c();
+                l.accent = crate::theme::tokens::fixed_rgba_e10d00ff();
+                l.on_accent = crate::theme::tokens::white_solid();
+                l.word_past = crate::theme::tokens::fixed_rgba_0b0b0cff();
+                l.word_active = crate::theme::tokens::fixed_rgba_0b0b0cff();
+                l.band = crate::theme::tokens::fixed_rgba_e10d0057();
                 l.arr = Arr::Footer;
                 l.bar = BarKind::Rule;
                 l.hide_side = true;
@@ -628,25 +683,25 @@ impl Look {
                 l.act_l = (38., 0.054, 108.);
             }
             Pack::MonoTech => {
-                l.bg = rgba(0x08090aff);
+                l.bg = crate::theme::tokens::fixed_rgba_08090aff();
                 l.grad = None;
-                l.fg = rgba(0xf2f2f2ff);
-                l.bg = rgba(0x08090aff);
+                l.fg = crate::theme::tokens::fixed_rgba_f2f2f2ff();
+                l.bg = crate::theme::tokens::fixed_rgba_08090aff();
                 l.grad = None;
                 l.tui = true;
-                l.kicker = rgba(0xc6ff3dff);
-                l.title = rgba(0xf2f2f2ff);
-                l.side = rgba(0x9a9a9ad9);
+                l.kicker = crate::theme::tokens::fixed_rgba_c6ff3dff();
+                l.title = crate::theme::tokens::fixed_rgba_f2f2f2ff();
+                l.side = crate::theme::tokens::fixed_rgba_9a9a9ad9();
                 l.side_past_op = 0.72;
                 l.side_future_op = 0.4;
-                l.zh = rgba(0x9a9a9acc);
-                l.accent = rgba(0xc6ff3dff);
-                l.on_accent = rgba(0x0a0b0cff);
+                l.zh = crate::theme::tokens::fixed_rgba_9a9a9acc();
+                l.accent = crate::theme::tokens::fixed_rgba_c6ff3dff();
+                l.on_accent = crate::theme::tokens::fixed_rgba_0a0b0cff();
                 l.pending = 0.42;
-                l.word_past = rgba(0xe8e8e8ff);
-                l.word_active = rgba(0x0a0b0cff);
-                l.word_solid = Some(rgba(0xc6ff3dff));
-                l.band = rgba(0xc6ff3dff);
+                l.word_past = crate::theme::tokens::fixed_rgba_e8e8e8ff();
+                l.word_active = crate::theme::tokens::fixed_rgba_0a0b0cff();
+                l.word_solid = Some(crate::theme::tokens::fixed_rgba_c6ff3dff());
+                l.band = crate::theme::tokens::fixed_rgba_c6ff3dff();
                 l.mono = true;
                 l.arr = Arr::TopLeft;
                 l.bar = BarKind::Prompt;
@@ -658,26 +713,35 @@ impl Look {
                 l.title_size = (22., 0.022, 40.);
             }
             Pack::Surveillance => {
-                l.bg = rgba(0x060a08ff);
-                l.grad = Some((160., rgba(0x0b1210ff), rgba(0x020403ff)));
-                l.fg = rgba(0xf2fff7ff);
-                l.kicker = rgba(0x9dffc4ff);
-                l.title = rgba(0xe2fff0ff);
-                l.side = rgba(0xcdecdebf);
+                l.bg = crate::theme::tokens::fixed_rgba_060a08ff();
+                l.grad = Some((
+                    160.,
+                    crate::theme::tokens::fixed_rgba_0b1210ff(),
+                    crate::theme::tokens::fixed_rgba_020403ff(),
+                ));
+                l.fg = crate::theme::tokens::fixed_rgba_f2fff7ff();
+                l.kicker = crate::theme::tokens::fixed_rgba_9dffc4ff();
+                l.title = crate::theme::tokens::fixed_rgba_e2fff0ff();
+                l.side = crate::theme::tokens::fixed_rgba_cdecdebf();
                 l.side_past_op = 0.68;
                 l.side_future_op = 0.4;
-                l.zh = rgba(0xc4e8d4c2);
-                l.accent = rgba(0xff3b30ff);
-                l.on_accent = rgba(0x04120aff);
+                l.zh = crate::theme::tokens::fixed_rgba_c4e8d4c2();
+                l.accent = crate::theme::tokens::fixed_rgba_ff3b30ff();
+                l.on_accent = crate::theme::tokens::fixed_rgba_04120aff();
                 l.pending = 0.55;
-                l.word_past = rgba(0xeafff2ff);
-                l.word_active = rgba(0xffffffff);
-                l.band = rgba(0x78ffaa8c);
+                l.word_past = crate::theme::tokens::fixed_rgba_eafff2ff();
+                l.word_active = crate::theme::tokens::white_solid();
+                l.band = crate::theme::tokens::fixed_rgba_78ffaa8c();
                 l.mono = true;
                 l.arr = Arr::TopLeft;
                 l.bar = BarKind::None;
                 l.log = true;
-                l.shade_top = Some((90., rgba(0x030705eb), rgba(0x050b088c), rgba(0x020504f0)));
+                l.shade_top = Some((
+                    90.,
+                    crate::theme::tokens::fixed_rgba_030705eb(),
+                    crate::theme::tokens::fixed_rgba_050b088c(),
+                    crate::theme::tokens::fixed_rgba_020504f0(),
+                ));
                 l.shade_bottom = None;
                 l.bg_opacity = 0.45;
                 l.kicker_dot = Dot::Red;
@@ -693,20 +757,24 @@ impl Look {
             }
             Pack::FoliaPoster => {
                 // 深墨墙面 + 米色印刷海报（纸面由当前句块自带）
-                l.bg = rgba(0x120f0bff);
-                l.grad = Some((180., rgba(0x17120dff), rgba(0x0c0a07ff)));
-                l.fg = rgba(0x17110bff);
-                l.kicker = rgba(0xe14a34ff);
-                l.title = rgba(0xf1e6d0ff);
-                l.side = rgba(0xefe4cf80);
+                l.bg = crate::theme::tokens::fixed_rgba_120f0bff();
+                l.grad = Some((
+                    180.,
+                    crate::theme::tokens::fixed_rgba_17120dff(),
+                    crate::theme::tokens::fixed_rgba_0c0a07ff(),
+                ));
+                l.fg = crate::theme::tokens::fixed_rgba_17110bff();
+                l.kicker = crate::theme::tokens::fixed_rgba_e14a34ff();
+                l.title = crate::theme::tokens::fixed_rgba_f1e6d0ff();
+                l.side = crate::theme::tokens::fixed_rgba_efe4cf80();
                 l.side_past_op = 0.56;
                 l.side_future_op = 0.34;
-                l.zh = rgba(0x17110ba0);
-                l.accent = rgba(0xe14a34ff);
-                l.on_accent = rgba(0xfff6e6ff);
-                l.word_past = rgba(0x17110bff);
-                l.word_active = rgba(0x17110bff);
-                l.band = rgba(0xe14a348c);
+                l.zh = crate::theme::tokens::fixed_rgba_17110ba0();
+                l.accent = crate::theme::tokens::fixed_rgba_e14a34ff();
+                l.on_accent = crate::theme::tokens::fixed_rgba_fff6e6ff();
+                l.word_past = crate::theme::tokens::fixed_rgba_17110bff();
+                l.word_active = crate::theme::tokens::fixed_rgba_17110bff();
+                l.band = crate::theme::tokens::fixed_rgba_e14a348c();
                 l.arr = Arr::Footer;
                 l.bar = BarKind::None;
                 l.bg_opacity = 0.0;
@@ -1029,7 +1097,7 @@ impl AppState {
                         if (look.panel_light && !matches!(look.arr, Arr::Footer))
                             || (look.arr == Arr::Footer && look.bg.r > 0.5)
                         {
-                            rgba(0x000000ff)
+                            crate::theme::tokens::black_solid()
                         } else {
                             look.bg
                         },
@@ -1040,8 +1108,8 @@ impl AppState {
                 layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
                     linear_gradient(
                         90.,
-                        linear_color_stop(rgba(0x000000cc), 0.),
-                        linear_color_stop(rgba(0x000000e0), 1.),
+                        linear_color_stop(crate::theme::tokens::black_80(), 0.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_000000e0(), 1.),
                     ),
                 ));
             }
@@ -1052,8 +1120,8 @@ impl AppState {
                     layer = layer.child(div().absolute().top_0().left_0().size_full().bg(
                         linear_gradient(
                             90.,
-                            linear_color_stop(rgba(0x08090af2), 0.),
-                            linear_color_stop(rgba(0x0b0c0edb), 0.52),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_08090af2(), 0.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_0b0c0edb(), 0.52),
                         ),
                     ));
                     let mut gx = 0.;
@@ -1065,7 +1133,7 @@ impl AppState {
                                 .top_0()
                                 .w(px(1.))
                                 .h_full()
-                                .bg(rgba(0xc6ff3d0b)),
+                                .bg(crate::theme::tokens::fixed_rgba_c6ff3d0b()),
                         );
                         gx += 64.;
                     }
@@ -1078,7 +1146,7 @@ impl AppState {
                                 .left_0()
                                 .h(px(1.))
                                 .w_full()
-                                .bg(rgba(0xc6ff3d0b)),
+                                .bg(crate::theme::tokens::fixed_rgba_c6ff3d0b()),
                         );
                         gy += 64.;
                     }
@@ -1112,7 +1180,7 @@ impl AppState {
                         .top_0()
                         .w(px(1.))
                         .h_full()
-                        .bg(rgba(0xffffff0a)),
+                        .bg(crate::theme::tokens::white_04()),
                 );
                 x += 88.;
             }
@@ -1125,7 +1193,7 @@ impl AppState {
                         .left_0()
                         .h(px(1.))
                         .w_full()
-                        .bg(rgba(0x00000033)),
+                        .bg(crate::theme::tokens::fixed_rgba_00000033()),
                 );
                 y += 116.;
             }
@@ -1155,7 +1223,7 @@ impl AppState {
                     .top(px(vh * 0.13 - dia / 2.))
                     .size(px(dia))
                     .rounded_full()
-                    .bg(rgba(0xe14a343f)),
+                    .bg(crate::theme::tokens::fixed_rgba_e14a343f()),
             );
             // 顶部暖光 + 四角压暗 + 26px 内嵌展框
             wall = wall.child(
@@ -1166,8 +1234,8 @@ impl AppState {
                     .size_full()
                     .bg(linear_gradient(
                         -90.,
-                        linear_color_stop(rgba(0xffd89c29), 0.),
-                        linear_color_stop(rgba(0xffd89c00), 0.58),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_ffd89c29(), 0.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_ffd89c00(), 0.58),
                     )),
             );
             wall = wall.child(
@@ -1178,8 +1246,8 @@ impl AppState {
                     .size_full()
                     .bg(linear_gradient(
                         90.,
-                        linear_color_stop(rgba(0x00000000), 0.55),
-                        linear_color_stop(rgba(0x0000006b), 1.),
+                        linear_color_stop(crate::theme::tokens::clear(), 0.55),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000006b(), 1.),
                     )),
             );
             wall = wall.child(
@@ -1190,7 +1258,7 @@ impl AppState {
                     .right(px(26.))
                     .bottom(px(26.))
                     .border_1()
-                    .border_color(rgba(0xefe4ca33)),
+                    .border_color(crate::theme::tokens::fixed_rgba_efe4ca33()),
             );
             layer = layer.child(wall);
         }
@@ -1230,7 +1298,9 @@ impl AppState {
                 let dot = match look.kicker_dot {
                     Dot::Circle => dot.rounded_full().bg(look.kicker),
                     Dot::Square => dot.rounded(px(2.)).bg(look.accent),
-                    Dot::Red => dot.rounded_full().bg(rgba(0xff3b30ff)),
+                    Dot::Red => dot
+                        .rounded_full()
+                        .bg(crate::theme::tokens::fixed_rgba_ff3b30ff()),
                     Dot::None => dot,
                 };
                 k = k.child(dot);
@@ -1249,15 +1319,15 @@ impl AppState {
                     .px(px(14.))
                     .py(px(7.))
                     .border_1()
-                    .border_color(rgba(0x8cffbe4d))
-                    .bg(rgba(0x040c08b8));
+                    .border_color(crate::theme::tokens::fixed_rgba_8cffbe4d())
+                    .bg(crate::theme::tokens::fixed_rgba_040c08b8());
             }
             if look.kicker_rule {
                 k = k
                     .w(px((vw * 0.52).min(760.)))
                     .pb(px(10.))
                     .border_b_2()
-                    .border_color(rgba(0x17140f8c));
+                    .border_color(crate::theme::tokens::fixed_rgba_17140f8c());
             }
             k
         };
@@ -1298,7 +1368,7 @@ impl AppState {
                             .w(px(vw * 0.09))
                             .h(px(6.))
                             .mb(px(clamp_v(10., 0.014, 18., vh)))
-                            .bg(rgba(0xe14a34ff)),
+                            .bg(crate::theme::tokens::fixed_rgba_e14a34ff()),
                     )
                     .child(shown);
             } else {
@@ -1310,7 +1380,7 @@ impl AppState {
                         .mt(px(16.))
                         .w(px((vw * 0.62).min(980.)))
                         .h(px(1.))
-                        .bg(rgba(0x17140f66)),
+                        .bg(crate::theme::tokens::fixed_rgba_17140f66()),
                 );
             }
             d
@@ -1400,9 +1470,9 @@ impl AppState {
                     .text_size(px(lfs))
                     .line_height(px(lh));
                 let stamp_color = if active {
-                    rgba(0xbeffd7a1)
+                    crate::theme::tokens::fixed_rgba_beffd7a1()
                 } else {
-                    rgba(0x78d2a05c)
+                    crate::theme::tokens::fixed_rgba_78d2a05c()
                 };
                 line = line.child(
                     div()
@@ -1421,9 +1491,13 @@ impl AppState {
                             .font_family("Consolas")
                             .text_size(px(lfs))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgba(0xf4fff9ff))
+                            .text_color(crate::theme::tokens::fixed_rgba_f4fff9ff())
                             .child(div().child(txt.to_string()))
-                            .child(div().text_color(rgba(0xff3b30ff)).child("▌")),
+                            .child(
+                                div()
+                                    .text_color(crate::theme::tokens::fixed_rgba_ff3b30ff())
+                                    .child("▌"),
+                            ),
                     );
                 } else if active {
                     let frac = frac_of(t, cue, duration);
@@ -1438,7 +1512,7 @@ impl AppState {
                         .font_family("Consolas")
                         .text_size(px(lfs))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgba(0xf4fff9ff));
+                        .text_color(crate::theme::tokens::fixed_rgba_f4fff9ff());
                     for (wi, w) in words.iter().enumerate() {
                         let st = word_state(Some(wi), idx);
                         let level = if st == WState::Active {
@@ -1447,13 +1521,19 @@ impl AppState {
                             1.
                         };
                         let c = match st {
-                            WState::Past => rgba(0xeafff2ff),
-                            WState::Pending => with_a(rgba(0xeafff2ff), 0.30),
-                            WState::Active => mix(rgba(0xeafff2ff), rgba(0xffffffff), level),
+                            WState::Past => crate::theme::tokens::fixed_rgba_eafff2ff(),
+                            WState::Pending => {
+                                with_a(crate::theme::tokens::fixed_rgba_eafff2ff(), 0.30)
+                            }
+                            WState::Active => mix(
+                                crate::theme::tokens::fixed_rgba_eafff2ff(),
+                                crate::theme::tokens::white_solid(),
+                                level,
+                            ),
                         };
                         if st == WState::Active {
                             // 监控美学日志版 active 词底色带
-                            let under = with_a(rgba(0x78ffaa8c), level);
+                            let under = with_a(crate::theme::tokens::fixed_rgba_78ffaa8c(), level);
                             row = row.child(
                                 div()
                                     .relative()
@@ -1473,7 +1553,11 @@ impl AppState {
                         row = row.child(div().text_color(c).child(w.text.clone()));
                     }
                     // 行尾方块光标（真壳 `.wp-line.active .wp-en::after`，监控主题为 REC 红）
-                    row = row.child(div().text_color(rgba(0xff3b30ff)).child("▌"));
+                    row = row.child(
+                        div()
+                            .text_color(crate::theme::tokens::fixed_rgba_ff3b30ff())
+                            .child("▌"),
+                    );
                     bodycol = bodycol.child(row);
                     if let Some(zh) = cue.zh.as_deref().map(str::trim).filter(|z| !z.is_empty()) {
                         bodycol = bodycol.child(
@@ -1482,7 +1566,7 @@ impl AppState {
                                 .font_family("Consolas")
                                 .text_size(px(zfs))
                                 .line_height(px(zfs * 1.45))
-                                .text_color(rgba(0xb0eccc70))
+                                .text_color(crate::theme::tokens::fixed_rgba_b0eccc70())
                                 .child(zh.to_string()),
                         );
                     }
@@ -1490,7 +1574,7 @@ impl AppState {
                     bodycol = bodycol.child(
                         div()
                             .font_family("Consolas")
-                            .text_color(rgba(0x9eecbe85))
+                            .text_color(crate::theme::tokens::fixed_rgba_9eecbe85())
                             .child(txt.to_string()),
                     );
                 }
@@ -1502,7 +1586,7 @@ impl AppState {
                     div()
                         .font_family("Consolas")
                         .text_size(px(lfs))
-                        .text_color(rgba(0xf4fff9ff))
+                        .text_color(crate::theme::tokens::fixed_rgba_f4fff9ff())
                         .child(live_empty_text.clone()),
                 );
             }
@@ -1561,8 +1645,8 @@ impl AppState {
                     .px(px(clamp_v(16., 0.02, 28., vw)))
                     .border_t_1()
                     .border_b_1()
-                    .border_color(rgba(0x8cffbe3d))
-                    .bg(rgba(0x0208058a));
+                    .border_color(crate::theme::tokens::fixed_rgba_8cffbe3d())
+                    .bg(crate::theme::tokens::fixed_rgba_0208058a());
             }
             let win_len = win_cues.len();
             for (j, cue) in win_cues.iter().enumerate() {
@@ -1630,14 +1714,24 @@ impl AppState {
                                     .left(px(-14.))
                                     .bg(linear_gradient(
                                         176.,
-                                        linear_color_stop(rgba(0xcfbf9fff), 0.),
-                                        linear_color_stop(rgba(0xb3a184ff), 1.),
+                                        linear_color_stop(
+                                            crate::theme::tokens::fixed_rgba_cfbf9fff(),
+                                            0.,
+                                        ),
+                                        linear_color_stop(
+                                            crate::theme::tokens::fixed_rgba_b3a184ff(),
+                                            1.,
+                                        ),
                                     ))
                                     .border_1()
-                                    .border_color(rgba(0x17151c57))
+                                    .border_color(crate::theme::tokens::fixed_rgba_17151c57())
                                     .shadow(vec![
-                                        BoxShadow::new(px(0.), px(18.), rgba(0x000000a6).into())
-                                            .blur_radius(px(46.)),
+                                        BoxShadow::new(
+                                            px(0.),
+                                            px(18.),
+                                            crate::theme::tokens::fixed_rgba_000000a6().into(),
+                                        )
+                                        .blur_radius(px(46.)),
                                     ]),
                             )
                             // 前纸（CSS ::before：米色旧纸 + 内嵌 7px 白细框 + 投影）
@@ -1650,14 +1744,24 @@ impl AppState {
                                     .left(px(-26.))
                                     .bg(linear_gradient(
                                         178.,
-                                        linear_color_stop(rgba(0xf6ecd4ff), 0.),
-                                        linear_color_stop(rgba(0xe7d8b9ff), 1.),
+                                        linear_color_stop(
+                                            crate::theme::tokens::fixed_rgba_f6ecd4ff(),
+                                            0.,
+                                        ),
+                                        linear_color_stop(
+                                            crate::theme::tokens::fixed_rgba_e7d8b9ff(),
+                                            1.,
+                                        ),
                                     ))
                                     .border_1()
-                                    .border_color(rgba(0x17151c75))
+                                    .border_color(crate::theme::tokens::fixed_rgba_17151c75())
                                     .shadow(vec![
-                                        BoxShadow::new(px(0.), px(26.), rgba(0x000000c7).into())
-                                            .blur_radius(px(58.)),
+                                        BoxShadow::new(
+                                            px(0.),
+                                            px(26.),
+                                            crate::theme::tokens::fixed_rgba_000000c7().into(),
+                                        )
+                                        .blur_radius(px(58.)),
                                     ])
                                     .child(
                                         div()
@@ -1667,7 +1771,9 @@ impl AppState {
                                             .right(px(7.))
                                             .bottom(px(7.))
                                             .border_1()
-                                            .border_color(rgba(0xffffff6b)),
+                                            .border_color(
+                                                crate::theme::tokens::fixed_rgba_ffffff6b(),
+                                            ),
                                     ),
                             )
                             .child(
@@ -1678,7 +1784,7 @@ impl AppState {
                                     .font_family("Georgia")
                                     .text_size(px(clamp_v(26., 0.024, 42., vw)))
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(rgba(0xe14a34eb))
+                                    .text_color(crate::theme::tokens::fixed_rgba_e14a34eb())
                                     .child("\u{201c}"),
                             )
                             .child(
@@ -1689,11 +1795,11 @@ impl AppState {
                                     .px(px(10.))
                                     .pt(px(5.))
                                     .pb(px(4.))
-                                    .bg(rgba(0xe14a34ff))
+                                    .bg(crate::theme::tokens::fixed_rgba_e14a34ff())
                                     .font_family("Consolas")
                                     .text_size(px(9.5))
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(rgba(0xfff6e6ff))
+                                    .text_color(crate::theme::tokens::fixed_rgba_fff6e6ff())
                                     .child(crate::ui::tracked("POSTER WALL")),
                             );
                     }
@@ -1703,7 +1809,7 @@ impl AppState {
                             .px(px(clamp_v(10., 0.010, 18., vw)))
                             .border_t_1()
                             .border_b_1()
-                            .border_color(rgba(0x9fe8ff42));
+                            .border_color(crate::theme::tokens::fixed_rgba_9fe8ff42());
                     }
                     if look.lines_plate {
                         block = block.rounded(px(0.));
@@ -1766,7 +1872,7 @@ impl AppState {
                                             .top(px(8.))
                                             .font_family("Consolas")
                                             .text_size(px(11.))
-                                            .text_color(rgba(0xc6ff3d8c))
+                                            .text_color(crate::theme::tokens::fixed_rgba_c6ff3d8c())
                                             .child(format!("{ordinal:02}")),
                                     );
                                 }
@@ -1947,7 +2053,7 @@ impl AppState {
                         .min_w_0()
                         .items_center()
                         .border_l_1()
-                        .border_color(rgba(0x6558ee33))
+                        .border_color(crate::theme::tokens::fixed_rgba_6558ee33())
                         .pt(px(pad_t))
                         .pb(px(pad_b))
                         .pl(px(vw * 0.04))
@@ -2025,7 +2131,7 @@ impl AppState {
                                     .font_weight(FontWeight::BOLD)
                                     .text_size(px(vw * 0.17))
                                     .line_height(px(vw * 0.17 * 0.82))
-                                    .text_color(rgba(0x0b0b0c0d))
+                                    .text_color(crate::theme::tokens::fixed_rgba_0b0b0c0d())
                                     .child("№"),
                             )
                             .child(
@@ -2063,7 +2169,7 @@ impl AppState {
                                     .right(px(26.))
                                     .bottom(px(26.))
                                     .border_1()
-                                    .border_color(rgba(0x0b0b0c1f)),
+                                    .border_color(crate::theme::tokens::fixed_rgba_0b0b0c1f()),
                             )
                     } else if look.poster_wall {
                         let top = div()
@@ -2275,7 +2381,7 @@ impl AppState {
                 .right_0()
                 .flex()
                 .flex_col();
-            let line = rgba(0x00000073);
+            let line = crate::theme::tokens::fixed_rgba_00000073();
             for _ in 0..((vh / 3.).ceil() as usize + 2) {
                 scan = scan.child(div().h(px(1.)).w_full().flex_none().bg(line));
                 scan = scan.child(div().h(px(2.)).w_full().flex_none());
@@ -2285,7 +2391,7 @@ impl AppState {
                     .absolute()
                     .w(px(44.))
                     .h(px(44.))
-                    .border_color(rgba(0x96ffc84d));
+                    .border_color(crate::theme::tokens::fixed_rgba_96ffc84d());
                 let b = if top {
                     b.top(px(14.)).border_t_2()
                 } else {
@@ -2317,21 +2423,21 @@ impl AppState {
                             .h(px(band_h))
                             .child(div().h(px(band_h / 2.)).w_full().bg(linear_gradient(
                                 180.,
-                                linear_color_stop(rgba(0xa0ffcd00), 0.),
-                                linear_color_stop(rgba(0xa0ffcd0e), 1.),
+                                linear_color_stop(crate::theme::tokens::fixed_rgba_a0ffcd00(), 0.),
+                                linear_color_stop(crate::theme::tokens::fixed_rgba_a0ffcd0e(), 1.),
                             )))
                             .child(div().h(px(band_h / 2.)).w_full().bg(linear_gradient(
                                 180.,
-                                linear_color_stop(rgba(0xa0ffcd0e), 0.),
-                                linear_color_stop(rgba(0xa0ffcd00), 1.),
+                                linear_color_stop(crate::theme::tokens::fixed_rgba_a0ffcd0e(), 0.),
+                                linear_color_stop(crate::theme::tokens::fixed_rgba_a0ffcd00(), 1.),
                             ))),
                     )
                     // 四周暗角（近似真壳 .wp-shade 的深绿暗角）
                     .child(div().absolute().top_0().left_0().right_0().h(px(150.)).bg(
                         linear_gradient(
                             180.,
-                            linear_color_stop(rgba(0x000000b8), 0.),
-                            linear_color_stop(rgba(0x00000000), 1.),
+                            linear_color_stop(crate::theme::tokens::black_72(), 0.),
+                            linear_color_stop(crate::theme::tokens::clear(), 1.),
                         ),
                     ))
                     .child(
@@ -2343,15 +2449,15 @@ impl AppState {
                             .h(px(170.))
                             .bg(linear_gradient(
                                 0.,
-                                linear_color_stop(rgba(0x000000b8), 0.),
-                                linear_color_stop(rgba(0x00000000), 1.),
+                                linear_color_stop(crate::theme::tokens::black_72(), 0.),
+                                linear_color_stop(crate::theme::tokens::clear(), 1.),
                             )),
                     )
                     .child(div().absolute().top_0().left_0().bottom_0().w(px(150.)).bg(
                         linear_gradient(
                             90.,
-                            linear_color_stop(rgba(0x00000080), 0.),
-                            linear_color_stop(rgba(0x00000000), 1.),
+                            linear_color_stop(crate::theme::tokens::fixed_rgba_00000080(), 0.),
+                            linear_color_stop(crate::theme::tokens::clear(), 1.),
                         ),
                     ))
                     .child(
@@ -2363,8 +2469,8 @@ impl AppState {
                             .w(px(150.))
                             .bg(linear_gradient(
                                 270.,
-                                linear_color_stop(rgba(0x00000080), 0.),
-                                linear_color_stop(rgba(0x00000000), 1.),
+                                linear_color_stop(crate::theme::tokens::fixed_rgba_00000080(), 0.),
+                                linear_color_stop(crate::theme::tokens::clear(), 1.),
                             )),
                     )
                     .child(bracket(true, true))
@@ -2379,7 +2485,7 @@ impl AppState {
                             .bottom(px(24.))
                             .font_family("Consolas")
                             .text_size(px(10.))
-                            .text_color(rgba(0xa0ffcd6b))
+                            .text_color(crate::theme::tokens::fixed_rgba_a0ffcd6b())
                             .child("CAM 01 · 1080i"),
                     );
             layer = layer.child(crt);
@@ -2498,7 +2604,7 @@ impl AppState {
                     .right(px(16.))
                     .bottom(px(16.))
                     .border_1()
-                    .border_color(rgba(0xc6ff3d33))
+                    .border_color(crate::theme::tokens::fixed_rgba_c6ff3d33())
                     .flex()
                     .items_end()
                     .pb(px(10.))
@@ -2508,7 +2614,7 @@ impl AppState {
                             .font_family("Consolas")
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgba(0xc6ff3d80))
+                            .text_color(crate::theme::tokens::fixed_rgba_c6ff3d80())
                             .child(crate::ui::tracked("[ NOW_PLAYING · SESSION 001 ]")),
                     ),
             );
@@ -2653,7 +2759,12 @@ impl AppState {
                 .bg(panel_colors.bg)
                 .text_color(panel_colors.text)
                 .shadow(vec![
-                    BoxShadow::new(px(0.), px(24.), rgba(0x000000eb).into()).blur_radius(px(70.)),
+                    BoxShadow::new(
+                        px(0.),
+                        px(24.),
+                        crate::theme::tokens::fixed_rgba_000000eb().into(),
+                    )
+                    .blur_radius(px(70.)),
                 ])
                 .on_mouse_down(
                     MouseButton::Left,
@@ -2761,8 +2872,14 @@ fn wp_word(w: &Word, st: WState, level: f32, fs: f32, look: &Look, log: bool) ->
                     .h(px(h))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(with_a(rgba(0xe14a348c), level), 0.),
-                        linear_color_stop(with_a(rgba(0xe14a3442), level), 1.),
+                        linear_color_stop(
+                            with_a(crate::theme::tokens::fixed_rgba_e14a348c(), level),
+                            0.,
+                        ),
+                        linear_color_stop(
+                            with_a(crate::theme::tokens::fixed_rgba_e14a3442(), level),
+                            1.,
+                        ),
                     ))
             } else {
                 div()
@@ -2849,47 +2966,47 @@ fn code_of(title: &str) -> Option<String> {
 }
 
 fn btn_colors(look: &Look, shade: WpShade) -> (Rgba, Rgba, Rgba, gpui::Pixels) {
-    let mut bg = rgba(0x140c0785);
-    let mut border = rgba(0xffffff2e);
-    let mut text = rgba(0xf4eadcff);
+    let mut bg = crate::theme::tokens::fixed_rgba_140c0785();
+    let mut border = crate::theme::tokens::white_18();
+    let mut text = crate::theme::tokens::fixed_rgba_f4eadcff();
     let mut radius = px(999.);
     match look.arr {
         Arr::Prototype => {
             if !look.panel_light {
-                bg = rgba(0xffffffc7);
-                border = rgba(0x6558ee3d);
-                text = rgba(0x2a2940ff);
+                bg = crate::theme::tokens::fixed_rgba_ffffffc7();
+                border = crate::theme::tokens::fixed_rgba_6558ee3d();
+                text = crate::theme::tokens::fixed_rgba_2a2940ff();
                 radius = px(2.);
             }
         }
         Arr::Plate => {
-            bg = rgba(0x0000008a);
-            border = rgba(0xffffff3d);
-            text = rgba(0xffffffff);
+            bg = crate::theme::tokens::fixed_rgba_0000008a();
+            border = crate::theme::tokens::fixed_rgba_ffffff3d();
+            text = crate::theme::tokens::white_solid();
             radius = px(2.);
         }
         _ => {}
     }
     if look.tui {
         // 真壳 mono-tech `.wpbtn`：方角暗底 + 荧光绿 hover。
-        bg = rgba(0x0e1012ff);
-        border = rgba(0x2a2c2eff);
-        text = rgba(0xe8e8e8ff);
+        bg = crate::theme::tokens::fixed_rgba_0e1012ff();
+        border = crate::theme::tokens::fixed_rgba_2a2c2eff();
+        text = crate::theme::tokens::fixed_rgba_e8e8e8ff();
         radius = px(0.);
     }
     if look.panel_light {
         // 玻璃拟态 / 极简放大 / 海报墙（浅底包）
         match look.arr {
             Arr::RightPane => {
-                bg = rgba(0xffffffd6);
-                border = rgba(0x16223a1f);
-                text = rgba(0x16223aff);
+                bg = crate::theme::tokens::fixed_rgba_ffffffd6();
+                border = crate::theme::tokens::fixed_rgba_16223a1f();
+                text = crate::theme::tokens::fixed_rgba_16223aff();
                 radius = px(999.);
             }
             Arr::Footer if look.bg.r > 0.5 => {
-                bg = rgba(0xffffffc7);
-                border = rgba(0x17151c4d);
-                text = rgba(0x17151cff);
+                bg = crate::theme::tokens::fixed_rgba_ffffffc7();
+                border = crate::theme::tokens::fixed_rgba_17151c4d();
+                text = crate::theme::tokens::fixed_rgba_17151cff();
                 radius = if look.band.r > 0.9 && look.band.g < 0.4 {
                     px(3.)
                 } else {
@@ -2902,42 +3019,42 @@ fn btn_colors(look: &Look, shade: WpShade) -> (Rgba, Rgba, Rgba, gpui::Pixels) {
     }
     if look.serif && look.arr == Arr::Center {
         // 报纸：浅纸底 + 深字
-        bg = rgba(0xfffaf0d1);
-        border = rgba(0x211d1638);
-        text = rgba(0x382f24ff);
+        bg = crate::theme::tokens::fixed_rgba_fffaf0d1();
+        border = crate::theme::tokens::fixed_rgba_211d1638();
+        text = crate::theme::tokens::fixed_rgba_382f24ff();
         radius = px(2.);
     }
     if matches!(look.arr, Arr::Center) && look.mono {
         // 播控台
-        bg = rgba(0x050e0ab8);
-        border = rgba(0x8cffbe4d);
-        text = rgba(0xd6ffe6ff);
+        bg = crate::theme::tokens::fixed_rgba_050e0ab8();
+        border = crate::theme::tokens::fixed_rgba_8cffbe4d();
+        text = crate::theme::tokens::fixed_rgba_d6ffe6ff();
         radius = px(0.);
     }
     if matches!(look.arr, Arr::Center) && !look.mono && !look.serif && look.kicker.r < 0.7 {
         // 苹果：白色圆角胶囊
-        bg = rgba(0xffffffb8);
-        border = rgba(0x00000017);
-        text = rgba(0x1d1d1fff);
+        bg = crate::theme::tokens::fixed_rgba_ffffffb8();
+        border = crate::theme::tokens::fixed_rgba_00000017();
+        text = crate::theme::tokens::fixed_rgba_1d1d1fff();
         radius = px(999.);
     }
     if look.kicker.r < 0.2 && look.kicker.g > 0.7 {
         // Spotify
-        bg = rgba(0xffffff14);
-        border = rgba(0xffffff2e);
-        text = rgba(0xffffffff);
+        bg = crate::theme::tokens::white_08();
+        border = crate::theme::tokens::white_18();
+        text = crate::theme::tokens::white_solid();
         radius = px(999.);
     }
     if look.log {
-        bg = rgba(0x050c09b8);
-        border = rgba(0x8cffbe42);
-        text = rgba(0xd6ffe6ff);
+        bg = crate::theme::tokens::fixed_rgba_050c09b8();
+        border = crate::theme::tokens::fixed_rgba_8cffbe42();
+        text = crate::theme::tokens::fixed_rgba_d6ffe6ff();
         radius = px(0.);
     }
     if shade == WpShade::Plain && look.panel_light && look.arr == Arr::Footer {
-        bg = rgba(0x141416b8);
-        border = rgba(0xfafaf747);
-        text = rgba(0xfafaf7ff);
+        bg = crate::theme::tokens::fixed_rgba_141416b8();
+        border = crate::theme::tokens::fixed_rgba_fafaf747();
+        text = crate::theme::tokens::fixed_rgba_fafaf7ff();
     }
     (bg, border, text, radius)
 }
@@ -2960,93 +3077,93 @@ struct PanelColors {
 
 fn panel_colors(look: &Look, shade: WpShade) -> PanelColors {
     let mut pc = PanelColors {
-        bg: rgba(0x0c0c0feb),
-        border: rgba(0xffffff1f),
-        text: rgba(0xf7f4eeff),
-        head: rgba(0xf7f4ee8a),
-        head_line: rgba(0xffffff12),
-        row_label: rgba(0xf7f4eea8),
-        seg_bg: rgba(0xffffff0b),
-        seg_border: rgba(0xffffff0e),
-        seg_text: rgba(0xf7f4ee85),
+        bg: crate::theme::tokens::fixed_rgba_0c0c0feb(),
+        border: crate::theme::tokens::fixed_rgba_ffffff1f(),
+        text: crate::theme::tokens::fixed_rgba_f7f4eeff(),
+        head: crate::theme::tokens::fixed_rgba_f7f4ee8a(),
+        head_line: crate::theme::tokens::fixed_rgba_ffffff12(),
+        row_label: crate::theme::tokens::fixed_rgba_f7f4eea8(),
+        seg_bg: crate::theme::tokens::fixed_rgba_ffffff0b(),
+        seg_border: crate::theme::tokens::fixed_rgba_ffffff0e(),
+        seg_text: crate::theme::tokens::fixed_rgba_f7f4ee85(),
         on_bg: look.accent,
-        on_text: rgba(0x0a0a0aff),
+        on_text: crate::theme::tokens::fixed_rgba_0a0a0aff(),
         radius: px(16.),
         seg_radius: px(999.),
     };
     if look.tui {
         // 真壳 mono-tech `.wp-style`：方角终端面板 + 荧光绿选中段。
-        pc.bg = rgba(0x0b0c0dff);
-        pc.border = rgba(0x2a2c2eff);
-        pc.text = rgba(0xe8e8e8ff);
-        pc.head = rgba(0x9a9a9aff);
-        pc.head_line = rgba(0x232628ff);
-        pc.row_label = rgba(0xb8b8b8ff);
-        pc.seg_bg = rgba(0x0e1012ff);
-        pc.seg_border = rgba(0x232628ff);
-        pc.seg_text = rgba(0x9a9a9aff);
-        pc.on_bg = rgba(0xc6ff3dff);
-        pc.on_text = rgba(0x0a0b0cff);
+        pc.bg = crate::theme::tokens::fixed_rgba_0b0c0dff();
+        pc.border = crate::theme::tokens::fixed_rgba_2a2c2eff();
+        pc.text = crate::theme::tokens::fixed_rgba_e8e8e8ff();
+        pc.head = crate::theme::tokens::fixed_rgba_9a9a9aff();
+        pc.head_line = crate::theme::tokens::fixed_rgba_232628ff();
+        pc.row_label = crate::theme::tokens::fixed_rgba_b8b8b8ff();
+        pc.seg_bg = crate::theme::tokens::fixed_rgba_0e1012ff();
+        pc.seg_border = crate::theme::tokens::fixed_rgba_232628ff();
+        pc.seg_text = crate::theme::tokens::fixed_rgba_9a9a9aff();
+        pc.on_bg = crate::theme::tokens::fixed_rgba_c6ff3dff();
+        pc.on_text = crate::theme::tokens::fixed_rgba_0a0b0cff();
         pc.radius = px(0.);
         pc.seg_radius = px(0.);
     }
     if look.panel_light {
         if look.arr == Arr::Footer {
-            pc.bg = rgba(0xfaf4e6ff);
-            pc.border = rgba(0x17151c4d);
-            pc.text = rgba(0x17151cff);
-            pc.head = rgba(0x17151c8c);
-            pc.head_line = rgba(0x17151c29);
-            pc.row_label = rgba(0x17151cb3);
-            pc.seg_bg = rgba(0x17151c0d);
-            pc.seg_border = rgba(0x17151c2e);
-            pc.seg_text = rgba(0x17151c94);
+            pc.bg = crate::theme::tokens::fixed_rgba_faf4e6ff();
+            pc.border = crate::theme::tokens::fixed_rgba_17151c4d();
+            pc.text = crate::theme::tokens::fixed_rgba_17151cff();
+            pc.head = crate::theme::tokens::fixed_rgba_17151c8c();
+            pc.head_line = crate::theme::tokens::fixed_rgba_17151c29();
+            pc.row_label = crate::theme::tokens::fixed_rgba_17151cb3();
+            pc.seg_bg = crate::theme::tokens::fixed_rgba_17151c0d();
+            pc.seg_border = crate::theme::tokens::fixed_rgba_17151c2e();
+            pc.seg_text = crate::theme::tokens::fixed_rgba_17151c94();
             pc.on_bg = look.accent;
-            pc.on_text = rgba(0xfff8ecff);
+            pc.on_text = crate::theme::tokens::fixed_rgba_fff8ecff();
             pc.radius = px(6.);
             pc.seg_radius = px(4.);
         } else {
-            pc.bg = rgba(0xffffffd9);
-            pc.border = rgba(0xffffffe6);
-            pc.text = rgba(0x16223aff);
-            pc.head = rgba(0x16223a8c);
-            pc.head_line = rgba(0x16223a1f);
-            pc.row_label = rgba(0x16223ab3);
-            pc.seg_bg = rgba(0x16223a0d);
-            pc.seg_border = rgba(0x16223a1f);
-            pc.seg_text = rgba(0x16223a8c);
-            pc.on_bg = rgba(0x3356ffff);
-            pc.on_text = rgba(0xffffffff);
+            pc.bg = crate::theme::tokens::fixed_rgba_ffffffd9();
+            pc.border = crate::theme::tokens::fixed_rgba_ffffffe6();
+            pc.text = crate::theme::tokens::fixed_rgba_16223aff();
+            pc.head = crate::theme::tokens::fixed_rgba_16223a8c();
+            pc.head_line = crate::theme::tokens::fixed_rgba_16223a1f();
+            pc.row_label = crate::theme::tokens::fixed_rgba_16223ab3();
+            pc.seg_bg = crate::theme::tokens::fixed_rgba_16223a0d();
+            pc.seg_border = crate::theme::tokens::fixed_rgba_16223a1f();
+            pc.seg_text = crate::theme::tokens::fixed_rgba_16223a8c();
+            pc.on_bg = crate::theme::tokens::fixed_rgba_3356ffff();
+            pc.on_text = crate::theme::tokens::white_solid();
             pc.radius = px(20.);
             pc.seg_radius = px(999.);
         }
     } else if look.log || look.mono || look.arr == Arr::Center && look.mono {
         pc.radius = px(0.);
         pc.seg_radius = px(0.);
-        pc.bg = rgba(0x040c08f0);
-        pc.border = rgba(0x8cffbe42);
-        pc.text = rgba(0xd6ffe6ff);
-        pc.head = rgba(0xc6f0d899);
-        pc.head_line = rgba(0x8cffbe29);
-        pc.row_label = rgba(0xc6f0d8b8);
-        pc.seg_bg = rgba(0x8cffbe0f);
-        pc.seg_border = rgba(0x8cffbe33);
-        pc.seg_text = rgba(0xc6f0d899);
-        pc.on_bg = rgba(0x8dffb9ff);
-        pc.on_text = rgba(0x04120aff);
+        pc.bg = crate::theme::tokens::fixed_rgba_040c08f0();
+        pc.border = crate::theme::tokens::fixed_rgba_8cffbe42();
+        pc.text = crate::theme::tokens::fixed_rgba_d6ffe6ff();
+        pc.head = crate::theme::tokens::fixed_rgba_c6f0d899();
+        pc.head_line = crate::theme::tokens::fixed_rgba_8cffbe29();
+        pc.row_label = crate::theme::tokens::fixed_rgba_c6f0d8b8();
+        pc.seg_bg = crate::theme::tokens::fixed_rgba_8cffbe0f();
+        pc.seg_border = crate::theme::tokens::fixed_rgba_8cffbe33();
+        pc.seg_text = crate::theme::tokens::fixed_rgba_c6f0d899();
+        pc.on_bg = crate::theme::tokens::fixed_rgba_8dffb9ff();
+        pc.on_text = crate::theme::tokens::fixed_rgba_04120aff();
     }
     if shade == WpShade::Plain && look.panel_light && look.arr == Arr::Footer {
-        pc.bg = rgba(0x121214eb);
-        pc.border = rgba(0xfafaf733);
-        pc.text = rgba(0xfafaf7ff);
-        pc.head = rgba(0xfafaf78c);
-        pc.head_line = rgba(0xfafaf724);
-        pc.row_label = rgba(0xfafaf7b3);
-        pc.seg_bg = rgba(0xfafaf70a);
-        pc.seg_border = rgba(0xfafaf724);
-        pc.seg_text = rgba(0xfafaf799);
+        pc.bg = crate::theme::tokens::fixed_rgba_121214eb();
+        pc.border = crate::theme::tokens::fixed_rgba_fafaf733();
+        pc.text = crate::theme::tokens::fixed_rgba_fafaf7ff();
+        pc.head = crate::theme::tokens::fixed_rgba_fafaf78c();
+        pc.head_line = crate::theme::tokens::fixed_rgba_fafaf724();
+        pc.row_label = crate::theme::tokens::fixed_rgba_fafaf7b3();
+        pc.seg_bg = crate::theme::tokens::fixed_rgba_fafaf70a();
+        pc.seg_border = crate::theme::tokens::fixed_rgba_fafaf724();
+        pc.seg_text = crate::theme::tokens::fixed_rgba_fafaf799();
         pc.on_bg = look.accent;
-        pc.on_text = rgba(0x0b0b0cff);
+        pc.on_text = crate::theme::tokens::fixed_rgba_0b0b0cff();
     }
     pc
 }

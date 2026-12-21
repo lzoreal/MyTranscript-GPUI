@@ -84,7 +84,9 @@ impl AppState {
                     .motion()
                     .hover_color("disc-region", p.line, p.accent),
             )
-            .when(poster, |d| d.bg(gpui::rgba(0xffffff0b)))
+            .when(poster, |d| {
+                d.bg(crate::theme::tokens::fixed_rgba_ffffff0b())
+            })
             .text_size(px(11.5))
             .text_color(if poster { p.ink } else { p.soft })
             .cursor_pointer()
@@ -117,7 +119,9 @@ impl AppState {
                     .motion()
                     .hover_color("disc-chart-refresh", p.line, p.accent),
             )
-            .when(poster, |d| d.bg(gpui::rgba(0xffffff0b)))
+            .when(poster, |d| {
+                d.bg(crate::theme::tokens::fixed_rgba_ffffff0b())
+            })
             .text_size(px(11.))
             .text_color(if poster { p.ink } else { p.soft })
             .cursor_pointer()
@@ -174,7 +178,7 @@ impl AppState {
                             crate::theme::tokens::console_accent_10()
                         }
                     } else if poster {
-                        gpui::rgba(0xffffff0b)
+                        crate::theme::tokens::fixed_rgba_ffffff0b()
                     } else {
                         p.panel
                     })
@@ -245,13 +249,13 @@ impl AppState {
                                 .w(px(16.))
                                 .h(px(10.))
                                 .rounded(px(3.))
-                                .bg(gpui::rgba(0xffffff12)),
+                                .bg(crate::theme::tokens::fixed_rgba_ffffff12()),
                         )
                         .child(
                             div()
                                 .size(px(52.))
                                 .rounded(px(6.))
-                                .bg(gpui::rgba(0xffffff10)),
+                                .bg(crate::theme::tokens::fixed_rgba_ffffff10()),
                         )
                         .child(
                             div()
@@ -264,14 +268,14 @@ impl AppState {
                                         .h(px(12.))
                                         .w(px(180. + (i % 3) as f32 * 40.))
                                         .rounded(px(4.))
-                                        .bg(gpui::rgba(0xffffff12)),
+                                        .bg(crate::theme::tokens::fixed_rgba_ffffff12()),
                                 )
                                 .child(
                                     div()
                                         .h(px(9.))
                                         .w(px(260.))
                                         .rounded(px(4.))
-                                        .bg(gpui::rgba(0xffffff0b)),
+                                        .bg(crate::theme::tokens::fixed_rgba_ffffff0b()),
                                 ),
                         ),
                 );
@@ -331,7 +335,7 @@ impl AppState {
                     .py(px(9.))
                     .px(px(4.))
                     .border_b_1()
-                    .border_color(gpui::rgba(0xffffff12))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff12())
                     .cursor_pointer()
                     .child(
                         div()
@@ -340,7 +344,7 @@ impl AppState {
                             .text_size(px(12.))
                             .font_family(if poster { "Consolas" } else { p.font() })
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(gpui::rgba(0xf7f4ee61))
+                            .text_color(crate::theme::tokens::fixed_rgba_f7f4ee61())
                             .child(format!("{}", i + 1)),
                     )
                     .child(ui::cover(
@@ -375,7 +379,7 @@ impl AppState {
                                 div()
                                     .text_size(px(if poster { 12.5 } else { 11. }))
                                     .text_color(if poster {
-                                        gpui::rgba(0xf7f4ee80)
+                                        crate::theme::tokens::fixed_rgba_f7f4ee80()
                                     } else {
                                         p.muted
                                     })

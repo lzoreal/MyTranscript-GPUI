@@ -63,7 +63,11 @@ impl AppState {
                 let border: gpui::Hsla = if on {
                     p.accent_ink.into()
                 } else {
-                    m.hover_color(&hk, gpui::rgba(0xffffff14), p.accent.opacity(0.55))
+                    m.hover_color(
+                        &hk,
+                        crate::theme::tokens::white_08(),
+                        p.accent.opacity(0.55),
+                    )
                 };
                 cards = cards.child(
                     div()
@@ -254,7 +258,11 @@ impl AppState {
                 let border: gpui::Hsla = if on {
                     p.accent_ink.into()
                 } else {
-                    m.hover_color(&hk, gpui::rgba(0xffffff14), p.accent.opacity(0.55))
+                    m.hover_color(
+                        &hk,
+                        crate::theme::tokens::white_08(),
+                        p.accent.opacity(0.55),
+                    )
                 };
                 bc = bc.child(
                     div()

@@ -46,23 +46,23 @@ pub(super) fn big_card(p: &Palette) -> Div {
             .rounded(p.card_r())
             .border_1()
             .border_color(if p.pack == crate::theme::Pack::Glass2 {
-                gpui::rgba(0xffffffb8)
+                crate::theme::tokens::fixed_rgba_ffffffb8()
             } else if p.pack == crate::theme::Pack::LiquidGlass {
-                gpui::rgba(0xffffff24)
+                crate::theme::tokens::fixed_rgba_ffffff24()
             } else {
                 p.line
             })
             .bg(if p.pack == crate::theme::Pack::Glass2 {
                 gpui::linear_gradient(
                     160.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
                 )
             } else if p.pack == crate::theme::Pack::LiquidGlass {
                 gpui::linear_gradient(
                     155.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
                 )
             } else {
                 p.panel.into()
@@ -86,23 +86,23 @@ pub(super) fn indep_card(p: &Palette) -> Div {
             .rounded(p.card_r())
             .border_1()
             .border_color(if p.pack == crate::theme::Pack::Glass2 {
-                gpui::rgba(0xffffffb8)
+                crate::theme::tokens::fixed_rgba_ffffffb8()
             } else if p.pack == crate::theme::Pack::LiquidGlass {
-                gpui::rgba(0xffffff24)
+                crate::theme::tokens::fixed_rgba_ffffff24()
             } else {
                 p.line
             })
             .bg(if p.pack == crate::theme::Pack::Glass2 {
                 gpui::linear_gradient(
                     160.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
                 )
             } else if p.pack == crate::theme::Pack::LiquidGlass {
                 gpui::linear_gradient(
                     155.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
                 )
             } else {
                 p.panel.into()
@@ -253,7 +253,7 @@ fn poster_doc_art(p: &Palette) -> Div {
         .rounded(px(14.))
         .border_1()
         .border_color(hairlin(0xffffff1c))
-        .bg(gpui::rgba(0x0d0d11f2))
+        .bg(crate::theme::tokens::fixed_rgba_0d0d11f2())
         .shadow(vec![gpui::BoxShadow {
             color: hairlin(0x000000a6).into(),
             blur_radius: px(26.),
@@ -292,7 +292,7 @@ fn poster_doc_art(p: &Palette) -> Div {
         .rounded_full()
         .border_1()
         .border_color(hairlin(0xffffff1a))
-        .bg(gpui::rgba(0x18171cf5))
+        .bg(crate::theme::tokens::fixed_rgba_18171cf5())
         .shadow(vec![gpui::BoxShadow {
             color: hairlin(0x0000008c).into(),
             blur_radius: px(20.),

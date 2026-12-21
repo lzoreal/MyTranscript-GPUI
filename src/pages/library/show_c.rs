@@ -29,7 +29,7 @@ impl AppState {
                 d.font_family(crate::pages::MONO)
                     .text_size(px(11.5))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(gpui::rgba(0xf7f4ee73))
+                    .text_color(crate::theme::tokens::fixed_rgba_f7f4ee73())
             })
             .child("只影响本节目");
         let poster = p.pack.poster();
@@ -42,7 +42,7 @@ impl AppState {
                 d.p(px(0.))
                     .border_0()
                     .rounded(px(0.))
-                    .bg(gpui::rgba(0x00000000))
+                    .bg(crate::theme::tokens::clear())
             })
             .when(!poster, |d| {
                 d.p(px(18.))
@@ -426,7 +426,7 @@ fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement, post
         .when(poster, |d| d.px(px(4.)))
         .border_b_1()
         .border_color(if poster {
-            gpui::rgba(0xffffff14)
+            crate::theme::tokens::white_08()
         } else {
             p.line
         })

@@ -242,7 +242,7 @@ impl AppState {
                     .mb(px(14.))
                     .rounded(px(10.))
                     .border_color(p.line2)
-                    .bg(gpui::rgba(0xffffff0a))
+                    .bg(crate::theme::tokens::white_04())
             })
             .child(icons::icon("search", 13., p.muted))
             .child(field)
@@ -479,8 +479,8 @@ impl AppState {
                     .rounded(px(10.))
                     .border_1()
                     .border_dashed()
-                    .border_color(gpui::rgba(0xffffff22))
-                    .bg(gpui::rgba(0xffffff05))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff22())
+                    .bg(crate::theme::tokens::fixed_rgba_ffffff05())
                     .text_align(gpui::TextAlign::Center)
                     .text_size(px(12.5))
                     .text_color(p.muted)
@@ -571,8 +571,11 @@ impl AppState {
                                 .bottom(px(0.))
                                 .bg(gpui::linear_gradient(
                                     180.,
-                                    gpui::linear_color_stop(gpui::rgba(0x00000000), 0.35),
-                                    gpui::linear_color_stop(gpui::rgba(0x000000c4), 1.),
+                                    gpui::linear_color_stop(crate::theme::tokens::clear(), 0.35),
+                                    gpui::linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_000000c4(),
+                                        1.,
+                                    ),
                                 )),
                         )
                         .child(
@@ -597,7 +600,7 @@ impl AppState {
                                             div()
                                                 .px(px(3.))
                                                 .py(px(1.))
-                                                .bg(gpui::rgba(0x000000e0))
+                                                .bg(crate::theme::tokens::fixed_rgba_000000e0())
                                                 .font_family("Consolas")
                                                 .text_size(px(10.5))
                                                 .font_weight(FontWeight::BOLD)

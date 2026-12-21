@@ -32,9 +32,9 @@ impl AppState {
         };
         let subscribed_n = self.library.subscribed().len().max(shows.len().min(8));
 
-        let inline = gpui::rgb(0x0b0b0c);
-        let line = gpui::rgb(0xdeddd6);
-        let dim = gpui::rgb(0x5f5f66);
+        let inline = crate::theme::tokens::fixed_rgb_0b0b0c();
+        let line = crate::theme::tokens::fixed_rgb_deddd6();
+        let dim = crate::theme::tokens::fixed_rgb_5f5f66();
 
         // ---- 巨字报头 ----
         let mast_head = div()
@@ -185,7 +185,7 @@ impl AppState {
             .h(px(2.5))
             .w_full()
             .rounded(px(2.))
-            .bg(gpui::rgb(0xeceae2))
+            .bg(crate::theme::tokens::fixed_rgb_eceae2())
             .child(
                 div()
                     .absolute()

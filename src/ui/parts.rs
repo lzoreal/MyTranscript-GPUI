@@ -86,14 +86,14 @@ pub fn kv_card_hist(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .rounded(px(20.))
             .border_1()
             .border_color(if g2 {
-                gpui::rgba(0xffffffb8)
+                crate::theme::tokens::fixed_rgba_ffffffb8()
             } else {
-                gpui::rgba(0xffffff1f)
+                crate::theme::tokens::fixed_rgba_ffffff1f()
             })
             .bg(if g2 {
-                gpui::rgba(0xffffff73)
+                crate::theme::tokens::fixed_rgba_ffffff73()
             } else {
-                gpui::rgba(0xffffff0d)
+                crate::theme::tokens::fixed_rgba_ffffff0d()
             })
             .child(
                 div()
@@ -139,7 +139,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .py(px(14.))
             .border_1()
             .border_color(p.line)
-            .bg(gpui::rgba(0x0e1311ff))
+            .bg(crate::theme::tokens::fixed_rgba_0e1311ff())
             .child(
                 div()
                     .absolute()
@@ -189,11 +189,11 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .py(px(20.))
             .rounded(px(22.))
             .border_1()
-            .border_color(gpui::rgba(0xffffffcc))
+            .border_color(crate::theme::tokens::white_80())
             .bg(gpui::linear_gradient(
                 160.,
-                gpui::linear_color_stop(gpui::rgba(0xffffff99), 0.),
-                gpui::linear_color_stop(gpui::rgba(0xffffff40), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff99(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff40(), 1.),
             ))
             .child(
                 div()
@@ -204,8 +204,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .w(px(2.))
                     .bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(gpui::rgb(0x4d6bff), 0.),
-                        gpui::linear_color_stop(gpui::rgb(0xff9ec7), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_4d6bff(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_ff9ec7(), 1.),
                     )),
             )
             .child(
@@ -247,11 +247,11 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .py(px(22.))
             .rounded(px(24.))
             .border_1()
-            .border_color(gpui::rgba(0xffffff29))
+            .border_color(crate::theme::tokens::fixed_rgba_ffffff29())
             .bg(gpui::linear_gradient(
                 155.,
-                gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                gpui::linear_color_stop(gpui::rgba(0x0a12204d), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a12204d(), 1.),
             ))
             .child(
                 div()
@@ -271,7 +271,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .text_size(px(11.))
                     .line_height(px(15.4))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gpui::rgb(0x9db3d4))
+                    .text_color(crate::theme::tokens::fixed_rgb_9db3d4())
                     .child(tracked(label)),
             )
             .child(div().mt(px(10.)).mb(px(4.)).child(text_gradient(
@@ -286,7 +286,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                 div()
                     .text_size(px(11.))
                     .line_height(px(15.4))
-                    .text_color(gpui::rgb(0x8ea6c6))
+                    .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                     .child(sub.to_string()),
             );
     }
@@ -353,8 +353,8 @@ pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
         .when(g2, |d| {
             d.bg(gpui::linear_gradient(
                 90.,
-                gpui::linear_color_stop(gpui::rgb(0x4d6bff), 0.),
-                gpui::linear_color_stop(gpui::rgb(0xff9ec7), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_4d6bff(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_ff9ec7(), 1.),
             ))
         })
         .when(!g2, |d| d.bg(p.accent))
@@ -370,7 +370,7 @@ pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
         .h(px(height))
         .rounded(radius)
         .bg(if surv {
-            gpui::rgba(0x1f2723ff)
+            crate::theme::tokens::fixed_rgba_1f2723ff()
         } else {
             p.line2
         })
@@ -512,12 +512,16 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
             let g2 = p.pack == crate::theme::Pack::Glass2;
             let (bg, line, ink) = if g2 {
                 (
-                    gpui::rgba(0xffffff9e),
-                    gpui::rgba(0xffffffcc),
-                    gpui::rgb(0x16223a),
+                    crate::theme::tokens::fixed_rgba_ffffff9e(),
+                    crate::theme::tokens::white_80(),
+                    crate::theme::tokens::fixed_rgb_16223a(),
                 )
             } else {
-                (gpui::rgba(0xffffff12), gpui::rgba(0xffffff29), p.ink)
+                (
+                    crate::theme::tokens::fixed_rgba_ffffff12(),
+                    crate::theme::tokens::fixed_rgba_ffffff29(),
+                    p.ink,
+                )
             };
             motion.hover_fade(format!("pill-{label}"), line, hover_line, ink, ink)(
                 base.bg(bg)

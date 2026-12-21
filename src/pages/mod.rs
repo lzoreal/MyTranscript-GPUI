@@ -88,9 +88,15 @@ impl AppState {
                 // Glass2 / LiquidGlass 全站控件是胶囊 + 玻璃底：页内搜索也走顶栏搜索胶囊的语言，
                 // 不再落 8px 直角灰条。
                 let (edge, fill) = if p.pack == crate::theme::Pack::Glass2 {
-                    (gpui::rgba(0xffffffb8), gpui::rgba(0xffffff8c))
+                    (
+                        crate::theme::tokens::fixed_rgba_ffffffb8(),
+                        crate::theme::tokens::fixed_rgba_ffffff8c(),
+                    )
                 } else {
-                    (gpui::rgba(0xffffff24), gpui::rgba(0x060a1466))
+                    (
+                        crate::theme::tokens::fixed_rgba_ffffff24(),
+                        crate::theme::tokens::fixed_rgba_060a1466(),
+                    )
                 };
                 d.rounded(px(999.))
                     .border_color(if focused { p.accent } else { edge })
@@ -407,7 +413,7 @@ impl AppState {
                         div()
                             .size(px(10.))
                             .rounded_full()
-                            .bg(gpui::rgba(0xe10d0099))
+                            .bg(crate::theme::tokens::fixed_rgba_e10d0099())
                             .into_any_element()
                     } else if p.pack.island() {
                         // 真壳 `.empty-line::before`：中心 accent 26% 实心圆点（半径 5px）。

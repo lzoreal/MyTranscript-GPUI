@@ -131,7 +131,7 @@ impl AppState {
                 8.
             };
             let line = if maxi {
-                gpui::rgba(0x00000000)
+                crate::theme::tokens::clear()
             } else if console_style {
                 p.line2
             } else {
@@ -143,7 +143,7 @@ impl AppState {
                 p.panel
             };
             let to_border = if maxi {
-                gpui::Hsla::from(gpui::rgba(0x00000000))
+                gpui::Hsla::from(crate::theme::tokens::clear())
             } else if console_style {
                 gpui::Hsla::from(p.accent_ink)
             } else {
@@ -170,7 +170,11 @@ impl AppState {
                 .justify_center()
                 .cursor_pointer()
                 .when(maxi, |d| {
-                    d.child(motion.hover_wash(id, gpui::Hsla::from(gpui::rgb(0xf1f0ea)), px(0.)))
+                    d.child(motion.hover_wash(
+                        id,
+                        gpui::Hsla::from(crate::theme::tokens::fixed_rgb_f1f0ea()),
+                        px(0.),
+                    ))
                 })
                 .when(mt, |d| {
                     d.child(motion.hover_wash(id, gpui::Hsla::from(p.accent), px(0.)))
@@ -432,7 +436,7 @@ impl AppState {
             })
             .when(!p.pack.island(), |d| d.border_b_1())
             .border_color(if maxi {
-                gpui::rgb(0xe3e2db)
+                crate::theme::tokens::fixed_rgb_e3e2db()
             } else if surv {
                 p.line
             } else {
@@ -444,17 +448,17 @@ impl AppState {
                 }
             })
             .bg(if maxi {
-                gpui::Background::from(gpui::rgba(0xfafaf7eb))
+                gpui::Background::from(crate::theme::tokens::fixed_rgba_fafaf7eb())
             } else if mt {
                 gpui::Background::from(p.nav)
             } else if surv {
-                gpui::Background::from(gpui::rgba(0x0a0e0cff))
+                gpui::Background::from(crate::theme::tokens::fixed_rgba_0a0e0cff())
             } else if p.pack == crate::theme::Pack::LiquidGlass {
                 // 真壳 liquid-glass `.topbar`：150° 白 15% → 白 4% → 深蓝 22% 的玻璃条
                 gpui::linear_gradient(
                     150.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff26), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x0a101e38), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff26(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a101e38(), 1.),
                 )
             } else {
                 gpui::Background::from(p.bg)
@@ -540,22 +544,22 @@ impl AppState {
                                     .border_color(if mt {
                                         p.line
                                     } else if maxi {
-                                        gpui::rgb(0xdeddd6)
+                                        crate::theme::tokens::fixed_rgb_deddd6()
                                     } else if glass {
-                                        gpui::rgba(0xffffff24)
+                                        crate::theme::tokens::fixed_rgba_ffffff24()
                                     } else if g2 {
-                                        gpui::rgba(0xffffffb8)
+                                        crate::theme::tokens::fixed_rgba_ffffffb8()
                                     } else {
                                         p.line
                                     })
                                     .bg(if mt {
                                         p.panel
                                     } else if maxi {
-                                        gpui::rgba(0x00000000)
+                                        crate::theme::tokens::clear()
                                     } else if glass {
-                                        gpui::rgba(0x060a1466)
+                                        crate::theme::tokens::fixed_rgba_060a1466()
                                     } else if g2 {
-                                        gpui::rgba(0xffffff8c)
+                                        crate::theme::tokens::fixed_rgba_ffffff8c()
                                     } else {
                                         p.panel
                                     })
@@ -789,7 +793,7 @@ impl AppState {
             .bg(p.panel)
             .occlude()
             .shadow(vec![BoxShadow {
-                color: gpui::rgba(0x00000073).into(),
+                color: crate::theme::tokens::fixed_rgba_00000073().into(),
                 blur_radius: px(36.),
                 spread_radius: px(0.),
                 inset: false,

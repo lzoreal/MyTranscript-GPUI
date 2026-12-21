@@ -6,7 +6,7 @@ use crate::app::{AppState, Page, short};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Div, FontWeight, div, px, rgba};
+use gpui::{Div, FontWeight, div, px};
 
 impl AppState {
     pub(in crate::pages) fn home_liquid(
@@ -41,7 +41,7 @@ impl AppState {
                 .mt(px(18.))
                 .pb(px(8.))
                 .border_b_1()
-                .border_color(gpui::rgba(0x16223a26))
+                .border_color(crate::theme::tokens::fixed_rgba_16223a26())
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.go(Page::Search, cx);
@@ -59,8 +59,8 @@ impl AppState {
                         .size(px(34.))
                         .rounded_full()
                         .border_1()
-                        .border_color(gpui::rgba(0x16223a59))
-                        .bg(gpui::rgba(0xffffffb8))
+                        .border_color(crate::theme::tokens::fixed_rgba_16223a59())
+                        .bg(crate::theme::tokens::fixed_rgba_ffffffb8())
                         .flex()
                         .items_center()
                         .justify_center()
@@ -78,8 +78,8 @@ impl AppState {
                 .px(px(16.))
                 .rounded(px(14.))
                 .border_1()
-                .border_color(rgba(0xffffff24))
-                .bg(rgba(0x060a1466))
+                .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
+                .bg(crate::theme::tokens::fixed_rgba_060a1466())
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.go(Page::Search, cx);
@@ -96,11 +96,15 @@ impl AppState {
                     div()
                         .size(px(38.))
                         .rounded_full()
-                        .bg(rgba(0x9fe8ffff))
+                        .bg(crate::theme::tokens::fixed_rgba_9fe8ffff())
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon("chevron_right", 16., rgba(0x06101cff))),
+                        .child(icons::icon(
+                            "chevron_right",
+                            16.,
+                            crate::theme::tokens::fixed_rgba_06101cff(),
+                        )),
                 )
         };
 
@@ -170,8 +174,8 @@ impl AppState {
                     .h(px(150.))
                     .flex_shrink_0()
                     .border_l_1()
-                    .border_color(gpui::rgba(0x16223a1f))
-                    .bg(gpui::Background::from(rgba(0xffffff00)))
+                    .border_color(crate::theme::tokens::fixed_rgba_16223a1f())
+                    .bg(gpui::Background::from(crate::theme::tokens::white_0()))
                     .pl(px(24.))
                     .flex()
                     .flex_col()
@@ -183,8 +187,8 @@ impl AppState {
                     .flex_shrink_0()
                     .rounded(px(20.))
                     .border_1()
-                    .border_color(rgba(0xffffff1c))
-                    .bg(rgba(0xffffff0a))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1c())
+                    .bg(crate::theme::tokens::white_04())
                     .px(px(26.))
                     .flex()
                     .flex_col()
@@ -243,14 +247,14 @@ impl AppState {
         let hero_bg: gpui::Background = if light {
             gpui::linear_gradient(
                 150.,
-                gpui::linear_color_stop(gpui::rgba(0xffffff9e), 0.),
-                gpui::linear_color_stop(gpui::rgba(0xffffff4d), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff9e(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff4d(), 1.),
             )
         } else {
             gpui::linear_gradient(
                 150.,
-                gpui::linear_color_stop(rgba(0xffffff1c), 0.),
-                gpui::linear_color_stop(rgba(0x0a12229c), 1.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1c(), 0.),
+                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a12229c(), 1.),
             )
         };
         let hero = div()
@@ -263,7 +267,7 @@ impl AppState {
             .rounded(px(if light { 28. } else { 24. }))
             .border_1()
             .border_color(if light {
-                gpui::rgba(0xffffffc7)
+                crate::theme::tokens::fixed_rgba_ffffffc7()
             } else {
                 p.line
             })
@@ -274,15 +278,21 @@ impl AppState {
                 d.overflow_hidden()
                     .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                         150.,
-                        gpui::linear_color_stop(rgba(0xffffff2b), 0.),
-                        gpui::linear_color_stop(rgba(0xffffff0d), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::white_17(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff0d(), 1.),
                     )))
                     .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                         150.,
-                        gpui::linear_color_stop(rgba(0x09101e00), 0.45),
-                        gpui::linear_color_stop(rgba(0x09101e57), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_09101e00(), 0.45),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_09101e57(), 1.),
                     )))
-                    .child(radial_glow(rgba(0x8fe3ff29), 600., 170., 89., 0.))
+                    .child(radial_glow(
+                        crate::theme::tokens::fixed_rgba_8fe3ff29(),
+                        600.,
+                        170.,
+                        89.,
+                        0.,
+                    ))
                     .child(
                         div()
                             .absolute()
@@ -290,7 +300,7 @@ impl AppState {
                             .left_0()
                             .right_0()
                             .h(px(1.))
-                            .bg(rgba(0xffffff8c)),
+                            .bg(crate::theme::tokens::fixed_rgba_ffffff8c()),
                     )
             })
             .child(hero_left)
@@ -316,28 +326,28 @@ impl AppState {
                 .border_1()
                 .border_color(if done {
                     if light {
-                        gpui::rgba(0x3356ff40)
+                        crate::theme::tokens::fixed_rgba_3356ff40()
                     } else {
-                        rgba(0x8fe3ff4d)
+                        crate::theme::tokens::fixed_rgba_8fe3ff4d()
                     }
                 } else {
                     if light {
-                        gpui::rgba(0x16223a1f)
+                        crate::theme::tokens::fixed_rgba_16223a1f()
                     } else {
-                        rgba(0xffffff1f)
+                        crate::theme::tokens::fixed_rgba_ffffff1f()
                     }
                 })
                 .bg(if done {
                     if light {
-                        gpui::rgba(0x3356ff12)
+                        crate::theme::tokens::fixed_rgba_3356ff12()
                     } else {
-                        rgba(0x8fe3ff17)
+                        crate::theme::tokens::fixed_rgba_8fe3ff17()
                     }
                 } else {
                     if light {
-                        gpui::rgba(0xffffff40)
+                        crate::theme::tokens::fixed_rgba_ffffff40()
                     } else {
-                        rgba(0xffffff08)
+                        crate::theme::tokens::white_03()
                     }
                 })
                 .cursor_pointer()
@@ -349,15 +359,18 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .when(done, |d| d.bg(p.accent))
-                        .when(!done, |d| d.border_1().border_color(rgba(0xffffff40)))
+                        .when(!done, |d| {
+                            d.border_1()
+                                .border_color(crate::theme::tokens::fixed_rgba_ffffff40())
+                        })
                         .when(done, |d| {
                             d.child(icons::icon(
                                 "check",
                                 11.,
                                 if light {
-                                    gpui::rgb(0xffffffff)
+                                    crate::theme::tokens::fixed_rgb_ffffffff()
                                 } else {
-                                    rgba(0x06101cff)
+                                    crate::theme::tokens::fixed_rgba_06101cff()
                                 },
                             ))
                         })
@@ -410,8 +423,8 @@ impl AppState {
             .p(px(18.))
             .rounded(px(18.))
             .border_1()
-            .border_color(rgba(0xffffff1a))
-            .bg(rgba(0xffffff0d))
+            .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
+            .bg(crate::theme::tokens::fixed_rgba_ffffff0d())
             .flex()
             .flex_col()
             .child(
@@ -469,7 +482,7 @@ impl AppState {
                                     .items_center()
                                     .rounded_full()
                                     .border_1()
-                                    .border_color(rgba(0xffffff29))
+                                    .border_color(crate::theme::tokens::fixed_rgba_ffffff29())
                                     .text_size(px(12.))
                                     .text_color(p.soft)
                                     .cursor_pointer()
@@ -487,10 +500,10 @@ impl AppState {
                                     .flex()
                                     .items_center()
                                     .rounded_full()
-                                    .bg(rgba(0x9fe8ffff))
+                                    .bg(crate::theme::tokens::fixed_rgba_9fe8ffff())
                                     .text_size(px(12.))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgba(0x06101cff))
+                                    .text_color(crate::theme::tokens::fixed_rgba_06101cff())
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         *this.ui.guide_hidden_mut() = true;
@@ -532,14 +545,14 @@ impl AppState {
                 })
                 .border_1()
                 .border_color(if light {
-                    gpui::rgba(0xffffffc7)
+                    crate::theme::tokens::fixed_rgba_ffffffc7()
                 } else {
-                    rgba(0xffffff1c)
+                    crate::theme::tokens::fixed_rgba_ffffff1c()
                 })
                 .bg(if light {
-                    gpui::rgba(0xffffff85)
+                    crate::theme::tokens::fixed_rgba_ffffff85()
                 } else {
-                    rgba(0xffffff0d)
+                    crate::theme::tokens::fixed_rgba_ffffff0d()
                 })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -602,11 +615,13 @@ impl AppState {
                         .size(px(if light { 46. } else { 50. }))
                         .rounded_full()
                         .when(light, |d| {
-                            d.bg(gpui::rgba(0xffffffe6))
+                            d.bg(crate::theme::tokens::fixed_rgba_ffffffe6())
                                 .border_1()
-                                .border_color(gpui::rgba(0x16223a40))
+                                .border_color(crate::theme::tokens::fixed_rgba_16223a40())
                         })
-                        .when(!light, |d| d.bg(rgba(0x9fe8ffff)))
+                        .when(!light, |d| {
+                            d.bg(crate::theme::tokens::fixed_rgba_9fe8ffff())
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
@@ -614,9 +629,9 @@ impl AppState {
                             "play",
                             18.,
                             if light {
-                                gpui::rgb(0x16223a)
+                                crate::theme::tokens::fixed_rgb_16223a()
                             } else {
-                                rgba(0x06101cff)
+                                crate::theme::tokens::fixed_rgba_06101cff()
                             },
                         )),
                 )

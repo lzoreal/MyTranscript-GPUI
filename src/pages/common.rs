@@ -21,11 +21,11 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
                 .p(px(18.))
                 .rounded(px(22.))
                 .border_1()
-                .border_color(gpui::rgba(0xffffffb8))
+                .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
                 .bg(gpui::linear_gradient(
                     160.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff8f), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xffffff42), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
                 ));
         } else if p.pack == crate::theme::Pack::LiquidGlass {
             // 真壳 liquid-glass `.card`：白 10%→3%→深蓝 .22 渐变、白 14% 描边、26px 圆角、p18。
@@ -33,11 +33,11 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
                 .p(px(18.))
                 .rounded(px(26.))
                 .border_1()
-                .border_color(gpui::rgba(0xffffff24))
+                .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                 .bg(gpui::linear_gradient(
                     155.,
-                    gpui::linear_color_stop(gpui::rgba(0xffffff1a), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0x0a122038), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
                 ));
         } else {
             // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
@@ -52,7 +52,7 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
                     p.r(8.)
                 })
                 .bg(if surv {
-                    gpui::rgba(0x0e1311ff)
+                    crate::theme::tokens::fixed_rgba_0e1311ff()
                 } else {
                     p.panel
                 })
@@ -304,7 +304,7 @@ pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
                             div()
                                 .size(px(10.))
                                 .rounded_full()
-                                .bg(gpui::rgba(0xe10d0099)),
+                                .bg(crate::theme::tokens::fixed_rgba_e10d0099()),
                         )
                 }),
         )

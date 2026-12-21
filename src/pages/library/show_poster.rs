@@ -5,7 +5,7 @@ use super::super::*;
 use crate::app::{AppState, Page};
 use crate::theme::Palette;
 use crate::ui;
-use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb, rgba};
+use gpui::{Div, FontWeight, div, linear_color_stop, linear_gradient, px};
 
 impl AppState {
     pub(in crate::pages) fn page_show_poster(
@@ -76,7 +76,7 @@ impl AppState {
             .w_full()
             .h(px(hero_h))
             .overflow_hidden()
-            .bg(rgb(0x0a0a0b))
+            .bg(crate::theme::tokens::fixed_rgb_0a0a0b())
             .child(wall);
         // 真壳双层遮罩：
         // 1) `.show-hero > div` 整幅纵向黑幕（顶 .05 → 底 .92）
@@ -91,8 +91,8 @@ impl AppState {
                     .size_full()
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(rgba(0x0000000d), 0.),
-                        linear_color_stop(rgba(0x000000eb), 1.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000000d(), 0.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_000000eb(), 1.),
                     )),
             )
             .child(
@@ -104,8 +104,8 @@ impl AppState {
                     .h(px(hero_h * 0.30))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(rgba(0x00000057), 0.),
-                        linear_color_stop(rgba(0x00000000), 1.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_00000057(), 0.),
+                        linear_color_stop(crate::theme::tokens::clear(), 1.),
                     )),
             )
             .child(
@@ -117,7 +117,7 @@ impl AppState {
                     .bottom_0()
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(rgba(0x0000001a), 0.),
+                        linear_color_stop(crate::theme::tokens::fixed_rgba_0000001a(), 0.),
                         linear_color_stop(p.bg, 1.),
                     )),
             );
@@ -196,13 +196,13 @@ impl AppState {
             .items_center()
             .gap(px(6.))
             .rounded(px(999.))
-            .bg(rgba(0x00000075))
+            .bg(crate::theme::tokens::fixed_rgba_00000075())
             .border_1()
-            .border_color(rgba(0xffffff24))
+            .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
             .text_size(px(12.))
             .text_color(p.ink)
             .cursor_pointer()
-            .hover(|s| s.bg(rgba(0x000000a6)))
+            .hover(|s| s.bg(crate::theme::tokens::fixed_rgba_000000a6()))
             .child("←")
             .child(back_label)
             .on_click(cx.listener(move |this, _, _, cx| this.go(back, cx)));
@@ -354,7 +354,7 @@ impl AppState {
             .font_family(MONO)
             .text_size(px(11.5))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(gpui::rgba(0xf7f4ee73))
+            .text_color(crate::theme::tokens::fixed_rgba_f7f4ee73())
             .child(count_label);
         let mut right_meta = div().flex().items_center().gap(px(12.)).child(count_el);
         if let Some(b) = load_btn {

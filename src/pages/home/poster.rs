@@ -9,7 +9,7 @@ use crate::theme::Palette;
 use crate::ui;
 use gpui::{
     Animation, AnimationExt, Div, FontWeight, ScrollDelta, ScrollEvent, div, linear_color_stop,
-    linear_gradient, px, rgb, rgba,
+    linear_gradient, px,
 };
 
 const COLS: u8 = 12;
@@ -1202,7 +1202,11 @@ impl AppState {
                     .line_height(px(fs * 0.96))
                     .font_family(p.font())
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(if err { p.accent_ink } else { rgba(0xffffffa6) })
+                    .text_color(if err {
+                        p.accent_ink
+                    } else {
+                        crate::theme::tokens::fixed_rgba_ffffffa6()
+                    })
                     .child(msg);
                 return Some(status.into_any_element());
             }
@@ -1238,9 +1242,9 @@ impl AppState {
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .line_height(px(fs * 1.34))
                         .text_color(if cover {
-                            rgba(0xfffffff2)
+                            crate::theme::tokens::fixed_rgba_fffffff2()
                         } else {
-                            rgba(0xffffffeb)
+                            crate::theme::tokens::fixed_rgba_ffffffeb()
                         })
                         .child(text.to_string())
                 } else {
@@ -1250,9 +1254,9 @@ impl AppState {
                         .when(!cover, |d| d.line_clamp(2))
                         .when(cover, |d| d.text_center())
                         .text_color(if cover {
-                            rgba(0xffffff9e)
+                            crate::theme::tokens::fixed_rgba_ffffff9e()
                         } else {
-                            rgba(0xffffff8c)
+                            crate::theme::tokens::fixed_rgba_ffffff8c()
                         })
                         .child(text.to_string())
                 };
@@ -1321,9 +1325,9 @@ impl AppState {
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .line_height(px(fs * 1.34))
                     .text_color(if cover {
-                        rgba(0xfffffff2)
+                        crate::theme::tokens::fixed_rgba_fffffff2()
                     } else {
-                        rgba(0xffffffeb)
+                        crate::theme::tokens::fixed_rgba_ffffffeb()
                     });
                 for (wi, w) in words.iter().enumerate() {
                     let on = Some(wi) == cur_word;
@@ -1332,15 +1336,19 @@ impl AppState {
                         .mr(px(fs * 0.26))
                         .rounded(px(if cover { 4. } else { 3. }))
                         .text_color(if on {
-                            if cover { rgb(0x0a0a0a) } else { rgb(0xffffff) }
+                            if cover {
+                                crate::theme::tokens::fixed_rgb_0a0a0a()
+                            } else {
+                                crate::theme::tokens::fixed_rgb_ffffff()
+                            }
                         } else if past || !timed {
                             if cover {
-                                rgb(0xffffff)
+                                crate::theme::tokens::fixed_rgb_ffffff()
                             } else {
-                                rgba(0xfffffff5)
+                                crate::theme::tokens::fixed_rgba_fffffff5()
                             }
                         } else {
-                            rgba(0xffffff80)
+                            crate::theme::tokens::fixed_rgba_ffffff80()
                         });
                     if on {
                         wd = wd.px(px(if cover { 3. } else { 2. })).bg(if cover {
@@ -1360,9 +1368,9 @@ impl AppState {
                     .when(!cover, |d| d.line_clamp(2))
                     .when(cover, |d| d.text_center())
                     .text_color(if cover {
-                        rgba(0xffffff9e)
+                        crate::theme::tokens::fixed_rgba_ffffff9e()
                     } else {
-                        rgba(0xffffff8c)
+                        crate::theme::tokens::fixed_rgba_ffffff8c()
                     })
                     .child(text.to_string())
             };
@@ -1545,8 +1553,16 @@ impl AppState {
             // 目录和自定义节目都为空：给一个可恢复的空态（说明 + 去发现页/播客库入口），
             // 不再把一行裸文字丢在页面左上角。
             let btn = |id: &'static str, label: &'static str, primary: bool| {
-                let bg = if primary { p.accent } else { rgba(0xffffff12) };
-                let fg = if primary { rgb(0x140b0a) } else { p.ink };
+                let bg = if primary {
+                    p.accent
+                } else {
+                    crate::theme::tokens::fixed_rgba_ffffff12()
+                };
+                let fg = if primary {
+                    crate::theme::tokens::fixed_rgb_140b0a()
+                } else {
+                    p.ink
+                };
                 div()
                     .id(id)
                     .px(px(18.))
@@ -1555,9 +1571,9 @@ impl AppState {
                     .bg(bg)
                     .border_1()
                     .border_color(if primary {
-                        rgba(0x00000000)
+                        crate::theme::tokens::clear()
                     } else {
-                        rgba(0xffffff26)
+                        crate::theme::tokens::fixed_rgba_ffffff26()
                     })
                     .cursor_pointer()
                     .text_size(px(12.))
@@ -1579,9 +1595,9 @@ impl AppState {
                     div()
                         .size(px(58.))
                         .rounded_full()
-                        .bg(rgba(0xffffff0d))
+                        .bg(crate::theme::tokens::fixed_rgba_ffffff0d())
                         .border_1()
-                        .border_color(rgba(0xffffff1c))
+                        .border_color(crate::theme::tokens::fixed_rgba_ffffff1c())
                         .flex()
                         .flex_col()
                         .items_center()
@@ -1615,7 +1631,7 @@ impl AppState {
                         .text_center()
                         .text_size(px(12.))
                         .line_height(px(19.))
-                        .text_color(rgba(0xf7f4ee8c))
+                        .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8c())
                         .child("节目目录为空，或节目还没有可用的 RSS 订阅源。去发现页挑一档，或在播客库里添加 RSS 后再回来。"),
                 )
                 .child(
@@ -2016,8 +2032,8 @@ impl AppState {
                 .h(px(env_h()))
                 .bg(linear_gradient(
                     115.,
-                    linear_color_stop(rgba(0xfd5c4726), 0.),
-                    linear_color_stop(rgba(0x00000000), 0.55),
+                    linear_color_stop(crate::theme::tokens::fixed_rgba_fd5c4726(), 0.),
+                    linear_color_stop(crate::theme::tokens::clear(), 0.55),
                 )),
         );
 
@@ -2462,13 +2478,25 @@ impl AppState {
                                 .bottom(px(0.))
                                 .child(poster_grad_layer(
                                     180.,
-                                    linear_color_stop(rgba(0x05050900), 0.24),
-                                    linear_color_stop(rgba(0x050509c9), 1.),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_05050900(),
+                                        0.24,
+                                    ),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_050509c9(),
+                                        1.,
+                                    ),
                                 ))
                                 .child(poster_grad_layer(
                                     180.,
-                                    linear_color_stop(rgba(0x05050900), 0.51),
-                                    linear_color_stop(rgba(0x050509cf), 1.),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_05050900(),
+                                        0.51,
+                                    ),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_050509cf(),
+                                        1.,
+                                    ),
                                 ))
                         } else if is_playing_tile {
                             div()
@@ -2480,14 +2508,23 @@ impl AppState {
                                 // 竖向（CSS 0deg → 自上而下）：30% 处透明 → 底部 .88
                                 .child(poster_grad_layer(
                                     180.,
-                                    linear_color_stop(rgba(0x00000000), 0.30),
-                                    linear_color_stop(rgba(0x000000e0), 1.),
+                                    linear_color_stop(crate::theme::tokens::clear(), 0.30),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_000000e0(),
+                                        1.,
+                                    ),
                                 ))
                                 // 横向（CSS 90deg → 自左向右）：左 .88 → 右 .08
                                 .child(poster_grad_layer(
                                     90.,
-                                    linear_color_stop(rgba(0x000000e0), 0.),
-                                    linear_color_stop(rgba(0x00000014), 1.),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_000000e0(),
+                                        0.,
+                                    ),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_00000014(),
+                                        1.,
+                                    ),
                                 ))
                         } else {
                             div()
@@ -2499,14 +2536,20 @@ impl AppState {
                                 // 第一层：0@34% → .565@100%（匹配 55% 处的 .18）
                                 .child(poster_grad_layer(
                                     180.,
-                                    linear_color_stop(rgba(0x00000000), 0.34),
-                                    linear_color_stop(rgba(0x00000090), 1.),
+                                    linear_color_stop(crate::theme::tokens::clear(), 0.34),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_00000090(),
+                                        1.,
+                                    ),
                                 ))
                                 // 第二层：0@55% → .404@100%（补齐 78% 的 .52 与底部 .74）
                                 .child(poster_grad_layer(
                                     180.,
-                                    linear_color_stop(rgba(0x00000000), 0.55),
-                                    linear_color_stop(rgba(0x00000067), 1.),
+                                    linear_color_stop(crate::theme::tokens::clear(), 0.55),
+                                    linear_color_stop(
+                                        crate::theme::tokens::fixed_rgba_00000067(),
+                                        1.,
+                                    ),
                                 ))
                         };
 
@@ -2531,7 +2574,7 @@ impl AppState {
                                         div()
                                             .px(px(3.))
                                             .py(px(1.))
-                                            .bg(rgba(0x000000e0))
+                                            .bg(crate::theme::tokens::fixed_rgba_000000e0())
                                             .font_family("Consolas")
                                             .text_size(px(11.))
                                             .line_height(px(11.))
@@ -2554,7 +2597,11 @@ impl AppState {
                                     .text_size(px(title_size))
                                     .line_height(px(title_size * 1.04))
                                     .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(if is_cursor_tile { rgb(0xffffff) } else { p.ink })
+                                    .text_color(if is_cursor_tile {
+                                        crate::theme::tokens::fixed_rgb_ffffff()
+                                    } else {
+                                        p.ink
+                                    })
                                     .line_clamp(if play_big {
                                         2
                                     } else if expanded || big {
@@ -2586,7 +2633,7 @@ impl AppState {
                                             17.25
                                         }))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgba(0xf7f4eeb8))
+                                        .text_color(crate::theme::tokens::fixed_rgba_f7f4eeb8())
                                         .overflow_hidden()
                                         .whitespace_nowrap()
                                         .child(meta),
@@ -2633,13 +2680,14 @@ impl AppState {
                             .cursor_pointer()
                             .when(is_playing_tile, |d| d.border_2().border_color(p.accent))
                             .when(is_peek_tile && !is_playing_tile, |d| {
-                                d.border_2().border_color(rgba(0xf7f4ee38))
+                                d.border_2()
+                                    .border_color(crate::theme::tokens::fixed_rgba_f7f4ee38())
                             })
                             // Folia 的悬浮/聚焦投影（`--lattice-focus-lift` 与展开态 `--lattice-expanded-shadow`）：
                             // GPUI 0.3 不能直接给已有卡片做 transform，用外投影补出层级与“浮起”手感。
                             .when(expanded, |d| {
                                 d.shadow(vec![gpui::BoxShadow {
-                                    color: rgba(0x000000a6).into(),
+                                    color: crate::theme::tokens::fixed_rgba_000000a6().into(),
                                     blur_radius: px(72.),
                                     spread_radius: px(0.),
                                     inset: false,
@@ -2648,7 +2696,7 @@ impl AppState {
                             })
                             .when(hover_fx, |d| {
                                 d.shadow(vec![gpui::BoxShadow {
-                                    color: rgba(0x00000073).into(),
+                                    color: crate::theme::tokens::fixed_rgba_00000073().into(),
                                     blur_radius: px(28.),
                                     spread_radius: px(0.),
                                     inset: false,
@@ -2657,7 +2705,7 @@ impl AppState {
                             })
                             .when(is_cursor_tile && !expanded && !hovered, |d| {
                                 d.shadow(vec![gpui::BoxShadow {
-                                    color: rgba(0x00000066).into(),
+                                    color: crate::theme::tokens::black_40().into(),
                                     blur_radius: px(24.),
                                     spread_radius: px(0.),
                                     inset: false,
@@ -2818,8 +2866,14 @@ impl AppState {
                                         .h(px(h))
                                         .bg(linear_gradient(
                                             116.,
-                                            linear_color_stop(rgba(0xfff8e22e), 0.),
-                                            linear_color_stop(rgba(0xfff8e200), 0.42),
+                                            linear_color_stop(
+                                                crate::theme::tokens::fixed_rgba_fff8e22e(),
+                                                0.,
+                                            ),
+                                            linear_color_stop(
+                                                crate::theme::tokens::fixed_rgba_fff8e200(),
+                                                0.42,
+                                            ),
                                         ))
                                         .with_animation(
                                             gpui::ElementId::Name(
@@ -2846,8 +2900,14 @@ impl AppState {
                                         .h(px(h))
                                         .bg(linear_gradient(
                                             116.,
-                                            linear_color_stop(rgba(0xfff8e22e), 0.),
-                                            linear_color_stop(rgba(0xfff8e200), 0.42),
+                                            linear_color_stop(
+                                                crate::theme::tokens::fixed_rgba_fff8e22e(),
+                                                0.,
+                                            ),
+                                            linear_color_stop(
+                                                crate::theme::tokens::fixed_rgba_fff8e200(),
+                                                0.42,
+                                            ),
                                         ))
                                         .with_animation(
                                             gpui::ElementId::Name(
@@ -2891,7 +2951,7 @@ impl AppState {
                                         .left(px(0.))
                                         .right(px(0.))
                                         .bottom(px(0.))
-                                        .bg(rgb(0x07070c))
+                                        .bg(crate::theme::tokens::fixed_rgb_07070c())
                                         .opacity(dim_amount),
                                 )
                             });
@@ -2969,7 +3029,7 @@ impl AppState {
                                         .right(px(0.))
                                         .bottom(px(0.))
                                         .border_1()
-                                        .border_color(rgba(0xffffff47))
+                                        .border_color(crate::theme::tokens::fixed_rgba_ffffff47())
                                         .shadow(vec![gpui::BoxShadow {
                                             color: p.accent.into(),
                                             blur_radius: px(18.),
@@ -3022,12 +3082,12 @@ impl AppState {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .bg(rgba(0x000000b8))
+                                .bg(crate::theme::tokens::black_72())
                                 .border_1()
-                                .border_color(rgba(0xffffff24))
+                                .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                                 .text_size(px(glyph_size))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xffffff))
+                                .text_color(crate::theme::tokens::fixed_rgb_ffffff())
                                 .cursor_pointer()
                                 .active(|d| d.opacity(0.82))
                                 // 真壳 `.btn:hover{background:accent}` 的 180ms 渐变
@@ -3087,9 +3147,9 @@ impl AppState {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(rgba(0x08080acc))
+                                    .bg(crate::theme::tokens::fixed_rgba_08080acc())
                                     .border_1()
-                                    .border_color(rgba(0xffffff24))
+                                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                                     .cursor_pointer()
                                     .active(|d| d.opacity(0.88))
                                     .child(full_motion.hover_wash(
@@ -3097,7 +3157,11 @@ impl AppState {
                                         gpui::Hsla::from(p.accent),
                                         px(999.),
                                     ))
-                                    .child(crate::icons::icon("expand", 15., rgb(0xffffff)))
+                                    .child(crate::icons::icon(
+                                        "expand",
+                                        15.,
+                                        crate::theme::tokens::fixed_rgb_ffffff(),
+                                    ))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         *this.ui.poster_click_guard_mut() = true;
                                         this.poster_stage_open(slug_stage.clone(), cx);
@@ -3112,14 +3176,14 @@ impl AppState {
                                     .px(px(9.))
                                     .py(px(5.))
                                     .rounded_full()
-                                    .bg(rgba(0xffffff14))
+                                    .bg(crate::theme::tokens::white_08())
                                     .border_1()
-                                    .border_color(rgba(0xffffff1a))
+                                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
                                     .line_height(px(11.))
                                     .text_size(px(11.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(if is_live_tile {
-                                        rgb(0xffffff)
+                                        crate::theme::tokens::fixed_rgb_ffffff()
                                     } else {
                                         p.accent
                                     })
@@ -3142,13 +3206,25 @@ impl AppState {
                             let pk = key as u64;
                             let mk_btn = |id: String, label: &'static str, primary: bool| {
                                 let m = self.rt.motion().clone();
-                                let bg = if primary { p.accent } else { rgba(0x08080ac7) };
-                                let bd = if primary { p.accent } else { rgba(0xffffff29) };
-                                let fg = if primary { rgb(0x0a0a0a) } else { p.ink };
-                                let wash = if primary {
-                                    rgb(0xff7a64)
+                                let bg = if primary {
+                                    p.accent
                                 } else {
-                                    rgba(0xffffff24)
+                                    crate::theme::tokens::fixed_rgba_08080ac7()
+                                };
+                                let bd = if primary {
+                                    p.accent
+                                } else {
+                                    crate::theme::tokens::fixed_rgba_ffffff29()
+                                };
+                                let fg = if primary {
+                                    crate::theme::tokens::fixed_rgb_0a0a0a()
+                                } else {
+                                    p.ink
+                                };
+                                let wash = if primary {
+                                    crate::theme::tokens::fixed_rgb_ff7a64()
+                                } else {
+                                    crate::theme::tokens::fixed_rgba_ffffff24()
                                 };
                                 div()
                                     .id(id.clone())
@@ -3217,7 +3293,7 @@ impl AppState {
                                         .text_size(px(11.))
                                         .line_height(px(11.))
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(rgba(0xf7f4ee99))
+                                        .text_color(crate::theme::tokens::fixed_rgba_f7f4ee99())
                                         .child(ui::tracked(&kicker)),
                                 )
                                 .child(

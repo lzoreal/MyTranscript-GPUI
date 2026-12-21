@@ -17,10 +17,10 @@ impl AppState {
         subs: usize,
         query: &str,
     ) -> Div {
-        let ink = gpui::rgb(0x0b0b0c);
-        let dim = gpui::rgb(0x5f5f66);
-        let line = gpui::rgb(0xdeddd6);
-        let line2 = gpui::rgb(0xeceae2);
+        let ink = crate::theme::tokens::fixed_rgb_0b0b0c();
+        let dim = crate::theme::tokens::fixed_rgb_5f5f66();
+        let line = crate::theme::tokens::fixed_rgb_deddd6();
+        let line2 = crate::theme::tokens::fixed_rgb_eceae2();
 
         let head = div()
             .w_full()
@@ -129,7 +129,7 @@ impl AppState {
                             .items_center()
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(gpui::rgb(0xffffff))
+                            .text_color(crate::theme::tokens::fixed_rgb_ffffff())
                             .cursor_pointer()
                             .child("+ 添加播客")
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -151,7 +151,7 @@ impl AppState {
             .border_1()
             .border_color(if focused { p.accent } else { line })
             .rounded(px(8.))
-            .bg(gpui::rgb(0xffffff))
+            .bg(crate::theme::tokens::fixed_rgb_ffffff())
             .cursor_text()
             .child(icons::icon("search", 14., dim))
             .child(field)
@@ -223,7 +223,7 @@ impl AppState {
                 .border_1()
                 .border_color(line2)
                 .rounded(px(2.))
-                .bg(gpui::rgb(0xffffff))
+                .bg(crate::theme::tokens::fixed_rgb_ffffff())
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_show(&slug_open, cx);
@@ -267,7 +267,7 @@ impl AppState {
                                 .px(px(7.))
                                 .py(px(3.))
                                 .rounded(px(2.))
-                                .bg(gpui::rgb(0xf3f2ec))
+                                .bg(crate::theme::tokens::fixed_rgb_f3f2ec())
                                 .text_size(px(10.5))
                                 .text_color(dim)
                                 .child("网页版仅音频"),
@@ -277,7 +277,7 @@ impl AppState {
                                 .px(px(7.))
                                 .py(px(3.))
                                 .rounded(px(2.))
-                                .bg(gpui::rgb(0xf3f2ec))
+                                .bg(crate::theme::tokens::fixed_rgb_f3f2ec())
                                 .text_size(px(10.5))
                                 .text_color(dim)
                                 .child(format!("{} 集", show.episodes)),
@@ -343,7 +343,7 @@ impl AppState {
             .p(px(24.))
             .border_1()
             .border_color(line)
-            .bg(gpui::rgb(0xffffff))
+            .bg(crate::theme::tokens::fixed_rgb_ffffff())
             .flex()
             .flex_col()
             .child(searchbar)

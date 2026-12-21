@@ -36,7 +36,7 @@ impl AppState {
         let muted = p.muted;
         let dim = p.dim;
         let line = p.line;
-        let panel = gpui::rgb(0x0b0d0f);
+        let panel = crate::theme::tokens::fixed_rgb_0b0d0f();
         let mono = "Consolas";
 
         // ---- 报头卡 ----
@@ -115,7 +115,7 @@ impl AppState {
                             .size(px(40.))
                             .rounded_full()
                             .border_1()
-                            .border_color(gpui::rgb(0x4d534e))
+                            .border_color(crate::theme::tokens::fixed_rgb_4d534e())
                             .flex()
                             .items_center()
                             .justify_center()
@@ -199,7 +199,7 @@ impl AppState {
                     .w_full()
                     .flex_none()
                     .border_b_1()
-                    .border_color(gpui::rgba(0xffffff09)),
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff09()),
             );
         }
 
@@ -230,7 +230,7 @@ impl AppState {
             .mt(px(16.))
             .h(px(3.))
             .w_full()
-            .bg(gpui::rgb(0x1d2023))
+            .bg(crate::theme::tokens::fixed_rgb_1d2023())
             .child(
                 div()
                     .absolute()
@@ -250,7 +250,7 @@ impl AppState {
             .size(px(46.))
             .rounded_full()
             .border_1()
-            .border_color(gpui::rgb(0x6d756f))
+            .border_color(crate::theme::tokens::fixed_rgb_6d756f())
             .flex()
             .items_center()
             .justify_center()

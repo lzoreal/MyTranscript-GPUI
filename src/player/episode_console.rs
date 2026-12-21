@@ -202,7 +202,7 @@ impl AppState {
             .when(poster, |d| {
                 d.size(px(220.))
                     .rounded(px(0.))
-                    .border_color(gpui::rgba(0x00000000))
+                    .border_color(crate::theme::tokens::clear())
             })
             .when(mx, |d| {
                 d.size(px(60.)).rounded(px(4.)).border_color(p.line2)
@@ -288,7 +288,11 @@ impl AppState {
             .p(px(22.))
             .bg(if p.sharp { p.panel2 } else { p.panel })
             .border_1()
-            .border_color(if g2 { gpui::rgba(0x7f91ff59) } else { p.line })
+            .border_color(if g2 {
+                crate::theme::tokens::fixed_rgba_7f91ff59()
+            } else {
+                p.line
+            })
             .rounded(if p.sharp {
                 px(0.)
             } else if g2 {
@@ -299,28 +303,28 @@ impl AppState {
             .when(g2, |d| {
                 d.p(px(26.)).bg(gpui::linear_gradient(
                     135.,
-                    gpui::linear_color_stop(gpui::rgba(0xe6ebffd9), 0.),
-                    gpui::linear_color_stop(gpui::rgba(0xb6c5ffe6), 1.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_e6ebffd9(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_b6c5ffe6(), 1.),
                 ))
             })
             .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
                 // 真壳 LG `.detail-hero`：accent 12%→28% 混 panel 的玻璃渐变 + 14% 白描边。
                 d.rounded(px(8.))
-                    .border_color(gpui::rgba(0xffffff24))
+                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                     .bg(gpui::linear_gradient(
                         115.,
-                        gpui::linear_color_stop(gpui::rgba(0x2f3c55e6), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x5a6985e6), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_2f3c55e6(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_5a6985e6(), 1.),
                     ))
             })
             .when(mt, |d| {
                 d.p(px(24.))
                     .rounded(px(2.))
-                    .border_color(gpui::rgba(0xc6ff3d59))
+                    .border_color(crate::theme::tokens::fixed_rgba_c6ff3d59())
                     .bg(gpui::linear_gradient(
                         135.,
-                        gpui::linear_color_stop(gpui::rgba(0x455324ff), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0x2f381bff), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_455324ff(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_2f381bff(), 1.),
                     ))
             })
             .when(mx, |d| {
@@ -329,19 +333,19 @@ impl AppState {
                     .py(px(18.))
                     .gap(px(16.))
                     .rounded(px(8.))
-                    .border_color(gpui::rgba(0xe4938d80))
+                    .border_color(crate::theme::tokens::fixed_rgba_e4938d80())
                     .bg(gpui::linear_gradient(
                         135.,
-                        gpui::linear_color_stop(gpui::rgba(0xf8cbc6ff), 0.),
-                        gpui::linear_color_stop(gpui::rgba(0xf3b5b0ff), 1.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f8cbc6ff(), 0.),
+                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f3b5b0ff(), 1.),
                     ))
             })
             .when(poster, |d| {
                 // AES-01：单集页不再套描边圆角大卡——大幅封面左栏 + 正文右栏直接落在暗房底上。
                 d.p(px(6.))
                     .rounded(px(0.))
-                    .border_color(gpui::rgba(0x00000000))
-                    .bg(gpui::rgba(0x00000000))
+                    .border_color(crate::theme::tokens::clear())
+                    .bg(crate::theme::tokens::clear())
                     .gap(px(28.))
             })
             .overflow_hidden()
@@ -433,8 +437,8 @@ impl AppState {
             .when(poster, |d| {
                 d.mt(px(28.))
                     .p(px(0.))
-                    .bg(gpui::rgba(0x00000000))
-                    .border_color(gpui::rgba(0x00000000))
+                    .bg(crate::theme::tokens::clear())
+                    .border_color(crate::theme::tokens::clear())
                     .rounded(px(0.))
             })
             .when(p.pack.island(), |d| super::island_glass(p, d));
@@ -514,7 +518,7 @@ impl AppState {
                         .text_size(px(if poster || g2 { 15.5 } else { 15. }))
                         .line_height(px(if poster || g2 { 27.1 } else { 25.5 }))
                         .text_color(if poster {
-                            gpui::rgba(0xf7f4eea8)
+                            crate::theme::tokens::fixed_rgba_f7f4eea8()
                         } else {
                             p.muted
                         })
