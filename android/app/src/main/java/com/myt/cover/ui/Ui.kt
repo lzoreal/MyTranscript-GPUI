@@ -57,11 +57,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.myt.cover.feature.CoverLoader
-import com.myt.cover.feature.GlassQuality
-import com.myt.cover.feature.liquidGlassSurface
-import com.myt.cover.feature.LocalGlassQuality
-import com.myt.cover.feature.resolveGlassQuality
+import com.myt.cover.feature.library.CoverLoader
+import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.liquidGlassSurface
+import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.model.Show
 import kotlin.math.PI
 import kotlin.math.cos

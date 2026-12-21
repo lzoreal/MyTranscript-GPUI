@@ -1,10 +1,10 @@
 package com.myt.cover.ui
 
-import com.myt.cover.feature.glassSaturatedBlurEffect
-import com.myt.cover.feature.GlassQuality
-import com.myt.cover.feature.LocalGlassQuality
-import com.myt.cover.feature.liquidGlassSurface
-import com.myt.cover.feature.resolveGlassQuality
+import com.myt.cover.feature.ui.glassSaturatedBlurEffect
+import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.liquidGlassSurface
+import com.myt.cover.feature.ui.resolveGlassQuality
 
 import android.os.Build
 import androidx.compose.foundation.background

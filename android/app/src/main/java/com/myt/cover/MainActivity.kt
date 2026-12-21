@@ -46,10 +46,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
-import com.myt.cover.feature.GlassBackdropHost
-import com.myt.cover.feature.LocalGlassBackdrop
-import com.myt.cover.feature.LocalGlassQuality
-import com.myt.cover.feature.shouldShowAppDock
+import com.myt.cover.feature.ui.GlassBackdropHost
+import com.myt.cover.feature.ui.LocalGlassBackdrop
+import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.shouldShowAppDock
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
 import com.myt.cover.ui.BookmarksScreen
@@ -64,7 +64,7 @@ import com.myt.cover.ui.ExcerptsScreen
 import com.myt.cover.ui.HistoryScreen
 import com.myt.cover.ui.InboxScreen
 import com.myt.cover.ui.LocalCoverLoader
-import com.myt.cover.feature.AndroidCoverLoader
+import com.myt.cover.feature.library.AndroidCoverLoader
 import com.myt.cover.ui.LocalFilesScreen
 import com.myt.cover.ui.ListeningScreen
 import com.myt.cover.ui.LocalWallStyle

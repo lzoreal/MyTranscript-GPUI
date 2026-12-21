@@ -1,0 +1,279 @@
+package com.myt.cover.feature.radio
+
+import com.myt.cover.data.RadioNowPlaying
+import com.myt.cover.data.RadioNowPlayingProvider
+import com.myt.cover.data.RadioNowPlayingRules
+import com.myt.cover.data.RadioParsing
+import com.myt.cover.data.RadioSchedule
+import com.myt.cover.data.RadioScheduleLoader
+import com.myt.cover.data.RadioScheduleResult
+import com.myt.cover.data.RadioStation
+import com.myt.cover.playback.IcyMetadataBus
+import com.myt.cover.playback.PlaybackUiState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 电台目录 / 收藏 / 官方节目单 / now_playing 状态。 */
+data class RadioState(
+    val stations: List<RadioStation> = emptyList(),
+    val totalCount: Int = 0,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val fallback: Boolean = false,
+    val favorites: List<RadioStation> = emptyList(),
+    val activeStation: RadioStation? = null,
+    val scheduleStationId: String? = null,
+    val schedule: RadioSchedule? = null,
+    val scheduleLoading: Boolean = false,
+    val scheduleError: String? = null,
+    val scheduleFromCache: Boolean = false,
+    val scheduleUnsupported: Boolean = false,
+    val apiNowPlaying: RadioNowPlaying? = null,
+    val icyNowPlaying: RadioNowPlaying? = null,
+)
+
+interface RadioPrefs {
+    var radioFavoritesJson: String
+}
+
+interface RadioGateway {
+    suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean>
+    suspend fun fetchSchedule(station: RadioStation, nowMs: Long, force: Boolean): RadioScheduleResult
+    suspend fun fetchNowPlaying(station: RadioStation): RadioNowPlaying?
+}
+
+/** 直播电台控制器：目录加载、收藏、节目单与正在播放轮询。 */
+class RadioController(
+    private val scope: CoroutineScope,
+    private val gateway: RadioGateway,
+    private val prefs: RadioPrefs,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val toast: (String) -> Unit,
+    private val onChange: (RadioState) -> Unit,
+    initial: RadioState = RadioState(),
+    private val now: () -> Long = System::currentTimeMillis,
+    private val pollMs: Long = RADIO_NOW_PLAYING_POLL_MS,
+) {
+    var state: RadioState = initial
+        private set
+
+    private var categoryLoaded: String? = null
+    private var catalogStations: List<RadioStation> = emptyList()
+    private val categoryCache = HashMap<String, List<RadioStation>>()
+    private var requestedCategory: String = "all"
+    private var lastIcyRaw: String? = null
+    private var radioJob: Job? = null
+    private var filterJob: Job? = null
+    private var nowPlayingJob: Job? = null
+
+    private val scheduleLoader = RadioScheduleLoader(
+        scope = scope,
+        fetch = { station, nowMs, force -> gateway.fetchSchedule(station, nowMs, force) },
+        onChange = { schedule ->
+            emit(
+                state.copy(
+                    scheduleStationId = schedule.stationId,
+                    schedule = schedule.schedule,
+                    scheduleLoading = schedule.loading,
+                    scheduleError = schedule.error,
+                    scheduleFromCache = schedule.fromCache,
+                    scheduleUnsupported = schedule.unsupported,
+                )
+            )
+        },
+        now = now,
+    )
+
+    private fun emit(next: RadioState) {
+        state = next
+        onChange(next)
+    }
+
+    fun restoreFavorites(favorites: List<RadioStation>) {
+        emit(state.copy(favorites = favorites))
+    }
+
+    fun mediaId(station: RadioStation): String = "radio:${station.id}"
+
+    fun liveStation(): RadioStation? = state.activeStation
+
+    fun isFavorite(stationId: String): Boolean = state.favorites.any { it.id == stationId }
+
+    fun load(category: String = "all", force: Boolean = false) {
+        if (category == "fav") return
+        requestedCategory = category
+        if (!force && categoryLoaded == category && catalogStations.isNotEmpty()) {
+            if (filterJob?.isActive == true) {
+                filterJob?.cancel()
+                filterJob = null
+            }
+            return
+        }
+        // 目录只完整加载一次；分类切换在已加载的完整目录上后台过滤并缓存，绝不在主线程扫描 37k 条目。
+        if (!force && catalogStations.isNotEmpty()) {
+            categoryCache[category]?.let { cached ->
+                filterJob?.cancel()
+                filterJob = null
+                categoryLoaded = category
+                emit(
+                    state.copy(
+                        stations = cached,
+                        totalCount = catalogStations.size,
+                        loading = false,
+                        error = null,
+                    )
+                )
+                return
+            }
+            filterJob?.cancel()
+            filterJob = scope.launch {
+                val stations = computeFilter(catalogStations, category)
+                if (requestedCategory != category) return@launch
+                categoryCache[category] = stations
+                categoryLoaded = category
+                emit(
+                    state.copy(
+                        stations = stations,
+                        totalCount = catalogStations.size,
+                        loading = false,
+                        error = null,
+                    )
+                )
+            }
+            return
+        }
+        // 首次全量加载进行中时切分类：不取消当前任务、不再启动第二个阻塞解析，完成后按最新分类过滤输出。
+        if (radioJob?.isActive == true) return
+        emit(state.copy(loading = true, error = null))
+        radioJob = scope.launch {
+            val result = runCatching { gateway.fetchStations("all", force) }
+            result.onSuccess { (stations, fallback) ->
+                catalogStations = stations
+                categoryCache.clear()
+                categoryCache["all"] = stations
+                val requested = requestedCategory
+                val filtered = computeFilter(stations, requested)
+                val latest = requestedCategory
+                val finalStations = if (latest == requested) filtered else computeFilter(stations, latest)
+                if (latest == requested) categoryCache[requested] = filtered
+                categoryCache[latest] = finalStations
+                categoryLoaded = latest
+                emit(
+                    state.copy(
+                        stations = finalStations,
+                        totalCount = stations.size,
+                        fallback = fallback,
+                        error = null,
+                    )
+                )
+            }.onFailure { error ->
+                emit(state.copy(error = error.message ?: error.javaClass.simpleName))
+            }
+            emit(state.copy(loading = false))
+        }
+    }
+
+    private suspend fun computeFilter(stations: List<RadioStation>, category: String): List<RadioStation> {
+        if (category == "all") return stations
+        return withContext(io) {
+            val out = ArrayList<RadioStation>((stations.size / 6).coerceAtLeast(16))
+            for (i in stations.indices) {
+                if ((i and 1023) == 0) currentCoroutineContext().ensureActive()
+                val station = stations[i]
+                if (station.matches(category)) out.add(station)
+            }
+            out
+        }
+    }
+
+    fun loadSchedule(station: RadioStation, force: Boolean = false) {
+        scheduleLoader.load(station, force)
+    }
+
+    fun toggleFavorite(station: RadioStation) {
+        val exists = isFavorite(station.id)
+        val next = if (exists) state.favorites.filterNot { it.id == station.id } else state.favorites + station
+        prefs.radioFavoritesJson = RadioParsing.encodeStations(next)
+        emit(state.copy(favorites = next))
+        toast(if (exists) "已取消收藏电台" else "已收藏电台：${station.name}")
+    }
+
+    fun nowPlayingFor(station: RadioStation): RadioNowPlaying? {
+        if (state.activeStation?.id != station.id) return null
+        return RadioNowPlayingRules.merge(state.apiNowPlaying, state.icyNowPlaying?.takeIf { it.stationId == station.id })
+    }
+
+    /** 切到某直播台时调用：记录活动台并启动台方 now_playing 轮询。 */
+    fun activate(station: RadioStation) {
+        nowPlayingJob?.cancel()
+        nowPlayingJob = null
+        lastIcyRaw = null
+        emit(state.copy(activeStation = station, apiNowPlaying = null, icyNowPlaying = null))
+        if (RadioNowPlayingRules.providerFor(station) == RadioNowPlayingProvider.NONE) return
+        nowPlayingJob = scope.launch {
+            while (isActive && state.activeStation?.id == station.id) {
+                val fetched = runCatching {
+                    withContext(io) { gateway.fetchNowPlaying(station) }
+                }.getOrNull()
+                if (state.activeStation?.id != station.id) return@launch
+                if (fetched != null) emit(state.copy(apiNowPlaying = fetched))
+                delay(pollMs)
+            }
+        }
+    }
+
+    /** 切回单集/视频时清空活动台与轮询；节目单状态保留。 */
+    fun stopSession() {
+        lastIcyRaw = null
+        nowPlayingJob?.cancel()
+        nowPlayingJob = null
+        if (
+            state.activeStation != null || state.apiNowPlaying != null || state.icyNowPlaying != null
+        ) {
+            emit(state.copy(activeStation = null, apiNowPlaying = null, icyNowPlaying = null))
+        }
+    }
+
+    /** ICY StreamTitle 解析结果只在标题真正变化时更新，避免跟随 500ms tick 触发重组。 */
+    fun syncIcyMetadata(playback: PlaybackUiState, old: PlaybackUiState) {
+        val live = state.activeStation
+        if (live == null || playback.currentMediaId != mediaId(live)) {
+            if (state.icyNowPlaying != null) emit(state.copy(icyNowPlaying = null))
+            lastIcyRaw = null
+            return
+        }
+        val id = playback.currentMediaId
+        val raw = IcyMetadataBus.title?.takeIf { IcyMetadataBus.mediaId == id }
+        if (raw == lastIcyRaw) {
+            if (raw == null && old.currentMediaId != id && state.icyNowPlaying != null) {
+                emit(state.copy(icyNowPlaying = null))
+            }
+            return
+        }
+        lastIcyRaw = raw
+        val parsed = if (raw != null) RadioNowPlayingRules.fromIcy(live, raw) else null
+        if (parsed != state.icyNowPlaying) emit(state.copy(icyNowPlaying = parsed))
+    }
+
+    fun cancelAll() {
+        radioJob?.cancel()
+        radioJob = null
+        filterJob?.cancel()
+        filterJob = null
+        nowPlayingJob?.cancel()
+        nowPlayingJob = null
+        scheduleLoader.cancel()
+    }
+
+    companion object {
+        const val RADIO_NOW_PLAYING_POLL_MS = 30_000L
+    }
+}

@@ -81,7 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
-import com.myt.cover.feature.SafTextWriter
+import com.myt.cover.feature.files.SafTextWriter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptResult

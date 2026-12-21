@@ -4,12 +4,12 @@ import androidx.compose.ui.layout.positionInRoot
 
 import androidx.compose.ui.layout.onGloballyPositioned
 
-import com.myt.cover.feature.liquidGlassBackdrop
+import com.myt.cover.feature.ui.liquidGlassBackdrop
 
-import com.myt.cover.feature.GlassQuality
-import com.myt.cover.feature.LocalGlassBackdrop
-import com.myt.cover.feature.LocalGlassQuality
-import com.myt.cover.feature.resolveGlassQuality
+import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.LocalGlassBackdrop
+import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.resolveGlassQuality
 
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 
@@ -88,7 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.myt.cover.AppViewModel
-import com.myt.cover.feature.liquidGlassSurface
+import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Screen

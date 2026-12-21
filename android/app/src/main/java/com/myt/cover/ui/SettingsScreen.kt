@@ -51,8 +51,8 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.WebDavRules
-import com.myt.cover.feature.GlassQuality
-import com.myt.cover.feature.resolveGlassQuality
+import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs

@@ -1,7 +1,7 @@
 package com.myt.cover.ui
 
-import com.myt.cover.feature.liquidGlassSurface
-import com.myt.cover.feature.LocalGlassQuality
+import com.myt.cover.feature.ui.liquidGlassSurface
+import com.myt.cover.feature.ui.LocalGlassQuality
 
 import android.content.ClipData
 import android.content.ClipboardManager

@@ -20,7 +20,7 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.data.ShareRules
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
-import com.myt.cover.feature.ShareCardSaver
+import com.myt.cover.feature.ui.ShareCardSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

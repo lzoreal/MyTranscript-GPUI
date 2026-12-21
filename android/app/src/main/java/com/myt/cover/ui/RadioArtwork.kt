@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
-import com.myt.cover.feature.RadioArtworkLoader
+import com.myt.cover.feature.radio.RadioArtworkLoader
 
 @Composable
 internal fun rememberRadioArtwork(url: String?): ImageBitmap? {
