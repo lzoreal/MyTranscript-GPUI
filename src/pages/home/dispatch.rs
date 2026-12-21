@@ -8,9 +8,14 @@ use crate::ui::{self};
 use gpui::{Div, div, px};
 
 impl AppState {
-    pub(in crate::pages) fn page_home(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
+    pub(in crate::pages) fn page_home(
+        &mut self,
+        p: &Palette,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
         if p.pack.poster() {
-            return self.home_poster(p, cx);
+            return self.home_poster(p, window, cx);
         }
         if p.pack == crate::theme::Pack::MinimalMaxi {
             return self.home_maxi(p, cx);

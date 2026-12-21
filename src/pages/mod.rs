@@ -225,7 +225,7 @@ impl AppState {
             *self.ui.content_w_mut() = avail0;
         }
         let inner: AnyElement = match self.ui.page() {
-            Page::Home => self.page_home(p, cx).into_any_element(),
+            Page::Home => self.page_home(p, window, cx).into_any_element(),
             Page::Library => self.page_library(p, cx).into_any_element(),
             Page::Show => self.page_show(p, cx).into_any_element(),
             Page::LocalFiles => self.page_local_files(p, cx).into_any_element(),

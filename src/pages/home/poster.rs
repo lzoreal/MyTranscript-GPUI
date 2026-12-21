@@ -270,6 +270,21 @@ fn poster_nearest_copy_y(base_y: f32, h: f32, wh: f32, vh: f32) -> f32 {
     base_y + m * wh
 }
 
+/// 进入海报墙首页时是否要把在播大卡居中：对齐真壳回首页时
+/// `centerTileAnywhere(playing)` 的判定——卡心与视口中心偏差超过 40px，
+/// 或卡片有任意一边越出视口，就滑回中央。否则首屏会停在原地，
+/// 窄/矮视口（如 1120×700）里在播大卡的标题与底部徽标会被截断。
+fn poster_home_needs_center(rect: PosterRect, avail: f32, vh: f32) -> bool {
+    let dx = (rect.0 + rect.2 / 2. - avail / 2.).abs();
+    let dy = (rect.1 + rect.3 / 2. - vh / 2.).abs();
+    dx > 40.
+        || dy > 40.
+        || rect.0 < 0.
+        || rect.1 < 0.
+        || rect.0 + rect.2 > avail + 0.5
+        || rect.1 + rect.3 > vh + 0.5
+}
+
 const POSTER_DIM: f32 = 0.48;
 const POSTER_DIM_MS: f32 = 280.;
 
@@ -1511,6 +1526,7 @@ impl AppState {
     pub(in crate::pages) fn home_poster(
         &mut self,
         p: &Palette,
+        window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let vw = self.ui.page_w();
@@ -1639,7 +1655,8 @@ impl AppState {
         // 入场只在建墙/换主题时播一次（真壳 revealFoliaWall）：记录签名与起始时刻，
         // 之后滚动新挂载的瓦片不再重复从中心错峰弹入。
         let cur_sig = (self.ui.page_gen(), self.prefs.pack());
-        if self.ui.poster_enter_sig() != Some(cur_sig) {
+        let entering_home = self.ui.poster_enter_sig() != Some(cur_sig);
+        if entering_home {
             *self.ui.poster_enter_sig_mut() = Some(cur_sig);
             *self.ui.poster_enter_at_mut() = Some(now_render);
         }
@@ -1700,6 +1717,19 @@ impl AppState {
             None
         };
         *self.ui.poster_playing_key_mut() = playing_key;
+        // 回首页/首次进墙：真壳会把偏离视口中心的在播大卡滑回中央（centerTileAnywhere）。
+        // 只在进入首页这一次判定，用户之后主动滚走不会把它拽回来（定位只交给右下胶囊）。
+        if entering_home
+            && let Some(pk) = playing_key
+            && self.ui.poster_peek().is_none()
+            && let Some((_, rect)) = self
+                .poster_playing_copies(avail, vh_now, &pool, &cur_slug_now)
+                .into_iter()
+                .find(|(k, _)| *k == pk)
+            && poster_home_needs_center(rect, avail, vh_now)
+        {
+            self.poster_center_rect(pk, rect, window, cx);
+        }
         // Folia `.is-lights-out`：点选放大时其余瓦片压暗，让焦点落在展开卡上；
         // 开合各 260ms 平滑过渡，放大飞行结束后保持全量压暗。
         let dim_ease = |t: f32| 1. - (1. - t).powi(3);
@@ -3505,5 +3535,35 @@ mod tests {
         let above = poster_nearest_copy_y(-6000., 720., wh, vh);
         let k2 = (-6000. - above) / wh;
         assert!((k2 - k2.round()).abs() < 1e-3 && above > -wh && above < vh + wh);
+    }
+
+    #[test]
+    fn home_entry_centers_off_center_or_clipped_playing_card() {
+        let (avail, vh) = (1120., 700.);
+        // 1120×700 初始布局：在播 6×6（约 558 高）落在夹在屏幕下沿的位置，
+        // 标题/徽标出画——必须触发回正。
+        assert!(poster_home_needs_center(
+            (491., 187.3, 558., 558.),
+            avail,
+            vh
+        ));
+        // 已居中（居中落点 y = vh/2 - 20，底边 609 仍在视口内且不压底栏）：不再重复回正。
+        assert!(!poster_home_needs_center(
+            (281., 51., 558., 558.),
+            avail,
+            vh
+        ));
+        // 中心偏差在真壳 40px 容差内不打扰。
+        assert!(!poster_home_needs_center(
+            (281., 70., 558., 558.),
+            avail,
+            vh
+        ));
+        // 中心精确对齐但卡片比视口还高（上下都出画）：仍必须回正。
+        assert!(poster_home_needs_center(
+            (281., -50., 558., 800.),
+            avail,
+            vh
+        ));
     }
 }
