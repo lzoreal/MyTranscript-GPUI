@@ -333,10 +333,11 @@
 |---|---|---|---|---|
 | 阅读页顶栏 | 返回 + 标题 + 搜索 + Aa + 更多（5 项） | 额外「双语/英文」胶囊，标题只剩 16 字符 | Medium | 移除顶栏双语胶囊（`Aa` 阅读设置已有「双语并排 / 仅英文」），标题可显示到 `The Ultraviolent, Wildly S…`；`8ebc1ec` |
 | 工具行 | 无此扩展区，二级动作不抢主标签 | 与标签同为 32dp / 13sp / T1 双层 pill | Medium | `FilterChip` 增 `compact`，工具行 28dp / 12sp / T2 / 水平 11dp，纵向内边距 8→6dp；`8ebc1ec` |
-| 阅读页底部 | `#miniPlayer`：40dp 封面 + 标题/节目名 + 播放键 + 进度条 | 仅文字滚动，无任何播放控制 | High | 新增 `MiniPlayerBar` 复用底栏 `DockPill`，锚底 `navigationBarsPadding + 12dp 边距 + 22dp bottom`；有当前集时显示，文字稿 `contentPadding.bottom` 32→112dp 防遮挡；`8ebc1ec` |
+| 阅读页底部 | `#miniPlayer`：40dp 封面 + 标题/节目名 + 播放键 + 进度条 | 仅复用底栏 `DockPill`，只有播放/进度 | High | 重排为 40dp 封面 + 标题/节目名 + 上一集/回退 15 秒/播放/下一集 + 62dp 进度与时间轨道；进入阅读页时把迷你条切到当前阅读单集；`a11aab8` |
 | 译文行 | `.tl-zh{opacity:.8}` | `lineColor.alpha * 0.86` | Low | 改为 `* 0.8`；`8ebc1ec` |
-| 迷你条控制键 | 上一集 / 后退 15 秒 / 播放 / 下一集 / 剩余时间轨道 | 仅播放/暂停 + 进度条；无上一集/下一集/后退 15 秒/剩余时间 | Medium | 待做：在 `MiniPlayerBar` 扩展 `seekBy(-15000)`、`skipEpisode(-1/+1)` 与剩余时间轨道 |
-| 远距句 | 远处句子 0.5–1.8px 轻微虚化 | 仅色阶 T4 | Low | 待做：对 offset>=3 行按距离加 `blur(0.5–1.8px)`（需兼顾性能门槛） |
+| 迷你条控制键 | 上一集 / 后退 15 秒 / 播放 / 下一集 / 剩余时间轨道 | 仅播放/暂停 + 进度条 | Medium | 已修：`MiniPlayerBar` 扩展 `seekBy(-15000)`、`skipEpisode(-1/+1)` 与轨道时间；`reader-more.ps1` 增补节点/轨道断言；`a11aab8` |
+| 远距句 | 远处句子 0.5–1.8px 轻微虚化 | 仅色阶 T4 | Low | 已修：`ReaderStyle.distantBlurDp` + `Modifier.blur` 对 offset 2/3/4+ 施加 0.5/1.1/1.8dp；`de5dcd5` |
+| 工具行右缘 | 横向溢出有渐隐提示 | 硬裁切 | Low | 已修：仅 `canScrollForward` 时对最右缘施加 26dp `DstIn` 渐隐，滚到末尾恢复完整；`41df06d` |
 | 来源行 | 无 | `SmartLess · 本地真实文字稿` 等来源提示 | Low（多余但保留） | 保留真实稿/在线稿来源提示，现有 4 个脚本依赖该文案 |
 
 ### 验证
@@ -350,3 +351,10 @@
 
 - **电台节目单扩源（11 个官方源）+ 内置台合并进在线电台墙**：新增 Sveriges Radio P1 / P2 / P3 / P4 Stockholm（官方开放 JSON API，`/Date(epochMs)/` UTC 转瑞典时间，按瑞典日期拉当天节目单），并复用现有解析器接入 NPO 3FM、NPO Klassiek（原 NPO Radio 4，`npoklassiek.nl/gids`）、Deutschlandfunk Kultur；`RadioScheduleProvider` / `providerFor` / `zoneLabel` / 缓存文件按源独立扩展，Nova 等未适配台仍返回 NONE 不伪造。`RadioParsing.mergeStations` 让在线目录成功后仍去重补入内置台（在线条目优先，归一化主页与台名去重，保持分类过滤），内置台共 17 个，电台墙 37 台；并修复切台时前一电台节目单串台的问题（不同电台先清空旧 `radioSchedule`）。
 - **验证**：JVM 单测 205 项 / 38 suites / failures=0，Debug 构建通过；`scripts/radio-schedule.ps1` 真机/模拟器真实网络验收 **21 项全过**（SWR3、SR P1、NPO 3FM、NPO Klassiek、DLF Kultur 全部有真实节目单与缓存，SR P1 直播页显示当前/下一档，KRAL FM 诚实空态），截图 `radio-schedule-sr-p1.png`、`radio-schedule-sr-live.png`、`radio-schedule-npo3fm.png`、`radio-schedule-npo-klassiek.png`、`radio-schedule-dlf-kultur.png`。
+
+## 收尾记录（2026-12-21 · 三十一）
+
+- **阅读页迷你播放条补齐原型 #miniPlayer**：40dp 封面 + 标题/节目名 + 上一集 / 回退 15 秒 / 播放暂停 / 下一集 + 62dp 进度与时间轨道（`mm:ss / h:mm:ss`）；`MpIconKind.Back15` 绘制圆弧+箭头；进入阅读页时 `selectedEpisodeId` 切到当前阅读单集（播放其他集时先暂停），避免迷你条显示无关节目；`reader-more.ps1` 的 `Open-Reader` 改点大按钮「读文字稿」更稳，并增加迷你条传输键与轨道断言。提交 `a11aab8`。
+- **文字稿远距句虚化**：`ReaderStyle.distantBlurDp(offset)` 按原型 `.tl-next.d2/d3/d4` 输出 0.5 / 1.1 / 1.8dp，offset≤1 与过去句为 0；`TranscriptRow` 用 `Modifier.blur(..., BlurredEdgeTreatment.Unbounded)`，`ReaderStyleTest` 新增 7 档断言。截图 `audit-reader-blur.png`。提交 `de5dcd5`。
+- **工具行右缘渐隐**：`Modifier.endEdgeFade(26.dp)` 在 `canScrollForward` 时以 `DstIn` 水平渐变遮罩最后 26dp，滚动到末尾后移除遮罩；截图 `audit-reader-tools-fade.png`、`...-scrolled.png`。提交 `41df06d`。
+- **验证**：`:app:assembleDebug :app:testDebugUnitTest --offline -q` 通过；`reader-more.ps1` 回归 **pass=15 fail=0**（含新增 2 条迷你条断言，模拟器 `emulator-5554`）；截图 `reader-mini-player.png`、`reader-tools-expanded.png`、`audit-reader-tools-fade-scrolled.png`。
