@@ -38,9 +38,16 @@ impl LlmConfig {
         if self.key.trim().is_empty() {
             return Err(AppError::ai("AI 学英语需要 API Key"));
         }
+        let p = self.provider()?;
         if self.endpoint.trim().is_empty() && self.provider.trim() == "custom" {
             return Err(AppError::ai("请先填写 AI 接口地址"));
         }
+        let base = if self.endpoint.trim().is_empty() {
+            p.endpoint
+        } else {
+            self.endpoint.trim()
+        };
+        llm::validate_endpoint(base).map_err(|e| AppError::ai(e.to_string()))?;
         Ok(())
     }
 }
@@ -139,6 +146,34 @@ mod tests {
             ..Default::default()
         };
         assert!(cfg.check().unwrap_err().to_string().contains("接口地址"));
+    }
+
+    #[test]
+    fn plain_http_remote_endpoint_is_rejected_before_network() {
+        let cfg = LlmConfig {
+            provider: "custom".into(),
+            key: "k".into(),
+            endpoint: "http://api.example.com/v1".into(),
+            ..Default::default()
+        };
+        assert!(cfg.check().unwrap_err().to_string().contains("https://"));
+    }
+
+    #[test]
+    fn loopback_http_endpoint_is_allowed() {
+        for endpoint in [
+            "http://127.0.0.1:11434/v1",
+            "http://localhost:8080/v1",
+            "http://[::1]:8080/v1",
+        ] {
+            let cfg = LlmConfig {
+                provider: "custom".into(),
+                key: "k".into(),
+                endpoint: endpoint.into(),
+                ..Default::default()
+            };
+            assert!(cfg.check().is_ok(), "{endpoint}");
+        }
     }
 
     #[test]

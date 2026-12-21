@@ -121,6 +121,16 @@ fn percent(s: &str) -> String {
     out
 }
 
+fn checked_base(raw: &str, default: &str) -> crate::error::AppResult<String> {
+    let base = if raw.trim().is_empty() {
+        default.to_string()
+    } else {
+        raw.trim().trim_end_matches('/').to_string()
+    };
+    mt_core::llm::validate_endpoint(&base).map_err(|e| e.to_string())?;
+    Ok(base)
+}
+
 fn one(cfg: &Config, text: &str) -> crate::error::AppResult<String> {
     let target = target_code(&cfg.target);
     match cfg.engine.as_str() {
@@ -152,11 +162,10 @@ fn one(cfg: &Config, text: &str) -> crate::error::AppResult<String> {
             Ok(out)
         }
         "microsoft" | "azure" => {
-            let base = if cfg.endpoint.trim().is_empty() {
-                "https://api.cognitive.microsofttranslator.com".to_string()
-            } else {
-                cfg.endpoint.trim().trim_end_matches('/').to_string()
-            };
+            let base = checked_base(
+                &cfg.endpoint,
+                "https://api.cognitive.microsofttranslator.com",
+            )?;
             let url = format!("{base}/translate?api-version=3.0&to={target}");
             let payload = serde_json::json!([{ "Text": text }]);
             let mut req = ureq::post(&url)
@@ -187,6 +196,7 @@ fn one(cfg: &Config, text: &str) -> crate::error::AppResult<String> {
             if base.is_empty() {
                 return Err("还没填 AI 接口地址".into());
             }
+            mt_core::llm::validate_endpoint(&base).map_err(|e| e.to_string())?;
             let url = if base.ends_with("/chat/completions") {
                 base
             } else {
@@ -243,15 +253,12 @@ fn one(cfg: &Config, text: &str) -> crate::error::AppResult<String> {
             if key.is_empty() {
                 return Err("DeepL 需要 API Key".into());
             }
-            let base = if cfg.endpoint.trim().is_empty() {
-                if key.ends_with(":fx") {
-                    "https://api-free.deepl.com".to_string()
-                } else {
-                    "https://api.deepl.com".to_string()
-                }
+            let default_base = if key.ends_with(":fx") {
+                "https://api-free.deepl.com"
             } else {
-                cfg.endpoint.trim().trim_end_matches('/').to_string()
+                "https://api.deepl.com"
             };
+            let base = checked_base(&cfg.endpoint, default_base)?;
             let url = format!("{base}/v2/translate");
             let lang = match target {
                 "zh-TW" => "ZH-HANT",
@@ -277,11 +284,7 @@ fn one(cfg: &Config, text: &str) -> crate::error::AppResult<String> {
             Ok(out.to_string())
         }
         "libre" => {
-            let base = if cfg.endpoint.trim().is_empty() {
-                "https://libretranslate.com".to_string()
-            } else {
-                cfg.endpoint.trim().trim_end_matches('/').to_string()
-            };
+            let base = checked_base(&cfg.endpoint, "https://libretranslate.com")?;
             let url = if base.ends_with("/translate") {
                 base
             } else {
@@ -463,5 +466,14 @@ mod tests {
     fn extract_json_array_from_fence() {
         let v = extract_array("```json\n[\"你好\", \"世界\"]\n```");
         assert_eq!(v, vec!["你好".to_string(), "世界".to_string()]);
+    }
+
+    #[test]
+    fn endpoint_scheme_requires_https_or_loopback() {
+        assert!(checked_base("https://api.openai.com/v1", "").is_ok());
+        assert!(checked_base("http://localhost:11434/v1", "").is_ok());
+        assert!(checked_base("http://127.0.0.1:8080/v1", "").is_ok());
+        assert!(checked_base("http://api.example.com/v1", "").is_err());
+        assert!(checked_base("", "https://api.deepl.com").is_ok());
     }
 }

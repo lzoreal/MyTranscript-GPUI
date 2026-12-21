@@ -127,6 +127,38 @@ pub fn provider(id: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|p| p.id == id)
 }
 
+/// 校验接口地址协议：只允许 HTTPS；本机回环地址（Ollama 等）允许 HTTP。
+/// 防止用户误填 `http://` 远程地址时把 API Key 明文发上公网。
+pub fn validate_endpoint(url: &str) -> Result<(), LlmError> {
+    let s = url.trim();
+    if s.is_empty() {
+        return Err("请先填写接口地址".into());
+    }
+    if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("接口地址不能包含空白或控制字符".into());
+    }
+    let lower = s.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("https://") {
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if !host.is_empty() && !host.starts_with(':') {
+            return Ok(());
+        }
+    } else if let Some(rest) = lower.strip_prefix("http://") {
+        for host in ["127.0.0.1", "localhost", "[::1]"] {
+            if let Some(after) = rest.strip_prefix(host)
+                && (after.is_empty()
+                    || after.starts_with(':')
+                    || after.starts_with('/')
+                    || after.starts_with('?')
+                    || after.starts_with('#'))
+            {
+                return Ok(());
+            }
+        }
+    }
+    Err("接口地址只允许 https://，或本机 http://localhost / http://127.0.0.1 / http://[::1]".into())
+}
+
 /// 服务商没填端点就用默认；填了就按协议补全路径。
 pub fn chat_url(p: &Provider, endpoint: &str, model: &str) -> Result<String, LlmError> {
     let raw = endpoint.trim();
@@ -135,6 +167,7 @@ pub fn chat_url(p: &Provider, endpoint: &str, model: &str) -> Result<String, Llm
     if base.is_empty() {
         return Err("请先填写 AI 接口地址".into());
     }
+    validate_endpoint(base)?;
     Ok(match p.proto {
         Protocol::OpenAi => {
             if base.ends_with("/chat/completions") {
@@ -176,6 +209,7 @@ pub fn models_url(p: &Provider, endpoint: &str) -> Result<String, LlmError> {
     if base.is_empty() {
         return Err("请先填写 AI 接口地址".into());
     }
+    validate_endpoint(&base)?;
     Ok(match p.proto {
         Protocol::OpenAi => {
             if base.ends_with("/chat/completions") {
@@ -492,6 +526,27 @@ mod tests {
             models_url(p("gemini"), "https://g/v1beta/models/x:generateContent").unwrap(),
             "https://g/v1beta/models"
         );
+    }
+
+    #[test]
+    fn endpoint_scheme_requires_https_or_loopback() {
+        assert!(validate_endpoint("https://api.example.com/v1").is_ok());
+        assert!(validate_endpoint("http://127.0.0.1:11434/v1").is_ok());
+        assert!(validate_endpoint("http://localhost:8080/v1").is_ok());
+        assert!(validate_endpoint("http://[::1]:8080/v1").is_ok());
+        for bad in [
+            "http://api.example.com/v1",
+            "http://localhost.evil.com/v1",
+            "http://127.0.0.1.evil/v1",
+            "ftp://example.com",
+            "https://",
+            "",
+        ] {
+            assert!(validate_endpoint(bad).is_err(), "should reject {bad}");
+        }
+        assert!(chat_url(p("openai"), "http://api.example.com/v1", "m").is_err());
+        assert!(chat_url(p("openai"), "http://localhost:11434/v1", "m").is_ok());
+        assert!(models_url(p("openai"), "http://api.example.com/v1").is_err());
     }
 
     #[test]
