@@ -9,7 +9,7 @@
 //! [`Art`] 实例，由 `Runtime.art` 持有，页面 / 迷你窗 / 后台线程各拿克隆句柄
 //! （内部字段都是 `Arc`，克隆只是计数 +1）。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,16 +17,107 @@ use std::sync::{Arc, Mutex};
 /// 封面补拉的固定并发上限：避免整页几十上百个缺失封面同时起线程把网络/CPU 打满。
 const ART_PREFETCH_WORKERS: usize = 6;
 
+/// 各内存位图缓存的字节预算：超出后按 LRU 淘汰最久未用的条目，避免长期运行内存单调上涨。
+const DECODED_CACHE_BYTES: usize = 64 * 1024 * 1024;
+const HERO_CACHE_BYTES: usize = 96 * 1024 * 1024;
+const BLURRED_CACHE_BYTES: usize = 8 * 1024 * 1024;
+
+struct LruEntry {
+    img: Arc<gpui::RenderImage>,
+    bytes: usize,
+    stamp: u64,
+}
+
+/// 按字节预算淘汰的 LRU：`queue` 存 (stamp, key) 惰性删除，命中时刷新 stamp 并追加到队尾。
+pub(crate) struct ByteLru {
+    cap_bytes: usize,
+    used_bytes: usize,
+    clock: u64,
+    map: HashMap<String, LruEntry>,
+    queue: VecDeque<(u64, String)>,
+}
+
+impl ByteLru {
+    fn new(cap_bytes: usize) -> Self {
+        Self {
+            cap_bytes,
+            used_bytes: 0,
+            clock: 0,
+            map: HashMap::new(),
+            queue: VecDeque::new(),
+        }
+    }
+
+    fn bytes_of(img: &Arc<gpui::RenderImage>) -> usize {
+        let size = img.size(0);
+        let w = size.width.0.max(0) as usize;
+        let h = size.height.0.max(0) as usize;
+        w.saturating_mul(h).saturating_mul(4)
+    }
+
+    fn get(&mut self, key: &str) -> Option<Arc<gpui::RenderImage>> {
+        let entry = self.map.get_mut(key)?;
+        self.clock += 1;
+        entry.stamp = self.clock;
+        let img = entry.img.clone();
+        self.queue.push_back((self.clock, key.to_string()));
+        Some(img)
+    }
+
+    fn put(&mut self, key: String, img: Arc<gpui::RenderImage>) {
+        let bytes = Self::bytes_of(&img);
+        if let Some(old) = self.map.remove(&key) {
+            self.used_bytes -= old.bytes;
+        }
+        // 单张就超预算的图不缓存，避免插一张就把整个缓存清空。
+        if bytes > self.cap_bytes {
+            return;
+        }
+        self.clock += 1;
+        let stamp = self.clock;
+        self.map.insert(
+            key.clone(),
+            LruEntry {
+                img,
+                bytes,
+                stamp,
+            },
+        );
+        self.queue.push_back((stamp, key));
+        self.used_bytes += bytes;
+        while self.used_bytes > self.cap_bytes {
+            let Some((old_stamp, old_key)) = self.queue.pop_front() else {
+                break;
+            };
+            if self.map.get(&old_key).map(|e| e.stamp) == Some(old_stamp)
+                && let Some(old) = self.map.remove(&old_key)
+            {
+                self.used_bytes -= old.bytes;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    #[cfg(test)]
+    fn contains(&self, key: &str) -> bool {
+        self.map.contains_key(key)
+    }
+}
+
 /// 封面缓存：路径表 + 已解码位图 + 正在后台压缩的 key + 版本号。
 #[derive(Clone)]
 pub struct Art {
     map: Arc<Mutex<HashMap<String, PathBuf>>>,
     /// 已解码的封面（`gpui::RenderImage` 是 BGRA，交给 `img()` 直接画）。
-    decoded: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
+    decoded: Arc<Mutex<ByteLru>>,
     /// 壁纸模式底图用的模糊小图（48px + 高斯模糊，铺满整屏当 blur(36px) 封面底）。
-    blurred: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
+    blurred: Arc<Mutex<ByteLru>>,
     /// 节目详情 hero 用图（720×720；真壳 CSS blur(2.5px) saturate(1.08) brightness(.88)）。
-    hero: Arc<Mutex<HashMap<String, Arc<gpui::RenderImage>>>>,
+    hero: Arc<Mutex<ByteLru>>,
     /// 已经为 hero 尝试过后台原图下载的 key（成功失败都只试一次）。
     hero_attempted: Arc<Mutex<HashSet<String>>>,
     /// 正在后台压缩的 key，避免同一个文件反复排队。
@@ -52,9 +143,9 @@ impl Art {
     pub fn with_proxy(proxy: crate::audio::Proxy) -> Self {
         Self {
             map: Arc::new(Mutex::new(HashMap::new())),
-            decoded: Arc::new(Mutex::new(HashMap::new())),
-            blurred: Arc::new(Mutex::new(HashMap::new())),
-            hero: Arc::new(Mutex::new(HashMap::new())),
+            decoded: Arc::new(Mutex::new(ByteLru::new(DECODED_CACHE_BYTES))),
+            blurred: Arc::new(Mutex::new(ByteLru::new(BLURRED_CACHE_BYTES))),
+            hero: Arc::new(Mutex::new(ByteLru::new(HERO_CACHE_BYTES))),
             hero_attempted: Arc::new(Mutex::new(HashSet::new())),
             shrinking: Arc::new(Mutex::new(HashSet::new())),
             attempted: Arc::new(Mutex::new(HashSet::new())),
@@ -93,7 +184,7 @@ impl Art {
                         && let Some(render) = hero_render(hero_buf)
                         && let Ok(mut h) = this.hero.lock()
                     {
-                        h.insert(key.clone(), render);
+                        h.put(key.clone(), render);
                     }
                 }
                 let img = if img.width() > 320 || img.height() > 320 {
@@ -117,7 +208,7 @@ impl Art {
     /// gpui 默认 `AssetSource` 是空的（`impl AssetSource for ()` 永远返回 None），
     /// 所以不能靠 `img(path)` 走资源加载，只能自己解码成 `RenderImage`。
     pub fn bitmap(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
-        if let Ok(m) = self.decoded.lock()
+        if let Ok(mut m) = self.decoded.lock()
             && let Some(img) = m.get(key)
         {
             return Some(img.clone());
@@ -148,7 +239,7 @@ impl Art {
         let frame = image::Frame::new(buffer);
         let render = Arc::new(gpui::RenderImage::new(vec![frame]));
         if let Ok(mut m) = self.decoded.lock() {
-            m.insert(key.to_string(), render.clone());
+            m.put(key.to_string(), render.clone());
         }
         Some(render)
     }
@@ -158,7 +249,7 @@ impl Art {
     /// 视觉上等价于真壳 `.wp-bg{filter:blur(36px)}`，且每张封面只算一次（48px 模糊 <1ms）。
     pub fn blurred(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
         let ck = format!("blur:{key}");
-        if let Ok(m) = self.blurred.lock()
+        if let Ok(mut m) = self.blurred.lock()
             && let Some(img) = m.get(&ck)
         {
             return Some(img.clone());
@@ -180,7 +271,7 @@ impl Art {
         let buffer = image::RgbaImage::from_raw(48, 48, buf)?;
         let render = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)]));
         if let Ok(mut m) = self.blurred.lock() {
-            m.insert(ck, render.clone());
+            m.put(ck, render.clone());
         }
         Some(render)
     }
@@ -190,7 +281,7 @@ impl Art {
     /// 有本地 720 纹理直接读；没有就先从 320 封面兜底生成（不落盘），同时由
     /// [`ensure_hero`] 在后台拉原图生成清晰版并 bump 重绘。
     pub fn hero(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
-        if let Ok(m) = self.hero.lock()
+        if let Ok(mut m) = self.hero.lock()
             && let Some(img) = m.get(key)
         {
             return Some(img.clone());
@@ -200,7 +291,7 @@ impl Art {
             && let Some(render) = hero_render(bytes)
         {
             if let Ok(mut m) = self.hero.lock() {
-                m.insert(key.to_string(), render.clone());
+                m.put(key.to_string(), render.clone());
             }
             return Some(render);
         }
@@ -213,7 +304,7 @@ impl Art {
         let img = image::load_from_memory(&bytes).ok()?;
         let render = hero_render(hero_bytes(&img))?;
         if let Ok(mut m) = self.hero.lock() {
-            m.insert(key.to_string(), render.clone());
+            m.put(key.to_string(), render.clone());
         }
         Some(render)
     }
@@ -257,7 +348,7 @@ impl Art {
                 && let Some(render) = hero_render(bytes)
             {
                 if let Ok(mut m) = this.hero.lock() {
-                    m.insert(key, render);
+                    m.put(key, render);
                 }
                 this.version.fetch_add(1, Ordering::Relaxed);
             }
@@ -621,5 +712,43 @@ mod tests {
             artwork_in_feed("İ<image><url>https://img.example/b.jpg</url></image>").as_deref(),
             Some("https://img.example/b.jpg")
         );
+    }
+
+    fn test_render(w: u32, h: u32) -> Arc<gpui::RenderImage> {
+        let buffer = image::RgbaImage::from_raw(w, h, vec![0u8; (w * h * 4) as usize]).unwrap();
+        Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)]))
+    }
+
+    #[test]
+    fn byte_lru_evicts_least_recently_used_and_respects_budget() {
+        let one = ByteLru::bytes_of(&test_render(4, 4));
+        assert_eq!(one, 4 * 4 * 4);
+        let mut cache = ByteLru::new(one * 2);
+        cache.put("a".into(), test_render(4, 4));
+        cache.put("b".into(), test_render(4, 4));
+        // 访问 a 让它变成最近使用，b 成为最老
+        assert!(cache.get("a").is_some());
+        cache.put("c".into(), test_render(4, 4));
+        assert!(cache.contains("a"));
+        assert!(!cache.contains("b"));
+        assert!(cache.contains("c"));
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.used_bytes, one * 2);
+    }
+
+    #[test]
+    fn byte_lru_skips_oversize_and_replaces_same_key_without_double_count() {
+        let mut cache = ByteLru::new(128);
+        cache.put("small".into(), test_render(4, 4));
+        // 单张就超过预算：不缓存，也不清空已有内容
+        cache.put("big".into(), test_render(8, 8));
+        assert!(cache.contains("small"));
+        assert!(!cache.contains("big"));
+        assert_eq!(cache.used_bytes, 64);
+
+        // 同 key 覆盖：字节预算不重复累计
+        cache.put("small".into(), test_render(4, 8));
+        assert_eq!(cache.used_bytes, 128);
+        assert_eq!(cache.len(), 1);
     }
 }
