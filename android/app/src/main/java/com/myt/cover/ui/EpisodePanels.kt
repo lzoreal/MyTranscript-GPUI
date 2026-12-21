@@ -265,6 +265,7 @@ private fun AdRangeRow(
             Box(
                 modifier = Modifier
                     .size(26.dp)
+                    .iconDescription("移除区间")
                     .cleanClick(onClick = onRemove)
                     .clip(CircleShape)
                     .background(Tokens.A10),
@@ -364,7 +365,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
             }
             if (query.isNotEmpty()) {
                 Box(
-                    modifier = Modifier.size(24.dp).cleanClick { vm.onAskQueryChange(episodeId, "") },
+                    modifier = Modifier.size(24.dp).iconDescription("清除提问").cleanClick { vm.onAskQueryChange(episodeId, "") },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Close, Modifier.size(12.dp), Tokens.T2)

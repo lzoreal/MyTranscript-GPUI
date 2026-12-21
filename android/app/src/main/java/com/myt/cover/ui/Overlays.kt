@@ -857,7 +857,7 @@ private fun DockMenu(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    modifier = Modifier.size(28.dp).cleanClick(onClick = onClose).clip(CircleShape),
+                    modifier = Modifier.size(28.dp).iconDescription("关闭").cleanClick(onClick = onClose).clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
@@ -1240,6 +1240,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
+                                .iconDescription("清除搜索")
                                 .cleanClick { query = "" }
                                 .clip(CircleShape),
                             contentAlignment = Alignment.Center,
@@ -1311,6 +1312,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
+                                        .iconDescription("删除搜索记录")
                                         .cleanClick { vm.removeRecentSearch(term) }
                                         .clip(CircleShape),
                                     contentAlignment = Alignment.Center,

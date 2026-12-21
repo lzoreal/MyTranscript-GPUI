@@ -155,7 +155,7 @@ fun LibraryScreen(vm: AppViewModel) {
                 }
                 if (vm.libraryQuery.isNotEmpty()) {
                     Box(
-                        modifier = Modifier.size(28.dp).cleanClick { vm.updateLibraryQuery("") },
+                        modifier = Modifier.size(28.dp).iconDescription("清除搜索").cleanClick { vm.updateLibraryQuery("") },
                         contentAlignment = Alignment.Center,
                     ) {
                         MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
@@ -334,7 +334,7 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             }
             if (input.isNotEmpty()) {
                 Box(
-                    modifier = Modifier.size(28.dp).cleanClick { input = "" },
+                    modifier = Modifier.size(28.dp).iconDescription("清空订阅地址").cleanClick { input = "" },
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)

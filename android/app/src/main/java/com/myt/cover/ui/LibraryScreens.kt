@@ -88,6 +88,7 @@ fun FavoritesScreen(vm: AppViewModel) {
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
+                                .iconDescription("取消收藏")
                                 .cleanClick { vm.toggleFavorite(ep.id) }
                                 .clip(CircleShape)
                                 .background(Tokens.A10),

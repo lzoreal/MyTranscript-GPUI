@@ -199,6 +199,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
             Box(
                 modifier = Modifier
                     .size(30.dp)
+                    .iconDescription("删除摘录")
                     .cleanClick(onClick = onDelete)
                     .clip(CircleShape)
                     .background(Tokens.A10),

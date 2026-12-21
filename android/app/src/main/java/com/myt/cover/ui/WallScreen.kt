@@ -1376,6 +1376,7 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
         Box(
             modifier = Modifier
                 .size(34.dp)
+                .iconDescription("播放或暂停单集")
                 .cleanClick { vm.onEpisodePlayClicked(ep) }
                 .clip(CircleShape)
                 .background(Tokens.A10),

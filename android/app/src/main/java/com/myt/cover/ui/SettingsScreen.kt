@@ -243,7 +243,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         }
                         if (query.isNotEmpty()) {
                             Box(
-                                modifier = Modifier.size(28.dp).cleanClick { query = "" },
+                                modifier = Modifier.size(28.dp).iconDescription("清除搜索").cleanClick { query = "" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)

@@ -55,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,6 +81,10 @@ private fun rememberPressBrightnessEffect(pressed: Boolean): ComposeRenderEffect
             .asComposeRenderEffect()
     }
 }
+
+/** 给仅图标按钮补读屏标签：Canvas 图标本身不会产生无障碍节点，标签必须挂在可点击容器上。 */
+@Composable
+fun Modifier.iconDescription(label: String): Modifier = semantics { contentDescription = label }
 
 /** 无涟漪点击（玻璃界面上系统 ripple 会破坏质感，同时保留无障碍 role）。 */
 @Composable
@@ -357,6 +363,7 @@ fun GlassSheet(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .iconDescription("关闭")
                         .cleanClick(onClick = onDismiss)
                         .clip(CircleShape),
                     contentAlignment = Alignment.Center,

@@ -219,6 +219,7 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
         Box(
             modifier = Modifier
                 .size(36.dp)
+                .iconDescription(if (downloading) "取消下载" else "删除下载")
                 .cleanClick {
                     if (downloading) vm.cancelDownload(id) else vm.deleteDownload(id)
                 }

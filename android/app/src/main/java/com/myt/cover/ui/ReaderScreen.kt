@@ -304,7 +304,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         }
                         if (searchQuery.isNotEmpty()) {
                             Box(
-                                modifier = Modifier.size(26.dp).cleanClick { searchQuery = "" },
+                                modifier = Modifier.size(26.dp).iconDescription("清除搜索").cleanClick { searchQuery = "" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 MpIcon(MpIconKind.Close, Modifier.size(13.dp), Tokens.T2)

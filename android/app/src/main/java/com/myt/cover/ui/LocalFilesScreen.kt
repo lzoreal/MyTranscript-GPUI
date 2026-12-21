@@ -418,6 +418,7 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio) {
         Box(
             modifier = Modifier
                 .size(34.dp)
+                .iconDescription("移除本地文件")
                 .cleanClick { vm.removeLocalAudio(item.id) }
                 .clip(CircleShape)
                 .background(Tokens.A10),
