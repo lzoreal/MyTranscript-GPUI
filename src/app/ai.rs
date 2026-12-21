@@ -398,18 +398,17 @@ impl AppState {
         let want_bg = want.clone();
         let ok = crate::task::spawn("tr-prime", move || {
             let attempted = want_bg.clone();
+            let out = crate::translate::translate_batch_all(&cfg, &want_bg, &cache);
             let mut pairs = Vec::new();
-            for text in want_bg {
-                if let Ok(out) =
-                    crate::translate::translate_batch(&cfg, std::slice::from_ref(&text), &cache)
-                    && let Some(zh) = out.into_iter().next()
-                    && !zh.trim().is_empty()
-                {
-                    cache.put(&text, &zh);
+            for (text, zh) in attempted.into_iter().zip(out) {
+                if !zh.trim().is_empty() {
                     pairs.push((text, zh));
                 }
             }
-            let _ = tx.send(crate::events::AppEvent::TrPrime { attempted, pairs });
+            let _ = tx.send(crate::events::AppEvent::TrPrime {
+                attempted: want_bg,
+                pairs,
+            });
         });
         if !ok {
             self.done(crate::events::Task::TrPrime);

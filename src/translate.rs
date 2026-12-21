@@ -30,9 +30,21 @@ pub struct Config {
 /// 落盘文件仍是 store::dir()/translate-cache.json；单元测试可建内存版不碰磁盘。
 #[derive(Clone)]
 pub struct TranslateCache {
-    map: Arc<Mutex<BTreeMap<String, String>>>,
+    map: Arc<Mutex<CacheInner>>,
     path: Option<PathBuf>,
+    #[cfg(test)]
+    writes: Arc<std::sync::atomic::AtomicUsize>,
 }
+
+struct CacheInner {
+    map: BTreeMap<String, String>,
+    bytes: usize,
+    dirty: bool,
+    version: u64,
+}
+
+const CACHE_MAX_ENTRIES: usize = 20_000;
+const CACHE_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 impl TranslateCache {
     pub fn new(dir: PathBuf) -> Self {
@@ -43,46 +55,92 @@ impl TranslateCache {
         {
             m = v;
         }
+        let bytes = m.iter().map(|(k, v)| k.len() + v.len()).sum();
+        let mut inner = CacheInner {
+            map: m,
+            bytes,
+            dirty: false,
+            version: 0,
+        };
+        if trim_cache(&mut inner) {
+            inner.dirty = true;
+            inner.version = 1;
+        }
         Self {
-            map: Arc::new(Mutex::new(m)),
+            map: Arc::new(Mutex::new(inner)),
             path: Some(path),
+            #[cfg(test)]
+            writes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         }
     }
 
     /// 不落盘的纯内存缓存（单测用）。
     pub fn in_memory() -> Self {
         Self {
-            map: Arc::new(Mutex::new(BTreeMap::new())),
+            map: Arc::new(Mutex::new(CacheInner {
+                map: BTreeMap::new(),
+                bytes: 0,
+                dirty: false,
+                version: 0,
+            })),
             path: None,
+            #[cfg(test)]
+            writes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         }
     }
 
-    fn flush(&self) {
+    /// 把当前内存快照原子落盘：锁内只序列化，写盘在锁外，且只写脏数据。
+    pub fn flush(&self) {
         let Some(path) = &self.path else { return };
-        if let Ok(m) = self.map.lock()
-            && let Ok(s) = serde_json::to_string(&*m)
-        {
-            let _ = std::fs::write(path, s);
+        let (snapshot, version) = {
+            let Ok(inner) = self.map.lock() else { return };
+            if !inner.dirty {
+                return;
+            }
+            let Ok(s) = serde_json::to_string(&inner.map) else {
+                return;
+            };
+            (s, inner.version)
+        };
+        if crate::store::write_text_file(path, &snapshot).is_ok() {
+            #[cfg(test)]
+            self.writes
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if let Ok(mut inner) = self.map.lock()
+                && inner.version == version
+            {
+                inner.dirty = false;
+            }
         }
     }
 
     /// 句子缓存命中（真壳 TR_CACHE.get(text)）。
     pub fn cached(&self, text: &str) -> Option<String> {
-        self.map.lock().ok().and_then(|m| m.get(text).cloned())
+        self.map.lock().ok().and_then(|m| m.map.get(text).cloned())
     }
 
+    /// 只更新内存并标脏；由批量翻译结束时统一 [`flush`](Self::flush) 一次。
     pub fn put(&self, text: &str, zh: &str) {
         if text.trim().is_empty() || zh.trim().is_empty() {
             return;
         }
-        if let Ok(mut m) = self.map.lock() {
-            m.insert(text.to_string(), zh.to_string());
+        if let Ok(mut inner) = self.map.lock() {
+            let key = text.to_string();
+            let val = zh.to_string();
+            if let Some(old) = inner.map.insert(key.clone(), val.clone()) {
+                inner.bytes = inner.bytes.saturating_sub(old.len());
+            } else {
+                inner.bytes = inner.bytes.saturating_add(key.len());
+            }
+            inner.bytes = inner.bytes.saturating_add(val.len());
+            trim_cache(&mut inner);
+            inner.dirty = true;
+            inner.version = inner.version.wrapping_add(1);
         }
-        self.flush();
     }
 
     pub fn len(&self) -> usize {
-        self.map.lock().map(|m| m.len()).unwrap_or(0)
+        self.map.lock().map(|m| m.map.len()).unwrap_or(0)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -90,11 +148,27 @@ impl TranslateCache {
     }
 
     pub fn clear(&self) {
-        if let Ok(mut m) = self.map.lock() {
-            m.clear();
+        if let Ok(mut inner) = self.map.lock() {
+            inner.map.clear();
+            inner.bytes = 0;
+            inner.dirty = true;
+            inner.version = inner.version.wrapping_add(1);
         }
         self.flush();
     }
+}
+
+/// 按条数与 UTF-8 字节数做硬上限；超限时从头淘汰，保证缓存文件不会无限膨胀。
+fn trim_cache(inner: &mut CacheInner) -> bool {
+    let mut removed = false;
+    while inner.map.len() > CACHE_MAX_ENTRIES || inner.bytes > CACHE_MAX_BYTES {
+        let Some((k, v)) = inner.map.pop_first() else {
+            break;
+        };
+        inner.bytes = inner.bytes.saturating_sub(k.len() + v.len());
+        removed = true;
+    }
+    removed
 }
 
 /// 目标语言的 BCP-47 码（设置里给的是中文名，真壳存 `zh-CN` 这类码）。
@@ -377,6 +451,26 @@ pub fn translate_batch(
     texts: &[String],
     cache: &TranslateCache,
 ) -> crate::error::AppResult<Vec<String>> {
+    translate_batch_inner(cfg, texts, cache, true)
+}
+
+/// 逐条翻译但单条失败时继续后面的条目并返回等长数组（空串表示失败），
+/// 整批结束只落盘一次缓存（后台预翻译用）。
+pub(crate) fn translate_batch_all(
+    cfg: &Config,
+    texts: &[String],
+    cache: &TranslateCache,
+) -> Vec<String> {
+    translate_batch_inner(cfg, texts, cache, false)
+        .unwrap_or_else(|_| vec![String::new(); texts.len()])
+}
+
+fn translate_batch_inner(
+    cfg: &Config,
+    texts: &[String],
+    cache: &TranslateCache,
+    abort_on_first_error: bool,
+) -> crate::error::AppResult<Vec<String>> {
     if cfg.engine == "openai" && cfg.key.trim().is_empty() {
         return Err("OpenAI 兼容接口需要 API Key".into());
     }
@@ -399,7 +493,8 @@ pub fn translate_batch(
             }
             Err(e) => {
                 // 已经有部分译文时保留它们：调用方按条写入，缺的下一轮再补
-                if i == 0 {
+                if abort_on_first_error && i == 0 {
+                    cache.flush();
                     return Err(e);
                 }
                 out.push(String::new());
@@ -413,6 +508,7 @@ pub fn translate_batch(
             std::thread::sleep(std::time::Duration::from_millis(120));
         }
     }
+    cache.flush();
     Ok(out)
 }
 
@@ -475,5 +571,95 @@ mod tests {
         assert!(checked_base("http://127.0.0.1:8080/v1", "").is_ok());
         assert!(checked_base("http://api.example.com/v1", "").is_err());
         assert!(checked_base("", "https://api.deepl.com").is_ok());
+    }
+
+    fn temp_cache_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "myt-tr-cache-{tag}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn cache_put_is_dirty_until_flush_and_flush_is_idempotent() {
+        let dir = temp_cache_dir("dirty");
+        let path = dir.join("translate-cache.json");
+        let cache = TranslateCache::new(dir.clone());
+        cache.put("a", "甲");
+        cache.put("b", "乙");
+        assert!(!path.exists(), "put 不应逐句落盘");
+        cache.flush();
+        assert!(path.exists());
+        assert_eq!(cache.writes.load(std::sync::atomic::Ordering::Relaxed), 1);
+        cache.flush();
+        assert_eq!(
+            cache.writes.load(std::sync::atomic::Ordering::Relaxed),
+            1,
+            "没有新改动时不应重复写盘"
+        );
+        assert!(
+            !std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().ends_with(".tmp")),
+            "原子写后不应残留临时文件"
+        );
+        let loaded = TranslateCache::new(dir.clone());
+        assert_eq!(loaded.cached("a").as_deref(), Some("甲"));
+        assert_eq!(loaded.cached("b").as_deref(), Some("乙"));
+        loaded.clear();
+        assert!(TranslateCache::new(dir.clone()).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn batch_translation_flushes_cache_once_for_all_sentences() {
+        use std::io::{Read, Write};
+        let dir = temp_cache_dir("batch");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                let body = r#"{"choices":[{"message":{"content":"[\"译文\"]"}}]}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            }
+        });
+        let cfg = Config {
+            engine: "openai".into(),
+            target: "简体中文".into(),
+            endpoint: format!("http://127.0.0.1:{}/v1", addr.port()),
+            key: "k".into(),
+            ..Default::default()
+        };
+        let cache = TranslateCache::new(dir.clone());
+        let out = translate_batch(&cfg, &["first".into(), "second".into()], &cache).unwrap();
+        srv.join().unwrap();
+        assert_eq!(out, vec!["译文".to_string(), "译文".to_string()]);
+        assert_eq!(cache.writes.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(cache.len(), 2);
+        let loaded = TranslateCache::new(dir.clone());
+        assert_eq!(loaded.cached("second").as_deref(), Some("译文"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cache_trim_bounds_entries() {
+        let cache = TranslateCache::in_memory();
+        for i in 0..CACHE_MAX_ENTRIES + 25 {
+            cache.put(&format!("k{i}"), "值");
+        }
+        assert_eq!(cache.len(), CACHE_MAX_ENTRIES);
     }
 }
