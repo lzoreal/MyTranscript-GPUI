@@ -3,8 +3,11 @@ package com.myt.cover.playback
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -26,6 +29,22 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                IcyMetadataBus.clear()
+            }
+
+            override fun onMetadata(metadata: Metadata) {
+                val mediaId = player.currentMediaItem?.mediaId
+                for (i in 0 until metadata.length()) {
+                    val entry = metadata.get(i)
+                    if (entry is IcyInfo && !entry.title.isNullOrBlank()) {
+                        IcyMetadataBus.publish(mediaId, entry.title)
+                        break
+                    }
+                }
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
     }
 

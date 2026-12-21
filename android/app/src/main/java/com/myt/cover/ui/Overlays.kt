@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -519,6 +521,8 @@ private fun DockPill(
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
     val show = ep?.let { vm.show(it.showId) }
+    val radioNow = live?.let { vm.radioNowPlayingFor(it) }
+    val radioArt = rememberRadioArtwork(radioNow?.coverUrl)
     // 只把播放/暂停布尔派生给底栏主体；进度分数每 tick 变化，交给 DockProgressBar 单独订阅。
     val playing by remember(vm, live?.id, ep?.id) {
         derivedStateOf {
@@ -556,6 +560,13 @@ private fun DockPill(
                     shape = CircleShape,
                     monoSize = 16.sp,
                 )
+            } else if (radioArt != null) {
+                Image(
+                    bitmap = radioArt,
+                    contentDescription = radioNow?.title ?: live?.name.orEmpty(),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(CircleShape),
+                )
             } else {
                 Box(
                     modifier = Modifier
@@ -581,7 +592,11 @@ private fun DockPill(
                 )
                 Text(
                     text = if (live != null) {
-                        "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                        if (radioNow != null) {
+                            "正在播放 · " + radioNow.title + if (radioNow.artist.isNotBlank()) " - ${radioNow.artist}" else ""
+                        } else {
+                            "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                        }
                     } else {
                         show?.name.orEmpty()
                     },

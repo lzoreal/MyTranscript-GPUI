@@ -358,3 +358,8 @@
 - **文字稿远距句虚化**：`ReaderStyle.distantBlurDp(offset)` 按原型 `.tl-next.d2/d3/d4` 输出 0.5 / 1.1 / 1.8dp，offset≤1 与过去句为 0；`TranscriptRow` 用 `Modifier.blur(..., BlurredEdgeTreatment.Unbounded)`，`ReaderStyleTest` 新增 7 档断言。截图 `audit-reader-blur.png`。提交 `de5dcd5`。
 - **工具行右缘渐隐**：`Modifier.endEdgeFade(26.dp)` 在 `canScrollForward` 时以 `DstIn` 水平渐变遮罩最后 26dp，滚动到末尾后移除遮罩；截图 `audit-reader-tools-fade.png`、`...-scrolled.png`。提交 `41df06d`。
 - **验证**：`:app:assembleDebug :app:testDebugUnitTest --offline -q` 通过；`reader-more.ps1` 回归 **pass=15 fail=0**（含新增 2 条迷你条断言，模拟器 `emulator-5554`）；截图 `reader-mini-player.png`、`reader-tools-expanded.png`、`audit-reader-tools-fade-scrolled.png`。
+
+## 收尾记录（2026-12-21 · 三十二）
+
+- **电台「正在播放」补齐 4 类来源**：Media3 把 ICY `IcyInfo` 下发到 `Player.Listener.onMetadata` 但不同步 `MediaController.mediaMetadata`；新增 `IcyMetadataBus` + `PlaybackService` 监听提取 StreamTitle（切台/停止清空），`AppViewModel` 解析后显示于直播页、电台面板与底栏；同时接入 SomaFM `channels.json`、Radio Paradise `now_playing`（含真实专辑封面）与 Sveriges Radio `playlists/rightnow`（只取当前 `song`），30 秒轮询、切回单集即取消，API 优先、ICY 兜底；SomaFM 用官方台标图、SR 无封面回退 `StationArt`，不伪造。
+- **验证**：新增 `RadioNowPlayingTest` 12 项 JVM 单测；全工程 JVM 单测 **217 项 / 39 suites / failures=0**，Debug 构建通过；新增 `scripts/radio-now-playing.ps1` 真实公网验收 **pass=8 fail=0**（NPO 3FM ICY、SomaFM Groove Salad、Radio Paradise 封面/专辑、SR P2、底栏、电台面板），截图 `radio-now-icy.png`、`radio-now-somafm.png`、`radio-now-radioparadise.png`、`radio-now-sr-p2.png`、`radio-now-dock.png`、`radio-now-sheet.png`；`radio-schedule.ps1` 回归 **21/21**。

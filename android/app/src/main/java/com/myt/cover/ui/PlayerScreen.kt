@@ -1,6 +1,7 @@
 package com.myt.cover.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -44,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -776,6 +778,8 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     }
     val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
+    val nowPlaying = vm.radioNowPlayingFor(station)
+    val artwork = rememberRadioArtwork(nowPlaying?.coverUrl)
     LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
     var liveClockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(station.id) {
@@ -835,7 +839,20 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
 
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    StationArt(station, artSize)
+                    if (artwork != null) {
+                        val artShape = RoundedCornerShape((artSize * 0.16f).dp)
+                        Image(
+                            bitmap = artwork,
+                            contentDescription = nowPlaying?.title ?: station.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(artSize.dp)
+                                .clip(artShape)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.16f), artShape),
+                        )
+                    } else {
+                        StationArt(station, artSize)
+                    }
                 }
 
                 Row(
@@ -879,6 +896,70 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (nowPlaying != null) {
+                    val secondary = nowPlaying.secondary
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                            .semantics {
+                                contentDescription = buildString {
+                                    append("正在播放 ").append(nowPlaying.title)
+                                    if (secondary.isNotBlank()) append(" · ").append(secondary)
+                                    if (nowPlaying.source.isNotBlank()) append(" · ").append(nowPlaying.source)
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
+                            Text(
+                                text = "正在播放",
+                                color = Tokens.Accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                            )
+                            if (nowPlaying.source.isNotBlank()) {
+                                Text(
+                                    text = "· ${nowPlaying.source}",
+                                    color = Tokens.T3,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        Text(
+                            text = nowPlaying.title,
+                            color = Tokens.T1,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 21.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 5.dp),
+                        )
+                        if (secondary.isNotBlank()) {
+                            Text(
+                                text = secondary,
+                                color = Tokens.T2,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
                 if (schedule != null) {
                     val currentProgram = RadioScheduleRules.currentProgram(schedule, liveNowMin)
                     val nextProgram = RadioScheduleRules.nextProgram(schedule, liveNowMin)

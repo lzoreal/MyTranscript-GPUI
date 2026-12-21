@@ -2,6 +2,7 @@ package com.myt.cover.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -658,6 +660,8 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
     val scheduleError = if (vm.radioScheduleStationId == station.id) vm.radioScheduleError else null
     val scheduleUnsupported = vm.radioScheduleStationId == station.id && vm.radioScheduleUnsupported
     val scheduleFromCache = vm.radioScheduleStationId == station.id && vm.radioScheduleFromCache
+    val nowPlaying = if (isLive) vm.radioNowPlayingFor(station) else null
+    val artwork = rememberRadioArtwork(nowPlaying?.coverUrl)
     LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
     var clockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(station.id) {
@@ -675,7 +679,20 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StationArt(station, 72)
+            if (artwork != null) {
+                val artShape = RoundedCornerShape(16.dp)
+                Image(
+                    bitmap = artwork,
+                    contentDescription = nowPlaying?.title ?: station.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(artShape)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), artShape),
+                )
+            } else {
+                StationArt(station, 72)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "直播电台",
@@ -769,6 +786,70 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
             )
+        }
+        if (nowPlaying != null) {
+            val secondary = nowPlaying.secondary
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                    .semantics {
+                        contentDescription = buildString {
+                            append("正在播放 ").append(nowPlaying.title)
+                            if (secondary.isNotBlank()) append(" · ").append(secondary)
+                            if (nowPlaying.source.isNotBlank()) append(" · ").append(nowPlaying.source)
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
+                    Text(
+                        text = "正在播放",
+                        color = Tokens.Accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp,
+                    )
+                    if (nowPlaying.source.isNotBlank()) {
+                        Text(
+                            text = "· ${nowPlaying.source}",
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Text(
+                    text = nowPlaying.title,
+                    color = Tokens.T1,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (secondary.isNotBlank()) {
+                    Text(
+                        text = secondary,
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
         }
         Text(
             text = "今天节目单",

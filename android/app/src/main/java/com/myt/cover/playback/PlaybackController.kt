@@ -51,6 +51,10 @@ class PlaybackController(
             publish()
         }
 
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            publish()
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             lastError = error.errorCodeName + (error.message?.let { " · $it" } ?: "")
             publish()
@@ -89,6 +93,7 @@ class PlaybackController(
         speed: Float,
         urlOverride: String? = null,
     ) {
+        IcyMetadataBus.clear()
         val url = urlOverride?.takeIf { it.isNotBlank() } ?: episode.playableUrl ?: return
         val request = PendingPlay(
             mediaId = episode.id,
@@ -112,6 +117,7 @@ class PlaybackController(
 
     /** 直播电台：只给流地址与元数据，没有固定时长（直播流不可拖动到未缓冲位置）。 */
     fun playStream(id: String, url: String, title: String, subtitle: String) {
+        IcyMetadataBus.clear()
         val request = PendingPlay(
             mediaId = id,
             url = url,
@@ -181,6 +187,7 @@ class PlaybackController(
 
     /** 停止播放并清空当前媒体（清空收听进度时避免后台继续把旧位置写回）。 */
     fun stopAndClear() {
+        IcyMetadataBus.clear()
         val c = controller ?: return
         c.stop()
         c.clearMediaItems()

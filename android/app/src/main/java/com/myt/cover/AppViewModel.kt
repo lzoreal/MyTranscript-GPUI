@@ -62,6 +62,10 @@ import com.myt.cover.data.OpmlFeed
 import com.myt.cover.data.PodcastFeedRepository
 import com.myt.cover.data.PodcastRss
 import com.myt.cover.data.PrefsStore
+import com.myt.cover.data.RadioNowPlaying
+import com.myt.cover.data.RadioNowPlayingProvider
+import com.myt.cover.data.RadioNowPlayingRepository
+import com.myt.cover.data.RadioNowPlayingRules
 import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioRepository
 import com.myt.cover.data.RadioSchedule
@@ -85,6 +89,7 @@ import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptUiState
 import com.myt.cover.model.WallSegment
 import com.myt.cover.playback.DayEpisodeUse
+import com.myt.cover.playback.IcyMetadataBus
 import com.myt.cover.playback.PlaybackController
 import com.myt.cover.playback.LastPlayed
 import com.myt.cover.playback.ListenLog
@@ -157,6 +162,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val asrRepository = OfflineAsrRepository(app)
     private val radioRepository = RadioRepository()
     private val radioScheduleRepository = RadioScheduleRepository(File(app.cacheDir, "radio-schedule-cache"))
+    private val radioNowPlayingRepository = RadioNowPlayingRepository()
     private val mainHandler = Handler(Looper.getMainLooper())
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
@@ -388,9 +394,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var radioScheduleUnsupported by mutableStateOf(false)
         private set
+    /** 台方 now_playing API（SomaFM / Radio Paradise / Sveriges Radio）的当前曲目；仅对活动电台展示。 */
+    var radioApiNowPlaying by mutableStateOf<RadioNowPlaying?>(null)
+        private set
+    /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
+    var radioIcyNowPlaying by mutableStateOf<RadioNowPlaying?>(null)
+        private set
+    private var radioApiNowPlayingStationId: String? = null
+    private var lastIcyRaw: String? = null
     private var radioCategoryLoaded: String? = null
     private var radioJob: Job? = null
     private var radioScheduleJob: Job? = null
+    private var radioNowPlayingJob: Job? = null
     var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
         private set
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
@@ -1527,6 +1542,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (state != old) {
             playbackState = state
         }
+        syncRadioIcyMetadata(state, old)
         if (state.error != null && state.error != lastShownError) {
             lastShownError = state.error
             toast("播放失败：${state.error.take(90)}")
@@ -1544,6 +1560,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onPlaybackEnded()
         }
         syncFloatingSubtitleService()
+    }
+
+    /** Media3 在 onMetadata 里下发 ICY StreamTitle（见 IcyMetadataBus）；这里解析后写入 Compose 状态，供底栏/播放页稳定订阅。 */
+    private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) {
+        val live = activeStation
+        if (live == null || state.currentMediaId != radioMediaId(live)) {
+            if (radioIcyNowPlaying != null) radioIcyNowPlaying = null
+            lastIcyRaw = null
+            return
+        }
+        val mediaId = state.currentMediaId
+        val raw = IcyMetadataBus.title?.takeIf { IcyMetadataBus.mediaId == mediaId }
+        if (raw == lastIcyRaw) {
+            if (raw == null && old.currentMediaId != mediaId && radioIcyNowPlaying != null) {
+                radioIcyNowPlaying = null
+            }
+            return
+        }
+        lastIcyRaw = raw
+        val parsed = if (raw != null) RadioNowPlayingRules.fromIcy(live, raw) else null
+        if (parsed != radioIcyNowPlaying) radioIcyNowPlaying = parsed
+    }
+
+    private fun stopRadioSession() {
+        activeStation = null
+        lastIcyRaw = null
+        radioNowPlayingJob?.cancel()
+        radioNowPlayingJob = null
+        radioApiNowPlayingStationId = null
+        radioApiNowPlaying = null
+        radioIcyNowPlaying = null
     }
 
     /** 悬浮字幕 FGS 仅在「开关开启 + 正在播放 + 有悬浮窗权限」时驻留；暂停/停止即关闭服务与悬浮窗。 */
@@ -1570,7 +1617,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val show = show(episode.showId)
-        activeStation = null
+        stopRadioSession()
         videoModeEpisodeId = null
         clearRepeat()
         selectedEpisodeId = episode.id
@@ -1645,7 +1692,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("该集没有可播放的音频或视频地址")
             return
         }
-        activeStation = null
+        stopRadioSession()
         videoModeEpisodeId = null
         clearRepeat()
         selectedEpisodeId = episode.id
@@ -1687,7 +1734,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("该单集 RSS 未提供视频流")
             return
         }
-        activeStation = null
+        stopRadioSession()
         clearRepeat()
         selectedEpisodeId = episode.id
         lastShownError = null
@@ -1942,6 +1989,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast(if (exists) "已取消收藏电台" else "已收藏电台：${station.name}")
     }
 
+    /** 当前活动电台的正在播放：台方 API（带专辑/封面）优先，ICY 流内标题兜底；无数据返回 null。 */
+    fun radioNowPlayingFor(station: RadioStation): RadioNowPlaying? {
+        if (activeStation?.id != station.id) return null
+        val api = radioApiNowPlaying?.takeIf { radioApiNowPlayingStationId == station.id }
+        val icy = radioIcyNowPlaying?.takeIf { it.stationId == station.id }
+        return RadioNowPlayingRules.merge(api, icy)
+    }
+
+    private fun startRadioNowPlayingPolling(station: RadioStation) {
+        radioNowPlayingJob?.cancel()
+        radioNowPlayingJob = null
+        radioApiNowPlayingStationId = station.id
+        radioApiNowPlaying = null
+        radioIcyNowPlaying = null
+        lastIcyRaw = null
+        if (RadioNowPlayingRules.providerFor(station) == RadioNowPlayingProvider.NONE) return
+        radioNowPlayingJob = viewModelScope.launch {
+            while (isActive && activeStation?.id == station.id) {
+                val fetched = runCatching {
+                    withContext(Dispatchers.IO) { radioNowPlayingRepository.fetch(station) }
+                }.getOrNull()
+                if (activeStation?.id != station.id) return@launch
+                if (fetched != null) {
+                    radioApiNowPlayingStationId = station.id
+                    radioApiNowPlaying = fetched
+                }
+                delay(RADIO_NOW_PLAYING_POLL_MS)
+            }
+        }
+    }
+
     fun playStation(station: RadioStation) {
         if (station.url.isBlank()) {
             toast("这个电台没有可用的直播流地址")
@@ -1954,6 +2032,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
         // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
         playback.playStream(radioMediaId(station), station.url, station.name, subtitle)
+        startRadioNowPlayingPolling(station)
         isPlayerOpen = true
     }
 
@@ -4394,7 +4473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearProgress() {
-        activeStation = null
+        stopRadioSession()
         playback.stopAndClear()
         progress = emptyMap()
         prefs.saveProgress(emptyMap())
@@ -4458,7 +4537,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { localRecorder?.cancel() }
         listOf(
             tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, localBatchJob, radioJob, radioScheduleJob,
-            syncJob, autoBackupJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
+            radioNowPlayingJob, syncJob, autoBackupJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
         ).forEach { it?.cancel() }
         listOf(downloadJobs, externalJobs, chapterJobs, aiAdJobs, aiChapterJobs).forEach { jobs ->
             jobs.values.forEach { it.cancel() }
@@ -4472,6 +4551,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        const val RADIO_NOW_PLAYING_POLL_MS = 30_000L
         val SPEED_OPTIONS = listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
         val SEEK_BACK_OPTIONS = listOf(15, 30)
         val SEEK_FORWARD_OPTIONS = listOf(30, 45)
