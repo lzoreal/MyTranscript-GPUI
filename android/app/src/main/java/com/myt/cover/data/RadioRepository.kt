@@ -52,8 +52,9 @@ object RadioParsing {
         val seen = HashSet<String>()
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
-            val url = obj.optString("url_resolved").ifBlank { obj.optString("url") }.trim()
-            if (!url.startsWith("https://")) continue
+            val url = listOf(obj.optString("url_resolved").trim(), obj.optString("url").trim())
+                .firstOrNull { it.startsWith("https://", ignoreCase = true) && homepageUrl(it) != null }
+                ?: continue
             val name = obj.optString("name").trim().ifBlank { continue }
             val id = obj.optString("stationuuid").ifBlank { "st-${url.hashCode()}" }
             if (!seen.add(url)) continue
@@ -143,32 +144,79 @@ object RadioParsing {
 }
 
 /**
- * 电台聚合目录仓库（多源并发 + 12h 磁盘缓存 + 离线兜底）：
- * - radio-browser：10 个切片（全球热门 2 页、中国、新闻、谈话、爵士、古典、电子、摇滚、中文）各 100 条；
+ * 电台聚合目录仓库（多源并发 + 12h 磁盘缓存 + 离线种子/兜底）：
+ * - COOL Radio 公开聚合目录（多源汇总，只取每条第一个 HTTPS 直播流）；
+ * - radio-browser：19 个切片（全球热门 2 页、9 个国家/地区、6 个标签、中文/英文）各 100 条；
  * - GitHub deroverda/recommended-radio-streams（CC0-1.0）：all-stations.m3u + 16 个分类播放列表；
  * - SomaFM 官方 channels.json：51 个频道（离线种子兜底，在线刷新）；
+ * - 内置 catalog_seed.json 大目录种子（12800+ 台，离线可用，在线刷新后作为长尾补齐）；
  * - 核心内置公共台（保留官方节目单与 now_playing 适配）。
+ * 合并优先级：核心内置 → 在线结果（或磁盘缓存）→ 内置大目录种子；按 URL / 主页 / 台名去重。
  */
-class RadioRepository(private val cacheRoot: File? = null) {
+class RadioRepository(
+    private val cacheRoot: File? = null,
+    seedLoader: () -> String? = { null },
+) {
+
+    private val seedStations: List<RadioStation> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        runCatching { seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList() }
+            .getOrDefault(emptyList())
+    }
+
+    @Volatile
+    private var memoryStations: List<RadioStation>? = null
+
+    @Volatile
+    private var memoryAt: Long = 0L
 
     suspend fun fetch(category: String = "all", force: Boolean = false): Pair<List<RadioStation>, Boolean> {
+        if (!force) {
+            val memory = memoryStations
+            val age = System.currentTimeMillis() - memoryAt
+            if (memory != null && memory.isNotEmpty() && age in 0..CACHE_TTL_MS) {
+                return filterCategory(memory, category) to false
+            }
+        }
         val fallback = RadioCatalogSources.fallbackStations()
-        val cached = readCache()?.let { RadioParsing.mergeStations(fallback, it, "all") }
+        val seed = seedStations
+        val offline = RadioParsing.mergeStations(fallback, seed, "all")
+        val cached = readCache()?.let {
+            RadioParsing.mergeStations(RadioParsing.mergeStations(fallback, it, "all"), seed, "all")
+        }
         if (!force && cached != null && cacheFresh()) {
+            remember(cached)
             return filterCategory(cached, category) to false
         }
         val online = fetchOnline()
         if (online.isNotEmpty()) {
-            val merged = RadioParsing.mergeStations(fallback, online, "all")
+            val merged = RadioParsing.mergeStations(RadioParsing.mergeStations(fallback, online, "all"), seed, "all")
             writeCache(merged)
+            remember(merged)
             return filterCategory(merged, category) to false
         }
         if (cached != null) return filterCategory(cached, category) to true
-        return filterCategory(fallback, category) to true
+        return filterCategory(offline, category) to true
+    }
+
+    private fun remember(stations: List<RadioStation>) {
+        memoryStations = stations
+        memoryAt = System.currentTimeMillis()
     }
 
     private suspend fun fetchOnline(): List<RadioStation> = coroutineScope {
         // 全部并发启动，慢源不阻塞其他来源；单个源失败只丢该源，全部失败才走兜底。
+        val coolTvJob = async {
+            safeList {
+                RadioCatalogSources.parseCoolTvStations(
+                    get(
+                        url = COOLTV_CATALOG_URL,
+                        accept = "application/json,*/*;q=0.8",
+                        headers = mapOf("Referer" to "https://cooltv.top/", "Origin" to "https://cooltv.top"),
+                        userAgent = BROWSER_USER_AGENT,
+                    )
+                )
+            }
+        }
         val rbJobs = RADIO_BROWSER_QUERIES.map { query ->
             async { safeList { RadioParsing.parseStations(get(radioBrowserUrl(query), "application/json,*/*;q=0.8")) } }
         }
@@ -180,10 +228,11 @@ class RadioRepository(private val cacheRoot: File? = null) {
                 )
             }
         }
+        val coolTv = coolTvJob.await()
         val rb = rbJobs.awaitAll().flatten()
         val dero = deroJob.await()
         val soma = somaJob.await()
-        rb + dero + soma
+        coolTv + rb + dero + soma
     }
 
     private suspend fun fetchDeroverda(): List<RadioStation> = coroutineScope {
@@ -226,13 +275,19 @@ class RadioRepository(private val cacheRoot: File? = null) {
         throw last ?: IOException("CDN 不可用")
     }
 
-    private fun get(url: String, accept: String): String {
+    private fun get(
+        url: String,
+        accept: String,
+        headers: Map<String, String> = emptyMap(),
+        userAgent: String = DEFAULT_USER_AGENT,
+    ): String {
         val conn = NetRoute.open(url, NetKind.CATALOG).apply {
             connectTimeout = 8_000
             readTimeout = 14_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", accept)
+            headers.forEach { (name, value) -> setRequestProperty(name, value) }
         }
         try {
             val code = conn.responseCode
@@ -281,18 +336,31 @@ class RadioRepository(private val cacheRoot: File? = null) {
 
     companion object {
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
+        const val COOLTV_CATALOG_URL = "https://cooltv.top/radio_public.json"
+        private const val DEFAULT_USER_AGENT = "MyTranscript-Android/0.1"
+        private const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
         private val JSDELIVR_HOSTS = listOf("https://cdn.jsdelivr.net/", "https://fastly.jsdelivr.net/")
         private val RADIO_BROWSER_QUERIES = listOf(
             "offset=0",
             "offset=100",
             "countrycode=CN",
+            "countrycode=US",
+            "countrycode=GB",
+            "countrycode=DE",
+            "countrycode=FR",
+            "countrycode=JP",
+            "countrycode=KR",
+            "countrycode=TW",
+            "countrycode=HK",
             "tag=news",
             "tag=talk",
             "tag=jazz",
             "tag=classical",
-            "tag=electronic",
             "tag=rock",
+            "tag=electronic",
             "language=chinese",
+            "language=english",
         )
     }
 }

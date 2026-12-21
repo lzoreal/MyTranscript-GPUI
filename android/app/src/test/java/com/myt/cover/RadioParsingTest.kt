@@ -33,6 +33,22 @@ class RadioParsingTest {
     }
 
     @Test
+    fun prefersHttpsUrlWhenResolvedUrlIsInsecure() {
+        val raw = """
+            [
+              {"stationuuid":"h1","name":"Prefer HTTPS","url_resolved":"http://stream.example/live.mp3","url":"https://stream.example/live.mp3"},
+              {"stationuuid":"h2","name":"Both HTTP","url_resolved":"http://stream.example/a","url":"http://stream.example/b"},
+              {"stationuuid":"h3","name":"Resolved HTTPS","url_resolved":"https://stream.example/ok","url":"http://stream.example/old"}
+            ]
+        """.trimIndent()
+        val stations = RadioParsing.parseStations(raw)
+        assertEquals(2, stations.size)
+        assertEquals("https://stream.example/live.mp3", stations[0].url)
+        assertEquals("h3", stations[1].id)
+        assertEquals("https://stream.example/ok", stations[1].url)
+    }
+
+    @Test
     fun encodeDecodePreservesStationsAndBuiltinFlag() {
         val input = listOf(
             RadioStation("x1", "Test Radio", "https://example.com/live", "music", "China", "Shanghai", codec = "AAC", bitrate = 64, homepage = "https://example.com/", builtin = true),

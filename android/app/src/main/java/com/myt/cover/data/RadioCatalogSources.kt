@@ -8,7 +8,8 @@ import java.util.Locale
  * 电台目录的内置台与可信外部源解析（纯逻辑，JVM 单测直接覆盖）：
  * - 核心公共电台 13 个（原有 SWR3 / NPO / DLF / Sveriges Radio / CNR 等，保留官方节目单适配）；
  * - SomaFM 官方 channels.json 全 51 个频道（离线静态种子 + 在线刷新同源解析）；
- * - deroverda/recommended-radio-streams（GitHub，CC0-1.0）M3U 播放列表与 16 个分类标签。
+ * - deroverda/recommended-radio-streams（GitHub，CC0-1.0）M3U 播放列表与 16 个分类标签；
+ * - COOL Radio 公开聚合目录 radio_public.json（只取每条第一个 HTTPS 直播流，按已有去重规则合并）。
  */
 object RadioCatalogSources {
 
@@ -152,6 +153,84 @@ object RadioCatalogSources {
         return out.distinctBy { it.lowercase(Locale.ROOT) }.joinToString(", ")
     }
 
+    private val COOLTV_MUSIC_HINT = Regex(
+        "音乐|流行|摇滚|爵士|电子|舞曲|古典|轻音乐|氛围|世界|怀旧|节日|乡村|嘻哈|说唱|节奏布鲁斯|另类|独立|拉丁|泰语|儿童|金曲"
+    )
+
+    /** 解析 COOL Radio 公开聚合目录（顶层 data[]）：台名、首条 HTTPS 流、台标与分类 tags，保持离线可用。 */
+    fun parseCoolTvStations(raw: String): List<RadioStation> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val data = runCatching { JSONObject(trimmed).optJSONArray("data") }.getOrNull() ?: return emptyList()
+        val out = ArrayList<RadioStation>(data.length())
+        val seen = HashSet<String>()
+        for (i in 0 until data.length()) {
+            val o = data.optJSONObject(i) ?: continue
+            val name = cleanText(o.optString("name")).take(120)
+            if (name.isBlank()) continue
+            val url = o.optString("stream_url")
+                .split(';')
+                .asSequence()
+                .map { it.trim() }
+                .firstOrNull { isSafeHttpsUrl(it) }
+                ?: continue
+            if (!seen.add(url.lowercase(Locale.ROOT))) continue
+            val sidClean = cleanText(o.optString("sid"))
+                .replace(Regex("[^A-Za-z0-9_.-]"), "_")
+                .trim('_')
+                .take(32)
+            val urlHash = Integer.toHexString(url.hashCode())
+            val idPart = if (sidClean.isEmpty()) "h$urlHash" else "${sidClean}_$urlHash"
+            val ext = o.optString("stream_exts").substringBefore(';').trim().lowercase(Locale.ROOT)
+            val codec = inferCodec(url).ifBlank {
+                when (ext) {
+                    "m3u8" -> "HLS"
+                    "mp3" -> "MP3"
+                    "aac" -> "AAC"
+                    "ogg" -> "OGG"
+                    "flac" -> "FLAC"
+                    else -> ""
+                }
+            }
+            val logo = o.optString("logo").trim()
+            out.add(
+                RadioStation(
+                    id = "cooltv:$idPart",
+                    name = name,
+                    url = url,
+                    tags = coolTvTags(o.optString("category")),
+                    country = cleanText(o.optString("country")),
+                    favicon = if (isSafeHttpsUrl(logo)) logo else "",
+                    codec = codec,
+                    bitrate = inferBitrate(url),
+                    homepage = "",
+                    builtin = false,
+                )
+            )
+        }
+        return out
+    }
+
+    /** COOL Radio 中文分类 → App 的 news / music / talk 可匹配 tags，并保留原始分类便于后续筛选。 */
+    fun coolTvTags(category: String): String {
+        val c = cleanText(category)
+        if (c.isBlank()) return "music"
+        val out = ArrayList<String>(4)
+        when {
+            c.contains("新闻") || c.contains("财经") || c.contains("体育") -> {
+                out.add("news")
+                out.add("talk")
+            }
+            c == "综合" || c == "交通" || c == "电视" || c == "网络" -> {
+                out.add("talk")
+                out.add("music")
+            }
+        }
+        if (COOLTV_MUSIC_HINT.containsMatchIn(c) || out.isEmpty()) out.add("music")
+        out.add(c)
+        return normalizeTags(out.joinToString(", "))
+    }
+
     fun deroverdaGenreTags(slug: String): String =
         DEROVERDA_GENRE_TAGS[slug] ?: (slug.replace('-', ' ') + ", music")
 
@@ -282,6 +361,8 @@ object RadioCatalogSources {
     private fun isSafeHttpsUrl(raw: String): Boolean {
         val t = raw.trim()
         if (!t.startsWith("https://", ignoreCase = true) || t.length <= 8) return false
-        return t.none { it.isWhitespace() || it.code < 0x20 }
+        if (t.any { it.isWhitespace() || it.code < 0x20 }) return false
+        val host = t.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+        return host.isNotBlank() && !host.startsWith(":") && !host.startsWith("@")
     }
 }

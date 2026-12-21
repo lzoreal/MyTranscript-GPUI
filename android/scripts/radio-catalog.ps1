@@ -5,10 +5,11 @@ param(
     [string]$OutDir = "D:\gpui-probe\out\mobile"
 )
 
-# 电台目录扩充验收：
-#   1) 全新数据启动，在线聚合 radio-browser（10 切片）+ GitHub deroverda M3U（16 分类）+ SomaFM 51 频道，
-#      电台墙总数达到 900+；
-#   2) 缓存 cache/radio-catalog-cache/catalog.json 落盘，包含内置 SomaFM 新频道与 deroverda 台，URL 全 HTTPS 且去重；
+# 电台目录扩容验收：
+#   1) 全新数据启动，在线聚合 COOL Radio + radio-browser（19 切片）+ GitHub deroverda M3U（16 分类）+ SomaFM 51 频道，
+#      并与内置 catalog_seed.json（12800+ 台）去重合并，电台墙总数达到 12000+；
+#   2) 缓存 cache/radio-catalog-cache/catalog.json 落盘，包含内置 SomaFM 新频道、deroverda、COOL Radio 台，
+#      URL 全 HTTPS 且 URL/ID 唯一；
 #   3) 新闻 / 音乐 / 谈话分类数量与缓存按同一规则计算一致，再切回全部；
 #   4) 打开新内置台 SomaFM Beat Blender：面板展示电台与未适配节目单的诚实空态，直播页拿到 SomaFM now_playing 并标「· SomaFM」。
 $ErrorActionPreference = "Stop"
@@ -210,7 +211,7 @@ try {
     Open-RadioWall
     $h = Wait-HeaderCount -Seconds 35
     $total = $h.count
-    Check "catalog-size-expanded" ($total -ge 900) "got [$($h.line)]"
+    Check "catalog-size-expanded" ($total -ge 12000) "got [$($h.line)]"
 
     $cacheList = Run-As "ls cache/radio-catalog-cache"
     Check "catalog-cache-file-written" ($cacheList -match "catalog\.json") "[$cacheList]"
@@ -220,17 +221,22 @@ try {
 
     $somaCount = @($catalog | Where-Object { $_.homepage -like 'https://somafm.com/*' }).Count
     $deroCount = @($catalog | Where-Object { $_.stationuuid -like 'deroverda:*' }).Count
-    $rbCount = @($catalog | Where-Object { $_.stationuuid -notlike 'builtin:*' -and $_.stationuuid -notlike 'deroverda:*' }).Count
+    $cooltvCount = @($catalog | Where-Object { $_.stationuuid -like 'cooltv:*' }).Count
+    $rbCount = @($catalog | Where-Object { $_.stationuuid -notlike 'builtin:*' -and $_.stationuuid -notlike 'deroverda:*' -and $_.stationuuid -notlike 'cooltv:*' }).Count
     $allHttps = @($catalog | Where-Object { -not ("$($_.url_resolved)".StartsWith("https://")) }).Count -eq 0
     $uniqueUrls = @($catalog | ForEach-Object { "$($_.url_resolved)".Trim().ToLower() } | Sort-Object -Unique).Count
+    $uniqueIds = @($catalog | ForEach-Object { "$($_.stationuuid)" } | Sort-Object -Unique).Count
     Check "catalog-somafm-51-channels" ($somaCount -eq 51) "somafm=$somaCount"
     Check "catalog-deroverda-github-included" ($deroCount -ge 100) "deroverda=$deroCount"
-    Check "catalog-radio-browser-included" ($rbCount -ge 100) "radio-browser=$rbCount"
+    Check "catalog-cooltv-included" ($cooltvCount -ge 1500) "cooltv=$cooltvCount"
+    Check "catalog-radio-browser-included" ($rbCount -ge 5000) "radio-browser=$rbCount"
     Check "catalog-all-streams-https" $allHttps
     Check "catalog-stream-urls-unique" ($uniqueUrls -eq $catalog.Count) "unique=$uniqueUrls total=$($catalog.Count)"
+    Check "catalog-station-ids-unique" ($uniqueIds -eq $catalog.Count) "uniqueIds=$uniqueIds total=$($catalog.Count)"
     Check "catalog-has-new-somafm-beatblender" ([bool]($catalog | Where-Object { $_.stationuuid -eq "builtin:somafm:beatblender" }))
     Check "catalog-has-deroverda-station" ([bool]($catalog | Where-Object { $_.stationuuid -like "deroverda:*" }))
-    Write-Host "INFO  total=$total somafm=$somaCount deroverda=$deroCount radio-browser=$rbCount"
+    Check "catalog-has-cooltv-station" ([bool]($catalog | Where-Object { $_.stationuuid -like "cooltv:*" }))
+    Write-Host "INFO  total=$total somafm=$somaCount deroverda=$deroCount cooltv=$cooltvCount radio-browser=$rbCount"
     Capture "radio-catalog-wall.png"
 
     $cats = @(
