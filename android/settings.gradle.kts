@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "MyTranscriptCover"
 include(":app")
 include(":baselineprofile")
+include(":macrobenchmark")
