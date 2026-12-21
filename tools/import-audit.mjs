@@ -30,10 +30,128 @@ const files = [];
   }
 })(SRC);
 
-// 收集一个文件里所有 `use` 语句绑定的名字、它定义/声明的项名、是否 `use super::*`。
+// 标记每一行行首是否位于模块顶层（花括号深度 0）。
+// 不能只看缩进：`mod tests {` 里的 `use super::*` / 显式导入都属于子模块作用域，
+// 父模块的 `use super::*` 不应该把它们算成「父模块已提供」。这里做一个轻量词法扫描，
+// 跳过行注释、块注释、普通字符串、raw 字符串与字符字面量，避免注释/字符串里的花括号干扰。
+function topLevelMask(text) {
+  const lineCount = text.split("\n").length;
+  const mask = new Array(lineCount).fill(false);
+  let depth = 0;
+  let line = 0;
+  let block = 0;
+  let i = 0;
+  const mark = () => {
+    if (depth === 0 && line < lineCount) mask[line] = true;
+  };
+  mark();
+  while (i < text.length) {
+    const c = text[i];
+    const next = text[i + 1];
+
+    if (c === "\n") {
+      line++;
+      i++;
+      mark();
+      continue;
+    }
+    if (block > 0) {
+      if (c === "/" && next === "*") {
+        block++;
+        i += 2;
+      } else if (c === "*" && next === "/") {
+        block--;
+        i += 2;
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (c === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      block = 1;
+      i += 2;
+      continue;
+    }
+    // raw 字符串：r"..." / r#"..."# / br#"..."#
+    let rawStart = -1;
+    if (c === "r") rawStart = i;
+    else if (c === "b" && next === "r") rawStart = i + 1;
+    if (rawStart >= 0) {
+      let k = rawStart + 1;
+      let hashes = 0;
+      while (text[k] === "#") {
+        hashes++;
+        k++;
+      }
+      if (text[k] === '"') {
+        const close = '"' + "#".repeat(hashes);
+        i = k + 1;
+        while (i < text.length) {
+          if (text.startsWith(close, i)) {
+            i += close.length;
+            break;
+          }
+          if (text[i] === "\n") {
+            line++;
+            mark();
+          }
+          i++;
+        }
+        continue;
+      }
+    }
+    if (c === '"') {
+      i++;
+      while (i < text.length) {
+        const ch = text[i];
+        if (ch === "\\") {
+          i += 2;
+          continue;
+        }
+        if (ch === '"') {
+          i++;
+          break;
+        }
+        if (ch === "\n") {
+          line++;
+          mark();
+        }
+        i++;
+      }
+      continue;
+    }
+    if (c === "'") {
+      // 字符字面量（'a' / '\n' / '\u{...}'）跳过；生命周期 'a 不当作字面量。
+      if (text[i + 1] === "\\") {
+        let k = i + 2;
+        while (k < text.length && k < i + 12 && text[k] !== "'") k++;
+        if (text[k] === "'") {
+          i = k + 1;
+          continue;
+        }
+      } else if (text[i + 2] === "'") {
+        i += 3;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if (c === "{") depth++;
+    else if (c === "}") depth = Math.max(0, depth - 1);
+    i++;
+  }
+  return mask;
+}
+
+// 收集一个文件里顶层 `use` 语句绑定的名字、顶层定义/声明的项名、是否顶层 `use super::*`。
 function analyze(path) {
   const text = readFileSync(path, "utf8");
   const lines = text.split("\n");
+  const topLevel = topLevelMask(text);
   const uses = []; // { line, names: [..], raw }
   const items = new Set();
   let superGlob = false;
@@ -53,10 +171,9 @@ function analyze(path) {
         j++;
         raw += " " + lines[j].trim();
       }
-      // 只认「super::*」形式的 glob：`use gpui::prelude::*` 不是父模块提供面。
-      // 还要求这一行**顶格**：`#[cfg(test)] mod tests { use super::*; }` 里的 glob 属于
-      // 测试子模块，把它算进来会把整份文件的显式导入都误判成「可删」（曾经这样误报 4 条）。
-      if (/^use\s+(super::)+\*\s*;?$/.test(raw) && !/^\s/.test(line)) superGlob = true;
+      // 只认顶层作用域的 `super::*`：嵌套 mod / #[cfg(test)] 里的 glob 属于子模块，
+      // 把它算进来会把父模块里、与子模块同名的显式导入误判成「可删」。
+      if (topLevel[i] && /^use\s+(super::)+\*\s*;?$/.test(raw)) superGlob = true;
 
       const m = raw.match(/\{([\s\S]*)\}/);
       const names = [];
@@ -76,7 +193,7 @@ function analyze(path) {
         const name = (alias || orig).trim();
         if (name && name !== "*") names.push(name);
       }
-      uses.push({ line: i + 1, names, raw });
+      if (topLevel[i]) uses.push({ line: i + 1, names, raw });
       i = j;
       continue;
     }
@@ -84,7 +201,7 @@ function analyze(path) {
     const item = trimmed.match(
       /^(?:pub(?:\([^)]*\))?\s+)?(?:fn|struct|enum|const|static|type|trait|mod|union)\s+([A-Za-z_][A-Za-z0-9_]*)/
     );
-    if (item) items.add(item[1]);
+    if (topLevel[i] && item) items.add(item[1]);
   }
   return { uses, items, superGlob };
 }
