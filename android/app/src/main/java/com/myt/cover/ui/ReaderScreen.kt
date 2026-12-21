@@ -2,6 +2,11 @@ package com.myt.cover.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -27,7 +32,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,15 +50,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +84,8 @@ import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
+import com.myt.cover.reader.WordHighlight
+import com.myt.cover.reader.WordPlaybackState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1059,17 +1070,20 @@ private fun TranscriptRow(
     onWordTap: (WordTarget) -> Unit,
 ) {
     val activeWords = isFocus && focusIsCurrentEp && line.words.isNotEmpty()
+    val enFontSize = if (isFocus) metrics.currentEnSp else metrics.normalEnSp
+    val enLineHeight = if (isFocus) metrics.currentEnLineHeightSp else metrics.normalEnLineHeightSp
+    val tSec = if (activeWords) vm.progressMs(ep) / 1000.0 else 0.0
+    val wordLayout = remember(line, tSec) {
+        if (activeWords) WordHighlight.layout(line.words, tSec) else WordHighlight.layout(emptyList(), 0.0)
+    }
     val text: AnnotatedString = if (activeWords) {
-        val posMs = vm.progressMs(ep)
-        val tSec = posMs / 1000.0
-        remember(line, enRanges, activeEnRange, tSec) {
+        remember(line, enRanges, activeEnRange, wordLayout) {
             buildAnnotatedString {
                 line.words.forEachIndexed { wi, w ->
                     if (wi > 0) append(" ")
-                    val color = when {
-                        tSec >= w.endSec -> Tokens.T1
-                        tSec >= w.startSec -> Tokens.Accent
-                        else -> Tokens.T3
+                    val color = when (wordLayout.spans[wi].state) {
+                        WordPlaybackState.PAST, WordPlaybackState.ACTIVE -> Tokens.T1
+                        WordPlaybackState.PENDING -> Tokens.T2
                     }
                     withStyle(SpanStyle(color = color)) { append(w.text) }
                 }
@@ -1085,6 +1099,60 @@ private fun TranscriptRow(
         }
     }
     var layout by remember(line.index) { mutableStateOf<TextLayoutResult?>(null) }
+    val density = LocalDensity.current
+    val highlightPadH = with(density) { 4.dp.toPx() }
+    val highlightRadius = with(density) { 7.dp.toPx() }
+    val highlightFontPx = with(density) { enFontSize.sp.toPx() }
+    val activeSpan = if (activeWords) wordLayout.activeSpan else null
+    // 先按 TextLayoutResult 算当前词的字形框，再用 Animatable 在词间平移圆角高亮块。
+    val targetRect: Rect? = remember(layout, activeWords, activeSpan?.start, activeSpan?.end, highlightFontPx) {
+        val l = layout
+        val span = activeSpan
+        if (!activeWords || l == null || span == null) {
+            null
+        } else {
+            val textLength = l.layoutInput.text.length
+            val start = span.start.coerceIn(0, textLength)
+            val end = span.end.coerceIn(0, textLength)
+            if (end <= start) {
+                null
+            } else {
+                val first = l.getBoundingBox(start)
+                val last = l.getBoundingBox(end - 1)
+                val line = l.getLineForOffset(start)
+                val baseline = l.getLineBaseline(line)
+                // getBoundingBox 给的是整行行高；Apple 式高亮贴近字形，按基线收紧到约 1.26em。
+                val top = baseline - highlightFontPx * 0.92f
+                val bottom = baseline + highlightFontPx * 0.34f
+                val sameLine = first.top == last.top && first.bottom == last.bottom
+                val left = if (sameLine) minOf(first.left, last.left) else first.left
+                val right = if (sameLine) maxOf(first.right, last.right) else first.right
+                Rect(
+                    left = left - highlightPadH,
+                    top = top,
+                    right = right + highlightPadH,
+                    bottom = bottom,
+                )
+            }
+        }
+    }
+    val highlightRect = remember(line.index) { Animatable(Rect.Zero, Rect.VectorConverter) }
+    val highlightAlpha = animateFloatAsState(
+        targetValue = if (activeWords && targetRect != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "wordHighlightAlpha",
+    )
+    LaunchedEffect(targetRect) {
+        val target = targetRect ?: return@LaunchedEffect
+        if (highlightRect.value.width <= 0f) {
+            highlightRect.snapTo(target)
+        } else {
+            highlightRect.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+            )
+        }
+    }
     val seekHere: () -> Unit = {
         if (!ep.hasAudio) {
             vm.toast("该集没有可播放的音频或视频地址")
@@ -1127,13 +1195,30 @@ private fun TranscriptRow(
     Column(
         modifier = baseModifier.padding(vertical = 7.dp),
     ) {
+        val highlightModifier = if (activeWords) {
+            Modifier.drawBehind {
+                val r = highlightRect.value
+                val alpha = highlightAlpha.value
+                if (alpha > 0.01f && r.width > 0f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.20f * alpha),
+                        topLeft = r.topLeft,
+                        size = r.size,
+                        cornerRadius = CornerRadius(highlightRadius, highlightRadius),
+                    )
+                }
+            }
+        } else {
+            Modifier
+        }
         Text(
             text = text,
+            modifier = highlightModifier,
             onTextLayout = { layout = it },
             color = lineColor,
-            fontSize = (if (isFocus) metrics.currentEnSp else metrics.normalEnSp).sp,
+            fontSize = enFontSize.sp,
             fontWeight = FontWeight.Bold,
-            lineHeight = (if (isFocus) metrics.currentEnLineHeightSp else metrics.normalEnLineHeightSp).sp,
+            lineHeight = enLineHeight.sp,
             letterSpacing = (-0.4).sp,
         )
         if (bilingual && line.zh.isNotBlank()) {
