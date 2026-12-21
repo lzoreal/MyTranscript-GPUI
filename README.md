@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | 1 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 分层/依赖规则、模块地图、**§3.1 改这个要动哪几个文件**、动效与持久化契约、测试金字塔 |
 | 2 | [`docs/adr/`](docs/adr) | 四个已采纳决策（mt-core / AppState 四域 / 服务门面 / **单通道写档**），每条都有迁移检查表 |
-| 3 | `AGENTS.md` + `tools/verify.ps1` | 提交前一条命令（8 步）：fmt → clippy → test → import-audit → schema-audit → color-audit → stale → gate |
+| 3 | `AGENTS.md` + `tools/verify.ps1` | 提交前一条命令（10 步）：fmt → clippy → test → import-audit → schema-audit → color-audit → arch-audit → stale → gate → android（`testDebugUnitTest + lintDebug`） |
 
 约定速记：页面不写裸色值/裸宽度；异步只走通道 + `tick` 消费；
 hover 不用 `.hover()`（用 `motion::hover_wash` / `hover_fade`）；写盘只走 `app::writer` 一条队列。

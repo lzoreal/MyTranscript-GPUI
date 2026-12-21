@@ -1,8 +1,10 @@
 name: verify
 
-# 本地门禁的 CI 版：fmt / clippy -D warnings / test / import-audit。
+# 本地门禁的 CI 版：
+# - verify（windows-latest）：fmt / clippy -D warnings / test / import-audit / schema / color / arch，Android 交给独立 job；
+# - android（ubuntu-latest）：Android JVM 单测 + lintDebug。
 # 叠图门禁（gate）依赖真壳参考目录与 out/gate 截图，不在 CI 跑；
-# 本地提交前仍走完整的 `pwsh -File tools/verify.ps1`（含 stale + gate）。
+# 本地提交前仍走完整的 `pwsh -File tools/verify.ps1`（含 stale + gate + android）。
 on:
   push:
   pull_request:
@@ -19,6 +21,22 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: verify (fmt + clippy + test + import-audit)
+      - name: verify (fmt + clippy + test + audits)
         shell: pwsh
-        run: ./tools/verify.ps1 -SkipGate
+        run: ./tools/verify.ps1 -SkipGate -SkipAndroid
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Android unit tests + lint
+        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
