@@ -20,7 +20,7 @@ import androidx.lifecycle.viewModelScope
 import com.myt.cover.data.CatalogRepository
 import com.myt.cover.data.CacheInfo
 import com.myt.cover.data.AtomicFiles
-import com.myt.cover.data.BackupRules
+import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiChapterCodec
 import com.myt.cover.data.AiKeyRules
@@ -38,15 +38,15 @@ import com.myt.cover.data.DataExports
 import com.myt.cover.data.DownloadNetworkRules
 import com.myt.cover.data.InstalledPlugin
 import com.myt.cover.data.PluginRules
-import com.myt.cover.data.WebDavClient
-import com.myt.cover.data.WebDavException
-import com.myt.cover.data.WebDavRules
 import com.myt.cover.data.WebDavSecretStore
-import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.LocalFilesCodec
+import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidLocalFilesGateway
+import com.myt.cover.feature.BackupSyncController
+import com.myt.cover.feature.BackupSyncPrefs
+import com.myt.cover.feature.BackupSyncState
 import com.myt.cover.feature.LocalFilesController
 import com.myt.cover.feature.LocalFilesState
 import com.myt.cover.data.NetMode
@@ -72,7 +72,6 @@ import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
-import com.myt.cover.data.SyncCodec
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
 import com.myt.cover.data.TranscriptRepository
@@ -186,7 +185,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var aiApiKey: String? = null
     private val gemini = GeminiClient { aiApiKey }
     private val webDavSecretStore = WebDavSecretStore(app)
-    private var webDavPassword: String? = null
 
     private data class ChapterLoadState(
         val chapters: List<Chapter> = emptyList(),
@@ -422,35 +420,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
     var installedPlugins by mutableStateOf<List<InstalledPlugin>>(emptyList())
         private set
-    /** 数据管理：自动备份（每天·保留 7 份）与 WebDAV 跨设备同步状态。 */
-    var autoBackup by mutableStateOf(prefs.autoBackup)
+    // ---------- 数据管理：自动备份与 WebDAV 跨设备同步 ----------
+    // 状态与任务在 BackupSyncController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
+    private var backupSyncState by mutableStateOf(
+        BackupSyncState(
+            autoBackup = prefs.autoBackup,
+            lastBackupDate = prefs.lastBackupDate,
+            syncEnabled = prefs.syncEnabled,
+            webDavUrl = prefs.webDavUrl,
+            webDavUser = prefs.webDavUser,
+            lastSyncAt = prefs.lastSyncAt,
+        )
+    )
         private set
-    var lastBackupDate by mutableStateOf(prefs.lastBackupDate)
-        private set
-    var backupCount by mutableStateOf(0)
-        private set
-    var syncEnabled by mutableStateOf(prefs.syncEnabled)
-        private set
-    var webDavUrl by mutableStateOf(prefs.webDavUrl)
-        private set
-    var webDavUser by mutableStateOf(prefs.webDavUser)
-        private set
-    var webDavHasPassword by mutableStateOf(false)
-        private set
-    /** Keystore 加解密在 IO 线程进行，期间置位供设置页显示「保存中…」并防重复提交。 */
-    var webDavSaving by mutableStateOf(false)
-        private set
-    var syncBusy by mutableStateOf(false)
-        private set
-    var syncMessage by mutableStateOf<String?>(null)
-        private set
-    var lastSyncAt by mutableStateOf(prefs.lastSyncAt)
-        private set
-    private var syncJob: Job? = null
-    private var autoBackupJob: Job? = null
-    private var lastBackupCheckAt = 0L
-    val webDavConfigured: Boolean get() = WebDavRules.normalizeBase(webDavUrl) != null
-    val webDavLabel: String get() = if (webDavConfigured) WebDavRules.hostLabel(webDavUrl) else "未配置"
+    private val backupSyncPrefs = object : BackupSyncPrefs {
+        override fun saveAutoBackup(enabled: Boolean) { prefs.autoBackup = enabled }
+        override fun saveLastBackupDate(date: String) { prefs.lastBackupDate = date }
+        override fun saveSyncEnabled(enabled: Boolean) { prefs.syncEnabled = enabled }
+        override fun saveWebDav(url: String, user: String) {
+            prefs.webDavUrl = url
+            prefs.webDavUser = user
+        }
+        override fun saveLastSyncAt(ms: Long) { prefs.lastSyncAt = ms }
+    }
+    private val backupSyncGateway: AndroidBackupSyncGateway by lazy {
+        AndroidBackupSyncGateway(getApplication(), webDavSecretStore)
+    }
+    private val backupSyncController: BackupSyncController by lazy {
+        BackupSyncController(
+            scope = viewModelScope,
+            gateway = backupSyncGateway,
+            prefs = backupSyncPrefs,
+            snapshot = { currentSyncSnapshot() },
+            applySnapshot = { merged -> applyMergedSnapshot(merged) },
+            toast = { msg -> toast(msg) },
+            onChange = { backupSyncState = it },
+            initial = backupSyncState,
+        )
+    }
+    val autoBackup: Boolean get() = backupSyncState.autoBackup
+    val lastBackupDate: String get() = backupSyncState.lastBackupDate
+    val backupCount: Int get() = backupSyncState.backupCount
+    val syncEnabled: Boolean get() = backupSyncState.syncEnabled
+    val webDavUrl: String get() = backupSyncState.webDavUrl
+    val webDavUser: String get() = backupSyncState.webDavUser
+    val webDavHasPassword: Boolean get() = backupSyncState.webDavHasPassword
+    val webDavSaving: Boolean get() = backupSyncState.webDavSaving
+    val syncBusy: Boolean get() = backupSyncState.syncBusy
+    val syncMessage: String? get() = backupSyncState.syncMessage
+    val lastSyncAt: Long get() = backupSyncState.lastSyncAt
+    val webDavConfigured: Boolean get() = backupSyncState.webDavConfigured
+    val webDavLabel: String get() = backupSyncState.webDavLabel
     var moduleTranscript by mutableStateOf(prefs.moduleTranscript)
         private set
     var moduleNotes by mutableStateOf(prefs.moduleNotes)
@@ -649,7 +669,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     asrModelReady = ready,
                     asrModelSize = if (ready) asrRepository.modelSizeBytes() else 0L,
                     listenLog = ListenLogCodec.decode(prefs.listenLogJson),
-                    backupCount = countBackups(),
+                    backupCount = backupSyncGateway.countBackups(),
                     installedPlugins = installed,
                     localFiles = localFiltered,
                     externalFeedUrls = prefs.externalFeeds,
@@ -671,13 +691,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             aiApiKey = boot.aiApiKey
             aiConfigured = aiApiKey != null
             aiKeyMask = AiKeyRules.mask(aiApiKey)
-            webDavPassword = boot.webDavPassword
-            webDavHasPassword = webDavPassword != null
+            backupSyncController.restore(backupCount = boot.backupCount, webDavPassword = boot.webDavPassword)
             radioFavorites = boot.radioFavorites
             asrModelReady = boot.asrModelReady
             asrModelSize = boot.asrModelSize
             listenLog = boot.listenLog.pruned(System.currentTimeMillis())
-            backupCount = boot.backupCount
             installedPlugins = boot.installedPlugins
             localFilesController.restore(boot.localFiles)
             externalFeedUrls = boot.externalFeedUrls
@@ -748,11 +766,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     lastListenTickAt = 0L
                 }
                 checkSleepTimer()
-                val nowTick = SystemClock.elapsedRealtime()
-                if (nowTick - lastBackupCheckAt > 60_000L) {
-                    lastBackupCheckAt = nowTick
-                    maybeAutoBackup()
-                }
+                backupSyncController.tickAutoBackup()
             }
         }
     }
@@ -783,7 +797,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.subscriptions = defaults
                 }
                 progress = withContext(Dispatchers.IO) { prefs.loadProgress() }
-                maybeAutoBackup()
+                backupSyncController.maybeAutoBackup()
                 val savedLast = prefs.lastEpisodeId?.takeIf { loaded.episodesById.containsKey(it) }
                 val defaultEp = savedLast?.let { loaded.episodesById[it] }
                     ?: loaded.episodesByShow["hwmym"]?.firstOrNull()
@@ -1757,12 +1771,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ),
     )
 
-    fun exportDataJson(): String = SyncCodec.encode(currentSyncSnapshot())
+    fun exportDataJson(): String = backupSyncController.exportDataJson()
 
     /** 应用导入的同步 JSON：进度取较大值、订阅/收藏并集、偏好以导入文件为准。 */
-    fun applySyncJson(raw: String): String {
-        val incoming = SyncCodec.decode(raw)
-        val merged = SyncCodec.merge(currentSyncSnapshot(), incoming)
+    fun applySyncJson(raw: String): String = backupSyncController.applySyncJson(raw)
+
+    /** 由 BackupSyncController 合并完成后回填 Compose 状态与偏好落盘。 */
+    private fun applyMergedSnapshot(merged: SyncSnapshot) {
         progress = merged.progress
         prefs.saveProgress(progress)
         subscriptions = merged.subscriptions
@@ -1770,7 +1785,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         favorites = merged.favorites
         prefs.favorites = favorites
         applySyncPrefs(merged.prefs)
-        return "已导入：进度 ${merged.progress.size} 集 · 订阅 ${merged.subscriptions.size} 个 · 收藏 ${merged.favorites.size} 集"
     }
 
     private fun applySyncPrefs(p: SyncPrefs) {
@@ -1819,223 +1833,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lastSkippedAd = null
     }
 
-    fun exportToUri(uri: Uri) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val payload = exportDataJson()
-                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        ?: error("无法打开输出文件")
-                }.isSuccess
-            }
-            toast(if (ok) "已导出全部数据（进度 ${progress.size} 集）" else "导出失败：无法写入所选文件")
-        }
-    }
+    fun exportToUri(uri: Uri) = backupSyncController.exportToUri(uri.toString())
 
-    fun importFromUri(uri: Uri) {
-        viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: error("无法打开输入文件")
-                }.getOrNull()
-            }
-            if (text == null) {
-                toast("导入失败：无法读取所选文件")
-                return@launch
-            }
-            runCatching { applySyncJson(text) }
-                .onSuccess { toast(it) }
-                .onFailure { toast("导入失败：${it.message ?: "文件格式不正确"}") }
-        }
-    }
+    fun importFromUri(uri: Uri) = backupSyncController.importFromUri(uri.toString())
 
     // ---------- 自动备份 / CSV·Markdown 导出 / WebDAV 跨设备同步 ----------
-    private fun backupsDir(): File = File(getApplication<Application>().filesDir, "backups").apply { mkdirs() }
-
-    private fun countBackups(): Int = runCatching {
-        backupsDir().list()?.count { it.matches(Regex("^backup-\\d{4}-\\d{2}-\\d{2}\\.json$")) } ?: 0
-    }.getOrDefault(0)
-
-    fun applyAutoBackup(value: Boolean) {
-        autoBackup = value
-        prefs.autoBackup = value
-        if (value) {
-            maybeAutoBackup(forceToast = true)
-        } else {
-            toast("已关闭自动备份")
-        }
-    }
-
-    /** 每天最多写一份本机备份，保留最近 7 份；仅写应用私有 files/backups，不联网。 */
-    private fun maybeAutoBackup(forceToast: Boolean = false) {
-        val today = BackupRules.dateKey(System.currentTimeMillis())
-        if (!BackupRules.shouldRun(autoBackup, lastBackupDate, today)) return
-        if (autoBackupJob?.isActive == true) return
-        lastBackupDate = today
-        prefs.lastBackupDate = today
-        autoBackupJob = viewModelScope.launch {
-            // 快照序列化、写盘、裁剪旧备份与统计份数全部在 IO 线程完成。
-            val outcome = withContext(Dispatchers.IO) {
-                val ok = runCatching {
-                    val payload = exportDataJson()
-                    val dir = backupsDir()
-                    val tmp = File(dir, BackupRules.fileName(today) + ".tmp")
-                    tmp.writeText(payload)
-                    AtomicFiles.replace(tmp, File(dir, BackupRules.fileName(today)))
-                    val names = dir.list()?.toList().orEmpty()
-                    BackupRules.prune(names).forEach { runCatching { File(dir, it).delete() } }
-                }.isSuccess
-                ok to countBackups()
-            }
-            val ok = outcome.first
-            backupCount = outcome.second
-            if (!ok) {
-                lastBackupDate = ""
-                prefs.lastBackupDate = ""
-                toast("自动备份失败：无法写入本机备份目录")
-            } else if (forceToast) {
-                toast("已备份到本机（保留最近 ${BackupRules.KEEP} 份）")
-            }
-        }
-    }
+    fun applyAutoBackup(value: Boolean) = backupSyncController.applyAutoBackup(value)
 
     fun exportListenCsvToUri(uri: Uri) {
         val payload = DataExports.listenCsv(listenLog)
-        exportTextToUri(uri, payload, "收听记录 CSV（${listenLog.days.size} 天）")
+        backupSyncController.exportTextToUri(uri.toString(), payload, "收听记录 CSV（${listenLog.days.size} 天）")
     }
 
     fun exportNotesMarkdownToUri(uri: Uri) {
         val payload = DataExports.notesMarkdown(notes, bookmarks)
-        exportTextToUri(uri, payload, "笔记与书签 Markdown（${notes.size} 条笔记 · ${bookmarks.size} 条书签）")
-    }
-
-    private fun exportTextToUri(uri: Uri, payload: String, label: String) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        ?: error("无法打开输出文件")
-                }.isSuccess
-            }
-            toast(if (ok) "已导出$label" else "导出失败：无法写入所选文件")
-        }
+        backupSyncController.exportTextToUri(
+            uri.toString(),
+            payload,
+            "笔记与书签 Markdown（${notes.size} 条笔记 · ${bookmarks.size} 条书签）",
+        )
     }
 
     /**
      * 保存 WebDAV 配置：地址只接受 https 目录且禁止内嵌账号密码；密码用 Keystore 加密。
      * 地址或用户名变更时必须重新输入密码，旧密码会立即清空，绝不复用到新主机。
      */
-    fun saveWebDavConfig(urlRaw: String, userRaw: String, passwordRaw: String): Boolean {
-        val normalized = WebDavRules.normalizeBase(urlRaw)
-        if (normalized == null) {
-            toast("WebDAV 地址无效：需要 https 目录，不能内嵌账号密码或带查询参数")
-            return false
-        }
-        val newUser = userRaw.trim()
-        val endpointChanged = normalized != webDavUrl || newUser != webDavUser
-        if (passwordRaw.isEmpty() && endpointChanged && webDavHasPassword) {
-            if (webDavSaving) return false
-            webDavPassword = ""
-            webDavHasPassword = false
-            viewModelScope.launch {
-                withContext(Dispatchers.IO) { runCatching { webDavSecretStore.clear() } }
-            }
-            toast("WebDAV 地址或用户名已变更，请重新输入应用密码后保存")
-            return false
-        }
-        if (passwordRaw.isNotEmpty()) {
-            if (webDavSaving) return false
-            webDavSaving = true
-            viewModelScope.launch {
-                val ok = withContext(Dispatchers.IO) { webDavSecretStore.save(passwordRaw) }
-                webDavSaving = false
-                if (!ok) {
-                    toast("无法加密保存 WebDAV 密码，未保存配置")
-                    return@launch
-                }
-                webDavPassword = passwordRaw
-                webDavHasPassword = true
-                webDavUrl = normalized
-                webDavUser = newUser
-                prefs.webDavUrl = webDavUrl
-                prefs.webDavUser = webDavUser
-                syncMessage = null
-                toast("已保存 WebDAV 配置 · ${WebDavRules.hostLabel(normalized)}")
-            }
-            return true
-        }
-        webDavUrl = normalized
-        webDavUser = newUser
-        prefs.webDavUrl = webDavUrl
-        prefs.webDavUser = webDavUser
-        syncMessage = null
-        toast("已保存 WebDAV 配置 · ${WebDavRules.hostLabel(normalized)}")
-        return true
-    }
+    fun saveWebDavConfig(urlRaw: String, userRaw: String, passwordRaw: String): Boolean =
+        backupSyncController.saveWebDavConfig(urlRaw, userRaw, passwordRaw)
 
-    fun applySyncEnabled(value: Boolean) {
-        if (value && !webDavConfigured) {
-            toast("请先配置 WebDAV 地址与账号")
-            return
-        }
-        syncEnabled = value
-        prefs.syncEnabled = value
-        if (value) {
-            syncNow()
-        } else {
-            syncJob?.cancel()
-            syncBusy = false
-            syncMessage = null
-            toast("已关闭跨设备同步")
-        }
-    }
+    fun applySyncEnabled(value: Boolean) = backupSyncController.applySyncEnabled(value)
 
     /** 跨设备同步：下载远端快照 → 与本机合并 → 上传合并结果 → 应用合并结果到本机。 */
-    fun syncNow() {
-        if (!webDavConfigured) {
-            toast("请先配置 WebDAV 地址与账号")
-            return
-        }
-        if (syncBusy) return
-        val local = currentSyncSnapshot()
-        val localJson = SyncCodec.encode(local)
-        syncBusy = true
-        syncMessage = "正在同步…"
-        syncJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val client = WebDavClient(webDavUrl, webDavUser, webDavPassword.orEmpty())
-                    val remoteRaw = client.get()
-                    val outgoing = if (remoteRaw != null) {
-                        val remote = SyncCodec.decode(remoteRaw)
-                        SyncCodec.encode(SyncCodec.merge(local, remote))
-                    } else localJson
-                    client.put(outgoing)
-                    outgoing to (remoteRaw != null)
-                }
-            }
-            syncBusy = false
-            result.onSuccess { (outgoing, hadRemote) ->
-                runCatching { applySyncJson(outgoing) }
-                val now = System.currentTimeMillis()
-                lastSyncAt = now
-                prefs.lastSyncAt = now
-                syncMessage = if (hadRemote) "已合并远端与本机数据并上传" else "远端为空，已上传本机数据"
-                toast("跨设备同步完成：${syncMessage}")
-            }.onFailure { error ->
-                val msg = when (error) {
-                    is WebDavException -> error.message ?: "WebDAV 请求失败"
-                    else -> error.message ?: error.javaClass.simpleName
-                }
-                syncMessage = "同步失败：$msg"
-                toast(syncMessage!!)
-            }
-        }
-    }
+    fun syncNow() = backupSyncController.syncNow()
 
     // ---------- 清除本地数据 ----------
     fun clearListenRecords() {
@@ -2047,8 +1876,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * 不保留偏好副本（含历史 broken 隔离目录一并删除），最后以 CLEAR_TASK 重启 MainActivity 回到首次安装状态。
      */
     fun wipeAllLocalData() {
-        syncJob?.cancel()
-        autoBackupJob?.cancel()
+        backupSyncController.cancelActiveWork()
         transcriptJob?.cancel()
         localFilesController.cancelActiveWork()
         playback.stopAndClear()
@@ -4189,10 +4017,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         // 收尾：逐一取消全部在飞协程/任务表，并摘除 mainHandler 里尚未派发的延迟回调。
         runCatching { localFilesController.cancelActiveWork() }
+        runCatching { backupSyncController.cancelActiveWork() }
         runCatching { radioScheduleLoader.cancel() }
         listOf(
             tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, radioJob,
-            radioNowPlayingJob, syncJob, autoBackupJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
+            radioNowPlayingJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
         ).forEach { it?.cancel() }
         listOf(downloadJobs, externalJobs, chapterJobs, aiAdJobs, aiChapterJobs).forEach { jobs ->
             jobs.values.forEach { it.cancel() }
