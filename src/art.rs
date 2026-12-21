@@ -14,6 +14,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// 封面补拉的固定并发上限：避免整页几十上百个缺失封面同时起线程把网络/CPU 打满。
+const ART_PREFETCH_WORKERS: usize = 6;
+
 /// 封面缓存：路径表 + 已解码位图 + 正在后台压缩的 key + 版本号。
 #[derive(Clone)]
 pub struct Art {
@@ -320,38 +323,63 @@ impl Art {
         if todo.is_empty() {
             return;
         }
-        // 一个节目一个线程：慢图床（25s 超时）不会把后面的都堵住，也不会挡住镜像兜底。
-        for (key, url, name) in todo {
+        let keys: Vec<String> = todo.iter().map(|(k, _, _)| k.clone()).collect();
+        let worker_count = todo.len().min(ART_PREFETCH_WORKERS);
+        let queue = Arc::new(Mutex::new(todo));
+        let mut started = 0usize;
+        // 固定 6 个 worker 从共享队列取任务：慢图床（25s 超时）仍不会堵住后面的任务，
+        // 也不会因为缺失封面很多而无限起线程。
+        for _ in 0..worker_count {
             let this = self.clone();
-            let proxy = crate::audio::proxy_setting(&self.proxy);
-            let key_bg = key.clone();
-            let ok = crate::task::spawn("art-prefetch", move || {
-                let key = key_bg;
-                if this.path_of(&key).is_some() {
-                    return;
-                }
-                // 原图床只等 8 秒（实测 buzzsprout / podbean 在本机是「挂住」而不是秒失败）
-                let quick = ureq::AgentBuilder::new()
-                    .timeout_connect(std::time::Duration::from_secs(5))
-                    .timeout_read(std::time::Duration::from_secs(8))
-                    .user_agent("MyTranscript-GPUI/0.1")
-                    .build();
-                if let Some(buf) = download(&quick, &url) {
-                    this.store(&key, &buf);
-                    return;
-                }
-                // 原图床不通：按节目名换 Apple 目录里的同款封面（mzstatic 可直连）
-                let agent = ureq::AgentBuilder::new()
-                    .timeout(std::time::Duration::from_secs(20))
-                    .user_agent("MyTranscript-GPUI/0.1")
-                    .build();
-                if let Some(buf) = mirror_by_name(&agent, &name, &proxy) {
-                    this.store(&key, &buf);
+            let queue = queue.clone();
+            let spawned = crate::task::spawn("art-prefetch", move || {
+                loop {
+                    let job = match queue.lock() {
+                        Ok(mut q) => q.pop(),
+                        Err(_) => None,
+                    };
+                    let Some((key, url, name)) = job else {
+                        break;
+                    };
+                    this.prefetch_cover(&key, &url, &name);
                 }
             });
-            if !ok && let Ok(mut s) = self.attempted.lock() {
-                s.remove(&key);
+            if spawned {
+                started += 1;
             }
+        }
+        if started == 0
+            && let Ok(mut s) = self.attempted.lock()
+        {
+            for key in &keys {
+                s.remove(key);
+            }
+        }
+    }
+
+    /// 抓单张缺失封面：先原图床（短超时），不通再按节目名走 Apple 目录镜像。
+    fn prefetch_cover(&self, key: &str, url: &str, name: &str) {
+        if self.path_of(key).is_some() {
+            return;
+        }
+        // 原图床只等 8 秒（实测 buzzsprout / podbean 在本机是「挂住」而不是秒失败）
+        let quick = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(5))
+            .timeout_read(std::time::Duration::from_secs(8))
+            .user_agent("MyTranscript-GPUI/0.1")
+            .build();
+        if let Some(buf) = download(&quick, url) {
+            self.store(key, &buf);
+            return;
+        }
+        // 原图床不通：按节目名换 Apple 目录里的同款封面（mzstatic 可直连）
+        let proxy = crate::audio::proxy_setting(&self.proxy);
+        let agent = ureq::AgentBuilder::new()
+            .timeout(std::time::Duration::from_secs(20))
+            .user_agent("MyTranscript-GPUI/0.1")
+            .build();
+        if let Some(buf) = mirror_by_name(&agent, name, &proxy) {
+            self.store(key, &buf);
         }
     }
 
