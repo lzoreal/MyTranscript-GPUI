@@ -854,6 +854,7 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) {
         let avail_now = self.ui.page_w().max(100.);
+        self.poster_clear_hover();
         *self.ui.poster_center_key_mut() = Some(key);
         let vh = window.viewport_size().height.as_f32().max(200.);
         let dx = avail_now / 2. - (rect.0 + rect.2 / 2.);
@@ -965,6 +966,7 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) {
         if let Some(key) = self.ui.poster_peek() {
+            self.poster_clear_hover();
             let now = std::time::Instant::now();
             let had_cam = self.ui.poster_cam().is_some();
             *self.ui.poster_peek_mut() = None;
@@ -988,6 +990,16 @@ impl AppState {
             *self.ui.poster_wall_last_mut() = Some(now);
             cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
             cx.notify();
+        }
+    }
+
+    /// 清掉瓦片悬停态并代次 +1：滚轮/拖动让瓦片从静止指针下移走后，
+    /// GPUI 不会补发 hover leave，旧卡会残留推近/右上快捷钮，直到下次鼠标移动。
+    fn poster_clear_hover(&mut self) {
+        if self.ui.poster_hover_tile().is_some() || self.ui.poster_hover_out().is_some() {
+            *self.ui.poster_hover_tile_mut() = None;
+            *self.ui.poster_hover_out_mut() = None;
+            *self.ui.poster_hover_gen_mut() += 1;
         }
     }
 
@@ -1806,6 +1818,7 @@ impl AppState {
                 }
                 cx.stop_propagation();
                 *this.ui.poster_cam_mut() = None;
+                this.poster_clear_hover();
                 // GPUI Windows 的 wheel delta：滚轮向上为正、向下为负；这里要的是
                 // 「向下滚 = wall_y 增大（内容上移）」，所以取反。
                 let wall_step = wheel_pending_delta(if dy.abs() >= 0.01 { dy } else { dx });
@@ -1883,6 +1896,7 @@ impl AppState {
                     }
                     *this.ui.poster_wall_moved_mut() = true;
                     *this.ui.poster_wall_drag_t_mut() = Some(std::time::Instant::now());
+                    this.poster_clear_hover();
                 } else {
                     let now = std::time::Instant::now();
                     if let Some(last_t) = this.ui.poster_wall_drag_t() {
@@ -2087,8 +2101,11 @@ impl AppState {
                             && (play_slot == Some(slot)
                                 || (is_peek_tile && play_slot_any == Some(slot)));
                         let expanded = is_peek_tile || play_big;
-                        // 真壳三段 clamp；点选展开/在播态 6×6 单独用 clamp(30px, 3vw, 52px)
-                        let title_size = if expanded {
+                        // 真壳最终覆盖：在播 6×6 仍是 clamp(22px, 2.2vw, 36px) 两行；
+                        // 点选展开的非在播 peek 才是 clamp(30px, 3vw, 52px) 三行。
+                        let title_size = if play_big {
+                            (vw * 0.022).clamp(22., 36.)
+                        } else if expanded {
                             (vw * 0.03).clamp(30., 52.)
                         } else if big {
                             (vw * 0.027).clamp(24., 40.)
@@ -2244,14 +2261,12 @@ impl AppState {
                             && !wall_busy
                             && !peek_in_flight
                             && !expanded
-                            && !is_playing_tile
-                            && !is_dimmed;
+                            && !is_playing_tile;
                         let hover_out_active = ((hover_out_key == Some(key) && !hovered)
                             || (hovered && wall_busy))
                             && !peek_in_flight
                             && !expanded
-                            && !is_playing_tile
-                            && !is_dimmed;
+                            && !is_playing_tile;
                         let item_visible = col_left + x < avail
                             && col_left + x + w > 0.
                             && y < vh_now
@@ -2493,8 +2508,14 @@ impl AppState {
                                     .text_size(px(title_size))
                                     .line_height(px(title_size * 1.04))
                                     .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(p.ink)
-                                    .line_clamp(if expanded || big { 3 } else { 2 })
+                                    .text_color(if is_cursor_tile { rgb(0xffffff) } else { p.ink })
+                                    .line_clamp(if play_big {
+                                        2
+                                    } else if expanded || big {
+                                        3
+                                    } else {
+                                        2
+                                    })
                                     .child(name),
                             )
                             .when(!is_playing_tile, |d| {
@@ -2685,11 +2706,15 @@ impl AppState {
                                 }
                                 *this.ui.poster_peek_mut() = Some(key);
                                 *this.ui.poster_peek_seq_mut() += 1;
+                                // 居中/重排后静止指针下已经不是原来那张卡，悬停态必须清掉重算，
+                                // 否则旧卡会残留 ✓ 快捷钮（真壳 :hover 会自动重新命中）。
+                                this.poster_clear_hover();
                                 *this.ui.poster_center_key_mut() = Some(key);
                                 // 进入 peek 时收起底栏 dock：避免悬停展开的 dock 盖住
                                 // 放大卡底部操作条（收起/全屏/进入节目页）。
                                 *this.ui.poster_dock_open_mut() = false;
                                 *this.ui.poster_dock_shown_mut() = false;
+                                *this.ui.poster_dock_gen_mut() += 1;
                                 *this.ui.poster_peek_from_mut() = Some(from_rect);
                                 *this.ui.poster_peek_start_mut() = Some(now_open);
                                 let now_i = now_open;
@@ -2870,7 +2895,41 @@ impl AppState {
                             );
                         }
 
-                        if hovered && !peek_in_flight && !is_dimmed && !wall_busy {
+                        if is_cursor_tile {
+                            // 真壳 `.pod-card.is-cursor`：2px accent 内描边（outline-offset -3px）；
+                            // 在播卡本身已有 accent 外框，改用 1px 亮内沿 + accent 内辉光，避免双层描边抖动。
+                            if is_playing_tile {
+                                card = card.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(0.))
+                                        .top(px(0.))
+                                        .right(px(0.))
+                                        .bottom(px(0.))
+                                        .border_1()
+                                        .border_color(rgba(0xffffff47))
+                                        .shadow(vec![gpui::BoxShadow {
+                                            color: p.accent.into(),
+                                            blur_radius: px(18.),
+                                            spread_radius: px(-6.),
+                                            inset: true,
+                                            offset: gpui::point(px(0.), px(0.)),
+                                        }]),
+                                );
+                            } else {
+                                card = card.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(3.))
+                                        .top(px(3.))
+                                        .right(px(3.))
+                                        .bottom(px(3.))
+                                        .border_2()
+                                        .border_color(p.accent),
+                                );
+                            }
+                        }
+                        if hovered && !peek_in_flight && !wall_busy {
                             // 真壳 `.pod-actions` 只有一枚 36px 圆钮（右上 14,14）：
                             // 内置未订阅＝＋（点击订阅）、已订阅＝✓（点击进节目管理）、
                             // 站外节目＝↗（打开节目）。之前在悬停时铺了三枚按钮，和真壳不一致。
@@ -2985,8 +3044,8 @@ impl AppState {
                             card = card.child(
                                 div()
                                     .absolute()
-                                    .bottom(px(if expanded { 60. } else { 11. }))
-                                    .right(px(12.))
+                                    .bottom(px(if is_peek_tile { 60. } else { 16. }))
+                                    .right(px(16.))
                                     .px(px(9.))
                                     .py(px(5.))
                                     .rounded_full()
