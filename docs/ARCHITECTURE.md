@@ -1,4 +1,4 @@
-# 架构与维护约定（gpui-probe / MyTranscript 桌面端）
+# 架构与维护约定（gpui-probe / MyTranscript 桌面端 + Android）
 
 > 本文是「长期维护」的合同：分层、状态所有权、持久化、测试与调试。
 > 与代码冲突时，以本文为准；改本文必须同时给出迁移步骤。
@@ -42,6 +42,64 @@
 | 服务层 | `mt-core`、网络/解码库、`std::sync` | `gpui`（`video.rs` 的 `RenderImage` 是已知例外） |
 | UI 基础设施 | `gpui`、`mt-core`（只读模型） | `AppState`、存储/网络 |
 | 页面/外壳 | 全部 | 在页面里开线程、发网络、直接写盘 |
+
+### 2.1 Android（Kotlin / Compose + 共享 Rust 内核）
+
+Android 端在 `android/`，采用「Compose 薄壳 + feature Controller 状态机 + data 仓库 + 共享 Rust 内核」：
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ ui/（30 文件）     LocalFilesScreen 等 Compose 屏幕      │  只读状态、发 Intent，不直接改存档/起 IO
+├──────────────────────────────────────────────────────────┤
+│ feature/           XxxController + 不可变 XxxState       │  状态机、协程、取消、状态迁移单测
+├──────────────────────────────────────────────────────────┤
+│ data/（37 文件）   Repository / Codec / Rules / NetRoute │  平台与 IO 边界、schema 编解码
+├──────────────────────────────────────────────────────────┤
+│ rust/              RustCore JNI 适配                     │  调用 crates/mt-mobile-jni → mt-mobile / mt-core
+└──────────────────────────────────────────────────────────┘
+```
+
+硬规则：
+
+| 层 | 允许依赖 | 禁止 |
+|---|---|---|
+| `ui/` | Compose、ViewModel 的只读状态与无副作用 Intent 方法 | 直接 `SharedPreferences` 写入、直接文件 IO/网络请求、在重组里起业务协程 |
+| `feature/` | Kotlin 标准库、协程、`data/` 规则与数据类型 | Compose/UI 类型、`Activity`/窗口状态；平台能力一律经 Gateway/端口接口注入 |
+| `data/` | Android 平台 API、`rust/`、JSON 编解码、规则纯函数 | 依赖 `ui/`；绕过 `NetRoute`/`NetKind` 白名单直接开连接；明文保存密钥 |
+| `rust/` | `RustCore`/JNI 导出 | 在调用方写死平台业务规则；静默吞掉 JNI 失败（需日志化，见待办） |
+
+**Controller 模板（首个样板：`LocalFilesController`，提交 `131e4cb`）**
+
+- `data class XxxState(...)` 全部字段带默认值，状态整体替换；Controller 只在注入的 `CoroutineScope`（生产为 `viewModelScope`，主线程）上改 `state`。
+- 平台能力抽成阻塞式 `XxxGateway` / 平台端口（如 `LocalFilesGateway`、`LocalRecorderSession`），Controller 统一经 `withContext(io)` / `runInterruptible(io)` 调用；`CancellationException` 原样上抛，不转成失败 toast。
+- 平台实现放 `AndroidXxxGateway`（本项为 `AndroidLocalFilesGateway`），负责 SAF Uri、`NetRoute.open(link, NetKind.AUDIO)`、`MediaMetadataRetriever`、Vosk 转写、私有目录落盘；Controller 不导入 Android UI/`Uri` 类型（SAF Uri 以字符串进入端口）。
+- 持久化与提示通过构造参数注入：`persist: (List<LocalAudio>) -> Unit`、`toast: (String) -> Unit`、`onChange: (State) -> Unit`；生产把 `onChange` 贴到 Compose `mutableStateOf`，`AppViewModel` 保留同名只读代理属性/委托方法供现有 Screen 使用，boot 时调用 `controller.restore(...)`。
+- 单测不新增联网依赖：`CoroutineScope(SupervisorJob() + 内联 CoroutineDispatcher)` + `FakeGateway` + `CompletableDeferred`/`CountDownLatch`；当前 `LocalFilesControllerTest` 19 条，覆盖导入/直链/删除/批量转写进度与部分失败/录音开始-停止-取消/忙与模型未就绪分支。
+
+**平台出口约定**
+
+- 文件：SAF 导入由 `AndroidLocalFilesGateway` 复制到 `filesDir/local_audio/`，文字稿写 `filesDir/local_transcripts/<id>.json`；删除条目同时清理音频与文字稿。
+- 网络：统一 `NetRoute.open(url, NetKind.*)`，`NetKind.mirrorable` 白名单决定链式/直连策略；直链下载校验 HTTP 状态、Content-Type 非 HTML/音频上限 512 MB。
+- 录音/离线转写：`OfflineAsrRepository` 提供 `openLiveSession()`/`isModelReady()`/`transcribe()`；模型未就绪时给出设置入口提示，批量转写与 `asrJob` 互斥。
+- 密钥：`AiSecretStore` / `WebDavSecretStore` 走 AndroidKeyStore 加密；不写明文 Prefs。
+
+**验证命令（本机离线缓存）**
+
+```powershell
+$env:GRADLE_USER_HOME='D:\gradle-home'; $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'; $env:ANDROID_HOME='D:\Android\Sdk'
+cd android
+.\gradlew.bat :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --offline -q
+```
+
+**当前状态与待办（2026-12-21）**
+
+| 项 | 状态 |
+|---|---|
+| `AppViewModel` 抽取 | 已完成首个域 `LocalFilesController`（`131e4cb`）：`AppViewModel.kt` 4,227 行（原 4,556），Android JVM 测试 246 条全绿 |
+| 后续 Controller | BackupSync、Downloads、AI 待按同模板抽取（目标 `AppViewModel < 2,000` 行） |
+| 数据契约 | `PrefsStore` 尚无 `schema_version`/`migrate`；`SyncCodec` 独立 `SyncSnapshot`/`SyncPrefs` v1；待与桌面 `Saved` 统一到 `mt-core::PortableSnapshot` 并补双端 golden fixture |
+| 共享内核 | `mt-mobile` 的 `ask`/`excerpt`/`podcast` 重复实现与 JNI 静默回退待收口（P1-3） |
+| UI 边界 | 当前仍有 20/30 个 `ui/` 文件直接依赖 `data/reader/playback/rust`，待随各域 Controller 抽取逐步收口（P2-4） |
 
 ## 3. 模块地图（当前）
 
@@ -202,13 +260,12 @@
 > `set-models` 会扫模型目录，冷盘时 6.5s 内列表还没出来（历史上两次批量首项都恰好 29.51，单独复跑 10.05）。
 > 该项在 `gate.mjs` 里单独给了 `settle: 11000`，别再把冷盘抖动当回归。
 
-提交门槛：`pwsh -File tools/verify.ps1` 六步全绿（fmt / clippy `-D warnings` / test / import-audit / stale / gate `--reuse`）；改视觉必须重截并附 `out/gate/` 说明。
+提交门槛：`pwsh -File tools/verify.ps1` 九步全绿（fmt / clippy `-D warnings` / test / import-audit / schema-audit / color-audit / arch-audit / stale / gate `--reuse`）；改视觉必须重截并附 `out/gate/` 说明。`arch-audit` 禁止页面/设置/播放器层出现 `std::fs::`、`std::process::Command`、`thread::spawn`、`task::spawn`、`ureq::`、`std::net::`、`reqwest::`；`color-audit` 禁止生产代码裸色值（只允许 `src/theme.rs`/`src/theme/**`）。
 
 > `gate --reuse` 只比对 `out/gate/` 里的旧图，改完代码不重截也会绿。所以第 5 步 `tools/stale.mjs`
 > 会核「最新源码 mtime vs 最新门禁 `g-*.png` 截图 mtime」（默认容忍窗 0，路径从脚本位置推导），
 > 过期直接失败并给出重截命令。这就是「绿色承诺」不落空的机制。
-日常一条命令：`pwsh -File tools/verify.ps1`（`fmt --check` → `clippy` → `test --workspace`
-→ `import-audit --strict` → `gate --reuse`；只想快跑加 `-SkipClippy -SkipGate`）。
+日常一条命令：`pwsh -File tools/verify.ps1`（`fmt --check` → `clippy` → `test --workspace` → `import-audit --strict` → `schema-audit` → `color-audit` → `arch-audit` → `stale` → `gate --reuse`；只想快跑加 `-SkipClippy -SkipGate -SkipStale`）。
 
 ## 9. 调试与诊断
 
