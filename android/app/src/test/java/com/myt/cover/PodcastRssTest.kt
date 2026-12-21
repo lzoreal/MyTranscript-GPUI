@@ -2,6 +2,8 @@ package com.myt.cover
 
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.PodcastRss
+import java.io.File
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -165,6 +167,81 @@ class PodcastRssTest {
         assertTrue(videoEp.hasVideo)
         assertEquals(videoEp.videoUrl, videoEp.playableUrl)
         assertEquals("https://cdn.example.com/ep2_hd.mp4", videoEp.playableUrl)
+    }
+
+    @Test
+    fun goldenRssFixtureMatchesSharedContract() {
+        // 与桌面 src/feed.rs、crates/mt-mobile/src/podcast.rs 共用同一份 golden；
+        // 这里显式走 Kotlin 回退实现，确保无 Rust 内核时口径也不漂移。
+        val xml = sharedRssAsset("golden_feed.xml").readText(Charsets.UTF_8)
+        val expected = JSONObject(sharedRssAsset("golden_expected.json").readText(Charsets.UTF_8))
+        val feed = PodcastRss.parseFeedKotlin(xml)
+        assertEquals(expected.getString("title"), feed.title)
+        assertEquals(expected.getString("description"), feed.description)
+        assertEquals(expected.getString("imageUrl"), feed.imageUrl)
+
+        val expItems = expected.getJSONArray("items")
+        assertEquals(expItems.length(), feed.items.size)
+        for (i in 0 until expItems.length()) {
+            val exp = expItems.getJSONObject(i)
+            val item = feed.items[i]
+            assertEquals("guid #$i", exp.getString("guid"), item.guid)
+            assertEquals("title #$i", exp.getString("title"), item.title)
+            assertEquals("pubDateMillis #$i", exp.getLong("pubDateMillis"), item.pubDateMillis)
+            assertEquals("durationSec #$i", exp.getInt("durationSec"), item.durationSec)
+            assertNullableString(exp, "audioUrl", item.audioUrl, i)
+            assertNullableString(exp, "videoUrl", item.videoUrl, i)
+            assertEquals("description #$i", exp.getString("description"), item.description)
+            assertNullableString(exp, "transcriptUrl", item.transcriptUrl, i)
+            assertNullableString(exp, "chaptersUrl", item.chaptersUrl, i)
+
+            val expChapters = exp.getJSONArray("chapters")
+            assertEquals("chapters.size #$i", expChapters.length(), item.chapters.size)
+            for (j in 0 until expChapters.length()) {
+                val c = expChapters.getJSONObject(j)
+                assertEquals("chapter[$j].startSec #$i", c.getInt("startSec"), item.chapters[j].startSec)
+                assertEquals("chapter[$j].title #$i", c.getString("title"), item.chapters[j].title)
+            }
+
+            val expPersons = exp.getJSONArray("persons")
+            assertEquals("persons.size #$i", expPersons.length(), item.persons.size)
+            for (j in 0 until expPersons.length()) {
+                val p = expPersons.getJSONObject(j)
+                assertEquals("person[$j].name #$i", p.getString("name"), item.persons[j].name)
+                assertEquals("person[$j].role #$i", p.getString("role"), item.persons[j].role)
+                assertEquals("person[$j].group #$i", p.getString("group"), item.persons[j].group)
+            }
+
+            val expAlternates = exp.getJSONArray("alternates")
+            assertEquals("alternates.size #$i", expAlternates.length(), item.alternates.size)
+            for (j in 0 until expAlternates.length()) {
+                val a = expAlternates.getJSONObject(j)
+                val actual = item.alternates[j]
+                assertEquals("alt[$j].video #$i", a.getBoolean("video"), actual.video)
+                assertEquals("alt[$j].title #$i", a.getString("title"), actual.title)
+                assertEquals("alt[$j].kind #$i", a.getString("kind"), actual.kind)
+                assertEquals("alt[$j].bytes #$i", a.getLong("bytes"), actual.bytes)
+                assertEquals("alt[$j].uri #$i", a.getString("uri"), actual.uri)
+            }
+        }
+    }
+
+    private fun assertNullableString(exp: JSONObject, key: String, actual: String?, itemIndex: Int) {
+        if (actual == null) {
+            assertTrue("$key #$itemIndex expected null but was $actual", exp.isNull(key))
+        } else {
+            assertEquals("$key #$itemIndex", exp.getString(key), actual)
+        }
+    }
+
+    private fun sharedRssAsset(name: String): File {
+        val candidates = listOf(
+            File("../../assets/rss/$name"),
+            File("../assets/rss/$name"),
+            File("assets/rss/$name"),
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: error("shared assets/rss/$name not found, cwd=${File(".").absolutePath}")
     }
 
     @Test

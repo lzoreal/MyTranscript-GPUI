@@ -1294,4 +1294,40 @@ mod tests {
         assert_eq!(third.video_url, None);
         assert!(third.chapters.is_empty());
     }
+
+    #[test]
+    fn golden_rss_fixture_matches_shared_contract() {
+        // 与桌面 src/feed.rs、Android PodcastRssTest 共用 assets/rss/golden_*，
+        // 防止三端 RSS 字段、时长、日期、章节或嘉宾口径漂移。
+        let xml = include_str!("../../../assets/rss/golden_feed.xml");
+        let expected: Value =
+            serde_json::from_str(include_str!("../../../assets/rss/golden_expected.json")).unwrap();
+        let feed = parse_feed(xml, 300).unwrap();
+        let actual = serde_json::to_value(&feed).unwrap();
+        assert_eq!(actual["title"], expected["title"]);
+        assert_eq!(actual["description"], expected["description"]);
+        assert_eq!(actual["imageUrl"], expected["imageUrl"]);
+        let got_items = actual["items"].as_array().unwrap();
+        let exp_items = expected["items"].as_array().unwrap();
+        assert_eq!(got_items.len(), exp_items.len());
+        let keys = [
+            "guid",
+            "title",
+            "pubDateMillis",
+            "durationSec",
+            "audioUrl",
+            "videoUrl",
+            "description",
+            "transcriptUrl",
+            "chaptersUrl",
+            "chapters",
+            "persons",
+            "alternates",
+        ];
+        for (i, (got, exp)) in got_items.iter().zip(exp_items).enumerate() {
+            for key in keys {
+                assert_eq!(got[key], exp[key], "item #{i} field {key}");
+            }
+        }
+    }
 }

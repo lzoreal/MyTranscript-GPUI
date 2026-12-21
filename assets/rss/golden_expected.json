@@ -1,0 +1,52 @@
+{
+  "title": "Golden & Show",
+  "description": "A golden show.",
+  "imageUrl": "https://example.com/cover.jpg",
+  "items": [
+    {
+      "guid": "golden-ep-1",
+      "title": "Episode One & More",
+      "pubDateMillis": 1767349800000,
+      "dateLabel": "1月2日",
+      "stamp": [2026, 1, 2],
+      "durationSec": 3723,
+      "audioUrl": "https://cdn.example.com/ep1.mp3?token=1",
+      "videoUrl": null,
+      "description": "Hello world & friends",
+      "transcriptUrl": "https://example.com/ep1.json",
+      "chaptersUrl": "https://example.com/ep1/chapters.json",
+      "chapters": [
+        {"startSec": 0, "title": "Intro"},
+        {"startSec": 750, "title": "Deep Dive"}
+      ],
+      "persons": [
+        {"name": "Ada Lovelace", "role": "host", "group": "cast"}
+      ],
+      "alternates": [
+        {
+          "video": false,
+          "title": "Alt 96k",
+          "kind": "audio/mpeg",
+          "bytes": 54321,
+          "uri": "https://alt.example/ep1-96.mp3"
+        }
+      ]
+    },
+    {
+      "guid": "golden-ep-2",
+      "title": "Episode Two",
+      "pubDateMillis": 1767945600000,
+      "dateLabel": "1月9日",
+      "stamp": [2026, 1, 9],
+      "durationSec": 2530,
+      "audioUrl": "https://cdn.example.com/ep2_hd.mp4",
+      "videoUrl": "https://cdn.example.com/ep2_hd.mp4",
+      "description": "",
+      "transcriptUrl": null,
+      "chaptersUrl": null,
+      "chapters": [],
+      "persons": [],
+      "alternates": []
+    }
+  ]
+}

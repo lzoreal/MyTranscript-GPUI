@@ -242,7 +242,12 @@ fn parse_feed_impl(xml: &str, feed_url: &str, limit: Option<usize>) -> ParsedFee
         let chapters_url = attr_in(seg, "podcast:chapters", "url")
             .or_else(|| attr_in(seg, "podcast:chapters", "href"))
             .unwrap_or_default();
-        let chapters = parse_podlove_chapters(seg);
+        let inline_chapters = parse_psc_chapters(seg);
+        let chapters = if inline_chapters.is_empty() {
+            parse_podlove_chapters(seg)
+        } else {
+            inline_chapters
+        };
         let transcript_url = transcript_url_in(seg);
         let persons = parse_persons_xml(seg);
         let alternates = parse_alternates_xml(seg);
@@ -391,6 +396,68 @@ fn parse_alternates_xml(seg: &str) -> Vec<mt_core::models::Alternate> {
         }
     }
     out
+}
+
+/// 内联 Podlove Simple Chapters（`psc:chapter` / `podcast:chapter`），与移动端同口径：
+/// 只保留带 start 与 title 的章节，按开始时间排序并按 `start|title` 去重。
+fn parse_psc_chapters(seg: &str) -> Vec<mt_core::models::Chapter> {
+    let lower = seg.to_ascii_lowercase();
+    let mut out = Vec::new();
+    for prefix in ["<psc:chapter", "<podcast:chapter"] {
+        let mut rest = 0usize;
+        while let Some(off) = lower[rest..].find(prefix) {
+            let tag_start = rest + off;
+            let Some(gt) = seg[tag_start..].find('>') else {
+                break;
+            };
+            let head = &seg[tag_start..tag_start + gt];
+            rest = tag_start + gt + 1;
+            let start = attr_in_head(head, "start")
+                .or_else(|| attr_in_head(head, "startTime"))
+                .and_then(|raw| chapter_start_secs(&raw));
+            let Some(start) = start.filter(|s| *s >= 0.0) else {
+                continue;
+            };
+            let title = attr_in_head(head, "title").unwrap_or_default();
+            let title = unescape(&strip_tags(title.trim()));
+            if title.trim().is_empty() {
+                continue;
+            }
+            out.push(mt_core::models::Chapter {
+                start,
+                title: title.trim().to_string(),
+                img: None,
+            });
+        }
+    }
+    out.sort_by(|a, b| {
+        a.start
+            .partial_cmp(&b.start)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+    });
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|c| seen.insert(format!("{:.3}|{}", c.start, c.title.to_lowercase())));
+    out
+}
+
+fn chapter_start_secs(raw: &str) -> Option<f32> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Ok(n) = s.parse::<f32>() {
+        return Some(n);
+    }
+    let parts: Vec<f32> = s
+        .split(':')
+        .map(|p| p.trim().parse::<f32>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    match parts.len() {
+        3 => Some(parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]),
+        2 => Some(parts[0] * 60.0 + parts[1]),
+        _ => None,
+    }
 }
 
 /// 解析 feed 内嵌的 `<podlove:chapters>` JSON（Podcasting 2.0 真实章节）。
@@ -934,6 +1001,105 @@ mod tests {
         assert!(p.items[2].video_url.is_empty());
         let eps = to_custom("https://x/feed.xml", p).episodes();
         assert_eq!(eps[0].video_url, "https://cdn.example/v.mp4");
+    }
+
+    #[test]
+    fn golden_rss_fixture_matches_shared_contract() {
+        // 与 crates/mt-mobile/src/podcast.rs、Android PodcastRssTest 共用同一份 golden，
+        // 任一端改字段/解析优先级都会被这条契约测试挡住。
+        let xml = include_str!("../assets/rss/golden_feed.xml");
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("../assets/rss/golden_expected.json")).unwrap();
+        let parsed = parse_feed_all(xml, "https://example.com/feed.xml");
+        assert_eq!(parsed.title, expected["title"].as_str().unwrap());
+        assert_eq!(parsed.desc, expected["description"].as_str().unwrap());
+        assert_eq!(parsed.art, expected["imageUrl"].as_str().unwrap());
+
+        let exp_items = expected["items"].as_array().unwrap();
+        assert_eq!(parsed.items.len(), exp_items.len());
+        for (i, (item, exp)) in parsed.items.iter().zip(exp_items).enumerate() {
+            assert_eq!(item.guid, exp["guid"].as_str().unwrap(), "guid #{i}");
+            assert_eq!(item.title, exp["title"].as_str().unwrap(), "title #{i}");
+            assert_eq!(item.date, exp["dateLabel"].as_str().unwrap(), "date #{i}");
+            assert_eq!(
+                item.stamp,
+                (
+                    exp["stamp"][0].as_i64().unwrap() as i32,
+                    exp["stamp"][1].as_u64().unwrap() as u32,
+                    exp["stamp"][2].as_u64().unwrap() as u32,
+                ),
+                "stamp #{i}"
+            );
+            assert_eq!(
+                item.seconds as u64,
+                exp["durationSec"].as_u64().unwrap(),
+                "duration #{i}"
+            );
+            let optional = |v: &str| {
+                if v.is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::Value::String(v.to_string())
+                }
+            };
+            assert_eq!(optional(&item.audio), exp["audioUrl"], "audioUrl #{i}");
+            assert_eq!(optional(&item.video_url), exp["videoUrl"], "videoUrl #{i}");
+            assert_eq!(
+                item.desc,
+                exp["description"].as_str().unwrap(),
+                "description #{i}"
+            );
+            assert_eq!(
+                optional(&item.transcript_url),
+                exp["transcriptUrl"],
+                "transcriptUrl #{i}"
+            );
+            assert_eq!(
+                optional(&item.chapters_url),
+                exp["chaptersUrl"],
+                "chaptersUrl #{i}"
+            );
+            let chapters: Vec<serde_json::Value> = item
+                .chapters
+                .iter()
+                .map(|c| serde_json::json!({"startSec": c.start as i64, "title": c.title}))
+                .collect();
+            assert_eq!(
+                serde_json::Value::Array(chapters),
+                exp["chapters"],
+                "chapters #{i}"
+            );
+            let persons: Vec<serde_json::Value> = item
+                .persons
+                .iter()
+                .map(|p| {
+                    serde_json::json!({"name": p.name, "role": p.role, "group": p.group})
+                })
+                .collect();
+            assert_eq!(
+                serde_json::Value::Array(persons),
+                exp["persons"],
+                "persons #{i}"
+            );
+            let alternates: Vec<serde_json::Value> = item
+                .alternates
+                .iter()
+                .map(|a| {
+                    serde_json::json!({
+                        "video": a.video,
+                        "title": a.title,
+                        "kind": a.kind,
+                        "bytes": a.bytes,
+                        "uri": a.uri,
+                    })
+                })
+                .collect();
+            assert_eq!(
+                serde_json::Value::Array(alternates),
+                exp["alternates"],
+                "alternates #{i}"
+            );
+        }
     }
 
     #[test]
