@@ -1896,11 +1896,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val now = System.currentTimeMillis()
         val today = RadioScheduleRules.dayKey(now, RadioScheduleRules.zone(provider))
-        if (!force && radioScheduleStationId == station.id && !radioScheduleLoading &&
+        val sameStation = radioScheduleStationId == station.id
+        if (!force && sameStation && !radioScheduleLoading &&
             radioScheduleError == null && radioSchedule != null && radioSchedule?.day == today
         ) return
         radioScheduleJob?.cancel()
         radioScheduleStationId = station.id
+        // 切台时先清空上一台的节目单，避免新面板在加载期间顶着旧台的节目与来源标签。
+        if (!sameStation) {
+            radioSchedule = null
+            radioScheduleFromCache = false
+        }
         radioScheduleUnsupported = false
         radioScheduleLoading = true
         radioScheduleError = null

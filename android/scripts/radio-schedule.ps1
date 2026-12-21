@@ -9,7 +9,8 @@ param(
 #   1) SWR3 官方导播页 → 电台详情「今天节目单」出现真实节目、状态与剩余分钟；
 #   2) 节目单按天落到 cache/radio-schedule-cache/swr3.json；
 #   3) 直播播放页显示「正在播出 · 节目名 / 还有 N 分钟 / 接下来」；
-#   4) 未适配的普通电台明确提示没有公开节目单，不伪造时间。
+#   4) 新增源：Sveriges Radio P1（官方 JSON API）、NPO 3FM、NPO Klassiek、Deutschlandfunk Kultur 均有真实节目单与缓存；
+#   5) 未适配的普通电台明确提示没有公开节目单，不伪造时间。
 $ErrorActionPreference = "Stop"
 $script:pass = 0
 $script:fail = 0
@@ -109,17 +110,38 @@ function Open-RadioWall {
     throw "radio wall not reachable"
 }
 function Open-Station([string]$name) {
-    for ($i = 0; $i -lt 9; $i++) {
+    for ($i = 0; $i -lt 42; $i++) {
         $xml = Get-UiXml
         $node = $xml.SelectNodes('//node[@content-desc]') | Where-Object {
             $d = $_.'content-desc'
-            $d -eq $name -or $d -like "$name，*"
+            ($d -eq $name -or $d -like "$name，*") -and
+            ($_.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]' -and
+                ([int]$Matches[2] -ge 410) -and ([int]$Matches[4] -le 1410) -and
+                (([int]$Matches[4] - [int]$Matches[2]) -ge 160))
         } | Select-Object -First 1
         if ($null -ne $node) { Tap-Node $node; Start-Sleep -Milliseconds 900; return }
-        Adb shell input swipe 540 1350 540 650 500
-        Start-Sleep -Milliseconds 800
+        Adb shell input swipe 540 1320 540 430 350
+        Start-Sleep -Milliseconds 450
     }
     throw "station not found on radio wall: $name"
+}
+function Back-To-Wall {
+    Adb shell input keyevent 4
+    $wall = Wait-Pattern "*个台 · 直播*" 6
+    if (-not ($wall | Where-Object { $_ -like "*个台 · 直播*" })) {
+        Adb shell input keyevent 4
+        Start-Sleep -Milliseconds 800
+    }
+}
+function Expect-StationSchedule([string]$name, [string]$header, [string]$cacheName, [string]$prefix, [string]$shot = "") {
+    Open-Station $name
+    $t = Wait-Pattern "*官方节目单 · *" 25
+    Expect "$prefix-header" @($name, "今天节目单", "*$header*") $t
+    Expect "$prefix-real-rows" @("*正在播出*", "*还有*", "*已播出*") $t
+    if ($shot) { Capture $shot }
+    $cache = Run-As "ls cache/radio-schedule-cache"
+    if ($cache -match ([regex]::Escape($cacheName))) { $script:pass++; Write-Host "PASS  $prefix-cache-written" }
+    else { $script:fail++; Write-Host "FAIL  $prefix-cache-written  [$cache]" }
 }
 
 try {
@@ -130,8 +152,8 @@ try {
 
     # 1) 真实节目单：SWR3 官方导播页
     Open-Station "SWR3"
-    $t = Wait-Pattern "*官方节目单*" 25
-    if (-not ($t | Where-Object { $_ -like "*官方节目单*" })) {
+    $t = Wait-Pattern "*官方节目单 · *" 25
+    if (-not ($t | Where-Object { $_ -like "*官方节目单 · *" })) {
         # 首次网络慢时给一次点击重试/刷新机会；仍失败则输出当前文案供排查。
         $t = Wait-Pattern "*SWR3*" 5
     }
@@ -158,19 +180,35 @@ try {
     Tap-Desc "收起播放器"
     Start-Sleep -Milliseconds 900
 
-    # 3) 未适配的普通电台：不编造节目单，明确说明没有公开数据源
-    $xml = Get-UiXml
-    $candidate = $xml.SelectNodes('//node[@content-desc]') | Where-Object {
-        $d = $_.'content-desc'
-        $d -and ($d -notmatch '^(SWR3|Deutschlandfunk|NPO Radio 1|SomaFM Specials)($|，)') -and
-        ($d -notmatch '^(展开|收起|播放|暂停|下一集|设置|我的|书签|搜索|返回|收藏|分享)') -and
-        ($_.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]' -and ([int]$Matches[2] -gt 400) -and ([int]$Matches[2] -lt 1400))
-    } | Select-Object -First 1
-    if ($null -eq $candidate) { throw "no unsupported station tile visible" }
-    Tap-Node $candidate
+    # 2b) 新增官方源：Sveriges Radio P1 官方 JSON API（瑞典时间，缓存 sr_p1.json）+ 直播页联动
+    Open-Station "Sveriges Radio P1"
+    $t = Wait-Pattern "*官方节目单 · *" 25
+    Expect "sr-p1-schedule-header" @("Sveriges Radio P1", "今天节目单", "*Sveriges Radio P1 官方节目单 · 瑞典时间*") $t
+    Expect "sr-p1-schedule-real-rows" @("*正在播出*", "*还有*", "*已播出*") $t
+    Capture "radio-schedule-sr-p1.png"
+    $cache = Run-As "ls cache/radio-schedule-cache"
+    if ($cache -match "sr_p1\.json") { $script:pass++; Write-Host "PASS  sr-p1-cache-written" }
+    else { $script:fail++; Write-Host "FAIL  sr-p1-cache-written  [$cache]" }
+    Tap-Text "收听直播"
+    Start-Sleep -Seconds 2
+    $srLive = Wait-Pattern "*正在播出 · *" 10
+    Expect "sr-p1-live-program" @("*正在播出 · *", "*还有*", "*接下来*") $srLive
+    Capture "radio-schedule-sr-live.png"
+    Tap-Desc "收起播放器"
     Start-Sleep -Milliseconds 900
+
+    # 2c) 扩充源：NPO 3FM / NPO Klassiek / Deutschlandfunk Kultur 复用现有解析器
+    Expect-StationSchedule "NPO 3FM" "NPO 3FM 官方节目单 · 荷兰时间" "npo3fm.json" "npo3fm" "radio-schedule-npo3fm.png"
+    Back-To-Wall
+    Expect-StationSchedule "NPO Klassiek" "NPO Klassiek 官方节目单 · 荷兰时间" "npo_klassiek.json" "npo-klassiek" "radio-schedule-npo-klassiek.png"
+    Back-To-Wall
+    Expect-StationSchedule "Deutschlandfunk Kultur" "Deutschlandfunk Kultur 官方节目单 · 德国时间" "dlf_kultur.json" "dlf-kultur" "radio-schedule-dlf-kultur.png"
+    Back-To-Wall
+
+    # 3) 未适配的普通电台：不编造节目单，明确说明没有公开数据源
+    Open-Station "KRAL FM"
     $t = Wait-Pattern "*没有已适配的公开节目单*" 8
-    Expect "unsupported-station-honest-empty" @("今天节目单", "*没有已适配的公开节目单*", "*NPO Radio 1*", "*SWR3*", "*不编造节目时间*") $t
+    Expect "unsupported-station-honest-empty" @("今天节目单", "*没有已适配的公开节目单*", "*Sveriges Radio*", "*不编造节目时间*") $t
     Capture "radio-schedule-unsupported.png"
 } finally {
     Clean-App

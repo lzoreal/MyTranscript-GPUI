@@ -14,20 +14,39 @@ import java.time.ZoneId
 
 class RadioScheduleTest {
 
-    private fun station(name: String, homepage: String = "", url: String = "") =
-        RadioStation(id = "t", name = name, url = url, homepage = homepage)
+    private fun station(name: String, homepage: String = "", url: String = "", id: String = "t") =
+        RadioStation(id = id, name = name, url = url, homepage = homepage)
 
     @Test fun providerMatchesOnlyAdaptedOfficialSources() {
         assertEquals(RadioScheduleProvider.NPO1, RadioScheduleRules.providerFor(station("NPO Radio 1", "https://www.nporadio1.nl/")))
+        assertEquals(RadioScheduleProvider.NPO3FM, RadioScheduleRules.providerFor(station("NPO 3FM", "https://www.npo3fm.nl/")))
+        assertEquals(RadioScheduleProvider.NPO_KLASSIEK, RadioScheduleRules.providerFor(station("NPO Radio 4", "https://www.nporadio4.nl/")))
+        assertEquals(RadioScheduleProvider.NPO_KLASSIEK, RadioScheduleRules.providerFor(station("NPO Klassiek", "https://www.npoklassiek.nl/")))
         assertEquals(RadioScheduleProvider.DLF, RadioScheduleRules.providerFor(station("Deutschlandfunk", "https://www.deutschlandfunk.de/")))
+        assertEquals(
+            RadioScheduleProvider.DLF_KULTUR,
+            RadioScheduleRules.providerFor(station("Deutschlandfunk Kultur", "https://www.deutschlandfunkkultur.de/")),
+        )
         assertEquals(RadioScheduleProvider.SWR3, RadioScheduleRules.providerFor(station("SWR3", "https://swr3.de/")))
         assertEquals(
             RadioScheduleProvider.SOMAFM_SPECIALS,
             RadioScheduleRules.providerFor(station("SomaFM Specials", "https://somafm.com/specials/")),
         )
+        assertEquals(RadioScheduleProvider.SR_P1, RadioScheduleRules.providerFor(station("Sveriges Radio P1", "https://www.sverigesradio.se/kanaler/p1")))
+        assertEquals(RadioScheduleProvider.SR_P2, RadioScheduleRules.providerFor(station("Sveriges Radio P2", "https://www.sverigesradio.se/kanaler/p2")))
+        assertEquals(RadioScheduleProvider.SR_P3, RadioScheduleRules.providerFor(station("Sveriges Radio P3", "https://www.sverigesradio.se/kanaler/p3")))
+        assertEquals(
+            RadioScheduleProvider.SR_P4_STOCKHOLM,
+            RadioScheduleRules.providerFor(station("Sveriges Radio P4 Stockholm", "https://www.sverigesradio.se/nyheter/p4-stockholm")),
+        )
+        assertEquals(
+            RadioScheduleProvider.SR_P4_STOCKHOLM,
+            RadioScheduleRules.providerFor(station("Sveriges Radio P4 Stockholm", id = "builtin:sr_p4_stockholm")),
+        )
         assertEquals(RadioScheduleProvider.NONE, RadioScheduleRules.providerFor(station("SomaFM Groove Salad (128k MP3)", "https://somafm.com/groovesalad/")))
         assertEquals(RadioScheduleProvider.NONE, RadioScheduleRules.providerFor(station("CNR-1 中国之声", "http://www.cnr.cn/")))
-        assertEquals(RadioScheduleProvider.NONE, RadioScheduleRules.providerFor(station("Deutschlandfunk Kultur", "https://www.deutschlandfunkkultur.de/")))
+        assertEquals(RadioScheduleProvider.NONE, RadioScheduleRules.providerFor(station("Deutschlandfunk Nova", "https://www.deutschlandfunknova.de/")))
+        assertEquals(RadioScheduleProvider.NONE, RadioScheduleRules.providerFor(station("KRAL FM", "https://www.kralmuzik.com.tr/")))
     }
 
     @Test fun parseNpoReadsProgrammesAndCrossMidnightEnd() {
@@ -147,6 +166,36 @@ class RadioScheduleTest {
         val nowMs = java.time.Instant.parse("2026-12-21T10:30:00Z").toEpochMilli()
         assertEquals("2026-12-21", RadioScheduleRules.dayKey(nowMs, ZoneId.of("Europe/Berlin")))
         assertEquals(11 * 60 + 30, RadioScheduleRules.minutesOfDay(nowMs, ZoneId.of("Europe/Berlin")))
+    }
+
+    @Test fun parseSrReadsOfficialScheduleApiJsonAndConvertsToStockholmMinutes() {
+        val t1 = java.time.Instant.parse("2026-12-21T04:00:00Z").toEpochMilli()
+        val t2 = java.time.Instant.parse("2026-12-21T05:30:00Z").toEpochMilli()
+        val t3 = java.time.Instant.parse("2026-12-21T22:00:00Z").toEpochMilli()
+        val t4 = java.time.Instant.parse("2026-12-21T23:30:00Z").toEpochMilli()
+        val raw = """
+            {"copyright":"Copyright Sveriges Radio 2026.","schedule":[
+              {"episodeid":1,"title":"Ekot &amp; nyheter","description":"x","starttimeutc":"\/Date($t1)\/","endtimeutc":"\/Date($t2)\/","program":{"id":1,"name":"Ekot"}},
+              {"episodeid":2,"title":"Nattradion","starttimeutc":"\/Date($t3)\/","endtimeutc":"\/Date($t4)\/"},
+              {"episodeid":3,"title":"   ","starttimeutc":"\/Date($t1)\/","endtimeutc":"\/Date($t2)\/"}
+            ]}
+        """.trimIndent()
+        val list = RadioScheduleRules.parseSr(raw)
+        assertEquals(2, list.size)
+        assertEquals(300, list[0].startMin)
+        assertEquals(390, list[0].endMin)
+        assertEquals("Ekot & nyheter", list[0].title)
+        assertEquals(1380, list[1].startMin)
+        assertEquals(1470, list[1].endMin)
+        assertEquals("Nattradion", list[1].title)
+        val nowMs = java.time.Instant.parse("2026-12-21T10:30:00Z").toEpochMilli()
+        val schedule = RadioScheduleRules.parse(RadioScheduleProvider.SR_P1, raw, nowMs)
+        assertEquals("SR_P1", schedule.providerId)
+        assertEquals("Sveriges Radio P1", schedule.providerLabel)
+        assertEquals("Europe/Stockholm", schedule.zoneId)
+        assertEquals("2026-12-21", schedule.day)
+        assertEquals("瑞典时间", RadioScheduleRules.zoneLabel(schedule.zoneId))
+        assertEquals("Nattradion", RadioScheduleRules.currentProgram(schedule, 23 * 60 + 10)?.title)
     }
 
     @Test fun scheduleCacheRoundTripsAndRejectsBrokenJson() {

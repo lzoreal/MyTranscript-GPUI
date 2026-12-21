@@ -106,6 +106,31 @@ object RadioParsing {
 
     fun decodeStations(raw: String): List<RadioStation> = parseStations(raw)
 
+    /** 内置台合并：在线目录保留原条目，再按主页/台名去重补入缺失的内置台，保证可适配节目单的电台始终在场。 */
+    fun mergeStations(primary: List<RadioStation>, extras: List<RadioStation>, category: String = "all"): List<RadioStation> {
+        val out = primary.toMutableList()
+        val keys = HashSet<String>()
+        primary.forEach { keys.addAll(stationKeys(it)) }
+        extras.filter { category == "all" || it.matches(category) }.forEach { s ->
+            val k = stationKeys(s)
+            if (k.none { it in keys }) {
+                out.add(s)
+                keys.addAll(k)
+            }
+        }
+        return out
+    }
+
+    private fun stationKeys(s: RadioStation): List<String> {
+        val list = ArrayList<String>(2)
+        val home = s.homepage.trim().lowercase()
+            .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+        if (home.isNotBlank()) list.add("home:$home")
+        val name = s.name.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        if (name.isNotBlank()) list.add("name:$name")
+        return list
+    }
+
     /** 外网不可用时的兜底台：全部为可播放的 HTTPS 直播流。 */
     fun fallbackStations(): List<RadioStation> = listOf(
         RadioStation("builtin:groovesalad", "SomaFM Groove Salad", "https://ice1.somafm.com/groovesalad-128-mp3", "music, ambient, electronic", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/groovesalad/", builtin = true),
@@ -116,6 +141,13 @@ object RadioParsing {
         RadioStation("builtin:npo1", "NPO Radio 1", "https://icecast.omroep.nl/radio1-bb-mp3", "news, talk, sport", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.nporadio1.nl/", builtin = true),
         RadioStation("builtin:swr3", "SWR3", "https://liveradio.swr.de/sw282p3/swr3/play.mp3", "music, news, pop", "Germany", "Baden-Baden", codec = "MP3", bitrate = 128, homepage = "https://www.swr3.de/", builtin = true),
         RadioStation("builtin:dlf", "Deutschlandfunk", "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3?aggregator=web", "news, talk, culture", "Germany", "Cologne", codec = "MP3", bitrate = 128, homepage = "https://www.deutschlandfunk.de/", builtin = true),
+        RadioStation("builtin:npo3fm", "NPO 3FM", "https://icecast.omroep.nl/3fm-bb-mp3", "music, pop, news", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.npo3fm.nl/", builtin = true),
+        RadioStation("builtin:npo_klassiek", "NPO Klassiek", "https://icecast.omroep.nl/radio4-bb-mp3", "music, classical", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.npoklassiek.nl/", builtin = true),
+        RadioStation("builtin:dlf_kultur", "Deutschlandfunk Kultur", "https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3", "news, talk, culture", "Germany", "Berlin", codec = "MP3", bitrate = 128, homepage = "https://www.deutschlandfunkkultur.de/", builtin = true),
+        RadioStation("builtin:sr_p1", "Sveriges Radio P1", "https://www.sverigesradio.se/topsy/direkt/srapi/132.mp3", "news, talk, culture", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/kanaler/p1", builtin = true),
+        RadioStation("builtin:sr_p2", "Sveriges Radio P2", "https://www.sverigesradio.se/topsy/direkt/srapi/163.mp3", "music, classical, culture", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/kanaler/p2", builtin = true),
+        RadioStation("builtin:sr_p3", "Sveriges Radio P3", "https://www.sverigesradio.se/topsy/direkt/srapi/164.mp3", "music, pop, news", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/kanaler/p3", builtin = true),
+        RadioStation("builtin:sr_p4_stockholm", "Sveriges Radio P4 Stockholm", "https://www.sverigesradio.se/topsy/direkt/srapi/701.mp3", "news, local, talk", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/nyheter/p4-stockholm", builtin = true),
         RadioStation("builtin:cnr1", "CNR-1 中国之声", "https://lhttp.qtfm.cn/live/15318317/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, homepage = "https://www.cnr.cn/", builtin = true),
         RadioStation("builtin:worldnews", "国际新闻", "https://lhttp.qtfm.cn/live/20500172/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, builtin = true),
     )
@@ -140,7 +172,7 @@ class RadioRepository {
             val raw = get(query)
             val stations = RadioParsing.parseStations(raw)
             if (stations.isEmpty()) throw IOException("目录为空")
-            stations to false
+            RadioParsing.mergeStations(stations, RadioParsing.fallbackStations(), category) to false
         }.getOrElse {
             val fallback = RadioParsing.fallbackStations().let { list ->
                 if (category == "all") list else list.filter { s -> s.matches(category) }.ifEmpty { list }

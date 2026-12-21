@@ -66,4 +66,26 @@ class RadioParsingTest {
         assertEquals(null, RadioParsing.homepageUrl("https:///no-host"))
         assertEquals(null, RadioParsing.homepageUrl("https://example.com/a b"))
     }
+
+    @Test
+    fun mergeStationsKeepsOnlineEntriesAndAddsMissingScheduleBuiltins() {
+        val primary = listOf(
+            RadioStation("online:swr3", "SWR3", "https://stream.example/swr3", homepage = "https://swr3.de/"),
+            RadioStation("online:dlf", "Deutschlandfunk | DLF | MP3 128k", "https://stream.example/dlf", homepage = "https://www.deutschlandfunk.de/"),
+        )
+        val extras = RadioParsing.fallbackStations()
+        val merged = RadioParsing.mergeStations(primary, extras, "all")
+        assertEquals(extras.size, merged.size)
+        assertEquals("online:swr3", merged.first { it.name == "SWR3" }.id)
+        assertEquals("online:dlf", merged.first { it.name.startsWith("Deutschlandfunk |") }.id)
+        assertTrue(merged.any { it.id == "builtin:sr_p1" })
+        assertTrue(merged.any { it.id == "builtin:npo_klassiek" })
+        assertTrue(merged.any { it.id == "builtin:dlf_kultur" })
+        assertEquals(1, merged.count { it.homepage.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/') == "deutschlandfunk.de" })
+
+        val news = RadioParsing.mergeStations(primary.filter { it.matches("news") }, extras, "news")
+        assertTrue(news.all { it.matches("news") })
+        assertTrue(news.any { it.id == "builtin:sr_p1" })
+        assertFalse(news.any { it.id == "builtin:npo_klassiek" })
+    }
 }

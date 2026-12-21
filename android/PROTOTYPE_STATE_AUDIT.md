@@ -345,3 +345,8 @@
 - 模拟器交互实测：`展开播放控制` bounds `[36,1647][1044,1854]`；播放后延迟约 3 s 由缓冲态切为「暂停」，再点恢复「播放」；点条体图标进入全屏播放器（出现「正在播放」），`Back` 返回阅读页仍见迷你条；切双语后首句显示 `嗨，我是安德鲁·罗斯-索尔金。`。
 - `android/scripts/reader-more.ps1`（`-Adb D:\Android\Sdk\platform-tools\adb.exe -Serial emulator-5554`）回归 `pass=10 fail=0`（首次运行被并行模拟器自动化打断，独占重跑全部通过）。
 - 保真度：修复前 7.2/10 → 修复后 8.7/10。后续 Top 3：① 迷你条补齐上一集/后退 15 秒/下一集与剩余时间；② 远距句按原型加轻微虚化；③ 工具行右缘溢出渐隐提示。
+
+## 收尾记录（2026-12-21 · 三十）
+
+- **电台节目单扩源（11 个官方源）+ 内置台合并进在线电台墙**：新增 Sveriges Radio P1 / P2 / P3 / P4 Stockholm（官方开放 JSON API，`/Date(epochMs)/` UTC 转瑞典时间，按瑞典日期拉当天节目单），并复用现有解析器接入 NPO 3FM、NPO Klassiek（原 NPO Radio 4，`npoklassiek.nl/gids`）、Deutschlandfunk Kultur；`RadioScheduleProvider` / `providerFor` / `zoneLabel` / 缓存文件按源独立扩展，Nova 等未适配台仍返回 NONE 不伪造。`RadioParsing.mergeStations` 让在线目录成功后仍去重补入内置台（在线条目优先，归一化主页与台名去重，保持分类过滤），内置台共 17 个，电台墙 37 台；并修复切台时前一电台节目单串台的问题（不同电台先清空旧 `radioSchedule`）。
+- **验证**：JVM 单测 205 项 / 38 suites / failures=0，Debug 构建通过；`scripts/radio-schedule.ps1` 真机/模拟器真实网络验收 **21 项全过**（SWR3、SR P1、NPO 3FM、NPO Klassiek、DLF Kultur 全部有真实节目单与缓存，SR P1 直播页显示当前/下一档，KRAL FM 诚实空态），截图 `radio-schedule-sr-p1.png`、`radio-schedule-sr-live.png`、`radio-schedule-npo3fm.png`、`radio-schedule-npo-klassiek.png`、`radio-schedule-dlf-kultur.png`。

@@ -780,7 +780,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
         when {
             scheduleUnsupported -> {
                 Text(
-                    text = "这个台没有已适配的公开节目单。电台目录（radio-browser）不提供节目表；目前接入 NPO Radio 1、Deutschlandfunk、SWR3、SomaFM Specials 的官方节目单，不编造节目时间。",
+                    text = "这个台没有已适配的公开节目单。电台目录（radio-browser）不提供节目表；目前接入 NPO、Deutschlandfunk、SWR3、SomaFM Specials、Sveriges Radio 的官方节目单，不编造节目时间。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,

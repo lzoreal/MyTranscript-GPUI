@@ -14,9 +14,16 @@ enum class RadioScheduleProvider(
     val url: String,
 ) {
     NPO1("NPO Radio 1", "Europe/Amsterdam", "https://www.nporadio1.nl/gids"),
+    NPO3FM("NPO 3FM", "Europe/Amsterdam", "https://www.npo3fm.nl/gids"),
+    NPO_KLASSIEK("NPO Klassiek", "Europe/Amsterdam", "https://www.npoklassiek.nl/gids"),
     DLF("Deutschlandfunk", "Europe/Berlin", "https://www.deutschlandfunk.de/programm"),
+    DLF_KULTUR("Deutschlandfunk Kultur", "Europe/Berlin", "https://www.deutschlandfunkkultur.de/programm"),
     SWR3("SWR3", "Europe/Berlin", "https://www.swr3.de/sendungen/index.html"),
     SOMAFM_SPECIALS("SomaFM Specials", "America/Los_Angeles", "https://somafm.com/specials/index.html"),
+    SR_P1("Sveriges Radio P1", "Europe/Stockholm", "https://api.sr.se/api/v2/scheduledepisodes?channelid=132&date={date}&format=json&pagination=false"),
+    SR_P2("Sveriges Radio P2", "Europe/Stockholm", "https://api.sr.se/api/v2/scheduledepisodes?channelid=163&date={date}&format=json&pagination=false"),
+    SR_P3("Sveriges Radio P3", "Europe/Stockholm", "https://api.sr.se/api/v2/scheduledepisodes?channelid=164&date={date}&format=json&pagination=false"),
+    SR_P4_STOCKHOLM("Sveriges Radio P4 Stockholm", "Europe/Stockholm", "https://api.sr.se/api/v2/scheduledepisodes?channelid=701&date={date}&format=json&pagination=false"),
     NONE("", "", ""),
 }
 
@@ -49,13 +56,27 @@ object RadioScheduleRules {
 
     /** 站内主页/流地址/名称命中已适配的官方节目单源；其余返回 NONE（不伪造）。 */
     fun providerFor(station: RadioStation): RadioScheduleProvider {
-        val hay = "${station.homepage} ${station.url} ${station.name}".lowercase()
+        val name = station.name.trim().lowercase()
+        val hay = "${station.id} ${station.homepage} ${station.url} ${station.name}".lowercase()
         return when {
             hay.contains("nporadio1.nl") || hay.contains("npo radio 1") -> RadioScheduleProvider.NPO1
-            hay.contains("deutschlandfunk.de") || (hay.contains("deutschlandfunk") && !hay.contains("kultur")) ->
-                RadioScheduleProvider.DLF
+            hay.contains("npo3fm.nl") || hay.contains("npo 3fm") || hay.contains("npo3fm") -> RadioScheduleProvider.NPO3FM
+            hay.contains("npoklassiek.nl") || hay.contains("nporadio4.nl") || hay.contains("npo radio 4") ||
+                hay.contains("npo klassiek") || hay.contains("npo4.nl") -> RadioScheduleProvider.NPO_KLASSIEK
+            hay.contains("deutschlandfunkkultur.de") || hay.contains("deutschlandfunk kultur") ||
+                hay.contains("dlf kultur") -> RadioScheduleProvider.DLF_KULTUR
+            hay.contains("deutschlandfunk.de") || name == "deutschlandfunk" -> RadioScheduleProvider.DLF
             hay.contains("swr3.de") || hay.contains("swr3") -> RadioScheduleProvider.SWR3
             hay.contains("somafm.com/specials") || hay.contains("somafm specials") -> RadioScheduleProvider.SOMAFM_SPECIALS
+            hay.contains("builtin:sr_p1") || hay.contains("sverigesradio.se/kanaler/p1") ||
+                hay.contains("sr p1") || hay.contains("sveriges radio p1") -> RadioScheduleProvider.SR_P1
+            hay.contains("builtin:sr_p2") || hay.contains("sverigesradio.se/kanaler/p2") ||
+                hay.contains("sr p2") || hay.contains("sveriges radio p2") -> RadioScheduleProvider.SR_P2
+            hay.contains("builtin:sr_p3") || hay.contains("sverigesradio.se/kanaler/p3") ||
+                hay.contains("sr p3") || hay.contains("sveriges radio p3") -> RadioScheduleProvider.SR_P3
+            hay.contains("builtin:sr_p4") || hay.contains("sverigesradio.se/nyheter/p4-stockholm") ||
+                hay.contains("sverigesradio.se/kanaler/p4") || hay.contains("sr p4 stockholm") ||
+                hay.contains("sveriges radio p4 stockholm") -> RadioScheduleProvider.SR_P4_STOCKHOLM
             else -> RadioScheduleProvider.NONE
         }
     }
@@ -80,10 +101,17 @@ object RadioScheduleRules {
         val zone = zone(provider)
         val day = dayKey(nowMs, zone)
         val programs = when (provider) {
-            RadioScheduleProvider.NPO1 -> parseNpo(raw)
-            RadioScheduleProvider.DLF -> parseDlf(raw)
+            RadioScheduleProvider.NPO1,
+            RadioScheduleProvider.NPO3FM,
+            RadioScheduleProvider.NPO_KLASSIEK -> parseNpo(raw)
+            RadioScheduleProvider.DLF,
+            RadioScheduleProvider.DLF_KULTUR -> parseDlf(raw)
             RadioScheduleProvider.SWR3 -> parseSwr3(raw)
             RadioScheduleProvider.SOMAFM_SPECIALS -> parseSomaFmSpecials(raw)
+            RadioScheduleProvider.SR_P1,
+            RadioScheduleProvider.SR_P2,
+            RadioScheduleProvider.SR_P3,
+            RadioScheduleProvider.SR_P4_STOCKHOLM -> parseSr(raw, zone)
             RadioScheduleProvider.NONE -> emptyList()
         }
         if (programs.isEmpty()) throw IOException("页面里没有可识别的节目时间")
@@ -206,6 +234,33 @@ object RadioScheduleRules {
         return normalize(out)
     }
 
+    /** Sveriges Radio 官方开放 API：`scheduledepisodes?channelid=…&date=YYYY-MM-DD`，时间为 `/Date(epochMs)/` UTC。 */
+    fun parseSr(raw: String, zoneId: ZoneId = ZoneId.of("Europe/Stockholm")): List<RadioProgram> {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("schedule") ?: return emptyList()
+        val out = ArrayList<RadioProgram>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = stripTags(optText(o, "title").ifBlank { o.optJSONObject("program")?.let { optText(it, "name") }.orEmpty() })
+            if (title.isBlank()) continue
+            val startMs = parseSrTimestamp(optText(o, "starttimeutc")) ?: continue
+            val endMs = parseSrTimestamp(optText(o, "endtimeutc")) ?: continue
+            if (endMs <= startMs) continue
+            val s = Instant.ofEpochMilli(startMs).atZone(zoneId).toLocalTime()
+            val e = Instant.ofEpochMilli(endMs).atZone(zoneId).toLocalTime()
+            val start = s.hour * 60 + s.minute
+            var end = e.hour * 60 + e.minute
+            if (end <= start) end += 1440
+            out.add(RadioProgram(start, end, title.take(100)))
+        }
+        return normalize(out)
+    }
+
+    private fun parseSrTimestamp(raw: String): Long? {
+        val m = Regex("/Date\\((-?\\d+)").find(raw) ?: return raw.trim().toLongOrNull()
+        return m.groupValues[1].toLongOrNull()
+    }
+
     private fun optText(o: JSONObject, key: String): String = if (o.isNull(key)) "" else o.optString(key, "")
 
     private fun normalize(list: List<RadioProgram>): List<RadioProgram> =
@@ -267,6 +322,7 @@ object RadioScheduleRules {
     fun zoneLabel(zoneId: String): String = when (zoneId) {
         "Europe/Amsterdam" -> "荷兰时间"
         "Europe/Berlin" -> "德国时间"
+        "Europe/Stockholm" -> "瑞典时间"
         "America/Los_Angeles" -> "太平洋时间"
         else -> zoneId
     }
@@ -379,7 +435,7 @@ class RadioScheduleRepository(private val cacheRoot: File?) {
             return RadioScheduleResult(cached, fromCache = true)
         }
         return try {
-            val raw = get(provider.url)
+            val raw = get(provider.url.replace("{date}", today))
             val schedule = RadioScheduleRules.parse(provider, raw, nowMs)
             writeCache(provider, schedule)
             RadioScheduleResult(schedule, fromCache = false)
