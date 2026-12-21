@@ -47,6 +47,10 @@ import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidExternalFeedsGateway
+import com.myt.cover.feature.AndroidPluginGateway
+import com.myt.cover.feature.PluginController
+import com.myt.cover.feature.PluginPrefs
+import com.myt.cover.feature.PluginState
 import com.myt.cover.feature.AdSkipController
 import com.myt.cover.feature.AdSkipPrefs
 import com.myt.cover.feature.AdSkipState
@@ -478,11 +482,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val radioApiNowPlaying: RadioNowPlaying? get() = radioState.apiNowPlaying
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
     val radioIcyNowPlaying: RadioNowPlaying? get() = radioState.icyNowPlaying
-    var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
+    // ---------- 学习卡片插件（委托 PluginController） ----------
+    private var pluginState by mutableStateOf(PluginState(cardsEnabled = prefs.pluginCardsEnabled))
         private set
+    private val pluginPrefs = object : PluginPrefs {
+        override var pluginCardsEnabled: Boolean
+            get() = prefs.pluginCardsEnabled
+            set(value) { prefs.pluginCardsEnabled = value }
+        override var pluginsJson: String
+            get() = prefs.pluginsJson
+            set(value) { prefs.pluginsJson = value }
+    }
+    private val pluginGateway: AndroidPluginGateway by lazy { AndroidPluginGateway(getApplication()) }
+    private val pluginController: PluginController by lazy {
+        PluginController(
+            scope = viewModelScope,
+            gateway = pluginGateway,
+            prefs = pluginPrefs,
+            io = Dispatchers.IO,
+            toast = { msg -> toast(msg) },
+            onChange = { pluginState = it },
+            initial = pluginState,
+        )
+    }
+    val pluginCardsEnabled: Boolean get() = pluginState.cardsEnabled
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
-    var installedPlugins by mutableStateOf<List<InstalledPlugin>>(emptyList())
-        private set
+    val installedPlugins: List<InstalledPlugin> get() = pluginState.installed
     // ---------- 数据管理：自动备份与 WebDAV 跨设备同步 ----------
     // 状态与任务在 BackupSyncController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var backupSyncState by mutableStateOf(
@@ -823,7 +848,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (localFiltered.size != localAll.size) {
                     prefs.localFilesJson = LocalFilesCodec.encode(localFiltered)
                 }
-                val installed = readInstalledPlugins()
+                val installed = pluginController.scanInstalled()
                 val ready = asrGateway.isModelReady()
                 BootData(
                     aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) },
@@ -856,7 +881,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             radioController.restoreFavorites(boot.radioFavorites)
             asrController.restore(boot.asrModelReady, boot.asrModelSize)
             listenLog = boot.listenLog.pruned(System.currentTimeMillis())
-            installedPlugins = boot.installedPlugins
+            pluginController.restore(boot.installedPlugins)
             localFilesController.restore(boot.localFiles)
             externalFeedsController.restore(boot.externalFeedUrls)
             downloadsController.restore(boot.downloaded)
@@ -1875,117 +1900,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun hasAsrCache(episodeId: String): Boolean = asrController.hasAsrCache(episodeId)
 
     // ---------- 插件 ----------
-    fun applyPluginCards(value: Boolean) {
-        pluginCardsEnabled = value
-        prefs.pluginCardsEnabled = value
-        toast(if (value) "已启用学习卡片插件" else "已停用学习卡片插件")
-    }
-
-    private fun pluginsDir(): File = File(getApplication<Application>().filesDir, "plugins").apply { mkdirs() }
-
-    /** 从偏好与 files/plugins 目录恢复插件清单（纯 IO，供启动后台线程调用）；写回已归一化清单。 */
-    private fun readInstalledPlugins(): List<InstalledPlugin> {
-        val restored = PluginRules.decodeInstalled(prefs.pluginsJson).toMutableList()
-        val known = restored.map { it.id }.toMutableSet()
-        val now = System.currentTimeMillis()
-        runCatching {
-            pluginsDir().listFiles()?.filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".zip")) }
-                ?.sortedBy { it.name }?.forEach { file ->
-                    if (restored.size >= PluginRules.MAX_PLUGINS) return@forEach
-                    val bytes = runCatching { file.readBytes().let { if (it.size > 2 * 1024 * 1024) null else it } }.getOrNull()
-                        ?: return@forEach
-                    val res = PluginRules.parseBytes(bytes, now)
-                    if (res is PluginRules.Result.Ok && res.plugin.id !in known) {
-                        restored.add(res.plugin)
-                        known.add(res.plugin.id)
-                    }
-                }
-        }
-        val result = restored.take(PluginRules.MAX_PLUGINS)
-        prefs.pluginsJson = PluginRules.encodeInstalled(result)
-        return result
-    }
-
-    fun pluginSummary(): String =
-        if (installedPlugins.isEmpty()) "内置插件" else "内置插件 + ${installedPlugins.size} 个外部"
-
-    /** 从文件选择插件清单（.json 或含 plugin.json 的 .zip）；只登记清单与宿主能力授权，不执行任何脚本。 */
-    fun installPluginFromUri(uri: Uri) {
-        viewModelScope.launch {
-            val parsed = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        while (true) {
-                            val n = ins.read(buf)
-                            if (n < 0) break
-                            if (out.size() + n > 2 * 1024 * 1024) error("插件包超过 2 MB")
-                            out.write(buf, 0, n)
-                        }
-                        out.toByteArray()
-                    } ?: error("无法打开所选文件")
-                    PluginRules.parseBytes(bytes, System.currentTimeMillis())
-                }.getOrElse { PluginRules.Result.Invalid(it.message ?: "无法读取插件清单") }
-            }
-            when (parsed) {
-                is PluginRules.Result.Invalid -> toast("安装插件失败：${parsed.message}")
-                is PluginRules.Result.Ok -> {
-                    val plugin = parsed.plugin
-                    if (installedPlugins.any { it.id == plugin.id }) {
-                        toast("已安装同 id 插件：${plugin.id}（先移除旧版再安装）")
-                        return@launch
-                    }
-                    if (installedPlugins.size >= PluginRules.MAX_PLUGINS) {
-                        toast("最多安装 ${PluginRules.MAX_PLUGINS} 个外部插件")
-                        return@launch
-                    }
-                    val stored = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val dir = pluginsDir()
-                            val tmp = File(dir, "${plugin.id}.json.tmp")
-                            tmp.writeText(PluginRules.encodeManifest(plugin))
-                            AtomicFiles.replace(tmp, File(dir, "${plugin.id}.json"))
-                        }.isSuccess
-                    }
-                    if (!stored) {
-                        toast("安装插件失败：无法写入本机插件目录")
-                        return@launch
-                    }
-                    installedPlugins = installedPlugins + plugin
-                    prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
-                    toast("已安装插件：${plugin.name} v${plugin.version}")
-                }
-            }
-        }
-    }
-
-    fun toggleInstalledPlugin(id: String) {
-        val next = installedPlugins.map { if (it.id == id) it.copy(enabled = !it.enabled) else it }
-        val changed = next.firstOrNull { it.id == id } ?: return
-        installedPlugins = next
-        prefs.pluginsJson = PluginRules.encodeInstalled(installedPlugins)
-        toast(if (changed.enabled) "已启用插件：${changed.name}" else "已停用插件：${changed.name}")
-    }
-
-    fun removeInstalledPlugin(id: String) {
-        val target = installedPlugins.firstOrNull { it.id == id } ?: return
-        val snapshot = installedPlugins.filterNot { it.id == id }
-        installedPlugins = snapshot
-        prefs.pluginsJson = PluginRules.encodeInstalled(snapshot)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val dir = pluginsDir()
-                    File(dir, "$id.json").delete()
-                    File(dir, "$id.zip").delete()
-                    File(dir, "$id.json.tmp").delete()
-                }
-            }
-        }
-        toast("已移除插件：${target.name}")
-    }
-
+    // ---------- 插件（委托 PluginController） ----------
+    fun applyPluginCards(value: Boolean) = pluginController.applyCards(value)
+    fun pluginSummary(): String = pluginController.summary()
+    fun installPluginFromUri(uri: Uri) = pluginController.installFromUri(uri.toString())
+    fun toggleInstalledPlugin(id: String) = pluginController.toggle(id)
+    fun removeInstalledPlugin(id: String) = pluginController.remove(id)
     fun applyModuleTranscript(value: Boolean) {
         moduleTranscript = value
         prefs.moduleTranscript = value
