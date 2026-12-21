@@ -32,10 +32,7 @@ import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
-import com.myt.cover.data.DownloadRepository
-import com.myt.cover.data.DownloadTask
 import com.myt.cover.data.DataExports
-import com.myt.cover.data.DownloadNetworkRules
 import com.myt.cover.data.InstalledPlugin
 import com.myt.cover.data.PluginRules
 import com.myt.cover.data.WebDavSecretStore
@@ -43,10 +40,14 @@ import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.LocalFilesCodec
 import com.myt.cover.feature.AndroidBackupSyncGateway
+import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidLocalFilesGateway
 import com.myt.cover.feature.BackupSyncController
 import com.myt.cover.feature.BackupSyncPrefs
 import com.myt.cover.feature.BackupSyncState
+import com.myt.cover.feature.DownloadsController
+import com.myt.cover.feature.DownloadsSnapshot
+import com.myt.cover.feature.DownloadsState
 import com.myt.cover.feature.LocalFilesController
 import com.myt.cover.feature.LocalFilesState
 import com.myt.cover.data.NetMode
@@ -153,7 +154,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val chartRepository = ChartRepository(File(app.cacheDir, "chart-cache"))
     private val transcriptRepository = TranscriptRepository(app)
     private val prefs = PrefsStore(app)
-    private val downloadRepo = DownloadRepository(app)
     private val feedRepository = PodcastFeedRepository(app)
     private val asrRepository = OfflineAsrRepository(app)
     private val radioRepository = RadioRepository(File(app.cacheDir, "radio-catalog-cache"))
@@ -303,15 +303,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tintStrength by mutableStateOf(prefs.tintStrength)
         private set
-    var downloadedIds by mutableStateOf(emptySet<String>())
+    // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
+    // 状态与任务在 DownloadsController；这里只保留 Compose 可观察镜像与 UI 兼容属性。
+    private var downloadsState by mutableStateOf(DownloadsState())
         private set
-    /** 已下载单集的字节数快照（随 downloadedIds 在 IO 线程一起预计算），UI 读取不再触盘 stat。 */
-    var downloadedSizes by mutableStateOf<Map<String, Long>>(emptyMap())
-        private set
-    var downloadProgress by mutableStateOf<Map<String, Float>>(emptyMap())
-        private set
-    private val downloadJobs = HashMap<String, Job>()
-    private val resumedTaskIds = HashSet<String>()
+    private val downloadsGateway: AndroidDownloadsGateway by lazy { AndroidDownloadsGateway(getApplication()) }
+    private val downloadsController: DownloadsController by lazy {
+        DownloadsController(
+            scope = viewModelScope,
+            gateway = downloadsGateway,
+            wifiOnly = { wifiOnlyDownload },
+            onUnmetered = { isOnUnmeteredTransport() },
+            downloadTranscript = { downloadTranscript },
+            episodeById = { id -> episode(id) },
+            showNameOf = { id -> show(id)?.name.orEmpty() },
+            ensureTranscript = { ep -> transcriptRepository.load(ep, force = false) },
+            toast = { msg -> toast(msg) },
+            onChange = { downloadsState = it },
+        )
+    }
+    val downloadedIds: Set<String> get() = downloadsState.downloadedIds
+    val downloadedSizes: Map<String, Long> get() = downloadsState.downloadedSizes
+    val downloadProgress: Map<String, Float> get() = downloadsState.progress
 
     // ---------- 外部 RSS 源 ----------
     var externalFeedUrls by mutableStateOf<List<String>>(emptyList())
@@ -629,7 +642,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val localFiles: List<LocalAudio>,
         val externalFeedUrls: List<String>,
         val chartFeedUrls: Map<String, String>,
-        val downloaded: Pair<Set<String>, Map<String, Long>>,
+        val downloaded: DownloadsSnapshot,
         val excerpts: List<Excerpt>,
         val notes: List<NoteItem>,
         val bookmarks: List<BookmarkItem>,
@@ -674,7 +687,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     localFiles = localFiltered,
                     externalFeedUrls = prefs.externalFeeds,
                     chartFeedUrls = prefs.chartFeedMap,
-                    downloaded = loadDownloadedSnapshot(),
+                    downloaded = downloadsGateway.scan(),
                     excerpts = Excerpts.decode(prefs.excerptsJson),
                     notes = Intensive.decodeNotes(prefs.notesJson),
                     bookmarks = Bookmarks.decode(prefs.bookmarksJson),
@@ -701,7 +714,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             externalFeedUrls = boot.externalFeedUrls
             chartFeedUrls.clear()
             chartFeedUrls.putAll(boot.chartFeedUrls)
-            applyDownloadedSnapshot(boot.downloaded)
+            downloadsController.restore(boot.downloaded)
             excerpts = boot.excerpts
             notes = boot.notes
             bookmarks = boot.bookmarks
@@ -1413,10 +1426,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
-    fun localDownloadFile(episodeId: String): java.io.File? {
-        val file = downloadRepo.fileFor(episodeId)
-        return if (isDownloaded(episodeId) && (downloadedSizes[episodeId] ?: 0L) > 0L) file else null
-    }
+    fun localDownloadFile(episodeId: String): java.io.File? =
+        downloadsController.localFilePath(episodeId)?.let { java.io.File(it) }
 
     fun hasLocalAudio(episodeId: String): Boolean = localDownloadFile(episodeId) != null
 
@@ -1473,149 +1484,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun isDownloaded(episodeId: String): Boolean = episodeId in downloadedIds
+    fun isDownloaded(episodeId: String): Boolean = downloadsController.isDownloaded(episodeId)
 
-    fun downloadFraction(episodeId: String): Float? = downloadProgress[episodeId]
+    fun downloadFraction(episodeId: String): Float? = downloadsController.downloadFraction(episodeId)
 
-    fun downloadedBytes(episodeId: String): Long = downloadedSizes[episodeId] ?: 0L
+    fun downloadedBytes(episodeId: String): Long = downloadsController.downloadedBytes(episodeId)
 
-    fun downloadedTotalBytes(): Long = downloadedSizes.values.sum()
+    fun downloadedTotalBytes(): Long = downloadsController.downloadedTotalBytes()
 
-    fun pendingDownloadCount(): Int = runCatching { downloadRepo.listTasks().size }.getOrDefault(0)
-
-    private fun applyDownloadedSnapshot(snapshot: Pair<Set<String>, Map<String, Long>>) {
-        downloadedSizes = snapshot.second
-        downloadedIds = snapshot.first
-    }
-
-    private fun loadDownloadedSnapshot(): Pair<Set<String>, Map<String, Long>> {
-        val ids = downloadRepo.listIds()
-        return ids to ids.associateWith { downloadRepo.sizeOf(it) }
-    }
-
-    private suspend fun loadDownloadedSnapshotAsync(): Pair<Set<String>, Map<String, Long>> =
-        withContext(Dispatchers.IO) { loadDownloadedSnapshot() }
-
-    fun startDownload(episode: Episode) {
-        if (!episode.hasAudio) {
-            toast("该单集没有可下载的音频或视频地址")
-            return
-        }
-        if (DownloadNetworkRules.shouldBlock(wifiOnlyDownload, isOnUnmeteredTransport())) {
-            toast("已开启只在 Wi-Fi 下下载，请连接 Wi-Fi 后重试")
-            return
-        }
-        if (isDownloaded(episode.id)) {
-            toast("已下载这一集")
-            return
-        }
-        if (downloadJobs[episode.id]?.isActive == true) {
-            toast("正在下载这一集…")
-            return
-        }
-        val url = episode.playableUrl ?: return
-        val task = DownloadTask(
-            episodeId = episode.id,
-            url = url,
-            title = episode.title,
-            showName = show(episode.showId)?.name.orEmpty(),
-            createdAt = System.currentTimeMillis(),
-        )
-        startDownloadInternal(episode.id, task)
-    }
-
-    private fun startDownloadInternal(episodeId: String, task: DownloadTask) {
-        if (downloadJobs[episodeId]?.isActive == true) return
-        downloadProgress = downloadProgress + (episodeId to (downloadProgress[episodeId] ?: 0f))
-        val job = viewModelScope.launch {
-            try {
-                runInterruptible(Dispatchers.IO) {
-                    downloadRepo.download(task) { fraction ->
-                        mainHandler.post {
-                            val current = downloadProgress[episodeId] ?: return@post
-                            if (fraction > current) {
-                                downloadProgress = downloadProgress + (episodeId to fraction.coerceIn(0f, 1f))
-                            }
-                        }
-                    }
-                }
-                applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
-                downloadProgress = downloadProgress - episodeId
-                // 对齐原型「下载的单集会连文字稿一起存下来，离线也能读」：
-                // 下载完成后顺带把在线文字稿落盘到 files/transcripts；内置/离线 ASR 稿本就可离线读取。
-                episode(episodeId)?.let { ep ->
-                    if (downloadTranscript && (!ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank())) {
-                        runCatching { transcriptRepository.load(ep, force = false) }
-                    }
-                }
-                toast("已下载：${task.title}")
-            } catch (c: CancellationException) {
-                downloadProgress = downloadProgress - episodeId
-                throw c
-            } catch (t: Throwable) {
-                downloadProgress = downloadProgress - episodeId
-                toast("下载失败：${t.message ?: t.javaClass.simpleName}")
-            } finally {
-                downloadJobs.remove(episodeId)
-            }
-        }
-        downloadJobs[episodeId] = job
-    }
+    fun startDownload(episode: Episode) = downloadsController.startDownload(episode)
 
     /** 启动时（以及外部 RSS 加载完成后）恢复 tasks.json 里未完成的任务，自动续传 .part。 */
-    private suspend fun resumePendingDownloads() {
-        val tasks = withContext(Dispatchers.IO) {
-            runCatching { downloadRepo.pendingTasks() }.getOrDefault(emptyList())
-        }
-        for (task in tasks) {
-            if (task.episodeId in resumedTaskIds) continue
-            val ep = episode(task.episodeId) ?: continue
-            if (!ep.hasAudio || isDownloaded(task.episodeId)) continue
-            resumedTaskIds.add(task.episodeId)
-            if (downloadJobs[task.episodeId]?.isActive == true) continue
-            toast("继续未完成的下载：${task.title}")
-            startDownloadInternal(task.episodeId, task)
-        }
-        withContext(Dispatchers.IO) { runCatching { downloadRepo.deleteOrphanParts() } }
-    }
+    private suspend fun resumePendingDownloads() = downloadsController.resumePending()
 
-    fun cancelDownload(episodeId: String) {
-        downloadJobs.remove(episodeId)?.cancel()
-        downloadProgress = downloadProgress - episodeId
-        resumedTaskIds.remove(episodeId)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { downloadRepo.delete(episodeId) }
-            applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
-        }
-        toast("已取消下载")
-    }
+    fun cancelDownload(episodeId: String) = downloadsController.cancelDownload(episodeId)
 
-    fun deleteDownload(episodeId: String) {
-        downloadJobs.remove(episodeId)?.cancel()
-        downloadProgress = downloadProgress - episodeId
-        resumedTaskIds.remove(episodeId)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { downloadRepo.delete(episodeId) }
-            applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
-        }
-        toast("已删除下载")
-    }
+    fun deleteDownload(episodeId: String) = downloadsController.deleteDownload(episodeId)
 
-    fun clearDownloads() {
-        val active = downloadJobs.keys.toList()
-        active.forEach { downloadJobs.remove(it)?.cancel() }
-        val idsToDelete = downloadedIds + active
-        downloadProgress = emptyMap()
-        resumedTaskIds.clear()
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val pending = runCatching { downloadRepo.listTasks().map { it.episodeId } }.getOrDefault(emptyList())
-                (idsToDelete + pending).distinct().forEach { downloadRepo.delete(it) }
-            }
-            applyDownloadedSnapshot(loadDownloadedSnapshotAsync())
-            toast("已删除全部下载")
-        }
-    }
+    fun clearDownloads() = downloadsController.clearDownloads()
 
     // ---------- 电台（直播流） ----------
     fun radioMediaId(station: RadioStation): String = "radio:${station.id}"
@@ -1876,6 +1762,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * 不保留偏好副本（含历史 broken 隔离目录一并删除），最后以 CLEAR_TASK 重启 MainActivity 回到首次安装状态。
      */
     fun wipeAllLocalData() {
+        downloadsController.cancelAll()
         backupSyncController.cancelActiveWork()
         transcriptJob?.cancel()
         localFilesController.cancelActiveWork()
@@ -4018,12 +3905,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // 收尾：逐一取消全部在飞协程/任务表，并摘除 mainHandler 里尚未派发的延迟回调。
         runCatching { localFilesController.cancelActiveWork() }
         runCatching { backupSyncController.cancelActiveWork() }
+        runCatching { downloadsController.cancelAll() }
         runCatching { radioScheduleLoader.cancel() }
         listOf(
             tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, radioJob,
             radioNowPlayingJob, aiTestJob, aiAnswerJob, askJob, transcriptJob,
         ).forEach { it?.cancel() }
-        listOf(downloadJobs, externalJobs, chapterJobs, aiAdJobs, aiChapterJobs).forEach { jobs ->
+        listOf(externalJobs, chapterJobs, aiAdJobs, aiChapterJobs).forEach { jobs ->
             jobs.values.forEach { it.cancel() }
             jobs.clear()
         }
