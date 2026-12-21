@@ -46,7 +46,13 @@ import com.myt.cover.feature.AiState
 import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
+import com.myt.cover.feature.AndroidExternalFeedsGateway
 import com.myt.cover.feature.AndroidLocalFilesGateway
+import com.myt.cover.feature.ChapterLoadState
+import com.myt.cover.feature.ExternalFeedState
+import com.myt.cover.feature.ExternalFeedsController
+import com.myt.cover.feature.ExternalFeedsPrefs
+import com.myt.cover.feature.ExternalFeedsState
 import com.myt.cover.feature.BackupSyncController
 import com.myt.cover.feature.BackupSyncPrefs
 import com.myt.cover.feature.BackupSyncState
@@ -145,15 +151,6 @@ import kotlinx.coroutines.withContext
 
 data class SleepOption(val key: String, val label: String)
 
-data class ExternalFeedState(
-    val url: String,
-    val loading: Boolean = false,
-    val error: String? = null,
-    val showName: String = "",
-    val episodeCount: Int = 0,
-    val fetchedAt: Long = 0L,
-)
-
 val SLEEP_OPTIONS = listOf(
     SleepOption("off", "关"),
     SleepOption("15", "15 分钟"),
@@ -194,14 +191,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var floatingServiceStarted = false
     private val playback = PlaybackController(app) { state -> onPlaybackState(state) }
     private val webDavSecretStore = WebDavSecretStore(app)
-
-    private data class ChapterLoadState(
-        val chapters: List<Chapter> = emptyList(),
-        val origin: String = "",
-        val loading: Boolean = false,
-        val error: String? = null,
-        val checked: Boolean = false,
-    )
 
     val coverRepository = CoverRepository(app)
 
@@ -350,19 +339,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val downloadedSizes: Map<String, Long> get() = downloadsState.downloadedSizes
     val downloadProgress: Map<String, Float> get() = downloadsState.progress
 
-    // ---------- 外部 RSS 源 ----------
-    var externalFeedUrls by mutableStateOf<List<String>>(emptyList())
+    // ---------- 外部 RSS 源 / 真实章节（委托 ExternalFeedsController） ----------
+    private var externalFeedsState by mutableStateOf(ExternalFeedsState())
         private set
-    var externalFeedStates by mutableStateOf<Map<String, ExternalFeedState>>(emptyMap())
-        private set
-    private var externalShows by mutableStateOf<List<Show>>(emptyList())
-    private var externalEpisodesByShow by mutableStateOf<Map<String, List<Episode>>>(emptyMap())
-    private var externalEpisodesById by mutableStateOf<Map<String, Episode>>(emptyMap())
-    private val externalJobs = HashMap<String, Job>()
-
-    // ---------- 真实章节（按 RSS / Podcast Chapters JSON 懒加载） ----------
-    private var chapterStates by mutableStateOf<Map<String, ChapterLoadState>>(emptyMap())
-    private val chapterJobs = HashMap<String, Job>()
+    private val externalFeedsPrefs = object : ExternalFeedsPrefs {
+        override var externalFeeds: List<String>
+            get() = prefs.externalFeeds
+            set(value) { prefs.externalFeeds = value }
+        override var subscriptions: Set<String>
+            get() = prefs.subscriptions
+            set(value) { prefs.subscriptions = value }
+    }
+    private val externalFeedsGateway: AndroidExternalFeedsGateway by lazy {
+        AndroidExternalFeedsGateway(getApplication())
+    }
+    private val externalFeedsController: ExternalFeedsController by lazy {
+        ExternalFeedsController(
+            scope = viewModelScope,
+            gateway = externalFeedsGateway,
+            prefs = externalFeedsPrefs,
+            io = Dispatchers.IO,
+            baseEpisode = { id -> episodeOrNull(id) },
+            showOf = { id -> show(id) },
+            shows = { shows },
+            subscriptions = { subscriptions },
+            setSubscriptions = { next -> subscriptions = next },
+            aiChapters = { aiChapters },
+            resetGeneratedChapters = { id -> aiController.resetGeneratedChapters(id) },
+            onAutoDownloadLatest = { latest ->
+                if (autoDownloadLatest && !isDownloaded(latest.id) && downloadFraction(latest.id) == null) {
+                    startDownload(latest)
+                }
+            },
+            resumePendingDownloads = { resumePendingDownloads() },
+            onEpisodesRemoved = { removed ->
+                if (selectedEpisodeId in removed) selectedEpisodeId = data?.episodesById?.values?.firstOrNull()?.id
+            },
+            toast = { msg -> toast(msg) },
+            onChange = { externalFeedsState = it },
+            initial = externalFeedsState,
+        )
+    }
+    val externalFeedUrls: List<String> get() = externalFeedsState.urls
+    val externalFeedStates: Map<String, ExternalFeedState> get() = externalFeedsState.feedStates
+    private val externalShows: List<Show> get() = externalFeedsState.shows
+    private val externalEpisodesByShow: Map<String, List<Episode>> get() = externalFeedsState.episodesByShow
+    private val externalEpisodesById: Map<String, Episode> get() = externalFeedsState.episodesById
+    private val chapterStates: Map<String, ChapterLoadState> get() = externalFeedsState.chapters
 
     // ---------- 离线 ASR（Vosk） ----------
     // 状态与任务在 AsrController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
@@ -601,13 +624,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast = { msg -> toast(msg) },
             onChange = { aiState = it },
             onChaptersGenerated = { id, chapters ->
-                chapterStates = chapterStates + (id to ChapterLoadState(
-                    chapters = chapters,
-                    origin = "Gemini 生成（AI 章节）",
-                    checked = true,
-                ))
+                externalFeedsController.putChapters(
+                    id,
+                    ChapterLoadState(
+                        chapters = chapters,
+                        origin = "Gemini 生成（AI 章节）",
+                        checked = true,
+                    )
+                )
             },
-            cancelChapterLoad = { id -> chapterJobs.remove(id)?.cancel() },
+            cancelChapterLoad = { id -> externalFeedsController.cancelChapterLoad(id) },
             initial = aiState,
         )
     }
@@ -757,8 +783,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             listenLog = boot.listenLog.pruned(System.currentTimeMillis())
             installedPlugins = boot.installedPlugins
             localFilesController.restore(boot.localFiles)
-            externalFeedUrls = boot.externalFeedUrls
-            chartsController.restore(boot.chartFeedUrls)
+            externalFeedsController.restore(boot.externalFeedUrls)
             downloadsController.restore(boot.downloaded)
             excerpts = boot.excerpts
             notes = boot.notes
@@ -769,7 +794,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             vocab = boot.vocab
             adEdits = boot.adEdits
             intensiveSteps = boot.intensiveSteps
-            boot.externalFeedUrls.forEach { url -> loadExternalFeed(url, force = false, notify = false) }
+            chartsController.restore(boot.chartFeedUrls)
+            boot.externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = false, notify = false) }
             maybeAutoRefreshFeeds()
             StartupTrace.mark("boot.hydrate")
         }
@@ -1782,224 +1808,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- 外部 RSS 源 ----------
-    private fun externalShowId(url: String): String = "ext:${PodcastRss.stableHash(url, 10)}"
+    // ---------- 外部 RSS 源（委托 ExternalFeedsController） ----------
+    fun externalShowId(url: String): String = externalFeedsController.externalShowId(url)
 
-    fun refreshExternalFeed(url: String) {
-        loadExternalFeed(url, force = true, notify = true)
-    }
+    fun refreshExternalFeed(url: String) = externalFeedsController.refreshExternalFeed(url)
 
-    private fun registerExternalFeed(normalized: String): Boolean {
-        if (normalized in externalFeedUrls) return false
-        externalFeedUrls = externalFeedUrls + normalized
-        prefs.externalFeeds = externalFeedUrls
-        loadExternalFeed(normalized, force = false, notify = false)
-        return true
-    }
+    fun registerExternalFeed(normalized: String): Boolean =
+        externalFeedsController.registerExternalFeed(normalized)
 
-    fun addExternalFeed(raw: String): Boolean {
-        val normalized = ExternalFeedMapper.normalizeUrl(raw)
-        if (normalized == null) {
-            toast("请输入有效的 RSS 地址（http/https）")
-            return false
-        }
-        if (!registerExternalFeed(normalized)) {
-            toast("这个 RSS 源已经在列表里了")
-            return false
-        }
-        toast("已添加外部 RSS：${PodcastRss.hostOf(normalized)}")
-        return true
-    }
+    fun addExternalFeed(raw: String): Boolean = externalFeedsController.addExternalFeed(raw)
 
-    fun removeExternalFeed(url: String) {
-        externalJobs.remove(url)?.cancel()
-        val showId = externalShowId(url)
-        val removedShow = externalShows.firstOrNull { it.id == showId }
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                feedRepository.deleteFeed(url)
-                removedShow?.let { coverRepository.forgetRemote(it) }
-            }
-        }
-        externalShows = externalShows.filterNot { it.id == showId }
-        val removedEps = externalEpisodesByShow[showId].orEmpty().map { it.id }.toSet()
-        externalEpisodesByShow = externalEpisodesByShow - showId
-        externalEpisodesById = externalEpisodesById.filterKeys { it !in removedEps }
-        chapterStates = chapterStates.filterKeys { it !in removedEps }
-        externalFeedStates = externalFeedStates - url
-        externalFeedUrls = externalFeedUrls - url
-        prefs.externalFeeds = externalFeedUrls
-        if (showId in subscriptions) {
-            subscriptions = subscriptions - showId
-            prefs.subscriptions = subscriptions
-        }
-        if (selectedEpisodeId in removedEps) {
-            selectedEpisodeId = data?.episodesById?.values?.firstOrNull()?.id
-        }
-        toast("已移除外部 RSS：${PodcastRss.hostOf(url)}")
-    }
+    fun removeExternalFeed(url: String) = externalFeedsController.removeExternalFeed(url)
 
-    private fun loadExternalFeed(url: String, force: Boolean, notify: Boolean) {
-        val current = externalFeedStates[url] ?: ExternalFeedState(url)
-        if (!notify && current.loading) return
-        externalFeedStates = externalFeedStates + (url to current.copy(loading = true, error = null))
-        externalJobs[url]?.cancel()
-        val job = viewModelScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    val feed = feedRepository.loadFeed(url, force = force)
-                    val entry = ExternalFeedMapper.build(url, feed)
-                    if (entry.episodes.isEmpty()) throw java.io.IOException("RSS 中未找到可播放的音频或视频单集")
-                    entry
-                }
-            }
-            result.onSuccess { entry ->
-                val show = entry.show ?: return@onSuccess
-                val eps = entry.episodes
-                externalShows = externalShows.filterNot { it.id == show.id } + show
-                externalEpisodesByShow = externalEpisodesByShow + (show.id to eps)
-                val oldIds = externalEpisodesById.keys.filter { it.startsWith("${show.id}:") }.toSet()
-                externalEpisodesById = externalEpisodesById.filterKeys { it !in oldIds } + eps.associateBy { it.id }
-                chapterStates = chapterStates.filterKeys { it !in oldIds }
-                if (show.id !in subscriptions) {
-                    subscriptions = subscriptions + show.id
-                    prefs.subscriptions = subscriptions
-                }
-                externalFeedStates = externalFeedStates + (url to ExternalFeedState(
-                    url = url,
-                    loading = false,
-                    error = null,
-                    showName = show.name,
-                    episodeCount = eps.size,
-                    fetchedAt = entry.fetchedAt,
-                ))
-                if (notify) toast("已刷新：${show.name} · ${eps.size} 集")
-                if (autoDownloadLatest) {
-                    val latest = eps.firstOrNull()
-                    if (latest != null && !isDownloaded(latest.id) && downloadFraction(latest.id) == null) {
-                        startDownload(latest)
-                    }
-                }
-                resumePendingDownloads()
-            }.onFailure { error ->
-                if (error is CancellationException) return@onFailure
-                val message = error.message ?: error.javaClass.simpleName
-                externalFeedStates = externalFeedStates + (url to current.copy(loading = false, error = message))
-                if (notify) toast("刷新失败：$message")
-            }
-        }
-        externalJobs[url] = job
-    }
+    // ---------- 真实章节（RSS 章节标签 / Podcast Chapters JSON，委托 ExternalFeedsController） ----------
+    fun chaptersLoading(episodeId: String): Boolean = externalFeedsController.chaptersLoading(episodeId)
 
-    // ---------- 真实章节（RSS 章节标签 / Podcast Chapters JSON） ----------
-    fun chaptersLoading(episodeId: String): Boolean = chapterStates[episodeId]?.loading == true
+    fun chaptersChecked(episodeId: String): Boolean = externalFeedsController.chaptersChecked(episodeId)
 
-    fun chaptersChecked(episodeId: String): Boolean = chapterStates[episodeId]?.checked == true
+    fun chapterError(episodeId: String): String? = externalFeedsController.chapterError(episodeId)
 
-    fun chapterError(episodeId: String): String? = chapterStates[episodeId]?.error
+    fun refreshChapters(episodeId: String) = externalFeedsController.refreshChapters(episodeId)
 
-    fun refreshChapters(episodeId: String) {
-        chapterJobs.remove(episodeId)?.cancel()
-        aiController.resetGeneratedChapters(episodeId)
-        val base = baseEpisode(episodeId) ?: return
-        chapterStates = chapterStates - episodeId
-        val shown = show(base.showId)
-        val feedUrlToInvalidate = shown?.feedUrl?.takeIf { base.chaptersUrl.isNullOrBlank() && it.isNotBlank() }
-        val chaptersUrlToInvalidate = base.chaptersUrl?.takeIf { it.isNotBlank() }
-        if (feedUrlToInvalidate != null || chaptersUrlToInvalidate != null) {
-            viewModelScope.launch {
-                withContext(Dispatchers.IO) {
-                    if (feedUrlToInvalidate != null) feedRepository.invalidateFeed(feedUrlToInvalidate)
-                    if (chaptersUrlToInvalidate != null) feedRepository.invalidateChapters(chaptersUrlToInvalidate)
-                }
-                ensureChapters(episodeId)
-            }
-        } else {
-            ensureChapters(episodeId)
-        }
-    }
-
-    fun ensureChapters(episodeId: String) {
-        val base = baseEpisode(episodeId) ?: return
-        val state = chapterStates[episodeId]
-        if (state?.checked == true || state?.loading == true) return
-        val savedAi = aiChapters[episodeId]
-        if (!savedAi.isNullOrEmpty()) {
-            chapterStates = chapterStates + (episodeId to ChapterLoadState(
-                chapters = savedAi,
-                origin = "Gemini 生成（AI 章节）",
-                checked = true,
-            ))
-            return
-        }
-        if (base.chapters.isNotEmpty()) {
-            chapterStates = chapterStates + (episodeId to ChapterLoadState(
-                chapters = base.chapters,
-                origin = base.chaptersOrigin.ifBlank { "节目 RSS 内联章节" },
-                checked = true,
-            ))
-            return
-        }
-        val shown = show(base.showId)
-        val chaptersUrl = base.chaptersUrl
-        if (chaptersUrl.isNullOrBlank() && (shown == null || shown.feedUrl.isBlank())) {
-            chapterStates = chapterStates + (episodeId to ChapterLoadState(
-                origin = "该单集没有 RSS 章节来源",
-                checked = true,
-            ))
-            return
-        }
-        chapterStates = chapterStates + (episodeId to ChapterLoadState(loading = true))
-        val job = viewModelScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    if (!chaptersUrl.isNullOrBlank()) {
-                        val list = feedRepository.loadChapters(chaptersUrl)
-                        ChapterLoadState(
-                            chapters = list,
-                            origin = "Podcast Chapters JSON（RSS 链接）",
-                            checked = true,
-                        )
-                    } else {
-                        val feed = feedRepository.loadFeed(shown!!.feedUrl)
-                        val item = matchFeedItem(base, feed)
-                            ?: throw java.io.IOException("节目 RSS 中未找到本集（可能已滚出 feed 或标题有改动）")
-                        when {
-                            item.chapters.isNotEmpty() -> ChapterLoadState(
-                                chapters = item.chapters,
-                                origin = "节目 RSS 内联章节（psc:chapter）",
-                                checked = true,
-                            )
-                            !item.chaptersUrl.isNullOrBlank() -> {
-                                val list = feedRepository.loadChapters(item.chaptersUrl!!)
-                                ChapterLoadState(
-                                    chapters = list,
-                                    origin = "Podcast Chapters JSON（RSS 链接）",
-                                    checked = true,
-                                )
-                            }
-                            else -> ChapterLoadState(
-                                chapters = emptyList(),
-                                origin = "该集 RSS 未提供章节数据",
-                                checked = true,
-                            )
-                        }
-                    }
-                }
-            }
-            if (chapterStates[episodeId]?.loading != true) return@launch
-            result.onSuccess { chapterStates = chapterStates + (episodeId to it) }
-                .onFailure { error ->
-                    if (error is CancellationException) return@onFailure
-                    chapterStates = chapterStates + (episodeId to ChapterLoadState(
-                        origin = "章节加载失败",
-                        error = error.message ?: error.javaClass.simpleName,
-                        checked = true,
-                    ))
-                }
-        }
-        chapterJobs[episodeId] = job
-    }
+    fun ensureChapters(episodeId: String) = externalFeedsController.ensureChapters(episodeId)
 
     // ---------- Gemini：配置 / 连接测试 / 广告扫描 / 章节 / 问答（委托 AIController） ----------
     fun saveAiKey(raw: String): Boolean = aiController.saveAiKey(raw)
@@ -2024,15 +1854,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun aiDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> =
         aiController.aiDefineWord(word, sentenceEn, sentenceZh)
 
-    private fun matchFeedItem(base: Episode, feed: RssFeed): RssItem? {
-        val catalogId = base.id.removePrefix("${base.showId}:")
-        feed.items.firstOrNull { it.guid == catalogId }?.let { return it }
-        val wanted = normalizeTitle(base.title)
-        return feed.items.firstOrNull { normalizeTitle(it.title) == wanted }
-    }
+    // ---------- OPML 订阅导入导出（委托 ExternalFeedsController） ----------
+    fun exportOpml(): String = externalFeedsController.exportOpml()
 
-    private fun normalizeTitle(text: String): String =
-        text.lowercase(Locale.US).replace(Regex("[^a-z0-9\\u4e00-\\u9fff]+"), "")
+    fun applyImportedOpml(xml: String): String = externalFeedsController.applyImportedOpml(xml)
+
+    fun exportOpmlToUri(uri: Uri) = externalFeedsController.exportOpmlToUri(uri.toString())
+
+    fun importOpmlFromUri(uri: Uri) = externalFeedsController.importOpmlFromUri(uri.toString())
 
     // ---------- 离线 ASR（Vosk，委托 AsrController） ----------
     fun downloadAsrModel(force: Boolean = false) = asrController.downloadModel(force)
@@ -2055,81 +1884,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun hasAsrCache(episodeId: String): Boolean = asrController.hasAsrCache(episodeId)
-
-    // ---------- OPML 订阅导入导出 ----------
-    fun exportOpml(): String {
-        val feeds = shows.filter { it.id in subscriptions && it.feedUrl.isNotBlank() }
-            .map {
-                OpmlFeed(
-                    title = it.name,
-                    xmlUrl = it.feedUrl,
-                    htmlUrl = if (it.external) "" else "https://lzoreal.github.io/MyTranscript/",
-                )
-            }
-        return OpmlCodec.build("MyTranscript 订阅", feeds)
-    }
-
-    fun applyImportedOpml(xml: String): String {
-        val feeds = OpmlCodec.parse(xml)
-        if (feeds.isEmpty()) throw IllegalArgumentException("没有找到带 xmlUrl 的订阅源")
-        fun matchedShow(feed: OpmlFeed) = shows.firstOrNull { s ->
-            !s.external && (
-                (s.feedUrl.isNotBlank() && feed.xmlUrl.equals(s.feedUrl, ignoreCase = true)) ||
-                    feed.title.equals(s.name, ignoreCase = true) ||
-                    (s.slug != null && feed.xmlUrl.contains("/${s.slug}/feed.xml", ignoreCase = true))
-                )
-        }
-        val matchedIds = feeds.mapNotNull { matchedShow(it)?.id }.toSet()
-        val added = matchedIds - subscriptions
-        subscriptions = subscriptions + matchedIds
-        prefs.subscriptions = subscriptions
-        var externalAdded = 0
-        var invalid = 0
-        feeds.filter { matchedShow(it) == null }.forEach { feed ->
-            val normalized = ExternalFeedMapper.normalizeUrl(feed.xmlUrl)
-            if (normalized == null) {
-                invalid++
-            } else if (registerExternalFeed(normalized)) {
-                externalAdded++
-            }
-        }
-        return "OPML：${feeds.size} 个源，匹配 ${matchedIds.size} 个内置节目，新增订阅 ${added.size} 个" +
-            if (externalAdded > 0) " · $externalAdded 个外部 RSS 已开始抓取" else "" +
-                if (invalid > 0) " · $invalid 个无效地址已跳过" else ""
-    }
-
-    fun exportOpmlToUri(uri: Uri) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val payload = exportOpml()
-                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        ?: error("无法打开输出文件")
-                }.isSuccess
-            }
-            toast(if (ok) "已导出 OPML（${subscriptions.size} 个订阅）" else "OPML 导出失败")
-        }
-    }
-
-    fun importOpmlFromUri(uri: Uri) {
-        viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: error("无法打开输入文件")
-                }.getOrNull()
-            }
-            if (text == null) {
-                toast("OPML 导入失败：无法读取所选文件")
-                return@launch
-            }
-            runCatching { applyImportedOpml(text) }
-                .onSuccess { toast(it) }
-                .onFailure { toast("OPML 导入失败：${it.message ?: "文件格式不正确"}") }
-        }
-    }
 
     // ---------- 插件 ----------
     fun applyPluginCards(value: Boolean) {
@@ -2362,7 +2116,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val last = prefs.lastRefreshAt
         if (last > 0L && now - last < hours * 3600_000L) return
         prefs.lastRefreshAt = now
-        externalFeedUrls.forEach { url -> loadExternalFeed(url, force = true, notify = false) }
+        externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = true, notify = false) }
     }
 
     /** 手动刷新全部外部 RSS；没有外部源时刷新当前内置节目目录提示。 */
@@ -2372,7 +2126,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         prefs.lastRefreshAt = System.currentTimeMillis()
-        externalFeedUrls.forEach { url -> loadExternalFeed(url, force = true, notify = false) }
+        externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = true, notify = false) }
         toast("正在刷新 ${externalFeedUrls.size} 个外部 RSS 源…")
     }
 
@@ -3490,14 +3244,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { aiController.cancelAll() }
         runCatching { chartsController.cancel() }
         runCatching { asrController.cancelAll() }
+        runCatching { externalFeedsController.cancelAll() }
         runCatching { radioScheduleLoader.cancel() }
         listOf(
             tickJob, radioJob, radioNowPlayingJob, transcriptJob,
         ).forEach { it?.cancel() }
-        listOf(externalJobs, chapterJobs).forEach { jobs ->
-            jobs.values.forEach { it.cancel() }
-            jobs.clear()
-        }
         runCatching { updateProgressFromPlayback(save = true) }
         runCatching { persistListenLog() }
         playback.release()
