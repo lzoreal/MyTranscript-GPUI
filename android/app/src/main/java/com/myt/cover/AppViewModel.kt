@@ -47,6 +47,35 @@ import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidExternalFeedsGateway
+import com.myt.cover.feature.AndroidAdSkipPrefs
+import com.myt.cover.feature.AndroidAiPrefs
+import com.myt.cover.feature.AndroidAsrPrefs
+import com.myt.cover.feature.AndroidBackupSyncPrefs
+import com.myt.cover.feature.AndroidChartsPrefs
+import com.myt.cover.feature.AndroidExternalFeedsPrefs
+import com.myt.cover.feature.AndroidFloatingSubtitlePrefs
+import com.myt.cover.feature.AndroidNotesPrefs
+import com.myt.cover.feature.AndroidPluginPrefs
+import com.myt.cover.feature.AndroidRadioPrefs
+import com.myt.cover.feature.AndroidSettingsPrefs
+import com.myt.cover.feature.AndroidListenStatsPrefs
+import com.myt.cover.feature.AndroidProgressPrefs
+import com.myt.cover.feature.AndroidTranscriptCacheGateway
+import com.myt.cover.feature.ListenStatsController
+import com.myt.cover.feature.ProgressController
+import com.myt.cover.feature.TranscriptCacheController
+import com.myt.cover.feature.LibraryResolver
+import com.myt.cover.feature.PlaybackFlowController
+import com.myt.cover.feature.SleepTimerState
+import com.myt.cover.feature.applySyncPrefsToControllers
+import com.myt.cover.feature.buildSyncSnapshot
+import com.myt.cover.feature.VideoController
+import com.myt.cover.feature.LocalDataWiper
+import com.myt.cover.feature.PlaybackCoordinator
+import com.myt.cover.feature.PlaybackEventHandler
+import com.myt.cover.feature.toggleSubscriptionAction
+import com.myt.cover.feature.toggleFavoriteAction
+import com.myt.cover.feature.clearProgressAction
 import com.myt.cover.feature.SettingsController
 import com.myt.cover.feature.SettingsPrefs
 import com.myt.cover.feature.SettingsState
@@ -226,24 +255,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 状态与任务在 ChartsController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var chartsState by mutableStateOf(ChartsState())
         private set
-    private val chartsPrefs = object : ChartsPrefs {
-        override var chartFeedMap: Map<String, String>
-            get() = prefs.chartFeedMap
-            set(value) { prefs.chartFeedMap = value }
-    }
+    private val chartsPrefs = AndroidChartsPrefs(prefs)
     private val chartsGateway: AndroidChartsGateway by lazy { AndroidChartsGateway(getApplication()) }
     private val chartsController: ChartsController by lazy {
         ChartsController(
-            scope = viewModelScope,
-            gateway = chartsGateway,
-            prefs = chartsPrefs,
-            isRegisteredFeed = { feed -> feed in externalFeedUrls },
+            scope = viewModelScope, gateway = chartsGateway,
+            prefs = chartsPrefs, isRegisteredFeed = { feed -> feed in externalFeedUrls },
             registerFeed = { feed -> registerExternalFeed(feed) },
             hasSubscribedShowNamed = { name ->
                 externalShows.any { it.name.equals(name, ignoreCase = true) && it.id in subscriptions }
             },
-            toast = { msg -> toast(msg) },
-            onChange = { chartsState = it },
+            toast = { msg -> toast(msg) }, onChange = { chartsState = it },
             initial = chartsState,
         )
     }
@@ -280,95 +302,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 播放/单集页的「分享」面板目标单集；null 时面板关闭。 */
     var shareEpisodeId by mutableStateOf<String?>(null)
         private set
-    /** 设置 → 缓存面板的真实磁盘占用：文字稿/译文缓存与远程封面临时文件。 */
-    var transcriptCacheInfo by mutableStateOf(CacheInfo(0, 0L))
-        private set
-    var coverCacheInfo by mutableStateOf(CacheInfo(0, 0L))
-        private set
     // ---------- 设置：播放/阅读/外观/网络/模块/下载策略（委托 SettingsController） ----------
     private var settingsState by mutableStateOf(SettingsState())
         private set
-    private val settingsPrefs = object : SettingsPrefs {
-        override var speed: Float
-            get() = prefs.speed
-            set(value) { prefs.speed = value }
-        override var bilingual: Boolean
-            get() = prefs.bilingual
-            set(value) { prefs.bilingual = value }
-        override var autoNext: Boolean
-            get() = prefs.autoNext
-            set(value) { prefs.autoNext = value }
-        override var skipIntro: Boolean
-            get() = prefs.skipIntro
-            set(value) { prefs.skipIntro = value }
-        override var gapless: Boolean
-            get() = prefs.gapless
-            set(value) { prefs.gapless = value }
-        override var seekBackSec: Int
-            get() = prefs.seekBackSec
-            set(value) { prefs.seekBackSec = value }
-        override var seekForwardSec: Int
-            get() = prefs.seekForwardSec
-            set(value) { prefs.seekForwardSec = value }
-        override var readerFontSp: Float
-            get() = prefs.readerFontSp
-            set(value) { prefs.readerFontSp = value }
-        override var readerLead: Float
-            get() = prefs.readerLead
-            set(value) { prefs.readerLead = value }
-        override var autoScroll: Boolean
-            get() = prefs.autoScroll
-            set(value) { prefs.autoScroll = value }
-        override var wallCols: Int
-            get() = prefs.wallCols
-            set(value) { prefs.wallCols = value }
-        override var wallpaper: String
-            get() = prefs.wallpaper
-            set(value) { prefs.wallpaper = value }
-        override var tintStrength: Float
-            get() = prefs.tintStrength
-            set(value) { prefs.tintStrength = value }
-        override var wifiOnlyDownload: Boolean
-            get() = prefs.wifiOnlyDownload
-            set(value) { prefs.wifiOnlyDownload = value }
-        override var downloadTranscript: Boolean
-            get() = prefs.downloadTranscript
-            set(value) { prefs.downloadTranscript = value }
-        override var moduleNotes: Boolean
-            get() = prefs.moduleNotes
-            set(value) { prefs.moduleNotes = value }
-        override var moduleStats: Boolean
-            get() = prefs.moduleStats
-            set(value) { prefs.moduleStats = value }
-        override var netMode: String
-            get() = prefs.netMode
-            set(value) { prefs.netMode = value }
-        override var mirrorBase: String
-            get() = prefs.mirrorBase
-            set(value) { prefs.mirrorBase = value }
-        override var refreshHours: Int
-            get() = prefs.refreshHours
-            set(value) { prefs.refreshHours = value }
-        override var autoInbox: Boolean
-            get() = prefs.autoInbox
-            set(value) { prefs.autoInbox = value }
-        override var inboxSubsOnly: Boolean
-            get() = prefs.inboxSubsOnly
-            set(value) { prefs.inboxSubsOnly = value }
-        override var autoDownloadLatest: Boolean
-            get() = prefs.autoDownloadLatest
-            set(value) { prefs.autoDownloadLatest = value }
-    }
+    private val settingsPrefs = AndroidSettingsPrefs(prefs)
     private val settingsController: SettingsController by lazy {
         SettingsController(
-            prefs = settingsPrefs,
-            applyNetRoute = { mode, mirror -> NetRoute.apply(mode, mirror) },
-            currentNetMode = { NetRoute.mode.key },
-            onSpeedChanged = { value -> playback.setSpeed(value) },
-            toast = { msg -> toast(msg) },
-            onChange = { settingsState = it },
-            wallpaperLabel = { key -> wallpaperLabel(key) },
-            tintStrengthLabel = { v -> tintStrengthLabel(v) },
+            prefs = settingsPrefs, applyNetRoute = { mode, mirror -> NetRoute.apply(mode, mirror) },
+            currentNetMode = { NetRoute.mode.key }, onSpeedChanged = { value -> playback.setSpeed(value) },
+            toast = { msg -> toast(msg) }, onChange = { settingsState = it },
+            wallpaperLabel = { key -> wallpaperLabel(key) }, tintStrengthLabel = { v -> tintStrengthLabel(v) },
             validWallpapers = WALLPAPERS.map { it.first }.toSet(),
         ).also { settingsState = it.state }
     }
@@ -404,15 +347,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val downloadsGateway: AndroidDownloadsGateway by lazy { AndroidDownloadsGateway(getApplication()) }
     private val downloadsController: DownloadsController by lazy {
         DownloadsController(
-            scope = viewModelScope,
-            gateway = downloadsGateway,
-            wifiOnly = { wifiOnlyDownload },
-            onUnmetered = { isOnUnmeteredTransport() },
-            downloadTranscript = { downloadTranscript },
-            episodeById = { id -> episode(id) },
+            scope = viewModelScope, gateway = downloadsGateway,
+            wifiOnly = { wifiOnlyDownload }, onUnmetered = { isOnUnmeteredTransport() },
+            downloadTranscript = { downloadTranscript }, episodeById = { id -> episode(id) },
             showNameOf = { id -> show(id)?.name.orEmpty() },
-            ensureTranscript = { ep -> transcriptRepository.load(ep, force = false) },
-            toast = { msg -> toast(msg) },
+            ensureTranscript = { ep -> transcriptRepository.load(ep, force = false) }, toast = { msg -> toast(msg) },
             onChange = { downloadsState = it },
         )
     }
@@ -423,29 +362,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 外部 RSS 源 / 真实章节（委托 ExternalFeedsController） ----------
     private var externalFeedsState by mutableStateOf(ExternalFeedsState())
         private set
-    private val externalFeedsPrefs = object : ExternalFeedsPrefs {
-        override var externalFeeds: List<String>
-            get() = prefs.externalFeeds
-            set(value) { prefs.externalFeeds = value }
-        override var subscriptions: Set<String>
-            get() = prefs.subscriptions
-            set(value) { prefs.subscriptions = value }
-    }
+    private val externalFeedsPrefs = AndroidExternalFeedsPrefs(prefs)
     private val externalFeedsGateway: AndroidExternalFeedsGateway by lazy {
         AndroidExternalFeedsGateway(getApplication())
     }
     private val externalFeedsController: ExternalFeedsController by lazy {
         ExternalFeedsController(
-            scope = viewModelScope,
-            gateway = externalFeedsGateway,
-            prefs = externalFeedsPrefs,
-            io = Dispatchers.IO,
-            baseEpisode = { id -> episodeOrNull(id) },
-            showOf = { id -> show(id) },
-            shows = { shows },
-            subscriptions = { subscriptions },
-            setSubscriptions = { next -> subscriptions = next },
-            aiChapters = { aiChapters },
+            scope = viewModelScope, gateway = externalFeedsGateway,
+            prefs = externalFeedsPrefs, io = Dispatchers.IO,
+            baseEpisode = { id -> episodeOrNull(id) }, showOf = { id -> show(id) },
+            shows = { shows }, subscriptions = { subscriptions },
+            setSubscriptions = { next -> subscriptions = next }, aiChapters = { aiChapters },
             resetGeneratedChapters = { id -> aiController.resetGeneratedChapters(id) },
             onAutoDownloadLatest = { latest ->
                 if (autoDownloadLatest && !isDownloaded(latest.id) && downloadFraction(latest.id) == null) {
@@ -456,8 +383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onEpisodesRemoved = { removed ->
                 if (selectedEpisodeId in removed) selectedEpisodeId = data?.episodesById?.values?.firstOrNull()?.id
             },
-            toast = { msg -> toast(msg) },
-            onChange = { externalFeedsState = it },
+            toast = { msg -> toast(msg) }, onChange = { externalFeedsState = it },
             initial = externalFeedsState,
         )
     }
@@ -472,24 +398,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 状态与任务在 AsrController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var asrState by mutableStateOf(AsrState())
         private set
-    private val asrPrefs = object : AsrPrefs {
-        override var modelConfirmed: Boolean
-            get() = prefs.asrModelConfirmed
-            set(value) { prefs.asrModelConfirmed = value }
-    }
+    private val asrPrefs = AndroidAsrPrefs(prefs)
     private val asrGateway: AndroidAsrGateway by lazy { AndroidAsrGateway(getApplication()) }
     private val asrController: AsrController by lazy {
         AsrController(
-            scope = viewModelScope,
-            gateway = asrGateway,
-            prefs = asrPrefs,
-            io = Dispatchers.IO,
+            scope = viewModelScope, gateway = asrGateway,
+            prefs = asrPrefs, io = Dispatchers.IO,
             localDownloadFile = { id -> localDownloadFile(id) },
-            onTranscriptReady = { id, result ->
-                if (transcriptEpisodeId == id) transcriptState = TranscriptUiState.Ready(result)
-            },
-            toast = { msg -> toast(msg) },
-            onChange = { asrState = it },
+            onTranscriptReady = { id, result -> transcriptCacheController.onAsrTranscriptReady(id, result) },
+            toast = { msg -> toast(msg) }, onChange = { asrState = it },
             initial = asrState,
         )
     }
@@ -510,11 +427,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val localFilesController: LocalFilesController by lazy {
         LocalFilesController(
-            scope = viewModelScope,
-            gateway = AndroidLocalFilesGateway(getApplication(), asrRepository),
+            scope = viewModelScope, gateway = AndroidLocalFilesGateway(getApplication(), asrRepository),
             persist = { items -> prefs.localFilesJson = LocalFilesCodec.encode(items) },
-            otherAsrBusy = { asrController.isAnyTranscribing() },
-            toast = { msg -> toast(msg) },
+            otherAsrBusy = { asrController.isAnyTranscribing() }, toast = { msg -> toast(msg) },
             onChange = { localFilesState = it },
         )
     }
@@ -533,20 +448,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 电台（委托 RadioController） ----------
     private var radioState by mutableStateOf(RadioState())
         private set
-    private val radioPrefs = object : RadioPrefs {
-        override var radioFavoritesJson: String
-            get() = prefs.radioFavoritesJson
-            set(value) { prefs.radioFavoritesJson = value }
-    }
+    private val radioPrefs = AndroidRadioPrefs(prefs)
     private val radioGateway: AndroidRadioGateway by lazy { AndroidRadioGateway(getApplication()) }
     private val radioController: RadioController by lazy {
         RadioController(
-            scope = viewModelScope,
-            gateway = radioGateway,
-            prefs = radioPrefs,
-            io = Dispatchers.IO,
-            toast = { msg -> toast(msg) },
-            onChange = { radioState = it },
+            scope = viewModelScope, gateway = radioGateway,
+            prefs = radioPrefs, io = Dispatchers.IO,
+            toast = { msg -> toast(msg) }, onChange = { radioState = it },
             initial = radioState,
         )
     }
@@ -570,23 +478,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 学习卡片插件（委托 PluginController） ----------
     private var pluginState by mutableStateOf(PluginState(cardsEnabled = prefs.pluginCardsEnabled))
         private set
-    private val pluginPrefs = object : PluginPrefs {
-        override var pluginCardsEnabled: Boolean
-            get() = prefs.pluginCardsEnabled
-            set(value) { prefs.pluginCardsEnabled = value }
-        override var pluginsJson: String
-            get() = prefs.pluginsJson
-            set(value) { prefs.pluginsJson = value }
-    }
+    private val pluginPrefs = AndroidPluginPrefs(prefs)
     private val pluginGateway: AndroidPluginGateway by lazy { AndroidPluginGateway(getApplication()) }
     private val pluginController: PluginController by lazy {
         PluginController(
-            scope = viewModelScope,
-            gateway = pluginGateway,
-            prefs = pluginPrefs,
-            io = Dispatchers.IO,
-            toast = { msg -> toast(msg) },
-            onChange = { pluginState = it },
+            scope = viewModelScope, gateway = pluginGateway,
+            prefs = pluginPrefs, io = Dispatchers.IO,
+            toast = { msg -> toast(msg) }, onChange = { pluginState = it },
             initial = pluginState,
         )
     }
@@ -597,38 +495,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 状态与任务在 BackupSyncController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var backupSyncState by mutableStateOf(
         BackupSyncState(
-            autoBackup = prefs.autoBackup,
-            lastBackupDate = prefs.lastBackupDate,
-            syncEnabled = prefs.syncEnabled,
-            webDavUrl = prefs.webDavUrl,
-            webDavUser = prefs.webDavUser,
-            lastSyncAt = prefs.lastSyncAt,
+            autoBackup = prefs.autoBackup, lastBackupDate = prefs.lastBackupDate,
+            syncEnabled = prefs.syncEnabled, webDavUrl = prefs.webDavUrl,
+            webDavUser = prefs.webDavUser, lastSyncAt = prefs.lastSyncAt,
         )
     )
         private set
-    private val backupSyncPrefs = object : BackupSyncPrefs {
-        override fun saveAutoBackup(enabled: Boolean) { prefs.autoBackup = enabled }
-        override fun saveLastBackupDate(date: String) { prefs.lastBackupDate = date }
-        override fun saveSyncEnabled(enabled: Boolean) { prefs.syncEnabled = enabled }
-        override fun saveWebDav(url: String, user: String) {
-            prefs.webDavUrl = url
-            prefs.webDavUser = user
-        }
-        override fun saveLastSyncAt(ms: Long) { prefs.lastSyncAt = ms }
-    }
+    private val backupSyncPrefs = AndroidBackupSyncPrefs(prefs)
     private val backupSyncGateway: AndroidBackupSyncGateway by lazy {
         AndroidBackupSyncGateway(getApplication(), webDavSecretStore)
     }
     private val backupSyncController: BackupSyncController by lazy {
         BackupSyncController(
-            scope = viewModelScope,
-            gateway = backupSyncGateway,
-            prefs = backupSyncPrefs,
-            snapshot = { currentSyncSnapshot() },
-            applySnapshot = { merged -> applyMergedSnapshot(merged) },
-            toast = { msg -> toast(msg) },
-            onChange = { backupSyncState = it },
-            initial = backupSyncState,
+            scope = viewModelScope, gateway = backupSyncGateway,
+            prefs = backupSyncPrefs, snapshot = { currentSyncSnapshot() },
+            applySnapshot = { merged -> applyMergedSnapshot(merged) }, toast = { msg -> toast(msg) },
+            onChange = { backupSyncState = it }, initial = backupSyncState,
         )
     }
     val autoBackup: Boolean get() = backupSyncState.autoBackup
@@ -647,37 +529,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 文字稿 / 悬浮字幕模块（委托 FloatingSubtitleController） ----------
     private var floatingState by mutableStateOf(
         FloatingSubtitleState(
-            transcriptModule = prefs.moduleTranscript,
-            floatModule = prefs.moduleFloat,
+            transcriptModule = prefs.moduleTranscript, floatModule = prefs.moduleFloat,
         )
     )
         private set
-    private val floatingPrefs = object : FloatingSubtitlePrefs {
-        override var moduleTranscript: Boolean
-            get() = prefs.moduleTranscript
-            set(value) { prefs.moduleTranscript = value }
-        override var moduleFloat: Boolean
-            get() = prefs.moduleFloat
-            set(value) { prefs.moduleFloat = value }
-    }
+    private val floatingPrefs = AndroidFloatingSubtitlePrefs(prefs)
     private val floatingGateway: AndroidFloatingGateway by lazy { AndroidFloatingGateway(getApplication()) }
     private val floatingController: FloatingSubtitleController by lazy {
         FloatingSubtitleController(
-            gateway = floatingGateway,
-            prefs = floatingPrefs,
-            playbackState = { playbackState },
-            episodeById = { id -> episode(id) },
-            currentEpisode = { currentEpisode() },
-            showNameOf = { id -> show(id)?.name.orEmpty() },
-            transcriptEpisodeId = { transcriptEpisodeId },
-            transcriptState = { transcriptState },
-            transcriptLines = { id -> transcriptLinesFor(id) },
-            ensureTranscript = { id -> ensureTranscript(id) },
-            elapsedSec = { ep -> elapsedSecFor(ep) },
-            bilingual = { bilingual },
-            toast = { msg -> toast(msg) },
-            onChange = { floatingState = it },
-            initial = floatingState,
+            gateway = floatingGateway, prefs = floatingPrefs,
+            playbackState = { playbackState }, episodeById = { id -> episode(id) },
+            currentEpisode = { currentEpisode() }, showNameOf = { id -> show(id)?.name.orEmpty() },
+            transcriptEpisodeId = { transcriptCacheController.state.episodeId },
+            transcriptState = { transcriptState }, transcriptLines = { id -> transcriptLinesFor(id) },
+            ensureTranscript = { id -> ensureTranscript(id) }, elapsedSec = { ep -> elapsedSecFor(ep) },
+            bilingual = { bilingual }, toast = { msg -> toast(msg) },
+            onChange = { floatingState = it }, initial = floatingState,
         )
     }
     val moduleTranscript: Boolean get() = floatingState.transcriptModule
@@ -691,46 +558,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 以下 JSON 偏好在启动 IO 阶段 hydrate（首帧先空集合占位，Compose 自动刷新），不在主线程构造期解码。
     private var notesState by mutableStateOf(NotesState(intensiveCollapsed = prefs.intensiveCollapsed))
         private set
-    private val notesPrefs = object : NotesPrefs {
-        override var excerptsJson: String
-            get() = prefs.excerptsJson
-            set(value) { prefs.excerptsJson = value }
-        override var notesJson: String
-            get() = prefs.notesJson
-            set(value) { prefs.notesJson = value }
-        override var bookmarksJson: String
-            get() = prefs.bookmarksJson
-            set(value) { prefs.bookmarksJson = value }
-        override var queueJson: String
-            get() = prefs.queueJson
-            set(value) { prefs.queueJson = value }
-        override var inboxReadJson: String
-            get() = prefs.inboxReadJson
-            set(value) { prefs.inboxReadJson = value }
-        override var inboxRemovedJson: String
-            get() = prefs.inboxRemovedJson
-            set(value) { prefs.inboxRemovedJson = value }
-        override var vocabJson: String
-            get() = prefs.vocabJson
-            set(value) { prefs.vocabJson = value }
-        override var intensiveProgressJson: String
-            get() = prefs.intensiveProgressJson
-            set(value) { prefs.intensiveProgressJson = value }
-        override var intensiveCollapsed: Boolean
-            get() = prefs.intensiveCollapsed
-            set(value) { prefs.intensiveCollapsed = value }
-    }
+    private val notesPrefs = AndroidNotesPrefs(prefs)
     private val notesGateway: AndroidNotesGateway by lazy { AndroidNotesGateway(getApplication()) }
     private val notesController: NotesController by lazy {
         NotesController(
-            scope = viewModelScope,
-            gateway = notesGateway,
-            prefs = notesPrefs,
-            io = Dispatchers.IO,
-            episodeById = { id -> episode(id) },
-            showNameOf = { id -> show(id)?.name.orEmpty() },
-            transcriptLines = { id -> transcriptLinesFor(id) },
-            elapsedSec = { ep -> elapsedSecFor(ep) },
+            scope = viewModelScope, gateway = notesGateway,
+            prefs = notesPrefs, io = Dispatchers.IO,
+            episodeById = { id -> episode(id) }, showNameOf = { id -> show(id)?.name.orEmpty() },
+            transcriptLines = { id -> transcriptLinesFor(id) }, elapsedSec = { ep -> elapsedSecFor(ep) },
             onJump = { ep, ms ->
                 if (screen != Screen.EpisodeDetail(ep.id)) navigate(Screen.EpisodeDetail(ep.id))
                 val state = playbackState
@@ -742,8 +577,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             },
             onStartRepeatCurrent = { ep, lines, loops -> startRepeatCurrent(ep, lines, loops) },
-            toast = { msg -> toast(msg) },
-            onChange = { notesState = it },
+            toast = { msg -> toast(msg) }, onChange = { notesState = it },
             initial = notesState,
         )
     }
@@ -764,25 +598,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         AdSkipState(skipAds = prefs.skipAds, skipLevel = SkipLevel.fromKey(prefs.skipLevel))
     )
         private set
-    private val adSkipPrefs = object : AdSkipPrefs {
-        override var skipAds: Boolean
-            get() = prefs.skipAds
-            set(value) { prefs.skipAds = value }
-        override var skipLevel: String
-            get() = prefs.skipLevel
-            set(value) { prefs.skipLevel = value }
-        override var adEditsJson: String
-            get() = prefs.adEditsJson
-            set(value) { prefs.adEditsJson = value }
-    }
+    private val adSkipPrefs = AndroidAdSkipPrefs(prefs)
     private val adSkipController: AdSkipController by lazy {
         AdSkipController(
-            prefs = adSkipPrefs,
-            episodeById = { id -> episode(id) },
-            currentEpisode = { currentEpisode() },
-            transcriptLines = { id -> transcriptLinesFor(id) },
-            elapsedSec = { ep -> elapsedSecFor(ep) },
-            aiAdRanges = { id -> aiAdRanges[id].orEmpty() },
+            prefs = adSkipPrefs, episodeById = { id -> episode(id) },
+            currentEpisode = { currentEpisode() }, transcriptLines = { id -> transcriptLinesFor(id) },
+            elapsedSec = { ep -> elapsedSecFor(ep) }, aiAdRanges = { id -> aiAdRanges[id].orEmpty() },
             playbackState = { playbackState },
             onJump = { ep, target ->
                 val state = playbackState
@@ -797,8 +618,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 playback.seekTo(toMs)
                 progress = progress + (id to toMs)
             },
-            toast = { msg -> toast(msg) },
-            onChange = { adSkipState = it },
+            toast = { msg -> toast(msg) }, onChange = { adSkipState = it },
             initial = adSkipState,
         )
     }
@@ -811,44 +631,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 状态与任务在 AIController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var aiState by mutableStateOf(AiState(model = GeminiProtocol.normalizeModel(prefs.aiModel)))
         private set
-    private val aiPrefs = object : AiPrefs {
-        override var model: String
-            get() = prefs.aiModel
-            set(value) { prefs.aiModel = value }
-        override var adsJson: String
-            get() = prefs.aiAdsJson
-            set(value) { prefs.aiAdsJson = value }
-        override var chaptersJson: String
-            get() = prefs.aiChaptersJson
-            set(value) { prefs.aiChaptersJson = value }
-    }
+    private val aiPrefs = AndroidAiPrefs(prefs)
     private val aiGateway: AndroidAiGateway by lazy { AndroidAiGateway(getApplication()) }
     private val aiController: AIController by lazy {
         AIController(
-            scope = viewModelScope,
-            gateway = aiGateway,
-            prefs = aiPrefs,
-            io = Dispatchers.IO,
+            scope = viewModelScope, gateway = aiGateway,
+            prefs = aiPrefs, io = Dispatchers.IO,
             episodeInfo = { id -> episode(id)?.let { AiEpisode(it.title, it.durationSec) } },
             transcriptLines = { id -> transcriptLinesFor(id) },
             askSearch = { id, q ->
                 val lines = transcriptLinesFor(id)
                 if (lines.isEmpty()) emptyList() else EpisodeAsk.searchLines(lines, q).take(EpisodeAsk.HIT_ROWS)
             },
-            toast = { msg -> toast(msg) },
-            onChange = { aiState = it },
+            toast = { msg -> toast(msg) }, onChange = { aiState = it },
             onChaptersGenerated = { id, chapters ->
                 externalFeedsController.putChapters(
                     id,
                     ChapterLoadState(
-                        chapters = chapters,
-                        origin = "Gemini 生成（AI 章节）",
+                        chapters = chapters, origin = "Gemini 生成（AI 章节）",
                         checked = true,
                     )
                 )
             },
-            cancelChapterLoad = { id -> externalFeedsController.cancelChapterLoad(id) },
-            initial = aiState,
+            cancelChapterLoad = { id -> externalFeedsController.cancelChapterLoad(id) }, initial = aiState,
         )
     }
     val aiModel: String get() = aiState.model
@@ -880,32 +685,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val askSearched: Boolean get() = aiState.askSearched
     val askEpisodeId: String? get() = aiState.askEpisodeId
 
-    var sleepKey by mutableStateOf("off")
-        private set
+    private var sleepState by mutableStateOf(SleepTimerState())
+    val sleepKey: String get() = sleepState.key
     val sleepLabel: String get() = SLEEP_OPTIONS.firstOrNull { it.key == sleepKey }?.label ?: "关"
-    private var sleepEndsAtMs: Long? = null
-    private var sleepAtEnd = false
+    private val playbackFlowController: PlaybackFlowController by lazy {
+        PlaybackFlowController(
+            playbackState = { playbackState }, episodeById = { episode(it) },
+            episodesOf = { episodesOf(it) }, liveStationActive = { liveStation() != null },
+            progress = { progress }, onProgress = { progress = it },
+            saveProgress = { prefs.saveProgress(it) }, autoNext = { autoNext },
+            gapless = { gapless }, onPause = { playback.pause() },
+            onPlayEpisode = { playEpisode(it) }, onChange = { sleepState = it },
+            toast = { msg -> toast(msg) },
+        )
+    }
 
-    var transcriptState by mutableStateOf<TranscriptUiState>(TranscriptUiState.Idle)
-        private set
-    private var transcriptEpisodeId: String? = null
-    private var transcriptJob: Job? = null
+    val transcriptState: TranscriptUiState get() = transcriptCacheController.state.transcriptState
+    val transcriptCacheInfo: CacheInfo get() = transcriptCacheController.state.transcriptCacheInfo
+    val coverCacheInfo: CacheInfo get() = transcriptCacheController.state.coverCacheInfo
 
-    private var lastShownError: String? = null
-    private var lastProgressUiAt = 0L
-    private var lastProgressSaveAt = 0L
-    private var lastListenTickAt = 0L
-    private var listenLogDirty = false
-    /** 收听日志按 1s 聚合再写入状态，减少 500ms tick 里整份 ListenLog 不可变 Map 的复制频率。 */
-    private var listenPendingMs = 0L
-    private var listenPendingShowId = ""
-    private var listenPendingShowName = ""
-    private var listenPendingEpId = ""
-    private var listenPendingEpTitle = ""
-    private var listenPendingPosMs = 0L
-    private var listenPendingDurMs = 0L
-    private var listenLogUiAt = 0L
-    private var listenPruneDay = ""
+
+    private val listenStatsController: ListenStatsController by lazy {
+        ListenStatsController(
+            prefs = AndroidListenStatsPrefs(prefs), episodeById = { episode(it) },
+            showNameOf = { show(it)?.name ?: "" }, playbackState = { playbackState },
+            onChange = { listenLog = it }, initial = listenLog,
+        )
+    }
+    private val progressController: ProgressController by lazy {
+        ProgressController(
+            prefs = AndroidProgressPrefs(prefs), episodeById = { episode(it) },
+            playbackState = { playbackState }, progress = { progress },
+            onProgress = { progress = it }, persistListenLog = { listenStatsController.persist() },
+        )
+    }
+    private val transcriptCacheController: TranscriptCacheController by lazy {
+        TranscriptCacheController(
+            scope = viewModelScope, gateway = AndroidTranscriptCacheGateway(transcriptRepository, coverRepository),
+            episodeById = { episode(it) }, toast = { msg -> toast(msg) },
+            onClearAsrMemo = { asrController.clearCacheMemo() }, onChange = {},
+            postMain = { block -> mainHandler.post(block) },
+        )
+    }
 
     private data class BootData(
         val aiApiKey: String?,
@@ -954,23 +775,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) },
                     webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull(),
                     radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList()),
-                    asrModelReady = ready,
-                    asrModelSize = if (ready) asrGateway.modelSizeBytes() else 0L,
+                    asrModelReady = ready, asrModelSize = if (ready) asrGateway.modelSizeBytes() else 0L,
                     listenLog = ListenLogCodec.decode(prefs.listenLogJson),
-                    backupCount = backupSyncGateway.countBackups(),
-                    installedPlugins = installed,
-                    localFiles = localFiltered,
-                    externalFeedUrls = prefs.externalFeeds,
-                    chartFeedUrls = prefs.chartFeedMap,
-                    downloaded = downloadsGateway.scan(),
-                    excerpts = Excerpts.decode(prefs.excerptsJson),
-                    notes = Intensive.decodeNotes(prefs.notesJson),
-                    bookmarks = Bookmarks.decode(prefs.bookmarksJson),
-                    queueIds = PlayQueue.decode(prefs.queueJson),
+                    backupCount = backupSyncGateway.countBackups(), installedPlugins = installed,
+                    localFiles = localFiltered, externalFeedUrls = prefs.externalFeeds,
+                    chartFeedUrls = prefs.chartFeedMap, downloaded = downloadsGateway.scan(),
+                    excerpts = Excerpts.decode(prefs.excerptsJson), notes = Intensive.decodeNotes(prefs.notesJson),
+                    bookmarks = Bookmarks.decode(prefs.bookmarksJson), queueIds = PlayQueue.decode(prefs.queueJson),
                     inboxReadIds = InboxStore.decode(prefs.inboxReadJson),
                     inboxRemovedIds = InboxStore.decode(prefs.inboxRemovedJson),
-                    vocab = VocabStore.decode(prefs.vocabJson),
-                    adEdits = AdScan.decodeEdits(prefs.adEditsJson),
+                    vocab = VocabStore.decode(prefs.vocabJson), adEdits = AdScan.decodeEdits(prefs.adEditsJson),
                     aiAdRanges = AdScan.decodeRanges(prefs.aiAdsJson),
                     aiChapters = AiChapterCodec.decode(prefs.aiChaptersJson),
                     intensiveSteps = Intensive.decodeProgress(prefs.intensiveProgressJson),
@@ -986,14 +800,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             externalFeedsController.restore(boot.externalFeedUrls)
             downloadsController.restore(boot.downloaded)
             notesController.restore(
-                excerpts = boot.excerpts,
-                notes = boot.notes,
-                bookmarks = boot.bookmarks,
-                queueIds = boot.queueIds,
-                inboxReadIds = boot.inboxReadIds,
-                inboxRemovedIds = boot.inboxRemovedIds,
-                vocab = boot.vocab,
-                intensiveSteps = boot.intensiveSteps,
+                excerpts = boot.excerpts, notes = boot.notes,
+                bookmarks = boot.bookmarks, queueIds = boot.queueIds,
+                inboxReadIds = boot.inboxReadIds, inboxRemovedIds = boot.inboxRemovedIds,
+                vocab = boot.vocab, intensiveSteps = boot.intensiveSteps,
             )
             adSkipController.restore(boot.adEdits)
             chartsController.restore(boot.chartFeedUrls)
@@ -1037,16 +847,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val live = playbackState.connected && playbackState.isPlaying && !playbackState.ended
                 if (live) {
                     playback.refresh()
-                    tickListenLog()
-                    tickProgress()
+                    listenStatsController.tick()
+                    progressController.tick()
                     floatingController.tick()
                     tickRepeatLoop()
                     adSkipController.tickAutoSkip()
-                    tickGapless()
+                    playbackFlowController.tickGapless()
                 } else {
-                    lastListenTickAt = 0L
+                    listenStatsController.resetTickClock()
                 }
-                checkSleepTimer()
+                playbackFlowController.checkSleepTimer()
                 backupSyncController.tickAutoBackup()
             }
         }
@@ -1095,85 +905,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- 数据访问 ----------
-    private var showsCacheData: AppData? = null
-    private var showsCacheExternal: List<Show>? = null
-    private var showsCache: List<Show> = emptyList()
-
-    /** 内置目录 + 外部源合并列表；按底层状态引用缓存，状态未变时反复读取不再每次拼新 List。 */
-    val shows: List<Show>
-        get() {
-            val d = data
-            val ext = externalShows
-            if (d === showsCacheData && ext === showsCacheExternal) return showsCache
-            val merged = if (ext.isEmpty()) d?.shows.orEmpty() else d?.shows.orEmpty() + ext
-            showsCacheData = d
-            showsCacheExternal = ext
-            showsCache = merged
-            return merged
-        }
-
-    fun show(id: String): Show? =
-        data?.showsById?.get(id) ?: externalShows.firstOrNull { it.id == id }
-
-    private fun baseEpisode(id: String): Episode? =
-        episodeOrNull(id)
-
-    private fun episodeOrNull(id: String): Episode? =
-        data?.episodesById?.get(id) ?: externalEpisodesById[id]
-
-    fun episode(id: String): Episode? {
-        val base = episodeOrNull(id) ?: return null
-        val info = chapterStates[id]
-        if (info != null) {
-            return base.copy(
-                chapters = info.chapters,
-                chaptersOrigin = info.origin.ifBlank { base.chaptersOrigin },
-            )
-        }
-        val ai = aiChapters[id]
-        if (!ai.isNullOrEmpty()) {
-            return base.copy(
-                chapters = ai,
-                chaptersOrigin = "Gemini 生成（AI 章节）",
-            )
-        }
-        return base
+    // ---------- 数据访问（委托 LibraryResolver） ----------
+    private val libraryResolver: LibraryResolver by lazy {
+        LibraryResolver(
+            data = { data }, externalShows = { externalShows },
+            externalEpisodesById = { externalEpisodesById }, externalEpisodesByShow = { externalEpisodesByShow },
+            chapterStates = { chapterStates }, aiChapters = { aiChapters },
+            selectedEpisodeId = { selectedEpisodeId }, playbackState = { playbackState },
+            progress = { progress }, subscriptions = { subscriptions },
+            favorites = { favorites }, externalFeedUrls = { externalFeedUrls },
+        )
     }
-
-    fun episodesOf(showId: String): List<Episode> =
-        data?.episodesByShow?.get(showId) ?: externalEpisodesByShow[showId].orEmpty()
-
-    fun currentEpisode(): Episode? = selectedEpisodeId?.let { episode(it) }
-    fun currentShow(): Show? = currentEpisode()?.let { show(it.showId) }
-    fun isSubscribed(showId: String): Boolean = showId in subscriptions
-    fun isFavorite(episodeId: String): Boolean = episodeId in favorites
-    fun isExternalFeed(url: String): Boolean = url in externalFeedUrls
-
-    fun progressMs(episode: Episode): Long {
-        val saved = progress[episode.id] ?: 0L
-        val state = playbackState
-        val live = state.currentMediaId == episode.id
-        val duration = episode.durationSec * 1000L
-        return if (live) {
-            when {
-                state.ended -> duration
-                state.durationMs > 0L -> state.positionMs.coerceIn(0L, duration)
-                else -> state.positionMs.coerceIn(0L, duration)
-            }
-        } else {
-            saved.coerceIn(0L, duration)
-        }
-    }
-
-    fun progressFraction(episode: Episode): Float {
-        val duration = episode.durationSec * 1000L
-        if (duration <= 0L) return 0f
-        return (progressMs(episode).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    }
-
-    fun isEpisodePlaying(episodeId: String): Boolean =
-        selectedEpisodeId == episodeId && playbackState.currentMediaId == episodeId && playbackState.isPlaying
+    val shows: List<Show> get() = libraryResolver.shows
+    fun show(id: String): Show? = libraryResolver.show(id)
+    private fun baseEpisode(id: String): Episode? = libraryResolver.episodeOrNull(id)
+    private fun episodeOrNull(id: String): Episode? = libraryResolver.episodeOrNull(id)
+    fun episode(id: String): Episode? = libraryResolver.episode(id)
+    fun episodesOf(showId: String): List<Episode> = libraryResolver.episodesOf(showId)
+    fun currentEpisode(): Episode? = libraryResolver.currentEpisode()
+    fun currentShow(): Show? = libraryResolver.currentShow()
+    fun isSubscribed(showId: String): Boolean = libraryResolver.isSubscribed(showId)
+    fun isFavorite(episodeId: String): Boolean = libraryResolver.isFavorite(episodeId)
+    fun isExternalFeed(url: String): Boolean = libraryResolver.isExternalFeed(url)
+    fun progressMs(episode: Episode): Long = libraryResolver.progressMs(episode)
+    fun progressFraction(episode: Episode): Float = libraryResolver.progressFraction(episode)
+    fun isEpisodePlaying(episodeId: String): Boolean = libraryResolver.isEpisodePlaying(episodeId)
 
     // ---------- 导航 ----------
     fun navigate(target: Screen) {
@@ -1365,9 +1121,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         navigate(Screen.Reader(episodeId))
         ensureTranscript(episodeId)
-        listenLog = listenLog.recordRead(episodeId, System.currentTimeMillis())
-        listenLogDirty = true
-        persistListenLog()
+        listenStatsController.markRead(episodeId)
         if (startSec != null) {
             readerJumpTargetSec = startSec
             readerJumpSignal += 1
@@ -1472,131 +1226,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         wallSegment = segment
     }
 
-    // ---------- 播放 ----------
-    private fun onPlaybackState(state: PlaybackUiState) {
-        val old = playbackState
-        if (state != old) {
-            playbackState = state
-        }
-        syncRadioIcyMetadata(state, old)
-        if (state.error != null && state.error != lastShownError) {
-            lastShownError = state.error
-            toast("播放失败：${state.error.take(90)}")
-        }
-        if (old.isPlaying && !state.isPlaying) {
-            updateProgressFromPlayback(save = true)
-        } else if (
-            state.connected && !state.isPlaying && !state.ended && old.currentMediaId == state.currentMediaId &&
-            old.positionMs != state.positionMs
-        ) {
-            // 暂停态拖动进度条：由 MediaController 事件驱动，立刻落盘（原 500ms tick 在暂停态已停）。
-            updateProgressFromPlayback(save = true)
-        }
-        if (state.ended && !old.ended) {
-            onPlaybackEnded()
-        }
-        syncFloatingSubtitleService()
+    // ---------- 播放（委托 PlaybackCoordinator / PlaybackEventHandler） ----------
+    private val playbackEventHandler: PlaybackEventHandler by lazy {
+        PlaybackEventHandler(
+            onChangeState = { playbackState = it }, syncRadioIcyMetadata = { s, o -> syncRadioIcyMetadata(s, o) },
+            onError = { msg -> toast(msg) }, saveProgressNow = { progressController.updateFromPlayback(save = true) },
+            onEnded = { playbackFlowController.onPlaybackEnded() },
+            syncFloatingSubtitle = { syncFloatingSubtitleService() }, current = { playbackState },
+        )
     }
-
-    /** Media3 在 onMetadata 里下发 ICY StreamTitle（见 IcyMetadataBus）；这里解析后写入 Compose 状态，供底栏/播放页稳定订阅。 */
-    private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) =
-        radioController.syncIcyMetadata(state, old)
-
+    private val playbackCoordinator: PlaybackCoordinator by lazy {
+        PlaybackCoordinator(
+            playback = playback, playbackState = { playbackState },
+            currentEpisode = { currentEpisode() }, episodeById = { episode(it) },
+            showById = { show(it) }, episodesOf = { episodesOf(it) },
+            liveStation = { liveStation() }, radioMediaId = { radioMediaId(it) },
+            progressOf = { progressMs(it) }, mediaUrlFor = { mediaUrlFor(it) },
+            speed = { speed }, skipIntro = { skipIntro },
+            selectedEpisodeId = { selectedEpisodeId }, onSelectEpisode = { selectedEpisodeId = it },
+            clearVideoMode = { videoController.clearMode() }, clearRepeat = { clearRepeat() },
+            stopRadioSession = { stopRadioSession() }, saveLastEpisode = { prefs.lastEpisodeId = it },
+            clearError = { playbackEventHandler.clearError() }, toast = { msg -> toast(msg) },
+        )
+    }
+    private fun onPlaybackState(state: PlaybackUiState) = playbackEventHandler.onPlaybackState(state)
+    private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) = radioController.syncIcyMetadata(state, old)
     private fun stopRadioSession() = radioController.stopSession()
-
     /** 悬浮字幕 FGS 仅在「开关开启 + 正在播放 + 有悬浮窗权限」时驻留；暂停/停止即关闭服务与悬浮窗。 */
     private fun syncFloatingSubtitleService() = floatingController.syncService()
-
-    fun playEpisode(episode: Episode, fromBeginning: Boolean = false) {
-        if (!episode.hasAudio) {
-            toast("该集没有可播放的音频或视频地址")
-            return
-        }
-        val show = show(episode.showId)
-        stopRadioSession()
-        videoModeEpisodeId = null
-        clearRepeat()
-        selectedEpisodeId = episode.id
-        lastShownError = null
-        prefs.lastEpisodeId = episode.id
-        val duration = episode.durationSec * 1000L
-        val saved = progress[episode.id] ?: 0L
-        val start = PlaybackRules.startPositionMs(
-            savedMs = saved,
-            durationMs = duration,
-            fromBeginning = fromBeginning,
-            skipIntro = skipIntro,
-        )
-        playback.playEpisode(episode, show, start, speed, mediaUrlFor(episode))
-    }
-
-    fun onEpisodePlayClicked(episode: Episode) {
-        val state = playbackState
-        if (selectedEpisodeId == episode.id && state.currentMediaId == episode.id && !state.ended) {
-            togglePlay()
-        } else {
-            playEpisode(episode)
-        }
-    }
-
-    fun playShowLatest(showId: String) {
-        val latest = episodesOf(showId).firstOrNull()
-        if (latest == null) {
-            toast("这个节目还没有单集")
-            return
-        }
-        playEpisode(latest)
-    }
-
-    fun togglePlay() {
-        if (liveStation() != null) {
-            playback.toggle()
-            return
-        }
-        val ep = currentEpisode() ?: return
-        if (!ep.hasAudio) {
-            toast("该集没有可播放的音频或视频地址")
-            return
-        }
-        val state = playbackState
-        if (state.currentMediaId == ep.id && !state.ended) {
-            playback.toggle()
-        } else {
-            playEpisode(ep)
-        }
-    }
-
-    fun retryPlayback() {
-        val live = liveStation()
-        if (live != null) {
-            lastShownError = null
-            val subtitle = listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
-            playback.playStream(radioMediaId(live), live.url, live.name, subtitle)
-            return
-        }
-        val ep = currentEpisode() ?: return
-        lastShownError = null
-        if (ep.hasAudio) playAndSeek(ep, progressMs(ep))
-    }
-
-    fun pausePlayback() {
-        playback.pause()
-    }
-
-    fun playAndSeek(episode: Episode, positionMs: Long) {
-        if (!episode.hasAudio) {
-            toast("该集没有可播放的音频或视频地址")
-            return
-        }
-        stopRadioSession()
-        videoModeEpisodeId = null
-        clearRepeat()
-        selectedEpisodeId = episode.id
-        lastShownError = null
-        prefs.lastEpisodeId = episode.id
-        val max = episode.durationSec * 1000L
-        playback.playEpisode(episode, show(episode.showId), positionMs.coerceIn(0L, max), speed, mediaUrlFor(episode))
-    }
+    fun playEpisode(episode: Episode, fromBeginning: Boolean = false) = playbackCoordinator.playEpisode(episode, fromBeginning)
+    fun onEpisodePlayClicked(episode: Episode) = playbackCoordinator.onEpisodePlayClicked(episode)
+    fun playShowLatest(showId: String) = playbackCoordinator.playShowLatest(showId)
+    fun togglePlay() = playbackCoordinator.togglePlay()
+    fun retryPlayback() = playbackCoordinator.retryPlayback()
+    fun pausePlayback() = playbackCoordinator.pausePlayback()
+    fun playAndSeek(episode: Episode, positionMs: Long) = playbackCoordinator.playAndSeek(episode, positionMs)
 
     // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
     fun localDownloadFile(episodeId: String): java.io.File? =
@@ -1608,54 +1272,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return localDownloadFile(episode.id)?.toURI()?.toString() ?: episode.playableUrl
     }
 
-    // ---------- 真实视频（RSS video enclosure） ----------
-    private var videoModeEpisodeId: String? = null
-
-    fun isVideoActive(episodeId: String): Boolean =
-        videoModeEpisodeId == episodeId && playbackState.currentMediaId == episodeId
-
-    private fun videoUrlFor(episode: Episode): String? {
-        val video = episode.videoUrl?.takeIf { it.isNotBlank() } ?: return null
-        val local = localDownloadFile(episode.id)
-        // 仅当本集下载的就是视频文件（纯视频源 audioUrl == videoUrl）时才优先本地文件。
-        return if (local != null && episode.audioUrl == video) local.toURI().toString() else video
-    }
-
-    /** 用真实视频流起播；可继续使用已有进度与倍速。 */
-    fun playVideo(episode: Episode, fromBeginning: Boolean = false) {
-        val url = videoUrlFor(episode)
-        if (url == null) {
-            toast("该单集 RSS 未提供视频流")
-            return
-        }
-        stopRadioSession()
-        clearRepeat()
-        selectedEpisodeId = episode.id
-        lastShownError = null
-        prefs.lastEpisodeId = episode.id
-        videoModeEpisodeId = episode.id
-        val duration = episode.durationSec * 1000L
-        val saved = progress[episode.id] ?: 0L
-        val start = PlaybackRules.startPositionMs(
-            savedMs = saved,
-            durationMs = duration,
-            fromBeginning = fromBeginning,
-            skipIntro = skipIntro,
+    // ---------- 真实视频（RSS video enclosure，委托 VideoController） ----------
+    private val videoController: VideoController by lazy {
+        VideoController(
+            playback = playback, playbackState = { playbackState },
+            episodeById = { episode(it) }, showById = { show(it) },
+            progressOf = { progress[it] ?: 0L }, localDownloadFile = { localDownloadFile(it) },
+            skipIntro = { skipIntro }, speed = { speed },
+            stopRadio = { stopRadioSession() }, clearRepeat = { clearRepeat() },
+            onSelectedEpisode = { selectedEpisodeId = it }, saveLastEpisode = { prefs.lastEpisodeId = it },
+            clearError = { playbackEventHandler.clearError() }, toast = { msg -> toast(msg) },
         )
-        playback.playEpisode(episode, show(episode.showId), start, speed, url)
     }
-
-    fun toggleVideo(episode: Episode) {
-        if (!episode.hasVideo) {
-            toast("该单集 RSS 未提供视频流")
-            return
-        }
-        if (isVideoActive(episode.id) && !playbackState.ended) {
-            playback.toggle()
-        } else {
-            playVideo(episode)
-        }
-    }
+    fun isVideoActive(episodeId: String): Boolean = videoController.isActive(episodeId)
+    fun playVideo(episode: Episode, fromBeginning: Boolean = false) = videoController.playVideo(episode, fromBeginning)
+    fun toggleVideo(episode: Episode) = videoController.toggleVideo(episode)
 
     fun isDownloaded(episodeId: String): Boolean = downloadsController.isDownloaded(episodeId)
 
@@ -1700,9 +1331,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         radioController.activate(station)
-        videoModeEpisodeId = null
+        videoController.clearMode()
         clearRepeat()
-        lastShownError = null
+        playbackEventHandler.clearError()
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
         // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
         playback.playStream(radioMediaId(station), station.url, station.name, subtitle)
@@ -1724,8 +1355,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 本月/本周收听概览（我的月卡与统计页共用同一口径）。 */
     fun listenOverview(): ListenOverview = ListenLogRules.overview(
-        log = listenLog,
-        nowMs = System.currentTimeMillis(),
+        log = listenLog, nowMs = System.currentTimeMillis(),
         showNames = shows.associate { it.id to it.name },
     )
 
@@ -1745,34 +1375,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 数据导出 / 导入（本地账号同步） ----------
-    private fun currentSyncSnapshot(): SyncSnapshot = SyncSnapshot(
-        version = 1,
-        exportedAt = System.currentTimeMillis(),
-        progress = progress,
-        subscriptions = subscriptions,
-        favorites = favorites,
-        prefs = SyncPrefs(
-            speed = speed,
-            bilingual = bilingual,
-            autoNext = autoNext,
-            skipIntro = skipIntro,
-            gapless = gapless,
-            seekBackSec = seekBackSec,
-            seekForwardSec = seekForwardSec,
-            readerFontSp = readerFontSp,
-            readerLead = readerLead,
-            autoScroll = autoScroll,
-            wallCols = wallCols,
-            wallpaper = wallpaper,
-            tintStrength = tintStrength,
-            skipAds = skipAds,
-            skipLevel = skipLevel.key,
-            excerpts = excerpts,
-            adEdits = adEdits,
-            intensiveProgress = intensiveSteps,
-            intensiveCollapsed = intensiveCollapsed,
-            notes = notes,
-        ),
+    private fun currentSyncSnapshot(): SyncSnapshot = buildSyncSnapshot(
+        nowMs = System.currentTimeMillis(), progress = progress, subscriptions = subscriptions, favorites = favorites,
+        speed = speed, bilingual = bilingual, autoNext = autoNext, skipIntro = skipIntro, gapless = gapless,
+        seekBackSec = seekBackSec, seekForwardSec = seekForwardSec, readerFontSp = readerFontSp,
+        readerLead = readerLead, autoScroll = autoScroll, wallCols = wallCols, wallpaper = wallpaper,
+        tintStrength = tintStrength, skipAds = skipAds, skipLevel = skipLevel, excerpts = excerpts,
+        adEdits = adEdits, intensiveSteps = intensiveSteps, intensiveCollapsed = intensiveCollapsed, notes = notes,
     )
 
     fun exportDataJson(): String = backupSyncController.exportDataJson()
@@ -1791,31 +1400,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         applySyncPrefs(merged.prefs)
     }
 
-    private fun applySyncPrefs(p: SyncPrefs) {
-        settingsController.applyImportedSync(
-            speed = p.speed,
-            bilingual = p.bilingual,
-            autoNext = p.autoNext,
-            skipIntro = p.skipIntro,
-            gapless = p.gapless,
-            seekBackSec = p.seekBackSec,
-            seekForwardSec = p.seekForwardSec,
-            readerFontSp = p.readerFontSp,
-            readerLead = p.readerLead,
-            autoScroll = p.autoScroll,
-            wallCols = p.wallCols,
-            wallpaper = p.wallpaper,
-            tintStrength = p.tintStrength,
-        )
-        adSkipController.applyImportedSync(p.skipAds, p.skipLevel, p.adEdits)
-        notesController.applyImportedSync(
-            excerpts = p.excerpts,
-            intensiveProgress = p.intensiveProgress,
-            intensiveCollapsed = p.intensiveCollapsed,
-            notes = p.notes,
-        )
-        clearRepeat()
-    }
+    private fun applySyncPrefs(p: SyncPrefs) =
+        applySyncPrefsToControllers(p, settingsController, adSkipController, notesController, ::clearRepeat)
 
     fun exportToUri(uri: Uri) = backupSyncController.exportToUri(uri.toString())
 
@@ -1863,32 +1449,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         downloadsController.cancelAll()
         backupSyncController.cancelActiveWork()
         aiController.cancelAll()
-        transcriptJob?.cancel()
+        transcriptCacheController.cancel()
         localFilesController.cancelActiveWork()
         playback.stopAndClear()
         floatingController.stopService()
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val app = getApplication<Application>()
-                    val files = app.filesDir
-                    prefs.clearAll()
-                    runCatching { aiGateway.clearKey() }
-                    runCatching { webDavSecretStore.clear() }
-                    files.listFiles()?.forEach { child -> runCatching { child.deleteRecursively() } }
-                    app.cacheDir.listFiles()?.forEach { child -> runCatching { child.deleteRecursively() } }
-                }.isSuccess
-            }
-            if (!ok) {
-                toast("清除本地数据失败：无法清理应用私有目录")
-                return@launch
-            }
-            val app = getApplication<Application>()
-            val intent = Intent(app, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra("myt_wiped", true)
-            app.startActivity(intent)
-        }
+        LocalDataWiper(
+            app = getApplication(), prefs = prefs,
+            clearAiKey = { aiGateway.clearKey() }, clearWebDavSecret = { webDavSecretStore.clear() },
+            toast = { msg -> toast(msg) },
+        ).wipe(viewModelScope)
     }
 
     // ---------- 外部 RSS 源（委托 ExternalFeedsController） ----------
@@ -1961,7 +1530,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun asrResultFor(episodeId: String): TranscriptResult? {
         val state = transcriptState
-        return if (transcriptEpisodeId == episodeId && state is TranscriptUiState.Ready && state.result.source == com.myt.cover.model.TranscriptSource.ASR) {
+        return if (transcriptCacheController.state.episodeId == episodeId && state is TranscriptUiState.Ready && state.result.source == com.myt.cover.model.TranscriptSource.ASR) {
             state.result
         } else null
     }
@@ -2082,63 +1651,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
-    // ---------- 睡眠定时 ----------
-    fun setSleep(key: String) {
-        sleepKey = key
-        sleepAtEnd = key == "end"
-        sleepEndsAtMs = when (key) {
-            "15" -> System.currentTimeMillis() + 15 * 60_000L
-            "30" -> System.currentTimeMillis() + 30 * 60_000L
-            "60" -> System.currentTimeMillis() + 60 * 60_000L
-            else -> null
-        }
-    }
-
-    private fun checkSleepTimer() {
-        val endsAt = sleepEndsAtMs ?: return
-        if (System.currentTimeMillis() >= endsAt) {
-            sleepEndsAtMs = null
-            sleepKey = "off"
-            playback.pause()
-            toast("睡眠定时结束，已暂停播放")
-        }
-    }
-
-    private fun onPlaybackEnded() {
-        val state = playbackState
-        val id = state.currentMediaId ?: return
-        val ep = episode(id) ?: return
-        val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
-        progress = progress + (ep.id to duration)
-        prefs.saveProgress(progress)
-        val sleepStopsHere = sleepAtEnd
-        if (sleepStopsHere) {
-            sleepAtEnd = false
-            if (sleepKey == "end") {
-                sleepKey = "off"
-                toast("播完本集，睡眠定时结束")
-            }
-        }
-        val next = PlaybackRules.autoNextEpisode(
-            episodes = episodesOf(ep.showId),
-            currentId = ep.id,
-            autoNext = autoNext,
-            sleepAtEnd = sleepStopsHere,
-        )
-        if (next != null) {
-            playEpisode(next)
-        }
-    }
+    // ---------- 睡眠定时 / 播完接续（委托 PlaybackFlowController） ----------
+    fun setSleep(key: String) = playbackFlowController.setSleep(key)
 
     // ---------- 当前稿 / 广告区间 ----------
     fun transcriptLines(episodeId: String): List<TranscriptLine> = transcriptLinesFor(episodeId)
 
     fun isTranscriptReady(episodeId: String): Boolean =
-        transcriptEpisodeId == episodeId && transcriptState is TranscriptUiState.Ready
+        transcriptCacheController.state.episodeId == episodeId && transcriptState is TranscriptUiState.Ready
 
     private fun transcriptLinesFor(episodeId: String): List<TranscriptLine> {
         val state = transcriptState
-        return if (transcriptEpisodeId == episodeId && state is TranscriptUiState.Ready) state.result.lines else emptyList()
+        return if (transcriptCacheController.state.episodeId == episodeId && state is TranscriptUiState.Ready) state.result.lines else emptyList()
     }
 
     private fun elapsedSecFor(ep: Episode): Double {
@@ -2162,28 +1686,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun adRemoveRange(episodeId: String, index: Int) = adSkipController.removeRange(episodeId, index)
     fun adSkipRange(episodeId: String, index: Int) = adSkipController.skipRange(episodeId, index)
     fun adJumpRange(episodeId: String, index: Int) = adSkipController.jumpRange(episodeId, index)
-
-    /** 无缝接续：在最后 15 秒提前把当前集记为听完并切到下一集；不等 ExoPlayer 播完。 */
-    private fun tickGapless() {
-        if (!gapless) return
-        val state = playbackState
-        if (!state.isPlaying || state.ended) return
-        val id = state.currentMediaId ?: return
-        if (liveStation() != null) return
-        val ep = episode(id) ?: return
-        val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
-        if (!PlaybackRules.shouldGaplessAdvance(gapless, autoNext, sleepAtEnd, state.positionMs, duration)) return
-        val next = PlaybackRules.autoNextEpisode(
-            episodes = episodesOf(ep.showId),
-            currentId = ep.id,
-            autoNext = autoNext,
-            sleepAtEnd = sleepAtEnd,
-        ) ?: return
-        progress = progress + (ep.id to duration)
-        prefs.saveProgress(progress)
-        toast("已无缝接续下一集")
-        playEpisode(next)
-    }
 
     // ---------- 本集问答（本地检索，350ms 防抖，委托 AIController） ----------
     fun resetAsk(episodeId: String) = aiController.resetAsk(episodeId)
@@ -2329,215 +1831,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- 悬浮字幕 ----------
-    /** 真实播放时长按 500ms tick 累加到待写缓冲，每 1s 或切集/暂停时再贴回 ListenLog 状态。 */
-    private fun tickListenLog() {
-        val state = playbackState
-        val now = SystemClock.elapsedRealtime()
-        val id = state.currentMediaId
-        val ep = id?.let { episode(it) }
-        if (state.connected && state.isPlaying && !state.ended && ep != null) {
-            val delta = if (lastListenTickAt > 0L) (now - lastListenTickAt).coerceIn(0L, 1_200L) else 0L
-            lastListenTickAt = now
-            val duration = (state.durationMs.takeIf { it > 0L } ?: (ep.durationSec * 1000L)).coerceAtLeast(0L)
-            val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
-            if (listenPendingEpId.isNotEmpty() && listenPendingEpId != ep.id) {
-                flushListenLogPending(System.currentTimeMillis())
-            }
-            listenPendingMs += delta
-            listenPendingShowId = ep.showId
-            listenPendingShowName = show(ep.showId)?.name ?: ""
-            listenPendingEpId = ep.id
-            listenPendingEpTitle = ep.title
-            listenPendingPosMs = pos
-            listenPendingDurMs = duration
-            if (now - listenLogUiAt >= 1_000L || delta <= 0L) {
-                flushListenLogPending(System.currentTimeMillis())
-            }
-        } else {
-            lastListenTickAt = 0L
-        }
-    }
-
-    private fun flushListenLogPending(nowMs: Long) {
-        if (listenPendingEpId.isEmpty()) return
-        val wallNow = if (nowMs > 0L) nowMs else System.currentTimeMillis()
-        val dayKey = ListenLogRules.dateKey(wallNow)
-        if (dayKey != listenPruneDay) {
-            listenPruneDay = dayKey
-            val pruned = listenLog.pruned(wallNow)
-            if (pruned !== listenLog) listenLog = pruned
-        }
-        listenLog = listenLog.recordPlay(
-            showId = listenPendingShowId,
-            showName = listenPendingShowName,
-            episodeId = listenPendingEpId,
-            episodeTitle = listenPendingEpTitle,
-            deltaMs = listenPendingMs,
-            positionMs = listenPendingPosMs,
-            durationMs = listenPendingDurMs,
-            nowMs = wallNow,
-        )
-        if (listenPendingMs > 0L) listenLogDirty = true
-        listenPendingMs = 0L
-        listenLogUiAt = SystemClock.elapsedRealtime()
-    }
-
-    private fun persistListenLog() {
-        flushListenLogPending(System.currentTimeMillis())
-        if (!listenLogDirty) return
-        listenLogDirty = false
-        prefs.listenLogJson = ListenLogCodec.encode(listenLog)
-    }
-
-    // ---------- 进度持久化 ----------
-    private fun tickProgress() {
-        val state = playbackState
-        if (!state.connected) return
-        val id = state.currentMediaId ?: return
-        val ep = episode(id) ?: return
-        val duration = (if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L)
-        val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
-        if (pos <= 0L) return
-        val now = SystemClock.elapsedRealtime()
-        val changed = (progress[id] ?: -1L) != pos
-        if (state.isPlaying || state.ended) {
-            if (now - lastProgressUiAt >= 1000L) {
-                lastProgressUiAt = now
-                if (changed) progress = progress + (id to pos)
-            }
-            if (now - lastProgressSaveAt >= 5000L) {
-                lastProgressSaveAt = now
-                updateProgressFromPlayback(save = true)
-            }
-        } else if (changed) {
-            updateProgressFromPlayback(save = true)
-        }
-    }
-
-    private fun updateProgressFromPlayback(save: Boolean) {
-        val state = playbackState
-        val id = state.currentMediaId ?: return
-        val ep = episode(id) ?: return
-        val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
-        val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
-        if (pos > 0L) {
-            if ((progress[id] ?: -1L) != pos) {
-                progress = progress + (id to pos)
-            }
-            if (save) {
-                prefs.saveProgress(progress)
-                persistListenLog()
-            }
-        }
-    }
-
-    // ---------- 文字稿 ----------
-    fun ensureTranscript(episodeId: String) {
-        if (transcriptEpisodeId == episodeId && transcriptState is TranscriptUiState.Ready) return
-        if (transcriptEpisodeId == episodeId && transcriptState is TranscriptUiState.Loading) return
-        loadTranscript(episodeId)
-    }
-
-    fun loadTranscript(episodeId: String, force: Boolean = false) {
-        val ep = episode(episodeId) ?: return
-        transcriptEpisodeId = episodeId
-        transcriptJob?.cancel()
-        transcriptState = TranscriptUiState.Loading
-        transcriptJob = viewModelScope.launch {
-            val result = runCatching { transcriptRepository.load(ep, force) }.getOrNull()
-            if (transcriptEpisodeId == episodeId) {
-                transcriptState = if (result != null && result.lines.isNotEmpty()) {
-                    TranscriptUiState.Ready(result)
-                } else {
-                    TranscriptUiState.Error("文字稿加载失败，请重试")
-                }
-            }
-        }
-    }
+    // ---------- 文字稿与缓存（委托 TranscriptCacheController） ----------
+    fun ensureTranscript(episodeId: String) = transcriptCacheController.ensureTranscript(episodeId)
+    fun loadTranscript(episodeId: String, force: Boolean = false) = transcriptCacheController.loadTranscript(episodeId, force)
 
     // ---------- 设置 ----------
-    fun toggleSubscription(showId: String) {
-        val removing = showId in subscriptions
-        subscriptions = if (removing) subscriptions - showId else subscriptions + showId
-        prefs.subscriptions = subscriptions
-        if (removing) {
-            // 取消订阅外部源：联动失效内存 LRU 与磁盘 feed/章节缓存，避免已退订源继续常驻内存或读旧缓存。
-            val show = show(showId)
-            if (show?.external == true && show.feedUrl.isNotBlank()) {
-                val feedUrl = show.feedUrl
-                val chapterUrls = episodesOf(showId).mapNotNull { it.chaptersUrl?.takeIf(String::isNotBlank) }.distinct()
-                viewModelScope.launch {
-                    withContext(Dispatchers.IO) {
-                        feedRepository.invalidateFeed(feedUrl)
-                        chapterUrls.forEach { feedRepository.invalidateChapters(it) }
-                    }
-                }
-            }
-        }
-        toast(if (showId in subscriptions) "已订阅" else "已取消订阅")
-    }
+    fun toggleSubscription(showId: String) = toggleSubscriptionAction(
+        showId, subscriptions, { subscriptions = it }, { prefs.subscriptions = it },
+        ::show, ::episodesOf, viewModelScope, feedRepository, { msg -> toast(msg) },
+    )
 
-    fun toggleFavorite(episodeId: String) {
-        favorites = if (episodeId in favorites) favorites - episodeId else favorites + episodeId
-        prefs.favorites = favorites
-        toast(if (episodeId in favorites) "已收藏这一集" else "已取消收藏")
-    }
+    fun toggleFavorite(episodeId: String) = toggleFavoriteAction(
+        episodeId, favorites, { favorites = it }, { prefs.favorites = it }, { msg -> toast(msg) },
+    )
 
-    fun clearProgress() {
-        stopRadioSession()
-        playback.stopAndClear()
-        progress = emptyMap()
-        prefs.saveProgress(emptyMap())
-        listenLog = ListenLog()
-        listenLogDirty = false
-        listenPendingMs = 0L
-        listenPendingEpId = ""
-        listenLogUiAt = 0L
-        prefs.listenLogJson = ""
-        lastListenTickAt = 0L
-        toast("已清除收听记录与统计")
-    }
+    fun clearProgress() = clearProgressAction(
+        { stopRadioSession() }, { playback.stopAndClear() }, { progress = it }, { prefs.saveProgress(it) },
+        { listenStatsController.reset() }, { msg -> toast(msg) },
+    )
 
-    fun clearTranscriptCache() {
-        transcriptJob?.cancel()
-        transcriptState = TranscriptUiState.Idle
-        asrController.clearCacheMemo()
-        transcriptRepoClearAsync()
-        toast("已清空文字稿缓存")
-    }
+    fun clearTranscriptCache() = transcriptCacheController.clearTranscriptCache()
 
     /** 读取 settings → 缓存面板的真实磁盘占用（不阻塞主线程）。 */
-    fun refreshCacheInfo() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val transcripts = transcriptRepository.cacheInfo()
-            val covers = coverRepository.remoteCacheInfo()
-            mainHandler.post {
-                transcriptCacheInfo = transcripts
-                coverCacheInfo = covers
-            }
-        }
-    }
+    fun refreshCacheInfo() = transcriptCacheController.refreshCacheInfo()
 
     /** 设置 → 缓存「清空缓存」：真实删除文字稿/译文缓存与远程封面临时文件。 */
-    fun clearAllCaches() {
-        transcriptJob?.cancel()
-        transcriptState = TranscriptUiState.Idle
-        asrController.clearCacheMemo()
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                transcriptRepository.clearCache()
-                coverRepository.clearRemoteCovers()
-            }
-            transcriptCacheInfo = transcriptRepository.cacheInfo()
-            coverCacheInfo = coverRepository.remoteCacheInfo()
-            toast("缓存已清空")
-        }
-    }
-
-    private fun transcriptRepoClearAsync() {
-        viewModelScope.launch(Dispatchers.IO) { transcriptRepository.clearCache() }
-    }
+    fun clearAllCaches() = transcriptCacheController.clearAllCaches()
 
     fun toast(message: String) {
         Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
@@ -2553,11 +1872,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { asrController.cancelAll() }
         runCatching { externalFeedsController.cancelAll() }
         runCatching { radioController.cancelAll() }
-        listOf(
-            tickJob, transcriptJob,
-        ).forEach { it?.cancel() }
-        runCatching { updateProgressFromPlayback(save = true) }
-        runCatching { persistListenLog() }
+        tickJob?.cancel()
+        runCatching { progressController.updateFromPlayback(save = true) }
+        runCatching { listenStatsController.persist() }
         playback.release()
         mainHandler.removeCallbacksAndMessages(null)
         super.onCleared()

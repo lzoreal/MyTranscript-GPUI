@@ -159,6 +159,86 @@ class RadioCatalogSourcesTest {
     }
 
     @Test
+    fun parsesCoolTvAggregatorWithHttpsPreferenceAndStableIds() {
+        val raw = """
+            {"total":6,"data":[
+              {"sid":"name:cnr1","name":" 央广中国之声 ","stream_url":"http://a.example/http.mp3;https://a.example/cnr1/64k.mp3","stream_exts":"mp3;hls","category":"新闻谈话","country":"中国","logo":"https://cooltv.top/logo/1.webp"},
+              {"sid":"music:fm","name":"Music FM","stream_url":"https://a.example/music/128k.mp3","category":"欧美流行","country":"France","logo":"http://insecure.example/logo.png"},
+              {"sid":"live:hls","name":"HLS Live","stream_url":"https://a.example/live/index.m3u8","stream_exts":"hls","category":"综合","country":"Germany","logo":"https://cooltv.top/logo/3.webp"},
+              {"sid":"bad","name":"HTTP Only","stream_url":"http://a.example/only.mp3","category":"音乐"},
+              {"sid":"name:cnr1","name":"Duplicate URL","stream_url":"https://a.example/cnr1/64k.mp3","category":"音乐"},
+              {"sid":"dup-sid","name":"Same Sid Other Stream","stream_url":"https://a.example/other","category":"音乐"},
+              {"sid":"dup-sid","name":"Same Sid Another Stream","stream_url":"https://a.example/another","stream_exts":"m3u8","category":"   "},
+              {"sid":"","name":"No Sid","stream_url":"https://a.example/nosid","stream_exts":"m3u8","category":""}
+            ]}
+        """.trimIndent()
+        val stations = RadioCatalogSources.parseCoolTvStations(raw)
+        assertEquals(6, stations.size)
+        assertEquals(stations.size, stations.map { it.id }.distinct().size)
+        assertEquals(stations.size, stations.map { it.url }.distinct().size)
+
+        val cnr = stations[0]
+        val cnrUrl = "https://a.example/cnr1/64k.mp3"
+        assertEquals("cooltv:name_cnr1_${Integer.toHexString(cnrUrl.hashCode())}", cnr.id)
+        assertEquals("央广中国之声", cnr.name)
+        assertEquals(cnrUrl, cnr.url)
+        assertEquals("https://cooltv.top/logo/1.webp", cnr.favicon)
+        assertEquals("中国", cnr.country)
+        assertEquals("MP3", cnr.codec)
+        assertEquals(64, cnr.bitrate)
+        assertTrue(cnr.tags.contains("news"))
+        assertTrue(cnr.tags.contains("talk"))
+        assertTrue(cnr.matches("news"))
+        assertFalse(cnr.matches("music"))
+        assertFalse(cnr.builtin)
+
+        val music = stations[1]
+        assertEquals("", music.favicon)
+        assertEquals("MP3", music.codec)
+        assertEquals(128, music.bitrate)
+        assertTrue(music.tags.contains("欧美流行"))
+        assertTrue(music.matches("music"))
+        assertFalse(music.matches("news"))
+
+        val hls = stations[2]
+        assertEquals("HLS", hls.codec)
+        assertTrue(hls.tags.contains("talk"))
+        assertTrue(hls.tags.contains("music"))
+        assertTrue(hls.matches("talk"))
+
+        val sameSid1 = stations[3]
+        val sameSid2 = stations[4]
+        assertTrue(sameSid1.id.startsWith("cooltv:dup-sid_"))
+        assertTrue(sameSid2.id.startsWith("cooltv:dup-sid_"))
+        assertTrue(sameSid1.id != sameSid2.id)
+        assertEquals("HLS", sameSid2.codec)
+        assertEquals("music", sameSid2.tags)
+
+        val noSid = stations[5]
+        assertTrue(noSid.id.startsWith("cooltv:h"))
+        assertEquals("HLS", noSid.codec)
+        assertEquals("music", noSid.tags)
+
+        assertTrue(RadioCatalogSources.parseCoolTvStations("not json").isEmpty())
+        assertTrue(RadioCatalogSources.parseCoolTvStations("""{"data":[]}""").isEmpty())
+        assertTrue(RadioCatalogSources.parseCoolTvStations("").isEmpty())
+    }
+
+    @Test
+    fun mapsCoolTvCategoriesToFilterableTags() {
+        assertEquals("music", RadioCatalogSources.coolTvTags(""))
+        assertTrue(RadioCatalogSources.coolTvTags("音乐").contains("music"))
+        assertTrue(RadioCatalogSources.coolTvTags("音乐").contains("音乐"))
+        assertTrue(RadioCatalogSources.coolTvTags("交通").contains("talk"))
+        assertTrue(RadioCatalogSources.coolTvTags("交通").contains("music"))
+        assertTrue(RadioCatalogSources.coolTvTags("财经").contains("news"))
+        assertFalse(RadioCatalogSources.coolTvTags("财经").contains("music"))
+        assertTrue(RadioCatalogSources.coolTvTags("英语新闻谈话").contains("news"))
+        assertTrue(RadioCatalogSources.coolTvTags("儿童节目").contains("music"))
+        assertTrue(RadioCatalogSources.coolTvTags("古典音乐").contains("古典音乐"))
+    }
+
+    @Test
     fun infersCodecAndBitrateFromStreamUrl() {
         assertEquals("HLS", RadioCatalogSources.inferCodec("https://stream.example/live/index.m3u8?x=1"))
         assertEquals("MP3", RadioCatalogSources.inferCodec("https://stream.example/live/64k.mp3"))
