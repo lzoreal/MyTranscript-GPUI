@@ -1,9 +1,11 @@
 package com.myt.cover.feature.radio
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.myt.cover.data.BoundedHttp
 import com.myt.cover.data.NetKind
 import com.myt.cover.data.NetRoute
 import com.myt.cover.data.RadioNowPlayingRules
@@ -12,7 +14,10 @@ import kotlinx.coroutines.withContext
 
 /** 电台正在播放封面加载与内存缓存（P2-4）：网络取图从 ui/RadioArtwork 收口到 feature 层。 */
 internal object RadioArtworkLoader {
-    private val cache = LruCache<String, ImageBitmap>(6)
+    private val cache = object : LruCache<String, ImageBitmap>(RadioArtworkSizing.MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            RadioArtworkSizing.bitmapBytes(value.width, value.height)
+    }
 
     fun safeUrl(url: String?): String? = url?.takeIf { RadioNowPlayingRules.isHttpsUrl(it) }
 
@@ -31,7 +36,9 @@ internal object RadioArtworkLoader {
                 }
                 try {
                     if (conn.responseCode !in 200..299) return@withContext null
-                    conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                    // 有界读取 + 先读 bounds 再按最长边 256 下采样，避免 3000px 原图 36MB 的 ARGB_8888 峰值。
+                    val bytes = BoundedHttp.readBytes(conn, RadioArtworkSizing.MAX_INPUT_BYTES)
+                    decodeBounded(bytes)
                 } finally {
                     conn.disconnect()
                 }
@@ -40,5 +47,15 @@ internal object RadioArtworkLoader {
         val image = bitmap.asImageBitmap()
         cache.put(safe, image)
         return image
+    }
+
+    private fun decodeBounded(bytes: ByteArray): Bitmap? {
+        if (bytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = RadioArtworkSizing.sampleSize(bounds.outWidth, bounds.outHeight)
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 }
