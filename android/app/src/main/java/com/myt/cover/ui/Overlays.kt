@@ -561,7 +561,7 @@ private fun DockPill(
             )
             .onGloballyPositioned { dockRootPos = it.positionInRoot() }
             .clip(shape)
-            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 16.dp, cornerRadius = 999.dp, refraction = 20.dp)
+            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 22.dp, saturation = 1.8f)
             .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
             .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress)
