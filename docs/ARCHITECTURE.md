@@ -51,7 +51,7 @@ Android 端在 `android/`，采用「Compose 薄壳 + feature Controller 状态�
 ┌──────────────────────────────────────────────────────────┐
 │ ui/（30 文件）     LocalFilesScreen 等 Compose 屏幕      │  只读状态、发 Intent，不直接改存档/起 IO
 ├──────────────────────────────────────────────────────────┤
-│ feature/           XxxController + 不可变 XxxState       │  状态机、协程、取消、状态迁移单测
+│ feature/           XxxController + 不可变 XxxState       │  按 radio/playback/ai/downloads/library/files/settings/charts/ui 9 域分包；状态机、协程、取消、状态迁移单测 │
 ├──────────────────────────────────────────────────────────┤
 │ data/（37 文件）   Repository / Codec / Rules / NetRoute │  平台与 IO 边界、schema 编解码
 ├──────────────────────────────────────────────────────────┤
@@ -71,6 +71,8 @@ Android 端在 `android/`，采用「Compose 薄壳 + feature Controller 状态�
 **Controller 模板（首个样板：`LocalFilesController`，提交 `131e4cb`）**
 
 - `data class XxxState(...)` 全部字段带默认值，状态整体替换；Controller 只在注入的 `CoroutineScope`（生产为 `viewModelScope`，主线程）上改 `state`。
+- 业务域按 `feature/<domain>/` 分包：`radio`、`playback`、`ai`、`downloads`、`library`、`files`、`settings`、`charts`、`ui`（`GlassQuality`、`LiquidGlass`、`ChromeVisibility`、`ShareCardSaver`、`ProgressController`）。跨域只允许引用对方公开类型/端口接口（如 `SyncPayload` 只引用各域快照类型，不直接改其他 Controller 内部状态）；新文件必须先选择域包，禁止继续在 `feature/` 根目录平铺。
+- 状态快照口径：每个域一份不可变 `XxxState`/`SettingsState`，由 Controller `onChange` 写回 `AppViewModel` 内该域唯一的 `mutableStateOf` 接收端，ViewModel 对外只暴露只读 getter/委托，不保留可写镜像字段；不把 14 个域合并成一个全量 `UiState`，避免任一域更新放大为全页面重组。
 - 平台能力抽成阻塞式 `XxxGateway` / 平台端口（如 `LocalFilesGateway`、`LocalRecorderSession`），Controller 统一经 `withContext(io)` / `runInterruptible(io)` 调用；`CancellationException` 原样上抛，不转成失败 toast。
 - 平台实现放 `AndroidXxxGateway`（本项为 `AndroidLocalFilesGateway`），负责 SAF Uri、`NetRoute.open(link, NetKind.AUDIO)`、`MediaMetadataRetriever`、Vosk 转写、私有目录落盘；Controller 不导入 Android UI/`Uri` 类型（SAF Uri 以字符串进入端口）。
 - 持久化与提示通过构造参数注入：`persist: (List<LocalAudio>) -> Unit`、`toast: (String) -> Unit`、`onChange: (State) -> Unit`；生产把 `onChange` 贴到 Compose `mutableStateOf`，`AppViewModel` 保留同名只读代理属性/委托方法供现有 Screen 使用，boot 时调用 `controller.restore(...)`。

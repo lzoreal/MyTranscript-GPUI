@@ -263,3 +263,15 @@ pwsh -NoProfile -File scripts\ai-success.ps1
   - `android/scripts/radio-catalog.ps1` 最终实测 **31/31**：UI 与缓存 **37,438** 台（HTTP 14,447 + HTTPS 22,991；COOL TV 2,003 / radio-browser 15,067 / deroverda 342 / IPRD 19,962 / SomaFM 51）；新增 `catalog-cache-meta-versioned` 校验 `schema=2` / `seed_version` 等于 taxonomy SHA / count / source；分类计数、SomaFM 面板与 now_playing、纯 HTTP 台实播均通过。
   - 桌面 `cargo test --lib radio --offline` **4/4** 通过（0.19s）。
 - **提交**：`7ffab24`（P1-3 分类管线/版本）、`7a76db4`（P0-1 离线优先/流式缓存/仓库 single-flight）、`d1e38a5`（P1-1/P0-2 控制器后台过滤）、`6a33e8d`（P0-2 电台页 chips/手势）、`401676e`/`19ab57d`（电台验收脚本）、`b771c13`/`4776ef4`/`56175da`（P1-2 玻璃缓存/后景增强）；均本地提交，未 push。
+
+## 收尾记录（2026-12-21 · 四十一）
+
+第二轮 P2 架构债（`docs/架构评审-2026-12-21.md` 第十节）收口：
+
+- **feature 按域分包**：原 `feature/` 平铺的 43 个主源码文件与 23 个测试（共 65 个 .kt）迁入 9 个业务域包：`radio`（3）、`playback`（9）、`ai`（2）、`downloads`（2）、`library`（8）、`files`（4）、`settings`（7）、`charts`（2）、`ui`（5）；同步更新全仓 `package`/FQCN/import 与跨域隐式引用。提交 `1a5ac23`，Android 全量单测 **475 项 / 67 suites / failures=0**。
+- **电台内存深化**：`RadioRepository` 流式解析增加 `listPool`，按 `categories/subcategories` 组合共享不可变 `List`，在线与内置兜底分类也通过 `FALLBACK_LIST_POOL`/`canonicalList` 规范化；提交 `161153c`。模拟器复测冷启 PSS 139,976 KB / RSS 273,652 KB，暖启 129,149 KB / 263,140 KB，静置 109,687 KB / 243,728 KB；`radio-catalog.ps1` **31/31** 通过（37,438 台）。
+- **三端 RSS golden 契约**：新增 `assets/rss/golden_feed.xml` + `golden_expected.json`，桌面、`mt-mobile`、Android `PodcastRssTest` 共用；桌面补齐内联 `psc:chapter`/`podcast:chapter` 解析；提交 `eacce88`。`PodcastRss` 固定正则/日期 formatter/实体表常量化为 `fffd91b`。
+- **UiState 快照口径**：14 个业务域 Controller 均以不可变 `XxxState`/`SettingsState` 作为唯一状态源，`AppViewModel` 仅保留单点 `onChange` 接收与只读代理，不再维护可写镜像字段；剩余直接 `mutableStateOf` 仅为页面/底栏/播放器显隐等会话壳状态。
+- **并行玻璃分级**：并行提交 `afaff17` 新增 `GlassQuality` 设置并下发全端玻璃组件，本轮分包下测试全绿。
+- **桌面端同步拆分**：`feed.rs`→`feed/{mod,network}.rs`、`poster.rs`→`poster_layout.rs`、`wallpaper.rs`→`wallpaper_look.rs`、`theme/tokens.rs`→`fixed_colors.rs`、`state/ui.rs`→`ui_models.rs`；每项桌面 lib 单测 199 passed / 5 ignored，clippy `-D warnings` 通过。
+- **未完成（需单独基准化）**：Macrobenchmark/Perfetto 与真机 API 33+ 按压帧率门禁。
