@@ -537,56 +537,17 @@ impl AppState {
                     .child(motion.hover_probe(format!("set-{label}"), format!("set-{label}")))
                     .child(label.to_string())
             };
-        let import =
-            ghost(self.rt.motion(), "in", "导入插件").on_click(cx.listener(|this, _, _, cx| {
-                let Some(dir) = pick_dir("选一个插件目录") else {
-                    return;
-                };
-                match crate::services::plugins::import_from(&dir) {
-                    Ok((copied, total)) => this.toast(
-                        format!("复制 {copied} 个文件到本机插件目录（共 {total}）"),
-                        cx,
-                    ),
-                    Err(e) => this.toast(e, cx),
-                }
-            }));
         let open_dir = ghost(self.rt.motion(), "dir", "打开插件目录").on_click(cx.listener(
             |this, _, _, cx| match crate::services::plugins::open_dir() {
                 Ok(dir) => this.toast(format!("已打开 {}", dir.display()), cx),
                 Err(e) => this.toast(e, cx),
             },
         ));
-        let reload = ghost(self.rt.motion(), "reload", "重新加载").on_click(cx.listener(
-            |this, _, _, cx| {
-                let list = crate::services::plugins::scan();
-                this.toast(
-                    format!(
-                        "已重新加载：内置插件开关生效；插件目录共 {} 个本机文件",
-                        list.len()
-                    ),
-                    cx,
-                );
-            },
-        ));
-        let sample = ghost(self.rt.motion(), "sample", "生成示例插件").on_click(cx.listener(
-            |this, _, _, cx| match crate::services::plugins::write_sample() {
-                Ok(()) => this.toast("已生成示例插件：plugins/search-echo", cx),
-                Err(e) => this.toast(e, cx),
-            },
-        ));
         out = out.child(row(
             p,
             "本机插件",
-            "桌面版随应用内置若干官方插件，可在这里逐个开关，也可以手动导入第三方插件文件夹；网页版不加载本地插件。插件拥有完整页面与网络权限，只装自己信得过的代码。",
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .flex_shrink_0()
-                .child(import)
-                .child(open_dir)
-                .child(reload)
-                .child(sample),
+            "桌面版随应用内置若干官方插件，可在这里逐个开关。桌面版不加载、不执行第三方插件包或 JS 脚本，目录入口只用于查看与清理本机文件（%LOCALAPPDATA%\\myt-gpui\\plugins）；网页版不加载本地插件。",
+            div().flex().items_center().gap(px(8.)).flex_shrink_0().child(open_dir),
         ));
         out = out.child(
             div()
@@ -594,7 +555,7 @@ impl AppState {
                 .text_size(px(11.))
                 .line_height(px(17.6))
                 .text_color(p.muted)
-                .child("开关即时生效，启用状态随本机设置一起保存；「重新加载」会重新扫描插件目录里的本机文件。"),
+                .child("开关即时生效，启用状态随本机设置一起保存；第三方插件的导入与脚本执行未在桌面版实现。"),
         );
 
         let plugins: [(&str, &str, &str, &str); 8] = [
