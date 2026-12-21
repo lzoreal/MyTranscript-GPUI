@@ -56,7 +56,8 @@ import com.myt.cover.ui.EpisodeShareSheet
 import com.myt.cover.ui.ExcerptsScreen
 import com.myt.cover.ui.HistoryScreen
 import com.myt.cover.ui.InboxScreen
-import com.myt.cover.ui.LocalCoverRepo
+import com.myt.cover.ui.LocalCoverLoader
+import com.myt.cover.feature.AndroidCoverLoader
 import com.myt.cover.ui.LocalFilesScreen
 import com.myt.cover.ui.ListeningScreen
 import com.myt.cover.ui.LocalWallStyle
@@ -153,7 +154,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
     }
 
     CompositionLocalProvider(
-        LocalCoverRepo provides vm.coverRepository,
+        LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
     ) {
         Box(Modifier.fillMaxSize().background(Tokens.Ink)) {

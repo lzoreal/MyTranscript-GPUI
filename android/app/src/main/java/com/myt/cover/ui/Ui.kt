@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.myt.cover.data.CoverRepository
+import com.myt.cover.feature.CoverLoader
 import com.myt.cover.model.Show
 import kotlin.math.PI
 import kotlin.math.cos
@@ -81,8 +81,8 @@ object Tokens {
     val DefaultDeep = Color(0xFF0B1F2E)
 }
 
-val LocalCoverRepo = staticCompositionLocalOf<CoverRepository> {
-    error("CoverRepository not provided")
+val LocalCoverLoader = staticCompositionLocalOf<CoverLoader> {
+    error("CoverLoader not provided")
 }
 
 enum class MpIconKind {
@@ -385,7 +385,7 @@ fun TintBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val style = LocalWallStyle.current
-    val repo = LocalCoverRepo.current
+    val repo = LocalCoverLoader.current
     val fallbackTint = show?.c1Color ?: Tokens.DefaultTint
     val fallbackDeep = show?.c2Color ?: Tokens.DefaultDeep
     val extracted by produceState(initialValue = show?.let { repo.peekTint(it) }, key1 = show?.id, key2 = show?.imageUrl) {
@@ -438,7 +438,7 @@ fun CoverImage(
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp),
     monoSize: TextUnit = 18.sp,
 ) {
-    val repo = LocalCoverRepo.current
+    val repo = LocalCoverLoader.current
     val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show), key1 = show.id, key2 = show.imageUrl) {
         if (value == null) value = repo.load(show)
     }

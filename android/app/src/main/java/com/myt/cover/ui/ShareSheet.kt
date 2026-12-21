@@ -76,7 +76,7 @@ fun EpisodeShareSheet(vm: AppViewModel, ep: Episode, show: Show) {
             supporting = "封面 + 标题 + 时间戳，生成真实 PNG 图片并调用系统分享",
         ) {
             scope.launch {
-                val cover = runCatching { vm.coverRepository.load(show) }.getOrNull()?.asAndroidBitmap()
+                val cover = runCatching { vm.loadShowCover(show) }.getOrNull()?.asAndroidBitmap()
                 val ok = withContext(Dispatchers.Main) {
                     runCatching { ShareCardRenderer.buildAndShare(context, ep, show, positionSec, cover) }
                         .getOrDefault(false)

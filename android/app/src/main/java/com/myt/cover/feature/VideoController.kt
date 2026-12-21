@@ -2,7 +2,6 @@ package com.myt.cover.feature
 
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
-import com.myt.cover.playback.PlaybackController
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.PlaybackUiState
 
@@ -11,7 +10,7 @@ import com.myt.cover.playback.PlaybackUiState
  * 迁自 AppViewModel#isVideoActive/videoUrlFor/playVideo/toggleVideo/videoModeEpisodeId。
  */
 class VideoController(
-    private val playback: PlaybackController,
+    private val playback: PlaybackCommands,
     private val playbackState: () -> PlaybackUiState,
     private val episodeById: (String) -> Episode?,
     private val showById: (String) -> Show?,

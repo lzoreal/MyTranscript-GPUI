@@ -7,12 +7,29 @@ import com.myt.cover.playback.PlaybackController
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.PlaybackUiState
 
+/** 播放器命令面：Coordinator 只依赖该接口，Android 实现由 AndroidPlaybackCommands 适配。 */
+interface PlaybackCommands {
+    fun playEpisode(episode: Episode, show: Show?, startMs: Long, speed: Float, url: String?)
+    fun playStream(id: String, url: String, title: String, subtitle: String)
+    fun toggle()
+    fun pause()
+}
+
+class AndroidPlaybackCommands(private val playback: PlaybackController) : PlaybackCommands {
+    override fun playEpisode(episode: Episode, show: Show?, startMs: Long, speed: Float, url: String?) =
+        playback.playEpisode(episode, show, startMs, speed, url)
+    override fun playStream(id: String, url: String, title: String, subtitle: String) =
+        playback.playStream(id, url, title, subtitle)
+    override fun toggle() = playback.toggle()
+    override fun pause() = playback.pause()
+}
+
 /**
  * 播放动作编排域：起播/切集/重试/拖动定位与播放状态回调分发。
  * 迁自 AppViewModel 的 playEpisode/onEpisodePlayClicked/playShowLatest/togglePlay/retryPlayback/pausePlayback/playAndSeek。
  */
 class PlaybackCoordinator(
-    private val playback: PlaybackController,
+    private val playback: PlaybackCommands,
     private val playbackState: () -> PlaybackUiState,
     private val currentEpisode: () -> Episode?,
     private val episodeById: (String) -> Episode?,

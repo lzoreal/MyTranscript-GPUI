@@ -39,6 +39,7 @@ import com.myt.cover.data.WebDavSecretStore
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.LocalFilesCodec
+import com.myt.cover.feature.AndroidPlaybackCommands
 import com.myt.cover.feature.AIController
 import com.myt.cover.feature.AiEpisode
 import com.myt.cover.feature.AiPrefs
@@ -224,6 +225,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val webDavSecretStore = WebDavSecretStore(app)
 
     val coverRepository = CoverRepository(app)
+    suspend fun loadShowCover(show: Show) = coverRepository.load(show)
 
     var isLoading by mutableStateOf(true)
         private set
@@ -1237,7 +1239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val playbackCoordinator: PlaybackCoordinator by lazy {
         PlaybackCoordinator(
-            playback = playback, playbackState = { playbackState },
+            playback = AndroidPlaybackCommands(playback), playbackState = { playbackState },
             currentEpisode = { currentEpisode() }, episodeById = { episode(it) },
             showById = { show(it) }, episodesOf = { episodesOf(it) },
             liveStation = { liveStation() }, radioMediaId = { radioMediaId(it) },
@@ -1275,7 +1277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 真实视频（RSS video enclosure，委托 VideoController） ----------
     private val videoController: VideoController by lazy {
         VideoController(
-            playback = playback, playbackState = { playbackState },
+            playback = AndroidPlaybackCommands(playback), playbackState = { playbackState },
             episodeById = { episode(it) }, showById = { show(it) },
             progressOf = { progress[it] ?: 0L }, localDownloadFile = { localDownloadFile(it) },
             skipIntro = { skipIntro }, speed = { speed },
