@@ -11,6 +11,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::events::{AppEvent, DlMsg};
 
+#[derive(Clone, Copy, Debug)]
+pub struct ModelFile {
+    pub remote: &'static str,
+    pub local: &'static str,
+    pub size: u64,
+    pub sha256: &'static str,
+}
+
 pub struct ModelSpec {
     pub id: &'static str,
     pub name: &'static str,
@@ -19,7 +27,7 @@ pub struct ModelSpec {
     pub kind: &'static str,
     pub bytes_hint: u64,
     pub license: &'static str,
-    pub files: &'static [(&'static str, &'static str)],
+    pub files: &'static [ModelFile],
 }
 
 pub const SPECS: [ModelSpec; 7] = [
@@ -32,10 +40,30 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 43_000_000,
         license: "Apache-2.0",
         files: &[
-            ("encoder-epoch-99-avg-1.int8.onnx", "encoder.onnx"),
-            ("decoder-epoch-99-avg-1.int8.onnx", "decoder.onnx"),
-            ("joiner-epoch-99-avg-1.int8.onnx", "joiner.onnx"),
-            ("tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "encoder-epoch-99-avg-1.int8.onnx",
+                local: "encoder.onnx",
+                size: 42_845_182,
+                sha256: "3810755ce7c3ab26b42a8bcf39d191308fa27fb0f53358823ba46141d03b7eb3",
+            },
+            ModelFile {
+                remote: "decoder-epoch-99-avg-1.int8.onnx",
+                local: "decoder.onnx",
+                size: 539_499,
+                sha256: "21e2a2acd961b3ac72f55be2f10f1a285e1b0b0ba010d7c0b6eab141411b163c",
+            },
+            ModelFile {
+                remote: "joiner-epoch-99-avg-1.int8.onnx",
+                local: "joiner.onnx",
+                size: 259_572,
+                sha256: "e085d73b593cf9b0707f370dbd656d58327d3fe36d80d849202ef81df02cb01e",
+            },
+            ModelFile {
+                remote: "tokens.txt",
+                local: "tokens.txt",
+                size: 5_048,
+                sha256: "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+            },
         ],
     },
     ModelSpec {
@@ -47,19 +75,30 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 72_000_000,
         license: "Apache-2.0",
         files: &[
-            (
-                "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
-                "encoder.onnx",
-            ),
-            (
-                "decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
-                "decoder.onnx",
-            ),
-            (
-                "joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
-                "joiner.onnx",
-            ),
-            ("tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                local: "encoder.onnx",
+                size: 71_083_163,
+                sha256: "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1",
+            },
+            ModelFile {
+                remote: "decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                local: "decoder.onnx",
+                size: 1_307_236,
+                sha256: "98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02",
+            },
+            ModelFile {
+                remote: "joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                local: "joiner.onnx",
+                size: 259_335,
+                sha256: "d944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297",
+            },
+            ModelFile {
+                remote: "tokens.txt",
+                local: "tokens.txt",
+                size: 5_048,
+                sha256: "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+            },
         ],
     },
     ModelSpec {
@@ -71,19 +110,30 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 265_000_000,
         license: "Apache-2.0",
         files: &[
-            (
-                "encoder-epoch-99-avg-1-chunk-16-left-128.onnx",
-                "encoder.onnx",
-            ),
-            (
-                "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
-                "decoder.onnx",
-            ),
-            (
-                "joiner-epoch-99-avg-1-chunk-16-left-128.onnx",
-                "joiner.onnx",
-            ),
-            ("tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "encoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+                local: "encoder.onnx",
+                size: 262_127_043,
+                sha256: "a423883ce5754507fd941755ab0b5bc426a84ac670cbe21cf060e9e2c66dc660",
+            },
+            ModelFile {
+                remote: "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+                local: "decoder.onnx",
+                size: 2_092_621,
+                sha256: "7bf787f90b194b307e5a4ad6a34fadb4e748304c35f78a8d66358a05b13ee6ef",
+            },
+            ModelFile {
+                remote: "joiner-epoch-99-avg-1-chunk-16-left-128.onnx",
+                local: "joiner.onnx",
+                size: 1_026_405,
+                sha256: "210591f72b3c56b8364f85f345dca240bc2b4c00632848f4aa923630d5639d3b",
+            },
+            ModelFile {
+                remote: "tokens.txt",
+                local: "tokens.txt",
+                size: 5_048,
+                sha256: "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+            },
         ],
     },
     ModelSpec {
@@ -95,10 +145,30 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 198_000_000,
         license: "Apache-2.0",
         files: &[
-            ("encoder-epoch-99-avg-1.int8.onnx", "encoder.onnx"),
-            ("decoder-epoch-99-avg-1.int8.onnx", "decoder.onnx"),
-            ("joiner-epoch-99-avg-1.int8.onnx", "joiner.onnx"),
-            ("tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "encoder-epoch-99-avg-1.int8.onnx",
+                local: "encoder.onnx",
+                size: 181_895_032,
+                sha256: "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b",
+            },
+            ModelFile {
+                remote: "decoder-epoch-99-avg-1.int8.onnx",
+                local: "decoder.onnx",
+                size: 13_091_040,
+                sha256: "1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa",
+            },
+            ModelFile {
+                remote: "joiner-epoch-99-avg-1.int8.onnx",
+                local: "joiner.onnx",
+                size: 3_228_404,
+                sha256: "1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0",
+            },
+            ModelFile {
+                remote: "tokens.txt",
+                local: "tokens.txt",
+                size: 56_317,
+                sha256: "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3",
+            },
         ],
     },
     ModelSpec {
@@ -110,9 +180,24 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 104_000_000,
         license: "MIT（OpenAI Whisper 权重）",
         files: &[
-            ("tiny.en-encoder.int8.onnx", "encoder.onnx"),
-            ("tiny.en-decoder.int8.onnx", "decoder.onnx"),
-            ("tiny.en-tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "tiny.en-encoder.int8.onnx",
+                local: "encoder.onnx",
+                size: 12_937_772,
+                sha256: "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6",
+            },
+            ModelFile {
+                remote: "tiny.en-decoder.int8.onnx",
+                local: "decoder.onnx",
+                size: 89_853_865,
+                sha256: "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527",
+            },
+            ModelFile {
+                remote: "tiny.en-tokens.txt",
+                local: "tokens.txt",
+                size: 835_554,
+                sha256: "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930",
+            },
         ],
     },
     ModelSpec {
@@ -124,9 +209,24 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 160_000_000,
         license: "MIT（OpenAI Whisper 权重）",
         files: &[
-            ("base.en-encoder.int8.onnx", "encoder.onnx"),
-            ("base.en-decoder.int8.onnx", "decoder.onnx"),
-            ("base.en-tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "base.en-encoder.int8.onnx",
+                local: "encoder.onnx",
+                size: 29_120_534,
+                sha256: "ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823",
+            },
+            ModelFile {
+                remote: "base.en-decoder.int8.onnx",
+                local: "decoder.onnx",
+                size: 130_669_978,
+                sha256: "f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41",
+            },
+            ModelFile {
+                remote: "base.en-tokens.txt",
+                local: "tokens.txt",
+                size: 835_554,
+                sha256: "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930",
+            },
         ],
     },
     ModelSpec {
@@ -138,9 +238,24 @@ pub const SPECS: [ModelSpec; 7] = [
         bytes_hint: 375_000_000,
         license: "MIT（OpenAI Whisper 权重）",
         files: &[
-            ("small.en-encoder.int8.onnx", "encoder.onnx"),
-            ("small.en-decoder.int8.onnx", "decoder.onnx"),
-            ("small.en-tokens.txt", "tokens.txt"),
+            ModelFile {
+                remote: "small.en-encoder.int8.onnx",
+                local: "encoder.onnx",
+                size: 112_442_483,
+                sha256: "8bdac288f369aa94ee2194059238c465ed82ea9d47ee8fa4a8c0a891873e462f",
+            },
+            ModelFile {
+                remote: "small.en-decoder.int8.onnx",
+                local: "decoder.onnx",
+                size: 262_223_042,
+                sha256: "710ccf890e10f3faa15f51ec346081a2723c9f3adb6e4da81c6573a5a6f877fb",
+            },
+            ModelFile {
+                remote: "small.en-tokens.txt",
+                local: "tokens.txt",
+                size: 835_554,
+                sha256: "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930",
+            },
         ],
     },
 ];
@@ -479,26 +594,31 @@ pub fn download(
     let dir = root().join(spec.id);
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建模型目录失败：{e}"))?;
     let mut done = 0u64;
-    for (_, local) in spec.files {
-        let p = dir.join(local);
-        if std::fs::metadata(&p).map(|m| m.len() > 0).unwrap_or(false) {
-            done += std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+    let mut verified: Vec<&str> = Vec::new();
+    for file in spec.files {
+        let p = dir.join(file.local);
+        if !p.exists() {
+            continue;
+        }
+        if verify_model_file(&p, file).is_ok() {
+            done += file.size;
+            verified.push(file.local);
+        } else {
+            // 旧文件大小/哈希不符：删掉按缺失重新下载，不把损坏文件当已安装。
+            let _ = std::fs::remove_file(&p);
         }
     }
-    let total = spec.bytes_hint.max(done);
+    let total = spec.files.iter().map(|f| f.size).sum::<u64>().max(done);
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(900))
         .user_agent("gpui-probe/0.1")
         .build();
-    for (remote, local) in spec.files {
-        let target = dir.join(local);
-        if std::fs::metadata(&target)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
-        {
+    for file in spec.files {
+        let target = dir.join(file.local);
+        if verified.contains(&file.local) {
             continue;
         }
-        let part = target.with_file_name(format!("{local}.part"));
+        let part = target.with_file_name(format!("{}.part", file.local));
         let mut last_err = String::from("没有可用的下载镜像");
         let mut ok = false;
         for base in MIRRORS {
@@ -506,9 +626,16 @@ pub fn download(
                 // 取消不删 .part：保留已下载进度，下次可续传。
                 return Err("已取消下载".into());
             }
-            let url = format!("{base}{}/resolve/main/{remote}", spec.repo);
+            let url = format!("{base}{}/resolve/main/{}", spec.repo, file.remote);
             match fetch_to_part(&agent, &url, &part, &cancel, &tx, id, &mut done, total) {
-                Ok(_total) => {
+                Ok(size) => {
+                    if let Err(e) = verify_model_file(&part, file) {
+                        // 校验失败的分片不可续传，丢弃后换镜像重下。
+                        let _ = std::fs::remove_file(&part);
+                        done = done.saturating_sub(size);
+                        last_err = format!("模型文件校验失败：{e}");
+                        continue;
+                    }
                     if target.exists() {
                         let _ = std::fs::remove_file(&target);
                     }
@@ -541,6 +668,55 @@ pub fn download(
     Ok(done)
 }
 
+/// 校验模型文件的期望大小与 SHA-256（流式读取，避免整文件进内存）。
+fn verify_model_file(path: &Path, file: &ModelFile) -> Result<(), String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("读取文件信息失败：{e}"))?;
+    if meta.len() != file.size {
+        return Err(format!(
+            "文件大小不匹配（期望 {}，实际 {}）",
+            file.size,
+            meta.len()
+        ));
+    }
+    let hash = sha256_file(path)?;
+    if !hash.eq_ignore_ascii_case(file.sha256) {
+        return Err(format!(
+            "SHA-256 不匹配（期望 {}，实际 {hash}）",
+            file.sha256
+        ));
+    }
+    Ok(())
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut f = std::fs::File::open(path).map_err(|e| format!("打开文件失败：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf).map_err(|e| format!("读取文件失败：{e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let out = hasher.finalize();
+    let mut hex = String::with_capacity(out.len() * 2);
+    for b in out {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    Ok(hex)
+}
+
+fn content_range_start(value: Option<&str>) -> Option<u64> {
+    let (unit, range) = value?.trim().split_once(' ')?;
+    if !unit.eq_ignore_ascii_case("bytes") {
+        return None;
+    }
+    range.trim().split('-').next()?.trim().parse().ok()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn fetch_to_part(
     agent: &ureq::Agent,
@@ -562,7 +738,7 @@ fn fetch_to_part(
         };
         req.call().map_err(Box::new)
     };
-    let resp = match call(existing) {
+    let mut resp = match call(existing) {
         Ok(r) => r,
         Err(e) if existing > 0 && matches!(e.as_ref(), ureq::Error::Status(416, _)) => {
             // 分片已不被服务端接受：丢弃后从头下载。
@@ -572,6 +748,15 @@ fn fetch_to_part(
         }
         Err(e) => return Err(e.to_string()),
     };
+    if existing > 0 && resp.status() == 206 {
+        let start = content_range_start(resp.header("content-range"));
+        if start != Some(existing) {
+            // 206 的 Content-Range 起点对不上本地分片：不能拼接，丢弃重下。
+            let _ = std::fs::remove_file(part);
+            existing = 0;
+            resp = call(0).map_err(|e| e.to_string())?;
+        }
+    }
     // 服务端忽略 Range 返回 200 时只能从头来；206 才追加到已有 .part。
     let ranged = existing > 0 && resp.status() == 206;
     let mut f = if ranged {
@@ -642,6 +827,20 @@ mod tests {
         assert_eq!(SPECS[1].name, "英文 · 标准");
         assert_eq!(SPECS[2].name, "英文 · 大");
         assert!(SPECS.iter().all(|s| !s.files.is_empty()));
+        for spec in &SPECS {
+            for file in spec.files {
+                assert!(file.size > 0, "{} {}", spec.id, file.local);
+                assert_eq!(file.sha256.len(), 64, "{} {}", spec.id, file.local);
+                assert!(
+                    file.sha256
+                        .chars()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+                    "{} {}",
+                    spec.id,
+                    file.local
+                );
+            }
+        }
     }
 
     #[test]
@@ -732,6 +931,81 @@ mod tests {
         handle.join().unwrap();
         assert_eq!(size, 10);
         assert_eq!(std::fs::read_to_string(&part).unwrap(), "abcdefghij");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fetch_to_part_restarts_when_content_range_start_mismatches() {
+        use std::io::{Read, Write};
+        let dir = std::env::temp_dir().join(format!("myt-model-range-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("m.bin.part");
+        std::fs::write(&part, b"0123").unwrap();
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen2 = seen.clone();
+        let handle = std::thread::spawn(move || {
+            for response in [
+                "HTTP/1.1 206 Partial Content\r\nContent-Length: 6\r\nContent-Range: bytes 2-7/10\r\nConnection: close\r\n\r\n234567",
+                "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n0123456789",
+            ] {
+                let (mut s, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                seen2
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buf[..n]).into_owned());
+                let _ = s.write_all(response.as_bytes());
+                let _ = s.flush();
+            }
+        });
+        let agent = ureq::AgentBuilder::new().build();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut done = 0;
+        let size = fetch_to_part(
+            &agent,
+            &format!("http://{addr}/model"),
+            &part,
+            &cancel,
+            &tx,
+            "m",
+            &mut done,
+            10,
+        )
+        .unwrap();
+        handle.join().unwrap();
+        assert_eq!(size, 10);
+        assert_eq!(done, 10);
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), "0123456789");
+        let reqs = seen.lock().unwrap();
+        assert!(reqs[0].to_ascii_lowercase().contains("range: bytes=4-"));
+        assert!(!reqs[1].to_ascii_lowercase().contains("range:"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sha256_file_matches_known_vector_and_detects_tamper() {
+        let dir = std::env::temp_dir().join(format!("myt-model-sha-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("abc.bin");
+        std::fs::write(&path, b"abc").unwrap();
+        let file = ModelFile {
+            remote: "x",
+            local: "abc.bin",
+            size: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        };
+        assert!(verify_model_file(&path, &file).is_ok());
+        std::fs::write(&path, b"abd").unwrap();
+        assert!(verify_model_file(&path, &file).is_err());
+        std::fs::write(&path, b"ab").unwrap();
+        assert!(verify_model_file(&path, &file).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

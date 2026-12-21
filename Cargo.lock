@@ -1719,6 +1719,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "sha2",
  "symphonia",
  "ureq",
  "windows 0.61.3",
