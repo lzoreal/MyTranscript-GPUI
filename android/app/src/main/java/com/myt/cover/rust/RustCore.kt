@@ -1342,7 +1342,7 @@ private fun nullableString(o: JSONObject, key: String): String? =
         if (raw.isNullOrEmpty()) return null
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         if (!root.optBoolean("ok", false)) {
-            log("$key 调用失败：${root.optString("error")}")
+            logFallback(key, root.optString("error"))
             return null
         }
         return runCatching { block(root) }.getOrNull()
@@ -1352,5 +1352,26 @@ private fun nullableString(o: JSONObject, key: String): String? =
     private fun log(msg: String) {
         if (!BuildConfig.DEBUG) return
         runCatching { Log.i(TAG, msg) }
+    }
+
+    /**
+     * JNI 失败回退分级日志（P1-3）：
+     * - debug：记录具体错误细节，便于定位 JNI 反序列化/符号缺失；
+     * - release：只记录方法名与回退事实，不泄漏错误细节，同时保留可观测性。
+     */
+    private fun logFallback(key: String, error: String) {
+        if (BuildConfig.DEBUG) {
+            log("$key 调用失败：$error")
+        } else {
+            runCatching { Log.w(TAG, "$key 回退 Kotlin 实现") }
+        }
+    }
+
+    /** 供自检/诊断：当前原生库是否可用及 ABI 信息。 */
+    fun diagnostics(): String = buildString {
+        append("available=").append(available)
+        append(", abi=").append(abiVersion)
+        append(", expected=").append(EXPECTED_ABI)
+        if (!buildInfo.isNullOrBlank()) append(", info=").append(buildInfo)
     }
 }
