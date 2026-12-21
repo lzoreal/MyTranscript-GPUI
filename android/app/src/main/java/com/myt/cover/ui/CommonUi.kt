@@ -215,6 +215,7 @@ fun FilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 32.dp,
+    compact: Boolean = false,
 ) {
     val shape = RoundedCornerShape(999.dp)
     Box(
@@ -223,13 +224,13 @@ fun FilterChip(
             .cleanClick(onClick = onClick)
             .clip(shape)
             .background(if (selected) Tokens.T1 else Tokens.A10)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (compact) 11.dp else 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            color = if (selected) Tokens.Ink else Tokens.T1,
-            fontSize = 13.sp,
+            color = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1,
+            fontSize = if (compact) 12.sp else 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )

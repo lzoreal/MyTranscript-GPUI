@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
@@ -164,6 +165,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     }
 
     TintBackground(show = show) {
+        val hasMiniPlayer = vm.currentEpisode() != null
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -195,22 +197,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
-                Box(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .cleanClick { vm.applyBilingual(!vm.bilingual) }
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Tokens.A10)
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (vm.bilingual) "双语" else "英文",
-                        color = Tokens.T1,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
                 Spacer(Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
@@ -407,20 +393,22 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChip(
                     text = if (vm.intensiveCollapsed) "精听" else "精听 · 收起",
                     selected = !vm.intensiveCollapsed,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = { vm.toggleIntensive(episodeId) },
                 )
                 FilterChip(
                     text = if (wordLookupMode) "查词中 · 点单词" else "查词",
                     selected = wordLookupMode,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = {
                         wordLookupMode = !wordLookupMode
                         if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
@@ -429,19 +417,22 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 FilterChip(
                     text = "摘录当前句",
                     selected = false,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = { vm.captureExcerptHere(episodeId) },
                 )
                 FilterChip(
                     text = "摘录本 · ${vm.excerpts.size}",
                     selected = false,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = { vm.openExcerpts() },
                 )
                 FilterChip(
                     text = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
                     selected = vm.repeatLoop != null,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = {
                         if (vm.repeatLoop != null) {
                             vm.stopRepeat()
@@ -462,13 +453,15 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 FilterChip(
                     text = "本集问答",
                     selected = false,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = { askSheet = true },
                 )
                 FilterChip(
                     text = "广告区间",
                     selected = false,
-                    height = 30.dp,
+                    height = 28.dp,
+                    compact = true,
                     onClick = { adSheet = true },
                 )
             }
@@ -559,6 +552,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             },
                             wordLookupMode = wordLookupMode,
                             onWordTap = { target -> wordTarget = target },
+                            bottomPadding = if (hasMiniPlayer) 112.dp else 32.dp,
                             modifier = Modifier.weight(1f).then(
                                 if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
                             ),
@@ -584,6 +578,15 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
+        }
+        if (hasMiniPlayer) {
+            MiniPlayerBar(
+                vm = vm,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
+            )
         }
         if (readerSheet) {
             GlassSheet(title = "阅读设置", onDismiss = { readerSheet = false }) {
@@ -959,6 +962,7 @@ private fun TranscriptList(
     onLineLongPress: (TranscriptLine) -> Unit,
     wordLookupMode: Boolean,
     onWordTap: (WordTarget) -> Unit,
+    bottomPadding: Dp = 32.dp,
     modifier: Modifier = Modifier,
 ) {
     // 只派生「当前集/当前行索引」；播放位置每 tick 变化但行索引不变时不会通知列表重组。
@@ -980,7 +984,7 @@ private fun TranscriptList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = bottomPadding),
     ) {
         itemsIndexed(result.lines, key = { _, line -> line.index }) { i, line ->
             val offset = i - focusIndex
@@ -1124,7 +1128,7 @@ private fun TranscriptRow(
             }
             Text(
                 text = zhText,
-                color = lineColor.copy(alpha = lineColor.alpha * 0.86f),
+                color = lineColor.copy(alpha = lineColor.alpha * 0.8f),
                 fontSize = (if (isFocus) metrics.currentZhSp else metrics.normalZhSp).sp,
                 lineHeight = (if (isFocus) metrics.currentZhLineHeightSp else metrics.normalZhLineHeightSp).sp,
                 modifier = Modifier.padding(top = 4.dp),

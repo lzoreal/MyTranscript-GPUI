@@ -327,6 +327,19 @@ fun AppDock(
     }
 }
 
+/** 阅读页底部悬浮的迷你播放条（对齐原型 #miniPlayer）：复用底栏胶囊，点击进全屏播放器。 */
+@Composable
+fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
+    if (vm.currentEpisode() == null) return
+    DockPill(
+        vm = vm,
+        expanded = false,
+        modifier = modifier,
+        onOpenPlayer = { vm.openPlayer() },
+        onLongClick = { vm.openPlayer() },
+    )
+}
+
 @Composable
 private fun DockPill(
     vm: AppViewModel,
