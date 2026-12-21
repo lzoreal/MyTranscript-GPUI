@@ -249,6 +249,16 @@ fn poster_recentered_wall(
 const POSTER_DIM: f32 = 0.48;
 const POSTER_DIM_MS: f32 = 280.;
 
+/// 整墙压暗目标：墙池里有正在播的节目时始终保持满量，不随视口里能否看到在播副本变化；
+/// 没有在播节目时才交回 peek 的展开/收起曲线。
+fn poster_dim_target(playing_on_wall: bool, peek_dim: f32) -> f32 {
+    if playing_on_wall {
+        POSTER_DIM
+    } else {
+        peek_dim
+    }
+}
+
 /// 拖拽速度采样：按真实时间间隔换算 px/s（不是每事件像素，避免帧率影响手感）。
 fn drag_velocity_sample(dx: f32, dy: f32, dt_secs: f32) -> Option<(f32, f32)> {
     if !dt_secs.is_finite() || dt_secs < 0.0005 {
@@ -1632,6 +1642,10 @@ impl AppState {
         } else {
             1.
         };
+        let cur_slug_now = self
+            .current_episode()
+            .map(|e| e.slug.clone())
+            .unwrap_or_default();
         let now_playing = !self.library.live() && self.current_episode().is_some();
         // 真壳 syncPlayingTiles：只标一张在播瓦片（同节目的其他副本保持普通卡，不再重复显示歌词/放大）。
         let playing_key = if now_playing {
@@ -1643,7 +1657,7 @@ impl AppState {
         // Folia `.is-lights-out`：点选放大时其余瓦片压暗，让焦点落在展开卡上；
         // 开合各 260ms 平滑过渡，放大飞行结束后保持全量压暗。
         let dim_ease = |t: f32| 1. - (1. - t).powi(3);
-        let dim_amount = if peek.is_some() {
+        let peek_dim = if peek.is_some() {
             if peek_close.is_some() {
                 POSTER_DIM
             } else {
@@ -1660,6 +1674,15 @@ impl AppState {
         } else {
             0.
         };
+        // 决策 2026-12-18（海报墙美学评审 AES-06）：在播大卡与点选展开共享同一套层级——
+        // 在播瓦片放大时其余瓦片同样压暗，不再出现「放大卡在、整墙全亮」。
+        // 在播压暗只取决于「墙池里有没有正在播的节目」，与当前视口里能否看到它的副本无关：
+        // 节目数不是 12 的约数时，纵向滚动会经过「这一屏的块都没有该节目」的区段，
+        // 此时 playing_key 为 None；若跟着它把 dim 归零，滚动中整墙会一段暗一段亮。
+        // 无在播时压暗仍由 peek 的展开/收起曲线决定（280ms 渐入渐出）。
+        let playing_on_wall =
+            now_playing && !cur_slug_now.is_empty() && pool.iter().any(|s| s.slug == cur_slug_now);
+        let dim_amount = poster_dim_target(playing_on_wall, peek_dim);
         let closing_key = peek_close.map(|(k, _)| k);
         let cursor = self.ui.poster_cursor();
         // 真壳定位闪圈等相机落定（scrollend / 620ms 兜底）才触发，不在滑行途中就开始衰减。
@@ -1667,24 +1690,6 @@ impl AppState {
             self.ui.poster_locate_flash()
         } else {
             None
-        };
-        let now_playing = !self.library.live() && self.current_episode().is_some();
-        // 真壳 syncPlayingTiles：只标一张在播瓦片（同节目的其他副本保持普通卡，不再重复显示歌词/放大）。
-        let playing_key = if now_playing {
-            self.poster_pick_playing_key(avail, vh_now, &pool)
-        } else {
-            None
-        };
-        *self.ui.poster_playing_key_mut() = playing_key;
-        // 决策 2026-12-18（海报墙美学评审 AES-06）：在播大卡与点选展开共享同一套层级——
-        // 在播瓦片放大时其余瓦片同样压暗，不再出现「放大卡在、整墙全亮」。
-        // peek 打开期间在播卡退成小格，压暗由 peek 承担，这里保持满量，避免墙面先亮再暗；
-        // 收起飞行期间不叠加，让 peek 的淡出曲线走完。
-        let playing_focus = playing_key.is_some() && peek_close.is_none();
-        let dim_amount = if playing_focus {
-            POSTER_DIM
-        } else {
-            dim_amount
         };
         let dim_active = dim_amount > 0.004;
         // 入场延迟基准：可见卡中离视口中心最近的距离（first），其他卡按差值×360ms 错峰。
@@ -3365,5 +3370,18 @@ mod tests {
         );
         let (_, nv) = inertia_step(0.0, 0.016);
         assert_eq!(nv, 0.0);
+    }
+
+    #[test]
+    fn playing_wall_dim_stays_full_regardless_of_peek_and_viewport() {
+        // 有在播节目落在墙池里：压暗恒为满量，不因滚动到「视口内无在播副本」（playing_key=None）
+        // 或 peek 收起曲线而掉到 0。此前 dim 绑在 playing_key 上，滚动会一段暗一段亮。
+        assert_eq!(poster_dim_target(true, 0.0), POSTER_DIM);
+        assert_eq!(poster_dim_target(true, POSTER_DIM), POSTER_DIM);
+        assert_eq!(poster_dim_target(true, 0.2), POSTER_DIM);
+        // 无在播节目时才跟随 peek 的展开/收起曲线。
+        assert_eq!(poster_dim_target(false, 0.0), 0.0);
+        assert_eq!(poster_dim_target(false, 0.2), 0.2);
+        assert_eq!(poster_dim_target(false, POSTER_DIM), POSTER_DIM);
     }
 }
