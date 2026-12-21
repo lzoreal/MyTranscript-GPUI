@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 
 /**
  * 性能审计收益复核（Macrobenchmark）：
- * - 冷/温启动：StartupTimingMetric（冷启动含 Splash 与 reportFullyDrawn）
+ * - 冷/温/热启动：StartupTimingMetric（冷启动含 Splash 与 reportFullyDrawn）
  * - 海报墙滚动 / 搜索开关 / 文字稿滚动：FrameTimingMetric
  *
  * 运行：`ANDROID_SERIAL=emulator-5554 ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest`
@@ -66,12 +66,41 @@ class PerfBenchmark {
             iterations = 5,
             setupBlock = {
                 device.executeShellCommand("pm grant $target android.permission.POST_NOTIFICATIONS")
+                launchWall()
+                // 结束 Activity 但保留进程，让下一次启动走温启动（进程存活、Activity 重建）。
+                device.pressBack()
+                assertTrue(
+                    "温启动准备：Activity 未结束",
+                    device.wait(Until.gone(By.desc("搜索（长按更多）")), 3_000L),
+                )
+                assertTrue("温启动准备：进程未保活", isProcessAlive())
             },
         ) {
             pressHome()
             startActivityAndWait()
             device.wait(Until.gone(By.textContains("正在载入")), 8_000L)
             assertTrue("温启动后海报墙未就绪", device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 8_000L))
+        }
+    }
+
+    @Test
+    fun hotStartup() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(StartupTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.HOT,
+            iterations = 5,
+            setupBlock = {
+                launchWall()
+                // 只按 Home 让 Activity 退后台而不销毁，再次启动直接复用已有 Activity。
+                pressHome()
+                assertTrue("热启动准备：进程未保活", isProcessAlive())
+            },
+        ) {
+            startActivityAndWait()
+            device.wait(Until.gone(By.textContains("正在载入")), 8_000L)
+            assertTrue("热启动后海报墙未就绪", device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 8_000L))
         }
     }
 
@@ -158,6 +187,9 @@ class PerfBenchmark {
             }
         }
     }
+
+    private fun androidx.benchmark.macro.MacrobenchmarkScope.isProcessAlive(): Boolean =
+        device.executeShellCommand("pidof $target").trim().isNotEmpty()
 
     private fun androidx.benchmark.macro.MacrobenchmarkScope.launchWall() {
         device.executeShellCommand("pm grant $target android.permission.POST_NOTIFICATIONS")
