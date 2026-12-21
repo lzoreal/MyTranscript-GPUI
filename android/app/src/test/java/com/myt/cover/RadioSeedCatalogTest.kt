@@ -2,6 +2,8 @@ package com.myt.cover
 
 import com.myt.cover.data.RadioParsing
 import java.io.File
+import java.security.MessageDigest
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,5 +47,19 @@ class RadioSeedCatalogTest {
         assertTrue(stations.count { it.matches("jazz") } >= 900)
         assertTrue(stations.count { it.matches("classical") } >= 1000)
         assertTrue(stations.any { it.tags.contains("·") })
+
+        val taxonomyFile = listOf(
+            File("../../assets/radio/taxonomy.json"),
+            File("../assets/radio/taxonomy.json"),
+            File("assets/radio/taxonomy.json"),
+        ).firstOrNull { it.isFile } ?: error("shared taxonomy.json not found")
+        val taxonomy = JSONObject(taxonomyFile.readText(Charsets.UTF_8))
+        assertEquals("myt-radio-semantic-v1", taxonomy.getString("classifier"))
+        assertEquals(stations.size, taxonomy.getInt("seed_count"))
+        assertEquals(file.length(), taxonomy.getLong("seed_bytes"))
+        val sha = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(sha, taxonomy.getString("seed_sha256"))
+        assertTrue(taxonomy.getJSONArray("categories").length() >= 9)
     }
 }

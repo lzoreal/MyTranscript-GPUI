@@ -544,7 +544,16 @@ $json = ConvertTo-Json -InputObject $stations.ToArray() -Depth 3 -Compress
 $tmp = $OutFile + '.tmp'
 [IO.File]::WriteAllText($tmp, $json, [Text.UTF8Encoding]::new($false))
 Move-Item -LiteralPath $tmp -Destination $OutFile -Force
+
+# 生成原始种子后立刻执行离线分类/中文标签增强（幂等），并刷新 taxonomy 的 seed_sha256 供端侧缓存版本校验。
+$classifier = Join-Path $PSScriptRoot 'radio-classify.py'
+$taxonomyPath = Join-Path $outDir 'taxonomy.json'
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) { throw "python not found: 需要 python 运行 radio-classify.py 生成分类/中文标签" }
+& $python.Source $classifier --seed $OutFile --taxonomy $taxonomyPath
+if ($LASTEXITCODE -ne 0) { throw "radio-classify.py failed with exit code $LASTEXITCODE" }
 $size = (Get-Item -LiteralPath $OutFile).Length
 
 Write-Host "INFO  seed total=$($stations.Count) http=$httpStations https=$($stations.Count - $httpStations) bytes=$size out=$OutFile"
 Write-Host "INFO  by_source=$((($sourceStats.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '))"
+Write-Host "INFO  classified=true taxonomy=$taxonomyPath"

@@ -15,6 +15,8 @@
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import re
 import sys
@@ -1034,10 +1036,13 @@ def classify(row: dict) -> tuple[list[str], list[str], str, str]:
     return ordered_cats, ordered_subs, display, source_raw
 
 
-def write_taxonomy() -> None:
+def write_taxonomy(seed_sha256: str, seed_count: int, seed_bytes: int) -> None:
     doc = {
         "version": 1,
         "classifier": "myt-radio-semantic-v1",
+        "seed_sha256": seed_sha256,
+        "seed_count": seed_count,
+        "seed_bytes": seed_bytes,
         "categories": [
             {
                 "id": c,
@@ -1054,6 +1059,13 @@ def write_taxonomy() -> None:
 
 
 def main() -> int:
+    global SEED_PATH, TAXONOMY_PATH
+    parser = argparse.ArgumentParser(description="离线增强共享电台种子分类与中文标签")
+    parser.add_argument("--seed", type=Path, default=SEED_PATH)
+    parser.add_argument("--taxonomy", type=Path, default=TAXONOMY_PATH)
+    args = parser.parse_args()
+    SEED_PATH = args.seed.resolve()
+    TAXONOMY_PATH = args.taxonomy.resolve()
     if not SEED_PATH.exists():
         print(f"seed not found: {SEED_PATH}", file=sys.stderr)
         return 1
@@ -1079,15 +1091,15 @@ def main() -> int:
         row["categories"] = cats
         row["subcategories"] = subs
         row["tags"] = display
-    SEED_PATH.write_text(
-        json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
-    write_taxonomy()
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    SEED_PATH.write_bytes(payload)
+    seed_sha256 = hashlib.sha256(payload).hexdigest()
+    write_taxonomy(seed_sha256, len(rows), len(payload))
     print(f"classified={len(rows)} fallback_music_only={fallback} no_tags={no_tags}")
     print("categories: " + ", ".join(f"{c}={stats[c]}" for c in CATEGORY_ORDER))
     top_subs = sorted(sub_counts.items(), key=lambda kv: -kv[1])[:18]
     print("top subcategories: " + ", ".join(f"{k}={v}" for k, v in top_subs))
-    print(f"seed={SEED_PATH} ({SEED_PATH.stat().st_size} bytes)")
+    print(f"seed={SEED_PATH} ({len(payload)} bytes) sha256={seed_sha256}")
     print(f"taxonomy={TAXONOMY_PATH}")
     return 0
 
