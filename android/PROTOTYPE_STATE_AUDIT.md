@@ -390,3 +390,11 @@
 - **电台目录全网扩容到约 970 台**：SomaFM 官方 `channels.json` 全部 51 频道（HTTPS 128k MP3 + 离线种子），GitHub `deroverda/recommended-radio-streams`（CC0，jsDelivr 拉 `all-stations.m3u` + 16 分类 playlist），radio-browser 10 个查询切片（全球热门 2 页、中国、新闻/谈话/爵士/古典/电子/摇滚、中文）各 100 条；`RadioCatalogSources` / `RadioRepository` 并发聚合、单源失败隔离、12h 磁盘缓存、全失败回退 64 个内置 HTTPS 台与缓存，按 URL/主页/台名去重；`radioTotalCount` 保证切分类时「全部 N」不跳动，未适配节目单文案中性化。否决 IPRD（死链多）、junguler（无 LICENSE）、iptv-org（TV 非电台）。
 - **大目录顺序铺排 + emoji 缩写修复**：`WallRules.radioContentIndex` 改为 `cellsBeforeRow` 逐行顺序取台，避免核心台散落到数百行外；新增 `RadioText.stationMono` 按 Unicode 码点取缩写，修复 emoji 台名截断代理对导致封面显示替换符与 `uiautomator` XML `Bad surrogate pair` 崩溃。
 - **验证**：全工程 JVM 单测 **227 项 / 41 suites / failures=0**，Debug 构建通过；新增 `scripts/radio-catalog.ps1` **17/17**（在线聚合 972 台、缓存一致、SomaFM 51 / deroverda 309 / radio-browser 599、全 HTTPS 唯一、分类计数与全部 chip、Beat Blender 诚实空态与直播 now_playing）；`radio-now-playing.ps1` **8/8**、`radio-schedule.ps1` **22/22**；三个脚本 dump 改 `/data/local/tmp` 规避 `/sdcard` FUSE 0 字节，墙首行阈值 410→390，节目单未来档断言改为滚动后核对 `– HH:mm`。
+
+## 收尾记录（2026-12-21 · 液态玻璃真实后景采样）
+
+- **根页面 GraphicsLayer 捕获 + 底栏真实后景采样（`d7677f1`）**：`MainActivity` 将页面区域录制到 `GraphicsLayer`，通过 `LocalGlassBackdrop` 提供给位于捕获层之外的 `DockPill`；底栏按自身根坐标偏移采样页面层并做高斯模糊，滚动时模糊背景实时更新。页面子树显式注入 `LocalGlassBackdrop = null`，避免玻璃表面采样自身捕获层形成递归。
+- **边缘折射 + 色散 + 原型增饱和（`b771c13` / `4776ef4` / `56175da`）**：API 33+ 使用 RenderEffect 链「blur(26) → ColorMatrix saturate(180%) → AGSL 折射」，AGSL 以玻璃圆角 SDF 梯度为法线，在边缘折射带外向偏移采样并按 10% 做 RGB 通道色散；中心保持清晰。折射着色器编译失败自动回退高斯模糊，API 31-32 仅模糊 + 增饱和，API <31 回退原有前景 AGSL。`RuntimeShader` 编译与 uniform 设置拆到 `@RequiresApi(33)` 辅助函数，通过 lint。
+- **首页顶栏磨砂对齐原型（`7aab7eb`）**：`WallHeaderBackdrop` / `WallDockBackdrop` 改用 `glassSaturatedBlurEffect(26px, saturate 150%)`，对应原型 `.hdr::before`，避免模糊后封面发灰。
+- **边界说明**：页面内部玻璃（顶栏分段、阅读/设置页 `GlassSheet`、页内 `CircleButton`）仍使用前景 AGSL 材质；实测让浮层内 `GlassSheet` 采样页面层会把下层页面（而非当前浮层）错误透出，因此未启用。若要全量真实采样，需要把玻璃表面提升到捕获层之外的独立 overlay 层。
+- **验证**：JVM 单测 + `lintDebug` 通过；模拟器安装运行无 `RuntimeShader` / `RenderEffect` 崩溃，截图 `out/liquid/home-final.png`。
