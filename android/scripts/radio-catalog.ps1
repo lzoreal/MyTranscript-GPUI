@@ -159,9 +159,13 @@ function Scroll-WallTop {
 function Swipe-Chips([int]$dir) {
     $xml = Get-UiXml
     $anchor = $xml.SelectNodes('//node[@text]') | Where-Object {
-        $_.text -eq "收藏" -or $_.text -match '^全部 \d+$' -or $_.text -in @("新闻", "音乐", "谈话", "体育", "少儿")
+        if ($_.bounds -notmatch '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') { return $false }
+        $top = [int]$Matches[2]
+        $bottom = [int]$Matches[4]
+        if ($top -lt 250 -or $bottom -gt 420) { return $false }
+        $_.text -match '^(全部 \d+|收藏 \d+|新闻|音乐|谈话|体育|文化|生活|宗教|娱乐|少儿)$'
     } | Select-Object -First 1
-    $cy = 520
+    $cy = 331
     if ($null -ne $anchor -and $anchor.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
         $cy = [int](([int]$Matches[2] + [int]$Matches[4]) / 2)
     }
@@ -169,9 +173,13 @@ function Swipe-Chips([int]$dir) {
     Start-Sleep -Milliseconds 350
 }
 function Tap-Category([string]$key) {
-    for ($i = 0; $i -lt 7; $i++) {
+    for ($i = 0; $i -lt 8; $i++) {
         $xml = Get-UiXml
         $node = $xml.SelectNodes('//node[@text]') | Where-Object {
+            if ($_.bounds -notmatch '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') { return $false }
+            $top = [int]$Matches[2]
+            $bottom = [int]$Matches[4]
+            if ($top -lt 250 -or $bottom -gt 420) { return $false }
             if ($key -eq "all") { $_.text -match '^全部 \d+$' } else { $_.text -eq $key }
         } | Select-Object -First 1
         if ($null -ne $node) { Tap-Node $node; return }
@@ -244,6 +252,19 @@ try {
 
     $cacheList = Run-As "ls cache/radio-catalog-cache"
     Check "catalog-cache-file-written" ($cacheList -match "catalog\.json") "[$cacheList]"
+    $metaRaw = Run-As "cat cache/radio-catalog-cache/catalog.meta.json"
+    $taxPath = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) "assets/radio/taxonomy.json"
+    $meta = $null
+    $tax = $null
+    try { $meta = $metaRaw | ConvertFrom-Json } catch { }
+    try { $tax = Get-Content -Raw -Encoding UTF8 -LiteralPath $taxPath | ConvertFrom-Json } catch { }
+    Check "catalog-cache-meta-versioned" (
+        $null -ne $meta -and $null -ne $tax -and
+        [int]$meta.schema -eq 2 -and
+        "$($meta.seed_version)" -eq "$($tax.seed_sha256)" -and
+        [int]$meta.count -eq $total -and
+        "$($meta.source)" -in @("offline", "online")
+    ) "meta=[$metaRaw] taxonomy=[$taxPath]"
 
     $catalog = Read-Cache
     Check "catalog-cache-count-matches-ui" ($catalog.Count -eq $total) "cache=$($catalog.Count) ui=$total"
