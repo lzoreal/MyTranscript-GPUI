@@ -1,5 +1,6 @@
 package com.myt.cover.data
 
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -439,6 +440,8 @@ class RadioScheduleRepository(private val cacheRoot: File?) {
             val schedule = RadioScheduleRules.parse(provider, raw, nowMs)
             writeCache(provider, schedule)
             RadioScheduleResult(schedule, fromCache = false)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (cached != null) return RadioScheduleResult(cached, fromCache = true)
             throw IOException(readableError(e))
