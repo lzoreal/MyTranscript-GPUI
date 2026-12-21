@@ -13,10 +13,22 @@
 | --- | --- | --- |
 | 1 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 分层/依赖规则、模块地图、**§3.1 改这个要动哪几个文件**、动效与持久化契约、测试金字塔 |
 | 2 | [`docs/adr/`](docs/adr) | 四个已采纳决策（mt-core / AppState 四域 / 服务门面 / **单通道写档**），每条都有迁移检查表 |
-| 3 | `AGENTS.md` + `tools/verify.ps1` | 提交前一条命令：fmt → clippy → test → import-audit → gate |
+| 3 | `AGENTS.md` + `tools/verify.ps1` | 提交前一条命令（8 步）：fmt → clippy → test → import-audit → schema-audit → color-audit → stale → gate |
 
 约定速记：页面不写裸色值/裸宽度；异步只走通道 + `tick` 消费；
 hover 不用 `.hover()`（用 `motion::hover_wash` / `hover_fade`）；写盘只走 `app::writer` 一条队列。
+
+### 本地门禁与测试覆盖缺口
+
+| 门禁 | 命令 | 说明 |
+| --- | --- | --- |
+| 格式化 / 静态检查 | `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --quiet -- -D warnings` | 0 告警 |
+| 单测 | `cargo test --workspace --quiet` | 默认跳过 `#[ignore]` 的 live 用例 |
+| 导入 / 存档 / 颜色 | `node tools/import-audit.mjs --strict`、`node tools/schema-audit.mjs`、`node tools/color-audit.mjs` | 颜色体检只放行 `src/theme.rs`、`src/theme/**` 与 `#[cfg(test)]` |
+| 叠图回归 | `node tools/stale.mjs`、`node tools/gate.mjs`（或 `--reuse`） | 全量重截约 2 分钟；自基线在 `shots/self/`，漂移后用 `--update-self --only=<ref>` 刷新 |
+
+- **live 用例覆盖缺口**：`cargo test --workspace` 有 **5 条 `#[ignore]` live 用例**不在本地门禁/CI 自动执行——`asr::tests::{asr_live, asr_cancel_live, asr_progress_live, asr_warm}`（依赖真实音频与 ASR 引擎/模型）与 `translate::tests::tr_live_mymemory`（依赖外网 MyMemory）。改动 ASR/翻译真实网络路径时需手工执行 `cargo test --workspace -- --ignored` 并记录结果；`src/log.rs` 的 `ignore` doctest 只是宏用法示例，不是 live 用例。
+- **其它未自动化的验证**：Android 侧 `:app:testDebugUnitTest` 之外，`assembleDebug` / `lint` 与真机 Macrobenchmark 需单独跑；依赖漏洞/许可扫描（`cargo audit`、Gradle dependency report）也需手工执行。
 
 ## 跑起来
 
