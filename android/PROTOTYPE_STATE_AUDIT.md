@@ -305,3 +305,9 @@
 - **电台真实节目单补齐**：此前因 radio-browser 目录无节目表数据而标注“不伪造”，电台面板缺少节目单。现在新增 `data/RadioSchedule.kt` 接入 4 个真实官方公开源：NPO Radio 1（`__NEXT_DATA__`）、Deutschlandfunk（`js-client-queries` BroadcastLines，排除 Kultur）、SWR3（服务端渲染节目卡片）、SomaFM Specials（节目表，太平洋时间）；统一解析为本地当天分钟区间，处理跨午夜、HTML 实体、时区与当前/下一档计算。仓库层走 `NetKind.CATALOG` 拉取，成功落盘 `cache/radio-schedule-cache/<provider>.json`（6 小时复用），失败回退当天缓存并标注，否则显示可读错误与重试；未适配电台明确提示不编造节目时间。
 - **界面**：电台面板新增「今天节目单」区（当前节目高亮、还有 N 分钟、主持人、即将播出、全部节目行与状态、官方来源/时区）；直播播放页显示正在播出与接下来节目；电台封面墙补台名无障碍描述；每 30 秒按真实时钟刷新当前档。
 - **验证**：`RadioScheduleTest` 7 项 JVM 单测；`scripts/radio-schedule.ps1` 连真实公网 8 项断言全过（SWR3 真实行、来源说明、缓存文件、直播页联动、未适配台 KRAL FM 空态），截图 `out/mobile/radio-schedule-swr3.png`、`radio-schedule-live.png`、`radio-schedule-unsupported.png`；全工程 JVM 单测 196 项 / 37 suites / failures=0，Debug 构建通过。
+
+## 收尾记录（2026-12-21 · 二十八）
+
+- **Macrobenchmark 全量复跑与真机验收阻塞**：补齐 `hotStartup`（TTID 中位 49.4 ms，44.0–56.8 ms），修正 `warmStartup` 准备阶段为 `pressBack()` 结束 Activity、断言海报墙节点消失且 `pidof com.myt.cover` 非空后，实测 TTID 187.4 ms / TTFD 230.9 ms；复跑 `coldStartup` TTID/TTFD 379.9 / 459.8 ms。帧率：`wallScrollFrames` 82 帧，帧超支 P90/P95/P99 -5.7/-3.7/-0.6 ms；`searchOpenCloseFrames` 24 帧，P90/P95/P99 -4.3/-1.0/+4.0 ms；`readerScrollFrames` 84 帧，P90/P95/P99 -12.2/-11.8/-10.0 ms（并行 UI 自动化抢占时首轮出现 +35.7 ms 尖刺，独占模拟器复跑恢复）。本机 `adb devices` 4 个端点全是 MuMu x86_64 软件渲染模拟器、`Get-PnpDevice` 无 USB Android 设备，无法完成实体手机复跑，真机 60fps/帧率验收保持待做，不把模拟器数据冒充真机。
+- **Baseline Profile 基于最新 HEAD 重新生成（`e04d31b`）**：修复生成器 `关闭搜索` 被 `minTop=h/10` 过滤、阅读器「在本集里查找」误按 text 查找、自仪器化模块 `GrantPermissionRule` 未授权被测包导致首启权限框遮挡海报墙三处问题（`1d266e8` / `e6feac2`）；改为 `@Before` 直接 `pm grant com.myt.cover POST_NOTIFICATIONS` 并对各旅程节点断言。重新生成 `baseline-prof.txt` / `startup-prof.txt` 24,185 行 / 2,608,357 字节（旧版 23,299 行基于 `879438c`），覆盖 `SearchOverlay` 53、`ReaderScreen` 112、`PlayerScreen` 65、`WallScreen` 126、`AppViewModel` 467 与新增 `RadioSchedule` 6 条规则。
+- **下一步**：继续逐屏双图六维视觉 / 交互细节巡检；真机到位后按 `PERF_BENCHMARK_RESULTS.md` 同一套 6 个用例复跑做 60fps 验收。
