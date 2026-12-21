@@ -1,7 +1,11 @@
-//! 电台目录：radio-browser 的公开 JSON 接口（免 key）。
+//! 电台目录：桌面端与 Android 共用仓库根 `assets/radio/catalog_seed.json`，
+//! 在线 radio-browser 仅作种子缺失时的兜底。
 
 use super::*;
+use serde::Deserialize;
 use std::io::Read as _;
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
 // —— 电台（radio-browser 公开目录） ——
 
@@ -13,6 +17,9 @@ const RADIO_HOSTS: [&str; 3] = [
     "https://all.api.radio-browser.info",
 ];
 const RADIO_BASE: &str = "https://de2.api.radio-browser.info/json/stations";
+
+/// 桌面端每页最多展示的共享目录行数（在线兜底同样沿用原 24 条上限）。
+const SHARED_PAGE_LIMIT: usize = 48;
 
 fn radio_alt_urls(url: &str) -> Vec<String> {
     let Some(path) = url.strip_prefix(RADIO_BASE) else {
@@ -58,8 +65,213 @@ pub fn radio_search_url(q: &str) -> String {
     format!("{RADIO_BASE}/search?name={enc}&limit=24")
 }
 
-/// 任意 radio-browser 列表地址 → Station 列表（同步）。
+#[derive(Deserialize)]
+struct SharedSeedRow {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    url_resolved: String,
+    #[serde(default)]
+    country: String,
+    #[serde(default)]
+    tags: String,
+    #[serde(default)]
+    bitrate: u32,
+    #[serde(default)]
+    favicon: String,
+}
+
+/// 共享种子中的一行：`station` 用于 UI，其余键保留完整原始字段供本地过滤，避免展示层截断 tags 后漏检。
+struct SeedStation {
+    station: Station,
+    name_key: String,
+    country_key: String,
+    tags_key: String,
+}
+
+static SHARED_SEED: OnceLock<Vec<SeedStation>> = OnceLock::new();
+
+fn shared_seed_path() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(path) = std::env::var("MYT_RADIO_SEED")
+        && !path.trim().is_empty()
+    {
+        candidates.push(PathBuf::from(path));
+    }
+    candidates.push(PathBuf::from("assets/radio/catalog_seed.json"));
+    candidates.push(PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/radio/catalog_seed.json"
+    )));
+    candidates.push(PathBuf::from("../assets/radio/catalog_seed.json"));
+    candidates.push(PathBuf::from(
+        "D:/gpui-probe/assets/radio/catalog_seed.json",
+    ));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn shared_seed() -> &'static [SeedStation] {
+    SHARED_SEED
+        .get_or_init(|| {
+            let Some(path) = shared_seed_path() else {
+                return Vec::new();
+            };
+            let Ok(text) = std::fs::read_to_string(path) else {
+                return Vec::new();
+            };
+            parse_seed_entries(&text)
+        })
+        .as_slice()
+}
+
+fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
+    let Ok(rows) = serde_json::from_str::<Vec<SharedSeedRow>>(body) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let name = row.name.trim().to_string();
+        let url = row.url_resolved.trim().to_string();
+        if name.is_empty() || url.is_empty() {
+            continue;
+        }
+        let raw_tags = row.tags.to_lowercase();
+        let tags: Vec<&str> = row
+            .tags
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .take(2)
+            .collect();
+        out.push(SeedStation {
+            station: Station {
+                name: name.clone(),
+                country: row.country.trim().to_string(),
+                tags: tags.join(" · "),
+                bitrate: row.bitrate,
+                url,
+                favicon: row.favicon.trim().to_string(),
+            },
+            name_key: name.to_lowercase(),
+            country_key: row.country.trim().to_lowercase(),
+            tags_key: raw_tags,
+        });
+    }
+    out
+}
+
+#[derive(Debug, PartialEq)]
+enum SeedFilter {
+    Top,
+    Country(String),
+    Tag(String),
+    Search(String),
+}
+
+fn pct_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                if let (Some(hi), Some(lo)) = (
+                    (bytes[i + 1] as char).to_digit(16),
+                    (bytes[i + 2] as char).to_digit(16),
+                ) {
+                    out.push((hi * 16 + lo) as u8);
+                    i += 3;
+                } else {
+                    out.push(bytes[i]);
+                    i += 1;
+                }
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn seed_filter(url: &str) -> SeedFilter {
+    if let Some(rest) = url.split("bycountrycodeexact/").nth(1) {
+        let code = rest
+            .split(['?', '/', '&'])
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_uppercase();
+        return SeedFilter::Country(code);
+    }
+    if let Some(rest) = url.split("bytag/").nth(1) {
+        let tag = rest.split(['?', '/', '&']).next().unwrap_or("");
+        return SeedFilter::Tag(pct_decode(tag).trim().to_lowercase());
+    }
+    if let Some(rest) = url.split("/search?").nth(1) {
+        for pair in rest.split('&') {
+            if let Some(v) = pair.strip_prefix("name=") {
+                return SeedFilter::Search(pct_decode(v).trim().to_lowercase());
+            }
+        }
+    }
+    SeedFilter::Top
+}
+
+fn country_matches(code: &str, country_key: &str) -> bool {
+    let c = country_key.trim();
+    match code {
+        "CN" => c.contains("china") || c.contains("中国"),
+        "US" => c.contains("united states") || c == "usa" || c.contains("美国"),
+        "GB" => c.contains("united kingdom") || c.contains("英国"),
+        "DE" => c.contains("germany") || c.contains("德国"),
+        "FR" => c.contains("france") || c.contains("法国"),
+        "JP" => c.contains("japan") || c.contains("日本"),
+        "KR" => c.contains("korea") || c.contains("韩国"),
+        "TW" => c.contains("taiwan") || c.contains("台湾") || c.contains("台灣"),
+        "HK" => c.contains("hong kong") || c.contains("香港"),
+        other => c == other.to_lowercase(),
+    }
+}
+
+fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<Station> {
+    let filter = seed_filter(url);
+    entries
+        .iter()
+        .filter(|e| match &filter {
+            SeedFilter::Top => true,
+            SeedFilter::Country(code) => country_matches(code, &e.country_key),
+            SeedFilter::Tag(tag) => {
+                !tag.is_empty()
+                    && (e.tags_key.contains(tag.as_str()) || e.name_key.contains(tag.as_str()))
+            }
+            SeedFilter::Search(q) => {
+                q.is_empty()
+                    || e.name_key.contains(q.as_str())
+                    || e.country_key.contains(q.as_str())
+                    || e.tags_key.contains(q.as_str())
+            }
+        })
+        .take(limit)
+        .map(|e| e.station.clone())
+        .collect()
+}
+
+/// 任意目录地址 → Station 列表（同步）。
+/// 优先读取仓库根共享种子（桌面/Android 同一份 37,000+ 电台目录）；仅当种子文件缺失时才走 radio-browser 在线兜底。
 pub fn fetch_radio_url(url: &str) -> Vec<Station> {
+    if !shared_seed().is_empty() {
+        return filter_seed_entries(shared_seed(), url, SHARED_PAGE_LIMIT);
+    }
+    fetch_radio_online(url)
+}
+
+fn fetch_radio_online(url: &str) -> Vec<Station> {
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(7))
         .user_agent("MyTranscript-GPUI/0.1")
@@ -136,6 +348,90 @@ fn parse_radio_body(body: &str) -> Vec<Station> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"[
+      {"stationuuid":"a","name":"Flaix 93.8","url_resolved":"https://a.example/flaix","tags":"Hits, Pop, Catalan","country":"Andorra","bitrate":128,"favicon":"https://a.example/logo.png"},
+      {"stationuuid":"b","name":"中国之声","url_resolved":"http://b.example/cnr","tags":"news, talk, 新闻","country":"中国","bitrate":64,"favicon":""},
+      {"stationuuid":"c","name":"Jazz FM","url_resolved":"https://c.example/jazz","tags":"music, jazz","country":"United Kingdom","bitrate":192,"favicon":""}
+    ]"#;
+
+    #[test]
+    fn parses_shared_seed_rows_and_keeps_raw_filter_fields() {
+        let entries = parse_seed_entries(SAMPLE);
+        assert_eq!(entries.len(), 3);
+        let flaix = &entries[0].station;
+        assert_eq!(flaix.name, "Flaix 93.8");
+        assert_eq!(flaix.url, "https://a.example/flaix");
+        assert_eq!(flaix.country, "Andorra");
+        assert_eq!(flaix.tags, "Hits · Pop");
+        assert_eq!(flaix.bitrate, 128);
+        assert_eq!(flaix.favicon, "https://a.example/logo.png");
+        assert!(entries[0].tags_key.contains("catalan"));
+        assert_eq!(entries[1].station.url, "http://b.example/cnr");
+    }
+
+    #[test]
+    fn filters_seed_by_country_tag_and_search() {
+        let entries = parse_seed_entries(SAMPLE);
+        let top = filter_seed_entries(&entries, &radio_top_url(), 48);
+        assert_eq!(top.len(), 3);
+
+        let cn = filter_seed_entries(&entries, &radio_country_url("CN"), 48);
+        assert_eq!(cn.len(), 1);
+        assert_eq!(cn[0].name, "中国之声");
+
+        let jazz = filter_seed_entries(&entries, &radio_tag_url("jazz"), 48);
+        assert_eq!(jazz.len(), 1);
+        assert_eq!(jazz[0].name, "Jazz FM");
+        let pop = filter_seed_entries(&entries, &radio_tag_url("pop"), 48);
+        assert_eq!(pop.len(), 1);
+        assert_eq!(pop[0].name, "Flaix 93.8");
+
+        let q = filter_seed_entries(&entries, &radio_search_url("deutschland"), 48);
+        assert!(q.is_empty());
+        let q = filter_seed_entries(&entries, &radio_search_url("laix"), 48);
+        assert_eq!(q.len(), 1);
+        let q_cn = filter_seed_entries(&entries, &radio_search_url("中国"), 48);
+        assert_eq!(q_cn.len(), 1);
+        let q_tag = filter_seed_entries(&entries, &radio_search_url("jazz"), 48);
+        assert_eq!(q_tag.len(), 1);
+    }
+
+    #[test]
+    fn shared_seed_is_available_to_desktop_and_covers_multi_source_catalog() {
+        let entries = shared_seed();
+        assert!(
+            entries.len() >= 36_000,
+            "shared radio seed len={}",
+            entries.len()
+        );
+        let top = filter_seed_entries(entries, &radio_top_url(), 48);
+        assert_eq!(top.len(), 48);
+        let cn = filter_seed_entries(entries, &radio_country_url("CN"), 48);
+        assert!(!cn.is_empty());
+        assert!(
+            cn.iter()
+                .all(|s| s.country.contains("China") || s.country.contains("中国"))
+        );
+        let news = filter_seed_entries(entries, &radio_tag_url("news"), 48);
+        assert!(!news.is_empty());
+        let jazz = filter_seed_entries(entries, &radio_tag_url("jazz"), 48);
+        assert!(!jazz.is_empty());
+        let search = filter_seed_entries(entries, &radio_search_url("BBC"), 48);
+        assert!(!search.is_empty());
+        assert!(search.iter().any(|s| s.name.to_lowercase().contains("bbc")));
+        assert!(entries.iter().any(|e| e.station.url.starts_with("http://")));
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.station.url.starts_with("https://"))
+        );
+    }
 }
 
 // ---------------- 全网搜索（Apple Podcasts 目录） ----------------

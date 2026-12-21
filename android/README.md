@@ -98,7 +98,7 @@ pwsh -NoProfile -File scripts\ai-success.ps1
 - `The Pragmatic Engineer` 不在 catalog 中，使用原型示例单集与封面，仅用于保持 15 个节目的封面墙版式，明确无在线音频。
 - `assets/transcripts/smartless_bill_hader.json` 为真实双语文字稿。
 - 外部 RSS 测试源推荐 `https://feeds.twit.tv/twit_video_hd.xml`（真实 `video/mp4` enclosure，含短片单集；不要选 2.8 GB 的超长集作为常规测试）。
-- 电台目录来自 `https://de1.api.radio-browser.info`、COOL Radio、deroverda 与 SomaFM（HTTP/HTTPS 直播流均可，同台优先 HTTPS，含内置 14,000+ 台去重种子）；外网不可用时使用内置种子与 HTTPS 直播源。
+- 电台目录来自 `https://de1.api.radio-browser.info`、COOL Radio、deroverda、IPRD 与 SomaFM（HTTP/HTTPS 直播流均可，同台优先 HTTPS）；桌面端与 Android 共用仓库根 `assets/radio/catalog_seed.json`（37,000+ 台去重种子）；外网不可用时使用内置种子与 HTTPS 直播源。
 - 离线 ASR：模型来自 `https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip`，解压后目录为 `vosk-model-small-en-us-0.15/{am,conf,graph,ivector}`；应用只从该官方地址下载。
 
 ## 已知限制
@@ -226,3 +226,12 @@ pwsh -NoProfile -File scripts\ai-success.ps1
 - **解析与抓取口径**：`RadioCatalogSources.parseCoolTvStations` 优先 HTTPS，缺失时回退合法 HTTP 流（仍跳过 `/proxy/...`、`/api/stream/...` 站内相对代理路径，实测直接请求返回 403 不可公开播放）；`parseM3uStations` 接受 HTTP/HTTPS 合法直链，仍跳过非法主机与重复 URL；`RadioParsing.parseStations` 先在 `url_resolved` / `url` 中挑 HTTPS，没有时保留 HTTP；`RadioRepository.radioBrowserUrl` 去掉 `is_https=true`；`android/scripts/radio-catalog-seed.ps1` 去掉 `is_https=true` 并启用独立 `rb-all-v1` 缓存目录，避免复用旧仅 HTTPS 响应。
 - **种子与目录数据**：重新生成 `catalog_seed.json`：**14,188 台 / 5,275,032 字节（约 5.03 MB）**，HTTP 3,031 + HTTPS 11,157；来源 COOL Radio 1,999 + radio-browser 11,888 + deroverda 301。COOL Radio 2,703 条原始记录中：1,937 条含 HTTPS 流、66 条纯 HTTP 流、691 条为站内相对代理路径、9 条无流；相对代理路径不纳入。
 - **验证**：全工程 JVM 单测 **438 项 / 61 suites / failures=0**，Debug 构建通过。模拟器 `android/scripts/radio-catalog.ps1` 实测 **24/24**：总数 **14,211**（HTTP 3,024 + HTTPS 11,187；核心内置 13 + SomaFM 51 + deroverda 387 + COOL Radio 1,997 + radio-browser 11,763），缓存与 UI 数量一致、分类计数一致、URL/ID 唯一；新增实播纯 HTTP 台 Nation Hits（`http://listen-nation.sharp-stream.com/nationhits.mp3`），Media3 正常播放并收到 ICY 元数据「Mr. Know It All — Teddy Swims」，logcat 无 cleartext 拦截；截图 `out/mobile/radio-catalog-wall.png`、`radio-catalog-http-live.png` 等更新。
+
+## 收尾记录（2026-12-21 · 三十八）
+
+- **多端共享同一份电台种子**：唯一正本迁至仓库根 `assets/radio/catalog_seed.json`（删除旧 `android/app/src/main/assets/radio/catalog_seed.json`）；`android/app/build.gradle.kts` 通过 `sourceSets.main.assets.srcDir(rootProject.file("../assets"))` 把根 `assets/` 作为 Android 资产源，APK 内 `assets/radio/catalog_seed.json` 与桌面读取同一文件。桌面 `src/feed/radio.rs` 改为优先读取共享种子（按 `MYT_RADIO_SEED`、相对路径、`CARGO_MANIFEST_DIR`、`D:/gpui-probe` 查找，`OnceLock` 进程内只解析一次），将 `radio_top_url / radio_country_url / radio_tag_url / radio_search_url` 映射为本地过滤（精选/国家别名/标签/名称+国家+标签检索，每页上限 48 条，保留完整原始 tags 供筛选）；仅种子文件缺失时才回落在线 radio-browser，HTTP/HTTPS 流均可。
+- **继续扩充来源**：`android/scripts/radio-catalog-seed.ps1` 在 COOL Radio / radio-browser / deroverda 之后接入 **IPRD 国际公共电台目录**（`iprd-org/iprd`，MIT；`cdn.jsdelivr.net/gh/iprd-org/iprd@main/docs/site_data/metadata/catalog.json`，24,708 台、225 国、genres/tags/website/logo/reliability/bitrate/多流元数据）；每台按 `reliability desc → HTTPS 优先 → bitrate desc` 择流，跳过非法 URL 与 DASH `.mpd`；`Get-IprdTags` 按 genres/tags 补齐 news/talk/music 分类 token。
+- **跨源去重键升级**：放弃裸台名/裸主页去重（同名异地台与同集团共用官网会误伤），脚本与 Kotlin `RadioParsing.stationKeys` 同步为 `url:<url>`、`hn:<归一化主页>|<台名根>`、`nc:<台名根>|<国家>`（台名根取 `|` 前首段并归一化）；另加 `soma:<官方频道页>` 与 `somaname:<归一化 SomaFM 台名>` 归并同频道多码率/格式镜像，保留内置 51 个 SomaFM 频道作为唯一入口。
+- **种子与目录数据**：重新生成共享种子 **37,444 台 / 13,914,864 字节（约 13.27 MB；APK 压缩后 3.4 MB）**，HTTP 14,469 + HTTPS 22,975；来源 COOL Radio 2,003 + radio-browser 15,100 + deroverda 346 + IPRD 19,995。分类统计：news 7,162 / music 24,870 / talk 5,159 / 中国 671。
+- **验证**：Android 全工程 JVM 单测 **445 项 / 63 suites / failures=0**（含新增 SomaFM 归并、同名异地台、共享主页多台保留、URL 跨源同台去重测试；`RadioSeedCatalogTest` 改从 `../../assets/radio/catalog_seed.json` 读取并校 36,000+ 总量/双协议/IPRD/分类阈值）；Debug APK 构建通过且核对 zip 内 `assets/radio/catalog_seed.json` 为 13,914,864 字节。模拟器 `android/scripts/radio-catalog.ps1` 更新阈值并新增 IPRD 断言后实测 **26/26**：UI 总数 **37,436**（HTTP 14,443 + HTTPS 22,993；核心内置 13 + SomaFM 51 + deroverda 417 + COOL Radio 2,003 + radio-browser 14,993 + IPRD 19,959），缓存与 UI 一致、分类计数一致、URL/ID 唯一、SomaFM Beat Blender 面板/直播页与纯 HTTP 台 Nation Hits 实播均通过；截图更新 `out/mobile/radio-catalog-*.png`。
+- **桌面验证**：`cargo test radio --offline` **4/4** 通过（共享种子解析与筛选、国家/标签/搜索映射、真实 37k 种子可读且覆盖 HTTP/HTTPS 与多来源、前 48 条上限）。

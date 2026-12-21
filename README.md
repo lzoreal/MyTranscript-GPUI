@@ -518,6 +518,7 @@ py16.5 时句距 64（真壳 64）、双句 95；时间码左缘与真壳一致�
   `▶ 播放最新 / 加入队列 / 管理中`）、`全部单集` 列表（日期 / 标题 / 时长 / ▶，行可点播）。
   导航仍高亮「播客库」。
 - **电台页真接目录**（`feed::radio_{top,country,tag,search}_url` + `AppState::radio_load`）：
+  桌面端与 Android 共用仓库根 `assets/radio/catalog_seed.json`（37,000+ 台去重种子：COOL Radio / radio-browser / deroverda / IPRD / SomaFM，HTTP/HTTPS 均可），按地址本地筛选并每页限制 48 条；仅当种子缺失时才回落在线 radio-browser。
   - 「精选」= topclick 24；「本地」= `countrycode=CN`；「分类」= 8 个 tag 行（流行/新闻/爵士/古典/摇滚/电子/谈话/体育），
     点 tag 重拉；「收藏」/「我的电台」读持久化列表；
   - 右上搜索药丸 → `Sheet::RadioQ` 真检索 `stations/search?name=`，标题变「搜索「jazz」」；

@@ -49,6 +49,13 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    sourceSets {
+        getByName("main") {
+            // 多端共享：仓库根 assets/ 直接作为 Android 资产源，radio/catalog_seed.json 只维护一份。
+            assets.srcDir(rootProject.file("../assets"))
+        }
+    }
 }
 
 kotlin {

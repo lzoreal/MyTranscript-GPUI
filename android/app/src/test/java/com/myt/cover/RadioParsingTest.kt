@@ -132,6 +132,54 @@ class RadioParsingTest {
     }
 
     @Test
+    fun mergeStationsKeepsSameNameInOtherCountriesAndSharedGroupHomepage() {
+        val primary = listOf(
+            RadioStation("cn", "Radio 1", "https://stream.cn/1", country = "China"),
+            RadioStation("flaix1", "Flaix 93.8", "https://stream.example/flaix1", homepage = "https://flaixandorra.com/", country = "Andorra"),
+            RadioStation("flaix2", "Flaix BAC 93.8", "https://stream.example/flaix2", homepage = "https://flaixandorra.com/", country = "Andorra"),
+        )
+        val extras = listOf(
+            RadioStation("uk", "Radio 1", "https://stream.uk/1", country = "United Kingdom"),
+            RadioStation("flaix_dup", "Flaix 93.8", "https://mirror.example/flaix1", homepage = "https://www.flaixandorra.com", country = "Andorra"),
+        )
+        val merged = RadioParsing.mergeStations(primary, extras, "all")
+        assertEquals(listOf("cn", "flaix1", "flaix2", "uk"), merged.map { it.id })
+    }
+
+    @Test
+    fun mergeStationsCollapsesSomaFmBitrateVariants() {
+        val primary = listOf(
+            RadioStation(
+                "builtin:somafm:beatblender", "SomaFM Beat Blender", "https://ice1.somafm.com/beatblender-128-mp3",
+                homepage = "https://somafm.com/beatblender/",
+            )
+        )
+        val extras = listOf(
+            RadioStation(
+                "rb:beatblender", "SomaFM Beat Blender (128k MP3)", "https://ice4.somafm.com/beatblender-128-mp3",
+                homepage = "https://somafm.com/beatblender/", country = "The United States Of America",
+            ),
+            RadioStation(
+                "dero:dronezone", "SomaFM - Drone Zone", "https://somafm.com/dronezone256.pls",
+                homepage = "https://somafm.com/listen/",
+            ),
+            RadioStation(
+                "rb:secret", "SomaFM Secret Agent", "https://ice4.somafm.com/secretagent-128-mp3",
+                homepage = "https://somafm.com/secretagent/",
+            ),
+        )
+        val withDrone = primary + RadioStation(
+            "builtin:dronezone", "SomaFM Drone Zone", "https://ice1.somafm.com/dronezone-128-mp3",
+            homepage = "https://somafm.com/dronezone/",
+        )
+        val merged = RadioParsing.mergeStations(withDrone, extras, "all")
+        assertEquals(
+            listOf("builtin:somafm:beatblender", "builtin:dronezone", "rb:secret"),
+            merged.map { it.id },
+        )
+    }
+
+    @Test
     fun stationMonoNeverSplitsSurrogatePairs() {
         // 目录里存在 emoji 开头的台名；按 UTF-16 char 截断会留下孤立高代理项并让无障碍 XML 崩溃。
         assertEquals("RX", stationMono("📻Radio X"))

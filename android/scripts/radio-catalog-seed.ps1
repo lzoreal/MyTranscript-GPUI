@@ -1,23 +1,24 @@
 #requires -Version 7
 <#
 .SYNOPSIS
-  生成 Android 电台目录的内置种子（catalog_seed.json）。
+  生成 Android 与桌面端点共用的内置电台种子（仓库根 assets/radio/catalog_seed.json）。
 
 .DESCRIPTION
-  按与 App 在线刷新相同的口径，从公开网络目录尽量多地收集 HTTP/HTTPS 直播流，去重后写成
-  RadioParsing.encodeStations 同构的 JSON 数组，供 RadioRepository 离线兜底与在线刷新合并：
+  从公开网络目录尽量多地收集 HTTP/HTTPS 直播流，去重后写成 RadioParsing.encodeStations 同构的 JSON 数组，
+  同时作为 Android 资产与桌面端共享目录源使用：
     - COOL Radio 公开目录 https://cooltv.top/radio_public.json（多源聚合，优先 HTTPS，缺失时回退 HTTP 流）
     - radio-browser API（全球热门 + 国家 + 标签 + 语言切片，hidebroken=true，不限制 is_https）
     - GitHub deroverda/recommended-radio-streams（CC0-1.0，经 jsDelivr / Stately 镜像）
-  去重键与 Kotlin RadioParsing.stationKeys 一致：URL、归一化主页、归一化台名；
-  优先级：COOL Radio > radio-browser > deroverda，重复条目保留先出现者；
-  同一台同时有 HTTP/HTTPS 时优先 HTTPS。
+    - IPRD 国际公共电台目录（MIT，https://github.com/iprd-org/iprd，24,000+ 台结构化元数据）
+  去重键与 Kotlin RadioParsing.stationKeys 一致：直播 URL、主页+台名根、台名根+国家；
+  优先级：COOL Radio > radio-browser > deroverda > IPRD，重复条目保留先出现者；
+  同一台多个流时优先可靠性高、HTTPS、码率高的直链，跳过 DASH .mpd 与非法地址。
 
 .EXAMPLE
   pwsh -File android/scripts/radio-catalog-seed.ps1 -Refresh
 #>
 param(
-    [string]$OutFile = (Join-Path $PSScriptRoot '..\app\src\main\assets\radio\catalog_seed.json'),
+    [string]$OutFile = (Join-Path $PSScriptRoot '..\..\assets\radio\catalog_seed.json'),
     [string]$CacheDir = (Join-Path $env:TEMP 'myt-radio-seed-cache'),
     [switch]$Refresh,
     [int]$TopPages = 10,
@@ -78,6 +79,12 @@ function Get-JavaHex([string]$Text) {
 function Get-NormName([string]$Text) {
     if (-not $Text) { return '' }
     return (($Text.Trim().ToLowerInvariant() -replace '[^\p{L}\p{N}]+', ' ').Trim())
+}
+
+function Get-NameRoot([string]$Text) {
+    if (-not $Text) { return '' }
+    # “Deutschlandfunk | DLF | MP3 128k”这类带码率/编码后缀的展示名，取首段做去重根。
+    return (Get-NormName (($Text -split '\|')[0]))
 }
 
 function Get-HomeKey([string]$Text) {
@@ -145,6 +152,28 @@ function Get-CoolTvTags([string]$Category) {
     return ($out -join ', ')
 }
 
+function Get-IprdTags {
+    param($Genres, $Tags)
+    $tokens = [System.Collections.Generic.List[string]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($src in @($Genres, $Tags)) {
+        foreach ($t in @($src)) {
+            $s = ("$t" -replace '\s+', ' ').Trim()
+            if ($s -and $seen.Add($s)) { $tokens.Add($s) }
+        }
+    }
+    if ($tokens.Count -eq 0) { return 'music' }
+    $lower = ($tokens -join ', ').ToLowerInvariant()
+    $hasNews = $lower -match 'news|noticias|新闻|actualit|nachrichten'
+    $hasTalk = $lower -match 'talk|spoken|culture|documentary|interview|谈话|文化'
+    $hasMusic = $lower -match 'music|jazz|rock|pop|classical|electronic|hits|hitz|dance|house|techno|oldies|soul|funk|country|folk|blues|reggae|metal|ambient|chill|world|latin|salsa|bachata|merengue|cumbia|bollywood|top 40|easy|adult|variety|80s|90s|00s|70s|60s|音乐|流行|摇滚|爵士|古典|电子'
+    if ($hasNews -and $lower -notmatch 'news|新闻|talk') { [void]$seen.Add('news'); $tokens.Add('news') }
+    if ($hasTalk -and $lower -notmatch 'talk|interview|podcast|谈话|culture|documentary') { [void]$seen.Add('talk'); $tokens.Add('talk') }
+    if ($hasMusic -and $lower -notmatch 'music|jazz|rock|pop|classical|electronic|音乐') { [void]$seen.Add('music'); $tokens.Add('music') }
+    if (-not $hasNews -and -not $hasTalk -and -not $hasMusic) { [void]$seen.Add('music'); $tokens.Add('music') }
+    return ($tokens -join ', ')
+}
+
 $stations = [System.Collections.Generic.List[object]]::new()
 $seenKeys = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $sourceStats = [ordered]@{}
@@ -160,16 +189,26 @@ function Add-Station {
     $name = (($Name -replace '\s+', ' ').Trim())
     if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
     $url = $Url.Trim()
-    $keys = [System.Collections.Generic.List[string]]::new()
-    $keys.Add('url:' + $url.ToLowerInvariant())
-    $homeKey = Get-HomeKey $SiteHome
-    if ($homeKey) { $keys.Add('home:' + $homeKey) }
-    $nameKey = Get-NormName $name
-    if ($nameKey) { $keys.Add('name:' + $nameKey) }
-    foreach ($k in $keys) { if ($seenKeys.Contains($k)) { return $false } }
-    foreach ($k in $keys) { [void]$seenKeys.Add($k) }
     $countryClean = (("$Country" -replace '\s+', ' ').Trim())
     $cityClean = (("$City" -replace '\s+', ' ').Trim())
+    $homeKey = Get-HomeKey $SiteHome
+    $nameRoot = Get-NameRoot $name
+    $countryKey = Get-NormName $countryClean
+    $keys = [System.Collections.Generic.List[string]]::new()
+    $keys.Add('url:' + $url.ToLowerInvariant())
+    # 不用裸台名或裸主页去重：不同地区的 “Radio 1” 会撞名，同一广播集团的多个台会共用官网；
+    # 用「主页+台名根」识别跨源同台，再用「台名根+国家」兜住无官网源的同国重复。
+    if ($homeKey -and $nameRoot) { $keys.Add('hn:' + $homeKey + '|' + $nameRoot) }
+    if ($nameRoot -and $countryKey) { $keys.Add('nc:' + $nameRoot + '|' + $countryKey) }
+    # SomaFM 同频道有不同码率/格式的镜像台，按官方频道页归并，只保留首条。
+    if ($homeKey -match '^somafm\.com/([^/]+)') {
+        $somaChannel = $Matches[1]
+        if ($somaChannel -and $somaChannel -ne 'listen') { $keys.Add('soma:' + $somaChannel) }
+    }
+    # 仅有通用 /listen/ 主页的 “SomaFM - Drone Zone” 等，按归一化台名兜底去重。
+    if ($nameRoot -like 'somafm *') { $keys.Add('somaname:' + $nameRoot) }
+    foreach ($k in $keys) { if ($seenKeys.Contains($k)) { return $false } }
+    foreach ($k in $keys) { [void]$seenKeys.Add($k) }
     $tagsClean = (("$Tags" -replace '\s+', ' ').Trim())
     $fav = if (Test-HttpsUrl "$Favicon") { "$Favicon".Trim() } else { '' }
     $siteHomeClean = if (Test-HttpUrl "$SiteHome") { "$SiteHome".Trim() } else { '' }
@@ -447,7 +486,45 @@ foreach ($it in (Read-M3u $deroAll)) {
 }
 Write-Host "INFO  deroverda all_ready=$deroReady kept=$($sourceStats['deroverda'])"
 
-# ---------- 4) 校验并输出 ----------
+# ---------- 4) IPRD 国际公共电台目录（MIT 许可，结构化 JSON，多流按可靠性/HTTPS/码率择优） ----------
+$iprdPath = Join-Path $CacheDir 'iprd-catalog.json'
+$iprdText = Get-CachedText -Url 'https://cdn.jsdelivr.net/gh/iprd-org/iprd@main/docs/site_data/metadata/catalog.json' -Path $iprdPath
+$iprd = $iprdText | ConvertFrom-Json
+$iprdRaw = 0; $iprdReady = 0
+foreach ($x in @($iprd.stations)) {
+    $iprdRaw++
+    $name = ("$($x.name)" -replace '\s+', ' ').Trim()
+    if (-not $name) { continue }
+    $bestUrl = ''; $bestRel = -1.0; $bestHttps = -1; $bestBr = -1; $bestFormat = ''; $bestBitrate = 0
+    foreach ($st in @($x.streams)) {
+        $u = "$($st.url)".Trim()
+        if (-not (Test-HttpUrl $u)) { continue }
+        if ($u -match '\.mpd(\?|$)') { continue }
+        $rel = 0.0; [void][double]::TryParse("$($st.reliability)", [ref]$rel)
+        $isHttps = if ($u.StartsWith('https://', [StringComparison]::OrdinalIgnoreCase)) { 1 } else { 0 }
+        $br = 0; if ("$($st.bitrate)" -match '^\d+$') { $br = [int]$st.bitrate }
+        if (-not $bestUrl -or $rel -gt $bestRel -or ($rel -eq $bestRel -and $isHttps -gt $bestHttps) -or ($rel -eq $bestRel -and $isHttps -eq $bestHttps -and $br -gt $bestBr)) {
+            $bestUrl = $u; $bestRel = $rel; $bestHttps = $isHttps; $bestBr = $br
+            $bestFormat = "$($st.format)".Trim().ToUpperInvariant(); $bestBitrate = $br
+        }
+    }
+    if (-not $bestUrl) { continue }
+    $iprdReady++
+    $idRaw = "$($x.id)".Trim()
+    $idClean = ($idRaw -replace '[^A-Za-z0-9_.-]', '_').Trim('_')
+    if (-not $idClean -or $idClean.Length -gt 64) { $idClean = 'h' + (Get-JavaHex $bestUrl) }
+    $codec = $bestFormat
+    if ($codec -eq 'UNKNOWN') { $codec = '' }
+    if (-not $codec) { $codec = Get-InferCodec $bestUrl }
+    $bitrate = if ($bestBitrate -gt 0 -and $bestBitrate -le 1024) { $bestBitrate } else { Get-InferBitrate $bestUrl }
+    $tags = Get-IprdTags $x.genres $x.tags
+    [void](Add-Station -Source 'iprd' -Id ('iprd:' + $idClean) -Name $name -Url $bestUrl `
+        -Tags $tags -Country "$($x.country)" -City '' -Favicon "$($x.logo)" `
+        -Codec $codec -Bitrate $bitrate -SiteHome "$($x.website)")
+}
+Write-Host "INFO  iprd raw=$iprdRaw stream_ready=$iprdReady kept=$($sourceStats['iprd'])"
+
+# ---------- 5) 校验并输出 ----------
 $urls = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $ids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $bad = 0; $dupIds = 0; $httpStations = 0
@@ -459,7 +536,7 @@ foreach ($s in $stations) {
 }
 if ($bad -gt 0) { throw "validation failed: bad/duplicate url=$bad" }
 if ($dupIds -gt 0) { throw "validation failed: duplicate id=$dupIds" }
-if ($stations.Count -lt 5000) { throw "unexpectedly small catalog: $($stations.Count)" }
+if ($stations.Count -lt 30000) { throw "unexpectedly small catalog: $($stations.Count)" }
 
 $outDir = Split-Path -Parent $OutFile
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null

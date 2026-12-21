@@ -114,7 +114,7 @@ object RadioParsing {
 
     fun decodeStations(raw: String): List<RadioStation> = parseStations(raw)
 
-    /** 合并目录：primary 优先保留，再按主页/台名/直播流 URL 去重补入 extras，保证内置台与多目录不重复。 */
+    /** 合并目录：primary 优先保留，再按直播流 URL、主页+台名根、台名根+国家去重补入 extras，保证多目录不重复也不误伤同名异地台。 */
     fun mergeStations(primary: List<RadioStation>, extras: List<RadioStation>, category: String = "all"): List<RadioStation> {
         val out = primary.toMutableList()
         val keys = HashSet<String>()
@@ -130,15 +130,33 @@ object RadioParsing {
     }
 
     private fun stationKeys(s: RadioStation): List<String> {
-        val list = ArrayList<String>(3)
+        val keys = ArrayList<String>(3)
         val url = s.url.trim().lowercase()
-        if (url.isNotBlank()) list.add("url:$url")
+        if (url.isNotBlank()) keys.add("url:$url")
         val home = s.homepage.trim().lowercase()
             .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
-        if (home.isNotBlank()) list.add("home:$home")
-        val name = s.name.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-        if (name.isNotBlank()) list.add("name:$name")
-        return list
+        // 展示名可能带“ | DLF | MP3 128k”等后缀，取首段归一化，避免同名后缀导致跨源去重漏网。
+        val nameRoot = s.name.substringBefore('|').trim().lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val country = s.country.trim().lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        // 不能只用裸台名或裸主页：不同地区的 “Radio 1” 会撞名，同一广播集团多个台也会共用官网。
+        if (home.isNotBlank() && nameRoot.isNotBlank()) keys.add("hn:$home|$nameRoot")
+        if (nameRoot.isNotBlank() && country.isNotBlank()) keys.add("nc:$nameRoot|$country")
+        // SomaFM 同频道有不同码率/格式的镜像台（如 “SomaFM Beat Blender (128k MP3)”），按官方频道页归并到内置台。
+        somaChannelKey(s.homepage)?.let { keys.add("soma:$it") }
+        // deroverda 等目录的 “SomaFM - Drone Zone” 不带频道页，仅有通用 /listen/ 主页；用归一化台名兜底。
+        if (nameRoot.startsWith("somafm ")) keys.add("somaname:$nameRoot")
+        return keys
+    }
+
+    private fun somaChannelKey(homepage: String): String? {
+        val h = homepage.trim().lowercase()
+            .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+        if (!h.startsWith("somafm.com/")) return null
+        val channel = h.removePrefix("somafm.com/").substringBefore('/').substringBefore('?')
+        if (channel.isBlank() || channel == "listen") return null
+        return channel
     }
 
     /** 外网不可用时的兜底台：核心公共台 + SomaFM 全 51 频道，全部为 HTTPS 直播流。 */

@@ -5,13 +5,15 @@ param(
     [string]$OutDir = "D:\gpui-probe\out\mobile"
 )
 
-# 电台目录扩容验收：
-#   1) 全新数据启动，在线聚合 COOL Radio + radio-browser（19 切片）+ GitHub deroverda M3U（16 分类）+ SomaFM 51 频道，
-#      并与内置 catalog_seed.json（14000+ 台）去重合并，电台墙总数达到 14000+；
-#   2) 缓存 cache/radio-catalog-cache/catalog.json 落盘，包含内置 SomaFM 新频道、deroverda、COOL Radio 台，
+# 电台目录扩容验收（多端共享种子）：
+#   1) 全新数据启动，读取仓库根 assets/radio/catalog_seed.json（桌面/Android 共用一份 37000+ 台），
+#      种子聚合 COOL Radio + radio-browser + GitHub deroverda M3U + IPRD 国际公共电台目录 + SomaFM 51 频道；
+#      在线增量（若可达）再去重合并，电台墙总数达到 36000+；
+#   2) 缓存 cache/radio-catalog-cache/catalog.json 落盘，包含内置 SomaFM、deroverda、COOL Radio、IPRD 台，
 #      直播流为 HTTP/HTTPS（存在大量纯 HTTP 台）且 URL/ID 唯一；
 #   3) 新闻 / 音乐 / 谈话分类数量与缓存按同一规则计算一致，再切回全部；
-#   4) 打开新内置台 SomaFM Beat Blender：面板展示电台与未适配节目单的诚实空态，直播页拿到 SomaFM now_playing 并标「· SomaFM」。
+#   4) 打开内置台 SomaFM Beat Blender：面板展示电台与未适配节目单的诚实空态，直播页拿到 SomaFM now_playing 并标「· SomaFM」；
+#   5) 实播纯 HTTP 台 Nation Hits，验证明文流量策略与 Media3 播放链路。
 $ErrorActionPreference = "Stop"
 $script:pass = 0
 $script:fail = 0
@@ -211,7 +213,7 @@ try {
     Open-RadioWall
     $h = Wait-HeaderCount -Seconds 35
     $total = $h.count
-    Check "catalog-size-expanded" ($total -ge 14000) "got [$($h.line)]"
+    Check "catalog-size-expanded" ($total -ge 36000) "got [$($h.line)]"
 
     $cacheList = Run-As "ls cache/radio-catalog-cache"
     Check "catalog-cache-file-written" ($cacheList -match "catalog\.json") "[$cacheList]"
@@ -222,25 +224,31 @@ try {
     $somaCount = @($catalog | Where-Object { $_.homepage -like 'https://somafm.com/*' }).Count
     $deroCount = @($catalog | Where-Object { $_.stationuuid -like 'deroverda:*' }).Count
     $cooltvCount = @($catalog | Where-Object { $_.stationuuid -like 'cooltv:*' }).Count
-    $rbCount = @($catalog | Where-Object { $_.stationuuid -notlike 'builtin:*' -and $_.stationuuid -notlike 'deroverda:*' -and $_.stationuuid -notlike 'cooltv:*' }).Count
+    $iprdCount = @($catalog | Where-Object { $_.stationuuid -like 'iprd:*' }).Count
+    $rbCount = @($catalog | Where-Object {
+        $_.stationuuid -notlike 'builtin:*' -and $_.stationuuid -notlike 'deroverda:*' -and
+        $_.stationuuid -notlike 'cooltv:*' -and $_.stationuuid -notlike 'iprd:*'
+    }).Count
     $httpCount = @($catalog | Where-Object { "$($_.url_resolved)".Trim().ToLowerInvariant().StartsWith("http://") }).Count
     $httpsCount = $catalog.Count - $httpCount
     $validSchemes = @($catalog | Where-Object { -not ("$($_.url_resolved)".Trim() -match '^https?://') }).Count -eq 0
     $uniqueUrls = @($catalog | ForEach-Object { "$($_.url_resolved)".Trim().ToLower() } | Sort-Object -Unique).Count
     $uniqueIds = @($catalog | ForEach-Object { "$($_.stationuuid)" } | Sort-Object -Unique).Count
     Check "catalog-somafm-51-channels" ($somaCount -eq 51) "somafm=$somaCount"
-    Check "catalog-deroverda-github-included" ($deroCount -ge 250) "deroverda=$deroCount"
+    Check "catalog-deroverda-github-included" ($deroCount -ge 300) "deroverda=$deroCount"
     Check "catalog-cooltv-included" ($cooltvCount -ge 1900) "cooltv=$cooltvCount"
-    Check "catalog-radio-browser-included" ($rbCount -ge 11500) "radio-browser=$rbCount"
+    Check "catalog-radio-browser-included" ($rbCount -ge 14000) "radio-browser=$rbCount"
+    Check "catalog-iprd-included" ($iprdCount -ge 19000) "iprd=$iprdCount"
     Check "catalog-all-streams-http-or-https" $validSchemes
-    Check "catalog-http-streams-included" ($httpCount -ge 2500) "http=$httpCount"
-    Check "catalog-https-streams-preserved" ($httpsCount -ge 10000) "https=$httpsCount"
+    Check "catalog-http-streams-included" ($httpCount -ge 13000) "http=$httpCount"
+    Check "catalog-https-streams-preserved" ($httpsCount -ge 21000) "https=$httpsCount"
     Check "catalog-stream-urls-unique" ($uniqueUrls -eq $catalog.Count) "unique=$uniqueUrls total=$($catalog.Count)"
     Check "catalog-station-ids-unique" ($uniqueIds -eq $catalog.Count) "uniqueIds=$uniqueIds total=$($catalog.Count)"
     Check "catalog-has-new-somafm-beatblender" ([bool]($catalog | Where-Object { $_.stationuuid -eq "builtin:somafm:beatblender" }))
     Check "catalog-has-deroverda-station" ([bool]($catalog | Where-Object { $_.stationuuid -like "deroverda:*" }))
     Check "catalog-has-cooltv-station" ([bool]($catalog | Where-Object { $_.stationuuid -like "cooltv:*" }))
-    Write-Host "INFO  total=$total http=$httpCount https=$httpsCount somafm=$somaCount deroverda=$deroCount cooltv=$cooltvCount radio-browser=$rbCount"
+    Check "catalog-has-iprd-station" ([bool]($catalog | Where-Object { $_.stationuuid -like "iprd:*" }))
+    Write-Host "INFO  total=$total http=$httpCount https=$httpsCount somafm=$somaCount deroverda=$deroCount cooltv=$cooltvCount radio-browser=$rbCount iprd=$iprdCount"
     Capture "radio-catalog-wall.png"
 
     $cats = @(
