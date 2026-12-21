@@ -74,7 +74,7 @@ class RadioCatalogSourcesTest {
     }
 
     @Test
-    fun parsesM3uHomepageGroupLogoAndSkipsInsecureOrDuplicateUrls() {
+    fun parsesM3uHomepageGroupLogoAndBothStreamSchemes() {
         val raw = "\uFEFF" + """
             #EXTM3U
             # Group: Test
@@ -87,6 +87,8 @@ class RadioCatalogSourcesTest {
             http://stream.example/three
             #EXTINF:-1,Four
             https://stream.example/four.aac?token=1
+            #EXTINF:-1,Bad Host
+            https:///no-host
             #EXTINF:-1,Duplicate
             https://stream.example/one/128k.mp3
         """.trimIndent()
@@ -97,7 +99,7 @@ class RadioCatalogSourcesTest {
             tagsFor = { group -> if (group.contains("News")) "news, talk" else "music, " + group.lowercase() },
             country = "TestLand",
         )
-        assertEquals(3, stations.size)
+        assertEquals(4, stations.size)
 
         val one = stations[0]
         assertEquals("One, Radio", one.name)
@@ -116,11 +118,21 @@ class RadioCatalogSourcesTest {
         assertEquals("", two.favicon)
         assertEquals("", two.homepage)
 
-        val four = stations[2]
+        val three = stations[2]
+        assertEquals("Three HTTP", three.name)
+        assertEquals("http://stream.example/three", three.url)
+        assertEquals("https://cdn.example/three.png", three.favicon)
+        assertEquals("music, jazz, pop", three.tags)
+        assertEquals("", three.codec)
+        assertEquals(0, three.bitrate)
+
+        val four = stations[3]
         assertEquals("Four", four.name)
+        assertEquals("https://stream.example/four.aac?token=1", four.url)
         assertEquals("AAC", four.codec)
         assertEquals(0, four.bitrate)
         assertEquals("music", four.tags)
+        assertTrue(stations.none { it.url.contains("no-host") })
     }
 
     @Test
@@ -141,7 +153,7 @@ class RadioCatalogSourcesTest {
             "news-spoken-word" to "#EXTINF:-1,Alpha\nhttps://a.example/stream\n#EXTINF:-1,Beta\nhttps://b.example/stream",
         )
         val stations = RadioCatalogSources.parseDeroverdaStations(allRaw, genres)
-        assertEquals(2, stations.size)
+        assertEquals(3, stations.size)
         val alpha = stations.first { it.name == "Alpha" }
         assertEquals("https://a.example/", alpha.homepage)
         assertTrue(alpha.id.startsWith("deroverda:"))
@@ -155,11 +167,15 @@ class RadioCatalogSourcesTest {
         assertTrue(beta.tags.contains("news"))
         assertTrue(beta.tags.contains("talk"))
         assertFalse(beta.tags.contains("music"))
+        val gamma = stations.first { it.name == "Gamma HTTP" }
+        assertEquals("http://g.example/stream", gamma.url)
+        assertEquals("music", gamma.tags)
+        assertTrue(gamma.id.startsWith("deroverda:"))
         assertEquals("unknown slug, music", RadioCatalogSources.deroverdaGenreTags("unknown-slug"))
     }
 
     @Test
-    fun parsesCoolTvAggregatorWithHttpsPreferenceAndStableIds() {
+    fun parsesCoolTvAggregatorWithHttpsPreferenceHttpFallbackAndStableIds() {
         val raw = """
             {"total":6,"data":[
               {"sid":"name:cnr1","name":" 央广中国之声 ","stream_url":"http://a.example/http.mp3;https://a.example/cnr1/64k.mp3","stream_exts":"mp3;hls","category":"新闻谈话","country":"中国","logo":"https://cooltv.top/logo/1.webp"},
@@ -167,13 +183,14 @@ class RadioCatalogSourcesTest {
               {"sid":"live:hls","name":"HLS Live","stream_url":"https://a.example/live/index.m3u8","stream_exts":"hls","category":"综合","country":"Germany","logo":"https://cooltv.top/logo/3.webp"},
               {"sid":"bad","name":"HTTP Only","stream_url":"http://a.example/only.mp3","category":"音乐"},
               {"sid":"name:cnr1","name":"Duplicate URL","stream_url":"https://a.example/cnr1/64k.mp3","category":"音乐"},
+              {"sid":"proxy","name":"Relative Proxy","stream_url":"/proxy/foo;/api/stream/bar","category":"音乐"},
               {"sid":"dup-sid","name":"Same Sid Other Stream","stream_url":"https://a.example/other","category":"音乐"},
               {"sid":"dup-sid","name":"Same Sid Another Stream","stream_url":"https://a.example/another","stream_exts":"m3u8","category":"   "},
               {"sid":"","name":"No Sid","stream_url":"https://a.example/nosid","stream_exts":"m3u8","category":""}
             ]}
         """.trimIndent()
         val stations = RadioCatalogSources.parseCoolTvStations(raw)
-        assertEquals(6, stations.size)
+        assertEquals(7, stations.size)
         assertEquals(stations.size, stations.map { it.id }.distinct().size)
         assertEquals(stations.size, stations.map { it.url }.distinct().size)
 
@@ -206,18 +223,28 @@ class RadioCatalogSourcesTest {
         assertTrue(hls.tags.contains("music"))
         assertTrue(hls.matches("talk"))
 
-        val sameSid1 = stations[3]
-        val sameSid2 = stations[4]
+        val httpOnly = stations[3]
+        val httpUrl = "http://a.example/only.mp3"
+        assertEquals("HTTP Only", httpOnly.name)
+        assertEquals(httpUrl, httpOnly.url)
+        assertEquals("cooltv:bad_${Integer.toHexString(httpUrl.hashCode())}", httpOnly.id)
+        assertEquals("MP3", httpOnly.codec)
+        assertEquals("music, 音乐", httpOnly.tags)
+        assertTrue(httpOnly.matches("music"))
+
+        val sameSid1 = stations[4]
+        val sameSid2 = stations[5]
         assertTrue(sameSid1.id.startsWith("cooltv:dup-sid_"))
         assertTrue(sameSid2.id.startsWith("cooltv:dup-sid_"))
         assertTrue(sameSid1.id != sameSid2.id)
         assertEquals("HLS", sameSid2.codec)
         assertEquals("music", sameSid2.tags)
 
-        val noSid = stations[5]
+        val noSid = stations[6]
         assertTrue(noSid.id.startsWith("cooltv:h"))
         assertEquals("HLS", noSid.codec)
         assertEquals("music", noSid.tags)
+        assertTrue(stations.none { it.name == "Relative Proxy" })
 
         assertTrue(RadioCatalogSources.parseCoolTvStations("not json").isEmpty())
         assertTrue(RadioCatalogSources.parseCoolTvStations("""{"data":[]}""").isEmpty())

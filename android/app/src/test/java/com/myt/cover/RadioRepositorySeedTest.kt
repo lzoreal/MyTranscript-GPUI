@@ -28,6 +28,7 @@ class RadioRepositorySeedTest {
             val seed = RadioParsing.encodeStations(
                 listOf(
                     RadioStation("cooltv:seed_news", "Seed News", "https://seed.example/news", "news, talk"),
+                    RadioStation("cooltv:seed_http", "Seed HTTP", "http://seed.example/http", "music"),
                     RadioStation("cooltv:seed_music", "Seed Music", "https://seed.example/music", "music"),
                 )
             )
@@ -41,9 +42,10 @@ class RadioRepositorySeedTest {
             assertFalse(fallback)
             assertTrue(all.any { it.id == "cache:news" })
             assertTrue(all.any { it.id == "cooltv:seed_news" })
+            assertTrue(all.any { it.id == "cooltv:seed_http" && it.url == "http://seed.example/http" })
             assertTrue(all.any { it.id == "cooltv:seed_music" })
             assertTrue(all.any { it.builtin })
-            assertTrue(all.all { it.url.startsWith("https://") })
+            assertTrue(all.all { it.url.startsWith("https://") || it.url.startsWith("http://") })
             assertEquals(all.size, all.map { it.id }.distinct().size)
 
             val (news, newsFallback) = repo.fetch("news", force = false)
@@ -51,6 +53,7 @@ class RadioRepositorySeedTest {
             assertTrue(news.all { it.matches("news") })
             assertTrue(news.any { it.id == "cooltv:seed_news" })
             assertFalse(news.any { it.id == "cooltv:seed_music" })
+            assertFalse(news.any { it.id == "cooltv:seed_http" })
             assertEquals(1, seedLoads)
         } finally {
             dir.deleteRecursively()

@@ -52,8 +52,10 @@ object RadioParsing {
         val seen = HashSet<String>()
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
-            val url = listOf(obj.optString("url_resolved").trim(), obj.optString("url").trim())
-                .firstOrNull { it.startsWith("https://", ignoreCase = true) && homepageUrl(it) != null }
+            val candidates = listOf(obj.optString("url_resolved").trim(), obj.optString("url").trim())
+                .filter { it.isNotEmpty() }
+            val url = candidates.firstOrNull { it.startsWith("https://", ignoreCase = true) && homepageUrl(it) != null }
+                ?: candidates.firstOrNull { homepageUrl(it) != null }
                 ?: continue
             val name = obj.optString("name").trim().ifBlank { continue }
             val id = obj.optString("stationuuid").ifBlank { "st-${url.hashCode()}" }
@@ -145,11 +147,11 @@ object RadioParsing {
 
 /**
  * 电台聚合目录仓库（多源并发 + 12h 磁盘缓存 + 离线种子/兜底）：
- * - COOL Radio 公开聚合目录（多源汇总，只取每条第一个 HTTPS 直播流）；
+ * - COOL Radio 公开聚合目录（多源汇总，优先 HTTPS，回退 HTTP 直播流）；
  * - radio-browser：19 个切片（全球热门 2 页、9 个国家/地区、6 个标签、中文/英文）各 100 条；
  * - GitHub deroverda/recommended-radio-streams（CC0-1.0）：all-stations.m3u + 16 个分类播放列表；
  * - SomaFM 官方 channels.json：51 个频道（离线种子兜底，在线刷新）；
- * - 内置 catalog_seed.json 大目录种子（12800+ 台，离线可用，在线刷新后作为长尾补齐）；
+ * - 内置 catalog_seed.json 大目录种子（离线可用，覆盖 HTTP/HTTPS 直播流，在线刷新后作为长尾补齐）；
  * - 核心内置公共台（保留官方节目单与 now_playing 适配）。
  * 合并优先级：核心内置 → 在线结果（或磁盘缓存）→ 内置大目录种子；按 URL / 主页 / 台名去重。
  */
@@ -332,7 +334,7 @@ class RadioRepository(
     }
 
     private fun radioBrowserUrl(query: String): String =
-        "https://de1.api.radio-browser.info/json/stations/search?limit=100&$query&hidebroken=true&is_https=true&order=clickcount&reverse=true"
+        "https://de1.api.radio-browser.info/json/stations/search?limit=100&$query&hidebroken=true&order=clickcount&reverse=true"
 
     companion object {
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L

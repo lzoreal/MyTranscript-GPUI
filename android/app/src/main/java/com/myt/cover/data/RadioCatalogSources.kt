@@ -9,7 +9,7 @@ import java.util.Locale
  * - 核心公共电台 13 个（原有 SWR3 / NPO / DLF / Sveriges Radio / CNR 等，保留官方节目单适配）；
  * - SomaFM 官方 channels.json 全 51 个频道（离线静态种子 + 在线刷新同源解析）；
  * - deroverda/recommended-radio-streams（GitHub，CC0-1.0）M3U 播放列表与 16 个分类标签；
- * - COOL Radio 公开聚合目录 radio_public.json（只取每条第一个 HTTPS 直播流，按已有去重规则合并）。
+ * - COOL Radio 公开聚合目录 radio_public.json（优先取 HTTPS，缺失时回退 HTTP 直播流，按已有去重规则合并）。
  */
 object RadioCatalogSources {
 
@@ -157,7 +157,7 @@ object RadioCatalogSources {
         "音乐|流行|摇滚|爵士|电子|舞曲|古典|轻音乐|氛围|世界|怀旧|节日|乡村|嘻哈|说唱|节奏布鲁斯|另类|独立|拉丁|泰语|儿童|金曲"
     )
 
-    /** 解析 COOL Radio 公开聚合目录（顶层 data[]）：台名、首条 HTTPS 流、台标与分类 tags，保持离线可用。 */
+    /** 解析 COOL Radio 公开聚合目录（顶层 data[]）：台名、优先 HTTPS 否则 HTTP 的直播流、台标与分类 tags，保持离线可用。 */
     fun parseCoolTvStations(raw: String): List<RadioStation> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -168,11 +168,12 @@ object RadioCatalogSources {
             val o = data.optJSONObject(i) ?: continue
             val name = cleanText(o.optString("name")).take(120)
             if (name.isBlank()) continue
-            val url = o.optString("stream_url")
+            val streams = o.optString("stream_url")
                 .split(';')
-                .asSequence()
                 .map { it.trim() }
-                .firstOrNull { isSafeHttpsUrl(it) }
+                .filter { it.isNotEmpty() }
+            val url = streams.firstOrNull { isSafeHttpsUrl(it) }
+                ?: streams.firstOrNull { isHttpUrl(it) }
                 ?: continue
             if (!seen.add(url.lowercase(Locale.ROOT))) continue
             val sidClean = cleanText(o.optString("sid"))
@@ -236,7 +237,7 @@ object RadioCatalogSources {
 
     /**
      * 解析通用 M3U：支持 `# Homepage:`、`#EXTINF` 中的 `group-title` / `tvg-logo` 与带逗号的台名；
-     * 只接受 HTTPS 直链，跳过 HTTP 与重复 URL，id 用 URL 哈希保证刷新后收藏稳定。
+     * 接受 HTTP/HTTPS 合法直链，跳过非法主机、无台名与重复 URL，id 用 URL 哈希保证刷新后收藏稳定。
      */
     fun parseM3uStations(
         raw: String,
@@ -273,9 +274,7 @@ object RadioCatalogSources {
                 }
                 line.startsWith("https://", ignoreCase = true) || line.startsWith("http://", ignoreCase = true) -> {
                     val url = line
-                    if (url.startsWith("https://", ignoreCase = true) && pendingName.isNotBlank() &&
-                        isSafeHttpsUrl(url) && seen.add(url)
-                    ) {
+                    if (pendingName.isNotBlank() && isHttpUrl(url) && seen.add(url)) {
                         val tags = if (pendingGroup.isNotBlank()) tagsFor(pendingGroup) else defaultTags
                         out.add(
                             RadioStation(

@@ -4,13 +4,14 @@
   生成 Android 电台目录的内置种子（catalog_seed.json）。
 
 .DESCRIPTION
-  按与 App 在线刷新相同的口径，从公开网络目录尽量多地收集 HTTPS 直播流，去重后写成
+  按与 App 在线刷新相同的口径，从公开网络目录尽量多地收集 HTTP/HTTPS 直播流，去重后写成
   RadioParsing.encodeStations 同构的 JSON 数组，供 RadioRepository 离线兜底与在线刷新合并：
-    - COOL Radio 公开目录 https://cooltv.top/radio_public.json（多源聚合，取每条第一个 HTTPS 流）
-    - radio-browser API（全球热门 + 国家 + 标签 + 语言切片，仅 is_https=true / hidebroken=true）
+    - COOL Radio 公开目录 https://cooltv.top/radio_public.json（多源聚合，优先 HTTPS，缺失时回退 HTTP 流）
+    - radio-browser API（全球热门 + 国家 + 标签 + 语言切片，hidebroken=true，不限制 is_https）
     - GitHub deroverda/recommended-radio-streams（CC0-1.0，经 jsDelivr / Stately 镜像）
   去重键与 Kotlin RadioParsing.stationKeys 一致：URL、归一化主页、归一化台名；
-  优先级：COOL Radio > radio-browser > deroverda，重复条目保留先出现者。
+  优先级：COOL Radio > radio-browser > deroverda，重复条目保留先出现者；
+  同一台同时有 HTTP/HTTPS 时优先 HTTPS。
 
 .EXAMPLE
   pwsh -File android/scripts/radio-catalog-seed.ps1 -Refresh
@@ -30,7 +31,8 @@ $ua = 'MyTranscript-Android/0.1'
 $browserUa = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'
 
 New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
-$rbDir = Join-Path $CacheDir 'rb'
+# 缓存目录带协议版本后缀：旧目录 `rb` 是 is_https=true 的仅 HTTPS 切片，不能与新策略混用。
+$rbDir = Join-Path $CacheDir 'rb-all-v1'
 $deroDir = Join-Path $CacheDir 'dero'
 New-Item -ItemType Directory -Force -Path $rbDir, $deroDir | Out-Null
 
@@ -98,8 +100,11 @@ function Test-HttpsUrl([string]$Url) {
 function Test-HttpUrl([string]$Url) {
     if (-not $Url) { return $false }
     $t = $Url.Trim()
-    if (-not ($t.StartsWith('http://', [StringComparison]::OrdinalIgnoreCase) -or $t.StartsWith('https://', [StringComparison]::OrdinalIgnoreCase))) { return $false }
-    return ($t.Length -gt 8 -and $t -notmatch '[\s\x00-\x1f]')
+    $lower = $t.ToLowerInvariant()
+    if (-not ($lower.StartsWith('http://') -or $lower.StartsWith('https://'))) { return $false }
+    if ($t.Length -le 8 -or $t -match '[\s\x00-\x1f]') { return $false }
+    $hostPart = ($t.Substring($t.IndexOf('://') + 3) -split '[/?#]', 2)[0]
+    return ($hostPart.Length -gt 0 -and -not $hostPart.StartsWith(':') -and -not $hostPart.StartsWith('@'))
 }
 
 function Get-InferCodec([string]$Url) {
@@ -151,7 +156,7 @@ function Add-Station {
         [string]$Codec = '', [int]$Bitrate = 0, [string]$SiteHome = ''
     )
     if (-not $Name -or -not $Name.Trim()) { return $false }
-    if (-not (Test-HttpsUrl $Url)) { return $false }
+    if (-not (Test-HttpUrl $Url)) { return $false }
     $name = (($Name -replace '\s+', ' ').Trim())
     if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
     $url = $Url.Trim()
@@ -202,6 +207,12 @@ foreach ($x in @($cool.data)) {
         $t = $part.Trim()
         if (Test-HttpsUrl $t) { $url = $t; break }
     }
+    if (-not $url) {
+        foreach ($part in ("$($x.stream_url)" -split ';')) {
+            $t = $part.Trim()
+            if (Test-HttpUrl $t) { $url = $t; break }
+        }
+    }
     if (-not $url) { continue }
     $coolReady++
     $sid = "$($x.sid)".Trim()
@@ -224,7 +235,7 @@ foreach ($x in @($cool.data)) {
         -Tags (Get-CoolTvTags "$($x.category)") -Country "$($x.country)" -City '' `
         -Favicon "$($x.logo)" -Codec $codec -Bitrate 0 -SiteHome '')
 }
-Write-Host "INFO  cooltv raw=$coolRaw https_ready=$coolReady kept=$($sourceStats['cooltv'])"
+Write-Host "INFO  cooltv raw=$coolRaw stream_ready=$coolReady kept=$($sourceStats['cooltv'])"
 
 # ---------- 2) radio-browser 多切片（热门 + 全部国家/地区 + 热门语言/标签） ----------
 $queries = [System.Collections.Generic.List[object]]::new()
@@ -300,7 +311,7 @@ $queries | ForEach-Object -Parallel {
     $dir = $using:rbDir
     $out = Join-Path $dir ($q.slug + '.json')
     if ((Test-Path -LiteralPath $out) -and (Get-Item -LiteralPath $out).Length -gt 20) { return }
-    $url = "https://de1.api.radio-browser.info/json/stations/search?limit=100&hidebroken=true&is_https=true&$($q.q)"
+    $url = "https://de1.api.radio-browser.info/json/stations/search?limit=100&hidebroken=true&$($q.q)"
     for ($try = 0; $try -lt 2; $try++) {
         try {
             $r = Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $using:ua } -TimeoutSec 40
@@ -320,8 +331,12 @@ foreach ($f in (Get-ChildItem -LiteralPath $rbDir -Filter '*.json' | Sort-Object
         $name = "$($x.name)".Trim()
         if (-not $name) { continue }
         $url = ''
-        if ("$($x.url_resolved)".Trim() -and (Test-HttpsUrl "$($x.url_resolved)")) { $url = "$($x.url_resolved)".Trim() }
-        elseif ("$($x.url)".Trim() -and (Test-HttpsUrl "$($x.url)")) { $url = "$($x.url)".Trim() }
+        $urlResolved = "$($x.url_resolved)".Trim()
+        $urlPlain = "$($x.url)".Trim()
+        if ($urlResolved -and (Test-HttpsUrl $urlResolved)) { $url = $urlResolved }
+        elseif ($urlPlain -and (Test-HttpsUrl $urlPlain)) { $url = $urlPlain }
+        elseif ($urlResolved -and (Test-HttpUrl $urlResolved)) { $url = $urlResolved }
+        elseif ($urlPlain -and (Test-HttpUrl $urlPlain)) { $url = $urlPlain }
         if (-not $url) { continue }
         $rbReady++
         $uuid = "$($x.stationuuid)".Trim()
@@ -336,7 +351,7 @@ foreach ($f in (Get-ChildItem -LiteralPath $rbDir -Filter '*.json' | Sort-Object
             -Codec $codec -Bitrate $bitrate -SiteHome "$($x.homepage)")
     }
 }
-Write-Host "INFO  radio-browser files=$(@(Get-ChildItem -LiteralPath $rbDir -Filter '*.json').Count) raw=$rbRaw https_ready=$rbReady kept=$($sourceStats['radio-browser'])"
+Write-Host "INFO  radio-browser files=$(@(Get-ChildItem -LiteralPath $rbDir -Filter '*.json').Count) raw=$rbRaw stream_ready=$rbReady kept=$($sourceStats['radio-browser'])"
 
 # ---------- 3) deroverda/recommended-radio-streams M3U ----------
 $genreTags = @{
@@ -405,7 +420,7 @@ foreach ($slug in $genreTags.Keys) {
     $raw = Get-DeroList ($slug + '.m3u')
     if (-not $raw) { continue }
     foreach ($it in (Read-M3u $raw)) {
-        if (-not (Test-HttpsUrl $it.url)) { continue }
+        if (-not (Test-HttpUrl $it.url)) { continue }
         $k = $it.url.Trim().ToLowerInvariant()
         if (-not $tagByUrl.ContainsKey($k)) { $tagByUrl[$k] = [System.Collections.Generic.List[string]]::new() }
         $tagByUrl[$k].Add($genreTags[$slug])
@@ -414,7 +429,7 @@ foreach ($slug in $genreTags.Keys) {
 $deroAll = Get-DeroList 'all-stations.m3u'
 $deroReady = 0
 foreach ($it in (Read-M3u $deroAll)) {
-    if (-not (Test-HttpsUrl $it.url) -or -not $it.name) { continue }
+    if (-not (Test-HttpUrl $it.url) -or -not $it.name) { continue }
     $deroReady++
     $k = $it.url.Trim().ToLowerInvariant()
     $tagParts = if ($tagByUrl.ContainsKey($k)) { $tagByUrl[$k] } else { @('music') }
@@ -435,9 +450,10 @@ Write-Host "INFO  deroverda all_ready=$deroReady kept=$($sourceStats['deroverda'
 # ---------- 4) 校验并输出 ----------
 $urls = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $ids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$bad = 0; $dupIds = 0
+$bad = 0; $dupIds = 0; $httpStations = 0
 foreach ($s in $stations) {
-    if (-not (Test-HttpsUrl $s.url_resolved)) { $bad++ }
+    if (-not (Test-HttpUrl $s.url_resolved)) { $bad++ }
+    if ("$($s.url_resolved)".Trim().StartsWith('http://', [StringComparison]::OrdinalIgnoreCase)) { $httpStations++ }
     if (-not $urls.Add("$($s.url_resolved)".Trim().ToLowerInvariant())) { $bad++ }
     if (-not $ids.Add("$($s.stationuuid)")) { $dupIds++ }
 }
@@ -453,5 +469,5 @@ $tmp = $OutFile + '.tmp'
 Move-Item -LiteralPath $tmp -Destination $OutFile -Force
 $size = (Get-Item -LiteralPath $OutFile).Length
 
-Write-Host "INFO  seed total=$($stations.Count) bytes=$size out=$OutFile"
+Write-Host "INFO  seed total=$($stations.Count) http=$httpStations https=$($stations.Count - $httpStations) bytes=$size out=$OutFile"
 Write-Host "INFO  by_source=$((($sourceStats.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '))"

@@ -11,41 +11,53 @@ import org.junit.Test
 class RadioParsingTest {
 
     @Test
-    fun parsesHttpsStationsAndSkipsInsecureOrBroken() {
+    fun parsesHttpAndHttpsStationsAndSkipsBroken() {
         val raw = """
             [
               {"stationuuid":"a1","name":"News One","url_resolved":"https://stream.example/news","tags":"news,talk","country":"Germany","city":"Berlin","codec":"MP3","bitrate":128},
               {"stationuuid":"b2","name":"HTTP Only","url_resolved":"http://stream.example/live","tags":"music"},
               {"stationuuid":"c3","name":"Music FM","url":"https://stream.example/music.mp3","tags":"music,jazz","bitrate":192},
               {"stationuuid":"d4","name":"News One","url_resolved":"https://stream.example/news","tags":"news"},
-              {"stationuuid":"e5","name":"","url_resolved":"https://stream.example/empty"}
+              {"stationuuid":"e5","name":"","url_resolved":"https://stream.example/empty"},
+              {"stationuuid":"f6","name":"Bad Host","url_resolved":"https:///no-host"},
+              {"stationuuid":"f7","name":"FTP","url_resolved":"ftp://stream.example/live"}
             ]
         """.trimIndent()
         val stations = RadioParsing.parseStations(raw)
-        assertEquals(2, stations.size)
+        assertEquals(3, stations.size)
         assertEquals("a1", stations[0].id)
         assertEquals("https://stream.example/news", stations[0].url)
         assertTrue(stations[0].matches("news"))
         assertFalse(stations[0].matches("music"))
-        assertEquals("c3", stations[1].id)
+
+        assertEquals("b2", stations[1].id)
+        assertEquals("http://stream.example/live", stations[1].url)
         assertTrue(stations[1].matches("music"))
+
+        assertEquals("c3", stations[2].id)
+        assertTrue(stations[2].matches("music"))
         assertTrue(RadioParsing.parseStations("").isEmpty())
     }
 
     @Test
-    fun prefersHttpsUrlWhenResolvedUrlIsInsecure() {
+    fun prefersHttpsUrlWhenAvailableAndFallsBackToHttpOnly() {
         val raw = """
             [
               {"stationuuid":"h1","name":"Prefer HTTPS","url_resolved":"http://stream.example/live.mp3","url":"https://stream.example/live.mp3"},
               {"stationuuid":"h2","name":"Both HTTP","url_resolved":"http://stream.example/a","url":"http://stream.example/b"},
-              {"stationuuid":"h3","name":"Resolved HTTPS","url_resolved":"https://stream.example/ok","url":"http://stream.example/old"}
+              {"stationuuid":"h3","name":"Resolved HTTPS","url_resolved":"https://stream.example/ok","url":"http://stream.example/old"},
+              {"stationuuid":"h4","name":"Only Plain URL","url":"http://stream.example/only"}
             ]
         """.trimIndent()
         val stations = RadioParsing.parseStations(raw)
-        assertEquals(2, stations.size)
+        assertEquals(4, stations.size)
         assertEquals("https://stream.example/live.mp3", stations[0].url)
-        assertEquals("h3", stations[1].id)
-        assertEquals("https://stream.example/ok", stations[1].url)
+        assertEquals("h2", stations[1].id)
+        assertEquals("http://stream.example/a", stations[1].url)
+        assertEquals("h3", stations[2].id)
+        assertEquals("https://stream.example/ok", stations[2].url)
+        assertEquals("h4", stations[3].id)
+        assertEquals("http://stream.example/only", stations[3].url)
     }
 
     @Test
