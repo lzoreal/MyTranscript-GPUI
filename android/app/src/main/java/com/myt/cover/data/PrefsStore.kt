@@ -6,6 +6,37 @@ import org.json.JSONObject
 class PrefsStore(context: Context) {
     private val sp = context.getSharedPreferences("myt_cover_prefs", Context.MODE_PRIVATE)
 
+    init {
+        migrateSchemaIfNeeded()
+    }
+
+    /** 当前偏好 schema 版本；缺失时按旧档 v0 迁移。 */
+    val schemaVersion: Int
+        get() = sp.getInt(PrefsSchema.KEY, PrefsSchema.CURRENT)
+
+    private fun migrateSchemaIfNeeded() {
+        val hasVersion = sp.contains(PrefsSchema.KEY)
+        val from = when {
+            hasVersion -> sp.getInt(PrefsSchema.KEY, PrefsSchema.LEGACY)
+            sp.all.isEmpty() -> PrefsSchema.CURRENT
+            else -> PrefsSchema.LEGACY
+        }
+        if (hasVersion && from >= PrefsSchema.CURRENT) return
+        val plan = PrefsSchema.migrate(from, sp.all.keys)
+        if (plan.isEmpty()) return
+        val e = sp.edit()
+        plan.forEach { (k, v) ->
+            when (v) {
+                is String -> e.putString(k, v)
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+            }
+        }
+        e.apply()
+    }
+
     var speed: Float
         get() = sp.getFloat("speed", 1f).coerceIn(0.5f, 3f)
         set(value) = sp.edit().putFloat("speed", value).apply()

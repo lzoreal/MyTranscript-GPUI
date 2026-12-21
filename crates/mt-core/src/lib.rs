@@ -27,6 +27,7 @@ pub mod mcp;
 pub mod mindmap;
 pub mod models;
 pub mod overview;
+pub mod portable;
 pub mod practice;
 pub mod radio_edit;
 pub mod rules;
