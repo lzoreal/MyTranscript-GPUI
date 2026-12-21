@@ -47,6 +47,10 @@ import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidExternalFeedsGateway
+import com.myt.cover.feature.AndroidFloatingGateway
+import com.myt.cover.feature.FloatingSubtitleController
+import com.myt.cover.feature.FloatingSubtitlePrefs
+import com.myt.cover.feature.FloatingSubtitleState
 import com.myt.cover.feature.AndroidPluginGateway
 import com.myt.cover.feature.PluginController
 import com.myt.cover.feature.PluginPrefs
@@ -184,7 +188,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
     private var tickJob: Job? = null
-    private var floatingServiceStarted = false
     private val playback = PlaybackController(app) { state -> onPlaybackState(state) }
     private val webDavSecretStore = WebDavSecretStore(app)
 
@@ -559,13 +562,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val lastSyncAt: Long get() = backupSyncState.lastSyncAt
     val webDavConfigured: Boolean get() = backupSyncState.webDavConfigured
     val webDavLabel: String get() = backupSyncState.webDavLabel
-    var moduleTranscript by mutableStateOf(prefs.moduleTranscript)
+    // ---------- 文字稿 / 悬浮字幕模块（委托 FloatingSubtitleController） ----------
+    private var floatingState by mutableStateOf(
+        FloatingSubtitleState(
+            transcriptModule = prefs.moduleTranscript,
+            floatModule = prefs.moduleFloat,
+        )
+    )
         private set
+    private val floatingPrefs = object : FloatingSubtitlePrefs {
+        override var moduleTranscript: Boolean
+            get() = prefs.moduleTranscript
+            set(value) { prefs.moduleTranscript = value }
+        override var moduleFloat: Boolean
+            get() = prefs.moduleFloat
+            set(value) { prefs.moduleFloat = value }
+    }
+    private val floatingGateway: AndroidFloatingGateway by lazy { AndroidFloatingGateway(getApplication()) }
+    private val floatingController: FloatingSubtitleController by lazy {
+        FloatingSubtitleController(
+            gateway = floatingGateway,
+            prefs = floatingPrefs,
+            playbackState = { playbackState },
+            episodeById = { id -> episode(id) },
+            currentEpisode = { currentEpisode() },
+            showNameOf = { id -> show(id)?.name.orEmpty() },
+            transcriptEpisodeId = { transcriptEpisodeId },
+            transcriptState = { transcriptState },
+            transcriptLines = { id -> transcriptLinesFor(id) },
+            ensureTranscript = { id -> ensureTranscript(id) },
+            elapsedSec = { ep -> elapsedSecFor(ep) },
+            bilingual = { bilingual },
+            toast = { msg -> toast(msg) },
+            onChange = { floatingState = it },
+            initial = floatingState,
+        )
+    }
+    val moduleTranscript: Boolean get() = floatingState.transcriptModule
+    val moduleFloat: Boolean get() = floatingState.floatModule
     var moduleNotes by mutableStateOf(prefs.moduleNotes)
         private set
     var moduleStats by mutableStateOf(prefs.moduleStats)
-        private set
-    var moduleFloat by mutableStateOf(prefs.moduleFloat)
         private set
     var proxyMode by mutableStateOf(prefs.netMode)
         private set
@@ -901,10 +938,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             maybeAutoRefreshFeeds()
             StartupTrace.mark("boot.hydrate")
         }
-        if (moduleFloat && (!moduleTranscript || !android.provider.Settings.canDrawOverlays(getApplication()))) {
-            moduleFloat = false
-            prefs.moduleFloat = false
-        }
+        floatingController.sanitizeOnBoot()
         playback.connect()
         reload()
         startTickLoop()
@@ -942,7 +976,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     playback.refresh()
                     tickListenLog()
                     tickProgress()
-                    tickFloatingSubtitle()
+                    floatingController.tick()
                     tickRepeatLoop()
                     adSkipController.tickAutoSkip()
                     tickGapless()
@@ -1408,22 +1442,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun stopRadioSession() = radioController.stopSession()
 
     /** 悬浮字幕 FGS 仅在「开关开启 + 正在播放 + 有悬浮窗权限」时驻留；暂停/停止即关闭服务与悬浮窗。 */
-    private fun syncFloatingSubtitleService() {
-        val app = getApplication<Application>()
-        val playing = playbackState.connected && playbackState.isPlaying && !playbackState.ended
-        val wanted = moduleFloat && moduleTranscript && playing &&
-            android.provider.Settings.canDrawOverlays(app)
-        if (wanted) {
-            if (!floatingServiceStarted) {
-                floatingServiceStarted = true
-                FloatingSubtitleService.start(app)
-            }
-        } else if (floatingServiceStarted) {
-            floatingServiceStarted = false
-            FloatingSubtitleService.stop(app)
-            if (!moduleFloat) FloatingSubtitleBus.reset()
-        }
-    }
+    private fun syncFloatingSubtitleService() = floatingController.syncService()
 
     fun playEpisode(episode: Episode, fromBeginning: Boolean = false) {
         if (!episode.hasAudio) {
@@ -1796,8 +1815,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         transcriptJob?.cancel()
         localFilesController.cancelActiveWork()
         playback.stopAndClear()
-        floatingServiceStarted = false
-        runCatching { FloatingSubtitleService.stop(getApplication()) }
+        floatingController.stopService()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1906,53 +1924,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun installPluginFromUri(uri: Uri) = pluginController.installFromUri(uri.toString())
     fun toggleInstalledPlugin(id: String) = pluginController.toggle(id)
     fun removeInstalledPlugin(id: String) = pluginController.remove(id)
-    fun applyModuleTranscript(value: Boolean) {
-        moduleTranscript = value
-        prefs.moduleTranscript = value
-        if (!value && moduleFloat) {
-            applyModuleFloat(false)
-            toast("文字稿与字幕已关闭，悬浮字幕也一并关闭")
-        } else {
-            toast(if (value) "文字稿与字幕已开启" else "文字稿与字幕已关闭，相关入口不再显示")
-        }
-    }
+    // ---------- 文字稿 / 悬浮字幕模块（委托 FloatingSubtitleController） ----------
+    fun applyModuleTranscript(value: Boolean) = floatingController.applyTranscriptModule(value)
 
     /** 悬浮字幕开关：需文字稿模块 + 系统悬浮窗权限；开关立即启停前台服务，不落假开关。 */
-    fun applyModuleFloat(value: Boolean) {
-        if (value) {
-            if (!moduleTranscript) {
-                moduleFloat = false
-                prefs.moduleFloat = false
-                toast("请先开启文字稿与字幕模块")
-                return
-            }
-            if (!android.provider.Settings.canDrawOverlays(getApplication())) {
-                moduleFloat = false
-                prefs.moduleFloat = false
-                toast("未授予“显示在其他应用上层”权限，悬浮字幕未开启")
-                return
-            }
-        }
-        moduleFloat = value
-        prefs.moduleFloat = value
-        if (value) {
-            if (playbackState.isPlaying && !playbackState.ended) {
-                val ep = playbackState.currentMediaId?.let { episode(it) } ?: currentEpisode()
-                if (ep != null && !(transcriptEpisodeId == ep.id && transcriptState is TranscriptUiState.Ready)) {
-                    ensureTranscript(ep.id)
-                }
-            }
-            syncFloatingSubtitleService()
-            if (floatingServiceStarted) tickFloatingSubtitle()
-            toast("悬浮字幕已开启：开始播放后显示悬浮窗，暂停时自动收起")
-        } else {
-            floatingServiceStarted = false
-            FloatingSubtitleService.stop(getApplication())
-            FloatingSubtitleBus.reset()
-            toast("悬浮字幕已关闭")
-        }
-    }
-
+    fun applyModuleFloat(value: Boolean) = floatingController.applyFloatModule(value)
     fun applyModuleNotes(value: Boolean) {
         moduleNotes = value
         prefs.moduleNotes = value
@@ -2430,40 +2406,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 悬浮字幕 ----------
-    private fun tickFloatingSubtitle() {
-        if (!moduleFloat || !floatingServiceStarted) return
-        val state = playbackState
-        val ep = state.currentMediaId?.let { episode(it) } ?: currentEpisode()
-        if (ep == null) {
-            FloatingSubtitleBus.publish("", "还没有正在播放的单集", "", "")
-            return
-        }
-        val showName = show(ep.showId)?.name.orEmpty()
-        val header = listOf(showName, ep.title).filter { it.isNotBlank() }.joinToString(" · ")
-        val sameEpisode = transcriptEpisodeId == ep.id
-        val lines = if (sameEpisode) transcriptLinesFor(ep.id) else emptyList()
-        if (lines.isEmpty()) {
-            if (!sameEpisode) {
-                ensureTranscript(ep.id)
-            }
-            val msg = when {
-                sameEpisode && transcriptState is TranscriptUiState.Loading -> "正在加载文字稿…"
-                sameEpisode && transcriptState is TranscriptUiState.Error -> "这一集文字稿加载失败"
-                else -> "等待播放…"
-            }
-            val footer = if (state.isPlaying && state.currentMediaId == ep.id) "播放中" else ""
-            FloatingSubtitleBus.publish(header, msg, "", footer)
-            return
-        }
-        val timeSec = if (state.currentMediaId == ep.id) state.positionMs / 1000.0 else elapsedSecFor(ep)
-        val composed = FloatingSubtitleText.compose(lines, timeSec, bilingual)
-        if (composed == null) {
-            FloatingSubtitleBus.publish(header, "等待播放…", "", "")
-        } else {
-            FloatingSubtitleBus.publish(header, composed.primary, composed.secondary, composed.footer)
-        }
-    }
-
     /** 真实播放时长按 500ms tick 累加到待写缓冲，每 1s 或切集/暂停时再贴回 ListenLog 状态。 */
     private fun tickListenLog() {
         val state = playbackState
