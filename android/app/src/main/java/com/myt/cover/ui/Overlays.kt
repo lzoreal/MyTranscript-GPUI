@@ -124,7 +124,7 @@ fun AppDock(
     val live = vm.liveStation()
     if (ep == null && live == null) return
     val expanded = vm.dockExpanded
-    val dockFrosted = !searchOpen && (vm.screen == Screen.Wall || vm.screen is Screen.EpisodeDetail)
+    val dockFrosted = !searchOpen && (vm.screen == Screen.Wall || vm.screen is Screen.EpisodeDetail || vm.screen is Screen.ShowDetail)
     val activeTab = when {
         searchOpen -> "search"
         vm.screen == Screen.Radio -> "radio"

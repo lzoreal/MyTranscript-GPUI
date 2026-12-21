@@ -87,7 +87,7 @@ try {
     Clean-App
     $t = Open-SmartLess
     Expect "show-opened" @("SmartLess", "最新一集", '"RE-RELEASE: Bill Hader"') $t
-    Expect "show-filter-chips" @("最新", "最早", "未听", "已听完", "已下载") $t
+    Expect "show-filter-chips" @("最新", "最早", "未听", "已下载") $t
     $raw = Dump-Raw
     if ($raw.Contains('content-desc="搜索节目与单集"')) { $script:pass++; Write-Host "PASS  show-search-entry" }
     else { $script:fail++; Write-Host "FAIL  show-search-entry" }

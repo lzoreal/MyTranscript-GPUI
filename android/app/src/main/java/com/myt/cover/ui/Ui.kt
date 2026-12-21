@@ -13,7 +13,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -498,6 +500,7 @@ fun CircleButton(
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
     iconSize: Dp = 20.dp,
+    width: Dp? = null,
     background: Color = Tokens.A10,
     tint: Color = Tokens.T1,
     glass: Boolean = false,
@@ -527,7 +530,7 @@ fun CircleButton(
     }
     Box(
         modifier = modifier
-            .size(size)
+            .then(if (width != null) Modifier.width(width).height(size) else Modifier.size(size))
             .then(clickModifier)
             .clip(CircleShape)
             .then(fillModifier)

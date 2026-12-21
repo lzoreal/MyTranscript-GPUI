@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,7 +55,6 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
     val show = vm.show(showId) ?: return
     val context = LocalContext.current
     var tab by rememberSaveable(showId) { mutableStateOf("new") }
-    var descExpanded by rememberSaveable(showId) { mutableStateOf(false) }
 
     val all = vm.episodesOf(showId)
     // 过滤结果经 derivedStateOf 去重：播放进度 tick 未跨过听完阈值时不触发整页重组。
@@ -195,65 +196,46 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         }
                     }
 
-                    if (show.description.isNotBlank()) {
-                        item(key = "desc") {
-                            val long = show.description.length > 96
-                            Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp)) {
-                                Text(
-                                    text = show.description,
-                                    color = Tokens.T2,
-                                    fontSize = 14.sp,
-                                    lineHeight = 22.sp,
-                                    maxLines = if (descExpanded || !long) Int.MAX_VALUE else 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (long) {
-                                    Text(
-                                        text = if (descExpanded) "收起" else "展开",
-                                        color = Tokens.Accent,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .padding(top = 4.dp)
-                                            .cleanClick { descExpanded = !descExpanded },
+                    // 对齐真壳 ctPodcastHTML：节目页只留 hero + 筛选芯片 + 单集卡，简介不占首屏。
+                    item(key = "chips") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                                .endEdgeFade(24.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf(
+                                    "new" to "最新",
+                                    "old" to "最早",
+                                    "unheard" to "未听",
+                                    "offline" to "已下载",
+                                ).forEach { (key, label) ->
+                                    FilterChip(
+                                        text = label,
+                                        selected = tab == key,
+                                        onClick = { tab = key },
+                                        height = 30.dp,
+                                        horizontalPadding = 13.dp,
                                     )
                                 }
-                            }
-                        }
-                    }
-
-                    item(key = "chips") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 12.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            listOf(
-                                "new" to "最新",
-                                "old" to "最早",
-                                "unheard" to "未听",
-                                "finished" to "已听完",
-                                "offline" to "已下载",
-                            ).forEach { (key, label) ->
-                                FilterChip(
-                                    text = label,
-                                    selected = tab == key,
-                                    onClick = { tab = key },
-                                    height = 32.dp,
+                                CircleButton(
+                                    icon = MpIconKind.Search,
+                                    contentDescription = "搜索节目与单集",
+                                    onClick = onSearch,
+                                    size = 30.dp,
+                                    width = 40.dp,
+                                    iconSize = 16.dp,
+                                    background = Tokens.A10,
                                 )
                             }
-                            CircleButton(
-                                icon = MpIconKind.Search,
-                                contentDescription = "搜索节目与单集",
-                                onClick = onSearch,
-                                size = 32.dp,
-                                iconSize = 15.dp,
-                                background = Tokens.A10,
-                            )
                         }
                     }
 
@@ -304,10 +286,8 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
     val playing = flags.playing
     val finished = flags.finished
     val hasTranscript = !episode.transcriptAsset.isNullOrBlank() || !episode.transcriptUrl.isNullOrBlank()
-    val fav = vm.isFavorite(episode.id)
     val partial = flags.partial
     val shape = RoundedCornerShape(14.dp)
-    val borderColor = if (isCurrent) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f)
 
     Column(
         modifier = Modifier
@@ -315,7 +295,10 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
             .cleanClick { vm.openEpisode(episode.id) }
             .clip(shape)
             .background(Tokens.Card)
-            .border(0.8.dp, borderColor, shape)
+            .then(
+                if (isCurrent) Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+                else Modifier
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,7 +336,7 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
             EpisodeCardProgress(vm, episode)
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -369,8 +352,8 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
                 fontSize = 13.sp,
             )
             PrimaryPill(
-                text = "文字稿",
-                onClick = { vm.openReader(episode.id) },
+                text = "队列",
+                onClick = { vm.addToQueue(episode) },
                 primary = false,
                 height = 29.dp,
                 fontSize = 13.sp,
@@ -379,14 +362,15 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .cleanClick { vm.toggleFavorite(episode.id) }
-                    .clip(CircleShape),
+                    .cleanClick { vm.openEpisode(episode.id) }
+                    .clip(CircleShape)
+                    .semantics { contentDescription = "更多" },
                 contentAlignment = Alignment.Center,
             ) {
                 MpIcon(
-                    kind = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
+                    kind = MpIconKind.More,
                     modifier = Modifier.size(18.dp),
-                    tint = if (fav) Tokens.Accent else Tokens.T2,
+                    tint = Tokens.T2,
                 )
             }
         }

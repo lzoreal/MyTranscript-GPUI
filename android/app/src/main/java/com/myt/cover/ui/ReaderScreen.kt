@@ -759,7 +759,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
 }
 
 /** 横向工具行或标签条溢出时，在最右缘做渐隐提示（对齐原型 overflow 边缘遮罩）。 */
-private fun Modifier.endEdgeFade(fade: Dp): Modifier = this
+fun Modifier.endEdgeFade(fade: Dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()

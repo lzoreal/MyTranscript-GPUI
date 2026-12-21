@@ -218,16 +218,18 @@ fun FilterChip(
     height: Dp = 32.dp,
     compact: Boolean = false,
     icon: MpIconKind? = null,
+    horizontalPadding: Dp? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
     val fg = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1
+    val padH = horizontalPadding ?: if (compact) 11.dp else 14.dp
     Row(
         modifier = modifier
             .height(height)
             .cleanClick(onClick = onClick)
             .clip(shape)
             .background(if (selected) Tokens.T1 else Tokens.A10)
-            .padding(horizontal = if (compact) 11.dp else 14.dp),
+            .padding(horizontal = padH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
