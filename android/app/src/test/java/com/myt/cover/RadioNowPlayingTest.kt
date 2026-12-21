@@ -41,6 +41,21 @@ class RadioNowPlayingTest {
         assertEquals("specials", RadioNowPlayingRules.somafmChannelId(
             station("SomaFM Specials", "https://somafm.com/specials/")
         ))
+        assertEquals("sf1033", RadioNowPlayingRules.somafmChannelId(
+            station("SomaFM SF 10-33", "https://somafm.com/sf1033/", "https://ice1.somafm.com/sf1033-128-mp3")
+        ))
+        assertEquals("groovesalad2", RadioNowPlayingRules.somafmChannelId(
+            station("SomaFM Groove Salad 2", "https://somafm.com/groovesalad2/", "https://ice1.somafm.com/groovesalad2-128-mp3")
+        ))
+        assertEquals("groovesalad2", RadioNowPlayingRules.somafmChannelId(
+            station("Weird", url = "https://api.somafm.com/groovesalad2256.pls")
+        ))
+        assertEquals("sf1033", RadioNowPlayingRules.somafmChannelId(
+            station("X", id = "builtin:somafm:sf1033")
+        ))
+        val beat = RadioParsing.fallbackStations().first { it.id == "builtin:somafm:beatblender" }
+        assertEquals(RadioNowPlayingProvider.SOMAFM, RadioNowPlayingRules.providerFor(beat))
+        assertEquals("beatblender", RadioNowPlayingRules.somafmChannelId(beat))
         assertEquals(0, RadioNowPlayingRules.radioParadiseChannel(
             station("Radio Paradise Main Mix", "https://radioparadise.com/", "https://stream.radioparadise.com/aac-320")
         ))

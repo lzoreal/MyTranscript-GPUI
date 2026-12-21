@@ -112,20 +112,11 @@ private const val HERO_K = 1
 
 private fun mod(a: Int, n: Int): Int = ((a % n) + n) % n
 
-// 每行实际格子数（把 2 格宽的块算作 1 格）：一行行累计后按 15 个节目轮转，
+// 每行实际格子数（把 2 格宽的块算作 1 格）：一行行累计后按节目池轮转，
 // 让首屏 4 行内同一个节目不会重复出现；hero 固定占用 cell 8，卡组把当前节目放在该槽位。
-private val ROW_CELL_COUNTS = intArrayOf(4, 3, 3, 3, 4, 2, 3, 3, 4, 3)
-private val ROW_CELL_PREFIX = IntArray(ROW_CELL_COUNTS.size + 1).also { prefix ->
-    for (i in ROW_CELL_COUNTS.indices) prefix[i + 1] = prefix[i] + ROW_CELL_COUNTS[i]
-}
-private const val ROW_CYCLE_CELLS = 32
 private const val HERO_CELL_SLOT = 8
 
-private fun cellsBeforeRow(r: Int): Int {
-    val cycle = Math.floorDiv(r, ROW_CELL_COUNTS.size)
-    val inside = mod(r, ROW_CELL_COUNTS.size)
-    return cycle * ROW_CYCLE_CELLS + ROW_CELL_PREFIX[inside]
-}
+private fun cellsBeforeRow(r: Int): Int = WallRules.cellsBeforeRow(r)
 
 private fun contentAt(deck: List<Show>, r: Int, b: Int, k: Int, rowLen: Int): Show {
     val n = deck.size

@@ -160,7 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val downloadRepo = DownloadRepository(app)
     private val feedRepository = PodcastFeedRepository(app)
     private val asrRepository = OfflineAsrRepository(app)
-    private val radioRepository = RadioRepository()
+    private val radioRepository = RadioRepository(File(app.cacheDir, "radio-catalog-cache"))
     private val radioScheduleRepository = RadioScheduleRepository(File(app.cacheDir, "radio-schedule-cache"))
     private val radioScheduleLoader by lazy {
         RadioScheduleLoader(
@@ -387,6 +387,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var localRecordTimerJob: Job? = null
     private var localBatchJob: Job? = null
     var radioStations by mutableStateOf<List<RadioStation>>(emptyList())
+        private set
+    var radioTotalCount by mutableStateOf(0)
         private set
     var radioLoading by mutableStateOf(false)
         private set
@@ -1944,9 +1946,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         radioLoading = true
         radioError = null
         radioJob = viewModelScope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { radioRepository.fetch(category) } }
+            val result = runCatching { radioRepository.fetch(category, force) }
             result.onSuccess { (stations, fallback) ->
                 radioStations = stations
+                if (category == "all" || radioTotalCount == 0) radioTotalCount = stations.size
                 radioFallback = fallback
                 radioCategoryLoaded = category
                 radioError = null

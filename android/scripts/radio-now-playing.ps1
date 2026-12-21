@@ -31,17 +31,18 @@ function Clean-App {
     Adb shell pm grant $Package android.permission.POST_NOTIFICATIONS
 }
 function Get-UiXml {
-    for ($i = 0; $i -lt 6; $i++) {
+    # 写到 /data/local/tmp 再 pull：/sdcard 走 FUSE，MuMu 偶发配额错误会写出 0 字节 XML。
+    for ($i = 0; $i -lt 8; $i++) {
         if (Test-Path -LiteralPath $ui) { Remove-Item -LiteralPath $ui -Force -ErrorAction SilentlyContinue }
-        Adb shell "rm -f /sdcard/radio-now-ui.xml; uiautomator dump /sdcard/radio-now-ui.xml >/dev/null 2>&1"
-        & $AdbBin -s $Serial pull /sdcard/radio-now-ui.xml $ui 2>$null | Out-Null
-        if (Test-Path -LiteralPath $ui) {
+        Adb shell "rm -f /data/local/tmp/myt-radio-now-ui.xml; uiautomator dump /data/local/tmp/myt-radio-now-ui.xml >/dev/null 2>&1"
+        & $AdbBin -s $Serial pull /data/local/tmp/myt-radio-now-ui.xml $ui 2>$null | Out-Null
+        if ((Test-Path -LiteralPath $ui) -and ((Get-Item -LiteralPath $ui).Length -gt 50)) {
             try {
                 $xml = [xml](Get-Content -Raw -Encoding UTF8 -LiteralPath $ui)
                 if ($null -ne $xml.SelectSingleNode('/hierarchy')) { return $xml }
             } catch { }
         }
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 400
     }
     throw "uiautomator dump failed"
 }
@@ -121,9 +122,11 @@ function Open-RadioWall {
     }
     throw "radio wall not reachable"
 }
-function Scroll-WallTop {
-    for ($i = 0; $i -lt 5; $i++) { Adb shell input swipe 540 520 540 1560 420; Start-Sleep -Milliseconds 280 }
-    Start-Sleep -Milliseconds 500
+function Reset-ToRadioWall {
+    # 新目录近千台后墙按行顺序铺排；重开 Activity 可直接回到墙顶（缓存命中秒开），避免回滑过度。
+    Open-RadioWall
+    $h = Wait-Pattern "*个台 · 直播*" 25
+    if (-not ($h | Where-Object { $_ -like "*个台 · 直播*" })) { throw "radio wall header missing after reset" }
 }
 function Open-Station([string]$name) {
     for ($i = 0; $i -lt 48; $i++) {
@@ -132,7 +135,7 @@ function Open-Station([string]$name) {
             $d = $_.'content-desc'
             ($d -eq $name -or $d -like "$name，*" -or $d -like "$name (*") -and
             ($_.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]' -and
-                ([int]$Matches[2] -ge 410) -and ([int]$Matches[4] -le 1410) -and
+                ([int]$Matches[2] -ge 390) -and ([int]$Matches[4] -le 1410) -and
                 (([int]$Matches[4] - [int]$Matches[2]) -ge 160))
         } | Select-Object -First 1
         if ($null -ne $node) { Tap-Node $node; Start-Sleep -Milliseconds 900; return }
@@ -145,13 +148,7 @@ function Open-Station([string]$name) {
     throw "station not found on radio wall: $name  visible=[$($names -join ' | ')] texts=[$($texts -join ' | ')]"
 }
 function Back-To-Wall {
-    for ($i = 0; $i -lt 3; $i++) {
-        $wall = Wait-Pattern "*个台 · 直播*" 4
-        if ($wall | Where-Object { $_ -like "*个台 · 直播*" }) { break }
-        Adb shell input keyevent 4
-        Start-Sleep -Milliseconds 800
-    }
-    Scroll-WallTop
+    Reset-ToRadioWall
 }
 function Open-LivePlayer([string]$name) {
     Open-Station $name

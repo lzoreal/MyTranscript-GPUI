@@ -2,6 +2,7 @@ package com.myt.cover
 
 import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioStation
+import com.myt.cover.data.stationMono
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,5 +88,38 @@ class RadioParsingTest {
         assertTrue(news.all { it.matches("news") })
         assertTrue(news.any { it.id == "builtin:sr_p1" })
         assertFalse(news.any { it.id == "builtin:npo_klassiek" })
+    }
+
+    @Test
+    fun mergeStationsDedupesByStreamUrlAcrossSources() {
+        val primary = listOf(RadioStation("a", "Alpha FM", "https://stream.example/same", homepage = "https://a.example/"))
+        val extras = listOf(
+            RadioStation("b", "Alpha FM 128k", "https://stream.example/same", homepage = "https://other.example/"),
+            RadioStation("c", "Beta FM", "https://stream.example/beta"),
+        )
+        val merged = RadioParsing.mergeStations(primary, extras, "all")
+        assertEquals(2, merged.size)
+        assertEquals("a", merged[0].id)
+        assertEquals("c", merged[1].id)
+    }
+
+    @Test
+    fun stationMonoNeverSplitsSurrogatePairs() {
+        // 目录里存在 emoji 开头的台名；按 UTF-16 char 截断会留下孤立高代理项并让无障碍 XML 崩溃。
+        assertEquals("RX", stationMono("📻Radio X"))
+        assertEquals("RA", stationMono("📻Radio Antenne"))
+        assertEquals("RC", stationMono("🎧 Radio Club"))
+        assertEquals("SG", stationMono("SomaFM Groove Salad"))
+        assertEquals("SU", stationMono("sun-tamil-radio"))
+        assertEquals("AB", stationMono("Antenne Bayern"))
+        assertEquals("中国", stationMono("中国之声"))
+        // 纯 emoji 时保留完整 emoji（两个码点），不得截半。
+        assertEquals("📻🎵", stationMono("📻🎵"))
+        val mono = stationMono("📻Radio X")
+        for (i in 0 until mono.length) {
+            val c = mono[i]
+            if (Character.isHighSurrogate(c)) assertTrue(Character.isLowSurrogate(mono[i + 1]))
+        }
+        assertFalse(mono.any { it == '\uFFFD' })
     }
 }

@@ -200,3 +200,14 @@ pwsh -NoProfile -File scripts\ai-success.ps1
 - **官方 now_playing API（30 秒轮询，切回单集即取消）**：新增 `data/RadioNowPlaying.kt`，按台匹配 SomaFM `channels.json`（`lastPlaying` + 官方台标图）、Radio Paradise `now_playing`（艺人/曲目/专辑 + 真实专辑封面）、Sveriges Radio `playlists/rightnow`（只取当前 `song`，绝不把 `previoussong` 当正在播放）；台方 API 优先、ICY 兜底并补缺失艺人，API 失败静默回退。新增 `ui/RadioArtwork.kt` 内存 LRU（6 张）经 `NetRoute` `COVER` 加载 HTTPS 封面，失败/无图回退 `StationArt`，不伪造封面。
 - **界面接入**：直播播放页、电台面板新增「正在播放 · 来源」卡片（曲目 + 艺人/专辑，台名保持独立），直播播放页与底栏播放胶囊用封面图替换台标图标，底栏副标题显示「正在播放 · 曲目 - 艺人」；电台墙 `StationSheet` 仅在当前直播台展示，避免跨台串数据。
 - **验证**：`RadioNowPlayingTest` 12 项 JVM 单测（来源/频道映射、ICY 各格式与台名前缀、SomaFM/RP/SR JSON 解析与负例、合并、HTTPS 校验）；全工程 JVM 单测 **217 项 / 39 suites / failures=0**，Debug 构建通过。新增 `android/scripts/radio-now-playing.ps1` 实测真实公网 **pass=8 fail=0**（NPO 3FM ICY 去前缀、SomaFM Groove Salad、Radio Paradise 封面与专辑、SR P2 当前曲目、底栏、电台面板），截图 `out/mobile/radio-now-icy.png`、`radio-now-somafm.png`、`radio-now-radioparadise.png`、`radio-now-sr-p2.png`、`radio-now-dock.png`、`radio-now-sheet.png`；`radio-schedule.ps1` 回归 **21/21**。
+
+## 收尾记录（2026-12-21 · 三十五）
+
+- **电台目录全网扩容（约 970 台）**：在原有内置台之外新增三类真实来源并并发聚合：
+  - **SomaFM 官方** `channels.json`：接入全部 51 个频道，统一使用 `https://ice1.somafm.com/{id}-128-mp3`，离线种子内置 51 项（全部 HTTPS）。
+  - **GitHub `deroverda/recommended-radio-streams`（CC0-1.0）**：经 jsDelivr CDN（`cdn.jsdelivr.net`，回退 `fastly.jsdelivr.net`）解析 `all-stations.m3u` 与 16 个分类播放列表，保留分类标签与 codec/bitrate 推断。
+  - **radio-browser API**：10 组查询切片（全球热门 2 页、中国、news/talk/jazz/classical/electronic/rock、中文）各 100 条，只保留 HTTPS 且隐藏坏流；否决 IPRD（死链多）、junguler（无 LICENSE）、iptv-org（TV 非电台）。
+  - 新增 `data/RadioCatalogSources.kt` 与重写 `RadioRepository`：全源并发、单源失败/超时只丢弃该源、12 小时磁盘缓存（`cache/radio-catalog-cache/catalog.json`，原子写）、全部失败回退缓存或 64 个内置 HTTPS 台（13 核心台 + SomaFM 51）；`mergeStations` 增加直播流 URL 去重；`RadioScreen`「全部 N」改用 `radioTotalCount`，切分类时全部 chip 保持全量；未适配节目单文案改为中性说明、不编造节目时间。
+- **大目录电台墙顺序铺排**：`WallRules.radioContentIndex` 改为按 `cellsBeforeRow` 逐行顺序取台（与封面墙排布一致），移除模运算步长，避免核心台被散落到数百行外；`WallRulesTest` 同步断言。
+- **修复 emoji 台名截断代理对**：新增 `data/RadioText.kt` 的 `stationMono`，按 Unicode 码点取首字母缩写（跳过纯 emoji 词、纯 emoji 保留完整码点），解决 emoji 开头台名显示成替换符以及 `uiautomator dump` 因 `Bad surrogate pair (U+d83d U+52)` 崩溃的问题；`RadioParsingTest` 补用例。
+- **验证**：全工程 JVM 单测 **227 项 / 41 suites / failures=0**，Debug 构建通过。新增 `android/scripts/radio-catalog.ps1` 实测 **17/17**（在线聚合 972 台、缓存与 UI 一致、SomaFM 51 / deroverda 309 / radio-browser 599、全 HTTPS 且 URL 唯一、分类数量一致、全部 chip 保持全量、SomaFM Beat Blender 面板诚实空态与直播页 SomaFM now_playing）；`radio-now-playing.ps1` 回归 **8/8**、`radio-schedule.ps1` 回归 **22/22**；三个脚本的 UI dump 统一改写 `/data/local/tmp` 避免 MuMu `/sdcard` FUSE 偶发写出 0 字节，电台墙首行命中阈值 410→390，节目单状态断言增加滚动后的未来档 `– HH:mm` 检查。截图 `out/mobile/radio-catalog-*.png`、`radio-now-*.png`、`radio-schedule-*.png`。

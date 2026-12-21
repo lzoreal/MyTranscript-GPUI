@@ -40,18 +40,28 @@ object WallRules {
         return (anchor + offset) * (newPitch / oldPitch) - anchor
     }
 
-    /** 与原型 stepOf 一致：3/5/7/1 中第一个与池大小互质的步长，防止重复格很快撞车。 */
-    fun stepOf(n: Int): Int {
-        if (n <= 1) return 1
-        return intArrayOf(3, 5, 7, 1).firstOrNull { gcd(it, n) == 1 } ?: 1
+    /** 每行实际格子数（把 2 格宽的块算作 1 格）：一行行累计铺排，负行号也能连续轮转。 */
+    val ROW_CELL_COUNTS = intArrayOf(4, 3, 3, 3, 4, 2, 3, 3, 4, 3)
+    private val ROW_CELL_PREFIX = IntArray(ROW_CELL_COUNTS.size + 1).also { prefix ->
+        for (i in ROW_CELL_COUNTS.indices) prefix[i + 1] = prefix[i] + ROW_CELL_COUNTS[i]
+    }
+    private const val ROW_CYCLE_CELLS = 32
+
+    fun cellsBeforeRow(r: Int): Int {
+        val cycle = Math.floorDiv(r, ROW_CELL_COUNTS.size)
+        val inside = mod(r, ROW_CELL_COUNTS.size)
+        return cycle * ROW_CYCLE_CELLS + ROW_CELL_PREFIX[inside]
     }
 
-    /** 无限墙按 (r, 块组 b, 行内序号 k) 取池内节目/电台，负坐标同样有效。 */
+    /**
+     * 无限墙按 (r, 块组 b, 行内序号 k) 取池内电台。
+     * 与首页封面墙一致按行顺序铺排：目录扩到近千台后，顶部仍是核心台与热门台，
+     * 不再因模运算步长把第 2 个台散到一百多行之外，负坐标同样有效。
+     */
     fun radioContentIndex(n: Int, r: Int, b: Int, k: Int, rowLen: Int): Int {
         if (n <= 0) return 0
-        return mod(r * 5 + stepOf(n) * (b * rowLen + k), n)
+        return mod(cellsBeforeRow(r) + b * rowLen + k, n)
     }
 
-    private fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
     private fun mod(a: Int, n: Int): Int = ((a % n) + n) % n
 }

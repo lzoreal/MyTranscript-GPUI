@@ -68,6 +68,7 @@ import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.WallRules
+import com.myt.cover.data.stationMono
 import java.time.ZoneId
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -102,15 +103,6 @@ private fun stationColor2(id: String): Color {
     return Color(STATION_PALETTE[idx].second)
 }
 
-private val StationWordSplit = Regex("\\s+")
-
-private fun stationMono(name: String): String {
-    val words = name.split(StationWordSplit).filter { it.isNotBlank() }
-    if (words.size >= 2) {
-        return (words[0].take(1) + words[1].take(1)).uppercase()
-    }
-    return name.trim().take(2).uppercase()
-}
 
 @Composable
 fun RadioScreen(vm: AppViewModel) {
@@ -185,7 +177,7 @@ fun RadioScreen(vm: AppViewModel) {
                 RADIO_CATS.forEach { (key, label) ->
                     val count = when (key) {
                         "fav" -> vm.radioFavorites.size
-                        "all" -> vm.radioStations.size
+                        "all" -> if (vm.radioTotalCount > 0) vm.radioTotalCount else vm.radioStations.size
                         else -> vm.radioStations.count { it.matches(key) }
                     }
                     val labelText = if (key == "fav" || key == "all") "$label $count" else label
@@ -861,7 +853,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
         when {
             scheduleUnsupported -> {
                 Text(
-                    text = "这个台没有已适配的公开节目单。电台目录（radio-browser）不提供节目表；目前接入 NPO、Deutschlandfunk、SWR3、SomaFM Specials、Sveriges Radio 的官方节目单，不编造节目时间。",
+                    text = "这个台没有已适配的公开节目单。公开电台目录不提供节目表；目前接入 NPO、Deutschlandfunk、SWR3、SomaFM Specials、Sveriges Radio 的官方节目单，不编造节目时间。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,

@@ -47,13 +47,31 @@ object RadioNowPlayingRules {
         }
     }
 
-    /** SomaFM 频道 id：优先取 URL/主页里的挂载名，其次按常见内置台名归一化。 */
+    /**
+     * SomaFM 频道 id：优先取内置 id / URL/主页里的挂载名，其次按常见台名归一化。
+     * 频道 id 本身可能以数字结尾（sf1033 / groovesalad2），只有在 `.pls` 紧邻数字后缀（如 groovesalad2256.pls）时才剥离码率。
+     */
     fun somafmChannelId(station: RadioStation): String? {
         if (providerFor(station) != RadioNowPlayingProvider.SOMAFM) return null
+        val explicit = when {
+            station.id.startsWith("builtin:somafm:") -> station.id.removePrefix("builtin:somafm:")
+            station.id in SOMAFM_LEGACY_BUILTIN_IDS -> station.id.removePrefix("builtin:")
+            else -> ""
+        }
+        if (explicit.isNotBlank() && Regex("[a-z0-9_]+").matches(explicit)) return explicit
         val hay = listOf(station.url, station.homepage).joinToString(" ").lowercase()
-        val seg = Regex("somafm\\.com/([a-z0-9_]+)").find(hay)?.groupValues?.get(1)
-        if (!seg.isNullOrBlank()) {
-            val id = seg.substringBefore("-").substringBefore(".").trimEnd { it.isDigit() }
+        val match = Regex("somafm\\.com/([a-z0-9_]+)").find(hay)
+        if (match != null) {
+            var id = match.groupValues[1]
+            val after = hay.substring(match.range.last + 1)
+            if (after.startsWith(".pls")) {
+                for (bitrate in listOf("320", "256", "128", "64", "32")) {
+                    if (id.endsWith(bitrate) && id.length > bitrate.length) {
+                        id = id.removeSuffix(bitrate)
+                        break
+                    }
+                }
+            }
             if (id.isNotBlank()) return id
         }
         val name = station.name.lowercase()
@@ -65,6 +83,13 @@ object RadioNowPlayingRules {
         if (compact.isNotBlank()) return compact
         return null
     }
+
+    private val SOMAFM_LEGACY_BUILTIN_IDS = setOf(
+        "builtin:groovesalad",
+        "builtin:lush",
+        "builtin:deepspaceone",
+        "builtin:dronezone",
+    )
 
     /** Radio Paradise 频道号：主混音 0，其余按名称/流地址映射。 */
     fun radioParadiseChannel(station: RadioStation): Int? {

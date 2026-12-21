@@ -1,10 +1,15 @@
 package com.myt.cover.data
 
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URLEncoder
 
 /** 一个网络电台：id、名称、直播流 URL 与展示元数据。 */
 data class RadioStation(
@@ -106,7 +111,7 @@ object RadioParsing {
 
     fun decodeStations(raw: String): List<RadioStation> = parseStations(raw)
 
-    /** 内置台合并：在线目录保留原条目，再按主页/台名去重补入缺失的内置台，保证可适配节目单的电台始终在场。 */
+    /** 合并目录：primary 优先保留，再按主页/台名/直播流 URL 去重补入 extras，保证内置台与多目录不重复。 */
     fun mergeStations(primary: List<RadioStation>, extras: List<RadioStation>, category: String = "all"): List<RadioStation> {
         val out = primary.toMutableList()
         val keys = HashSet<String>()
@@ -122,7 +127,9 @@ object RadioParsing {
     }
 
     private fun stationKeys(s: RadioStation): List<String> {
-        val list = ArrayList<String>(2)
+        val list = ArrayList<String>(3)
+        val url = s.url.trim().lowercase()
+        if (url.isNotBlank()) list.add("url:$url")
         val home = s.homepage.trim().lowercase()
             .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
         if (home.isNotBlank()) list.add("home:$home")
@@ -131,63 +138,101 @@ object RadioParsing {
         return list
     }
 
-    /** 外网不可用时的兜底台：全部为可播放的 HTTPS 直播流。 */
-    fun fallbackStations(): List<RadioStation> = listOf(
-        RadioStation("builtin:groovesalad", "SomaFM Groove Salad", "https://ice1.somafm.com/groovesalad-128-mp3", "music, ambient, electronic", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/groovesalad/", builtin = true),
-        RadioStation("builtin:lush", "SomaFM Lush", "https://ice1.somafm.com/lush-128-mp3", "music, chill, vocal", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/lush/", builtin = true),
-        RadioStation("builtin:deepspaceone", "SomaFM Deep Space One", "https://ice1.somafm.com/deepspaceone-128-mp3", "music, ambient, space", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/deepspaceone/", builtin = true),
-        RadioStation("builtin:dronezone", "SomaFM Drone Zone", "https://ice1.somafm.com/dronezone-128-mp3", "music, ambient", "United States", "San Francisco", codec = "MP3", bitrate = 128, homepage = "https://somafm.com/dronezone/", builtin = true),
-        RadioStation("builtin:radioparadise", "Radio Paradise Main Mix", "https://stream.radioparadise.com/aac-320", "music, eclectic, rock", "United States", "Paradise", codec = "AAC", bitrate = 320, homepage = "https://radioparadise.com/", builtin = true),
-        RadioStation("builtin:npo1", "NPO Radio 1", "https://icecast.omroep.nl/radio1-bb-mp3", "news, talk, sport", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.nporadio1.nl/", builtin = true),
-        RadioStation("builtin:swr3", "SWR3", "https://liveradio.swr.de/sw282p3/swr3/play.mp3", "music, news, pop", "Germany", "Baden-Baden", codec = "MP3", bitrate = 128, homepage = "https://www.swr3.de/", builtin = true),
-        RadioStation("builtin:dlf", "Deutschlandfunk", "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3?aggregator=web", "news, talk, culture", "Germany", "Cologne", codec = "MP3", bitrate = 128, homepage = "https://www.deutschlandfunk.de/", builtin = true),
-        RadioStation("builtin:npo3fm", "NPO 3FM", "https://icecast.omroep.nl/3fm-bb-mp3", "music, pop, news", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.npo3fm.nl/", builtin = true),
-        RadioStation("builtin:npo_klassiek", "NPO Klassiek", "https://icecast.omroep.nl/radio4-bb-mp3", "music, classical", "Netherlands", "Hilversum", codec = "MP3", bitrate = 128, homepage = "https://www.npoklassiek.nl/", builtin = true),
-        RadioStation("builtin:dlf_kultur", "Deutschlandfunk Kultur", "https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3", "news, talk, culture", "Germany", "Berlin", codec = "MP3", bitrate = 128, homepage = "https://www.deutschlandfunkkultur.de/", builtin = true),
-        RadioStation("builtin:sr_p1", "Sveriges Radio P1", "https://www.sverigesradio.se/topsy/direkt/srapi/132.mp3", "news, talk, culture", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/kanaler/p1", builtin = true),
-        RadioStation("builtin:sr_p2", "Sveriges Radio P2", "https://www.sverigesradio.se/topsy/direkt/srapi/163.mp3", "music, classical, culture", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/kanaler/p2", builtin = true),
-        RadioStation("builtin:sr_p3", "Sveriges Radio P3", "https://www.sverigesradio.se/topsy/direkt/srapi/164.mp3", "music, pop, news", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/kanaler/p3", builtin = true),
-        RadioStation("builtin:sr_p4_stockholm", "Sveriges Radio P4 Stockholm", "https://www.sverigesradio.se/topsy/direkt/srapi/701.mp3", "news, local, talk", "Sweden", "Stockholm", codec = "MP3", bitrate = 96, homepage = "https://www.sverigesradio.se/nyheter/p4-stockholm", builtin = true),
-        RadioStation("builtin:cnr1", "CNR-1 中国之声", "https://lhttp.qtfm.cn/live/15318317/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, homepage = "https://www.cnr.cn/", builtin = true),
-        RadioStation("builtin:worldnews", "国际新闻", "https://lhttp.qtfm.cn/live/20500172/64k.mp3", "news, talk, 新闻", "China", "", codec = "MP3", bitrate = 64, builtin = true),
-    )
+    /** 外网不可用时的兜底台：核心公共台 + SomaFM 全 51 频道，全部为 HTTPS 直播流。 */
+    fun fallbackStations(): List<RadioStation> = RadioCatalogSources.fallbackStations()
 }
 
-/** 在线电台目录（radio-browser），失败回退内置 HTTPS 直播流。 */
-class RadioRepository {
+/**
+ * 电台聚合目录仓库（多源并发 + 12h 磁盘缓存 + 离线兜底）：
+ * - radio-browser：10 个切片（全球热门 2 页、中国、新闻、谈话、爵士、古典、电子、摇滚、中文）各 100 条；
+ * - GitHub deroverda/recommended-radio-streams（CC0-1.0）：all-stations.m3u + 16 个分类播放列表；
+ * - SomaFM 官方 channels.json：51 个频道（离线种子兜底，在线刷新）；
+ * - 核心内置公共台（保留官方节目单与 now_playing 适配）。
+ */
+class RadioRepository(private val cacheRoot: File? = null) {
 
-    fun fetch(category: String): Pair<List<RadioStation>, Boolean> {
-        val tag = when (category) {
-            "news" -> "news"
-            "music" -> "music"
-            "talk" -> "talk"
-            else -> null
+    suspend fun fetch(category: String = "all", force: Boolean = false): Pair<List<RadioStation>, Boolean> {
+        val fallback = RadioCatalogSources.fallbackStations()
+        val cached = readCache()?.let { RadioParsing.mergeStations(fallback, it, "all") }
+        if (!force && cached != null && cacheFresh()) {
+            return filterCategory(cached, category) to false
         }
-        return runCatching {
-            val query = buildString {
-                append("https://de1.api.radio-browser.info/json/stations/search?limit=24")
-                append("&hidebroken=true&is_https=true&order=clickcount&reverse=true")
-                if (tag != null) append("&tag=").append(URLEncoder.encode(tag, "UTF-8"))
-            }
-            val raw = get(query)
-            val stations = RadioParsing.parseStations(raw)
-            if (stations.isEmpty()) throw IOException("目录为空")
-            RadioParsing.mergeStations(stations, RadioParsing.fallbackStations(), category) to false
-        }.getOrElse {
-            val fallback = RadioParsing.fallbackStations().let { list ->
-                if (category == "all") list else list.filter { s -> s.matches(category) }.ifEmpty { list }
-            }
-            fallback to true
+        val online = fetchOnline()
+        if (online.isNotEmpty()) {
+            val merged = RadioParsing.mergeStations(fallback, online, "all")
+            writeCache(merged)
+            return filterCategory(merged, category) to false
         }
+        if (cached != null) return filterCategory(cached, category) to true
+        return filterCategory(fallback, category) to true
     }
 
-    private fun get(url: String): String {
+    private suspend fun fetchOnline(): List<RadioStation> = coroutineScope {
+        // 全部并发启动，慢源不阻塞其他来源；单个源失败只丢该源，全部失败才走兜底。
+        val rbJobs = RADIO_BROWSER_QUERIES.map { query ->
+            async { safeList { RadioParsing.parseStations(get(radioBrowserUrl(query), "application/json,*/*;q=0.8")) } }
+        }
+        val deroJob = async { fetchDeroverda() }
+        val somaJob = async {
+            safeList {
+                RadioCatalogSources.parseSomaFmStations(
+                    get("https://api.somafm.com/channels.json", "application/json,*/*;q=0.8")
+                )
+            }
+        }
+        val rb = rbJobs.awaitAll().flatten()
+        val dero = deroJob.await()
+        val soma = somaJob.await()
+        rb + dero + soma
+    }
+
+    private suspend fun fetchDeroverda(): List<RadioStation> = coroutineScope {
+        val allJob = async { jsDelivrOrNull(RadioCatalogSources.DEROVERDA_BASE_PATH + "all-stations.m3u") }
+        val genreJobs = RadioCatalogSources.DEROVERDA_GENRE_SLUGS.map { slug ->
+            async { slug to jsDelivrOrNull(RadioCatalogSources.DEROVERDA_BASE_PATH + "$slug.m3u") }
+        }
+        val genreRaws = genreJobs.awaitAll()
+            .mapNotNull { (slug, raw) -> raw?.let { slug to it } }
+            .toMap()
+        val allRaw = allJob.await() ?: return@coroutineScope emptyList()
+        RadioCatalogSources.parseDeroverdaStations(allRaw, genreRaws)
+    }
+
+    private suspend fun jsDelivrOrNull(path: String): String? = try {
+        withContext(Dispatchers.IO) { getJsDelivr(path) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun <T> safeList(block: () -> List<T>): List<T> = try {
+        withContext(Dispatchers.IO) { block() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun getJsDelivr(path: String): String {
+        var last: Exception? = null
+        for (host in JSDELIVR_HOSTS) {
+            try {
+                return get(host + path, "*/*")
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IOException("CDN 不可用")
+    }
+
+    private fun get(url: String, accept: String): String {
         val conn = NetRoute.open(url, NetKind.CATALOG).apply {
-            connectTimeout = 12_000
-            readTimeout = 15_000
+            connectTimeout = 8_000
+            readTimeout = 14_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
-            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept", accept)
         }
         try {
             val code = conn.responseCode
@@ -196,5 +241,58 @@ class RadioRepository {
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun filterCategory(stations: List<RadioStation>, category: String): List<RadioStation> =
+        if (category == "all") stations else stations.filter { it.matches(category) }
+
+    private fun cacheFile(): File? {
+        val dir = cacheRoot ?: return null
+        runCatching { dir.mkdirs() }
+        return File(dir, "catalog.json")
+    }
+
+    private fun readCache(): List<RadioStation>? {
+        val f = cacheFile() ?: return null
+        return runCatching {
+            if (!f.isFile || f.length() <= 2) null
+            else RadioParsing.decodeStations(f.readText(Charsets.UTF_8)).takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    private fun cacheFresh(): Boolean {
+        val f = cacheFile() ?: return false
+        if (!f.isFile) return false
+        val age = System.currentTimeMillis() - f.lastModified()
+        return age in 0..CACHE_TTL_MS
+    }
+
+    private fun writeCache(stations: List<RadioStation>) {
+        val target = cacheFile() ?: return
+        runCatching {
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            tmp.writeText(RadioParsing.encodeStations(stations), Charsets.UTF_8)
+            AtomicFiles.replace(tmp, target)
+        }
+    }
+
+    private fun radioBrowserUrl(query: String): String =
+        "https://de1.api.radio-browser.info/json/stations/search?limit=100&$query&hidebroken=true&is_https=true&order=clickcount&reverse=true"
+
+    companion object {
+        const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
+        private val JSDELIVR_HOSTS = listOf("https://cdn.jsdelivr.net/", "https://fastly.jsdelivr.net/")
+        private val RADIO_BROWSER_QUERIES = listOf(
+            "offset=0",
+            "offset=100",
+            "countrycode=CN",
+            "tag=news",
+            "tag=talk",
+            "tag=jazz",
+            "tag=classical",
+            "tag=electronic",
+            "tag=rock",
+            "language=chinese",
+        )
     }
 }

@@ -54,9 +54,6 @@ class WallRulesTest {
     @Test
     fun radioContentIndexIsInBoundsAndCoversPool() {
         val pool = 14
-        assertEquals(3, WallRules.stepOf(pool))
-        assertEquals(5, WallRules.stepOf(6))
-        assertEquals(1, WallRules.stepOf(1))
         val seen = HashSet<Int>()
         for (k in 0 until pool) {
             val idx = WallRules.radioContentIndex(pool, 0, 0, k, 4)
@@ -71,5 +68,10 @@ class WallRulesTest {
                 assertTrue(idx in 0 until pool)
             }
         }
+        // 大目录首屏按顺序铺排：首个台在首行，第 2 个台不会散到几百行之后。
+        val bigPool = 974
+        assertEquals(0, WallRules.radioContentIndex(bigPool, 0, 0, 0, 4))
+        assertEquals(1, WallRules.radioContentIndex(bigPool, 0, 0, 1, 4))
+        assertEquals(4, WallRules.radioContentIndex(bigPool, 1, 0, 0, 3))
     }
 }

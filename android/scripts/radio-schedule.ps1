@@ -31,17 +31,18 @@ function Clean-App {
     Adb shell pm grant $Package android.permission.POST_NOTIFICATIONS
 }
 function Get-UiXml {
-    for ($i = 0; $i -lt 6; $i++) {
+    # 写到 /data/local/tmp 再 pull：/sdcard 走 FUSE，MuMu 偶发配额错误会写出 0 字节 XML。
+    for ($i = 0; $i -lt 8; $i++) {
         if (Test-Path -LiteralPath $ui) { Remove-Item -LiteralPath $ui -Force -ErrorAction SilentlyContinue }
-        Adb shell "rm -f /sdcard/radio-schedule-ui.xml; uiautomator dump /sdcard/radio-schedule-ui.xml >/dev/null 2>&1"
-        & $AdbBin -s $Serial pull /sdcard/radio-schedule-ui.xml $ui 2>$null | Out-Null
-        if (Test-Path -LiteralPath $ui) {
+        Adb shell "rm -f /data/local/tmp/myt-radio-schedule-ui.xml; uiautomator dump /data/local/tmp/myt-radio-schedule-ui.xml >/dev/null 2>&1"
+        & $AdbBin -s $Serial pull /data/local/tmp/myt-radio-schedule-ui.xml $ui 2>$null | Out-Null
+        if ((Test-Path -LiteralPath $ui) -and ((Get-Item -LiteralPath $ui).Length -gt 50)) {
             try {
                 $xml = [xml](Get-Content -Raw -Encoding UTF8 -LiteralPath $ui)
                 if ($null -ne $xml.SelectSingleNode('/hierarchy')) { return $xml }
             } catch { }
         }
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 400
     }
     throw "uiautomator dump failed"
 }
@@ -116,7 +117,7 @@ function Open-Station([string]$name) {
             $d = $_.'content-desc'
             ($d -eq $name -or $d -like "$name，*") -and
             ($_.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]' -and
-                ([int]$Matches[2] -ge 410) -and ([int]$Matches[4] -le 1410) -and
+                ([int]$Matches[2] -ge 390) -and ([int]$Matches[4] -le 1410) -and
                 (([int]$Matches[4] - [int]$Matches[2]) -ge 160))
         } | Select-Object -First 1
         if ($null -ne $node) { Tap-Node $node; Start-Sleep -Milliseconds 900; return }
@@ -159,9 +160,14 @@ try {
     }
     Expect "swr3-schedule-header" @("SWR3", "今天节目单", "*SWR3 官方节目单 · 德国时间*") $t
     Expect "swr3-schedule-real-rows" @("*正在播出*", "*还有*", "POPNACHT", "Die Morningshow") $t
-    Expect "swr3-schedule-row-statuses" @("*– *", "NOW", "Sabrina Kemmer", "Nicola Müntefering") $t
+    Expect "swr3-schedule-row-statuses" @("NOW", "Sabrina Kemmer", "Nicola Müntefering", "已播出", "正在播出") $t
     Capture "radio-schedule-swr3.png"
-    # 向下滚到面板底部核对来源说明，再回到顶部继续点「收听直播」。
+    # 未来档在首屏下方，向下滚一屏核对「– HH:mm」结束时间状态（避免早晚时段首屏没有未来档导致断言失真）。
+    Adb shell input swipe 540 1500 540 700 350
+    Start-Sleep -Milliseconds 400
+    $upcoming = Wait-Pattern "*– *" 5
+    Expect "swr3-schedule-upcoming-time" @("*– *") $upcoming
+    # 继续向下滚到面板底部核对来源说明，再回到顶部继续点「收听直播」。
     for ($i = 0; $i -lt 4; $i++) { Adb shell input swipe 540 1550 540 650 350; Start-Sleep -Milliseconds 350 }
     $tail = Wait-Pattern "*官方页面*" 4
     Expect "swr3-schedule-source-footer" @("*官方页面*", "*德国时间*", "*直播可能临时调整*") $tail
@@ -205,8 +211,8 @@ try {
     Expect-StationSchedule "Deutschlandfunk Kultur" "Deutschlandfunk Kultur 官方节目单 · 德国时间" "dlf_kultur.json" "dlf-kultur" "radio-schedule-dlf-kultur.png"
     Back-To-Wall
 
-    # 3) 未适配的普通电台：不编造节目单，明确说明没有公开数据源
-    Open-Station "KRAL FM"
+    # 3) 未适配节目单的普通电台（SomaFM 仅 Specials 有官方节目单）：不编造节目单，明确说明没有公开数据源
+    Open-Station "SomaFM Beat Blender"
     $t = Wait-Pattern "*没有已适配的公开节目单*" 8
     Expect "unsupported-station-honest-empty" @("今天节目单", "*没有已适配的公开节目单*", "*Sveriges Radio*", "*不编造节目时间*") $t
     Capture "radio-schedule-unsupported.png"

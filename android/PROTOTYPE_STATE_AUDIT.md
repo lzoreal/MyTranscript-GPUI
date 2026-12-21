@@ -384,3 +384,9 @@
   - **配套**：`show-filters.ps1` 断言从 5 枚筛选芯片改为真壳的 4 枚。
 - **验证**：`:app:assembleDebug :app:testDebugUnitTest --offline -q` 通过；模拟器 `emulator-5554` 清洁安装后实测 SmartLess 节目页界面树：标题/`Simplecast · 每周一 · 喜剧`/`最新一集`/`订阅`，筛选 `最新 最早 未听 已下载` 齐全且搜索胶囊完整，首卡 `播放 / 队列` + 三点更多，底栏胶囊正常悬浮；截图 `out/mobile/audit-show-after.png`。提交 `65ccc6d`。
 - **性能待做复核**：本机 `adb devices -l` 仍只有 `emulator-5554`（`ro.kernel.qemu=1`、`x86_64`），`adb mdns services` 无无线调试真机，`Get-PnpDevice` 的 `SAMSUNGDEVICE` 为 `BTHENUM` 蓝牙枚举设备而非 ADB/USB 手机，因此真机 60fps / 帧率验收继续阻塞，不把模拟器数据冒充真机；Hot start 用例（`c6d18a8`）与基于最新 Android HEAD 的 Baseline Profile（`1b7e941`，22,775 行 / 2,445,062 字节）均已在此前完成，不再是待做。
+
+## 收尾记录（2026-12-21 · 三十五）
+
+- **电台目录全网扩容到约 970 台**：SomaFM 官方 `channels.json` 全部 51 频道（HTTPS 128k MP3 + 离线种子），GitHub `deroverda/recommended-radio-streams`（CC0，jsDelivr 拉 `all-stations.m3u` + 16 分类 playlist），radio-browser 10 个查询切片（全球热门 2 页、中国、新闻/谈话/爵士/古典/电子/摇滚、中文）各 100 条；`RadioCatalogSources` / `RadioRepository` 并发聚合、单源失败隔离、12h 磁盘缓存、全失败回退 64 个内置 HTTPS 台与缓存，按 URL/主页/台名去重；`radioTotalCount` 保证切分类时「全部 N」不跳动，未适配节目单文案中性化。否决 IPRD（死链多）、junguler（无 LICENSE）、iptv-org（TV 非电台）。
+- **大目录顺序铺排 + emoji 缩写修复**：`WallRules.radioContentIndex` 改为 `cellsBeforeRow` 逐行顺序取台，避免核心台散落到数百行外；新增 `RadioText.stationMono` 按 Unicode 码点取缩写，修复 emoji 台名截断代理对导致封面显示替换符与 `uiautomator` XML `Bad surrogate pair` 崩溃。
+- **验证**：全工程 JVM 单测 **227 项 / 41 suites / failures=0**，Debug 构建通过；新增 `scripts/radio-catalog.ps1` **17/17**（在线聚合 972 台、缓存一致、SomaFM 51 / deroverda 309 / radio-browser 599、全 HTTPS 唯一、分类计数与全部 chip、Beat Blender 诚实空态与直播 now_playing）；`radio-now-playing.ps1` **8/8**、`radio-schedule.ps1` **22/22**；三个脚本 dump 改 `/data/local/tmp` 规避 `/sdcard` FUSE 0 字节，墙首行阈值 410→390，节目单未来档断言改为滚动后核对 `– HH:mm`。
