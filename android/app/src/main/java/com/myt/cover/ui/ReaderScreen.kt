@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.feature.SafTextWriter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptResult
@@ -132,12 +133,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         if (uri != null && pending != null) {
             // SAF 打开目标文件与整段写盘放到 IO 线程，完成后再回主线程提示。
             exportScope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val out = context.contentResolver.openOutputStream(uri) ?: error("无法打开目标文件")
-                        out.use { it.write(pending.second.toByteArray(Charsets.UTF_8)) }
-                    }.isSuccess
-                }
+                val ok = SafTextWriter.writeText(context, uri, pending.second)
                 vm.toast(if (ok) "已导出 ${pending.first}" else "导出文字稿失败")
             }
         }
