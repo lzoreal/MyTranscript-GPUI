@@ -571,6 +571,19 @@ pub fn write_text_file(path: &Path, body: &str) -> crate::error::AppResult<()> {
     write_text_atomic(path, body, ParentDir::CreateIfMissing)
 }
 
+/// 文件字节数；读不到元信息按 0（设置页展示用，不让 UI 直接摸 `std::fs::metadata`）。
+pub fn file_len(path: &Path) -> u64 {
+    std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+/// 文件最后修改距今时长；文件不存在/不可读时为 `None`。
+pub fn modified_age(path: &Path) -> Option<std::time::Duration> {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+}
+
 /// 批量写目录内相对路径文件（知识库导出）；返回成功写入的数量。
 pub fn write_dir_files(dir: &Path, files: &[(String, String)]) -> usize {
     let mut ok = 0;

@@ -27,7 +27,7 @@ impl AppState {
                         return;
                     };
                     let mut found = Vec::new();
-                    Self::scan_audio(&dir, 3, &mut found);
+                    crate::services::fs::scan_audio(&dir, 3, &mut found);
                     let n = found.len();
                     this.library.local_files_mut().extend(found);
                     this.toast(format!("从「{}」导入 {} 个音频", dir.display(), n), cx);

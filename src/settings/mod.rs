@@ -395,23 +395,6 @@ pub(crate) fn opml_outlines(xml: &str) -> Vec<(String, String)> {
     out
 }
 
-pub(crate) fn plugins_dir() -> std::path::PathBuf {
-    crate::store::dir().join("plugins")
-}
-
-pub(crate) fn scan_plugins() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(plugins_dir())
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().to_string())
-                .filter(|n| n.ends_with(".json") || n.ends_with(".js") || n.ends_with(".css"))
-                .collect()
-        })
-        .unwrap_or_default();
-    v.sort();
-    v
-}
-
 mod layout;
 mod ops;
 mod page;
@@ -427,22 +410,6 @@ pub(crate) use spec::{index_of, pick_spec, slide_spec, togg_spec, write as pick_
 /// 真壳的模型目录（与探针共用同一份）。
 pub fn model_root() -> std::path::PathBuf {
     std::path::PathBuf::from(r"C:\ProgramData\MyTranscript\models")
-}
-
-pub(crate) fn dir_size(p: &std::path::Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(p) else {
-        return 0;
-    };
-    let mut n = 0u64;
-    for e in rd.flatten() {
-        let q = e.path();
-        if q.is_dir() {
-            n += dir_size(&q);
-        } else if let Ok(m) = e.metadata() {
-            n += m.len();
-        }
-    }
-    n
 }
 
 #[cfg(test)]

@@ -304,7 +304,7 @@ pub fn source_of(spec: &ModelSpec) -> String {
 }
 
 pub fn dir_bytes(dir: &Path) -> u64 {
-    crate::settings::dir_size(dir)
+    crate::services::fs::dir_size(dir)
 }
 
 /// 下载中断留下的 `.part` 分片总量（对齐真壳 `model.part_bytes`）。

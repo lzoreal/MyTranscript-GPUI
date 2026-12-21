@@ -15,8 +15,9 @@ param(
 # 4 audit    —— 导入体检（拆分后最容易退化的一层）
 # 5 schema   —— 存档字段必须带默认值，新增字段不能破老档
 # 6 color    —— 生产代码裸色值体检（固定色只允许收口在 src/theme/）
-# 7 stale    —— 截图是否比源码旧（`gate --reuse` 的绿灯前提）
-# 8 gate     —— 叠图门禁
+# 7 arch     —— 界面层分层体检（pages/settings/player 禁止直接 fs/线程/网络）
+# 8 stale    —— 截图是否比源码旧（`gate --reuse` 的绿灯前提）
+# 9 gate     —— 叠图门禁
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -29,37 +30,41 @@ try {
   }
 
   if (-not $SkipFmt) {
-    Write-Output '[1/8] cargo fmt --check'
+    Write-Output '[1/9] cargo fmt --check'
     cargo fmt --all -- --check
   }
 
   if (-not $SkipClippy) {
-    Write-Output '[2/8] cargo clippy -D warnings'
+    Write-Output '[2/9] cargo clippy -D warnings'
     cargo clippy --workspace --all-targets --quiet -- -D warnings
   }
 
-  Write-Output '[3/8] cargo test --workspace'
+  Write-Output '[3/9] cargo test --workspace'
   cargo test --workspace --quiet
 
   # 导入体检：只剩「必须保留」与「提供者保护」，一条 `use super::*` 能覆盖的重复导入都不许留。
   # 拆分后最容易退化的就是这一层（删错一行会连锁断链），所以放进提交前门禁。
-  Write-Output '[4/8] import-audit --strict'
+  Write-Output '[4/9] import-audit --strict'
   node tools/import-audit.mjs --strict
 
-  Write-Output '[5/8] schema-audit'
+  Write-Output '[5/9] schema-audit'
   node tools/schema-audit.mjs
 
   # 颜色体检：页面/组件/播放器生产代码禁止裸十六进制，固定色只能收口在 src/theme/。
-  Write-Output '[6/8] color-audit'
+  Write-Output '[6/9] color-audit'
   node tools/color-audit.mjs
 
+  # 分层体检：界面层禁止直接 fs/线程/网络，统一走 app / services / store。
+  Write-Output '[7/9] arch-audit'
+  node tools/arch-audit.mjs
+
   if (-not $SkipGate -and -not $SkipStale) {
-    Write-Output '[7/8] stale --reuse 前提'
+    Write-Output '[8/9] stale --reuse 前提'
     node tools/stale.mjs
   }
 
   if (-not $SkipGate) {
-    Write-Output '[8/8] gate --reuse'
+    Write-Output '[9/9] gate --reuse'
     node tools/gate.mjs --reuse
   }
 }

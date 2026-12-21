@@ -142,6 +142,7 @@ mod tick_poll;
 mod tick_study;
 mod tick_video;
 mod video;
+mod word;
 pub(crate) mod writer;
 
 impl AppState {

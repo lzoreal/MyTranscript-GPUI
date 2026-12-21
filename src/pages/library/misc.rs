@@ -63,14 +63,7 @@ impl AppState {
             eligible.push(e.id.clone());
         }
         self.claim(crate::events::Task::IndexScan);
-        let tx = self.rt.bus().sender();
-        let ok = crate::task::spawn("index-scan", move || {
-            let ids = eligible
-                .into_iter()
-                .filter(|id| crate::transcript::cached_by_id(id).is_some())
-                .collect();
-            let _ = tx.send(crate::events::AppEvent::IndexScan { ids });
-        });
+        let ok = self.start_index_scan(eligible);
         if !ok {
             self.done(crate::events::Task::IndexScan);
             self.toast("起后台线程失败，请重试", cx);

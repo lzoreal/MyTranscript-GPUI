@@ -542,43 +542,23 @@ impl AppState {
                 let Some(dir) = pick_dir("选一个插件目录") else {
                     return;
                 };
-                let files: Vec<String> = std::fs::read_dir(&dir)
-                    .map(|rd| {
-                        rd.filter_map(|e| e.ok())
-                            .map(|e| e.file_name().to_string_lossy().to_string())
-                            .filter(|n| {
-                                n.ends_with(".json") || n.ends_with(".js") || n.ends_with(".css")
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let dst = plugins_dir();
-                let _ = std::fs::create_dir_all(&dst);
-                let mut copied = 0;
-                for f in files.iter() {
-                    if std::fs::copy(dir.join(f), dst.join(f)).is_ok() {
-                        copied += 1;
-                    }
-                }
-                this.toast(
-                    format!(
-                        "复制 {copied} 个文件到本机插件目录（共 {}）",
-                        scan_plugins().len()
+                match crate::services::plugins::import_from(&dir) {
+                    Ok((copied, total)) => this.toast(
+                        format!("复制 {copied} 个文件到本机插件目录（共 {total}）"),
+                        cx,
                     ),
-                    cx,
-                );
+                    Err(e) => this.toast(e, cx),
+                }
             }));
         let open_dir = ghost(self.rt.motion(), "dir", "打开插件目录").on_click(cx.listener(
-            |this, _, _, cx| {
-                let dir = plugins_dir();
-                let _ = std::fs::create_dir_all(&dir);
-                let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-                this.toast(format!("已打开 {}", dir.display()), cx);
+            |this, _, _, cx| match crate::services::plugins::open_dir() {
+                Ok(dir) => this.toast(format!("已打开 {}", dir.display()), cx),
+                Err(e) => this.toast(e, cx),
             },
         ));
         let reload = ghost(self.rt.motion(), "reload", "重新加载").on_click(cx.listener(
             |this, _, _, cx| {
-                let list = scan_plugins();
+                let list = crate::services::plugins::scan();
                 this.toast(
                     format!(
                         "已重新加载：内置插件开关生效；插件目录共 {} 个本机文件",
@@ -589,18 +569,9 @@ impl AppState {
             },
         ));
         let sample = ghost(self.rt.motion(), "sample", "生成示例插件").on_click(cx.listener(
-            |this, _, _, cx| {
-                let dir = plugins_dir().join("search-echo");
-                let _ = std::fs::create_dir_all(&dir);
-                let manifest = "{\n  \"id\": \"search-echo\",\n  \"name\": \"搜索回显示例\",\n  \"version\": \"0.1.0\",\n  \"description\": \"官方示例插件：把当前搜索词显示在页面顶部。\",\n  \"author\": \"MyTranscript\",\n  \"enabled\": false,\n  \"apiVersion\": \"2.2\",\n  \"permissions\": [\"ui.dom\"],\n  \"main\": \"main.js\"\n}\n";
-                let main = "// MyTranscript 示例插件：入口文件\nmodule.exports = { activate() {} };\n";
-                let ok = std::fs::write(dir.join("plugin.json"), manifest).is_ok()
-                    && std::fs::write(dir.join("main.js"), main).is_ok();
-                if ok {
-                    this.toast("已生成示例插件：plugins/search-echo", cx);
-                } else {
-                    this.toast("生成示例插件失败（插件目录不可写）", cx);
-                }
+            |this, _, _, cx| match crate::services::plugins::write_sample() {
+                Ok(()) => this.toast("已生成示例插件：plugins/search-echo", cx),
+                Err(e) => this.toast(e, cx),
             },
         ));
         out = out.child(row(

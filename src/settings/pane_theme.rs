@@ -337,34 +337,37 @@ impl AppState {
                         cx.notify();
                     })))
                     .child(btn("导入主题", "thb-in", false).on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(path) = pick_file(&["json"], "导入主题（theme.json）")
-                            && let Ok(text) = std::fs::read_to_string(&path) {
-                                match serde_json::from_str::<serde_json::Value>(&text) {
-                                    Ok(v) => {
-                                        let get = |k: &str| {
-                                            v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
-                                        };
-                                        *this.prefs.theme_name_mut() = get("name");
-                                        *this.prefs.css_override_mut() = v
-                                            .get("css")
-                                            .and_then(|x| x.as_str())
-                                            .unwrap_or("")
-                                            .to_string();
-                                        *this.prefs.theme_mobile_mut() = v
-                                            .get("mobileCss")
-                                            .and_then(|x| x.as_str())
-                                            .unwrap_or("")
-                                            .to_string();
-                                        *this.prefs.html_override_mut() = get("html");
-                                        *this.prefs.region_json_mut() = get("region");
-                                        this.save();
-                                        this.toast("已导入主题并应用", cx);
-                                    }
-                                    Err(e) => {
-                                        this.toast(format!("主题文件解析失败：{e}"), cx);
-                                    }
+                        let Some(path) = pick_file(&["json"], "导入主题（theme.json）") else {
+                            return;
+                        };
+                        match crate::store::read_text_file(&path) {
+                            Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+                                Ok(v) => {
+                                    let get = |k: &str| {
+                                        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+                                    };
+                                    *this.prefs.theme_name_mut() = get("name");
+                                    *this.prefs.css_override_mut() = v
+                                        .get("css")
+                                        .and_then(|x| x.as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    *this.prefs.theme_mobile_mut() = v
+                                        .get("mobileCss")
+                                        .and_then(|x| x.as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    *this.prefs.html_override_mut() = get("html");
+                                    *this.prefs.region_json_mut() = get("region");
+                                    this.save();
+                                    this.toast("已导入主题并应用", cx);
                                 }
-                            }
+                                Err(e) => {
+                                    this.toast(format!("主题文件解析失败：{e}"), cx);
+                                }
+                            },
+                            Err(e) => this.toast(format!("主题文件读取失败：{e}"), cx),
+                        }
                         cx.notify();
                     })))
                     .child(btn("导出主题", "thb-out", false).on_click(cx.listener(|this, _, _, cx| {
@@ -381,11 +384,11 @@ impl AppState {
                             format!("{}.json", this.prefs.theme_name())
                         };
                         if let Some(path) = save_file("json", &name, "导出主题") {
-                            let _ = std::fs::write(
-                                &path,
-                                serde_json::to_string_pretty(&payload).unwrap_or_default(),
-                            );
-                            this.toast("主题已导出", cx);
+                            let body = serde_json::to_string_pretty(&payload).unwrap_or_default();
+                            match crate::store::write_text_file(&path, &body) {
+                                Ok(()) => this.toast("主题已导出", cx),
+                                Err(e) => this.toast(format!("主题导出失败：{e}"), cx),
+                            }
                         }
                     })))
                     .child(btn("复制配置", "thb-copy", false).on_click(cx.listener(|this, _, _, cx| {

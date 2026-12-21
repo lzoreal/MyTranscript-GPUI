@@ -13,6 +13,8 @@
 | `refshot.mjs` | 起静态服务，截真壳参考图（生成 `shots/`）。前置能力：`--pre-file <json>`（批量塞 `localStorage`，值当字符串）、`--pre <js>`（可多次，先塞后重载）、`--js <expr>`（**可多次**，路由落位后按序执行：点按钮、切页签、读状态）、`--scroll <y>`（截图前滚动）、`--transcript <本地 json>`（把真壳 `transcript.url` 的 GitHub raw 响应用 CDP `Fetch.fulfillRequest` 换成本地文件）、`--theme` / `--wait` / `--width` / `--height` / `--after` |
 | `align.py` | 参考图与实现的边缘对齐分析 |
 | `stale.mjs` | 截图新鲜度：最新源码 mtime vs `out/gate` 最新截图 mtime（容忍窗 24h），过期报错并给重截命令——`gate --reuse` 的绿灯前提 |
-| `verify.ps1` | fmt + clippy + test + gate 一条命令 |
+| `color-audit.mjs` | 颜色体检：生产代码禁止裸色值，固定色收口在 `src/theme/` |
+| `arch-audit.mjs` | 分层体检：`src/pages` / `src/settings` / `src/player` 禁止直接 `std::fs`、起线程、发网络，统一走 app / services / store |
+| `verify.ps1` | fmt + clippy + test + import/schema/color/arch + gate 一条命令 |
 
 约定：产物只写 `out/`（已 gitignore）；不要在仓库根生成 `g-*.png` / `d-*.png`。

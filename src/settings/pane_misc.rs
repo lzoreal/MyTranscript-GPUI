@@ -467,7 +467,7 @@ impl AppState {
                                 return;
                             };
                             this.save();
-                            let msg = match std::fs::read_to_string(&path)
+                            let msg = match crate::store::read_text_file(&path)
                                 .map_err(|e| e.to_string())
                                 .and_then(|t| {
                                     crate::store::import_json(&t, this.rt.saved())
@@ -556,9 +556,7 @@ impl AppState {
                     this.request_confirm(crate::state::ui::ConfirmAction::ClearLocalData, cx);
                 })),
         ));
-        let archive_size = std::fs::metadata(crate::store::path())
-            .map(|m| m.len())
-            .unwrap_or(0);
+        let archive_size = crate::store::file_len(&crate::store::path());
         let size_txt = if archive_size >= 1024 * 1024 {
             format!("{:.1} MB", archive_size as f64 / (1024. * 1024.))
         } else if archive_size >= 1024 {
@@ -566,10 +564,7 @@ impl AppState {
         } else {
             format!("{archive_size} B")
         };
-        let exported = std::fs::metadata(crate::store::dir().join("export.json"))
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
+        let exported = crate::store::modified_age(&crate::store::dir().join("export.json"))
             .map(|d| {
                 if d.as_secs() < 60 {
                     "刚刚".to_string()

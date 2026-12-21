@@ -5,5 +5,4 @@
 mod downloads;
 mod local;
 mod local_pages;
-mod scan;
 mod video;
