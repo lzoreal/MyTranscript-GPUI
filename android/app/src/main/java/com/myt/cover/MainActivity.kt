@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
+import com.myt.cover.feature.shouldShowAppDock
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
 import com.myt.cover.ui.BookmarksScreen
@@ -206,13 +207,12 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                     if (searchOpen) {
                         SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
-                    if ((screen == Screen.Wall || screen == Screen.Radio || screen == Screen.Discover ||
-                            screen is Screen.EpisodeDetail || screen is Screen.ShowDetail) &&
-                        !vm.isMeOpen && !vm.isPlayerOpen &&
-                        !(screen == Screen.Radio && vm.radioSheetOpen) &&
-                        !(screen == Screen.Discover && vm.discoverChartOpen) &&
-                        !(screen == Screen.Wall && vm.libraryAddSheetOpen) &&
-                        (vm.currentEpisode() != null || vm.liveStation() != null)
+                    if (shouldShowAppDock(
+                            screen = screen, isMeOpen = vm.isMeOpen, isPlayerOpen = vm.isPlayerOpen,
+                            radioSheetOpen = vm.radioSheetOpen, discoverChartOpen = vm.discoverChartOpen,
+                            libraryAddSheetOpen = vm.libraryAddSheetOpen,
+                            hasCurrentEpisode = vm.currentEpisode() != null, hasLiveStation = vm.liveStation() != null,
+                        )
                     ) {
                         Box(Modifier.align(Alignment.BottomCenter)) {
                             AppDock(
