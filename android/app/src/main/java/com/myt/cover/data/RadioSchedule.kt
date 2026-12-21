@@ -492,7 +492,7 @@ class RadioScheduleRepository(private val cacheRoot: File?) {
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            return BoundedHttp.readText(conn, BoundedHttp.MAX_API_BYTES)
         } finally {
             conn.disconnect()
         }

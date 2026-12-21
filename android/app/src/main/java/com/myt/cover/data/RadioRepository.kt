@@ -689,7 +689,10 @@ private class JsonSource(private val reader: Reader) {
         return emptyList()
     }
 
-    fun skipValue() {
+    fun skipValue() = skipValue(0)
+
+    private fun skipValue(depth: Int) {
+        if (depth > MAX_NESTING_DEPTH) throw IllegalArgumentException("JSON 嵌套过深")
         skipWs()
         when (peek()) {
             '"'.code -> {
@@ -708,7 +711,7 @@ private class JsonSource(private val reader: Reader) {
                     readString()
                     skipWs()
                     if (next() != ':'.code) throw IllegalArgumentException("expected ':'")
-                    skipValue()
+                    skipValue(depth + 1)
                     skipWs()
                     when (next()) {
                         ','.code -> Unit
@@ -725,7 +728,7 @@ private class JsonSource(private val reader: Reader) {
                     return
                 }
                 while (true) {
-                    skipValue()
+                    skipValue(depth + 1)
                     skipWs()
                     when (next()) {
                         ','.code -> Unit
@@ -737,6 +740,10 @@ private class JsonSource(private val reader: Reader) {
             -1 -> return
             else -> readScalar()
         }
+    }
+
+    private companion object {
+        const val MAX_NESTING_DEPTH = 32
     }
 }
 
@@ -993,7 +1000,7 @@ class RadioRepository(
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            return BoundedHttp.readText(conn, BoundedHttp.MAX_CATALOG_BYTES)
         } finally {
             conn.disconnect()
         }

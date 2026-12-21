@@ -311,7 +311,7 @@ class ChartRepository(cacheRoot: File? = null) {
         val netBytes = runCatching {
             val conn = openCover(url)
             try {
-                conn.inputStream.use { it.readBytes() }
+                BoundedHttp.readBytes(conn, BoundedHttp.MAX_API_BYTES)
             } finally {
                 conn.disconnect()
             }
@@ -373,7 +373,11 @@ class ChartRepository(cacheRoot: File? = null) {
 
     private fun getText(url: String): String {
         val conn = open(url)
-        return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        try {
+            return BoundedHttp.readText(conn, BoundedHttp.MAX_CATALOG_BYTES)
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun open(url: String): HttpURLConnection {
