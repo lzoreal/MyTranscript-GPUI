@@ -88,16 +88,26 @@ private val DOCK_TABS = listOf(
 )
 
 private val DockPillFillBrush = Brush.verticalGradient(
-    listOf(Color(0xE01C242C), Color(0xD912181E))
+    listOf(Color(0x8F171D24), Color(0x6E0D1218))
+)
+// 没有真实背景模糊的页面（阅读页迷你播放条 / 非首页底栏）用更实一点的底色，避免下方文字透出影响可读性。
+private val DockPillOpaqueFillBrush = Brush.verticalGradient(
+    listOf(Color(0xEB171D24), Color(0xD80D1218))
+)
+private val DockPillSheenBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.02f))
 )
 private val DockPillBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f))
+    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
 )
 private val DockTabFillBrush = Brush.verticalGradient(
-    listOf(Color(0xFA181F26), Color(0xF20E1419))
+    listOf(Color(0x8A181F27), Color(0x6B0D1218))
+)
+private val DockTabSheenBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
 )
 private val DockTabBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
 )
 private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp)
 
@@ -191,13 +201,14 @@ fun AppDock(
                             },
                             size = 50.dp,
                             iconSize = 24.dp,
-                            background = Color(0xC711171D),
                             tint = Tokens.Accent,
+                            glass = true,
                         )
                         DockPill(
                             vm = vm,
                             expanded = false,
                             modifier = Modifier.weight(1f),
+                            frosted = !searchOpen && vm.screen == Screen.Wall,
                             onOpenPlayer = {
                                 if (menu != null) {
                                     menu = null
@@ -234,7 +245,7 @@ fun AppDock(
                             },
                             size = 50.dp,
                             iconSize = 24.dp,
-                            background = Color(0xC711171D),
+                            glass = true,
                         )
                     }
                 } else {
@@ -243,6 +254,7 @@ fun AppDock(
                             vm = vm,
                             expanded = true,
                             modifier = Modifier.fillMaxWidth(),
+                            frosted = !searchOpen && vm.screen == Screen.Wall,
                             onOpenPlayer = {
                                 if (menu != null) {
                                     menu = null
@@ -345,6 +357,7 @@ private fun DockPill(
     vm: AppViewModel,
     expanded: Boolean,
     modifier: Modifier = Modifier,
+    frosted: Boolean = false,
     onOpenPlayer: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -366,7 +379,8 @@ private fun DockPill(
                 onLongClick = onLongClick,
             )
             .clip(shape)
-            .background(DockPillFillBrush)
+            .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
+            .background(DockPillSheenBrush)
             .border(
                 width = 0.8.dp,
                 brush = DockPillBorderBrush,
@@ -511,6 +525,7 @@ private fun DockTabBar(
             .height(58.dp)
             .clip(barShape)
             .background(DockTabFillBrush)
+            .background(DockTabSheenBrush)
             .border(
                 width = 0.8.dp,
                 brush = DockTabBorderBrush,
@@ -529,7 +544,7 @@ private fun DockTabBar(
                     .fillMaxWidth(1f / DOCK_TABS.size)
                     .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0x99000000)),
+                    .background(Color(0x66101317)),
             )
             Row(Modifier.fillMaxSize()) {
                 DOCK_TABS.forEach { tab ->

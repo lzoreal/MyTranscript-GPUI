@@ -449,6 +449,17 @@ fun CoverImage(
     }
 }
 
+/** 浮在封面/文字上的玻璃控件：底色压暗一档 + 白色渐变 + 上亮下暗的玻璃倒角。 */
+internal val GlassCircleWashBrush = Brush.verticalGradient(
+    listOf(Color(0x40101418), Color(0x26090C10))
+)
+internal val GlassFillBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.05f))
+)
+internal val GlassBorderBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))
+)
+
 @Composable
 fun CircleButton(
     icon: MpIconKind,
@@ -459,6 +470,7 @@ fun CircleButton(
     iconSize: Dp = 20.dp,
     background: Color = Tokens.A10,
     tint: Color = Tokens.T1,
+    glass: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
     val clickModifier = if (onLongClick != null) {
@@ -473,13 +485,22 @@ fun CircleButton(
             onClick = onClick,
         )
     }
+    val fillModifier = if (glass) {
+        Modifier
+            .background(GlassCircleWashBrush)
+            .background(GlassFillBrush)
+            .border(0.8.dp, GlassBorderBrush, CircleShape)
+    } else {
+        Modifier
+            .background(background)
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+    }
     Box(
         modifier = modifier
             .size(size)
             .then(clickModifier)
             .clip(CircleShape)
-            .background(background)
-            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .then(fillModifier)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button

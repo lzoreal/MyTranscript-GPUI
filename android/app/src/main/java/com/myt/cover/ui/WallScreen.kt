@@ -1,5 +1,6 @@
 package com.myt.cover.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -46,15 +48,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,18 +75,20 @@ import com.myt.cover.model.Show
 import com.myt.cover.data.WallRules
 import com.myt.cover.model.WallSegment
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+// 对齐原型 .hdr::before：上半段 70%→55% 暗化，再用模糊与渐隐压住背后封面文字。
 private val WallOverlayFadeBrush = Brush.verticalGradient(
-    0.00f to Color(0xFA060608),
-    0.72f to Color(0xF0060608),
-    0.90f to Color(0xD8060608),
+    0.00f to Color(0xB3060608),
+    0.55f to Color(0x8A060608),
     1.00f to Color.Transparent,
 )
-private val WallContinueBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+private val WallSegBorderBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f))
 )
+private val WallHeaderGapColor = Color(0xFF0D1217)
 private val WallHeroScrimBrush = Brush.verticalGradient(
     0f to Color.Black.copy(alpha = 0.55f),
     0.40f to Color.Black.copy(alpha = 0.10f),
@@ -190,7 +203,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     onClick = vm::openMe,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
                 Spacer(Modifier.width(8.dp))
                 CircleButton(
@@ -199,7 +212,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     onClick = { vm.openSettings() },
                     size = 38.dp,
                     iconSize = 19.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
             }
             Text(
@@ -219,7 +232,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .height(38.dp)
                     .clip(segShape)
                     .background(Color(0x5208080A))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.10f), segShape)
+                    .border(0.8.dp, WallSegBorderBrush, segShape)
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -301,11 +314,34 @@ private fun WallContent(vm: AppViewModel) {
 
         var offsetX by remember { mutableFloatStateOf(0f) }
         var offsetY by remember { mutableStateOf<Float?>(null) }
+        val offsetXState = rememberUpdatedState(offsetX)
+        val offsetYState = rememberUpdatedState(offsetY)
+        // 顶栏磨砂：把顶栏高度的墙面单独画一层再整体 GPU 模糊 + 渐隐，等价于原型 .hdr 的
+        // backdrop blur；只读绘制阶段平移，拖动时不会重组整面墙。
+        val headerBlurBottomPx = statusInsetPx + with(density) { 126.dp.toPx() }
+        val headerBlurRadiusPx = with(density) { 26.dp.toPx() }
+        val headerBlurEffect = remember(headerBlurRadiusPx) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                BlurEffect(headerBlurRadiusPx, headerBlurRadiusPx, TileMode.Clamp)
+            } else {
+                null
+            }
+        }
         var seenSignal by remember { mutableIntStateOf(vm.homeSignal) }
         val colsState = rememberUpdatedState(vm.wallCols)
         val homeYState = rememberUpdatedState(homeY)
         val widthState = rememberUpdatedState(widthPx)
         val gapState = rememberUpdatedState(gapPx)
+        // 底栏磨砂：按底栏胶囊/圆按钮轮廓裁出真实的背景模糊，等价原型底栏的 backdrop-filter。
+        val dockBlurStripPx = with(density) { 186.dp.toPx() }
+        val dockBlurTopPx = heightPx - dockBlurStripPx
+        val dockBlurRows = ceil(dockBlurStripPx / pitch).toInt() + 2
+        val dockBucketY by remember(pitch, heightPx, homeY) {
+            derivedStateOf {
+                floor(((offsetYState.value ?: homeYState.value) + dockBlurTopPx) / pitch).toInt()
+            }
+        }
+        val dockNavBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
 
         LaunchedEffect(vm.homeSignal) {
             if (vm.homeSignal != seenSignal) {
@@ -455,6 +491,52 @@ private fun WallContent(vm: AppViewModel) {
 
             }
 
+            if (headerBlurEffect != null && currentShow != null) {
+                WallHeaderBackdrop(
+                    widthPx = widthPx,
+                    stripHeightPx = headerBlurBottomPx,
+                    pitch = pitch,
+                    gapPx = gapPx,
+                    cellPx = cellPx,
+                    cellDp = cellDp,
+                    bucketX = bucketX,
+                    bucketY = bucketY,
+                    deck = deck,
+                    currentEp = currentEp,
+                    currentShow = currentShow,
+                    wallDensity = wallDensity,
+                    offsetXState = offsetXState,
+                    offsetYState = offsetYState,
+                    homeYState = homeYState,
+                    blurEffect = headerBlurEffect,
+                )
+            }
+
+            if (headerBlurEffect != null && currentShow != null && currentEp != null) {
+                WallDockBackdrop(
+                    widthPx = widthPx,
+                    stripTopPx = dockBlurTopPx,
+                    stripHeightPx = dockBlurStripPx,
+                    navBottomPx = dockNavBottomPx,
+                    expanded = vm.dockExpanded,
+                    pitch = pitch,
+                    gapPx = gapPx,
+                    cellPx = cellPx,
+                    cellDp = cellDp,
+                    bucketX = bucketX,
+                    bucketY = dockBucketY,
+                    rowCount = dockBlurRows,
+                    deck = deck,
+                    currentEp = currentEp,
+                    currentShow = currentShow,
+                    wallDensity = wallDensity,
+                    offsetXState = offsetXState,
+                    offsetYState = offsetYState,
+                    homeYState = homeYState,
+                    blurEffect = headerBlurEffect,
+                )
+            }
+
             // hero 看不见时浮出的「继续收听」快捷复位（heroVisible 为派生布尔值，
             // 只有真正跨过一半可见阈值时才触发重组，普通平移不会刷新这里）
             if (currentEp != null && !heroVisible) {
@@ -468,10 +550,11 @@ private fun WallContent(vm: AppViewModel) {
                             offsetY = homeY
                         }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Tokens.A10)
+                        .background(GlassCircleWashBrush)
+                        .background(GlassFillBrush)
                         .border(
                             0.8.dp,
-                            WallContinueBorderBrush,
+                            GlassBorderBrush,
                             RoundedCornerShape(999.dp),
                         )
                         .padding(horizontal = 13.dp, vertical = 8.dp),
@@ -490,6 +573,304 @@ private fun WallContent(vm: AppViewModel) {
     }
 }
 
+/**
+ * 顶栏磨砂底层：只复画会落进顶栏条带的几行封面/色卡，整层一次性模糊后按原型
+ * 55%→100% 的遮罩渐隐。和主墙面共用同一份 bucket/平移状态，只读 graphicsLayer
+ * 绘制阶段，拖动时不会触发重组。
+ */
+@Composable
+private fun WallHeaderBackdrop(
+    widthPx: Float,
+    stripHeightPx: Float,
+    pitch: Float,
+    gapPx: Float,
+    cellPx: Float,
+    cellDp: Dp,
+    bucketX: Int,
+    bucketY: Int,
+    deck: List<Show>,
+    currentEp: Episode?,
+    currentShow: Show,
+    wallDensity: WallRules.Density,
+    offsetXState: State<Float>,
+    offsetYState: State<Float?>,
+    homeYState: State<Float>,
+    blurEffect: BlurEffect,
+) {
+    val density = LocalDensity.current
+    val stripHeightDp = with(density) { stripHeightPx.toDp() }
+    val c0 = bucketX - 1
+    val c1 = floor((bucketX * pitch + widthPx) / pitch).toInt() + 1
+    val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
+    val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
+    val rowCount = ceil(stripHeightPx / pitch).toInt() + 1
+    val cellShape = RoundedCornerShape(7.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(stripHeightDp)
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                // 软件渲染器不支持渐变 Brush 的 DstIn，用分段纯色遮罩近似垂直渐隐。
+                // 分段条以下只留一小段渐隐尾巴，主体验区保持完整磨砂，避免清晰封面文字透出。
+                val fadePx = (12.dp.toPx()).coerceAtMost(size.height * 0.4f)
+                val fadeStart = 1f - fadePx / size.height
+                val bands = 12
+                for (i in 0 until bands) {
+                    val y = fadeStart * size.height + fadePx * i / bands
+                    val h = fadePx / bands
+                    val alpha = 1f - (i + 0.5f) / bands
+                    drawRect(
+                        color = Color.Black.copy(alpha = alpha),
+                        topLeft = Offset(0f, y),
+                        size = androidx.compose.ui.geometry.Size(size.width, h + 0.5f),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            },
+    ) {
+        Box(Modifier.fillMaxSize().background(WallHeaderGapColor))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { renderEffect = blurEffect },
+        ) {
+            for (r in bucketY until bucketY + rowCount) {
+                val rowPattern = ROWS[mod(r, ROWS.size)]
+                var offCols = 0
+                for (k in rowPattern.indices) {
+                    val sp = rowPattern[k]
+                    val startOffset = offCols
+                    offCols += sp
+                    for (b in b0..b1) {
+                        val col = b * WallRules.BLOCK_COLS + startOffset
+                        if (col + sp - 1 < c0 || col > c1) continue
+                        val hero = currentEp != null && r == HERO_R && b == 0 && k == HERO_K
+                        val show = if (hero) currentShow else {
+                            if (deck.isEmpty()) continue
+                            contentAt(deck, r, b, k, rowPattern.size)
+                        }
+                        val asCard = !hero && wallDensity != WallRules.Density.Tiny && cardOf(r, b, k)
+                        val wPx = sp * cellPx + (sp - 1) * gapPx
+                        val wDp = with(density) { wPx.toDp() }
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    val ox = offsetXState.value
+                                    val oy = offsetYState.value ?: homeYState.value
+                                    IntOffset(
+                                        (col * pitch - ox).roundToInt(),
+                                        (r * pitch - oy).roundToInt(),
+                                    )
+                                }
+                                .size(wDp, cellDp)
+                                .clip(cellShape),
+                        ) {
+                            when {
+                                hero -> CoverImage(
+                                    show = currentShow,
+                                    modifier = Modifier.matchParentSize(),
+                                    shape = cellShape,
+                                    monoSize = 24.sp,
+                                )
+                                asCard -> Box(
+                                    Modifier
+                                        .matchParentSize()
+                                        .background(
+                                            remember(show.c1Color, show.c2Color) {
+                                                Brush.linearGradient(listOf(show.c1Color, show.c2Color))
+                                            }
+                                        )
+                                )
+                                else -> CoverImage(
+                                    show = show,
+                                    modifier = Modifier.matchParentSize(),
+                                    shape = cellShape,
+                                    monoSize = 24.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.WallDockBackdrop(
+    widthPx: Float,
+    stripTopPx: Float,
+    stripHeightPx: Float,
+    navBottomPx: Float,
+    expanded: Boolean,
+    pitch: Float,
+    gapPx: Float,
+    cellPx: Float,
+    cellDp: Dp,
+    bucketX: Int,
+    bucketY: Int,
+    rowCount: Int,
+    deck: List<Show>,
+    currentEp: Episode,
+    currentShow: Show,
+    wallDensity: WallRules.Density,
+    offsetXState: State<Float>,
+    offsetYState: State<Float?>,
+    homeYState: State<Float>,
+    blurEffect: BlurEffect,
+) {
+    val density = LocalDensity.current
+    val d = with(density) { 1.dp.toPx() }
+    val screenHeightPx = stripTopPx + stripHeightPx
+    val bottom = screenHeightPx - navBottomPx - 22f * d
+    val fullW = widthPx - 28f * d
+
+    class LayerSpec(val x: Float, val y: Float, val w: Float, val h: Float, val shape: Shape)
+
+    val layers: List<LayerSpec> = if (expanded) {
+        val pillBottom = bottom - 58f * d - 8f * d
+        listOf(
+            LayerSpec(14f * d, bottom - 58f * d, fullW, 58f * d, RoundedCornerShape(20.dp)),
+            LayerSpec(14f * d, pillBottom - 69f * d, fullW, 69f * d, RoundedCornerShape(34.5f.dp)),
+        )
+    } else {
+        val cy = bottom - 34.5f * d
+        listOf(
+            LayerSpec(14f * d, cy - 25f * d, 50f * d, 50f * d, CircleShape),
+            LayerSpec(74f * d, bottom - 69f * d, widthPx - 148f * d, 69f * d, RoundedCornerShape(34.5f.dp)),
+            LayerSpec(widthPx - 64f * d, cy - 25f * d, 50f * d, 50f * d, CircleShape),
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        for (spec in layers) {
+            val wDp = with(density) { spec.w.toDp() }
+            val hDp = with(density) { spec.h.toDp() }
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(spec.x.roundToInt(), spec.y.roundToInt()) }
+                    .size(wDp, hDp)
+                    .graphicsLayer {
+                        shape = spec.shape
+                        clip = true
+                        renderEffect = blurEffect
+                    },
+            ) {
+                DockBlurCells(
+                    originX = spec.x,
+                    originY = spec.y,
+                    widthPx = widthPx,
+                    pitch = pitch,
+                    gapPx = gapPx,
+                    cellPx = cellPx,
+                    cellDp = cellDp,
+                    bucketX = bucketX,
+                    bucketY = bucketY,
+                    rowCount = rowCount,
+                    deck = deck,
+                    currentEp = currentEp,
+                    currentShow = currentShow,
+                    wallDensity = wallDensity,
+                    offsetXState = offsetXState,
+                    offsetYState = offsetYState,
+                    homeYState = homeYState,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockBlurCells(
+    originX: Float,
+    originY: Float,
+    widthPx: Float,
+    pitch: Float,
+    gapPx: Float,
+    cellPx: Float,
+    cellDp: Dp,
+    bucketX: Int,
+    bucketY: Int,
+    rowCount: Int,
+    deck: List<Show>,
+    currentEp: Episode,
+    currentShow: Show,
+    wallDensity: WallRules.Density,
+    offsetXState: State<Float>,
+    offsetYState: State<Float?>,
+    homeYState: State<Float>,
+) {
+    val density = LocalDensity.current
+    val c0 = bucketX - 1
+    val c1 = floor((bucketX * pitch + widthPx) / pitch).toInt() + 1
+    val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
+    val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
+    val cellShape = RoundedCornerShape(7.dp)
+    Box(Modifier.fillMaxSize()) {
+        for (r in bucketY until bucketY + rowCount) {
+            val rowPattern = ROWS[mod(r, ROWS.size)]
+            var offCols = 0
+            for (k in rowPattern.indices) {
+                val sp = rowPattern[k]
+                val startOffset = offCols
+                offCols += sp
+                for (b in b0..b1) {
+                    val col = b * WallRules.BLOCK_COLS + startOffset
+                    if (col + sp - 1 < c0 || col > c1) continue
+                    val hero = r == HERO_R && b == 0 && k == HERO_K
+                    val show = if (hero) currentShow else {
+                        if (deck.isEmpty()) continue
+                        contentAt(deck, r, b, k, rowPattern.size)
+                    }
+                    val asCard = !hero && wallDensity != WallRules.Density.Tiny && cardOf(r, b, k)
+                    val wPx = sp * cellPx + (sp - 1) * gapPx
+                    val wDp = with(density) { wPx.toDp() }
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                val ox = offsetXState.value
+                                val oy = offsetYState.value ?: homeYState.value
+                                IntOffset(
+                                    (col * pitch - ox - originX).roundToInt(),
+                                    (r * pitch - oy - originY).roundToInt(),
+                                )
+                            }
+                            .size(wDp, cellDp)
+                            .clip(cellShape),
+                    ) {
+                        when {
+                            hero -> CoverImage(
+                                show = currentShow,
+                                modifier = Modifier.matchParentSize(),
+                                shape = cellShape,
+                                monoSize = 24.sp,
+                            )
+                            asCard -> Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        remember(show.c1Color, show.c2Color) {
+                                            Brush.linearGradient(listOf(show.c1Color, show.c2Color))
+                                        }
+                                    )
+                            )
+                            else -> CoverImage(
+                                show = show,
+                                modifier = Modifier.matchParentSize(),
+                                shape = cellShape,
+                                monoSize = 24.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun HeroCell(
     vm: AppViewModel,
