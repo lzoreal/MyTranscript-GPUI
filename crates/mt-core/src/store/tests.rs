@@ -206,6 +206,15 @@ fn v3_writes_named_objects() {
     assert_eq!(v["v"], SCHEMA);
 }
 
+/// 缺少 `v` 的最老档按 v1 处理，不能因 `Saved.v` 默认值而绕过 v4 迁移。
+#[test]
+fn missing_version_still_runs_v4_migration() {
+    let raw = r#"{"off_modules":["compass","folder"]}"#;
+    let s = parse(raw).expect("无 v 老档应能迁移");
+    assert_eq!(s.off_modules, vec!["discover", "local"]);
+    assert_eq!(s.v, SCHEMA);
+}
+
 /// v3 → v4：旧版图标名模块 id 折成真壳语义 id 并去重，同时补订阅自动化字段默认值。
 #[test]
 fn v3_off_modules_migrate_to_shell_ids() {

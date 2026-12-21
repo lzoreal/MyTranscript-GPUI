@@ -472,11 +472,21 @@ impl Default for Saved {
 
 /// 解析 + 迁移。抽成纯函数，方便单测喂老档 JSON。
 pub fn parse(raw: &str) -> Result<Saved, serde_json::Error> {
-    // 快速路径：已经是当前版本就直接反序列化。走 `Value` 会为整份档多建一棵树
-    // （`listen_log` 上万条时是实打实的内存与一次全遍历），而这份档 99% 的情况都是自己刚写的。
-    // 快速路径失配（版本旧 / 字段形状变过）才回落到 `Value + migrate`。
-    if let Ok(s) = serde_json::from_str::<Saved>(raw)
-        && s.v == SCHEMA
+    #[derive(Deserialize)]
+    struct VersionPeek {
+        #[serde(default)]
+        v: Option<u32>,
+    }
+
+    // 快速路径：只有显式写着当前版本的档才直接反序列化。不能看反序列化后的 `Saved.v`：
+    // `Saved.v` 带 `default = schema_version`，缺少 `v` 的 v1 老档会被默认成当前版本，
+    // 从而跳过下面的 `migrate()`。走 `Value` 会为整份档多建一棵树（`listen_log` 上万条时
+    // 是实打实的内存与一次全遍历），而 99% 的档都是自己刚写的当前版本。
+    let explicit_version = serde_json::from_str::<VersionPeek>(raw)
+        .ok()
+        .and_then(|x| x.v);
+    if explicit_version == Some(SCHEMA)
+        && let Ok(s) = serde_json::from_str::<Saved>(raw)
     {
         return Ok(s);
     }
