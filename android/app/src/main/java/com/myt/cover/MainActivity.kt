@@ -1,5 +1,9 @@
 package com.myt.cover
 
+import androidx.compose.ui.graphics.layer.drawLayer
+
+import androidx.compose.ui.draw.drawWithContent
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -42,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
+import com.myt.cover.feature.GlassBackdropHost
+import com.myt.cover.feature.LocalGlassBackdrop
 import com.myt.cover.feature.shouldShowAppDock
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
@@ -153,9 +159,13 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
         if (BuildConfig.DEBUG && debugError != null) vm.debugForceError(debugError)
     }
 
+    val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val backdropHost = remember { GlassBackdropHost() }
+    backdropHost.layer = backdropLayer
     CompositionLocalProvider(
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
+        LocalGlassBackdrop provides backdropHost,
     ) {
         Box(Modifier.fillMaxSize().background(Tokens.Ink)) {
             when {
@@ -182,6 +192,14 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                     }
 
                     val screen = vm.screen
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                backdropLayer.record { this@drawWithContent.drawContent() }
+                                drawLayer(backdropLayer)
+                            },
+                    ) {
                     when (screen) {
                         Screen.Wall -> WallScreen(vm)
                         is Screen.ShowDetail -> ShowScreen(vm, screen.showId, onSearch = { searchOpen = true })
@@ -203,6 +221,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                         Screen.LocalFiles -> LocalFilesScreen(vm)
                         Screen.Listening -> ListeningScreen(vm)
                         Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
+                    }
                     }
 
                     if (searchOpen) {

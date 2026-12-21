@@ -5,6 +5,8 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -120,3 +122,36 @@ half4 main(float2 coord) {
     return half4(clamp(col, 0.0, 1.0) * a, a);
 }
 """
+
+/** 根页面捕获层句柄：由 MainActivity 提供，底栏玻璃可采样页面区域做真实背景模糊。 */
+class GlassBackdropHost {
+    var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
+}
+
+val LocalGlassBackdrop = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdropHost?> { null }
+
+/**
+ * 真实后景采样：把根页面已录制的 GraphicsLayer 按玻璃在根坐标系的位置偏移，
+ * 以高斯模糊绘制到玻璃表面下方；API 31 以下直接跳过，保留原有半透明材质。
+ */
+fun Modifier.liquidGlassBackdrop(
+    host: GlassBackdropHost?,
+    positionInRoot: androidx.compose.ui.geometry.Offset,
+    blurRadius: Dp = 16.dp,
+): Modifier {
+    if (Build.VERSION.SDK_INT < 31 || host == null) return this
+    return this.drawWithCache {
+        val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
+        onDrawBehind {
+            val layer = host.layer ?: return@onDrawBehind
+            if (positionInRoot == androidx.compose.ui.geometry.Offset.Zero) return@onDrawBehind
+            layer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                blurPx, blurPx, androidx.compose.ui.graphics.TileMode.Clamp,
+            )
+            translate(-positionInRoot.x, -positionInRoot.y) {
+                drawLayer(layer)
+            }
+            layer.renderEffect = null
+        }
+    }
+}

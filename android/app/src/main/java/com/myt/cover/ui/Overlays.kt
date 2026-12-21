@@ -1,5 +1,13 @@
 package com.myt.cover.ui
 
+import androidx.compose.ui.layout.positionInRoot
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
+import com.myt.cover.feature.liquidGlassBackdrop
+
+import com.myt.cover.feature.LocalGlassBackdrop
+
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 import androidx.activity.compose.BackHandler
@@ -535,6 +543,8 @@ private fun DockPill(
         }
     }
     val shape = RoundedCornerShape(999.dp)
+    val backdropHost = LocalGlassBackdrop.current
+    var dockRootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dockPressed by dockPressSource.collectIsPressedAsState()
     val dockPress by animateFloatAsState(
@@ -549,7 +559,9 @@ private fun DockPill(
                 onLongClick = onLongClick,
                 interactionSource = dockPressSource,
             )
+            .onGloballyPositioned { dockRootPos = it.positionInRoot() }
             .clip(shape)
+            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 16.dp)
             .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
             .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress)
