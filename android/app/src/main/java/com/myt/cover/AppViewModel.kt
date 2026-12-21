@@ -47,6 +47,14 @@ import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidExternalFeedsGateway
+import com.myt.cover.feature.AndroidNotesGateway
+import com.myt.cover.feature.AndroidRadioGateway
+import com.myt.cover.feature.RadioController
+import com.myt.cover.feature.RadioPrefs
+import com.myt.cover.feature.RadioState
+import com.myt.cover.feature.NotesController
+import com.myt.cover.feature.NotesPrefs
+import com.myt.cover.feature.NotesState
 import com.myt.cover.feature.AndroidLocalFilesGateway
 import com.myt.cover.feature.ChapterLoadState
 import com.myt.cover.feature.ExternalFeedState
@@ -165,25 +173,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = PrefsStore(app)
     private val feedRepository = PodcastFeedRepository(app)
     private val asrRepository = OfflineAsrRepository(app)
-    private val radioRepository = RadioRepository(File(app.cacheDir, "radio-catalog-cache"))
-    private val radioScheduleRepository = RadioScheduleRepository(File(app.cacheDir, "radio-schedule-cache"))
-    private val radioScheduleLoader by lazy {
-        RadioScheduleLoader(
-            scope = viewModelScope,
-            fetch = { station, nowMs, force ->
-                withContext(Dispatchers.IO) { radioScheduleRepository.fetch(station, nowMs, force) }
-            },
-            onChange = { state ->
-                radioScheduleStationId = state.stationId
-                radioSchedule = state.schedule
-                radioScheduleLoading = state.loading
-                radioScheduleError = state.error
-                radioScheduleFromCache = state.fromCache
-                radioScheduleUnsupported = state.unsupported
-            },
-        )
-    }
-    private val radioNowPlayingRepository = RadioNowPlayingRepository()
     private val mainHandler = Handler(Looper.getMainLooper())
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
@@ -449,43 +438,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val localRecordLiveText: String get() = localFilesState.recordLiveText
     val localRecordLiveActive: Boolean get() = localFilesState.recordLiveActive
     val localRecordSaving: Boolean get() = localFilesState.recordSaving
-    var radioStations by mutableStateOf<List<RadioStation>>(emptyList())
+    // ---------- 电台（委托 RadioController） ----------
+    private var radioState by mutableStateOf(RadioState())
         private set
-    var radioTotalCount by mutableStateOf(0)
-        private set
-    var radioLoading by mutableStateOf(false)
-        private set
-    var radioError by mutableStateOf<String?>(null)
-        private set
-    var radioFallback by mutableStateOf(false)
-        private set
-    var radioFavorites by mutableStateOf(emptyList<RadioStation>())
-        private set
-    var activeStation by mutableStateOf<RadioStation?>(null)
-        private set
-    var radioScheduleStationId by mutableStateOf<String?>(null)
-        private set
-    var radioSchedule by mutableStateOf<RadioSchedule?>(null)
-        private set
-    var radioScheduleLoading by mutableStateOf(false)
-        private set
-    var radioScheduleError by mutableStateOf<String?>(null)
-        private set
-    var radioScheduleFromCache by mutableStateOf(false)
-        private set
-    var radioScheduleUnsupported by mutableStateOf(false)
-        private set
+    private val radioPrefs = object : RadioPrefs {
+        override var radioFavoritesJson: String
+            get() = prefs.radioFavoritesJson
+            set(value) { prefs.radioFavoritesJson = value }
+    }
+    private val radioGateway: AndroidRadioGateway by lazy { AndroidRadioGateway(getApplication()) }
+    private val radioController: RadioController by lazy {
+        RadioController(
+            scope = viewModelScope,
+            gateway = radioGateway,
+            prefs = radioPrefs,
+            io = Dispatchers.IO,
+            toast = { msg -> toast(msg) },
+            onChange = { radioState = it },
+            initial = radioState,
+        )
+    }
+    val radioStations: List<RadioStation> get() = radioState.stations
+    val radioTotalCount: Int get() = radioState.totalCount
+    val radioLoading: Boolean get() = radioState.loading
+    val radioError: String? get() = radioState.error
+    val radioFallback: Boolean get() = radioState.fallback
+    val radioFavorites: List<RadioStation> get() = radioState.favorites
+    val activeStation: RadioStation? get() = radioState.activeStation
+    val radioScheduleStationId: String? get() = radioState.scheduleStationId
+    val radioSchedule: RadioSchedule? get() = radioState.schedule
+    val radioScheduleLoading: Boolean get() = radioState.scheduleLoading
+    val radioScheduleError: String? get() = radioState.scheduleError
+    val radioScheduleFromCache: Boolean get() = radioState.scheduleFromCache
+    val radioScheduleUnsupported: Boolean get() = radioState.scheduleUnsupported
     /** 台方 now_playing API（SomaFM / Radio Paradise / Sveriges Radio）的当前曲目；仅对活动电台展示。 */
-    var radioApiNowPlaying by mutableStateOf<RadioNowPlaying?>(null)
-        private set
+    val radioApiNowPlaying: RadioNowPlaying? get() = radioState.apiNowPlaying
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
-    var radioIcyNowPlaying by mutableStateOf<RadioNowPlaying?>(null)
-        private set
-    private var radioApiNowPlayingStationId: String? = null
-    private var lastIcyRaw: String? = null
-    private var radioCategoryLoaded: String? = null
-    private var radioJob: Job? = null
-    private var radioNowPlayingJob: Job? = null
+    val radioIcyNowPlaying: RadioNowPlaying? get() = radioState.icyNowPlaying
     var pluginCardsEnabled by mutableStateOf(prefs.pluginCardsEnabled)
         private set
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
@@ -568,22 +557,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var favorites by mutableStateOf(prefs.favorites)
         private set
 
-    // ---------- 摘录本 / 广告跳过 / 精听四步 / 本集问答（全部存本机） ----------
+    // ---------- 摘录本 / 精听四步 / 笔记书签 / 队列 / 收件箱 / 生词本（委托 NotesController） ----------
     // 以下 JSON 偏好在启动 IO 阶段 hydrate（首帧先空集合占位，Compose 自动刷新），不在主线程构造期解码。
-    var excerpts by mutableStateOf(emptyList<Excerpt>())
+    private var notesState by mutableStateOf(NotesState(intensiveCollapsed = prefs.intensiveCollapsed))
         private set
-    var notes by mutableStateOf(emptyList<NoteItem>())
-        private set
-    var bookmarks by mutableStateOf(emptyList<BookmarkItem>())
-        private set
-    var queueIds by mutableStateOf(emptyList<String>())
-        private set
-    var inboxReadIds by mutableStateOf(emptySet<String>())
-        private set
-    var inboxRemovedIds by mutableStateOf(emptySet<String>())
-        private set
-    var vocab by mutableStateOf(emptyList<VocabItem>())
-        private set
+    private val notesPrefs = object : NotesPrefs {
+        override var excerptsJson: String
+            get() = prefs.excerptsJson
+            set(value) { prefs.excerptsJson = value }
+        override var notesJson: String
+            get() = prefs.notesJson
+            set(value) { prefs.notesJson = value }
+        override var bookmarksJson: String
+            get() = prefs.bookmarksJson
+            set(value) { prefs.bookmarksJson = value }
+        override var queueJson: String
+            get() = prefs.queueJson
+            set(value) { prefs.queueJson = value }
+        override var inboxReadJson: String
+            get() = prefs.inboxReadJson
+            set(value) { prefs.inboxReadJson = value }
+        override var inboxRemovedJson: String
+            get() = prefs.inboxRemovedJson
+            set(value) { prefs.inboxRemovedJson = value }
+        override var vocabJson: String
+            get() = prefs.vocabJson
+            set(value) { prefs.vocabJson = value }
+        override var intensiveProgressJson: String
+            get() = prefs.intensiveProgressJson
+            set(value) { prefs.intensiveProgressJson = value }
+        override var intensiveCollapsed: Boolean
+            get() = prefs.intensiveCollapsed
+            set(value) { prefs.intensiveCollapsed = value }
+    }
+    private val notesGateway: AndroidNotesGateway by lazy { AndroidNotesGateway(getApplication()) }
+    private val notesController: NotesController by lazy {
+        NotesController(
+            scope = viewModelScope,
+            gateway = notesGateway,
+            prefs = notesPrefs,
+            io = Dispatchers.IO,
+            episodeById = { id -> episode(id) },
+            showNameOf = { id -> show(id)?.name.orEmpty() },
+            transcriptLines = { id -> transcriptLinesFor(id) },
+            elapsedSec = { ep -> elapsedSecFor(ep) },
+            onJump = { ep, ms ->
+                if (screen != Screen.EpisodeDetail(ep.id)) navigate(Screen.EpisodeDetail(ep.id))
+                val state = playbackState
+                if (state.currentMediaId == ep.id && !state.ended) {
+                    selectedEpisodeId = ep.id
+                    seekTo(ms)
+                } else {
+                    playAndSeek(ep, ms)
+                }
+            },
+            onStartRepeatCurrent = { ep, lines, loops -> startRepeatCurrent(ep, lines, loops) },
+            toast = { msg -> toast(msg) },
+            onChange = { notesState = it },
+            initial = notesState,
+        )
+    }
+    val excerpts: List<Excerpt> get() = notesState.excerpts
+    val notes: List<NoteItem> get() = notesState.notes
+    val bookmarks: List<BookmarkItem> get() = notesState.bookmarks
+    val queueIds: List<String> get() = notesState.queueIds
+    val inboxReadIds: Set<String> get() = notesState.inboxReadIds
+    val inboxRemovedIds: Set<String> get() = notesState.inboxRemovedIds
+    val vocab: List<VocabItem> get() = notesState.vocab
+    val intensiveSteps: Map<String, List<Boolean>> get() = notesState.intensiveSteps
+    val intensiveCollapsed: Boolean get() = notesState.intensiveCollapsed
+    val intensiveBlind: Boolean get() = notesState.intensiveBlind
+    val intensiveNote: String get() = notesState.intensiveNote
+    val intensiveScrollSignal: Int get() = notesState.intensiveScrollSignal
     var skipAds by mutableStateOf(prefs.skipAds)
         private set
     var skipLevel by mutableStateOf(SkipLevel.fromKey(prefs.skipLevel))
@@ -653,16 +698,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastSkippedAd: Pair<String, Pair<Float, Float>>? = null
     private var nextAdTickAt = 0L
 
-    var intensiveSteps by mutableStateOf(emptyMap<String, List<Boolean>>())
-        private set
-    var intensiveCollapsed by mutableStateOf(prefs.intensiveCollapsed)
-        private set
-    var intensiveBlind by mutableStateOf(false)
-        private set
-    var intensiveNote by mutableStateOf("")
-        private set
-    var intensiveScrollSignal by mutableIntStateOf(0)
-        private set
     /** 书签 / 笔记跳回阅读页时的目标秒数；ReaderScreen 消费后清空。 */
     var readerJumpTargetSec by mutableStateOf<Double?>(null)
         private set
@@ -778,22 +813,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             aiController.restore(apiKey = boot.aiApiKey, adRanges = boot.aiAdRanges, chapters = boot.aiChapters)
             backupSyncController.restore(backupCount = boot.backupCount, webDavPassword = boot.webDavPassword)
-            radioFavorites = boot.radioFavorites
+            radioController.restoreFavorites(boot.radioFavorites)
             asrController.restore(boot.asrModelReady, boot.asrModelSize)
             listenLog = boot.listenLog.pruned(System.currentTimeMillis())
             installedPlugins = boot.installedPlugins
             localFilesController.restore(boot.localFiles)
             externalFeedsController.restore(boot.externalFeedUrls)
             downloadsController.restore(boot.downloaded)
-            excerpts = boot.excerpts
-            notes = boot.notes
-            bookmarks = boot.bookmarks
-            queueIds = boot.queueIds
-            inboxReadIds = boot.inboxReadIds
-            inboxRemovedIds = boot.inboxRemovedIds
-            vocab = boot.vocab
+            notesController.restore(
+                excerpts = boot.excerpts,
+                notes = boot.notes,
+                bookmarks = boot.bookmarks,
+                queueIds = boot.queueIds,
+                inboxReadIds = boot.inboxReadIds,
+                inboxRemovedIds = boot.inboxRemovedIds,
+                vocab = boot.vocab,
+                intensiveSteps = boot.intensiveSteps,
+            )
             adEdits = boot.adEdits
-            intensiveSteps = boot.intensiveSteps
             chartsController.restore(boot.chartFeedUrls)
             boot.externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = false, notify = false) }
             maybeAutoRefreshFeeds()
@@ -1300,35 +1337,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Media3 在 onMetadata 里下发 ICY StreamTitle（见 IcyMetadataBus）；这里解析后写入 Compose 状态，供底栏/播放页稳定订阅。 */
-    private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) {
-        val live = activeStation
-        if (live == null || state.currentMediaId != radioMediaId(live)) {
-            if (radioIcyNowPlaying != null) radioIcyNowPlaying = null
-            lastIcyRaw = null
-            return
-        }
-        val mediaId = state.currentMediaId
-        val raw = IcyMetadataBus.title?.takeIf { IcyMetadataBus.mediaId == mediaId }
-        if (raw == lastIcyRaw) {
-            if (raw == null && old.currentMediaId != mediaId && radioIcyNowPlaying != null) {
-                radioIcyNowPlaying = null
-            }
-            return
-        }
-        lastIcyRaw = raw
-        val parsed = if (raw != null) RadioNowPlayingRules.fromIcy(live, raw) else null
-        if (parsed != radioIcyNowPlaying) radioIcyNowPlaying = parsed
-    }
+    private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) =
+        radioController.syncIcyMetadata(state, old)
 
-    private fun stopRadioSession() {
-        activeStation = null
-        lastIcyRaw = null
-        radioNowPlayingJob?.cancel()
-        radioNowPlayingJob = null
-        radioApiNowPlayingStationId = null
-        radioApiNowPlaying = null
-        radioIcyNowPlaying = null
-    }
+    private fun stopRadioSession() = radioController.stopSession()
 
     /** 悬浮字幕 FGS 仅在「开关开启 + 正在播放 + 有悬浮窗权限」时驻留；暂停/停止即关闭服务与悬浮窗。 */
     private fun syncFloatingSubtitleService() {
@@ -1517,91 +1529,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearDownloads() = downloadsController.clearDownloads()
 
-    // ---------- 电台（直播流） ----------
-    fun radioMediaId(station: RadioStation): String = "radio:${station.id}"
+    // ---------- 电台（直播流，委托 RadioController） ----------
+    fun radioMediaId(station: RadioStation): String = radioController.mediaId(station)
 
     /** 当前正在播放的直播台；切回任意单集（playEpisode/playAndSeek）时清空。 */
-    fun liveStation(): RadioStation? = activeStation
+    fun liveStation(): RadioStation? = radioController.liveStation()
 
-    fun isRadioFavorite(stationId: String): Boolean = radioFavorites.any { it.id == stationId }
+    fun isRadioFavorite(stationId: String): Boolean = radioController.isFavorite(stationId)
 
-    fun loadRadio(category: String = "all", force: Boolean = false) {
-        if (category == "fav") return
-        if (!force && radioCategoryLoaded == category && radioStations.isNotEmpty()) return
-        radioJob?.cancel()
-        radioLoading = true
-        radioError = null
-        radioJob = viewModelScope.launch {
-            val result = runCatching { radioRepository.fetch(category, force) }
-            result.onSuccess { (stations, fallback) ->
-                radioStations = stations
-                if (category == "all" || radioTotalCount == 0) radioTotalCount = stations.size
-                radioFallback = fallback
-                radioCategoryLoaded = category
-                radioError = null
-            }.onFailure { error ->
-                radioError = error.message ?: error.javaClass.simpleName
-            }
-            radioLoading = false
-        }
-    }
+    fun loadRadio(category: String = "all", force: Boolean = false) = radioController.load(category, force)
 
     /** 拉取电台所在时区今天的真实节目单；只适配有公开官方页面的电台，其余明确标为不支持。 */
-    fun loadRadioSchedule(station: RadioStation, force: Boolean = false) {
-        radioScheduleLoader.load(station, force)
-    }
+    fun loadRadioSchedule(station: RadioStation, force: Boolean = false) = radioController.loadSchedule(station, force)
 
-    fun toggleRadioFavorite(station: RadioStation) {
-        val exists = isRadioFavorite(station.id)
-        radioFavorites = if (exists) radioFavorites.filterNot { it.id == station.id } else radioFavorites + station
-        prefs.radioFavoritesJson = RadioParsing.encodeStations(radioFavorites)
-        toast(if (exists) "已取消收藏电台" else "已收藏电台：${station.name}")
-    }
+    fun toggleRadioFavorite(station: RadioStation) = radioController.toggleFavorite(station)
 
     /** 当前活动电台的正在播放：台方 API（带专辑/封面）优先，ICY 流内标题兜底；无数据返回 null。 */
-    fun radioNowPlayingFor(station: RadioStation): RadioNowPlaying? {
-        if (activeStation?.id != station.id) return null
-        val api = radioApiNowPlaying?.takeIf { radioApiNowPlayingStationId == station.id }
-        val icy = radioIcyNowPlaying?.takeIf { it.stationId == station.id }
-        return RadioNowPlayingRules.merge(api, icy)
-    }
-
-    private fun startRadioNowPlayingPolling(station: RadioStation) {
-        radioNowPlayingJob?.cancel()
-        radioNowPlayingJob = null
-        radioApiNowPlayingStationId = station.id
-        radioApiNowPlaying = null
-        radioIcyNowPlaying = null
-        lastIcyRaw = null
-        if (RadioNowPlayingRules.providerFor(station) == RadioNowPlayingProvider.NONE) return
-        radioNowPlayingJob = viewModelScope.launch {
-            while (isActive && activeStation?.id == station.id) {
-                val fetched = runCatching {
-                    withContext(Dispatchers.IO) { radioNowPlayingRepository.fetch(station) }
-                }.getOrNull()
-                if (activeStation?.id != station.id) return@launch
-                if (fetched != null) {
-                    radioApiNowPlayingStationId = station.id
-                    radioApiNowPlaying = fetched
-                }
-                delay(RADIO_NOW_PLAYING_POLL_MS)
-            }
-        }
-    }
+    fun radioNowPlayingFor(station: RadioStation): RadioNowPlaying? = radioController.nowPlayingFor(station)
 
     fun playStation(station: RadioStation) {
         if (station.url.isBlank()) {
             toast("这个电台没有可用的直播流地址")
             return
         }
-        activeStation = station
+        radioController.activate(station)
         videoModeEpisodeId = null
         clearRepeat()
         lastShownError = null
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
         // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
         playback.playStream(radioMediaId(station), station.url, station.name, subtitle)
-        startRadioNowPlayingPolling(station)
         isPlayerOpen = true
     }
 
@@ -1719,16 +1676,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.skipAds = skipAds
         skipLevel = SkipLevel.fromKey(p.skipLevel)
         prefs.skipLevel = skipLevel.key
-        excerpts = p.excerpts.take(Excerpts.EXCERPT_MAX)
-        prefs.excerptsJson = Excerpts.encode(excerpts)
+        notesController.applyImportedSync(
+            excerpts = p.excerpts,
+            intensiveProgress = p.intensiveProgress,
+            intensiveCollapsed = p.intensiveCollapsed,
+            notes = p.notes,
+        )
         adEdits = p.adEdits
         prefs.adEditsJson = AdScan.encodeEdits(adEdits)
-        intensiveSteps = p.intensiveProgress
-        prefs.intensiveProgressJson = Intensive.encodeProgress(intensiveSteps)
-        intensiveCollapsed = p.intensiveCollapsed
-        prefs.intensiveCollapsed = intensiveCollapsed
-        notes = p.notes
-        prefs.notesJson = Intensive.encodeNotes(notes)
         clearRepeat()
         lastSkippedAd = null
     }
@@ -2545,270 +2500,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast("跳到 ${EpisodeAsk.clockLabel(at)}")
     }
 
-    // ---------- 摘录本 ----------
-    fun captureExcerptHere(episodeId: String) {
-        val ep = episode(episodeId)
-        if (ep == null) {
-            toast("先在播放器里打开一集。")
-            return
-        }
-        val lines = transcriptLinesFor(episodeId)
-        if (lines.isEmpty()) {
-            toast("这一集还没有文字稿，暂时只能记时间点（未保存）。")
-            return
-        }
-        val t = elapsedSecFor(ep)
-        val idx = Excerpts.cueIndexAt(lines, t)
-        if (idx == null) {
-            toast("还没播到有字幕的位置，再放几秒。")
-            return
-        }
-        val window = Excerpts.window(lines, idx)
-        if (window == null) {
-            toast("还没播到有字幕的位置，再放几秒。")
-            return
-        }
-        val now = System.currentTimeMillis()
-        val item = Excerpt(
-            id = Excerpts.newId(now, now xor (now ushr 13) xor System.nanoTime()),
-            episodeId = ep.id,
-            title = ep.title,
-            showName = show(ep.showId)?.name.orEmpty(),
-            start = window.start,
-            end = Excerpts.cueEnd(lines, idx),
-            text = window.text,
-            at = now,
-            clip = "",
-        )
-        val next = Excerpts.append(excerpts, item)
-        excerpts = next
-        prefs.excerptsJson = Excerpts.encode(next)
-        toast("已收进摘录本 · 共 ${next.size} 条")
-    }
+    // ---------- 摘录本 / 精听四步 / 笔记书签 / 队列 / 收件箱 / 生词本（委托 NotesController） ----------
+    fun captureExcerptHere(episodeId: String) = notesController.captureExcerptHere(episodeId)
+    fun removeExcerpt(id: String) = notesController.removeExcerpt(id)
+    fun clearExcerpts() = notesController.clearExcerpts()
+    fun exportExcerptsJson(): String = notesController.exportExcerptsJson()
+    fun exportExcerptsToUri(uri: Uri) = notesController.exportExcerptsToUri(uri.toString())
+    fun excerptJump(episodeId: String, start: Double) = notesController.excerptJump(episodeId, start)
 
-    fun removeExcerpt(id: String) {
-        val next = excerpts.filterNot { it.id == id }
-        if (next.size == excerpts.size) return
-        excerpts = next
-        prefs.excerptsJson = Excerpts.encode(next)
-        toast("已删除摘录")
-    }
+    fun intensiveStepsFor(episodeId: String): List<Boolean> = notesController.intensiveStepsFor(episodeId)
+    fun toggleIntensive(episodeId: String) = notesController.toggleIntensive(episodeId)
+    fun collapseIntensive() = notesController.collapseIntensive()
+    fun intensiveStep(episodeId: String, index: Int) = notesController.intensiveStep(episodeId, index)
+    fun resetIntensive(episodeId: String) = notesController.resetIntensive(episodeId)
+    fun updateIntensiveNote(text: String) = notesController.updateIntensiveNote(text)
+    fun saveIntensiveNote(episodeId: String) = notesController.saveIntensiveNote(episodeId)
 
-    fun clearExcerpts() {
-        val n = excerpts.size
-        excerpts = emptyList()
-        prefs.excerptsJson = Excerpts.encode(emptyList())
-        toast("已清空 $n 条摘录")
-    }
+    fun addLineNote(episode: Episode, en: String, zh: String) = notesController.addLineNote(episode, en, zh)
+    fun isLineBookmarked(episodeId: String, startSec: Double): Boolean = notesController.isLineBookmarked(episodeId, startSec)
+    fun addLineBookmark(episode: Episode, en: String, zh: String, startSec: Double) =
+        notesController.addLineBookmark(episode, en, zh, startSec)
+    fun removeLineBookmark(episodeId: String, startSec: Double) = notesController.removeLineBookmark(episodeId, startSec)
 
-    fun exportExcerptsJson(): String = Excerpts.exportJson(excerpts, System.currentTimeMillis())
-
-    fun exportExcerptsToUri(uri: Uri) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val payload = exportExcerptsJson()
-                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        ?: error("无法打开输出文件")
-                }.isSuccess
-            }
-            toast(if (ok) "已导出 ${excerpts.size} 条摘录" else "导出失败：无法写入所选文件")
-        }
-    }
-
-    fun excerptJump(episodeId: String, start: Double) {
-        val ep = episode(episodeId)
-        if (ep == null) {
-            toast("找不到这一集")
-            return
-        }
-        if (!ep.hasAudio) {
-            toast("该集没有可播放的音频或视频地址")
-            return
-        }
-        if (screen != Screen.EpisodeDetail(ep.id)) navigate(Screen.EpisodeDetail(ep.id))
-        val ms = (start.coerceAtLeast(0.0) * 1000.0).toLong()
-        val state = playbackState
-        if (state.currentMediaId == ep.id && !state.ended) {
-            selectedEpisodeId = ep.id
-            seekTo(ms)
-        } else {
-            playAndSeek(ep, ms)
-        }
-    }
-
-    // ---------- 精听四步 / 逐句复读 ----------
-    fun intensiveStepsFor(episodeId: String): List<Boolean> = Intensive.normalizeSteps(intensiveSteps[episodeId])
-
-    fun toggleIntensive(episodeId: String) {
-        if (transcriptLinesFor(episodeId).isEmpty()) {
-            toast("先播放一集，载入文字稿后再用精听四步。")
-            return
-        }
-        intensiveCollapsed = !intensiveCollapsed
-        prefs.intensiveCollapsed = intensiveCollapsed
-    }
-
-    fun collapseIntensive() {
-        intensiveCollapsed = true
-        prefs.intensiveCollapsed = true
-    }
-
-    private fun saveIntensiveSteps(episodeId: String, steps: List<Boolean>) {
-        val next = if (steps.any { it }) intensiveSteps + (episodeId to steps) else intensiveSteps - episodeId
-        intensiveSteps = next
-        prefs.intensiveProgressJson = Intensive.encodeProgress(next)
-    }
-
-    fun intensiveStep(episodeId: String, index: Int) {
-        if (index !in 0..3) return
-        val ep = episode(episodeId) ?: return
-        val lines = transcriptLinesFor(episodeId)
-        if (lines.isEmpty()) {
-            toast("先播放一集，载入文字稿后再用精听四步。")
-            return
-        }
-        val steps = Intensive.markStep(intensiveStepsFor(episodeId), index)
-        saveIntensiveSteps(episodeId, steps)
-        when (index) {
-            0 -> intensiveBlind = true
-            1 -> {
-                intensiveBlind = false
-                intensiveScrollSignal += 1
-            }
-            2 -> {
-                startRepeatCurrent(ep, lines, 3)
-                toast("连播 3 遍当前句，跟着读。")
-            }
-            3 -> intensiveBlind = false
-        }
-    }
-
-    fun resetIntensive(episodeId: String) {
-        saveIntensiveSteps(episodeId, Intensive.defaultSteps())
-        intensiveBlind = false
-        intensiveNote = ""
-        toast("这集的精听进度已清空。")
-    }
-
-    fun updateIntensiveNote(text: String) {
-        intensiveNote = text
-    }
-
-    fun saveIntensiveNote(episodeId: String) {
-        val body = intensiveNote.trim()
-        if (body.isEmpty()) {
-            toast("先写一句复述再保存。")
-            return
-        }
-        val ep = episode(episodeId) ?: return
-        val item = NoteItem(episodeId = ep.id, title = "精听复述", body = body, at = System.currentTimeMillis())
-        val next = notes + item
-        notes = next
-        prefs.notesJson = Intensive.encodeNotes(next)
-        intensiveNote = ""
-        toast("复述已存进本集笔记。")
-    }
-
-    // ---------- 句子长按卡：记一条笔记 / 书签 ----------
-
-    fun addLineNote(episode: Episode, en: String, zh: String) {
-        val body = buildString {
-            append(en.trim())
-            if (zh.isNotBlank()) {
-                append("\n")
-                append(zh.trim())
-            }
-        }
-        if (body.isBlank()) return
-        val item = NoteItem(
-            episodeId = episode.id,
-            title = episode.title,
-            body = body,
-            at = System.currentTimeMillis(),
-        )
-        val next = notes + item
-        notes = next
-        prefs.notesJson = Intensive.encodeNotes(next)
-        toast("笔记已保存 · 本集共 ${next.count { it.episodeId == episode.id }} 条")
-    }
-
-    fun isLineBookmarked(episodeId: String, startSec: Double): Boolean =
-        bookmarks.any { Bookmarks.keyOf(it.episodeId, it.startSec) == Bookmarks.keyOf(episodeId, startSec) }
-
-    fun addLineBookmark(episode: Episode, en: String, zh: String, startSec: Double) {
-        val key = Bookmarks.keyOf(episode.id, startSec)
-        if (bookmarks.any { Bookmarks.keyOf(it.episodeId, it.startSec) == key }) {
-            toast("这一句已在书签里")
-            return
-        }
-        val now = System.currentTimeMillis()
-        val item = BookmarkItem(
-            id = "${episode.id}:$now",
-            episodeId = episode.id,
-            episodeTitle = episode.title,
-            showName = show(episode.showId)?.name.orEmpty(),
-            en = en.trim(),
-            zh = zh.trim(),
-            startSec = startSec,
-            at = now,
-        )
-        val next = (bookmarks + item).takeLast(Bookmarks.MAX)
-        bookmarks = next
-        prefs.bookmarksJson = Bookmarks.encode(next)
-        toast("已加为书签 · 共 ${next.size} 条")
-    }
-
-    fun removeLineBookmark(episodeId: String, startSec: Double) {
-        val key = Bookmarks.keyOf(episodeId, startSec)
-        val next = bookmarks.filterNot { Bookmarks.keyOf(it.episodeId, it.startSec) == key }
-        if (next.size == bookmarks.size) return
-        bookmarks = next
-        prefs.bookmarksJson = Bookmarks.encode(next)
-        toast("已移除书签")
-    }
-
-    // ---------- 播放队列（加入 / 移除 / 重排 / 持久化） ----------
-
-    fun isInQueue(episodeId: String): Boolean = episodeId in queueIds
-
-    fun addToQueue(episode: Episode) {
-        if (episode.id in queueIds) {
-            toast("已经在队列里")
-            return
-        }
-        val next = (queueIds + episode.id).takeLast(PlayQueue.MAX)
-        queueIds = next
-        prefs.queueJson = PlayQueue.encode(next)
-        toast("已加入队列 · 接下来 ${next.size} 集")
-    }
-
-    fun removeFromQueue(episodeId: String) {
-        val next = queueIds.filterNot { it == episodeId }
-        if (next.size == queueIds.size) return
-        queueIds = next
-        prefs.queueJson = PlayQueue.encode(next)
-        toast("已移出队列")
-    }
-
-    fun moveQueue(from: Int, to: Int) {
-        if (from !in queueIds.indices || to !in queueIds.indices || from == to) return
-        val next = queueIds.toMutableList()
-        val item = next.removeAt(from)
-        next.add(to, item)
-        queueIds = next
-        prefs.queueJson = PlayQueue.encode(next)
-    }
-
-    fun clearQueue() {
-        if (queueIds.isEmpty()) return
-        queueIds = emptyList()
-        prefs.queueJson = PlayQueue.encode(emptyList())
-        toast("队列已清空")
-    }
-
-    // ---------- 收件箱（订阅节目的最新单集，已读/移除持久化） ----------
+    fun isInQueue(episodeId: String): Boolean = notesController.isInQueue(episodeId)
+    fun addToQueue(episode: Episode) = notesController.addToQueue(episode)
+    fun removeFromQueue(episodeId: String) = notesController.removeFromQueue(episodeId)
+    fun moveQueue(from: Int, to: Int) = notesController.moveQueue(from, to)
+    fun clearQueue() = notesController.clearQueue()
 
     fun inboxItems(): List<Pair<Episode, Show>> {
         if (!autoInbox) return emptyList()
@@ -2823,96 +2541,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return out.take(12)
     }
 
-    fun markInboxRead(episodeId: String) {
-        if (episodeId in inboxReadIds) return
-        val next = inboxReadIds + episodeId
-        inboxReadIds = next
-        prefs.inboxReadJson = InboxStore.encode(next)
-    }
+    fun markInboxRead(episodeId: String) = notesController.markInboxRead(episodeId)
+    fun markInboxUnread(episodeId: String) = notesController.markInboxUnread(episodeId)
+    fun removeFromInbox(episodeId: String) = notesController.removeFromInbox(episodeId)
 
-    fun markInboxUnread(episodeId: String) {
-        val next = inboxReadIds - episodeId
-        inboxReadIds = next
-        prefs.inboxReadJson = InboxStore.encode(next)
-    }
-
-    fun removeFromInbox(episodeId: String) {
-        val next = inboxRemovedIds + episodeId
-        inboxRemovedIds = next
-        prefs.inboxRemovedJson = InboxStore.encode(next)
-        toast("已从收件箱移除")
-    }
-    // ---------- 生词本（查词卡加入 / 编辑释义 / 已掌握 / 移除） ----------
-
-    fun findVocab(word: String): VocabItem? =
-        vocab.firstOrNull { VocabStore.keyOf(it.word) == VocabStore.keyOf(word) }
-
-    fun addOrUpdateVocab(
-        word: String,
-        meaning: String,
-        episodeId: String,
-        context: String,
-        startSec: Double,
-    ) {
-        val clean = word.trim()
-        if (clean.isEmpty()) return
-        val key = VocabStore.keyOf(clean)
-        val now = System.currentTimeMillis()
-        val trimmedMeaning = meaning.trim()
-        val existing = vocab.firstOrNull { VocabStore.keyOf(it.word) == key }
-        val next = if (existing != null) {
-            vocab.map {
-                if (VocabStore.keyOf(it.word) == key) {
-                    it.copy(
-                        word = clean,
-                        meaning = trimmedMeaning.ifBlank { it.meaning },
-                        episodeId = episodeId.ifBlank { it.episodeId },
-                        context = context.ifBlank { it.context },
-                        startSec = if (startSec >= 0.0) startSec else it.startSec,
-                    )
-                } else it
-            }
-        } else {
-            val item = VocabItem(
-                word = clean,
-                meaning = trimmedMeaning,
-                episodeId = episodeId,
-                context = context,
-                startSec = startSec,
-                known = false,
-                at = now,
-            )
-            listOf(item) + vocab
-        }
-        val capped = next.take(VocabStore.MAX)
-        vocab = capped
-        prefs.vocabJson = VocabStore.encode(capped)
-        toast(if (existing != null) "已更新「$clean」释义" else "已加入生词本 · 共 ${capped.size} 个")
-    }
-
-    fun toggleVocabKnown(word: String) {
-        val key = VocabStore.keyOf(word)
-        var changed: VocabItem? = null
-        val next = vocab.map {
-            if (VocabStore.keyOf(it.word) == key) {
-                it.copy(known = !it.known).also { updated -> changed = updated }
-            } else it
-        }
-        if (changed == null) return
-        vocab = next
-        prefs.vocabJson = VocabStore.encode(next)
-        toast(if (changed!!.known) "已标记为已掌握" else "改回学习中")
-    }
-
-    fun removeVocab(word: String) {
-        val key = VocabStore.keyOf(word)
-        val next = vocab.filterNot { VocabStore.keyOf(it.word) == key }
-        if (next.size == vocab.size) return
-        vocab = next
-        prefs.vocabJson = VocabStore.encode(next)
-        toast("已从生词本移除")
-    }
-
+    fun findVocab(word: String): VocabItem? = notesController.findVocab(word)
+    fun addOrUpdateVocab(word: String, meaning: String, episodeId: String, context: String, startSec: Double) =
+        notesController.addOrUpdateVocab(word, meaning, episodeId, context, startSec)
+    fun toggleVocabKnown(word: String) = notesController.toggleVocabKnown(word)
+    fun removeVocab(word: String) = notesController.removeVocab(word)
     private fun clearRepeat() {
         repeatLoop = null
         repeatEpisodeId = null
@@ -3245,9 +2882,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { chartsController.cancel() }
         runCatching { asrController.cancelAll() }
         runCatching { externalFeedsController.cancelAll() }
-        runCatching { radioScheduleLoader.cancel() }
+        runCatching { radioController.cancelAll() }
         listOf(
-            tickJob, radioJob, radioNowPlayingJob, transcriptJob,
+            tickJob, transcriptJob,
         ).forEach { it?.cancel() }
         runCatching { updateProgressFromPlayback(save = true) }
         runCatching { persistListenLog() }
@@ -3257,7 +2894,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        const val RADIO_NOW_PLAYING_POLL_MS = 30_000L
         val SPEED_OPTIONS = listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
         val SEEK_BACK_OPTIONS = listOf(15, 30)
         val SEEK_FORWARD_OPTIONS = listOf(30, 45)
