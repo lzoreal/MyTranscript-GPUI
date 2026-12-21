@@ -1,10 +1,9 @@
 package com.myt.cover.feature.settings
 
-import com.myt.cover.feature.playback.AdSkipController
-import com.myt.cover.feature.library.NotesController
-
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.feature.library.NotesController
+import com.myt.cover.feature.playback.AdSkipController
 import com.myt.cover.reader.AdEdit
 import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.NoteItem

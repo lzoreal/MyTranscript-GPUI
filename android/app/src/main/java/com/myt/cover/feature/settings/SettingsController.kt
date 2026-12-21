@@ -1,9 +1,8 @@
 package com.myt.cover.feature.settings
 
-import com.myt.cover.feature.ui.GlassQuality
-
 import com.myt.cover.data.NetMode
 import com.myt.cover.data.NetRouteRules
+import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.reader.ReaderStyle
 import kotlin.math.abs
 

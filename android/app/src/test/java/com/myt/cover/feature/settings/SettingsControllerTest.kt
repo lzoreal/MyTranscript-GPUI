@@ -1,8 +1,7 @@
 package com.myt.cover.feature.settings
 
-import com.myt.cover.feature.ui.GlassQuality
-
 import com.myt.cover.data.NetMode
+import com.myt.cover.feature.ui.GlassQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

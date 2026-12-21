@@ -1,5 +1,6 @@
 package com.myt.cover.feature.settings
 
+import com.myt.cover.data.PrefsStore
 import com.myt.cover.feature.ai.AiPrefs
 import com.myt.cover.feature.charts.ChartsPrefs
 import com.myt.cover.feature.library.ExternalFeedsPrefs
@@ -10,8 +11,6 @@ import com.myt.cover.feature.playback.AsrPrefs
 import com.myt.cover.feature.playback.FloatingSubtitlePrefs
 import com.myt.cover.feature.radio.RadioPrefs
 import com.myt.cover.feature.ui.ProgressPrefs
-
-import com.myt.cover.data.PrefsStore
 
 class AndroidChartsPrefs(private val p: PrefsStore) : ChartsPrefs {
     override var chartFeedMap: Map<String, String>
