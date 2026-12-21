@@ -180,6 +180,64 @@ class RadioParsingTest {
     }
 
     @Test
+    fun parsesEnrichedCategoriesAndRoundTripsCacheEncoding() {
+        val raw = """
+            [
+              {"stationuuid":"e1","name":"Flaix 93.8","url_resolved":"https://a.example/flaix","tags":"音乐 · 流行 · 热歌","source_tags":"Hits, Pop, Catalan","categories":["music"],"subcategories":["pop","hits"],"country":"Andorra"},
+              {"stationuuid":"e2","name":"中国之声","url_resolved":"http://b.example/cnr","tags":"新闻 · 谈话","source_tags":"news, talk","categories":["news","talk"],"subcategories":["news","talk"],"country":"中国"}
+            ]
+        """.trimIndent()
+        val stations = RadioParsing.parseStations(raw)
+        assertEquals(2, stations.size)
+        assertEquals(listOf("music"), stations[0].categories)
+        assertEquals(listOf("pop", "hits"), stations[0].subcategories)
+        assertTrue(stations[0].matches("pop"))
+        assertTrue(stations[0].matches("jazz").not())
+        assertTrue(stations[1].matches("news"))
+        assertTrue(stations[1].matches("talk"))
+        assertTrue(stations[1].matches("music").not())
+
+        val encoded = RadioParsing.encodeStations(stations)
+        val restored = RadioParsing.parseStations(encoded)
+        assertEquals(stations.map { it.categories to it.subcategories }, restored.map { it.categories to it.subcategories })
+        assertEquals(listOf("pop", "hits"), restored[0].subcategories)
+        assertEquals("音乐 · 流行 · 热歌", restored[0].tags)
+    }
+
+    @Test
+    fun mergesEnrichedTagsIntoHigherPriorityEntryWithSameIdentity() {
+        val online = RadioStation(id = "rb:online", name = "Jazz FM", url = "https://jazz.example/live")
+        val seed = RadioStation(
+            id = "cooltv:jazz", name = "Jazz FM", url = "https://jazz.example/live",
+            tags = "音乐 · 爵士", categories = listOf("music"), subcategories = listOf("jazz"),
+        )
+        val merged = RadioParsing.mergeStations(listOf(online), listOf(seed))
+        assertEquals(1, merged.size)
+        assertEquals("rb:online", merged[0].id)
+        assertEquals("音乐 · 爵士", merged[0].tags)
+        assertTrue(merged[0].matches("jazz"))
+    }
+
+    @Test
+    fun infersClassificationForOnlineAndFallbackStationsMissingSeedMetadata() {
+        val online = RadioStation(id = "rb:new", name = "Smooth Jazz Florida", url = "https://x.example/jazz", tags = "smooth jazz")
+        val scanner = RadioStation(id = "builtin:somafm:scanner", name = "SomaFM SF Police Scanner", url = "https://ice1.somafm.com/scanner-128-mp3", tags = "live, news", homepage = "https://somafm.com/scanner/")
+        val unknown = RadioStation(id = "x", name = "本地未知台", url = "https://x.example/u")
+        val merged = RadioParsing.mergeStations(listOf(online), listOf(scanner, unknown))
+        assertEquals(3, merged.size)
+        assertEquals(listOf("music"), merged[0].categories)
+        assertEquals(listOf("jazz"), merged[0].subcategories)
+        assertEquals("音乐 · 爵士", merged[0].tags)
+        assertTrue(merged[0].matches("jazz"))
+        assertEquals(listOf("news"), merged[1].categories)
+        assertEquals("新闻 · 综合新闻", merged[1].tags)
+        assertTrue(merged[1].matches("news"))
+        assertEquals(listOf("music"), merged[2].categories)
+        assertEquals(listOf("variety"), merged[2].subcategories)
+        assertEquals("音乐 · 综合", merged[2].tags)
+    }
+
+    @Test
     fun stationMonoNeverSplitsSurrogatePairs() {
         // 目录里存在 emoji 开头的台名；按 UTF-16 char 截断会留下孤立高代理项并让无障碍 XML 崩溃。
         assertEquals("RX", stationMono("📻Radio X"))

@@ -76,17 +76,25 @@ struct SharedSeedRow {
     #[serde(default)]
     tags: String,
     #[serde(default)]
+    source_tags: String,
+    #[serde(default)]
+    categories: Vec<String>,
+    #[serde(default)]
+    subcategories: Vec<String>,
+    #[serde(default)]
     bitrate: u32,
     #[serde(default)]
     favicon: String,
 }
 
-/// 共享种子中的一行：`station` 用于 UI，其余键保留完整原始字段供本地过滤，避免展示层截断 tags 后漏检。
+/// 共享种子中的一行：`station` 用于 UI，其余键保留完整分类/来源标签供本地过滤。
 struct SeedStation {
     station: Station,
     name_key: String,
     country_key: String,
     tags_key: String,
+    categories: Vec<String>,
+    subcategories: Vec<String>,
 }
 
 static SHARED_SEED: OnceLock<Vec<SeedStation>> = OnceLock::new();
@@ -135,19 +143,30 @@ fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
         if name.is_empty() || url.is_empty() {
             continue;
         }
-        let raw_tags = row.tags.to_lowercase();
-        let tags: Vec<&str> = row
-            .tags
-            .split(',')
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .take(2)
-            .collect();
+        let raw_tags = format!(
+            "{} {} {} {}",
+            row.source_tags,
+            row.categories.join(" "),
+            row.subcategories.join(" "),
+            row.tags
+        )
+        .to_lowercase();
+        let tags = if row.tags.contains(',') {
+            row.tags
+                .split(',')
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .take(4)
+                .collect::<Vec<_>>()
+                .join(" · ")
+        } else {
+            row.tags.trim().to_string()
+        };
         out.push(SeedStation {
             station: Station {
                 name: name.clone(),
                 country: row.country.trim().to_string(),
-                tags: tags.join(" · "),
+                tags,
                 bitrate: row.bitrate,
                 url,
                 favicon: row.favicon.trim().to_string(),
@@ -155,6 +174,8 @@ fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
             name_key: name.to_lowercase(),
             country_key: row.country.trim().to_lowercase(),
             tags_key: raw_tags,
+            categories: row.categories,
+            subcategories: row.subcategories,
         });
     }
     out
@@ -248,7 +269,10 @@ fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<
             SeedFilter::Country(code) => country_matches(code, &e.country_key),
             SeedFilter::Tag(tag) => {
                 !tag.is_empty()
-                    && (e.tags_key.contains(tag.as_str()) || e.name_key.contains(tag.as_str()))
+                    && (e.categories.iter().any(|c| c.eq_ignore_ascii_case(tag))
+                        || e.subcategories.iter().any(|s| s.eq_ignore_ascii_case(tag))
+                        || e.tags_key.contains(tag.as_str())
+                        || e.name_key.contains(tag.as_str()))
             }
             SeedFilter::Search(q) => {
                 q.is_empty()
@@ -355,9 +379,9 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = r#"[
-      {"stationuuid":"a","name":"Flaix 93.8","url_resolved":"https://a.example/flaix","tags":"Hits, Pop, Catalan","country":"Andorra","bitrate":128,"favicon":"https://a.example/logo.png"},
-      {"stationuuid":"b","name":"中国之声","url_resolved":"http://b.example/cnr","tags":"news, talk, 新闻","country":"中国","bitrate":64,"favicon":""},
-      {"stationuuid":"c","name":"Jazz FM","url_resolved":"https://c.example/jazz","tags":"music, jazz","country":"United Kingdom","bitrate":192,"favicon":""}
+      {"stationuuid":"a","name":"Flaix 93.8","url_resolved":"https://a.example/flaix","tags":"音乐 · 流行 · 热歌","source_tags":"Hits, Pop, Catalan","categories":["music"],"subcategories":["pop","hits"],"country":"Andorra","bitrate":128,"favicon":"https://a.example/logo.png"},
+      {"stationuuid":"b","name":"中国之声","url_resolved":"http://b.example/cnr","tags":"新闻 · 谈话","source_tags":"news, talk, 新闻","categories":["news","talk"],"subcategories":["news","talk"],"country":"中国","bitrate":64,"favicon":""},
+      {"stationuuid":"c","name":"Jazz FM","url_resolved":"https://c.example/jazz","tags":"音乐 · 爵士","source_tags":"music, jazz","categories":["music"],"subcategories":["jazz"],"country":"United Kingdom","bitrate":192,"favicon":""}
     ]"#;
 
     #[test]
@@ -368,9 +392,11 @@ mod tests {
         assert_eq!(flaix.name, "Flaix 93.8");
         assert_eq!(flaix.url, "https://a.example/flaix");
         assert_eq!(flaix.country, "Andorra");
-        assert_eq!(flaix.tags, "Hits · Pop");
+        assert_eq!(flaix.tags, "音乐 · 流行 · 热歌");
         assert_eq!(flaix.bitrate, 128);
         assert_eq!(flaix.favicon, "https://a.example/logo.png");
+        assert_eq!(entries[0].categories, vec!["music"]);
+        assert_eq!(entries[0].subcategories, vec!["pop", "hits"]);
         assert!(entries[0].tags_key.contains("catalan"));
         assert_eq!(entries[1].station.url, "http://b.example/cnr");
     }
@@ -400,6 +426,9 @@ mod tests {
         assert_eq!(q_cn.len(), 1);
         let q_tag = filter_seed_entries(&entries, &radio_search_url("jazz"), 48);
         assert_eq!(q_tag.len(), 1);
+        let q_cn_tag = filter_seed_entries(&entries, &radio_search_url("爵士"), 48);
+        assert_eq!(q_cn_tag.len(), 1);
+        assert_eq!(q_cn_tag[0].name, "Jazz FM");
     }
 
     #[test]
@@ -422,9 +451,36 @@ mod tests {
         assert!(!news.is_empty());
         let jazz = filter_seed_entries(entries, &radio_tag_url("jazz"), 48);
         assert!(!jazz.is_empty());
+        let sports = filter_seed_entries(entries, &radio_tag_url("sports"), 48);
+        assert!(!sports.is_empty());
+        let classical = filter_seed_entries(entries, &radio_tag_url("classical"), 48);
+        assert!(!classical.is_empty());
+        let culture = filter_seed_entries(entries, &radio_tag_url("culture"), 48);
+        assert!(!culture.is_empty());
+        let music = filter_seed_entries(entries, &radio_tag_url("music"), 48);
+        assert_eq!(music.len(), 48);
+        let kids = filter_seed_entries(entries, &radio_tag_url("kids"), 48);
+        assert!(!kids.is_empty());
+        let chinese = filter_seed_entries(entries, &radio_tag_url("chinese"), 48);
+        assert!(!chinese.is_empty());
         let search = filter_seed_entries(entries, &radio_search_url("BBC"), 48);
         assert!(!search.is_empty());
         assert!(search.iter().any(|s| s.name.to_lowercase().contains("bbc")));
+        let search_cn = filter_seed_entries(entries, &radio_search_url("爵士"), 48);
+        assert!(!search_cn.is_empty());
+        assert!(entries.iter().all(|e| !e.categories.is_empty()));
+        assert!(entries.iter().all(|e| !e.subcategories.is_empty()));
+        assert!(entries.iter().all(|e| !e.station.tags.is_empty()));
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.categories.iter().any(|c| c == "news"))
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.subcategories.iter().any(|s| s == "jazz"))
+        );
         assert!(entries.iter().any(|e| e.station.url.starts_with("http://")));
         assert!(
             entries

@@ -80,6 +80,12 @@ private val RADIO_CATS = listOf(
     "news" to "新闻",
     "music" to "音乐",
     "talk" to "谈话",
+    "sports" to "体育",
+    "culture" to "文化",
+    "lifestyle" to "生活",
+    "religion" to "宗教",
+    "entertainment" to "娱乐",
+    "kids" to "少儿",
 )
 
 private val STATION_PALETTE = listOf(

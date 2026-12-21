@@ -221,12 +221,24 @@ impl AppState {
             let tags = [
                 ("pop", "流行"),
                 ("news", "新闻"),
+                ("music", "音乐"),
+                ("talk", "谈话"),
                 ("jazz", "爵士"),
                 ("classical", "古典"),
                 ("rock", "摇滚"),
                 ("electronic", "电子"),
-                ("talk", "谈话"),
                 ("sports", "体育"),
+                ("culture", "文化"),
+                ("lifestyle", "生活"),
+                ("religion", "宗教"),
+                ("entertainment", "娱乐"),
+                ("kids", "少儿"),
+                ("chinese", "华语"),
+                ("hits", "热歌"),
+                ("oldies", "怀旧"),
+                ("dance", "舞曲"),
+                ("folk", "民谣"),
+                ("world", "世界音乐"),
             ];
             let mut tagrow = div()
                 .flex()

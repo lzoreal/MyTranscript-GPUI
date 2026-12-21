@@ -24,9 +24,15 @@ data class RadioStation(
     val bitrate: Int = 0,
     val homepage: String = "",
     val builtin: Boolean = false,
+    val categories: List<String> = emptyList(),
+    val subcategories: List<String> = emptyList(),
 ) {
+    /** 共享种子增强后按一级/二级分类精确匹配；旧缓存或在线兜底仍按标签关键词匹配。 */
     fun matches(category: String): Boolean {
         if (category == "all") return true
+        if (categories.isNotEmpty()) {
+            return categories.contains(category) || subcategories.contains(category)
+        }
         val t = "$tags ${name}".lowercase()
         return when (category) {
             "news" -> t.contains("news") || t.contains("新闻") || t.contains("talk")
@@ -34,9 +40,121 @@ data class RadioStation(
                 t.contains("音乐") || t.contains("classical") || t.contains("electronic")
             "talk" -> t.contains("talk") || t.contains("interview") || t.contains("podcast") || t.contains("谈话") ||
                 t.contains("culture") || t.contains("documentary")
-            else -> true
+            "sports" -> t.contains("sport") || t.contains("体育") || t.contains("deporte")
+            "culture" -> t.contains("culture") || t.contains("文化") || t.contains("art")
+            "lifestyle" -> t.contains("lifestyle") || t.contains("生活") || t.contains("health")
+            "religion" -> t.contains("religion") || t.contains("宗教") || t.contains("christian") || t.contains("gospel")
+            "entertainment" -> t.contains("entertainment") || t.contains("娱乐") || t.contains("comedy")
+            "kids" -> t.contains("kids") || t.contains("children") || t.contains("少儿") || t.contains("儿童")
+            else -> subcategories.contains(category) || tags.split(',', '·', ' ').any { it.trim().equals(category, true) }
         }
     }
+}
+
+/** 共享种子未覆盖的新增在线结果、内置兜底台使用的轻量分类兜底，保证任何来源都带一级/二级分类与中文展示标签。 */
+private val FALLBACK_CAT_ORDER = listOf("news", "music", "talk", "sports", "culture", "lifestyle", "religion", "entertainment", "kids")
+private val FALLBACK_CAT_LABELS = mapOf(
+    "news" to "新闻",
+    "music" to "音乐",
+    "talk" to "谈话",
+    "sports" to "体育",
+    "culture" to "文化",
+    "lifestyle" to "生活",
+    "religion" to "宗教",
+    "entertainment" to "娱乐",
+    "kids" to "少儿",
+)
+private val FALLBACK_SUB_LABELS = mapOf(
+    "news" to "综合新闻",
+    "variety" to "综合",
+    "talk" to "谈话",
+    "sports" to "体育",
+    "culture" to "文化",
+    "lifestyle" to "生活",
+    "religion" to "宗教",
+    "entertainment" to "娱乐",
+    "kids" to "少儿",
+    "jazz" to "爵士",
+    "ambient" to "氛围",
+    "electronic" to "电子",
+    "classical" to "古典",
+    "rock" to "摇滚",
+    "pop" to "流行",
+    "oldies" to "怀旧",
+    "world" to "世界音乐",
+    "latin" to "拉丁",
+    "chillout" to "休闲",
+    "dance" to "舞曲",
+)
+
+private fun RadioStation.withInferredClassification(): RadioStation {
+    if (categories.isNotEmpty() && subcategories.isNotEmpty() && tags.isNotBlank()) return this
+    val t = "$tags $name $homepage".lowercase()
+    fun has(vararg words: String) = words.any { t.contains(it) }
+    val cats = LinkedHashSet<String>()
+    val subs = LinkedHashSet<String>()
+    if (has("news", "noticias", "新闻", "notícias", "notizie")) {
+        cats += "news"
+        subs += "news"
+    }
+    if (has("talk", "spoken", "谈话", "interview", "podcast")) {
+        cats += "talk"
+        subs += "talk"
+    }
+    if (has("sport", "体育", "deporte")) {
+        cats += "sports"
+        subs += "sports"
+    }
+    if (has("relig", "gospel", "christian", "宗教", "quran", "bible")) {
+        cats += "religion"
+        subs += "religion"
+    }
+    if (has("kids", "children", "少儿", "儿童")) {
+        cats += "kids"
+        subs += "kids"
+    }
+    if (has("entertain", "comedy", "娱乐")) {
+        cats += "entertainment"
+        subs += "entertainment"
+    }
+    if (has("culture", "文化", "documentary", "art")) {
+        cats += "culture"
+        subs += "culture"
+    }
+    if (has("lifestyle", "生活", "health")) {
+        cats += "lifestyle"
+        subs += "lifestyle"
+    }
+    var music = false
+    fun musicSub(id: String, vararg words: String) {
+        if (has(*words)) {
+            music = true
+            subs += id
+        }
+    }
+    musicSub("jazz", "jazz", "爵士")
+    musicSub("ambient", "ambient", "drone", "氛围")
+    musicSub("electronic", "electronic", "electro", "synth", "电子")
+    musicSub("classical", "classical", "opera", "古典", "交响")
+    musicSub("rock", "rock", "metal", "摇滚")
+    musicSub("pop", "pop", "流行")
+    musicSub("oldies", "oldies", "retro", "怀旧")
+    musicSub("world", "world", "tiki", "民族", "世界")
+    musicSub("latin", "bossa", "latin", "拉丁")
+    musicSub("chillout", "chill", "lounge", "休闲")
+    musicSub("dance", "dance", "house", "techno", "trance", "edm", "舞曲")
+    if (has("music", "音乐", "音樂", "musique", "musik", "música", "musica")) music = true
+    if (music) cats += "music"
+    if (cats.isEmpty()) {
+        cats += "music"
+        subs += "variety"
+    }
+    val orderedCats = FALLBACK_CAT_ORDER.filter { it in cats }.ifEmpty { cats.toList() }
+    val orderedSubs = subs.toList().ifEmpty { listOf("variety") }
+    val labels = orderedCats.mapNotNull { FALLBACK_CAT_LABELS[it] } +
+        orderedSubs.mapNotNull { FALLBACK_SUB_LABELS[it] }
+    val display = labels.distinct().take(4).joinToString(" · ").ifBlank { tags }
+    return copy(tags = display, categories = orderedCats, subcategories = orderedSubs)
 }
 
 /** 电台 JSON 解析/编码纯逻辑（不碰 Android / 网络），JVM 单测可直接验证。 */
@@ -73,10 +191,28 @@ object RadioParsing {
                     bitrate = obj.optInt("bitrate", 0),
                     homepage = obj.optString("homepage").trim(),
                     builtin = obj.optBoolean("builtin", false),
+                    categories = parseStringList(obj, "categories"),
+                    subcategories = parseStringList(obj, "subcategories"),
                 )
             )
         }
         return out
+    }
+
+    private fun parseStringList(obj: JSONObject, key: String): List<String> {
+        val arr = obj.optJSONArray(key)
+        if (arr != null) {
+            val out = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i).trim()
+                if (v.isNotEmpty()) out.add(v)
+            }
+            return out
+        }
+        // 兼容旧缓存/旧种子逗号分隔字符串。
+        val raw = obj.optString(key).trim()
+        if (raw.isEmpty()) return emptyList()
+        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     fun encodeStations(stations: List<RadioStation>): String {
@@ -95,6 +231,8 @@ object RadioParsing {
                     .put("bitrate", s.bitrate)
                     .put("homepage", s.homepage)
                     .put("builtin", s.builtin)
+                    .put("categories", JSONArray(s.categories))
+                    .put("subcategories", JSONArray(s.subcategories))
             )
         }
         return array.toString()
@@ -116,17 +254,41 @@ object RadioParsing {
 
     /** 合并目录：primary 优先保留，再按直播流 URL、主页+台名根、台名根+国家去重补入 extras，保证多目录不重复也不误伤同名异地台。 */
     fun mergeStations(primary: List<RadioStation>, extras: List<RadioStation>, category: String = "all"): List<RadioStation> {
-        val out = primary.toMutableList()
+        val extrasReady = extras.map { s ->
+            if (s.categories.isEmpty() || s.subcategories.isEmpty() || s.tags.isBlank()) {
+                s.withInferredClassification()
+            } else {
+                s
+            }
+        }
+        val byKey = HashMap<String, RadioStation>()
+        for (s in extrasReady) {
+            for (k in stationKeys(s)) byKey.putIfAbsent(k, s)
+        }
+        // 在线结果/缓存/内置兜底优先级更高但可能缺分类；命中同一台时把共享种子的分类与展示标签补回来。
+        val out = primary.map { s ->
+            if (s.categories.isNotEmpty()) s
+            else stationKeys(s).firstNotNullOfOrNull { byKey[it] }?.let { enriched ->
+                if (enriched.categories.isEmpty()) s
+                else s.copy(tags = enriched.tags, categories = enriched.categories, subcategories = enriched.subcategories)
+            } ?: s
+        }.toMutableList()
         val keys = HashSet<String>()
         primary.forEach { keys.addAll(stationKeys(it)) }
-        extras.filter { category == "all" || it.matches(category) }.forEach { s ->
+        extrasReady.filter { category == "all" || it.matches(category) }.forEach { s ->
             val k = stationKeys(s)
             if (k.none { it in keys }) {
                 out.add(s)
                 keys.addAll(k)
             }
         }
-        return out
+        return out.map { s ->
+            if (s.categories.isEmpty() || s.subcategories.isEmpty() || s.tags.isBlank()) {
+                s.withInferredClassification()
+            } else {
+                s
+            }
+        }
     }
 
     private fun stationKeys(s: RadioStation): List<String> {

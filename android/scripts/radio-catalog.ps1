@@ -156,13 +156,28 @@ function Scroll-WallTop {
     for ($i = 0; $i -lt 5; $i++) { Adb shell input swipe 540 520 540 1560 420; Start-Sleep -Milliseconds 280 }
     Start-Sleep -Milliseconds 500
 }
-function Tap-Category([string]$key) {
+function Swipe-Chips([int]$dir) {
     $xml = Get-UiXml
-    $node = $xml.SelectNodes('//node[@text]') | Where-Object {
-        if ($key -eq "all") { $_.text -match '^全部 \d+$' } else { $_.text -eq $key }
+    $anchor = $xml.SelectNodes('//node[@text]') | Where-Object {
+        $_.text -eq "收藏" -or $_.text -match '^全部 \d+$' -or $_.text -in @("新闻", "音乐", "谈话", "体育", "少儿")
     } | Select-Object -First 1
-    if ($null -eq $node) { throw "category chip not found: $key" }
-    Tap-Node $node
+    $cy = 520
+    if ($null -ne $anchor -and $anchor.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
+        $cy = [int](([int]$Matches[2] + [int]$Matches[4]) / 2)
+    }
+    if ($dir -lt 0) { Adb shell input swipe 980 $cy 100 $cy 320 } else { Adb shell input swipe 100 $cy 980 $cy 320 }
+    Start-Sleep -Milliseconds 350
+}
+function Tap-Category([string]$key) {
+    for ($i = 0; $i -lt 7; $i++) {
+        $xml = Get-UiXml
+        $node = $xml.SelectNodes('//node[@text]') | Where-Object {
+            if ($key -eq "all") { $_.text -match '^全部 \d+$' } else { $_.text -eq $key }
+        } | Select-Object -First 1
+        if ($null -ne $node) { Tap-Node $node; return }
+        if ($key -eq "all") { Swipe-Chips 1 } else { Swipe-Chips -1 }
+    }
+    throw "category chip not found: $key"
 }
 function Read-Cache {
     $until = (Get-Date).AddSeconds(15)
@@ -183,11 +198,23 @@ function Read-Cache {
     return @()
 }
 function Matches-Category($s, [string]$cat) {
+    $cats = @($s.categories)
+    $subs = @($s.subcategories)
+    if ($cats.Count -gt 0) {
+        return ($cats -contains $cat -or $subs -contains $cat)
+    }
+    # 旧缓存兜底：无增强分类时按标签/台名启发式。
     $t = "$($s.tags) $($s.name)".ToLower()
     switch ($cat) {
         "news" { return ($t -match 'news|新闻|talk') }
         "music" { return ($t -match 'music|jazz|rock|pop|音乐|classical|electronic') }
         "talk" { return ($t -match 'talk|interview|podcast|谈话|culture|documentary') }
+        "sports" { return ($t -match 'sport|体育|deporte') }
+        "culture" { return ($t -match 'culture|文化|art') }
+        "lifestyle" { return ($t -match 'lifestyle|生活|health') }
+        "religion" { return ($t -match 'religion|宗教|christian|gospel') }
+        "entertainment" { return ($t -match 'entertainment|娱乐|comedy') }
+        "kids" { return ($t -match 'kids|children|少儿|儿童') }
     }
     return $true
 }
@@ -211,7 +238,7 @@ function Open-Station([string]$name) {
 try {
     Clean-App
     Open-RadioWall
-    $h = Wait-HeaderCount -Seconds 35
+    $h = Wait-HeaderCount -Seconds 75
     $total = $h.count
     Check "catalog-size-expanded" ($total -ge 36000) "got [$($h.line)]"
 
@@ -220,6 +247,10 @@ try {
 
     $catalog = Read-Cache
     Check "catalog-cache-count-matches-ui" ($catalog.Count -eq $total) "cache=$($catalog.Count) ui=$total"
+    $missingCats = @($catalog | Where-Object { @($_.categories).Count -eq 0 -or @($_.subcategories).Count -eq 0 }).Count
+    $missingTags = @($catalog | Where-Object { "$($_.tags)".Trim() -eq "" }).Count
+    Check "catalog-cache-has-hierarchical-categories" ($missingCats -eq 0) "missing=$missingCats"
+    Check "catalog-cache-has-display-tags" ($missingTags -eq 0) "missing=$missingTags"
 
     $somaCount = @($catalog | Where-Object { $_.homepage -like 'https://somafm.com/*' }).Count
     $deroCount = @($catalog | Where-Object { $_.stationuuid -like 'deroverda:*' }).Count
@@ -254,7 +285,9 @@ try {
     $cats = @(
         @{ key = "news"; label = "新闻"; shot = "radio-catalog-news.png" },
         @{ key = "music"; label = "音乐"; shot = "radio-catalog-music.png" },
-        @{ key = "talk"; label = "谈话"; shot = "radio-catalog-talk.png" }
+        @{ key = "talk"; label = "谈话"; shot = "radio-catalog-talk.png" },
+        @{ key = "sports"; label = "体育"; shot = "radio-catalog-sports.png" },
+        @{ key = "kids"; label = "少儿"; shot = "radio-catalog-kids.png" }
     )
     foreach ($c in $cats) {
         $expected = @($catalog | Where-Object { Matches-Category $_ $c.key }).Count
