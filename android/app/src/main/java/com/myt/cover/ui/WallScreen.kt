@@ -225,6 +225,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .height(38.dp)
                     .clip(segShape)
                     .background(Color(0x5208080A))
+                    .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF14181D), tintAlpha = 0.34f)
                     .border(0.8.dp, WallSegBorderBrush, segShape)
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +238,8 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                             .fillMaxHeight()
                             .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) Tokens.A22 else Color.Transparent),
+                            .background(if (on) Tokens.A22 else Color.Transparent)
+                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF232A31), tintAlpha = 0.30f) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
