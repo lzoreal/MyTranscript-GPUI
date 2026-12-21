@@ -132,6 +132,19 @@ try {
     $t = Open-Reader
     Expect "reader-opened" @("文字稿", "*本地真实文字稿*", "Are you prepared to have your mind expanded*") $t
 
+    # 0. 二级工具行可收起/展开：收起后只留入口，再展开恢复工具 chips
+    Expect "reader-tools-expanded" @("工具 · 收起", "精听", "查词", "摘录当前句") $t
+    & $AdbBin -s $Serial exec-out screencap -p > (Join-Path $outDir "reader-tools-expanded.png")
+    Tap-Text "工具 · 收起"
+    Start-Sleep -Milliseconds 500
+    $t = Wait-Pattern "工具 · 展开" 5
+    Expect "reader-tools-collapsed" @("工具 · 展开", "文字稿", "*本地真实文字稿*") $t @("精听", "查词", "摘录当前句", "复读当前句")
+    & $AdbBin -s $Serial exec-out screencap -p > (Join-Path $outDir "reader-tools-collapsed.png")
+    Tap-Text "工具 · 展开"
+    Start-Sleep -Milliseconds 500
+    $t = Wait-Pattern "工具 · 收起" 5
+    Expect "reader-tools-reexpanded" @("工具 · 收起", "精听", "查词", "摘录当前句") $t
+
     # 1. 更多面板：原型 rdmore 六项全部到位
     $ok = Wait-NodeDesc "更多文字稿操作" 6
     Expect-True "reader-more-button-visible" $ok "找不到 content-desc=更多文字稿操作"

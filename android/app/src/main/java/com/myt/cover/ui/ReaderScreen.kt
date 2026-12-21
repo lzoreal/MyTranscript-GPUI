@@ -101,6 +101,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var adSheet by remember(episodeId) { mutableStateOf(false) }
     var lineTarget by remember(episodeId) { mutableStateOf<LineTarget?>(null) }
     var rdTab by remember(episodeId) { mutableStateOf("text") }
+    var toolsExpanded by remember(episodeId) { mutableStateOf(true) }
     var wordLookupMode by remember(episodeId) { mutableStateOf(false) }
     var wordTarget by remember(episodeId) { mutableStateOf<WordTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
@@ -392,78 +393,94 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChip(
-                    text = if (vm.intensiveCollapsed) "精听" else "精听 · 收起",
-                    selected = !vm.intensiveCollapsed,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = { vm.toggleIntensive(episodeId) },
-                )
-                FilterChip(
-                    text = if (wordLookupMode) "查词中 · 点单词" else "查词",
-                    selected = wordLookupMode,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = {
-                        wordLookupMode = !wordLookupMode
-                        if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
-                    },
-                )
-                FilterChip(
-                    text = "摘录当前句",
+                    text = if (toolsExpanded) "工具 · 收起" else "工具 · 展开",
                     selected = false,
                     height = 28.dp,
                     compact = true,
-                    onClick = { vm.captureExcerptHere(episodeId) },
+                    onClick = { toolsExpanded = !toolsExpanded },
                 )
-                FilterChip(
-                    text = "摘录本 · ${vm.excerpts.size}",
-                    selected = false,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = { vm.openExcerpts() },
-                )
-                FilterChip(
-                    text = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
-                    selected = vm.repeatLoop != null,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = {
-                        if (vm.repeatLoop != null) {
-                            vm.stopRepeat()
-                        } else if (lines.isNotEmpty()) {
-                            // 点击时再读播放进度，组合阶段不订阅 tick。
-                            val pos = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
-                            val idx = findLineIndex(lines, pos / 1000.0)
-                            if (idx >= 0) {
-                                vm.repeatLine(episodeId, idx, 3)
-                            } else {
-                                vm.toast("这一集还没有可复读的文字稿。")
-                            }
-                        } else {
-                            vm.toast("这一集还没有可复读的文字稿。")
-                        }
-                    },
-                )
-                FilterChip(
-                    text = "本集问答",
-                    selected = false,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = { askSheet = true },
-                )
-                FilterChip(
-                    text = "广告区间",
-                    selected = false,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = { adSheet = true },
-                )
+                if (toolsExpanded) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            text = if (vm.intensiveCollapsed) "精听" else "精听 · 收起",
+                            selected = !vm.intensiveCollapsed,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = { vm.toggleIntensive(episodeId) },
+                        )
+                        FilterChip(
+                            text = if (wordLookupMode) "查词中 · 点单词" else "查词",
+                            selected = wordLookupMode,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = {
+                                wordLookupMode = !wordLookupMode
+                                if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
+                            },
+                        )
+                        FilterChip(
+                            text = "摘录当前句",
+                            selected = false,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = { vm.captureExcerptHere(episodeId) },
+                        )
+                        FilterChip(
+                            text = "摘录本 · ${vm.excerpts.size}",
+                            selected = false,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = { vm.openExcerpts() },
+                        )
+                        FilterChip(
+                            text = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
+                            selected = vm.repeatLoop != null,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = {
+                                if (vm.repeatLoop != null) {
+                                    vm.stopRepeat()
+                                } else if (lines.isNotEmpty()) {
+                                    // 点击时再读播放进度，组合阶段不订阅 tick。
+                                    val pos = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
+                                    val idx = findLineIndex(lines, pos / 1000.0)
+                                    if (idx >= 0) {
+                                        vm.repeatLine(episodeId, idx, 3)
+                                    } else {
+                                        vm.toast("这一集还没有可复读的文字稿。")
+                                    }
+                                } else {
+                                    vm.toast("这一集还没有可复读的文字稿。")
+                                }
+                            },
+                        )
+                        FilterChip(
+                            text = "本集问答",
+                            selected = false,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = { askSheet = true },
+                        )
+                        FilterChip(
+                            text = "广告区间",
+                            selected = false,
+                            height = 28.dp,
+                            compact = true,
+                            onClick = { adSheet = true },
+                        )
+                    }
+                }
             }
             if (!vm.intensiveCollapsed) {
                 IntensivePanel(vm, episodeId, lines)
