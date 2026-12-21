@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.feature.CoverLoader
+import com.myt.cover.feature.liquidGlassSurface
 import com.myt.cover.model.Show
 import kotlin.math.PI
 import kotlin.math.cos
@@ -534,6 +535,7 @@ fun CircleButton(
             .then(clickModifier)
             .clip(CircleShape)
             .then(fillModifier)
+            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1A2229), tintAlpha = 0.34f) else Modifier)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -548,6 +550,7 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShap
     this
         .clip(shape)
         .background(Tokens.Glass)
+        .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF1A2229), tintAlpha = 0.42f)
         .border(
             width = 0.8.dp,
             brush = Brush.verticalGradient(

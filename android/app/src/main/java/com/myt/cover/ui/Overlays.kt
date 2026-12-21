@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.myt.cover.AppViewModel
+import com.myt.cover.feature.liquidGlassSurface
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Screen
@@ -541,6 +542,7 @@ private fun DockPill(
             .clip(shape)
             .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
+            .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f)
             .border(
                 width = 0.8.dp,
                 brush = DockPillBorderBrush,

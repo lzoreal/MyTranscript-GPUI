@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.feature.liquidGlassSurface
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -314,8 +316,9 @@ fun GlassSheet(
                 .fillMaxWidth()
                 .heightIn(max = maxHeight * 0.86f)
                 .clip(topShape)
-                .background(Color(0xFB1A2229))
+                .background(Color(0xE61A2229))
                 .background(sheetFillBrush)
+                .liquidGlassSurface(cornerRadius = 20.dp, tint = Color(0xFF1A2229), tintAlpha = 0.50f)
                 .border(
                     width = 0.8.dp,
                     brush = sheetBorderBrush,
