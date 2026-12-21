@@ -582,8 +582,9 @@ pub struct Ui {
     poster_locate_seq: u64,
     /// 海报墙当前唯一在播瓦片 key（真壳 `syncPlayingTiles` 只标一张；墙上有同节目副本时也只展开/显示歌词一份）
     poster_playing_key: Option<usize>,
-    /// 刚移出 hover 的瓦片 `(key, 时刻)`：驱动 560ms 封面缩回/斜光淡出，而不是瞬间消失
-    poster_hover_out: Option<(usize, std::time::Instant)>,
+    /// 刚移出 hover 的瓦片 `(key, 时刻, 动画序号)`：每张卡各自保留 560ms 缩回/斜光淡出，
+    /// 移动到下一张卡时不会把上一张的退出动画掐断成瞬间复位。
+    poster_hover_out: Vec<(usize, std::time::Instant, u64)>,
     /// hover 状态切换代次：GPUI 动画 id 会缓存完成态，每次移入/移出都要换新 id 才会重播
     poster_hover_gen: u64,
     /// 点选放大代次：同一张卡反复展开时，底部操作条的入场动画也要重播
@@ -815,7 +816,7 @@ impl Ui {
             poster_locate_flash: None,
             poster_locate_seq: 0,
             poster_playing_key: None,
-            poster_hover_out: None,
+            poster_hover_out: Vec::new(),
             poster_hover_gen: 0,
             poster_peek_seq: 0,
             poster_enter_sig: None,
@@ -1727,10 +1728,10 @@ impl Ui {
     pub fn poster_playing_key_mut(&mut self) -> &mut Option<usize> {
         &mut self.poster_playing_key
     }
-    pub fn poster_hover_out(&self) -> Option<(usize, std::time::Instant)> {
-        self.poster_hover_out
+    pub fn poster_hover_out(&self) -> &[(usize, std::time::Instant, u64)] {
+        &self.poster_hover_out
     }
-    pub fn poster_hover_out_mut(&mut self) -> &mut Option<(usize, std::time::Instant)> {
+    pub fn poster_hover_out_mut(&mut self) -> &mut Vec<(usize, std::time::Instant, u64)> {
         &mut self.poster_hover_out
     }
     pub fn poster_enter_sig(&self) -> Option<(u64, crate::theme::Pack)> {

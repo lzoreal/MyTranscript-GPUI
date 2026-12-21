@@ -1011,9 +1011,9 @@ impl AppState {
     /// 清掉瓦片悬停态并代次 +1：滚轮/拖动让瓦片从静止指针下移走后，
     /// GPUI 不会补发 hover leave，旧卡会残留推近/右上快捷钮，直到下次鼠标移动。
     fn poster_clear_hover(&mut self) {
-        if self.ui.poster_hover_tile().is_some() || self.ui.poster_hover_out().is_some() {
+        if self.ui.poster_hover_tile().is_some() || !self.ui.poster_hover_out().is_empty() {
             *self.ui.poster_hover_tile_mut() = None;
-            *self.ui.poster_hover_out_mut() = None;
+            self.ui.poster_hover_out_mut().clear();
             *self.ui.poster_hover_gen_mut() += 1;
         }
     }
@@ -1663,13 +1663,15 @@ impl AppState {
         let enter_start = self.ui.poster_enter_at().unwrap_or(now_render);
         let enter_ms_elapsed = now_render.duration_since(enter_start).as_secs_f32() * 1000.;
         let enter_active = enter_ms_elapsed < 800.;
-        // 刚移出 hover 的瓦片保留 560ms 缩回/斜光淡出
-        let hover_out = self.ui.poster_hover_out();
-        let hover_out_key = hover_out
-            .and_then(|(k, t0)| (now_render.duration_since(t0).as_secs_f32() < 0.70).then_some(k));
-        if hover_out.is_some() && hover_out_key.is_none() {
-            *self.ui.poster_hover_out_mut() = None;
-        }
+        // 刚移出 hover 的瓦片各自保留 560ms 缩回/斜光淡出（真壳每张卡独立 transition）
+        let hover_out = self.ui.poster_hover_out().to_vec();
+        let hover_out_seq = |key: usize| -> Option<u64> {
+            hover_out
+                .iter()
+                .rev()
+                .find(|(k, t0, _)| *k == key && now_render.duration_since(*t0).as_secs_f32() < 0.70)
+                .map(|(_, _, seq)| *seq)
+        };
         let open_pan = self
             .ui
             .poster_cam()
@@ -2292,11 +2294,19 @@ impl AppState {
                             && !peek_in_flight
                             && !expanded
                             && !is_playing_tile;
-                        let hover_out_active = ((hover_out_key == Some(key) && !hovered)
+                        let hover_out_seq = hover_out_seq(key);
+                        let hover_out_active = ((hover_out_seq.is_some() && !hovered)
                             || (hovered && wall_busy))
                             && !peek_in_flight
                             && !expanded
                             && !is_playing_tile;
+                        let hover_motion_gen = if hover_fx {
+                            hover_gen
+                        } else if let Some(seq) = hover_out_seq {
+                            seq
+                        } else {
+                            hover_gen
+                        };
                         let item_visible = col_left + x < avail
                             && col_left + x + w > 0.
                             && y < vh_now
@@ -2360,7 +2370,7 @@ impl AppState {
                             let slug_e = slug_c.clone();
                             let anim_id = gpui::ElementId::Name(
                                 format!(
-                                    "poster-art-{}-{key}-{hover_gen}",
+                                    "poster-art-{}-{key}-{hover_motion_gen}",
                                     if dir_in { "in" } else { "out" }
                                 )
                                 .into(),
@@ -2582,7 +2592,7 @@ impl AppState {
                             content
                                 .with_animation(
                                     gpui::ElementId::Name(
-                                        format!("poster-lift-in-{key}-{hover_gen}").into(),
+                                        format!("poster-lift-in-{key}-{hover_motion_gen}").into(),
                                     ),
                                     Animation::new(crate::motion::anim_dur(320))
                                         .with_easing(poster_ease),
@@ -2593,7 +2603,7 @@ impl AppState {
                             content
                                 .with_animation(
                                     gpui::ElementId::Name(
-                                        format!("poster-lift-out-{key}-{hover_gen}").into(),
+                                        format!("poster-lift-out-{key}-{hover_motion_gen}").into(),
                                     ),
                                     Animation::new(crate::motion::anim_dur(320))
                                         .with_easing(poster_ease),
@@ -2653,19 +2663,32 @@ impl AppState {
                             .active(|d| d.opacity(0.95))
                             .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                                 let cur = this.ui.poster_hover_tile();
+                                let now = std::time::Instant::now();
                                 if *on {
                                     if cur != Some(key) {
                                         *this.ui.poster_hover_tile_mut() = Some(key);
-                                        *this.ui.poster_hover_out_mut() = None;
+                                        // 不清上一张卡的退出记录：让它继续走完 560ms 缩回；
+                                        // 同时把同 key 的旧记录替换掉并清掉过期项，避免队列无限增长。
+                                        this.ui.poster_hover_out_mut().retain(|(k, t0, _)| {
+                                            *k != key
+                                                && now.duration_since(*t0).as_secs_f32() < 0.70
+                                        });
                                         *this.ui.poster_hover_gen_mut() += 1;
                                         cx.notify();
                                     }
                                 } else if cur == Some(key) {
                                     *this.ui.poster_hover_tile_mut() = None;
-                                    // 记录移出时刻：封面 560ms 真实缩回 / 斜光 180ms 淡出 / 文字 320ms 落回
-                                    *this.ui.poster_hover_out_mut() =
-                                        Some((key, std::time::Instant::now()));
-                                    *this.ui.poster_hover_gen_mut() += 1;
+                                    // 记录移出时刻与独立动画序号：封面 560ms 真实缩回 / 斜光 180ms 淡出 / 文字 320ms 落回。
+                                    // 其他瓦片随后移入只会推进全局 hover_gen，不会改写这里的序号而重启退出动画。
+                                    let seq = {
+                                        let g = this.ui.poster_hover_gen_mut();
+                                        *g += 1;
+                                        *g
+                                    };
+                                    this.ui.poster_hover_out_mut().retain(|(k, t0, _)| {
+                                        *k != key && now.duration_since(*t0).as_secs_f32() < 0.70
+                                    });
+                                    this.ui.poster_hover_out_mut().push((key, now, seq));
                                     cx.notify();
                                 }
                             }))
@@ -2794,7 +2817,8 @@ impl AppState {
                                         ))
                                         .with_animation(
                                             gpui::ElementId::Name(
-                                                format!("poster-sweep-in-{key}-{hover_gen}").into(),
+                                                format!("poster-sweep-in-{key}-{hover_motion_gen}")
+                                                    .into(),
                                             ),
                                             Animation::new(crate::motion::anim_dur(460))
                                                 .with_easing(poster_ease),
@@ -2821,8 +2845,10 @@ impl AppState {
                                         ))
                                         .with_animation(
                                             gpui::ElementId::Name(
-                                                format!("poster-sweep-out-{key}-{hover_gen}")
-                                                    .into(),
+                                                format!(
+                                                    "poster-sweep-out-{key}-{hover_motion_gen}"
+                                                )
+                                                .into(),
                                             ),
                                             Animation::new(crate::motion::anim_dur(180))
                                                 .with_easing(gpui::ease_out_quint()),
@@ -3025,7 +3051,8 @@ impl AppState {
                             card = card.child(
                                 act.with_animation(
                                     gpui::ElementId::Name(
-                                        format!("poster-act-in-{variant}-{n}-{hover_gen}").into(),
+                                        format!("poster-act-in-{variant}-{n}-{hover_motion_gen}")
+                                            .into(),
                                     ),
                                     Animation::new(crate::motion::anim_dur(180))
                                         .with_easing(gpui::ease_out_quint()),
