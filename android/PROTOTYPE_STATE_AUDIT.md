@@ -3,6 +3,16 @@
 对照对象：`D:\MyTranscript\prototypes\cover-tint-2026`
 （`CONTRACT.md`、`app.js` 的 `FRAMES` / `S` 默认值 / `delegate()`、`data.js` 的 `SEARCH_TABS` / 设置分组数据）。
 
+## 当前有效结论（2026-12-22）
+
+> 本文按时间倒序/顺序保留历史收尾日志；下方旧条目中已被后续实现取代的口径**不再代表现状**，以本摘要为准：
+
+- **在线 LLM / Gemini**：已落地 `data/AiGemini.kt` + `data/AiSecretStore.kt`（Key 加密、密码掩码、测试连接、AI 广告扫描 / 章节 / 本集问答 / 查词释义），并有 `scripts/ai-success.ps1` 回环 mock 30 项断言（见「收尾记录 · 十二」）。
+- **外部插件包**：已落地 `data/PluginManifest.kt` 声明式清单（`.json`/`.zip` 校验、能力白名单、启停/移除）；仅登记清单与能力展示，**不执行第三方脚本**（见「收尾记录 · 十」）。
+- **云同步 / 数据管理**：已落地 `data/WebDav.kt` + `data/WebDavSecretStore.kt`、自动备份（保留 7 份）、CSV/Markdown 导出；`scripts/webdav-sync.ps1` 回环 mock 18 项断言（见「收尾记录 · 十 / 十一」）。
+- **明文网络策略**：现行主清单 `usesCleartextTraffic="true"` 且 `network_security_config.xml` 全局 `cleartextTrafficPermitted="true"`（公共 HTTP 电台可用，debug/release 一致）；凭据类请求（Gemini / WebDAV）在 `NetRoute` 中按 `NetKind.CREDENTIAL` 强制 HTTPS（2026-12-22 安全修复）。旧日志里「release `usesCleartextTraffic=false` / 仅 debug 放行回环」已失效。
+- **测试口径**：2026-12-22 实测 `:app:testDebugUnitTest` 全工程 **487 条 / 69 suites / failures=0**；历史日志中的 120/166 等数字是当时快照。
+
 ## 为什么之前漏掉「底栏展开态」
 
 逐页截图只能覆盖「路由 × 默认状态」。原型里有大量**只在交互后出现的状态**：
@@ -131,7 +141,7 @@
   - `WallScreen.kt` 接入 `WallRules.cellPx/pitchPx` 与 4 格块索引，删除缩放后强制回首页 hero 的重置；捏合时记录手势质心、松手按 `anchoredOffset` 保持锚点再 `applyWallCols`。播客墙同步密度分级：Tiny 不再渲染编辑卡、封面角标/音柱隐藏，hero 进入紧凑态（按原型 CSS 隐藏 title/show/play，只留「继续收听 / 全部」与进度行）；Mid 保持分类/节目名/时长；Big 编辑卡放大并增加最新一集标题（3 行节目名 + 2 行集名 + 时长）、封面角标放大。
   - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 120 项 / 23 suites / failures=0；MuMu 实测 4 栏 Mid（2 宽格带台名）、6 栏 Tiny 铺满、2 栏 Big（两行台名 + 格式行），以及 `sendevent /dev/input/event4` 注入双指捏合使 `wall_cols` 由 2 落盘为 5 且锚点内容不跳回首页；播客墙实测 8 栏纯封面、2 栏 Big 编辑卡含最新集标题与时长。截图 `out/mobile/radio-wall-v2-4cols.png`、`radio-wall-v2-6cols-fixed.png`、`radio-wall-v2-2cols.png`、`radio-pinch-after.png`、`wall-podcast-8cols-density.png`、`wall-podcast-2cols-density.png`。
 - **最终回归**：`polish-menus=13/13`、`library-view=29/29`、`state-matrix=17/17`、`empty-error=6/6`、`press=9/9`（亮度比 1.03–1.13）、`floating-proxy=16/16`。运行 `press-regression.ps1` 前需 `pm grant com.myt.cover android.permission.POST_NOTIFICATIONS`（`pm clear` 会收回该运行时权限并弹系统通知授权框）。
-- **仍未完成**：真机 60fps 逐帧复核（无真机，MuMu 为软件渲染基线，封面墙 p50 113ms / janky 31.58%）；其余逐屏视觉/交互细节继续按双图六维巡检滚动处理；在线 LLM/Gemini、外部插件包加载、云同步仍为文档明确限制；电台 Big 档「正在播的那档」暂用频道 tags/固定文案，`RadioStation` 尚无真实节目单字段。
+- **仍未完成（已过期，见顶部「当前有效结论」）**：真机 60fps 逐帧复核（无真机，MuMu 为软件渲染基线，封面墙 p50 113ms / janky 31.58%）；其余逐屏视觉/交互细节继续按双图六维巡检滚动处理；~~在线 LLM/Gemini、外部插件包加载、云同步仍为文档明确限制~~（均已落地：Gemini 见「十二」、外部插件清单见「十」、WebDAV 见「十/十一」）；电台 Big 档「正在播的那档」暂用频道 tags/固定文案，`RadioStation` 尚无真实节目单字段。
 
 ## 收尾记录（2026-12-20 晚 · 七）
 
@@ -186,7 +196,7 @@
   - `CoverRepository.kt`：资产封面优先；外部源（`show.external` 且 `imageUrl` 为 http/https）经 `NetRoute.open(url, NetKind.COVER)` 下载（10s 连接 / 20s 读取、跟随重定向、`MAX_COVER_BYTES=8MiB`、32KiB 分块并响应线程中断），写 `files/covers/remote-<stableHash(url,20)>.img.tmp` 后原子改名，已有非空文件直接复用；`load(Show)`/`tint(Show)` 复用 `decodeCover(show, opts)`，`tint` 用 `inSampleSize=8` 取像素交给 `CoverTint.extract`；`forgetRemote(show)` 移除源时清内存封面、取色缓存与磁盘文件。取色缓存键对外部源为 `show.id|imageUrl`，`TintBackground` 的 `produceState` key 加 `imageUrl`，RSS 更新封面后重新取色不复用旧色。
   - `Ui.kt`：`CoverImage` 改用 `repo.peek(show)` / `repo.load(show)`，`TintBackground` 改用 `repo.peekTint(show)` / `repo.tint(show)` 并保留首帧缓存 + 380ms 颜色过渡；`AppViewModel.removeExternalFeed` 调 `coverRepository.forgetRemote(it)`，远程封面随源移除清理。
   - 验证：`:app:testDebugUnitTest :app:assembleDebug` 通过，全工程 JVM 单测 138 项 / 26 suites / failures=0。新增 `android/scripts/remote-cover.ps1`（默认真实 HTTPS 源 NPR Planet Money `https://feeds.npr.org/510289/podcast.xml`）：`pm clear` 后冷启动默认封面墙 → 我的 → 播客库 → ＋ 添加订阅 → 输入 URL 并订阅 → 库网格第 7 个订阅出现 `Planet Money / 300 集 · RSS 订阅` 且远程封面可见（`out/mobile/remote-cover-grid.png`）→ `files/feeds/feed-*.xml` 与 `files/covers/remote-*.img`（174890 bytes）落盘 → 进入节目页显示 `npr.org · RSS 订阅 · 外部源`，背景取到封面绿色主簇（像素 `(15,1000)` 为 RGB 40,79,36，非哈希调色板棕底；截图 `out/mobile/remote-cover-tint.png`）→ 冷启动后封面缓存文件集合/大小不变、卡片直接复用远程封面（`out/mobile/remote-cover-cached.png`）。实测 `pass=12 fail=0`；重复运行走已订阅跳过路径 `pass=10 fail=0`。
-  - 边界：清单 `android:usesCleartextTraffic="false"`，明文 HTTP 外链（如本机回环 fixture）被系统拦截且 App 不落假数据/假订阅；远程封面验收统一使用 HTTPS 源，且脚本依赖模拟器可访问公网。
+  - 边界（已过期，见顶部「当前有效结论」）：~~清单 `android:usesCleartextTraffic="false"`~~（后续已改为全局明文放行，以现行为准）；远程封面验收仍使用 HTTPS 源，且脚本依赖模拟器可访问公网。
 - **当前统计口径边界**：7 天柱按天保存总时长、按节目时长与逐集时长（`epms`；旧档缺少逐集数据时以 `show:<id>` 按节目兜底）；点柱后展示按真实时长倒序的当天逐集明细，可「收起」。逐集明细不单独保存标题快照，展示时按目录解析标题（目录没有时回退单集 id）；「累计收听」仍是按当前进度估算值；收听日志随本机数据导出导入一起备份。
 
 ## 收尾记录（2026-12-20 晚 · 九）
@@ -215,7 +225,7 @@
 ## 收尾记录（2026-12-20 夜 · 十一）
 
 - **WebDAV 同步成功路径端到端验收（debug-only 回环网络配置 + 本机 mock WebDAV）**：
-  - 新增 `app/src/debug/AndroidManifest.xml` 与 `app/src/debug/res/xml/network_security_config.xml`：仅 debug 构建挂 `networkSecurityConfig`，`base-config` 保持禁止明文，只对 `127.0.0.1 / localhost / 10.0.2.2` 放行 HTTP，用于连宿主机 mock WebDAV；release 清单仍为 `usesCleartextTraffic="false"` 且不合并该配置（合并后 debug 清单已确认同时带 `networkSecurityConfig` 与 `usesCleartextTraffic="false"`，运行时以 network config 为准）。
+  - 新增 `app/src/debug/AndroidManifest.xml` 与 `app/src/debug/res/xml/network_security_config.xml`：仅 debug 构建挂 `networkSecurityConfig`，`base-config` 保持禁止明文，只对 `127.0.0.1 / localhost / 10.0.2.2` 放行 HTTP，用于连宿主机 mock WebDAV；~~release 清单仍为 `usesCleartextTraffic="false"`~~（已过期：后续为播放公共 HTTP 电台改为全局明文放行，见顶部「当前有效结论」；凭据类请求由 `NetRoute` 强制 HTTPS）。
   - 新增 `scripts/mock-webdav.py`：Python 标准库单文件服务，仅监听 `127.0.0.1:<port>`，实现 `GET/PUT /dav/mytranscript-sync.json`，Basic 认证 `alice:secret123`，错误凭据返回 401 + `WWW-Authenticate`，原子写 store 并记录请求日志。
   - 新增 `scripts/webdav-sync.ps1`（`adb reverse tcp:18080 tcp:18080`，测试结束移除 reverse、停止 mock 服务并 `pm clear`）：18 项断言 `pass=18 fail=0`——回环地址保存成功且密码只存密文、开启「跨设备同步」后首次 GET 404 → PUT 201 上传完整快照（含 `app/version/prefs`）并落盘 `sync_enabled=true` 与 `last_sync_at`、往远端预置 `99pi:7ad3e14f-f99c-4988-a755-44af989cfd74` 的进度 `12345` 与收藏后点「立即同步」显示「已合并远端与本机数据并上传」且本机 `progress`/`favorites` 实际生效、第二次 PUT 内容仍为合法快照、UI 与偏好不泄露密码、重启后配置恢复且密码输入框为空、改错密码后真实 401 显示「同步失败：WebDAV 认证失败（HTTP 401，请检查用户名与应用密码）」且不泄露密码。截图 `out/mobile/settings-webdav-success.png`、`settings-webdav-merged.png`、`settings-webdav-401.png`。
   - 说明：这是本机回环 mock 的成功路径验收，公网第三方 WebDAV（坚果云/Nextcloud 等）仍受模拟器外网限制未实测；同步仍为开启时/手动触发，不含后台常驻或增量。
@@ -225,7 +235,7 @@
 - **Gemini 成功响应端到端验收（debug-only 回环自建镜像 + 本机 mock Gemini）**：
   - 新增 `scripts/mock-gemini.py`：Python 标准库单文件服务，仅监听宿主机 `127.0.0.1:18081`，只支持 `POST ...:generateContent`；校验 `x-goog-api-key` 请求头（错误返回 Gemini 形态 HTTP 400），按提示词识别测试连接 / 广告扫描 / 章节 / 本集问答 / 生词释义并返回对应 Gemini REST 响应（`candidates[0].content.parts[0].text`，广告 `ads`、章节 `chapters`、释义 `meaning` 为 JSON 文本）；非 Gemini 的 GET（镜像后的 RSS / 章节）按路径里的原始 URL 透传，避免启用自建镜像后其它请求被打断；请求日志 `out/mobile/ai-mock-gemini.jsonl` 只记录解码路径、模型、authOk、kind、status，不记录 Key。
   - 新增 `scripts/ai-success.ps1`（启动 mock → `adb reverse tcp:18081 tcp:18081` → 界面把「代理与镜像」设为 `http://127.0.0.1:18081` 并保存 → 测试 Key 保存 → 测试连接 → 单集页 AI 广告扫描 → AI 生成章节 → 本集问答 AI 回答 → 阅读页查词 AI 释义；结束移除 reverse、停止 mock 并 `pm clear`）：**30 项断言 `pass=30 fail=0`**。核实真实链路与界面结果：测试连接显示「连接成功 · gemini-2.5-flash 可用」，mock 收到 `/https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent` 且 `authOk=true`、UI 不含 Key；AI 广告扫描落盘 `ai_ads` 含 `AI 模拟：开场赞助口播` 与 `ai:true`，列表显示「0:00–0:05 自我推广 · AI」与「AI 重新扫描 / 已合并 AI 结果」；AI 生成章节落盘 `ai_chapters` 含「开场寒暄 / 嘉宾趣谈 / 幕后花絮」，标题区显示「AI 章节 · 3 段 · 来源：Gemini 生成（AI 章节）」并可滚动到第 3 章；本集问答输入 `funny` 点「AI 回答」显示完整模拟回答与「引用 / 跳到 0:05」胶囊；阅读页「查词」→ 点英文单词 →「用 Gemini 释义」后 mock 返回的释义填入可编辑释义框并显示「加入生词本」。截图 `out/mobile/ai-mock-proxy.png`、`ai-mock-connection-success.png`、`ai-mock-adscan-success.png`、`ai-mock-chapters-success.png`、`ai-mock-ask-success.png`、`ai-mock-word-success.png`。
-  - 说明：这是客户端成功响应路径的本机 mock 验收，仍不访问真实 Google，也不需要真实 Gemini Key；真实 Google 公网响应仍受模拟器直连 443 不通与无有效 Key 限制，留待可访问网络/真机实测。debug 网络配置与 release 保持原样（release `usesCleartextTraffic=false`）。
+  - 说明：这是客户端成功响应路径的本机 mock 验收，仍不访问真实 Google，也不需要真实 Gemini Key；真实 Google 公网响应仍受模拟器直连 443 不通与无有效 Key 限制，留待可访问网络/真机实测。~~debug 网络配置与 release 保持原样（release `usesCleartextTraffic=false`）~~（已过期，见顶部「当前有效结论」）。
 
 ## 收尾记录（2026-12-21 · 十三）
 

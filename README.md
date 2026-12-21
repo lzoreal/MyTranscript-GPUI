@@ -4,8 +4,13 @@
 的桌面界面**逐页重画一遍**，验证「换掉 Tauri + 原生 JS，UI 与交互能不能做到 1:1」。
 数据直接读仓库里的 `D:\MyTranscript\site\catalog.json`，不写回、不改仓库。
 
-> 定位：可行性与复刻度证明。**不替代** Tauri 主线——安卓只有第三方 GPUI 后端，
-> 主题 CSS / 插件体系 / 24 个 JS 分片到这边全部作废，迁移成本换不回收益。
+> 仓库包含两部分：根目录是**桌面端 gpui-probe**（Rust + GPUI）；`android/` 是**Android 薄壳**
+> （Kotlin + Jetpack Compose + 共享 Rust 内核 `mt-mobile`，包名 `com.myt.cover`），构建、验收脚本与
+> 页面覆盖见 [`android/README.md`](android/README.md)。
+
+> 定位：桌面端是可行性与复刻度证明，**不替代** Tauri 主线——GPUI 0.3 上游只有 Linux/Windows/macOS
+> 桌面后端，主题 CSS / 插件体系 / 24 个 JS 分片到桌面这边全部作废；Android 端不走桌面 GPUI，
+> 而是同仓 `android/` 的 Compose 薄壳。
 
 ## 接手这个仓库先读什么
 
@@ -243,8 +248,8 @@ tools/            截图（snap/shot）、叠图门禁（gate）、导入审计�
 | 下载管理页 | **真做**：以 `media/` 实际文件为唯一事实来源（`library.dl_files` 是扫描缓存，启动 / 下载完成 / 删除 / 点「↻ 刷新」时重扫）。按节目分组（封面 + 节目名 + 「N 集 · 大小」）；行内「大小 · 文字稿 X」或「大小 · 仅音频」，「▷ 播放」进阅读页并放本地文件，「✕ 删除」真删磁盘并清标记；搜索框按「节目 + 单集」过滤，无匹配逐字「没有匹配的下载。换个关键词试试。」；下载中行带进度条 + 「下载中 N% · 已收 / 总量」，失败行带错误文案 + 「↻ 重试」；hint 按「N 集 · M 个节目 · 共 X / 1 个下载中 / 1 个失败」拼，空态「还没有下载到本机的单集。在单集页点「⤓ 整集下载」。」 |
 | 广告区间 | **真做**：`mt_core::adscan` 用真壳那 13 条赞助句式（`sponsored by` / `本节目由…赞助` / `优惠码` 等，无 regex 依赖手写判定）扫字幕，间隔 ≤8s 合并、丢短弱段、最多 5 段、两侧外扩 1s；单集页 `episode.body.before` 位置挂面板（疑似 N 段 / 没找到明显的赞助句式 + 自动跳过 + 「跳过这段」「听开头」），tick 里 1s 轮询自动跳过（同一段只跳一次，防无音频源时 `pos()` 回拉反复跳） |
 | 本集问答 | **真做**：`mt_core::ask` 复刻真壳检索口径（整句 +100 / 每词 +12 / 全词 +12 / 覆盖率 0–6，非 CJK 去标点切词、CJK 先去「这集/提过/是什么」这类虚词再切块展开 2–4 字子串）；「检索原话」纯本地、命中 6 行带 `mark` 高亮、点行进阅读页 seek 到 `start-0.4` + toast「跳到 m:ss」；「AI 回答」取 8 段原话喂 `ASK_SYSTEM`（只用片段 / 结论标 `[m:ss]` / 无依据说没有 / 中文 ≤5 句），回答里的时间点渲成行内可点引用（`StyledText` 高亮 + `InteractiveText`）；输入即 350ms 防抖检索（`input.oninput`）；四套空态（无稿 / 未配置 + 「去「AI 学英语」设置」跳设置 AI 接口 / 无依据 / 无命中分中英）逐字对齐 |
-| 安卓 | 不做：gpui 上游只有 Linux/Windows/macOS，安卓要第三方后端，且与 Tauri 版 Kotlin 桥/权限/分享入口不兼容 |
-| 移动形态 | 没做：当前一套桌面 1440×900 版式 |
+| 安卓 | 桌面 GPUI 探针不跑安卓（gpui 0.3 上游只有 Linux/Windows/macOS）；Android 端在同仓 `android/` 独立实现（Compose 薄壳 + 共享 Rust 内核），见 [`android/README.md`](android/README.md) |
+| 移动形态 | 桌面端只做当前一套 1440×900 版式；移动形态在 `android/`（对齐 `cover-tint-2026` 原型） |
 
 ## 踩过的坑（gpui 0.3）
 
@@ -321,8 +326,8 @@ tools/            截图（snap/shot）、叠图门禁（gate）、导入审计�
 - **主题包里的滤镜**：真站的 `backdrop-filter: blur()`、`mix-blend-mode`、`filter: grayscale/contrast`
   在 gpui 0.3 都没有。玻璃包用「半透明面板 + 冷光渐变」代替真模糊，监控包用「实图层扫描线 + 暗角」
   代替 CRT 滤镜，海报墙的纸纹与丝印网点没有做，只保留纸色、墨线与双色规则。
-- **毛玻璃 / 移动端形态 / 安卓**：gpui 0.3 无 `backdrop-filter`；上游无安卓后端（只有第三方），
-  且与 Tauri 版的 Kotlin 桥、权限、分享入口不兼容，故不做。
+- **毛玻璃 / 移动端形态**：gpui 0.3 无 `backdrop-filter`；桌面端只做 1440×900 版式。
+  Android 端是 `android/` 下的独立 Compose 薄壳（见 [`android/README.md`](android/README.md)），不属于桌面端范围。
 - **首次出声 4–9 秒**：`symphonia` 解码 + `waveOut` 起流的固定开销；seek 期间解码线程阻塞约 6 秒，
   这段时间按 `→` 会被 tick 拉回旧进度。
 - **键盘焦点**：只在根节点持有焦点时生效，点过搜索框后要先点别处。

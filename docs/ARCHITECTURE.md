@@ -98,7 +98,7 @@ cd android
 | 项 | 状态 |
 |---|---|
 | `AppViewModel` 抽取 | 已完成 21 个域控制器/解析器抽取（含 BackupSync、Downloads、AI、Notes、Radio、AdSkip、Plugin、FloatingSubtitle、Settings、ListenStats、Progress、TranscriptCache、PlaybackFlow、PlaybackCoordinator、Video、LibraryResolver 等）；`AppViewModel.kt` **1,901 行**（目标 <2,000 达成），偏好适配器集中在 `AndroidPrefsAdapters.kt` |
-| 测试与门禁 | Android JVM 测试 **438 条**全绿、`compileDebugKotlin`/`lintDebug` 通过；桌面 `mt-core` 含 `portable` 单测；JNI 双向导出契约测试通过 |
+| 测试与门禁 | Android JVM 测试 **487 条 / 69 suites** 全绿（2026-12-22 实测，`cd android && .\gradlew.bat :app:testDebugUnitTest`；新增用例后请同步本行）、`compileDebugKotlin`/`lintDebug` 通过；桌面 `mt-core` 含 `portable` 单测；JNI 双向导出契约测试通过 |
 | 数据契约 | `PrefsStore` 尚无 `schema_version`/`migrate`；`SyncCodec` 独立 `SyncSnapshot`/`SyncPrefs` v1；待与桌面 `Saved` 统一到 `mt-core::PortableSnapshot` 并补双端 golden fixture |
 | 共享内核 | `mt-mobile` 的 `ask`/`excerpt`/`podcast` 重复实现与 JNI 静默回退待收口（P1-3） |
 | UI 边界 | 当前仍有 20/30 个 `ui/` 文件直接依赖 `data/reader/playback/rust`，待随各域 Controller 抽取逐步收口（P2-4） |
