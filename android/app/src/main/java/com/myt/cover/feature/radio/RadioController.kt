@@ -10,6 +10,7 @@ import com.myt.cover.data.RadioScheduleResult
 import com.myt.cover.data.RadioStation
 import com.myt.cover.playback.IcyMetadataBus
 import com.myt.cover.playback.PlaybackUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,11 +151,18 @@ class RadioController(
             }
             return
         }
-        // 首次全量加载进行中时切分类：不取消当前任务、不再启动第二个阻塞解析，完成后按最新分类过滤输出。
-        if (radioJob?.isActive == true) return
+        // 首次全量加载进行中时切分类：不取消当前任务、不再启动第二个阻塞解析，完成后按最新分类过滤输出；
+// 显式 force（下拉刷新）则取消旧任务并用最新 force 重新发起，不能被旧任务吞掉。
+        if (radioJob?.isActive == true) {
+            if (!force) return
+            radioJob?.cancel()
+            radioJob = null
+        }
         emit(state.copy(loading = true, error = null))
-        radioJob = scope.launch {
-            val result = runCatching { gateway.fetchStations("all", force) }
+        lateinit var job: Job
+        job = scope.launch {
+            val result = runRadio { gateway.fetchStations("all", force) }
+            if (radioJob !== job) return@launch
             result.onSuccess { (stations, fallback) ->
                 catalogStations = stations
                 categoryCache.clear()
@@ -179,7 +187,18 @@ class RadioController(
             }
             emit(state.copy(loading = false))
         }
+        radioJob = job
     }
+
+    /** 统一网络调用边界：取消异常原样上抛，只有真实失败才进入错误/空结果分支。 */
+    private suspend fun <T> runRadio(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
 
     private suspend fun computeFilter(stations: List<RadioStation>, category: String): List<RadioStation> {
         if (category == "all") return stations
@@ -220,7 +239,7 @@ class RadioController(
         if (RadioNowPlayingRules.providerFor(station) == RadioNowPlayingProvider.NONE) return
         nowPlayingJob = scope.launch {
             while (isActive && state.activeStation?.id == station.id) {
-                val fetched = runCatching {
+                val fetched = runRadio {
                     withContext(io) { gateway.fetchNowPlaying(station) }
                 }.getOrNull()
                 if (state.activeStation?.id != station.id) return@launch

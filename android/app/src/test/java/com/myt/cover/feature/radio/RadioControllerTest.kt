@@ -4,9 +4,11 @@ import com.myt.cover.data.RadioNowPlaying
 import com.myt.cover.data.RadioScheduleResult
 import com.myt.cover.data.RadioStation
 import com.myt.cover.playback.PlaybackUiState
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -14,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
 
 class RadioControllerTest {
     private class FakeGateway : RadioGateway {
@@ -25,10 +28,12 @@ class RadioControllerTest {
         var lastForce = false
         var nowPlaying: RadioNowPlaying? = null
         var nowPlayingCalls = 0
+        var fetchHandler: (suspend (String, Boolean) -> Pair<List<RadioStation>, Boolean>)? = null
         override suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean> {
             fetchCount++
             lastCategory = category
             lastForce = force
+            fetchHandler?.let { return it(category, force) }
             fail?.let { throw it }
             return stations to fallback
         }
@@ -230,6 +235,31 @@ class RadioControllerTest {
         assertEquals("all", h.gateway.lastCategory)
         assertEquals(listOf("m1"), h.controller.state.stations.map { it.id })
         assertEquals(2, h.controller.state.totalCount)
+    }
+
+    @Test fun forceReloadCancelsInFlightLoadAndStartsFreshFetch() {
+        val h = Harness()
+        val pending = mutableListOf<CancellableContinuation<Pair<List<RadioStation>, Boolean>>>()
+        h.gateway.fetchHandler = { _, _ ->
+            suspendCancellableCoroutine { cont -> pending += cont }
+        }
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(1, h.gateway.fetchCount)
+        assertTrue(h.controller.state.loading)
+
+        // 首次加载仍在飞时显式 force：应取消旧任务并真的再发一次请求（旧实现直接 return 吞掉）。
+        h.controller.load("all", force = true)
+        h.queue.runAll()
+        assertEquals(2, h.gateway.fetchCount)
+        assertTrue(h.gateway.lastForce)
+        assertTrue(h.controller.state.loading)
+
+        pending[1].resume(listOf(station("fresh")) to false)
+        h.queue.runAll()
+        assertEquals(listOf("fresh"), h.controller.state.stations.map { it.id })
+        assertFalse(h.controller.state.loading)
+        assertNull(h.controller.state.error)
     }
 
     companion object {
