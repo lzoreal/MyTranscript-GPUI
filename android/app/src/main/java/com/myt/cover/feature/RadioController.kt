@@ -14,7 +14,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,8 +66,12 @@ class RadioController(
         private set
 
     private var categoryLoaded: String? = null
+    private var catalogStations: List<RadioStation> = emptyList()
+    private val categoryCache = HashMap<String, List<RadioStation>>()
+    private var requestedCategory: String = "all"
     private var lastIcyRaw: String? = null
     private var radioJob: Job? = null
+    private var filterJob: Job? = null
     private var nowPlayingJob: Job? = null
 
     private val scheduleLoader = RadioScheduleLoader(
@@ -103,17 +109,67 @@ class RadioController(
 
     fun load(category: String = "all", force: Boolean = false) {
         if (category == "fav") return
-        if (!force && categoryLoaded == category && state.stations.isNotEmpty()) return
-        radioJob?.cancel()
-        emit(state.copy(loading = true, error = null))
-        radioJob = scope.launch {
-            val result = runCatching { gateway.fetchStations(category, force) }
-            result.onSuccess { (stations, fallback) ->
+        requestedCategory = category
+        if (!force && categoryLoaded == category && catalogStations.isNotEmpty()) {
+            if (filterJob?.isActive == true) {
+                filterJob?.cancel()
+                filterJob = null
+            }
+            return
+        }
+        // 目录只完整加载一次；分类切换在已加载的完整目录上后台过滤并缓存，绝不在主线程扫描 37k 条目。
+        if (!force && catalogStations.isNotEmpty()) {
+            categoryCache[category]?.let { cached ->
+                filterJob?.cancel()
+                filterJob = null
+                categoryLoaded = category
+                emit(
+                    state.copy(
+                        stations = cached,
+                        totalCount = catalogStations.size,
+                        loading = false,
+                        error = null,
+                    )
+                )
+                return
+            }
+            filterJob?.cancel()
+            filterJob = scope.launch {
+                val stations = computeFilter(catalogStations, category)
+                if (requestedCategory != category) return@launch
+                categoryCache[category] = stations
                 categoryLoaded = category
                 emit(
                     state.copy(
                         stations = stations,
-                        totalCount = if (category == "all" || state.totalCount == 0) stations.size else state.totalCount,
+                        totalCount = catalogStations.size,
+                        loading = false,
+                        error = null,
+                    )
+                )
+            }
+            return
+        }
+        // 首次全量加载进行中时切分类：不取消当前任务、不再启动第二个阻塞解析，完成后按最新分类过滤输出。
+        if (radioJob?.isActive == true) return
+        emit(state.copy(loading = true, error = null))
+        radioJob = scope.launch {
+            val result = runCatching { gateway.fetchStations("all", force) }
+            result.onSuccess { (stations, fallback) ->
+                catalogStations = stations
+                categoryCache.clear()
+                categoryCache["all"] = stations
+                val requested = requestedCategory
+                val filtered = computeFilter(stations, requested)
+                val latest = requestedCategory
+                val finalStations = if (latest == requested) filtered else computeFilter(stations, latest)
+                if (latest == requested) categoryCache[requested] = filtered
+                categoryCache[latest] = finalStations
+                categoryLoaded = latest
+                emit(
+                    state.copy(
+                        stations = finalStations,
+                        totalCount = stations.size,
                         fallback = fallback,
                         error = null,
                     )
@@ -122,6 +178,19 @@ class RadioController(
                 emit(state.copy(error = error.message ?: error.javaClass.simpleName))
             }
             emit(state.copy(loading = false))
+        }
+    }
+
+    private suspend fun computeFilter(stations: List<RadioStation>, category: String): List<RadioStation> {
+        if (category == "all") return stations
+        return withContext(io) {
+            val out = ArrayList<RadioStation>((stations.size / 6).coerceAtLeast(16))
+            for (i in stations.indices) {
+                if ((i and 1023) == 0) currentCoroutineContext().ensureActive()
+                val station = stations[i]
+                if (station.matches(category)) out.add(station)
+            }
+            out
         }
     }
 
@@ -197,6 +266,8 @@ class RadioController(
     fun cancelAll() {
         radioJob?.cancel()
         radioJob = null
+        filterJob?.cancel()
+        filterJob = null
         nowPlayingJob?.cancel()
         nowPlayingJob = null
         scheduleLoader.cancel()

@@ -169,6 +169,69 @@ class RadioControllerTest {
         assertTrue(h.controller.state.loading)
     }
 
+    @Test fun categorySwitchesFilterLoadedCatalogLocallyWithoutRefetch() {
+        val h = Harness()
+        h.gateway.stations = listOf(
+            RadioStation("n1", "News One", "https://example.com/n1", country = "US", tags = "news"),
+            RadioStation("m1", "Jazz One", "https://example.com/m1", country = "US", tags = "jazz"),
+        )
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(2, h.controller.state.stations.size)
+        assertEquals("all", h.gateway.lastCategory)
+        assertEquals(1, h.gateway.fetchCount)
+
+        h.controller.load("news")
+        h.queue.runAll()
+        assertEquals(1, h.gateway.fetchCount)
+        assertFalse(h.controller.state.loading)
+        assertEquals(listOf("n1"), h.controller.state.stations.map { it.id })
+        assertEquals(2, h.controller.state.totalCount)
+
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(2, h.controller.state.stations.size)
+        assertEquals(1, h.gateway.fetchCount)
+        // 已过滤过的分类命中内存缓存，不需要再跑第二次过滤。
+        h.controller.load("news")
+        assertEquals(listOf("n1"), h.controller.state.stations.map { it.id })
+        assertEquals(1, h.gateway.fetchCount)
+    }
+
+    @Test fun rapidCategorySwitchDuringBackgroundFilterUsesLatestChip() {
+        val h = Harness()
+        h.gateway.stations = listOf(
+            RadioStation("n1", "News One", "https://example.com/n1", country = "US", tags = "news"),
+            RadioStation("m1", "Jazz One", "https://example.com/m1", country = "US", tags = "jazz"),
+        )
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(2, h.controller.state.stations.size)
+
+        // 先切 news 触发后台过滤，未等完成又切回 all：不应被迟到的 news 结果覆盖。
+        h.controller.load("news")
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(listOf("n1", "m1"), h.controller.state.stations.map { it.id })
+        assertEquals(2, h.controller.state.totalCount)
+        assertEquals(1, h.gateway.fetchCount)
+    }
+
+    @Test fun categoryChangeWhileLoadingIsCoalescedAndUsesLatestCategory() {
+        val h = Harness()
+        h.gateway.stations = listOf(
+            RadioStation("n1", "News One", "https://example.com/n1", country = "US", tags = "news"),
+            RadioStation("m1", "Jazz One", "https://example.com/m1", country = "US", tags = "jazz"),
+        )
+        h.controller.load("all")
+        h.controller.load("jazz")
+        h.queue.runAll()
+        assertEquals(1, h.gateway.fetchCount)
+        assertEquals("all", h.gateway.lastCategory)
+        assertEquals(listOf("m1"), h.controller.state.stations.map { it.id })
+        assertEquals(2, h.controller.state.totalCount)
+    }
+
     companion object {
         private fun station(id: String) = RadioStation(
             id = id,
