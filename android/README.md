@@ -246,3 +246,20 @@ pwsh -NoProfile -File scripts\ai-success.ps1
   - Android JVM 单测 **461 项 / 66 suites / failures=0**（新增增强字段数组编解码与缓存回环、多级 `matches`、在线/兜底缺省分类推断、`mergeStations` 分类补回与种子阈值断言：全量每台 `categories/subcategories/tags` 非空，9 个一级分类与 jazz/classical 等二级计数阈值）。
   - Debug APK 构建通过，zip 内 `assets/radio/catalog_seed.json` 为 17,921,173 字节 / 37,444 条且首条已含 `categories`/中文 `tags`；模拟器 `android/scripts/radio-catalog.ps1` 实测 **30/30**：UI 总数 **37,441**（HTTP 14,445 + HTTPS 22,996；核心内置 13 + SomaFM 51 + deroverda 418 + COOL TV 2,003 + radio-browser 14,997 + IPRD 19,959），缓存与 UI 一致、缓存层级分类/展示标签全覆盖、URL/ID 唯一、新闻/音乐/谈话/体育/少儿分类数量与缓存一致并支持 chips 横向滚动、切回全部、SomaFM 面板与直播、纯 HTTP 台实播均通过；截图更新并新增 `radio-catalog-sports.png` / `radio-catalog-kids.png`。
   - 桌面端 `cargo test --lib radio --offline` **4/4** 通过（新增中文标签搜索「爵士」、一级分类 sports/culture/kids/chinese/music 筛选与全量种子分类/展示标签非空断言），`cargo clippy --offline --lib -- -D warnings` 通过。
+
+## 收尾记录（2026-12-21 · 四十）
+
+第二轮架构与性能评审（`docs/架构评审-2026-12-21.md` 第八节）P0/P1 全部收口：
+
+- **电台目录离线优先秒开**：`RadioRepository` 无缓存时直接流式解析共享种子、合并核心内置台并落盘（不再同步等在线源 ~29s）；缓存命中且 `catalog.meta.json` 的 `schema=2`/`seed_version`/`count` 一致时只流式读缓存，不解析 17.9MB 种子；版本漂移/旧缓存只合并一次；离线缓存超过 6h 或过期时先展示本地目录，后台并发抓在线源合并写回（`source=online`）；用户点 banner 才显式同步刷新（在线请求超时降为 4s/8s）。
+- **流式解析与去重优化**：`RadioParsing` 新增 64KB 缓冲的 `JsonSource` 递归下降解析器（替代 `org.json` 整文件 DOM）、流式 `writeStations(Writer)` 写缓存；`stationKeys` 正则常量化为 `NON_ALNUM`，`mergeStations` 每台只算一次去重键；移除长期持有的 `seedText` / `seedStations` 双份常驻；`AndroidRadioGateway` 用 `seedLoader` 按需读取并用 `taxonomy.json.seed_sha256` 作缓存版本。
+- **加载 single-flight 与分类后台过滤**：仓库 `Mutex` + after-lock 复检保证并发 `fetch` 单次加载；`RadioController` 首次只拉一次 `"all"` 全量目录，加载中切分类记录最新请求等待复用，已加载后切分类在 `Dispatchers.IO` 过滤并按分类缓存（每 1024 条 `ensureActive()`），快速切回时取消挂起任务避免迟到覆盖；`RadioScreen` chips 不再对非「全部/收藏」分类组合期全表 `count`，`RadioWall` 手势 `pointerInput` 不再随 `stations.size` 变化重建。
+- **种子分类管线幂等集成**：`radio-catalog-seed.ps1` 写完原始种子自动调用 `radio-classify.py`；分类器支持 `--seed/--taxonomy` 并按最终 payload 写入 `taxonomy.json` 的 `seed_sha256`（`976c649b…c68f66`）、`seed_count=37444`、`seed_bytes=17921173`；`RadioSeedCatalogTest` 校验 SHA/字节/总数/分类器/一级分类数。
+- **液态玻璃**：`LiquidGlass` 将 `RuntimeShader/Paint` 收入线程级 `GlassRenderer` 缓存，`liquidGlassSurface` 改收 `State<Float>?` 仅在 `onDrawBehind` 读按压值；并行提交已接入真实后景捕获、饱和/26dp 模糊、AGSL 边缘折射与 API 33 标注修正。
+- **验证数据**：
+  - Android JVM 单测 **468 项 / 66 suites / failures=0**；Debug APK 构建通过（72,589,825 字节）。
+  - 模拟器（MuMu API 35，Debug）清数据冷启电台墙 **~4.7s**、热启 **~2.3s**（含 uiautomator 轮询开销；旧 41.9s / 43.1s）；进入电台墙后 PSS **141–163 MB**、RSS **278–297 MB**（旧 306–318 MB / 439–448 MB）。
+  - 分类切换暖机 `gfxinfo`：13 帧 / 4 卡顿（30.77%）、p50 10ms、p90 57ms（旧 18 帧 / 14 卡顿 77.78%、p90 73ms）；冷 JIT 首轮波动较大，后续建议 Macrobenchmark 复核。
+  - `android/scripts/radio-catalog.ps1` 最终实测 **31/31**：UI 与缓存 **37,438** 台（HTTP 14,447 + HTTPS 22,991；COOL TV 2,003 / radio-browser 15,067 / deroverda 342 / IPRD 19,962 / SomaFM 51）；新增 `catalog-cache-meta-versioned` 校验 `schema=2` / `seed_version` 等于 taxonomy SHA / count / source；分类计数、SomaFM 面板与 now_playing、纯 HTTP 台实播均通过。
+  - 桌面 `cargo test --lib radio --offline` **4/4** 通过（0.19s）。
+- **提交**：`7ffab24`（P1-3 分类管线/版本）、`7a76db4`（P0-1 离线优先/流式缓存/仓库 single-flight）、`d1e38a5`（P1-1/P0-2 控制器后台过滤）、`6a33e8d`（P0-2 电台页 chips/手势）、`401676e`/`19ab57d`（电台验收脚本）、`b771c13`/`4776ef4`/`56175da`（P1-2 玻璃缓存/后景增强）；均本地提交，未 push。

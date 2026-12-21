@@ -518,7 +518,7 @@ py16.5 时句距 64（真壳 64）、双句 95；时间码左缘与真壳一致�
   `▶ 播放最新 / 加入队列 / 管理中`）、`全部单集` 列表（日期 / 标题 / 时长 / ▶，行可点播）。
   导航仍高亮「播客库」。
 - **电台页真接目录**（`feed::radio_{top,country,tag,search}_url` + `AppState::radio_load`）：
-  桌面端与 Android 共用仓库根 `assets/radio/catalog_seed.json`（37,444 台去重种子：COOL Radio / radio-browser / deroverda / IPRD / SomaFM，HTTP/HTTPS 均可），并由自研离线分类器 `android/scripts/radio-classify.py` 按 `assets/radio/taxonomy.json`（9 个一级分类 / 146 个二级分类）写回 `categories` / `subcategories` / 中文展示 `tags`，按分类/标签本地筛选并每页限制 48 条；仅当种子缺失时才回落在线 radio-browser。
+  桌面端与 Android 共用仓库根 `assets/radio/catalog_seed.json`（37,444 台去重种子：COOL Radio / radio-browser / deroverda / IPRD / SomaFM，HTTP/HTTPS 均可），并由自研离线分类器 `android/scripts/radio-classify.py` 按 `assets/radio/taxonomy.json`（9 个一级分类 / 146 个二级分类）写回 `categories` / `subcategories` / 中文展示 `tags`，按分类/标签本地筛选并每页限制 48 条；仅当种子缺失时才回落在线 radio-browser。种子重建脚本已自动串接分类器，并在 `taxonomy.json` 写入 `seed_sha256`，Android 缓存据此做版本校验、离线种子秒开与后台在线刷新（详见 `android/README.md` 第四十节）。
   - 「精选」= topclick 24；「本地」= `countrycode=CN`；「分类」= 20 个分类/二级标签行（新闻/音乐/谈话/体育/文化/生活/宗教/娱乐/少儿 + 流行/爵士/古典/摇滚/电子/华语/热歌/怀旧/舞曲/民谣/世界音乐），
     点 tag 精确匹配一级/二级分类；「收藏」/「我的电台」读持久化列表；
   - 右上搜索药丸 → `Sheet::RadioQ` 真检索 `stations/search?name=`，标题变「搜索「jazz」」；
