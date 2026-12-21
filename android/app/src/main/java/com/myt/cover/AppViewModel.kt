@@ -50,6 +50,14 @@ import com.myt.cover.feature.AndroidLocalFilesGateway
 import com.myt.cover.feature.BackupSyncController
 import com.myt.cover.feature.BackupSyncPrefs
 import com.myt.cover.feature.BackupSyncState
+import com.myt.cover.feature.AndroidAsrGateway
+import com.myt.cover.feature.AsrController
+import com.myt.cover.feature.AsrPrefs
+import com.myt.cover.feature.AsrState
+import com.myt.cover.feature.AndroidChartsGateway
+import com.myt.cover.feature.ChartsController
+import com.myt.cover.feature.ChartsPrefs
+import com.myt.cover.feature.ChartsState
 import com.myt.cover.feature.DownloadsController
 import com.myt.cover.feature.DownloadsSnapshot
 import com.myt.cover.feature.DownloadsState
@@ -156,7 +164,6 @@ val SLEEP_OPTIONS = listOf(
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val catalogRepository = CatalogRepository(app)
-    private val chartRepository = ChartRepository(File(app.cacheDir, "chart-cache"))
     private val transcriptRepository = TranscriptRepository(app)
     private val prefs = PrefsStore(app)
     private val feedRepository = PodcastFeedRepository(app)
@@ -225,21 +232,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 发现页排行榜面板是否展开（展开时隐藏底栏，避免底栏浮在弹层之上）。 */
     var discoverChartOpen by mutableStateOf(false)
     /** Apple Podcasts 公开 RSS 榜单状态（22 地区 × 11 分类）。 */
-    var chartEntries by mutableStateOf<List<ChartEntry>>(emptyList())
+    // 状态与任务在 ChartsController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
+    private var chartsState by mutableStateOf(ChartsState())
         private set
-    var chartLoading by mutableStateOf(false)
-        private set
-    var chartError by mutableStateOf<String?>(null)
-        private set
-    var chartRegion by mutableStateOf("美国")
-        private set
-    var chartTab by mutableStateOf("总榜")
-        private set
-    /** 正在按 Apple ID 查 RSS 并订阅的榜单条目。 */
-    var chartSubscribingId by mutableStateOf<String?>(null)
-        private set
-    private var chartJob: Job? = null
-    private val chartFeedUrls = mutableMapOf<String, String>()
+    private val chartsPrefs = object : ChartsPrefs {
+        override var chartFeedMap: Map<String, String>
+            get() = prefs.chartFeedMap
+            set(value) { prefs.chartFeedMap = value }
+    }
+    private val chartsGateway: AndroidChartsGateway by lazy { AndroidChartsGateway(getApplication()) }
+    private val chartsController: ChartsController by lazy {
+        ChartsController(
+            scope = viewModelScope,
+            gateway = chartsGateway,
+            prefs = chartsPrefs,
+            isRegisteredFeed = { feed -> feed in externalFeedUrls },
+            registerFeed = { feed -> registerExternalFeed(feed) },
+            hasSubscribedShowNamed = { name ->
+                externalShows.any { it.name.equals(name, ignoreCase = true) && it.id in subscriptions }
+            },
+            toast = { msg -> toast(msg) },
+            onChange = { chartsState = it },
+            initial = chartsState,
+        )
+    }
+    val chartEntries: List<ChartEntry> get() = chartsState.entries
+    val chartLoading: Boolean get() = chartsState.loading
+    val chartError: String? get() = chartsState.error
+    val chartRegion: String get() = chartsState.region
+    val chartTab: String get() = chartsState.tab
+    val chartSubscribingId: String? get() = chartsState.subscribingId
     var wallSegment by mutableStateOf(WallSegment.Shows)
         private set
     var homeSignal by mutableIntStateOf(0)
@@ -343,29 +365,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val chapterJobs = HashMap<String, Job>()
 
     // ---------- 离线 ASR（Vosk） ----------
-    var asrModelReady by mutableStateOf(false)
+    // 状态与任务在 AsrController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
+    private var asrState by mutableStateOf(AsrState())
         private set
-    var asrModelFraction by mutableStateOf<Float?>(null)
-        private set
-    var asrModelStage by mutableStateOf("")
-        private set
-    var asrModelError by mutableStateOf<String?>(null)
-        private set
-    var asrModelSize by mutableStateOf(0L)
-        private set
-    var asrModelDeleting by mutableStateOf(false)
-        private set
-    var asrEpisodeId by mutableStateOf<String?>(null)
-        private set
-    var asrFraction by mutableStateOf<Float?>(null)
-        private set
-    var asrStage by mutableStateOf("")
-        private set
-    var asrError by mutableStateOf<String?>(null)
-        private set
-    private var asrModelJob: Job? = null
-    private var asrModelDeleteJob: Job? = null
-    private var asrJob: Job? = null
+    private val asrPrefs = object : AsrPrefs {
+        override var modelConfirmed: Boolean
+            get() = prefs.asrModelConfirmed
+            set(value) { prefs.asrModelConfirmed = value }
+    }
+    private val asrGateway: AndroidAsrGateway by lazy { AndroidAsrGateway(getApplication()) }
+    private val asrController: AsrController by lazy {
+        AsrController(
+            scope = viewModelScope,
+            gateway = asrGateway,
+            prefs = asrPrefs,
+            io = Dispatchers.IO,
+            localDownloadFile = { id -> localDownloadFile(id) },
+            onTranscriptReady = { id, result ->
+                if (transcriptEpisodeId == id) transcriptState = TranscriptUiState.Ready(result)
+            },
+            toast = { msg -> toast(msg) },
+            onChange = { asrState = it },
+            initial = asrState,
+        )
+    }
+    val asrModelReady: Boolean get() = asrState.modelReady
+    val asrModelFraction: Float? get() = asrState.modelFraction
+    val asrModelStage: String get() = asrState.modelStage
+    val asrModelError: String? get() = asrState.modelError
+    val asrModelSize: Long get() = asrState.modelSize
+    val asrModelDeleting: Boolean get() = asrState.modelDeleting
+    val asrEpisodeId: String? get() = asrState.episodeId
+    val asrFraction: Float? get() = asrState.fraction
+    val asrStage: String get() = asrState.stage
+    val asrError: String? get() = asrState.error
 
     // ---------- 本地文件（对应原型 localScreen） ----------
     // 状态与任务在 LocalFilesController；这里只保留 Compose 可观察镜像与 UI 兼容只读属性。
@@ -376,7 +409,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             scope = viewModelScope,
             gateway = AndroidLocalFilesGateway(getApplication(), asrRepository),
             persist = { items -> prefs.localFilesJson = LocalFilesCodec.encode(items) },
-            otherAsrBusy = { asrJob?.isActive == true },
+            otherAsrBusy = { asrController.isAnyTranscribing() },
             toast = { msg -> toast(msg) },
             onChange = { localFilesState = it },
         )
@@ -629,8 +662,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var transcriptEpisodeId: String? = null
     private var transcriptJob: Job? = null
-    /** 单集离线 ASR 缓存是否存在的进程内记忆（主线程访问），避免 AsrPanel 每次重组触盘 stat。 */
-    private val asrCacheMemo = HashMap<String, Boolean>()
 
     private var lastShownError: String? = null
     private var lastProgressUiAt = 0L
@@ -692,13 +723,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.localFilesJson = LocalFilesCodec.encode(localFiltered)
                 }
                 val installed = readInstalledPlugins()
-                val ready = asrRepository.isModelReady()
+                val ready = asrGateway.isModelReady()
                 BootData(
                     aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) },
                     webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull(),
                     radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList()),
                     asrModelReady = ready,
-                    asrModelSize = if (ready) asrRepository.modelSizeBytes() else 0L,
+                    asrModelSize = if (ready) asrGateway.modelSizeBytes() else 0L,
                     listenLog = ListenLogCodec.decode(prefs.listenLogJson),
                     backupCount = backupSyncGateway.countBackups(),
                     installedPlugins = installed,
@@ -722,14 +753,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             aiController.restore(apiKey = boot.aiApiKey, adRanges = boot.aiAdRanges, chapters = boot.aiChapters)
             backupSyncController.restore(backupCount = boot.backupCount, webDavPassword = boot.webDavPassword)
             radioFavorites = boot.radioFavorites
-            asrModelReady = boot.asrModelReady
-            asrModelSize = boot.asrModelSize
+            asrController.restore(boot.asrModelReady, boot.asrModelSize)
             listenLog = boot.listenLog.pruned(System.currentTimeMillis())
             installedPlugins = boot.installedPlugins
             localFilesController.restore(boot.localFiles)
             externalFeedUrls = boot.externalFeedUrls
-            chartFeedUrls.clear()
-            chartFeedUrls.putAll(boot.chartFeedUrls)
+            chartsController.restore(boot.chartFeedUrls)
             downloadsController.restore(boot.downloaded)
             excerpts = boot.excerpts
             notes = boot.notes
@@ -972,74 +1001,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         navigate(Screen.Discover)
     }
 
-    // ---------- Apple Podcasts 公开 RSS 榜单 ----------
-    /** 加载所选地区/分类榜单；结果保留在内存，再次打开面板无需重复请求。 */
-    fun loadChart(region: String = chartRegion, tab: String = chartTab, force: Boolean = false) {
-        if (!force && region == chartRegion && tab == chartTab && chartEntries.isNotEmpty() && chartError == null) return
-        chartRegion = region
-        chartTab = tab
-        chartJob?.cancel()
-        chartLoading = true
-        chartError = null
-        chartJob = viewModelScope.launch {
-            val result = runCatching { chartRepository.fetch(region, tab, force = force) }
-            result.onSuccess { entries ->
-                chartEntries = entries
-                chartLoading = false
-                if (entries.isEmpty()) chartError = "榜单返回为空"
-            }.onFailure { error ->
-                if (error is CancellationException) return@onFailure
-                chartLoading = false
-                chartEntries = emptyList()
-                chartError = error.message ?: error.javaClass.simpleName
-            }
-        }
-    }
+    // ---------- Apple Podcasts 公开 RSS 榜单（委托 ChartsController） ----------
+    fun loadChart(region: String = chartRegion, tab: String = chartTab, force: Boolean = false) =
+        chartsController.loadChart(region, tab, force)
 
-    fun selectChartRegion(region: String) {
-        if (region != chartRegion) loadChart(region = region, tab = chartTab)
-    }
+    fun selectChartRegion(region: String) = chartsController.selectChartRegion(region)
 
-    fun selectChartTab(tab: String) {
-        if (tab != chartTab) loadChart(region = chartRegion, tab = tab)
-    }
+    fun selectChartTab(tab: String) = chartsController.selectChartTab(tab)
 
-    /** 榜单条目是否已订阅：按 RSS 地址或已载入的外部节目同名判断。 */
-    fun isChartSubscribed(entry: ChartEntry): Boolean {
-        val feed = chartFeedUrls[entry.appleId]
-        if (feed != null && feed in externalFeedUrls) return true
-        return externalShows.any { it.name.equals(entry.name, ignoreCase = true) && it.id in subscriptions }
-    }
+    fun isChartSubscribed(entry: ChartEntry): Boolean = chartsController.isChartSubscribed(entry)
 
-    /** 榜单订阅：先用 Apple lookup 取 RSS feedUrl，再走现有外部 RSS 流水线（载入后自动订阅）。 */
-    fun subscribeChartEntry(entry: ChartEntry) {
-        if (chartSubscribingId != null) return
-        val known = chartFeedUrls[entry.appleId]
-        if (known != null && known in externalFeedUrls) {
-            toast("已订阅：${entry.name}")
-            return
-        }
-        chartSubscribingId = entry.appleId
-        viewModelScope.launch {
-            val result = runCatching { chartRepository.lookupFeedUrl(entry.appleId) }
-            val feed = result.getOrNull().orEmpty()
-            chartSubscribingId = null
-            if (feed.isBlank()) {
-                toast(if (result.isFailure) "查询 RSS 失败：${result.exceptionOrNull()?.message ?: "网络错误"}" else "未找到该节目的 RSS 地址")
-                return@launch
-            }
-            val normalized = ExternalFeedMapper.normalizeUrl(feed) ?: feed
-            chartFeedUrls[entry.appleId] = normalized
-            prefs.chartFeedMap = chartFeedUrls.toMap()
-            if (!registerExternalFeed(normalized)) {
-                toast("已在订阅列表：${entry.name}")
-            } else {
-                toast("已订阅：${entry.name}")
-            }
-        }
-    }
+    fun subscribeChartEntry(entry: ChartEntry) = chartsController.subscribeChartEntry(entry)
 
-    suspend fun chartArtwork(url: String): ImageBitmap? = chartRepository.loadArtwork(url)
+    suspend fun chartArtwork(url: String): ImageBitmap? = chartsController.artwork(url)
     fun openDownloads() = navigate(Screen.Downloads)
     fun openStats() {
         if (!moduleStats) {
@@ -2060,153 +2034,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun normalizeTitle(text: String): String =
         text.lowercase(Locale.US).replace(Regex("[^a-z0-9\\u4e00-\\u9fff]+"), "")
 
-    // ---------- 离线 ASR（Vosk） ----------
-    fun downloadAsrModel(force: Boolean = false) {
-        if (asrModelJob?.isActive == true) {
-            toast("模型正在下载中…")
-            return
-        }
-        asrModelError = null
-        asrModelFraction = 0f
-        asrModelStage = "准备下载模型…"
-        asrModelJob = viewModelScope.launch {
-            try {
-                runInterruptible(Dispatchers.IO) {
-                    asrRepository.downloadModel(force) { progress ->
-                        mainHandler.post {
-                            asrModelFraction = progress.fraction.coerceIn(0f, 1f)
-                            asrModelStage = progress.stage
-                        }
-                    }
-                }
-                asrModelReady = asrRepository.isModelReady()
-                asrModelSize = if (asrModelReady) asrRepository.modelSizeBytes() else 0L
-                asrModelFraction = null
-                asrModelStage = ""
-                prefs.asrModelConfirmed = asrModelReady
-                toast(if (asrModelReady) "离线语音模型已就绪（约 ${formatMb(asrModelSize)}）" else "模型文件不完整，请重试")
-            } catch (c: CancellationException) {
-                asrModelFraction = null
-                asrModelStage = ""
-                throw c
-            } catch (t: Throwable) {
-                asrModelFraction = null
-                asrModelStage = ""
-                asrModelError = t.message ?: t.javaClass.simpleName
-                toast("模型下载失败：${asrModelError}")
-            }
-        }
-    }
+    // ---------- 离线 ASR（Vosk，委托 AsrController） ----------
+    fun downloadAsrModel(force: Boolean = false) = asrController.downloadModel(force)
 
-    fun cancelAsrModelDownload() {
-        asrModelJob?.cancel()
-        asrModelJob = null
-        asrModelFraction = null
-        asrModelStage = ""
-        toast("已暂停模型下载（下次继续）")
-    }
+    fun cancelAsrModelDownload() = asrController.cancelModelDownload()
 
-    fun deleteAsrModel() {
-        if (asrModelDeleteJob?.isActive == true) {
-            toast("正在删除离线语音模型，请稍候…")
-            return
-        }
-        if (asrModelJob?.isActive == true) {
-            toast("模型正在下载中，请先取消")
-            return
-        }
-        if (asrJob?.isActive == true) {
-            toast("正在离线转写中，请先取消转写")
-            return
-        }
-        asrModelDeleting = true
-        asrModelDeleteJob = viewModelScope.launch {
-            try {
-                // 模型目录约 42MB、上千个小文件，递归删除必须离开主线程。
-                withContext(Dispatchers.IO) { asrRepository.deleteModel() }
-                asrModelReady = false
-                asrModelSize = 0L
-                asrModelError = null
-                prefs.asrModelConfirmed = false
-                toast("已删除离线语音模型")
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                asrModelError = t.message ?: t.javaClass.simpleName
-                toast("删除模型失败：${t.message ?: t.javaClass.simpleName}")
-            } finally {
-                asrModelDeleting = false
-                asrModelDeleteJob = null
-            }
-        }
-    }
+    fun deleteAsrModel() = asrController.deleteModel()
 
-    fun isTranscribing(episodeId: String): Boolean =
-        // 先读 Compose 状态再短路，否则首次组合时 asrEpisodeId 不会被订阅，转写进度与完成态不会刷新。
-        asrEpisodeId == episodeId && asrJob?.isActive == true
+    fun isTranscribing(episodeId: String): Boolean = asrController.isTranscribing(episodeId)
 
-    fun transcribeOffline(episode: Episode) {
-        if (asrJob?.isActive == true) {
-            toast("正在转写中，请稍候…")
-            return
-        }
-        if (!asrModelReady) {
-            toast("请先下载离线语音模型（约 42 MB）")
-            return
-        }
-        val audio = localDownloadFile(episode.id)
-        if (audio == null) {
-            toast("请先下载这一集；离线转写只读取本机已下载音频")
-            return
-        }
-        asrError = null
-        asrEpisodeId = episode.id
-        asrFraction = 0f
-        asrStage = "准备离线转写…"
-        asrJob = viewModelScope.launch {
-            try {
-                val result = runInterruptible(Dispatchers.IO) {
-                    asrRepository.transcribe(audio) { progress ->
-                        mainHandler.post {
-                            if (asrEpisodeId == episode.id) {
-                                asrFraction = progress.fraction.coerceIn(0f, 1f)
-                                asrStage = progress.stage
-                            }
-                        }
-                    }
-                }
-                transcriptRepository.saveAsrCache(episode.id, result)
-                asrCacheMemo[episode.id] = true
-                asrFraction = null
-                asrStage = ""
-                asrEpisodeId = null
-                if (transcriptEpisodeId == episode.id) {
-                    transcriptState = TranscriptUiState.Ready(result)
-                }
-                toast("离线转写完成：${result.lines.size} 句（仅英文）")
-            } catch (c: CancellationException) {
-                asrFraction = null
-                asrStage = ""
-                asrEpisodeId = null
-                throw c
-            } catch (t: Throwable) {
-                asrError = t.message ?: t.javaClass.simpleName
-                asrFraction = null
-                asrStage = ""
-                asrEpisodeId = null
-                toast("离线转写失败：$asrError")
-            }
-        }
-    }
+    fun transcribeOffline(episode: Episode) = asrController.transcribeOffline(episode.id)
 
-    fun cancelTranscribe() {
-        asrJob?.cancel()
-        asrJob = null
-        asrFraction = null
-        asrStage = ""
-        asrEpisodeId = null
-        toast("已取消离线转写")
-    }
+    fun cancelTranscribe() = asrController.cancelTranscribe()
 
     fun asrResultFor(episodeId: String): TranscriptResult? {
         val state = transcriptState
@@ -2215,10 +2054,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else null
     }
 
-    fun hasAsrCache(episodeId: String): Boolean =
-        asrCacheMemo.getOrPut(episodeId) { transcriptRepository.hasAsrCache(episodeId) }
-
-    private fun formatMb(bytes: Long): String = "${(bytes / (1024.0 * 1024.0) * 10).toInt() / 10.0} MB"
+    fun hasAsrCache(episodeId: String): Boolean = asrController.hasAsrCache(episodeId)
 
     // ---------- OPML 订阅导入导出 ----------
     fun exportOpml(): String {
@@ -3605,7 +3441,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearTranscriptCache() {
         transcriptJob?.cancel()
         transcriptState = TranscriptUiState.Idle
-        asrCacheMemo.clear()
+        asrController.clearCacheMemo()
         transcriptRepoClearAsync()
         toast("已清空文字稿缓存")
     }
@@ -3626,7 +3462,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAllCaches() {
         transcriptJob?.cancel()
         transcriptState = TranscriptUiState.Idle
-        asrCacheMemo.clear()
+        asrController.clearCacheMemo()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 transcriptRepository.clearCache()
@@ -3652,10 +3488,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { backupSyncController.cancelActiveWork() }
         runCatching { downloadsController.cancelAll() }
         runCatching { aiController.cancelAll() }
+        runCatching { chartsController.cancel() }
+        runCatching { asrController.cancelAll() }
         runCatching { radioScheduleLoader.cancel() }
         listOf(
-            tickJob, chartJob, asrModelJob, asrModelDeleteJob, asrJob, radioJob,
-            radioNowPlayingJob, transcriptJob,
+            tickJob, radioJob, radioNowPlayingJob, transcriptJob,
         ).forEach { it?.cancel() }
         listOf(externalJobs, chapterJobs).forEach { jobs ->
             jobs.values.forEach { it.cancel() }
