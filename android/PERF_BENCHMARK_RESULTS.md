@@ -68,6 +68,6 @@ $env:ANDROID_SERIAL = 'emulator-5554'
 
 - 启动：`SplashScreen` + 首帧 `reportFullyDrawn()` + 分段计时；`AppViewModel` 磁盘/JSON/Keystore 初始化下沉 IO；500ms tick 绑定生命周期并按需启停悬浮字幕服务。
 - recomposition / 列表：播放进度态下沉到子组件；设置/阅读器/播放器/海报墙常驻渐变 Brush、正则与 TextStyle 记忆化；生词、队列、榜单、设置行改 `LazyColumn` + 稳定 key；Compose 编译器指标与可跳过性报告已开启。
-- Baseline Profile：`:baselineprofile` 生成器覆盖冷启动、海报墙滚动、搜索、节目详情、文字稿阅读器与播放器；已基于最新 HEAD（`1d266e8`，应用代码同 `37cccbe`）重新生成并提交 24,185 行 / 2,608,357 字节 `baseline-prof.txt` 与 `startup-prof.txt`（`e04d31b`，覆盖 `SearchOverlay` / `ReaderScreen` / `PlayerScreen` / `WallScreen` / `AppViewModel` / 新增 `RadioSchedule`）。旧版 23,299 行基于 `879438c`（`9485206`）已替换。
+- Baseline Profile：`:baselineprofile` 生成器覆盖冷启动、海报墙滚动、搜索、节目详情、文字稿阅读器与播放器；已基于含阅读页修复的最新 HEAD（`3c7c637`；此后 `f116aac` 为桌面端 Rust 改动，Android 应用代码未变）重新生成并提交 22,775 行 / 2,445,062 字节 `baseline-prof.txt` 与 `startup-prof.txt`（`1b7e941`，覆盖 `SearchOverlay` 53、`ReaderScreen` 111、`PlayerScreen` 63、`WallScreen` 126、`AppViewModel` 468、`MiniPlayerBar` 1 与 `RadioSchedule` 6 条规则）。旧版 23,299 行基于 `879438c`（`9485206`），中间版 24,185 行（`e04d31b`）已被最终版替换。
 - 前后台与网络：WorkManager 网络约束续传下载与 ASR 模型（`2c6b916`，共享锁修复 `79aa9c1`）；Gemini 429/5xx 指数退避并尊重 `Retry-After`；下载清单/逐集锁进程内互斥。
 - 构建：release 开启 minify + shrinkResources；新增 `:macrobenchmark` 模块（`67761a1`）作为后续性能回归门禁。
