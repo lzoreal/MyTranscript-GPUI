@@ -311,3 +311,37 @@
 - **Macrobenchmark 全量复跑与真机验收阻塞**：补齐 `hotStartup`（TTID 中位 49.4 ms，44.0–56.8 ms），修正 `warmStartup` 准备阶段为 `pressBack()` 结束 Activity、断言海报墙节点消失且 `pidof com.myt.cover` 非空后，实测 TTID 187.4 ms / TTFD 230.9 ms；复跑 `coldStartup` TTID/TTFD 379.9 / 459.8 ms。帧率：`wallScrollFrames` 82 帧，帧超支 P90/P95/P99 -5.7/-3.7/-0.6 ms；`searchOpenCloseFrames` 24 帧，P90/P95/P99 -4.3/-1.0/+4.0 ms；`readerScrollFrames` 84 帧，P90/P95/P99 -12.2/-11.8/-10.0 ms（并行 UI 自动化抢占时首轮出现 +35.7 ms 尖刺，独占模拟器复跑恢复）。本机 `adb devices` 4 个端点全是 MuMu x86_64 软件渲染模拟器、`Get-PnpDevice` 无 USB Android 设备，无法完成实体手机复跑，真机 60fps/帧率验收保持待做，不把模拟器数据冒充真机。
 - **Baseline Profile 基于最新 HEAD 重新生成（`e04d31b`）**：修复生成器 `关闭搜索` 被 `minTop=h/10` 过滤、阅读器「在本集里查找」误按 text 查找、自仪器化模块 `GrantPermissionRule` 未授权被测包导致首启权限框遮挡海报墙三处问题（`1d266e8` / `e6feac2`）；改为 `@Before` 直接 `pm grant com.myt.cover POST_NOTIFICATIONS` 并对各旅程节点断言。重新生成 `baseline-prof.txt` / `startup-prof.txt` 24,185 行 / 2,608,357 字节（旧版 23,299 行基于 `879438c`），覆盖 `SearchOverlay` 53、`ReaderScreen` 112、`PlayerScreen` 65、`WallScreen` 126、`AppViewModel` 467 与新增 `RadioSchedule` 6 条规则。
 - **下一步**：继续逐屏双图六维视觉 / 交互细节巡检；真机到位后按 `PERF_BENCHMARK_RESULTS.md` 同一套 6 个用例复跑做 60fps 验收。
+
+## 收尾记录（2026-12-21 · 二十九）· 双图六维巡检：阅读页
+
+**对照对象**：`D:\MyTranscript\prototypes\cover-tint-2026` 原型 `lyrics`（`route=lyrics&rdopen=1`，参考图 `out/mobile/proto-reader.png`，390×844 @2x）vs Android Debug 实现 `The Daily` 文字稿（`out/mobile/audit-reader.png` 修复前 / `out/mobile/audit-reader-after.png` 修复后，1080×1920 @2.75）。
+
+### 六维逐项
+
+| 维度 | 结论 | 依据 |
+|---|---|---|
+| 1 布局与网格 | 需修 → 已修 | 顶栏/标签/来源行/正文缩进与原型一致；但修复前顶栏多一枚「双语」胶囊挤压标题，工具行与标签行同高同权形成双层 pill。 |
+| 2 字体与层级 | 需修 → 已修 | 当前句 24sp / 普通句 20sp / 译文中 16/14sp、粗体、-0.4 字距与原型 `--fs-9/8/5` 对应；译文透明度 0.86 比原型 `.tl-zh{opacity:.8}` 略亮；远距句原型 `.tl-next.d2–d4` 带 0.5–1.8px 虚化，实现只做 T4 色阶。 |
+| 3 颜色与材质 | 需修 → 已修 | 封面取色背景、白色选中胶囊、A10 未选中胶囊对齐；迷你播放条复用底栏玻璃胶囊（垂直渐变 + 1px 高光描边 + 进度条），未引入新色值。 |
+| 4 组件与状态 | 需修 → 已修 | 标签 5 项、精听/查词/摘录/本集问答/广告区间等工具均有真实点击；修复前缺原型底部 `#miniPlayer`，阅读时无法暂停/进播放器。 |
+| 5 内容边界 | OK | 长标题省略号截断，5 个标签在 392dp 内完整展示；工具行可横向滚动；搜索/空稿/错误态由既有状态机覆盖。 |
+| 6 交互与动效 | 需修 → 已修 | 修复前阅读页无 transport；现迷你条播放/暂停 `contentDescription` 在「播放/暂停」间切换，点条体进入全屏播放器「正在播放」，返回仍见迷你条；工具行按压有缩放反馈。 |
+
+### 偏差表与修复
+
+| 位置 | 原型 | 修复前 | 严重度 | 修复 |
+|---|---|---|---|---|
+| 阅读页顶栏 | 返回 + 标题 + 搜索 + Aa + 更多（5 项） | 额外「双语/英文」胶囊，标题只剩 16 字符 | Medium | 移除顶栏双语胶囊（`Aa` 阅读设置已有「双语并排 / 仅英文」），标题可显示到 `The Ultraviolent, Wildly S…`；`8ebc1ec` |
+| 工具行 | 无此扩展区，二级动作不抢主标签 | 与标签同为 32dp / 13sp / T1 双层 pill | Medium | `FilterChip` 增 `compact`，工具行 28dp / 12sp / T2 / 水平 11dp，纵向内边距 8→6dp；`8ebc1ec` |
+| 阅读页底部 | `#miniPlayer`：40dp 封面 + 标题/节目名 + 播放键 + 进度条 | 仅文字滚动，无任何播放控制 | High | 新增 `MiniPlayerBar` 复用底栏 `DockPill`，锚底 `navigationBarsPadding + 12dp 边距 + 22dp bottom`；有当前集时显示，文字稿 `contentPadding.bottom` 32→112dp 防遮挡；`8ebc1ec` |
+| 译文行 | `.tl-zh{opacity:.8}` | `lineColor.alpha * 0.86` | Low | 改为 `* 0.8`；`8ebc1ec` |
+| 迷你条控制键 | 上一集 / 后退 15 秒 / 播放 / 下一集 / 剩余时间轨道 | 仅播放/暂停 + 进度条；无上一集/下一集/后退 15 秒/剩余时间 | Medium | 待做：在 `MiniPlayerBar` 扩展 `seekBy(-15000)`、`skipEpisode(-1/+1)` 与剩余时间轨道 |
+| 远距句 | 远处句子 0.5–1.8px 轻微虚化 | 仅色阶 T4 | Low | 待做：对 offset>=3 行按距离加 `blur(0.5–1.8px)`（需兼顾性能门槛） |
+| 来源行 | 无 | `SmartLess · 本地真实文字稿` 等来源提示 | Low（多余但保留） | 保留真实稿/在线稿来源提示，现有 4 个脚本依赖该文案 |
+
+### 验证
+
+- `:app:assembleDebug :app:testDebugUnitTest --offline -q` 通过。
+- 模拟器交互实测：`展开播放控制` bounds `[36,1647][1044,1854]`；播放后延迟约 3 s 由缓冲态切为「暂停」，再点恢复「播放」；点条体图标进入全屏播放器（出现「正在播放」），`Back` 返回阅读页仍见迷你条；切双语后首句显示 `嗨，我是安德鲁·罗斯-索尔金。`。
+- `android/scripts/reader-more.ps1`（`-Adb D:\Android\Sdk\platform-tools\adb.exe -Serial emulator-5554`）回归 `pass=10 fail=0`（首次运行被并行模拟器自动化打断，独占重跑全部通过）。
+- 保真度：修复前 7.2/10 → 修复后 8.7/10。后续 Top 3：① 迷你条补齐上一集/后退 15 秒/下一集与剩余时间；② 远距句按原型加轻微虚化；③ 工具行右缘溢出渐隐提示。
