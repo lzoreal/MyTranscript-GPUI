@@ -1,5 +1,9 @@
 package com.myt.cover.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -507,16 +511,25 @@ fun CircleButton(
     glass: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val glassPress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(durationMillis = 120),
+        label = "glassPress",
+    )
     val clickModifier = if (onLongClick != null) {
         Modifier.cleanCombinedClick(
             role = Role.Button,
             onClick = onClick,
             onLongClick = onLongClick,
+            interactionSource = pressSource,
         )
     } else {
         Modifier.cleanClick(
             role = Role.Button,
             onClick = onClick,
+            interactionSource = pressSource,
         )
     }
     val fillModifier = if (glass) {
@@ -535,7 +548,7 @@ fun CircleButton(
             .then(clickModifier)
             .clip(CircleShape)
             .then(fillModifier)
-            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1A2229), tintAlpha = 0.34f) else Modifier)
+            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1A2229), tintAlpha = 0.34f, press = glassPress) else Modifier)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button

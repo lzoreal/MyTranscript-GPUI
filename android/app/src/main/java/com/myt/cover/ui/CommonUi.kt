@@ -85,9 +85,11 @@ fun Modifier.cleanClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     pressScale: Float = 0.96f,
+    interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ): Modifier {
-    val source = remember { MutableInteractionSource() }
+    val fallbackSource = remember { MutableInteractionSource() }
+    val source = interactionSource ?: fallbackSource
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressScale else 1f,
@@ -120,10 +122,12 @@ fun Modifier.cleanCombinedClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     pressScale: Float = 0.96f,
+    interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ): Modifier {
-    val source = remember { MutableInteractionSource() }
+    val fallbackSource = remember { MutableInteractionSource() }
+    val source = interactionSource ?: fallbackSource
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressScale else 1f,

@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -533,16 +535,24 @@ private fun DockPill(
         }
     }
     val shape = RoundedCornerShape(999.dp)
+    val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val dockPressed by dockPressSource.collectIsPressedAsState()
+    val dockPress by animateFloatAsState(
+        targetValue = if (dockPressed) 1f else 0f,
+        animationSpec = tween(durationMillis = 120),
+        label = "dockGlassPress",
+    )
     Column(
         modifier = modifier
             .cleanCombinedClick(
                 onClick = onOpenPlayer,
                 onLongClick = onLongClick,
+                interactionSource = dockPressSource,
             )
             .clip(shape)
             .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
-            .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f)
+            .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress)
             .border(
                 width = 0.8.dp,
                 brush = DockPillBorderBrush,
