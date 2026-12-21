@@ -81,6 +81,11 @@ class DownloadsControllerTest {
         fun runAll() {
             while (queue.isNotEmpty()) queue.removeFirst().run()
         }
+        fun runNext(): Boolean {
+            if (queue.isEmpty()) return false
+            queue.removeFirst().run()
+            return true
+        }
     }
 
     private class InlineDispatcher : CoroutineDispatcher() {
@@ -89,6 +94,7 @@ class DownloadsControllerTest {
 
     private class Harness(
         queued: Boolean = false,
+        ioQueued: Boolean = false,
     ) {
         val inline = InlineDispatcher()
         val queue = QueueDispatcher()
@@ -114,7 +120,7 @@ class DownloadsControllerTest {
         val controller = DownloadsController(
             scope = scope,
             gateway = gateway,
-            io = inline,
+            io = if (ioQueued) queue else inline,
             wifiOnly = { wifiOnly },
             onUnmetered = { unmetered },
             downloadTranscript = { transcriptFlag },
@@ -310,6 +316,45 @@ class DownloadsControllerTest {
         assertNull(h.controller.localFilePath("zero"))
         h.controller.restore(DownloadsSnapshot(setOf("zero"), mapOf("zero" to 3L)))
         assertEquals("/downloads/zero.audio", h.controller.localFilePath("zero"))
+        h.close()
+    }
+
+    @Test fun cancelThenImmediateRedownloadWaitsForCleanupAndOldTaskDoesNotClobberNew() {
+        val h = Harness(queued = true, ioQueued = true)
+        var calls = 0
+        h.gateway.behavior = { task, cb ->
+            calls += 1
+            if (calls == 1) {
+                cb(0.4f)
+            } else {
+                cb(1f)
+                h.gateway.snapshot = DownloadsSnapshot(setOf(task.episodeId), mapOf(task.episodeId to 100L))
+            }
+        }
+        h.controller.startDownload(episode("ep2"))
+        // 跑到第一次下载已落完分片、旧任务尚未收尾（scan/完成）的位置。
+        var guard = 0
+        while (h.gateway.downloads.isEmpty() && guard++ < 100) h.queue.runNext()
+        assertEquals(1, h.gateway.downloads.size)
+
+        // 取消的清理尚未执行时立刻重新下载同一集。
+        h.controller.cancelDownload("ep2")
+        h.controller.startDownload(episode("ep2"))
+        assertTrue(h.controller.downloadFraction("ep2") != null)
+
+        // 一路跑到第一次取消的删除真正执行：此时旧任务早已走完取消收尾。
+        guard = 0
+        while (!h.gateway.deleted.contains("ep2") && guard++ < 200) h.queue.runNext()
+        assertTrue(h.gateway.deleted.contains("ep2"))
+        // 旧任务的取消收尾不得清掉新任务的进度。
+        assertTrue(h.controller.downloadFraction("ep2") != null)
+
+        // 新任务仍归 jobs 管：此时取消它，队列里剩余的新任务启动块不得真正发起第二次下载。
+        h.controller.cancelDownload("ep2")
+        h.queue.runAll()
+        assertEquals(1, h.gateway.downloads.size)
+        assertNull(h.controller.downloadFraction("ep2"))
+        assertFalse(h.controller.isDownloaded("ep2"))
         h.close()
     }
 }

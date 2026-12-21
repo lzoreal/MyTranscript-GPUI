@@ -113,13 +113,22 @@ class DownloadRepository(private val context: Context) {
 
     fun delete(episodeId: String) {
         val target = fileFor(episodeId)
-        synchronized(lock) {
-            runCatching { if (target.exists()) target.delete() }
-            runCatching { File(dir, target.name + ".part").delete() }
-            runCatching { idFileFor(target).delete() }
-            val tasks = loadTasksLocked()
-            val next = tasks.filterNot { it.episodeId == episodeId }
-            if (next.size != tasks.size) saveTasksLocked(next)
+        // 与 download 共用逐集锁：删除不会落在仍在写入的 .part 中间，也不会在下载线程关闭流前抢先删文件。
+        val episodeLock = episodeLocks.computeIfAbsent(episodeId) {
+            java.util.concurrent.locks.ReentrantLock()
+        }
+        episodeLock.lock()
+        try {
+            synchronized(lock) {
+                runCatching { if (target.exists()) target.delete() }
+                runCatching { File(dir, target.name + ".part").delete() }
+                runCatching { idFileFor(target).delete() }
+                val tasks = loadTasksLocked()
+                val next = tasks.filterNot { it.episodeId == episodeId }
+                if (next.size != tasks.size) saveTasksLocked(next)
+            }
+        } finally {
+            episodeLock.unlock()
         }
     }
 

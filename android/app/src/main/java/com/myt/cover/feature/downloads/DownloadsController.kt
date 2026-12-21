@@ -39,6 +39,11 @@ interface DownloadsGateway {
 
 /**
  * 离线下载状态机：任务去重、Wi-Fi 限制、进度合并、落盘后刷新快照、取消/删除/清理与跨进程续传。
+ *
+ * 并发约定：
+ * - 每次下载持有 token；被取消/取代的旧任务不再改 progress、不清 busy、不删新任务的 jobs 引用；
+ * - 取消/删除的落盘清理会先等旧任务真正退出再删文件，新任务则先等该清理结束再写 .part，
+ *   因此「取消后立刻重新下载」不会出现旧清理删掉新文件或旧任务误删新任务引用的竞态。
  */
 class DownloadsController(
     private val scope: CoroutineScope,
@@ -61,6 +66,9 @@ class DownloadsController(
         }
 
     private val jobs = HashMap<String, Job>()
+    private val tokens = HashMap<String, Any>()
+    private val pendingDeletes = HashMap<String, Job>()
+    private var clearJob: Job? = null
     private val resumed = HashSet<String>()
 
     fun restore(snapshot: DownloadsSnapshot) {
@@ -116,14 +124,21 @@ class DownloadsController(
 
     private fun startDownloadInternal(episodeId: String, task: DownloadTask) {
         if (jobs[episodeId]?.isActive == true) return
+        val token = Any()
+        tokens[episodeId] = token
         state = state.copy(
             progress = state.progress + (episodeId to (state.progress[episodeId] ?: 0f)),
         )
-        val job = scope.launch(start = CoroutineStart.LAZY) {
+        lateinit var job: Job
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            // 先等同一集的取消/删除清理与「清空全部」结束，避免新下载的 .part 被旧清理删掉。
+            pendingDeletes[episodeId]?.join()
+            clearJob?.join()
             try {
                 runInterruptible(io) {
                     gateway.download(task) { fraction ->
                         scope.launch {
+                            if (tokens[episodeId] !== token) return@launch
                             val current = state.progress[episodeId] ?: return@launch
                             if (fraction > current) {
                                 state = state.copy(
@@ -133,6 +148,7 @@ class DownloadsController(
                         }
                     }
                 }
+                if (tokens[episodeId] !== token) return@launch
                 val snapshot = withContext(io) { gateway.scan() }
                 state = state.copy(
                     downloadedIds = snapshot.ids,
@@ -147,13 +163,16 @@ class DownloadsController(
                 }
                 toast("已下载：${task.title}")
             } catch (c: CancellationException) {
-                state = state.copy(progress = state.progress - episodeId)
+                if (tokens[episodeId] === token) state = state.copy(progress = state.progress - episodeId)
                 throw c
             } catch (t: Throwable) {
-                state = state.copy(progress = state.progress - episodeId)
-                toast("下载失败：${t.message ?: t.javaClass.simpleName}")
+                if (tokens[episodeId] === token) {
+                    state = state.copy(progress = state.progress - episodeId)
+                    toast("下载失败：${t.message ?: t.javaClass.simpleName}")
+                }
             } finally {
-                jobs.remove(episodeId)
+                if (tokens[episodeId] === token) tokens.remove(episodeId)
+                if (jobs[episodeId] === job) jobs.remove(episodeId)
             }
         }
         jobs[episodeId] = job
@@ -178,25 +197,32 @@ class DownloadsController(
     }
 
     fun cancelDownload(episodeId: String) {
-        jobs.remove(episodeId)?.cancel()
+        val previous = cancelActive(episodeId)
         state = state.copy(progress = state.progress - episodeId)
         resumed.remove(episodeId)
-        scope.launch {
-            withContext(io) { runCatching { gateway.delete(episodeId) } }
-            val snapshot = withContext(io) { gateway.scan() }
-            state = state.copy(
-                downloadedIds = snapshot.ids,
-                downloadedSizes = snapshot.sizes,
-            )
-        }
+        scheduleDelete(episodeId, previous)
         toast("已取消下载")
     }
 
     fun deleteDownload(episodeId: String) {
-        jobs.remove(episodeId)?.cancel()
+        val previous = cancelActive(episodeId)
         state = state.copy(progress = state.progress - episodeId)
         resumed.remove(episodeId)
-        scope.launch {
+        scheduleDelete(episodeId, previous)
+        toast("已删除下载")
+    }
+
+    private fun cancelActive(episodeId: String): Job? {
+        tokens.remove(episodeId)
+        val previous = jobs.remove(episodeId)
+        previous?.cancel()
+        return previous
+    }
+
+    /** 等旧任务退出 → 删文件 → 刷新快照；期间新下载会 join 该清理，不会抢跑写盘。 */
+    private fun scheduleDelete(episodeId: String, previous: Job?) {
+        val cleanup = scope.launch {
+            previous?.join()
             withContext(io) { runCatching { gateway.delete(episodeId) } }
             val snapshot = withContext(io) { gateway.scan() }
             state = state.copy(
@@ -204,16 +230,28 @@ class DownloadsController(
                 downloadedSizes = snapshot.sizes,
             )
         }
-        toast("已删除下载")
+        pendingDeletes[episodeId] = cleanup
+        scope.launch {
+            cleanup.join()
+            if (pendingDeletes[episodeId] === cleanup) pendingDeletes.remove(episodeId)
+        }
     }
 
     fun clearDownloads() {
         val active = jobs.keys.toList()
-        active.forEach { jobs.remove(it)?.cancel() }
+        val cancelled = mutableListOf<Job>()
+        active.forEach { id ->
+            tokens.remove(id)
+            jobs.remove(id)?.let { job ->
+                job.cancel()
+                cancelled += job
+            }
+        }
         val idsToDelete = state.downloadedIds + active
         state = state.copy(progress = emptyMap())
         resumed.clear()
-        scope.launch {
+        val job = scope.launch {
+            cancelled.forEach { it.join() }
             withContext(io) {
                 val pending = runCatching { gateway.pendingTasks().map { it.episodeId } }.getOrDefault(emptyList())
                 (idsToDelete + pending).distinct().forEach { runCatching { gateway.delete(it) } }
@@ -225,11 +263,19 @@ class DownloadsController(
             )
             toast("已删除全部下载")
         }
+        clearJob = job
+        scope.launch {
+            job.join()
+            if (clearJob === job) clearJob = null
+        }
     }
 
     /** 清除本地数据 / ViewModel 销毁时取消全部在飞任务并清空进度镜像。 */
     fun cancelAll() {
-        jobs.keys.toList().forEach { jobs.remove(it)?.cancel() }
+        jobs.keys.toList().forEach { id ->
+            tokens.remove(id)
+            jobs.remove(id)?.cancel()
+        }
         state = state.copy(progress = emptyMap())
         resumed.clear()
     }
