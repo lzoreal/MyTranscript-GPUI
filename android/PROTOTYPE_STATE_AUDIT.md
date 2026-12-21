@@ -363,3 +363,14 @@
 
 - **电台「正在播放」补齐 4 类来源**：Media3 把 ICY `IcyInfo` 下发到 `Player.Listener.onMetadata` 但不同步 `MediaController.mediaMetadata`；新增 `IcyMetadataBus` + `PlaybackService` 监听提取 StreamTitle（切台/停止清空），`AppViewModel` 解析后显示于直播页、电台面板与底栏；同时接入 SomaFM `channels.json`、Radio Paradise `now_playing`（含真实专辑封面）与 Sveriges Radio `playlists/rightnow`（只取当前 `song`），30 秒轮询、切回单集即取消，API 优先、ICY 兜底；SomaFM 用官方台标图、SR 无封面回退 `StationArt`，不伪造。
 - **验证**：新增 `RadioNowPlayingTest` 12 项 JVM 单测；全工程 JVM 单测 **217 项 / 39 suites / failures=0**，Debug 构建通过；新增 `scripts/radio-now-playing.ps1` 真实公网验收 **pass=8 fail=0**（NPO 3FM ICY、SomaFM Groove Salad、Radio Paradise 封面/专辑、SR P2、底栏、电台面板），截图 `radio-now-icy.png`、`radio-now-somafm.png`、`radio-now-radioparadise.png`、`radio-now-sr-p2.png`、`radio-now-dock.png`、`radio-now-sheet.png`；`radio-schedule.ps1` 回归 **21/21**。
+
+## 收尾记录（2026-12-21 · 三十三）
+
+- **单集页双图六维巡检（原型 `proto-episode.png` vs Android `audit-episode-before.png` / `audit-episode-after.png`）**：
+  - **操作芯片（High）**：对齐 `.mp-epchips` / `.mp-chip`，固定为 5 枚带 16dp 图标胶囊、顺序 `加入队列 / 下载 / 视频 / 收藏 / 分享`，高 34dp、水平 14dp、图标与文字间距 5dp、背景 `A10`、常态不反白；移除原型没有的 `从头播放 / 摘录当前句 / 摘录本` 入口（摘录当前句与摘录本仍在阅读页/我的可用）；新增 `MpIconKind.QueueAdd`、`DownloadCircle`；`FilterChip` 支持可选 `icon`。`press-regression.ps1` 的芯片定位从第 5 枚「分享」（现横向滚出屏外）改为首枚「加入队列」。
+  - **章节列表（Medium）**：序号由 `01/02/03` 改为 `1/2/3` 且保持 T3，与会话时间统一等宽数字 `tnum`；时间不再随当前句变 Accent；章节名单行省略（去掉 2 行换行），行 padding 13→11dp、gap 10→12dp，当前句仅名称加粗。
+  - **文字稿预览（Medium）**：去掉原型没有的逐句分隔线，行距/字号对齐 `.mp-txline`（英文 15sp/22.5sp、译文 13sp/19.5sp、行间 3dp、段间 12dp），`读全文` 改回常规字重 Accent。
+  - **节目说明（Low）**：「简介」改回原型标题「节目说明」。
+  - **顶部节奏（Low）**：封面顶距按 `.mp-eph` 从 30dp 调至 52dp，更贴近原型头部到封面的留白。
+  - **底栏（High）**：`EpisodeDetail` 恢复原型底部悬浮底栏（与 Wall/Radio/Discover 相同的毛玻璃胶囊 + 左右圆按钮），无其它单集播放时进入单集页把底栏当前单集同步为当前查看单集；单集页滚动内容底部仍保留 132dp 让末项可滚出底栏。
+- **验证**：`:app:assembleDebug` 与 `:app:testDebugUnitTest --offline -q` 通过（含并行工作区最新单测）；模拟器 `emulator-5554` 实测单集页顶部标题/封面/按钮/5 枚图标芯片与底栏位置，卡片收藏态文案、下载/视频入口；预置 The Rest Is History 723 四段章节缓存后实测副标题出现 `· 4 章`、列表首行 `1  开场：被删掉的那场戏  0:00`；截图 `out/mobile/audit-episode-after.png`、`out/mobile/audit-episode-chapters.png`。说明：当前模拟器同时被并行电台任务自动化占用，且海报墙瓦片每次冷启随机排布，固定坐标的 `episode-preview.ps1` 未作为本次门禁；本轮回归以构建、JVM 单测与界面树/截图实测为准。
