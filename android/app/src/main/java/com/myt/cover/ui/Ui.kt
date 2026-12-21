@@ -1,5 +1,9 @@
 package com.myt.cover.ui
 
+
+
+
+
 import androidx.compose.animation.core.animateFloatAsState
 
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -513,7 +517,7 @@ fun CircleButton(
 ) {
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
-    val glassPress by animateFloatAsState(
+    val glassPress = animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = tween(durationMillis = 120),
         label = "glassPress",

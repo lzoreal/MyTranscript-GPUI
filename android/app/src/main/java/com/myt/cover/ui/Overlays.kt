@@ -547,7 +547,7 @@ private fun DockPill(
     var dockRootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dockPressed by dockPressSource.collectIsPressedAsState()
-    val dockPress by animateFloatAsState(
+    val dockPress = animateFloatAsState(
         targetValue = if (dockPressed) 1f else 0f,
         animationSpec = tween(durationMillis = 120),
         label = "dockGlassPress",
@@ -561,7 +561,7 @@ private fun DockPill(
             )
             .onGloballyPositioned { dockRootPos = it.positionInRoot() }
             .clip(shape)
-            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 16.dp)
+            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 16.dp, cornerRadius = 999.dp, refraction = 20.dp)
             .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
             .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress)

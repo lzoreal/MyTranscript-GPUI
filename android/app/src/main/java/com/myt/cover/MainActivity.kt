@@ -192,6 +192,9 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                     }
 
                     val screen = vm.screen
+                    // 页面子树内的玻璃不能采样自身捕获层（会递归），改用前景材质；
+                    // 浮层与底栏位于捕获层之外，可通过 LocalGlassBackdrop 真实采样页面背景。
+                    CompositionLocalProvider(LocalGlassBackdrop provides null) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -221,6 +224,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                         Screen.LocalFiles -> LocalFilesScreen(vm)
                         Screen.Listening -> ListeningScreen(vm)
                         Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
+                    }
                     }
                     }
 
