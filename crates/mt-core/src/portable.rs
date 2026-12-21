@@ -58,13 +58,12 @@ fn migrate(raw: RawSnapshot) -> Result<PortableSnapshot, String> {
     }
     // v0：Android 独立 SyncSnapshot 没有 prefs 外层（或字段散落根级）——收拢进 prefs，
     // 并保证关键偏好键存在（缺省值与客户端一致），后续版本迁移追加在此链上。
-    if version == 0 {
-        if let Some(obj) = prefs.as_object_mut() {
-            if obj.is_empty() {
-                for (k, v) in raw.extra {
-                    obj.insert(k, v);
-                }
-            }
+    if version == 0
+        && let Some(obj) = prefs.as_object_mut()
+        && obj.is_empty()
+    {
+        for (k, v) in raw.extra {
+            obj.insert(k, v);
         }
     }
     if let Some(obj) = prefs.as_object_mut() {
