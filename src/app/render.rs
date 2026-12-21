@@ -632,7 +632,8 @@ impl Render for AppState {
             if chrome_on && self.prefs.sidebar() {
                 let side = self.poster_sidebar(&p, cx);
                 // 真壳 `.sidebar.is-idle`：translate(-140%,-50%) 220ms cubic-bezier(.22,.61,.36,1)
-                // + opacity 180ms；收起完成前 pointer-events:none（这里用 occlude）。
+                // + opacity 180ms。侧栏常驻 occlude：展开时空白/缝隙不能穿透点到下面的海报墙瓦片；
+                // 收起后整条已移到 x<0 屏外，也不会误挡左缘。
                 let hide = ci.nav_hide;
                 let opacity = (1. - (hide * 220. / 180.).min(1.)).clamp(0., 1.);
                 root = root.child(
@@ -645,7 +646,7 @@ impl Render for AppState {
                         .flex()
                         .items_center()
                         .opacity(opacity)
-                        .when(ci.nav_idle, |d| d.occlude())
+                        .occlude()
                         .child(side),
                 );
                 // 左缘轨道提示条 rail-hint：仅首页侧栏收起时显示（opacity .78/180ms）。
