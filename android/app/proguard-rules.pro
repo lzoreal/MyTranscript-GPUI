@@ -10,3 +10,8 @@
 -keep class org.vosk.** { *; }
 -keep class com.sun.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.Structure { *; }
+
+# WorkManager 通过 Room 反射调用 WorkDatabase_Impl 的无参构造；R8 full mode 下该构造会被当作未使用代码裁掉，
+# 导致 release 包在启动初始化 WorkManager 时抛 NoSuchMethodException。保留实现类名与无参构造（含后续 Room 生成类）。
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
