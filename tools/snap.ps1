@@ -59,6 +59,7 @@ public class Snap {
 Get-Process app -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 400
 
+$env:MYT_NO_GLOBAL_KEYS = "1"
 $env:MYT_PAGE = $Page
 $env:MYT_THEME = $Theme
 if ($At -ne "") { $env:MYT_AT = $At } else { Remove-Item Env:MYT_AT -ErrorAction SilentlyContinue }

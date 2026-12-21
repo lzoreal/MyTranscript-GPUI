@@ -86,6 +86,7 @@ foreach ($item in $list) {
     Stop-App
     # 每一项都从干净环境开始，避免上一项注入的 MYT_* 串到下一项
     Get-ChildItem Env: | Where-Object { $_.Name -like 'MYT_*' } | ForEach-Object { Remove-Item "Env:$($_.Name)" -ErrorAction SilentlyContinue }
+    $env:MYT_NO_GLOBAL_KEYS = "1"
     $env:MYT_PAGE = $page
     $env:MYT_THEME = $theme
     if ($item.sec -ne $null -and [string]$item.sec -ne "") { $env:MYT_SEC = [string]$item.sec }
