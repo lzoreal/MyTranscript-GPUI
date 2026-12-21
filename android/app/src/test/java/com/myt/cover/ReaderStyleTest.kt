@@ -43,4 +43,15 @@ class ReaderStyleTest {
         assertEquals("紧凑", ReaderStyle.leadLabel(1.0f))
         assertEquals("宽松", ReaderStyle.leadLabel(9.0f))
     }
+
+    @Test
+    fun distantLinesBlurInPrototypeSteps() {
+        assertEquals(0f, ReaderStyle.distantBlurDp(-2), 0.001f)
+        assertEquals(0f, ReaderStyle.distantBlurDp(0), 0.001f)
+        assertEquals(0f, ReaderStyle.distantBlurDp(1), 0.001f)
+        assertEquals(0.5f, ReaderStyle.distantBlurDp(2), 0.001f)
+        assertEquals(1.1f, ReaderStyle.distantBlurDp(3), 0.001f)
+        assertEquals(1.8f, ReaderStyle.distantBlurDp(4), 0.001f)
+        assertEquals(1.8f, ReaderStyle.distantBlurDp(9), 0.001f)
+    }
 }

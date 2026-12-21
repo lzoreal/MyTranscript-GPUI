@@ -43,6 +43,14 @@ object ReaderStyle {
 
     fun clampLead(lead: Float): Float = lead.coerceIn(MIN_LEAD, MAX_LEAD)
 
+    /** 原型 .tl-next.d2/d3/d4：离焦点句越远越轻微虚化，跳过/过去句不虚化。 */
+    fun distantBlurDp(distance: Int): Float = when {
+        distance <= 1 -> 0f
+        distance == 2 -> 0.5f
+        distance == 3 -> 1.1f
+        else -> 1.8f
+    }
+
     /** 先走共享 Rust 内核，不可用时回退 [metricsKotlin]。 */
     fun metrics(fontSp: Float, lead: Float): ReaderTextMetrics =
         RustCore.readerMetrics(fontSp, lead) ?: metricsKotlin(fontSp, lead)
