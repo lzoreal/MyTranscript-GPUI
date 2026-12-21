@@ -17,23 +17,9 @@ use std::sync::atomic::Ordering;
 /// 后台线程 → UI 的消息（定义在 `crate::events`，与其它后台结果共用一条通道）。
 pub use crate::events::DlMsg;
 
-/// 从 URL 猜扩展名（没有就按 mp3，真壳的音频基本都是 mp3/m4a）。
+/// 从 URL 猜扩展名：走统一白名单，其余回退 mp3。
 fn ext_of(url: &str) -> &'static str {
-    let low = url.to_lowercase();
-    for (pat, ext) in [
-        (".mp3", "mp3"),
-        (".m4a", "m4a"),
-        (".aac", "aac"),
-        (".wav", "wav"),
-        (".ogg", "ogg"),
-        (".opus", "opus"),
-        (".flac", "flac"),
-    ] {
-        if low.contains(pat) {
-            return ext;
-        }
-    }
-    "mp3"
+    crate::net::audio_ext(url)
 }
 
 /// 音频落盘之后该走哪条路（纯决策，方便单测覆盖无稿单集的全部分支）。
@@ -190,6 +176,10 @@ impl AppState {
             self.toast("这一集没有音频地址，没法下载。", cx);
             return;
         }
+        if let Err(e) = crate::net::validate_url(&ep.audio_url) {
+            self.toast(e, cx);
+            return;
+        }
         if self.busy(crate::events::Task::Download) {
             self.toast("已经在下载另一集，等它下完。", cx);
             return;
@@ -213,10 +203,8 @@ impl AppState {
                     .get(&url)
                     .call()
                     .map_err(|e| e.to_string())?;
-                let total: u64 = resp
-                    .header("content-length")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
+                let max = crate::net::MAX_DOWNLOAD_BYTES;
+                let total = crate::net::checked_content_length(&resp, max, "音频")?;
                 let mut rdr = resp.into_reader();
                 let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
                 let mut buf = vec![0u8; 65536];
@@ -226,6 +214,11 @@ impl AppState {
                     let n = rdr.read(&mut buf).map_err(|e| e.to_string())?;
                     if n == 0 {
                         break;
+                    }
+                    if got + n as u64 > max {
+                        drop(f);
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err(crate::net::too_large_error("音频", max).into());
                     }
                     f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
                     got += n as u64;

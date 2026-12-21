@@ -20,6 +20,7 @@ pub mod local;
 pub mod log;
 pub mod models;
 pub mod motion;
+pub mod net;
 pub mod pages;
 pub mod place;
 pub mod player;

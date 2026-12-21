@@ -459,9 +459,7 @@ fn feed_get(
 
 /// 抓一个 feed 并解析（同步，调用点放在后台线程里）。
 pub fn fetch_feed(feed_url: &str, proxy: &str) -> crate::error::AppResult<CustomShow> {
-    if !feed_url.starts_with("http") {
-        return Err("地址要以 http(s) 开头".into());
-    }
+    crate::net::validate_url(feed_url)?;
     let resp = feed_get(feed_url, 20, "拉 feed 失败", proxy)?;
     // 大台的 feed 能到 20MB（The Daily 实测 20,866,547 字节），整份读完要半分钟以上。
     // 只读头部一段就够解析最近几十集，读满 cap 就停。
@@ -500,9 +498,7 @@ pub fn fetch_feed(feed_url: &str, proxy: &str) -> crate::error::AppResult<Custom
 /// 节目页「加载全部单集」：按真壳 `ensureShowFeed(force)` 读完整 feed（不截断 item）。
 /// 99% Invisible 约 3.7MB / 842 集；The Daily 约 21MB，上限提到 24MB 且读超时放宽到 40s。
 pub fn fetch_feed_all(feed_url: &str, proxy: &str) -> crate::error::AppResult<CustomShow> {
-    if !feed_url.starts_with("http") {
-        return Err("地址要以 http(s) 开头".into());
-    }
+    crate::net::validate_url(feed_url)?;
     let resp = feed_get(feed_url, 40, "拉 feed 失败", proxy)?;
     const CAP: usize = 24 * 1024 * 1024;
     let mut bytes: Vec<u8> = Vec::with_capacity(512 * 1024);

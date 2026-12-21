@@ -28,6 +28,7 @@ impl AppState {
         let url_bg = url.clone();
         let ok = crate::task::spawn("chapters-url", move || {
             let res = (|| -> Result<Vec<Chapter>, String> {
+                crate::net::validate_url(&url_bg)?;
                 let agent = ureq::AgentBuilder::new()
                     .timeout(std::time::Duration::from_secs(15))
                     .user_agent("gpui-probe/0.1")

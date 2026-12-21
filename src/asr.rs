@@ -553,14 +553,10 @@ pub fn wav_bytes_16k(samples: &[i16]) -> Vec<u8> {
 
 /// 把远端音频落到本地（真壳是流式播，不落盘；离线转写得先有文件）。
 pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
+    crate::net::validate_url(url)?;
     let dir = crate::store::dir().join("asr");
     let _ = std::fs::create_dir_all(&dir);
-    let ext = url
-        .split('?')
-        .next()
-        .and_then(|u| u.rsplit('.').next())
-        .filter(|e| e.len() <= 4)
-        .unwrap_or("mp3");
+    let ext = crate::net::audio_ext(url);
     let names = mt_core::hash::SafeStem::new(id);
     let path = dir.join(format!("{}.{ext}", names.canonical));
     let legacy = dir.join(format!("{}.{ext}", names.legacy));
@@ -574,10 +570,18 @@ pub fn fetch_audio(url: &str, id: &str) -> crate::error::AppResult<PathBuf> {
         .timeout(std::time::Duration::from_secs(120))
         .call()
         .map_err(|e| format!("下载音频失败：{e}"))?;
+    let max = crate::net::MAX_DOWNLOAD_BYTES;
+    let _ = crate::net::checked_content_length(&resp, max, "音频")?;
     let tmp = path.with_extension(format!("{ext}.tmp"));
     let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    let copied = std::io::copy(&mut resp.into_reader(), &mut f).map_err(|e| e.to_string())?;
+    use std::io::Read as _;
+    let copied =
+        std::io::copy(&mut resp.into_reader().take(max + 1), &mut f).map_err(|e| e.to_string())?;
     drop(f);
+    if copied > max {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(crate::net::too_large_error("音频", max).into());
+    }
     if copied <= 1024 {
         let _ = std::fs::remove_file(&tmp);
         return Err("下载音频失败：文件为空或过小".into());

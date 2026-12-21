@@ -44,8 +44,8 @@ impl AppState {
     /// 订一档外部 feed：已订过就直接选中；没订过排进后台队列去拉。
     pub fn subscribe_feed(&mut self, url: String, cx: &mut Context<Self>) {
         let url = url.trim().to_string();
-        if !url.starts_with("http") {
-            self.toast("地址要以 http(s) 开头", cx);
+        if let Err(e) = crate::net::validate_url(&url) {
+            self.toast(e, cx);
             return;
         }
         let slug = format!("u:{}", crate::art::key_of(&url));
@@ -112,7 +112,7 @@ impl AppState {
             return;
         }
         let feed_url = show_absolute_feed(&show.feed);
-        if !feed_url.starts_with("http") {
+        if crate::net::validate_url(&feed_url).is_err() {
             self.toast("这档节目没有可读取的 feed 地址", cx);
             return;
         }
