@@ -374,3 +374,13 @@
   - **顶部节奏（Low）**：封面顶距按 `.mp-eph` 从 30dp 调至 52dp，更贴近原型头部到封面的留白。
   - **底栏（High）**：`EpisodeDetail` 恢复原型底部悬浮底栏（与 Wall/Radio/Discover 相同的毛玻璃胶囊 + 左右圆按钮），无其它单集播放时进入单集页把底栏当前单集同步为当前查看单集；单集页滚动内容底部仍保留 132dp 让末项可滚出底栏。
 - **验证**：`:app:assembleDebug` 与 `:app:testDebugUnitTest --offline -q` 通过（含并行工作区最新单测）；模拟器 `emulator-5554` 实测单集页顶部标题/封面/按钮/5 枚图标芯片与底栏位置，卡片收藏态文案、下载/视频入口；预置 The Rest Is History 723 四段章节缓存后实测副标题出现 `· 4 章`、列表首行 `1  开场：被删掉的那场戏  0:00`；截图 `out/mobile/audit-episode-after.png`、`out/mobile/audit-episode-chapters.png`。说明：当前模拟器同时被并行电台任务自动化占用，且海报墙瓦片每次冷启随机排布，固定坐标的 `episode-preview.ps1` 未作为本次门禁；本轮回归以构建、JVM 单测与界面树/截图实测为准。
+## 收尾记录（2026-12-21 · 三十四）
+
+- **节目详情页双图六维巡检（原型 `proto-show.png` vs Android `audit-show-before.png` / `audit-show-after.png`，以真壳 `site/player/21-mobile-shell.js` 的 `ctPodcastHTML` + `ctEpisodeCardHTML` 为准）**：
+  - **首屏结构（High）**：移除封面染色主题真壳/原型都没有的节目简介段与「展开」入口，首屏恢复为 hero（84dp 封面 + 标题/meta + 最新一集/订阅）→ 筛选芯片 → 单集卡，筛选行从 y≈360dp 回到 y≈226dp，一屏可见 4 张卡。
+  - **筛选行（Medium）**：按真壳去掉「已听完」多余芯片，保留 `最新 / 最早 / 未听 / 已下载` 4 枚；芯片高 32→30dp、水平 padding 14→13dp；搜索按钮改为 `.mp-chip.icon` 的 40×30dp 胶囊（`CircleButton` 新增可选 `width`），芯片行加 24dp 右缘渐隐（复用 `ReaderScreen.endEdgeFade` 并改为包内可见），与 `.mp-podchips` mask 对齐。
+  - **单集卡（High）**：常态卡片去掉原型没有的 0.8dp 边框，仅当前播放卡保留 1dp / 22% 白描边；第二按钮由「文字稿」改回「队列」（`vm.addToQueue`）；右侧操作由收藏星改为 `.mp-epmore` 三点「更多」圆钮（`contentDescription="更多"`，进入单集详情）；动作行上距 8→7dp。
+  - **底栏（High）**：`ShowDetail` 恢复原型底部悬浮底栏与毛玻璃胶囊处理（`MainActivity` 底栏显示条件 + `AppDock.dockFrosted` 覆盖 ShowDetail）。
+  - **配套**：`show-filters.ps1` 断言从 5 枚筛选芯片改为真壳的 4 枚。
+- **验证**：`:app:assembleDebug :app:testDebugUnitTest --offline -q` 通过；模拟器 `emulator-5554` 清洁安装后实测 SmartLess 节目页界面树：标题/`Simplecast · 每周一 · 喜剧`/`最新一集`/`订阅`，筛选 `最新 最早 未听 已下载` 齐全且搜索胶囊完整，首卡 `播放 / 队列` + 三点更多，底栏胶囊正常悬浮；截图 `out/mobile/audit-show-after.png`。提交 `65ccc6d`。
+- **性能待做复核**：本机 `adb devices -l` 仍只有 `emulator-5554`（`ro.kernel.qemu=1`、`x86_64`），`adb mdns services` 无无线调试真机，`Get-PnpDevice` 的 `SAMSUNGDEVICE` 为 `BTHENUM` 蓝牙枚举设备而非 ADB/USB 手机，因此真机 60fps / 帧率验收继续阻塞，不把模拟器数据冒充真机；Hot start 用例（`c6d18a8`）与基于最新 Android HEAD 的 Baseline Profile（`1b7e941`，22,775 行 / 2,445,062 字节）均已在此前完成，不再是待做。
