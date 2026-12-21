@@ -53,6 +53,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -119,6 +124,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var wordTarget by remember(episodeId) { mutableStateOf<WordTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    val toolScroll = rememberScrollState()
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
     val writeExport: (android.net.Uri?) -> Unit = { uri ->
@@ -421,7 +427,8 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
+                            .then(if (toolScroll.canScrollForward) Modifier.endEdgeFade(26.dp) else Modifier)
+                            .horizontalScroll(toolScroll),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -750,6 +757,26 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         }
     }
 }
+
+/** 横向工具行或标签条溢出时，在最右缘做渐隐提示（对齐原型 overflow 边缘遮罩）。 */
+private fun Modifier.endEdgeFade(fade: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (size.width <= 0f) return@drawWithContent
+        val fadePx = fade.toPx().coerceAtMost(size.width * 0.5f)
+        val solidUntil = ((size.width - fadePx) / size.width).coerceIn(0f, 1f)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.White,
+                solidUntil to Color.White,
+                1f to Color.Transparent,
+                startX = 0f,
+                endX = size.width,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 private fun fmtSecLabel(sec: Double): String {
     val total = sec.coerceAtLeast(0.0).toInt()
