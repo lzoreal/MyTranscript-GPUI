@@ -189,15 +189,13 @@ fn wall_y_drag(wall_y: f32, dy: f32, wrap_h: f32) -> f32 {
     (wall_y - dy).rem_euclid(wrap_h)
 }
 
-/// 抬手惯性常量，对齐 Folia 墙面（wall-k2gPN3mH.js 的 N 表）：
-/// 最低触发 40px/s、最高 4000px/s、power 0.30、时间常数 280ms、松手 80ms 后不算速度。
-const MOM_MIN_SPEED: f32 = 40.;
-const MOM_MAX_SPEED: f32 = 4000.;
-const MOM_POWER: f32 = 0.30;
-const MOM_TAU: f32 = 0.28;
-const MOM_STALE_SECS: f32 = 0.08;
-/// 惯性停下阈值：对应 Folia `restDelta` 0.5px（剩余位移 < 0.5px 就停）
-const MOM_REST_PX: f32 = 0.5;
+/// 抬手惯性常量对齐真壳当前 `bindWallDragPan`（07-routes-pages.js）：
+/// 松手距最后移动 >100ms 或速度 <60px/s 不触发；每 rAF 先位移再乘 0.94 衰减，
+/// 衰减后速度 <40px/s 停止（停止帧的位移仍生效）；不限幅、不乘 power。
+const MOM_MIN_SPEED: f32 = 60.;
+const MOM_STALE_SECS: f32 = 0.10;
+const MOM_DECAY_PER_FRAME: f32 = 0.94;
+const MOM_STOP_SPEED: f32 = 40.;
 /// 纯几何：按新视口宽高重算墙面相机，使锚点瓦片中心落在 `(avail/2, vh/2-20)`。
 /// 返回 `(wall_x, shift, wall_y)`；横向相位归一化到 `[0, avail)`，纵向按 4 块循环取模。
 fn poster_recentered_wall(
@@ -308,7 +306,7 @@ fn drag_velocity_sample(dx: f32, dy: f32, dt_secs: f32) -> Option<(f32, f32)> {
     Some((dx / dt, dy / dt))
 }
 
-/// 松手速度 → 初始惯性速度（px/s）：过期/低于阈值归零，限幅后乘 power。
+/// 松手速度 → 初始惯性速度（px/s）：过期或低于阈值归零，否则原速进入甩动。
 fn release_momentum(vx: f32, vy: f32, age_secs: f32) -> (f32, f32) {
     if !age_secs.is_finite() || age_secs > MOM_STALE_SECS {
         return (0., 0.);
@@ -317,21 +315,23 @@ fn release_momentum(vx: f32, vy: f32, age_secs: f32) -> (f32, f32) {
     if !speed.is_finite() || speed < MOM_MIN_SPEED {
         return (0., 0.);
     }
-    let k = speed.min(MOM_MAX_SPEED) * MOM_POWER / speed;
-    (vx * k, vy * k)
+    (vx, vy)
 }
 
-/// 一帧指数衰减惯性：返回 (本帧位移 px, 下一帧速度 px/s)。按 dt 积分，60/144Hz 总位移一致。
-fn inertia_step(v: f32, dt: f32) -> (f32, f32) {
-    if v == 0. || !dt.is_finite() || dt <= 0. {
-        return (0., 0.);
+/// 一帧惯性：返回 (本帧位移 px, 下一帧速度 px/s)。
+/// 精确复刻真壳 rAF `step(now)`：`dt = min(50ms, now-last)`，先按当前速度位移，
+/// 再把速度乘 0.94；若衰减后的合速度 <40px/s 则本帧后停下。
+fn inertia_step(vx: f32, vy: f32, dt: f32) -> ((f32, f32), (f32, f32)) {
+    if (vx == 0. && vy == 0.) || !dt.is_finite() || dt <= 0. {
+        return ((0., 0.), (0., 0.));
     }
-    let decay = (-dt / MOM_TAU).exp();
-    let nv = v * decay;
-    if nv.abs() * MOM_TAU < MOM_REST_PX {
-        return (v * MOM_TAU * (1. - decay), 0.);
+    let dt = dt.min(0.05);
+    let d = (vx * dt, vy * dt);
+    let (nx, ny) = (vx * MOM_DECAY_PER_FRAME, vy * MOM_DECAY_PER_FRAME);
+    if nx.hypot(ny) < MOM_STOP_SPEED {
+        return (d, (0., 0.));
     }
-    (v * MOM_TAU * (1. - decay), nv)
+    (d, (nx, ny))
 }
 
 // 4 套 12 格拼块模板（每块 12 张卡，满 12×8 网格）
@@ -1478,9 +1478,9 @@ impl AppState {
         };
         *self.ui.poster_wall_pending_y_mut() = remain;
 
-        // 抬手惯性按 Folia 的指数衰减积分（dt 无关），不再每帧固定乘 0.94
-        let (dx_m, mut mx) = inertia_step(self.ui.poster_wall_mom_x(), dt);
-        let (dy_m, mut my) = inertia_step(self.ui.poster_wall_mom_y(), dt);
+        // 抬手惯性按真壳 rAF 模型：每帧位移后乘 0.94，衰减后合速度 <40px/s 即停。
+        let ((dx_m, dy_m), (mut mx, mut my)) =
+            inertia_step(self.ui.poster_wall_mom_x(), self.ui.poster_wall_mom_y(), dt);
         let mut nx = self.ui.poster_wall_x() + dx_m;
         let mut sh = self.ui.poster_wall_shift();
         while nx >= avail {
@@ -1903,6 +1903,8 @@ impl AppState {
                     *this.ui.poster_click_guard_mut() = false;
                     *this.ui.poster_wall_mom_x_mut() = 0.;
                     *this.ui.poster_wall_mom_y_mut() = 0.;
+                    // 真壳 pointerdown 会先停掉滚轮平滑（wallWheelStop），否则拖拽时残余滚轮动量还在推墙。
+                    *this.ui.poster_wall_pending_y_mut() = 0.;
                     *this.ui.poster_cam_mut() = None;
                     cx.notify();
                 }),
@@ -1927,19 +1929,19 @@ impl AppState {
                         return;
                     }
                     *this.ui.poster_wall_moved_mut() = true;
-                    *this.ui.poster_wall_drag_t_mut() = Some(std::time::Instant::now());
                     this.poster_clear_hover();
-                } else {
-                    let now = std::time::Instant::now();
-                    if let Some(last_t) = this.ui.poster_wall_drag_t() {
-                        let dt = now.duration_since(last_t).as_secs_f32();
-                        if let Some((vx, vy)) = drag_velocity_sample(dx, dy, dt) {
-                            *this.ui.poster_wall_mom_x_mut() = vx;
-                            *this.ui.poster_wall_mom_y_mut() = vy;
-                        }
-                    }
-                    *this.ui.poster_wall_drag_t_mut() = Some(now);
                 }
+                // 真壳在越过 7px 的那次 pointermove 上也立刻采样速度（从按下点算段），
+                // 否则快速甩动只跨过一次阈值事件时抬手速度还是 0，甩不起来。
+                let now = std::time::Instant::now();
+                if let Some(last_t) = this.ui.poster_wall_drag_t() {
+                    let dt = now.duration_since(last_t).as_secs_f32();
+                    if let Some((vx, vy)) = drag_velocity_sample(dx, dy, dt) {
+                        *this.ui.poster_wall_mom_x_mut() = vx;
+                        *this.ui.poster_wall_mom_y_mut() = vy;
+                    }
+                }
+                *this.ui.poster_wall_drag_t_mut() = Some(now);
                 let vw = this.ui.page_w().max(100.);
                 let col_w = (vw - (COLS as f32 - 1.) * GAP) / COLS as f32;
                 let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
@@ -3413,16 +3415,15 @@ mod tests {
 
     #[test]
     fn release_momentum_matches_folia_thresholds() {
-        // 低于 40px/s 不甩；松手超过 80ms 不算速度
-        assert_eq!(release_momentum(39.9, 0.0, 0.0), (0.0, 0.0));
-        assert_eq!(release_momentum(999.0, 0.0, 0.081), (0.0, 0.0));
-        // power 0.30，方向保持
+        // 低于 60px/s 不甩；松手距最后移动超过 100ms 不算速度
+        assert_eq!(release_momentum(59.9, 0.0, 0.0), (0.0, 0.0));
+        assert_eq!(release_momentum(999.0, 0.0, 0.101), (0.0, 0.0));
+        // 不乘 power、不限幅，原样保留方向与速度
         let (mx, my) = release_momentum(300.0, -400.0, 0.0);
-        assert!((mx - 300.0 * MOM_POWER).abs() < 0.01);
-        assert!((my + 400.0 * MOM_POWER).abs() < 0.01);
-        // 限幅 4000px/s 后再乘 power
+        assert!((mx - 300.0).abs() < 0.01);
+        assert!((my + 400.0).abs() < 0.01);
         let (fast, _) = release_momentum(10000.0, 0.0, 0.0);
-        assert!((fast - MOM_MAX_SPEED * MOM_POWER).abs() < 0.01);
+        assert!((fast - 10000.0).abs() < 0.01);
     }
 
     #[test]
@@ -3488,38 +3489,41 @@ mod tests {
     }
 
     #[test]
-    fn inertia_handles_60hz_and_144hz_equally() {
-        let run = |hz: f32| {
-            let mut v = release_momentum(2000.0, 0.0, 0.0).0;
+    fn inertia_matches_folia_raf_model() {
+        // 真壳每 rAF 先位移再 ×0.94，衰减后合速度 <40px/s 停；60Hz 下接近 545px。
+        let run = |vx: f32, vy: f32, hz: f32| {
+            let (mut mx, mut my) = release_momentum(vx, vy, 0.0);
             let mut total = 0.0;
             let dt = 1.0 / hz;
             for _ in 0..((4.5 * hz) as usize) {
-                let (dx, nv) = inertia_step(v, dt);
-                total += dx;
-                v = nv;
-                if v == 0.0 {
+                let ((dx, _), (nmx, nmy)) = inertia_step(mx, my, dt);
+                total += dx.abs();
+                mx = nmx;
+                my = nmy;
+                if mx == 0.0 && my == 0.0 {
                     break;
                 }
             }
             total
         };
-        let d60 = run(60.0);
-        let d144 = run(144.0);
-        let expected = 2000.0 * MOM_POWER * MOM_TAU;
+        let d60 = run(2000.0, 0.0, 60.0);
+        // K=64 帧：2000 * (1/60) * (1 - 0.94^64) / (1 - 0.94)
+        let expected = 2000.0 / 60.0 * (1.0 - 0.94f32.powi(64)) / 0.06;
         assert!(
             (d60 - expected).abs() < 1.0,
             "60Hz total {d60} vs {expected}"
         );
-        assert!(
-            (d144 - expected).abs() < 1.0,
-            "144Hz total {d144} vs {expected}"
-        );
-        assert!(
-            (d60 - d144).abs() < 0.5,
-            "refresh-rate drift {d60} vs {d144}"
-        );
-        let (_, nv) = inertia_step(0.0, 0.016);
-        assert_eq!(nv, 0.0);
+        // 真壳按帧衰减：高刷每帧位移更小，滑行距离更短（不是按时间积分到同一总位移）
+        assert!(run(2000.0, 0.0, 144.0) < d60);
+        // 合速度低于 40 时才停：两轴各 32（合 45.3，衰减后 42.5）还要继续
+        let ((dx, dy), (nx, ny)) = inertia_step(32.0, 32.0, 1.0 / 60.0);
+        assert!(dx > 0.0 && dy > 0.0 && nx > 0.0 && ny > 0.0);
+        // 轴速度 30 单独存在：衰减后 28.2 < 40，位移生效后立即停
+        let ((dx, _), (nx, ny)) = inertia_step(30.0, 0.0, 1.0 / 60.0);
+        assert!(dx > 0.0 && nx == 0.0 && ny == 0.0);
+        // 零速度与异常 dt
+        let ((dx, dy), (nx, ny)) = inertia_step(0.0, 0.0, 0.016);
+        assert_eq!((dx, dy, nx, ny), (0.0, 0.0, 0.0, 0.0));
     }
 
     #[test]
