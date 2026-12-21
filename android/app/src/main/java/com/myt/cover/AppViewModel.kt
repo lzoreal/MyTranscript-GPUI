@@ -47,6 +47,9 @@ import com.myt.cover.feature.AndroidAiGateway
 import com.myt.cover.feature.AndroidBackupSyncGateway
 import com.myt.cover.feature.AndroidDownloadsGateway
 import com.myt.cover.feature.AndroidExternalFeedsGateway
+import com.myt.cover.feature.AdSkipController
+import com.myt.cover.feature.AdSkipPrefs
+import com.myt.cover.feature.AdSkipState
 import com.myt.cover.feature.AndroidNotesGateway
 import com.myt.cover.feature.AndroidRadioGateway
 import com.myt.cover.feature.RadioController
@@ -629,14 +632,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val intensiveBlind: Boolean get() = notesState.intensiveBlind
     val intensiveNote: String get() = notesState.intensiveNote
     val intensiveScrollSignal: Int get() = notesState.intensiveScrollSignal
-    var skipAds by mutableStateOf(prefs.skipAds)
+    // ---------- 广告跳过 / 当前稿字幕 ----------
+    private var adSkipState by mutableStateOf(
+        AdSkipState(skipAds = prefs.skipAds, skipLevel = SkipLevel.fromKey(prefs.skipLevel))
+    )
         private set
-    var skipLevel by mutableStateOf(SkipLevel.fromKey(prefs.skipLevel))
-        private set
-    var adEdits by mutableStateOf(emptyMap<String, AdEdit>())
-        private set
-    var adMark by mutableStateOf<Pair<String, Float>?>(null)
-        private set
+    private val adSkipPrefs = object : AdSkipPrefs {
+        override var skipAds: Boolean
+            get() = prefs.skipAds
+            set(value) { prefs.skipAds = value }
+        override var skipLevel: String
+            get() = prefs.skipLevel
+            set(value) { prefs.skipLevel = value }
+        override var adEditsJson: String
+            get() = prefs.adEditsJson
+            set(value) { prefs.adEditsJson = value }
+    }
+    private val adSkipController: AdSkipController by lazy {
+        AdSkipController(
+            prefs = adSkipPrefs,
+            episodeById = { id -> episode(id) },
+            currentEpisode = { currentEpisode() },
+            transcriptLines = { id -> transcriptLinesFor(id) },
+            elapsedSec = { ep -> elapsedSecFor(ep) },
+            aiAdRanges = { id -> aiAdRanges[id].orEmpty() },
+            playbackState = { playbackState },
+            onJump = { ep, target ->
+                val state = playbackState
+                if (state.currentMediaId == ep.id && !state.ended) {
+                    selectedEpisodeId = ep.id
+                    seekTo(target)
+                } else {
+                    playAndSeek(ep, target)
+                }
+            },
+            onAutoSkip = { id, toMs ->
+                playback.seekTo(toMs)
+                progress = progress + (id to toMs)
+            },
+            toast = { msg -> toast(msg) },
+            onChange = { adSkipState = it },
+            initial = adSkipState,
+        )
+    }
+    val skipAds: Boolean get() = adSkipState.skipAds
+    val skipLevel: SkipLevel get() = adSkipState.skipLevel
+    val adEdits: Map<String, AdEdit> get() = adSkipState.edits
+    val adMark: Pair<String, Float>? get() = adSkipState.mark
 
     // ---------- Gemini 在线能力（AI 广告语义扫描 / 章节 / 问答 / 生词释义） ----------
     // 状态与任务在 AIController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
@@ -695,8 +737,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val aiChapterBusyIds: Set<String> get() = aiState.chapterBusyIds
     val aiChapterErrors: Map<String, String> get() = aiState.chapterErrors
     val aiAnswer: AiAnswerState? get() = aiState.answer
-    private var lastSkippedAd: Pair<String, Pair<Float, Float>>? = null
-    private var nextAdTickAt = 0L
 
     /** 书签 / 笔记跳回阅读页时的目标秒数；ReaderScreen 消费后清空。 */
     var readerJumpTargetSec by mutableStateOf<Double?>(null)
@@ -830,7 +870,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 vocab = boot.vocab,
                 intensiveSteps = boot.intensiveSteps,
             )
-            adEdits = boot.adEdits
+            adSkipController.restore(boot.adEdits)
             chartsController.restore(boot.chartFeedUrls)
             boot.externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = false, notify = false) }
             maybeAutoRefreshFeeds()
@@ -879,7 +919,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     tickProgress()
                     tickFloatingSubtitle()
                     tickRepeatLoop()
-                    tickAdAutoSkip()
+                    adSkipController.tickAutoSkip()
                     tickGapless()
                 } else {
                     lastListenTickAt = 0L
@@ -1672,20 +1712,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.wallpaper = wallpaper
         tintStrength = p.tintStrength.coerceIn(0.6f, 1.4f)
         prefs.tintStrength = tintStrength
-        skipAds = p.skipAds
-        prefs.skipAds = skipAds
-        skipLevel = SkipLevel.fromKey(p.skipLevel)
-        prefs.skipLevel = skipLevel.key
+        adSkipController.applyImportedSync(p.skipAds, p.skipLevel, p.adEdits)
         notesController.applyImportedSync(
             excerpts = p.excerpts,
             intensiveProgress = p.intensiveProgress,
             intensiveCollapsed = p.intensiveCollapsed,
             notes = p.notes,
         )
-        adEdits = p.adEdits
-        prefs.adEditsJson = AdScan.encodeEdits(adEdits)
         clearRepeat()
-        lastSkippedAd = null
     }
 
     fun exportToUri(uri: Uri) = backupSyncController.exportToUri(uri.toString())
@@ -2292,167 +2326,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return if (state.currentMediaId == ep.id) state.positionMs / 1000.0 else progressMs(ep) / 1000.0
     }
 
-    /** 当前集字幕的疑似广告/推广/寒暄区间，套用按集保存的手动修正。 */
+    /** 当前集字幕的疑似广告/推广/寒暄区间，套用按集保存的手动修正（委托 AdSkipController）。 */
     fun adRangesForLines(
         lines: List<TranscriptLine>,
         episodeId: String,
         edits: Map<String, AdEdit> = adEdits,
-    ): List<AdRange> {
-        if (lines.isEmpty()) return emptyList()
-        val base = AdScan.analyzeLines(lines)
-        val ai = aiAdRanges[episodeId].orEmpty()
-        val auto = if (ai.isNotEmpty()) AdScan.mergeAdRanges(base, ai) else base
-        val edit = edits[episodeId]
-        return if (edit != null && !edit.isEmpty()) AdScan.applyAdEdits(auto, edit.hidden, edit.added) else auto
-    }
+    ): List<AdRange> = adSkipController.adRangesForLines(lines, episodeId, edits)
 
-    private fun saveAdEdits(next: Map<String, AdEdit>) {
-        adEdits = next
-        prefs.adEditsJson = AdScan.encodeEdits(next)
-    }
-
-    fun applySkipAds(value: Boolean) {
-        if (skipAds == value) return
-        skipAds = value
-        prefs.skipAds = value
-        lastSkippedAd = null
-        toast(if (value) "自动跳过已开启（仅本集播放时）" else "自动跳过已关闭")
-    }
-
-    fun toggleAdAutoSkip() = applySkipAds(!skipAds)
-
-    fun applySkipLevel(level: SkipLevel) {
-        skipLevel = level
-        prefs.skipLevel = level.key
-        lastSkippedAd = null
-        toast("跳过级别：${level.label}")
-    }
-
-    fun adMarkBegin() {
-        val ep = currentEpisode()
-        if (ep == null) {
-            toast("先播放这一集。")
-            return
-        }
-        val at = elapsedSecFor(ep).toFloat()
-        adMark = ep.id to at
-        toast("已记广告起点 ${EpisodeAsk.clockLabel(at.toDouble())}；播到结束处点「到此为止」")
-    }
-
-    fun adMarkCancel() {
-        adMark = null
-    }
-
-    fun adMarkFinish() {
-        val mark = adMark ?: return
-        val (id, start) = mark
-        val ep = currentEpisode()
-        if (ep == null || ep.id != id) {
-            adMark = null
-            toast("已换集，手动标记作废。")
-            return
-        }
-        var end = elapsedSecFor(ep).toFloat()
-        if (ep.durationSec > 0) end = minOf(end, ep.durationSec.toFloat())
-        if (end - start < 1f) {
-            toast("区间太短（至少 1 秒），等播到广告结束处再点。")
-            return
-        }
-        val range = AdRange(start, end, "手动标记", strong = true, ai = false, tag = TAG_AD)
-        val old = adEdits[id] ?: AdEdit()
-        val hidden = old.hidden.filterNot { (s, e) -> abs(range.start - s) <= 1.0f && abs(range.end - e) <= 1.5f }
-        saveAdEdits(adEdits + (id to AdEdit(added = old.added + range, hidden = hidden)))
-        adMark = null
-        toast(
-            "已添加广告区间 ${EpisodeAsk.clockLabel(start.toDouble())}–${EpisodeAsk.clockLabel(end.toDouble())}，自动跳过会认它"
-        )
-    }
-
-    fun adRemoveRange(episodeId: String, index: Int) {
-        val ep = episode(episodeId) ?: return
-        val ranges = adRangesForLines(transcriptLinesFor(ep.id), ep.id)
-        val r = ranges.getOrNull(index) ?: return
-        val old = adEdits[ep.id] ?: AdEdit()
-        var manual = false
-        val added = old.added.toMutableList()
-        val pos = added.indexOfFirst { abs(it.start - r.start) < 0.05f && abs(it.end - r.end) < 0.05f }
-        val hidden = old.hidden.toMutableList()
-        if (pos >= 0) {
-            added.removeAt(pos)
-            manual = true
-        } else {
-            hidden.add(r.start to r.end)
-        }
-        val edit = AdEdit(added = added, hidden = hidden)
-        saveAdEdits(if (edit.isEmpty()) adEdits - ep.id else adEdits + (ep.id to edit))
-        toast(
-            if (manual) "已删除手动标记的广告区间"
-            else "已忽略 ${EpisodeAsk.clockLabel(r.start.toDouble())}–${EpisodeAsk.clockLabel(r.end.toDouble())} 这段"
-        )
-    }
-
-    private fun jumpToAdPoint(ep: Episode, sec: Float) {
-        if (!ep.hasAudio) {
-            toast("该集没有可播放的音频或视频地址")
-            return
-        }
-        val target = (sec * 1000f).toLong().coerceAtLeast(0L)
-        val state = playbackState
-        if (state.currentMediaId == ep.id && !state.ended) {
-            selectedEpisodeId = ep.id
-            seekTo(target)
-        } else {
-            playAndSeek(ep, target)
-        }
-    }
-
-    fun adSkipRange(episodeId: String, index: Int) {
-        val ep = episode(episodeId) ?: return
-        val r = adRangesForLines(transcriptLinesFor(ep.id), ep.id).getOrNull(index) ?: return
-        jumpToAdPoint(ep, r.end + 0.2f)
-        val len = (r.end - r.start).coerceAtLeast(0f)
-        toast("已跳过 ${EpisodeAsk.clockLabel(len.toDouble())} 的疑似广告")
-    }
-
-    fun adJumpRange(episodeId: String, index: Int) {
-        val ep = episode(episodeId) ?: return
-        val r = adRangesForLines(transcriptLinesFor(ep.id), ep.id).getOrNull(index) ?: return
-        jumpToAdPoint(ep, (r.start - 1f).coerceAtLeast(0f))
-        toast("已跳到广告开头前 1 秒（${EpisodeAsk.clockLabel(r.start.toDouble())}）")
-    }
-
-    /** 每 1 秒一次的自动跳过（对齐真壳 `ad_auto_tick`）。 */
-    private fun tickAdAutoSkip() {
-        if (!skipAds) return
-        val now = SystemClock.elapsedRealtime()
-        if (now < nextAdTickAt) return
-        nextAdTickAt = now + 1000L
-        val state = playbackState
-        if (!state.isPlaying) return
-        val id = state.currentMediaId ?: return
-        val ep = episode(id) ?: return
-        val lines = transcriptLinesFor(id)
-        if (lines.isEmpty()) return
-        val t = state.positionMs / 1000f
-        var skipped = lastSkippedAd?.takeIf { it.first == id }?.second
-        if (skipped != null) {
-            if (t >= skipped.first && t < skipped.second) return
-            if (t >= skipped.second) {
-                lastSkippedAd = null
-                skipped = null
-            }
-        }
-        val ranges = adRangesForLines(lines, id)
-        val target = AdScan.autoSkipTarget(t, ranges, skipLevel, skipped) ?: return
-        val toMs = ((target.end + 0.2f) * 1000f).toLong().coerceAtLeast(0L)
-        playback.seekTo(toMs)
-        progress = progress + (id to toMs)
-        lastSkippedAd = id to (target.start to target.end)
-        toast(
-            "已跳过${AdScan.tagLabel(target.tagName())} " +
-                "${EpisodeAsk.clockLabel(target.start.toDouble())}–${EpisodeAsk.clockLabel(target.end.toDouble())}"
-        )
-    }
+    fun applySkipAds(value: Boolean) = adSkipController.applySkipAds(value)
+    fun toggleAdAutoSkip() = adSkipController.toggleAutoSkip()
+    fun applySkipLevel(level: SkipLevel) = adSkipController.applySkipLevel(level)
+    fun adMarkBegin() = adSkipController.markBegin()
+    fun adMarkCancel() = adSkipController.markCancel()
+    fun adMarkFinish() = adSkipController.markFinish()
+    fun adRemoveRange(episodeId: String, index: Int) = adSkipController.removeRange(episodeId, index)
+    fun adSkipRange(episodeId: String, index: Int) = adSkipController.skipRange(episodeId, index)
+    fun adJumpRange(episodeId: String, index: Int) = adSkipController.jumpRange(episodeId, index)
 
     /** 无缝接续：在最后 15 秒提前把当前集记为听完并切到下一集；不等 ExoPlayer 播完。 */
     private fun tickGapless() {
