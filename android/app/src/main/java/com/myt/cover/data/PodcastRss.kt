@@ -64,6 +64,34 @@ object PodcastRss {
         "(?is)<podcast:alternateEnclosure\\b([^>]*?)/>|<podcast:alternateEnclosure\\b([^>]*)>(.*?)</podcast:alternateEnclosure>"
     )
     private val podcastSourceRegex = Regex("(?is)<podcast:source\\b([^>]*?)/?>")
+    private val itunesImageRegex =
+        Regex("(?is)<itunes:image\\b[^>]*?\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
+    private val channelImageTagRegex =
+        Regex("(?is)<image\\b[^>]*>.*?<url>(.*?)</url>", RegexOption.DOT_MATCHES_ALL)
+    private val digitsRegex = Regex("(\\d+)")
+    private val whitespaceRegex = Regex("\\s+")
+    private val brRegex = Regex("(?i)<br\\s*/?>")
+    private val paragraphEndRegex = Regex("(?i)</p\\s*>")
+    private val listItemRegex = Regex("(?i)<li\\b[^>]*>")
+    private val htmlTagRegex = Regex("(?s)<[^>]+>")
+    private val sentenceGapRegex = Regex("([.!?])(?=[A-Z])")
+    private val spaceBeforePunctRegex = Regex("\\s+([.,!?;:])")
+    private val hexEntityRegex = Regex("&#x([0-9a-fA-F]+);")
+    private val decimalEntityRegex = Regex("&#(\\d+);")
+    private val shortDateFormatter = DateTimeFormatter.ofPattern("M月d日")
+    private val rfc1123Formatter = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US)
+    private val rssZoneOffsets = mapOf(
+        "PST" to "-0800", "PDT" to "-0700",
+        "MST" to "-0700", "MDT" to "-0600",
+        "CST" to "-0600", "CDT" to "-0500",
+        "EST" to "-0500", "EDT" to "-0400",
+        "UTC" to "+0000", "GMT" to "+0000",
+    )
+    private val namedEntities = mapOf(
+        "&nbsp;" to " ", "&amp;" to "&", "&quot;" to "\"", "&apos;" to "'", "&#39;" to "'",
+        "&lt;" to "<", "&gt;" to ">", "&hellip;" to "…", "&mdash;" to "—", "&ndash;" to "–",
+        "&rsquo;" to "’", "&lsquo;" to "‘", "&ldquo;" to "“", "&rdquo;" to "”", "&copy;" to "©",
+    )
     private val attrCache = ConcurrentHashMap<String, Regex>()
     private val tagCache = ConcurrentHashMap<String, Regex>()
 
@@ -128,10 +156,9 @@ object PodcastRss {
             tagValue(head, "description") ?: tagValue(head, "itunes:summary") ?: tagValue(head, "content:encoded").orEmpty()
         )
         val channelLink = tagValue(head, "link").orEmpty().trim()
-        val channelImage = Regex("(?is)<itunes:image\\b[^>]*?\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
+        val channelImage = itunesImageRegex
             .find(head)?.let { it.groups[1]?.value ?: it.groups[2]?.value }
-            ?: Regex("(?is)<image\\b[^>]*>.*?<url>(.*?)</url>", RegexOption.DOT_MATCHES_ALL)
-                .find(head)?.groupValues?.get(1)
+            ?: channelImageTagRegex.find(head)?.groupValues?.get(1)
             ?: ""
         val image = decodeEntitiesKotlin(channelImage.trim())
 
@@ -199,7 +226,7 @@ object PodcastRss {
             attr(m.groupValues[1], attrUrlRegex)?.takeIf { it.startsWith("http") }
         }
         val inlineChapters = parseInlineChaptersKotlin(block)
-        val itemImage = Regex("(?is)<itunes:image\\b[^>]*?\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
+        val itemImage = itunesImageRegex
             .find(block)?.let { it.groups[1]?.value ?: it.groups[2]?.value }
             ?.let(::decodeEntities)?.trim().orEmpty()
         return RssItem(
@@ -349,30 +376,22 @@ object PodcastRss {
         return if (tc != null && tc.isFinite() && tc > 0.0) {
             tc.toInt()
         } else {
-            Regex("(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            digitsRegex.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         }
     }
 
     /** 播客 pubDate 常见 RFC 1123（GMT / +0000 / PST 等）；统一成毫秒时间戳。 */
     fun parseDateMillisKotlin(raw: String): Long? {
-        val cleaned = raw.trim().replace(Regex("\\s+"), " ")
+        val cleaned = raw.trim().replace(whitespaceRegex, " ")
         if (cleaned.isEmpty()) return null
-        val zoneMap = mapOf(
-            "PST" to "-0800", "PDT" to "-0700",
-            "MST" to "-0700", "MDT" to "-0600",
-            "CST" to "-0600", "CDT" to "-0500",
-            "EST" to "-0500", "EDT" to "-0400",
-            "UTC" to "+0000", "GMT" to "+0000",
-        )
         var normalized = cleaned
-        for ((name, offset) in zoneMap) {
+        for ((name, offset) in rssZoneOffsets) {
             if (normalized.endsWith(" $name")) {
                 normalized = normalized.dropLast(name.length) + offset
                 break
             }
         }
-        val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US)
-        return runCatching { OffsetDateTime.parse(normalized, formatter).toInstant().toEpochMilli() }
+        return runCatching { OffsetDateTime.parse(normalized, rfc1123Formatter).toInstant().toEpochMilli() }
             .recoverCatching { Instant.parse(cleaned).toEpochMilli() }
             .getOrNull()
     }
@@ -382,7 +401,7 @@ object PodcastRss {
         val base = Instant.ofEpochMilli(nowMillis)
         val d = Duration.between(date, base)
         if (d.isNegative) {
-            return DateTimeFormatter.ofPattern("M月d日").withZone(zone).format(date)
+            return shortDateFormatter.withZone(zone).format(date)
         }
         val minutes = d.toMinutes()
         val hours = d.toHours()
@@ -411,35 +430,30 @@ object PodcastRss {
     fun stripHtmlKotlin(value: String): String {
         if (value.isBlank()) return ""
         var text = value
-            .replace(Regex("(?i)<br\\s*/?>"), " ")
-            .replace(Regex("(?i)</p\\s*>"), " ")
-            .replace(Regex("(?i)<li\\b[^>]*>"), " · ")
-            .replace(Regex("(?s)<[^>]+>"), " ")
+            .replace(brRegex, " ")
+            .replace(paragraphEndRegex, " ")
+            .replace(listItemRegex, " · ")
+            .replace(htmlTagRegex, " ")
         text = decodeEntitiesKotlin(text)
-        text = text.replace(Regex("([.!?])(?=[A-Z])"), "$1 ")
-        text = text.replace(Regex("\\s+([.,!?;:])"), "$1")
-        return text.replace(Regex("\\s+"), " ").trim()
+        text = text.replace(sentenceGapRegex, "$1 ")
+        text = text.replace(spaceBeforePunctRegex, "$1")
+        return text.replace(whitespaceRegex, " ").trim()
     }
 
     fun decodeEntitiesKotlin(value: String): String {
         if (!value.contains('&')) return value
         var text = value
-            .replace(Regex("&#x([0-9a-fA-F]+);")) { m ->
+            .replace(hexEntityRegex) { m ->
                 m.groupValues[1].toIntOrNull(16)?.let { code ->
                     runCatching { String(Character.toChars(code)) }.getOrDefault("")
                 } ?: ""
             }
-            .replace(Regex("&#(\\d+);")) { m ->
+            .replace(decimalEntityRegex) { m ->
                 m.groupValues[1].toIntOrNull()?.let { code ->
                     runCatching { String(Character.toChars(code)) }.getOrDefault("")
                 } ?: ""
             }
-        val named = mapOf(
-            "&nbsp;" to " ", "&amp;" to "&", "&quot;" to "\"", "&apos;" to "'", "&#39;" to "'",
-            "&lt;" to "<", "&gt;" to ">", "&hellip;" to "…", "&mdash;" to "—", "&ndash;" to "–",
-            "&rsquo;" to "’", "&lsquo;" to "‘", "&ldquo;" to "“", "&rdquo;" to "”", "&copy;" to "©",
-        )
-        for ((entity, replacement) in named) {
+        for ((entity, replacement) in namedEntities) {
             text = text.replace(entity, replacement)
         }
         return text
