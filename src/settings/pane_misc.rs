@@ -338,7 +338,7 @@ impl AppState {
                 p,
                 crate::form::Field::Proxy,
                 "CORS 代理",
-                "站外 feed 直连失败时使用；用 {url} 代表编码后的 feed 地址",
+                "仅用于站外 feed / 音频源 / 封面镜像（AI、翻译、模型下载等 API 仍直连）；用 {url} 代表编码后的地址",
                 "https://proxy.example/?url={url}",
                 230.,
                 cx,
