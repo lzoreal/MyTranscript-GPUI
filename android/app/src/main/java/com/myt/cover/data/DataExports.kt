@@ -4,7 +4,6 @@ import com.myt.cover.playback.ListenLog
 import com.myt.cover.reader.BookmarkItem
 import com.myt.cover.reader.NoteItem
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -85,7 +84,7 @@ object BackupRules {
     private val FILE_RE = Regex("^backup-(\\d{4}-\\d{2}-\\d{2})\\.json$")
 
     fun dateKey(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone).toString()
+        Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString()
 
     fun shouldRun(enabled: Boolean, lastBackupDate: String, todayKey: String): Boolean =
         enabled && todayKey.isNotBlank() && lastBackupDate.trim() != todayKey

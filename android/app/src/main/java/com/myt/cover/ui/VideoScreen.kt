@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.myt.cover.AppViewModel
@@ -48,6 +49,7 @@ private val VideoProgressScrim = Brush.verticalGradient(
     listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f))
 )
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoScreen(vm: AppViewModel, episodeId: String) {
     val ep = vm.episode(episodeId) ?: return

@@ -793,7 +793,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     }
 
     TintBackground(show = show) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .matchParentSize()

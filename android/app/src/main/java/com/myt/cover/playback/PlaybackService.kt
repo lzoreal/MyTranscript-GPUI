@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
@@ -15,6 +16,7 @@ import androidx.media3.session.MediaSessionService
  * 原生 Media3 播放服务：ExoPlayer 走平台 MediaCodec 解码，MediaSession 接系统媒体键/通知，
  * 前台服务类型 mediaPlayback 让熄屏播放不被进程回收。
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
 

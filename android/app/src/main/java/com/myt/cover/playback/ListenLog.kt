@@ -86,7 +86,7 @@ data class ListenLog(
         zone: ZoneId = ZoneId.systemDefault(),
     ): ListenLog {
         val add = deltaMs.coerceAtLeast(0L)
-        val dayKey = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone).toString()
+        val dayKey = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString()
         val prevDay = days[dayKey] ?: ListenDay(dayKey, 0L, emptyMap(), emptySet(), emptyMap())
         val nextDay = if (add > 0L) {
             val nextShow = if (showId.isNotEmpty()) {
@@ -129,7 +129,7 @@ data class ListenLog(
      * 收听历史只留窗口内最近收听过的单集（清理孤儿 last）；无变化时返回原对象避免无谓复制。
      */
     fun pruned(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ListenLog {
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val cutoffDate = today.minusDays(RETENTION_DAYS).toString()
         val cutoffMs = nowMs - RETENTION_DAYS * 24L * 60L * 60L * 1000L
         val nextDays = days.filterKeys { it >= cutoffDate }
@@ -151,13 +151,13 @@ object ListenLogRules {
     private val WEEK_LABELS = charArrayOf('日', '一', '二', '三', '四', '五', '六')
 
     fun dateKey(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone).toString()
+        Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString()
 
     fun monthKey(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        YearMonth.from(LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)).toString()
+        YearMonth.from(Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()).toString()
 
     fun weekBars(log: ListenLog, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): List<ListenDayBar> {
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         return (6 downTo 0).map { back ->
             val day = today.minusDays(back.toLong())
             val key = day.toString()
@@ -174,7 +174,7 @@ object ListenLogRules {
     }
 
     fun streakDays(log: ListenLog, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int {
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         var cursor = if ((log.days[today.toString()]?.totalMs ?: 0L) > 0L) today else today.minusDays(1)
         var streak = 0
         while ((log.days[cursor.toString()]?.totalMs ?: 0L) > 0L) {
@@ -205,12 +205,12 @@ object ListenLogRules {
                 ShowListening(showId, showNames[showId] ?: showId, ms, 0)
             }
         val monthFinished = log.finished.values.count { epoch ->
-            LocalDate.ofInstant(Instant.ofEpochMilli(epoch), zone).toString().startsWith(month)
+            Instant.ofEpochMilli(epoch).atZone(zone).toLocalDate().toString().startsWith(month)
         }
         val monthRead = log.read.values.count { epoch ->
-            LocalDate.ofInstant(Instant.ofEpochMilli(epoch), zone).toString().startsWith(month)
+            Instant.ofEpochMilli(epoch).atZone(zone).toLocalDate().toString().startsWith(month)
         }
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val year = today.year
         val yearMonths = (1..12).map { month ->
             val prefix = "%04d-%02d".format(year, month)
