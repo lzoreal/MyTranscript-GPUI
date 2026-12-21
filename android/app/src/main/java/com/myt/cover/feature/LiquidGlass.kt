@@ -25,6 +25,7 @@ import kotlin.math.min
  * 性能约定（见架构与性能评审 P1-2）：
  * - RuntimeShader/Paint 按绘制线程缓存复用，不在 drawWithCache 缓存块里反复创建/编译；
  * - press 传入 State<Float> 且只在 onDrawBehind 读取，按压动画只触发重绘，不会让缓存块失效或重组。
+ * - quality 控制玻璃材质分级：极致完整 AGSL，标准减弱装饰层并关闭后景折射，关闭跳过所有着色器。
  */
 fun Modifier.liquidGlassSurface(
     cornerRadius: Dp = 16.dp,
@@ -32,8 +33,11 @@ fun Modifier.liquidGlassSurface(
     tint: Color = Color(0xFF1A2229),
     tintAlpha: Float = 0.62f,
     press: State<Float>? = null,
+    quality: GlassQuality = GlassQuality.AUTO,
 ): Modifier {
-    if (Build.VERSION.SDK_INT < 33) return this
+    val effective = resolveGlassQuality(quality)
+    if (effective == GlassQuality.OFF || Build.VERSION.SDK_INT < 33) return this
+    val detail = if (effective == GlassQuality.HIGH) 1f else 0.35f
     return this.drawWithCache {
         val radiusPx = cornerRadius.toPx()
         val tr = tint.red
@@ -56,6 +60,7 @@ fun Modifier.liquidGlassSurface(
                     tb = tb,
                     alpha = ta,
                     press = press?.value?.coerceIn(0f, 1f) ?: 0f,
+                    detail = detail,
                 )
             }
         }
@@ -77,12 +82,14 @@ private class GlassRenderer {
         tb: Float,
         alpha: Float,
         press: Float,
+        detail: Float,
     ) {
         shader.setFloatUniform("size", width, height)
         shader.setFloatUniform("radius", radius)
         shader.setFloatUniform("tint", tr, tg, tb)
         shader.setFloatUniform("tintAlpha", alpha)
         shader.setFloatUniform("press", press)
+        shader.setFloatUniform("detail", detail)
         paint.shader = shader
         canvas.drawRoundRect(0f, 0f, width, height, radius, radius, paint)
     }
@@ -106,6 +113,7 @@ uniform float radius;
 uniform float3 tint;
 uniform float tintAlpha;
 uniform float press;
+uniform float detail;
 
 float hash21(float2 p) {
     return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
@@ -136,11 +144,11 @@ half4 main(float2 coord) {
     float light = max(dot(n, normalize(float2(-0.62, -0.84))), 0.0);
     float rim = smoothstep(-7.0, 0.0, d) * inside;
 
-    // 边缘折射高光与冷色色散。
+    // 边缘折射高光与冷色色散（detail 控制标准/极致档位的装饰层强度）。
     float3 accent = float3(0.56, 0.89, 1.0);
     col += float3(1.0) * rim * (0.10 + 0.34 * light);
-    col += accent * rim * 0.10 * (0.4 + 0.6 * (1.0 - gy));
-    col += float3(0.86, 0.72, 1.0) * rim * 0.045 * light;
+    col += accent * rim * 0.10 * detail * (0.4 + 0.6 * (1.0 - gy));
+    col += float3(0.86, 0.72, 1.0) * rim * 0.045 * detail * light;
 
     // 顶部 1px 内高光 + 底部 1px 内阴影（同心圆角边缘）。
     float topEdge = (1.0 - smoothstep(0.0, 2.2, coord.y)) * smoothstep(-2.2, 0.0, d);
@@ -150,21 +158,21 @@ half4 main(float2 coord) {
 
     // 斜向镜面光带，随按压略提亮。
     float band = exp(-pow((gx * 0.9 + gy * 0.55 - 0.52) * 5.5, 2.0));
-    col += float3(1.0) * band * (0.045 + press * 0.05) * (1.0 - gy * 0.5);
+    col += float3(1.0) * band * (0.045 + press * 0.05) * detail * (1.0 - gy * 0.5);
 
     // 内圈折射光晕：边缘往内 7~18px 的柔和厚度过渡。
     float halo = (1.0 - smoothstep(-18.0, -7.0, d)) * (1.0 - smoothstep(-7.0, 0.0, d));
-    col += float3(0.72, 0.86, 1.0) * halo * 0.055 * (0.35 + 0.65 * light);
+    col += float3(0.72, 0.86, 1.0) * halo * 0.055 * detail * (0.35 + 0.65 * light);
 
     // 2~3% 细颗粒，打破纯渐变塑料感。
-    float grain = (hash21(floor(coord * 1.35)) - 0.5) * 0.026;
+    float grain = (hash21(floor(coord * 1.35)) - 0.5) * 0.026 * detail;
     col += float3(grain);
 
     // 中心微提亮，避免纯深色玻璃发闷。
     col += float3(0.03, 0.04, 0.05) * (1.0 - smoothstep(0.0, 0.55, length(p / max(size, 1.0))));
     col += float3(1.0) * press * 0.045;
 
-    float a = tintAlpha + rim * 0.22 + band * 0.015;
+    float a = tintAlpha + rim * 0.22 + band * 0.015 * detail;
     a = clamp(a, 0.0, 0.96) * inside;
     return half4(clamp(col, 0.0, 1.0) * a, a);
 }
@@ -191,18 +199,20 @@ fun Modifier.liquidGlassBackdrop(
     refraction: Dp = 20.dp,
     dispersion: Float = 0.10f,
     saturation: Float = 1.8f,
+    quality: GlassQuality = GlassQuality.AUTO,
 ): Modifier {
-    if (Build.VERSION.SDK_INT < 31 || host == null) return this
+    val effective = resolveGlassQuality(quality)
+    if (effective == GlassQuality.OFF || Build.VERSION.SDK_INT < 31 || host == null) return this
     return this.drawWithCache {
         val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
         val refractPx = refraction.toPx().coerceAtLeast(0f)
         val cornerPx = cornerRadius.toPx()
-        val shader = if (Build.VERSION.SDK_INT >= 33 && refractPx > 0f) {
+        val shader = if (effective == GlassQuality.HIGH && Build.VERSION.SDK_INT >= 33 && refractPx > 0f) {
             createBackdropRefractionShader()
         } else {
             null
         }
-        // 原型玻璃：blur(26px) saturate(180%)；低版本无折射时也保留模糊 + 增饱和。
+        // 原型玻璃：blur(26px) saturate(180%)；标准档仅保留模糊 + 增饱和，不做折射色散。
         val backdropEffect = createBackdropEffect(shader, blurPx, saturation)
         onDrawBehind {
             val layer = host.layer ?: return@onDrawBehind

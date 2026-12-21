@@ -110,6 +110,11 @@ class PrefsStore(context: Context) {
         get() = sp.getFloat("tint_strength", 1f).coerceIn(0.6f, 1.4f)
         set(value) = sp.edit().putFloat("tint_strength", value).apply()
 
+    /** 玻璃材质分级（auto / high / standard / off）：设备 GPU 能力相关，仅本地保存、不参与跨端同步。 */
+    var glassQuality: String
+        get() = sp.getString("glass_quality", "auto") ?: "auto"
+        set(value) = sp.edit().putString("glass_quality", value).apply()
+
     var radioFavoritesJson: String
         get() = sp.getString("radio_favorites", "[]") ?: "[]"
         set(value) = sp.edit().putString("radio_favorites", value).apply()

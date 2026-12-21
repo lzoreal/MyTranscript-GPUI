@@ -398,3 +398,11 @@
 - **首页顶栏磨砂对齐原型（`7aab7eb`）**：`WallHeaderBackdrop` / `WallDockBackdrop` 改用 `glassSaturatedBlurEffect(26px, saturate 150%)`，对应原型 `.hdr::before`，避免模糊后封面发灰。
 - **边界说明**：页面内部玻璃（顶栏分段、阅读/设置页 `GlassSheet`、页内 `CircleButton`）仍使用前景 AGSL 材质；实测让浮层内 `GlassSheet` 采样页面层会把下层页面（而非当前浮层）错误透出，因此未启用。若要全量真实采样，需要把玻璃表面提升到捕获层之外的独立 overlay 层。
 - **验证**：JVM 单测 + `lintDebug` 通过；模拟器安装运行无 `RuntimeShader` / `RenderEffect` 崩溃，截图 `out/liquid/home-final.png`。
+
+## 收尾记录（2026-12-21 · 玻璃材质分级设置）
+
+- **档位与降级策略**：新增 `GlassQuality`（自动 / 极致 / 标准 / 关闭）与纯函数 `resolveGlassQuality(choice, sdk)`。自动按 API 收敛（33+ 极致、31-32 标准、更低关闭）；极致保留完整后景模糊 + 高饱和 + 边缘折射色散 + 完整 AGSL 高光纹理；标准保留真实后景模糊与高饱和，关闭后景折射并将前景 AGSL 的装饰层（色散/光带/光晕/颗粒）降至 35%；关闭跳过全部后景采样与着色器，使用更实的静态半透明底色保证可读性。未知偏好归一为自动。
+- **持久化与设置 UI**：`PrefsStore.glassQuality`（`glass_quality`，默认 `auto`，仅本地保存、不参与跨端同步以免 GPU 较弱设备被覆盖）；`SettingsState` / `SettingsPrefs` / `AndroidSettingsPrefs` / `SettingsController.applyGlassQuality` 接线；设置「外观」摘要追加「玻璃X」，面板新增「玻璃材质」四档单选，自动档显示本机实际生效档位；`MainActivity` 通过 `LocalGlassQuality` 向全端下发当前档位。
+- **全端玻璃接线**：`LiquidGlass.liquidGlassSurface` / `liquidGlassBackdrop` 接收 `quality`；底栏 `DockPill`（真实后景采样 + 折射）、`GlassSheet`、`CircleButton`、首页顶栏分段及选中态、「继续收听」胶囊、首页 `WallHeaderBackdrop` / `WallDockBackdrop` 均按档位生效/降级；标准档顶栏模糊 26→18dp、饱和 150%→125%；关闭档顶栏改为更实暗化渐隐、底栏与圆钮使用实色兜底。
+- **原型同步**：`D:\MyTranscript\prototypes\cover-tint-2026` 外观面板新增「玻璃材质」入口与四档选择弹层，`.screen[data-glass]` 驱动 standard（18px/125%-140%）与 off（无 backdrop-filter + 实色底）样式。
+- **验证**：`:app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --offline` 通过（含新增 `GlassQualityTest` 4 项与 `SettingsControllerTest` 新增持久化/归一/跨端导入不覆盖断言）；模拟器 `emulator-5554` 实测设置面板四档展示与切换、SharedPreferences 落盘 `glass_quality=off/standard/auto`，截图 `out/liquid/glass-quality-home.png`、`glass-quality-theme-top.png`、`glass-quality-theme-mid2.png`、`glass-quality-off-selected.png`、`glass-quality-home-off-polished.png`、`glass-quality-home-standard.png`、`glass-quality-home-auto-restored.png`。原型 `node --check app.js` 通过。

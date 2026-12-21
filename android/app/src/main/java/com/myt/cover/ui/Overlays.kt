@@ -6,7 +6,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 
 import com.myt.cover.feature.liquidGlassBackdrop
 
+import com.myt.cover.feature.GlassQuality
 import com.myt.cover.feature.LocalGlassBackdrop
+import com.myt.cover.feature.LocalGlassQuality
+import com.myt.cover.feature.resolveGlassQuality
 
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 
@@ -544,6 +547,7 @@ private fun DockPill(
     }
     val shape = RoundedCornerShape(999.dp)
     val backdropHost = LocalGlassBackdrop.current
+    val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     var dockRootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dockPressed by dockPressSource.collectIsPressedAsState()
@@ -561,10 +565,10 @@ private fun DockPill(
             )
             .onGloballyPositioned { dockRootPos = it.positionInRoot() }
             .clip(shape)
-            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 22.dp, saturation = 1.8f)
-            .background(if (frosted) DockPillFillBrush else DockPillOpaqueFillBrush)
+            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 22.dp, saturation = 1.8f, quality = glassQuality)
+            .background(if (frosted && glassQuality != GlassQuality.OFF) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
-            .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress)
+            .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress, quality = glassQuality)
             .border(
                 width = 0.8.dp,
                 brush = DockPillBorderBrush,

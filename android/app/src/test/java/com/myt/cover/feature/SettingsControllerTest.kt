@@ -21,6 +21,7 @@ class SettingsControllerTest {
         override var wallCols: Int = 4
         override var wallpaper: String = "tint"
         override var tintStrength: Float = 1f
+        override var glassQuality: String = GlassQuality.AUTO.key
         override var wifiOnlyDownload: Boolean = true
         override var downloadTranscript: Boolean = true
         override var moduleNotes: Boolean = true
@@ -151,6 +152,26 @@ class SettingsControllerTest {
         assertEquals(3, h.toasts.size)
     }
 
+    @Test fun glassQualityNormalizesPersistsAndDedupes() {
+        val h = Harness(FakePrefs().apply { glassQuality = "unknown" })
+        assertEquals("auto", h.controller.state.glassQuality)
+        assertEquals("auto", h.prefs.glassQuality)
+
+        h.controller.applyGlassQuality("high")
+        assertEquals("high", h.controller.state.glassQuality)
+        assertEquals("high", h.prefs.glassQuality)
+        assertEquals("玻璃材质：极致", h.toasts.last())
+        val toastCount = h.toasts.size
+
+        h.controller.applyGlassQuality("high")
+        assertEquals(toastCount, h.toasts.size)
+
+        h.controller.applyGlassQuality("legacy")
+        assertEquals("auto", h.controller.state.glassQuality)
+        assertEquals("auto", h.prefs.glassQuality)
+        assertTrue(h.toasts.last().contains("自动"))
+    }
+
     @Test fun speedNotifiesPlayerAndPersists() {
         val h = Harness()
         h.controller.applySpeed(1.8f)
@@ -195,7 +216,8 @@ class SettingsControllerTest {
     }
 
     @Test fun importedSyncClampsAndFallsBackWallpaper() {
-        val h = Harness()
+        val h = Harness(FakePrefs().apply { glassQuality = "standard" })
+        h.controller.applyGlassQuality("high")
         h.controller.applyImportedSync(
             speed = 99f,
             bilingual = false,
@@ -221,5 +243,8 @@ class SettingsControllerTest {
         assertEquals(listOf(3f), h.speeds)
         assertEquals(3f, h.prefs.speed)
         assertEquals("tint", h.prefs.wallpaper)
+        // 玻璃材质是设备本地性能偏好，跨端导入不覆盖。
+        assertEquals("high", h.controller.state.glassQuality)
+        assertEquals("high", h.prefs.glassQuality)
     }
 }

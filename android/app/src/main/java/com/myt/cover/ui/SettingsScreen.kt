@@ -51,6 +51,8 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.WebDavRules
+import com.myt.cover.feature.GlassQuality
+import com.myt.cover.feature.resolveGlassQuality
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs
@@ -145,7 +147,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "theme",
             MpIconKind.Sliders,
             "外观",
-            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
+            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 玻璃${AppViewModel.glassQualityLabel(vm.glassQuality)} · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
         ),
         SettingRow(
             "modules",
@@ -740,6 +742,30 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 Text(
                     text = "壁纸与强度只改变封面染色背景的派生方式，颜色仍然完全来自当前节目封面的主色，没有独立主题色。封面墙栏数在封面墙双指捏合调整，也可在下方直接选择。",
+                    color = Tokens.T2,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+                SheetSectionLabel("玻璃材质")
+                GlassQuality.entries.forEach { quality ->
+                    val selected = vm.glassQuality == quality.key
+                    val effectiveLabel = resolveGlassQuality(quality).label
+                    SheetRow(
+                        label = quality.label,
+                        supporting = if (quality == GlassQuality.AUTO) {
+                            "${quality.summary}（本机实际：$effectiveLabel）"
+                        } else {
+                            quality.summary
+                        },
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyGlassQuality(quality.key)
+                    }
+                }
+                Text(
+                    text = "玻璃材质只影响底栏、顶栏、浮层和圆形玻璃按钮的后景采样/折射与高光细节，按设备 GPU 能力保存在本机，不随跨端同步覆盖其他设备。",
                     color = Tokens.T2,
                     fontSize = 13.sp,
                     lineHeight = 20.sp,

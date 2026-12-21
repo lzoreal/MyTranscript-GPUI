@@ -58,7 +58,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.feature.CoverLoader
+import com.myt.cover.feature.GlassQuality
 import com.myt.cover.feature.liquidGlassSurface
+import com.myt.cover.feature.LocalGlassQuality
+import com.myt.cover.feature.resolveGlassQuality
 import com.myt.cover.model.Show
 import kotlin.math.PI
 import kotlin.math.cos
@@ -517,6 +520,7 @@ fun CircleButton(
 ) {
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
+    val glassQuality = LocalGlassQuality.current
     val glassPress = animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = tween(durationMillis = 120),
@@ -537,9 +541,15 @@ fun CircleButton(
         )
     }
     val fillModifier = if (glass) {
+        val glassActive = resolveGlassQuality(glassQuality) != GlassQuality.OFF
         Modifier
-            .background(GlassCircleWashBrush)
-            .background(GlassFillBrush)
+            .then(
+                if (glassActive) {
+                    Modifier.background(GlassCircleWashBrush).background(GlassFillBrush)
+                } else {
+                    Modifier.background(Color(0xE61A2229))
+                }
+            )
             .border(0.8.dp, GlassBorderBrush, CircleShape)
     } else {
         Modifier
@@ -552,7 +562,7 @@ fun CircleButton(
             .then(clickModifier)
             .clip(CircleShape)
             .then(fillModifier)
-            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1A2229), tintAlpha = 0.34f, press = glassPress) else Modifier)
+            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1A2229), tintAlpha = 0.34f, press = glassPress, quality = glassQuality) else Modifier)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button

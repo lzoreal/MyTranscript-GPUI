@@ -1,6 +1,7 @@
 package com.myt.cover.ui
 
 import com.myt.cover.feature.liquidGlassSurface
+import com.myt.cover.feature.LocalGlassQuality
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -296,6 +297,7 @@ fun GlassSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
+    val glassQuality = LocalGlassQuality.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -322,7 +324,7 @@ fun GlassSheet(
                 .clip(topShape)
                 .background(Color(0xE61A2229))
                 .background(sheetFillBrush)
-                .liquidGlassSurface(cornerRadius = 20.dp, tint = Color(0xFF1A2229), tintAlpha = 0.50f)
+                .liquidGlassSurface(cornerRadius = 20.dp, tint = Color(0xFF1A2229), tintAlpha = 0.50f, quality = glassQuality)
                 .border(
                     width = 0.8.dp,
                     brush = sheetBorderBrush,

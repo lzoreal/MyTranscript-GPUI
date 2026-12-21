@@ -48,6 +48,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
 import com.myt.cover.feature.GlassBackdropHost
 import com.myt.cover.feature.LocalGlassBackdrop
+import com.myt.cover.feature.LocalGlassQuality
 import com.myt.cover.feature.shouldShowAppDock
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
@@ -166,6 +167,7 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
         LocalGlassBackdrop provides backdropHost,
+        LocalGlassQuality provides vm.glassQualityMode,
     ) {
         Box(Modifier.fillMaxSize().background(Tokens.Ink)) {
             when {

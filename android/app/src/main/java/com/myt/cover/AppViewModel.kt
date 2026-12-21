@@ -78,6 +78,7 @@ import com.myt.cover.feature.toggleSubscriptionAction
 import com.myt.cover.feature.toggleFavoriteAction
 import com.myt.cover.feature.clearProgressAction
 import com.myt.cover.feature.SettingsController
+import com.myt.cover.feature.GlassQuality
 import com.myt.cover.feature.SettingsPrefs
 import com.myt.cover.feature.SettingsState
 import com.myt.cover.feature.AndroidFloatingGateway
@@ -332,6 +333,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val wallCols: Int get() = settingsState.wallCols
     val wallpaper: String get() = settingsState.wallpaper
     val tintStrength: Float get() = settingsState.tintStrength
+    val glassQuality: String get() = settingsState.glassQuality
+    val glassQualityMode: GlassQuality get() = GlassQuality.fromKey(settingsState.glassQuality)
     val moduleNotes: Boolean get() = settingsState.moduleNotes
     val moduleStats: Boolean get() = settingsState.moduleStats
     val proxyMode: String get() = settingsState.netMode
@@ -1563,6 +1566,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun applyWallCols(cols: Int) = settingsController.applyWallCols(cols)
     fun applyWallpaper(key: String) = settingsController.applyWallpaper(key)
     fun applyTintStrength(value: Float) = settingsController.applyTintStrength(value)
+    fun applyGlassQuality(key: String) = settingsController.applyGlassQuality(key)
     fun applySpeed(value: Float) = settingsController.applySpeed(value)
     fun applyAutoNext(value: Boolean) = settingsController.applyAutoNext(value)
     fun applySkipIntro(value: Boolean) = settingsController.applySkipIntro(value)
@@ -1899,5 +1903,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         fun tintStrengthLabel(value: Float): String =
             TINT_STRENGTHS.minByOrNull { kotlin.math.abs(it.first - value) }?.second ?: "标准"
+
+        fun glassQualityLabel(key: String): String = GlassQuality.fromKey(key).label
     }
 }

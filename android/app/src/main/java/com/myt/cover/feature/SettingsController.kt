@@ -22,6 +22,7 @@ data class SettingsState(
     val wallCols: Int = 4,
     val wallpaper: String = "tint",
     val tintStrength: Float = 1f,
+    val glassQuality: String = GlassQuality.AUTO.key,
     val moduleNotes: Boolean = true,
     val moduleStats: Boolean = true,
     val netMode: String = NetMode.DIRECT.key,
@@ -46,6 +47,7 @@ interface SettingsPrefs {
     var wallCols: Int
     var wallpaper: String
     var tintStrength: Float
+    var glassQuality: String
     var wifiOnlyDownload: Boolean
     var downloadTranscript: Boolean
     var moduleNotes: Boolean
@@ -86,6 +88,7 @@ class SettingsController(
         wallCols = prefs.wallCols,
         wallpaper = prefs.wallpaper,
         tintStrength = prefs.tintStrength,
+        glassQuality = GlassQuality.fromKey(prefs.glassQuality).key,
         moduleNotes = prefs.moduleNotes,
         moduleStats = prefs.moduleStats,
         netMode = prefs.netMode,
@@ -96,6 +99,12 @@ class SettingsController(
         autoDownloadLatest = prefs.autoDownloadLatest,
     )
         private set
+
+    init {
+        if (initial == null && prefs.glassQuality != state.glassQuality) {
+            prefs.glassQuality = state.glassQuality
+        }
+    }
 
     val proxyLabel: String get() = NetRouteRules.describe(state.netMode, state.mirrorBase)
 
@@ -194,6 +203,15 @@ class SettingsController(
         prefs.tintStrength = v
         emit(state.copy(tintStrength = v))
         toast("染色强度：${tintStrengthLabel(v)}")
+    }
+
+    /** 切换玻璃材质分级；未知档位归一为「自动」，设置仅存本机。 */
+    fun applyGlassQuality(key: String) {
+        val quality = GlassQuality.fromKey(key)
+        if (quality.key == state.glassQuality) return
+        prefs.glassQuality = quality.key
+        emit(state.copy(glassQuality = quality.key))
+        toast("玻璃材质：${quality.label}")
     }
 
     fun applyBilingual(value: Boolean) {

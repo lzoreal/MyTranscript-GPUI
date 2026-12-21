@@ -1,8 +1,10 @@
 package com.myt.cover.ui
 
 import com.myt.cover.feature.glassSaturatedBlurEffect
-
+import com.myt.cover.feature.GlassQuality
+import com.myt.cover.feature.LocalGlassQuality
 import com.myt.cover.feature.liquidGlassSurface
+import com.myt.cover.feature.resolveGlassQuality
 
 import android.os.Build
 import androidx.compose.foundation.background
@@ -89,6 +91,12 @@ private val WallOverlayFadeBrush = Brush.verticalGradient(
     0.55f to Color(0x8A060608),
     1.00f to Color.Transparent,
 )
+// 玻璃关闭/低版本降级时不做后景模糊，用更实的暗化渐变保证标题可读性。
+private val WallOverlayFadeBrushOff = Brush.verticalGradient(
+    0.00f to Color(0xE60A0E12),
+    0.62f to Color(0xCC0A0E12),
+    1.00f to Color.Transparent,
+)
 private val WallSegBorderBrush = Brush.verticalGradient(
     listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f))
 )
@@ -155,6 +163,7 @@ fun WallScreen(vm: AppViewModel) {
 
 @Composable
 private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = Modifier) {
+    val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     val segment = vm.wallSegment
     val shows = remember(vm.data, vm.externalFeedStates) { vm.shows }
     val unreadShows = remember(shows) { shows.count { it.unread > 0 } }
@@ -176,7 +185,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(WallOverlayFadeBrush)
+                    .background(if (glassQuality == GlassQuality.OFF) WallOverlayFadeBrushOff else WallOverlayFadeBrush)
             )
         }
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp)) {
@@ -226,8 +235,8 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .fillMaxWidth()
                     .height(38.dp)
                     .clip(segShape)
-                    .background(Color(0x5208080A))
-                    .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF14181D), tintAlpha = 0.34f)
+                    .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x5208080A))
+                    .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF14181D), tintAlpha = 0.34f, quality = glassQuality)
                     .border(0.8.dp, WallSegBorderBrush, segShape)
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -240,8 +249,14 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                             .fillMaxHeight()
                             .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) Tokens.A22 else Color.Transparent)
-                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF232A31), tintAlpha = 0.30f) else Modifier),
+                            .background(
+                                when {
+                                    !on -> Color.Transparent
+                                    glassQuality == GlassQuality.OFF -> Color(0xE6232A31)
+                                    else -> Tokens.A22
+                                }
+                            )
+                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF232A31), tintAlpha = 0.30f, quality = glassQuality) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -260,6 +275,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
 
 @Composable
 private fun WallContent(vm: AppViewModel) {
+    val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     val shows = vm.shows
     val currentEp = vm.currentEpisode()
     val currentShow = currentEp?.let { vm.show(it.showId) }
@@ -316,11 +332,13 @@ private fun WallContent(vm: AppViewModel) {
         // 顶栏磨砂：把顶栏高度的墙面单独画一层再整体 GPU 模糊 + 渐隐，等价于原型 .hdr 的
         // backdrop blur；只读绘制阶段平移，拖动时不会重组整面墙。
         val headerBlurBottomPx = statusInsetPx + with(density) { 126.dp.toPx() }
-        val headerBlurRadiusPx = with(density) { 26.dp.toPx() }
-        val headerBlurEffect = remember(headerBlurRadiusPx) {
-            if (Build.VERSION.SDK_INT >= 31) {
+        val headerBlurRadiusDp = if (glassQuality == GlassQuality.STANDARD) 18.dp else 26.dp
+        val headerBlurRadiusPx = with(density) { headerBlurRadiusDp.toPx() }
+        val headerBlurSaturation = if (glassQuality == GlassQuality.HIGH) 1.5f else 1.25f
+        val headerBlurEffect = remember(headerBlurRadiusPx, headerBlurSaturation, glassQuality) {
+            if (Build.VERSION.SDK_INT >= 31 && glassQuality != GlassQuality.OFF) {
                 // 原型 .hdr::before：blur(26px) saturate(150%)，避免模糊后封面发灰发脏。
-                glassSaturatedBlurEffect(headerBlurRadiusPx, saturation = 1.5f)
+                glassSaturatedBlurEffect(headerBlurRadiusPx, saturation = headerBlurSaturation)
             } else {
                 null
             }
@@ -548,9 +566,14 @@ private fun WallContent(vm: AppViewModel) {
                             offsetY = homeY
                         }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(GlassCircleWashBrush)
-                        .background(GlassFillBrush)
-                        .liquidGlassSurface(cornerRadius = 999.dp, tint = Color(0xFF1A2229), tintAlpha = 0.36f)
+                        .then(
+                            if (glassQuality == GlassQuality.OFF) {
+                                Modifier.background(Color(0xE61A2229))
+                            } else {
+                                Modifier.background(GlassCircleWashBrush).background(GlassFillBrush)
+                            }
+                        )
+                        .liquidGlassSurface(cornerRadius = 999.dp, tint = Color(0xFF1A2229), tintAlpha = 0.36f, quality = glassQuality)
                         .border(
                             0.8.dp,
                             GlassBorderBrush,

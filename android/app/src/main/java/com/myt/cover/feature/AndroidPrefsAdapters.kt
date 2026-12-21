@@ -48,6 +48,9 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var tintStrength: Float
         get() = p.tintStrength
         set(value) { p.tintStrength = value }
+    override var glassQuality: String
+        get() = p.glassQuality
+        set(value) { p.glassQuality = value }
     override var wifiOnlyDownload: Boolean
         get() = p.wifiOnlyDownload
         set(value) { p.wifiOnlyDownload = value }
