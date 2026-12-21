@@ -124,6 +124,7 @@ fun AppDock(
     val live = vm.liveStation()
     if (ep == null && live == null) return
     val expanded = vm.dockExpanded
+    val dockFrosted = !searchOpen && (vm.screen == Screen.Wall || vm.screen is Screen.EpisodeDetail)
     val activeTab = when {
         searchOpen -> "search"
         vm.screen == Screen.Radio -> "radio"
@@ -210,7 +211,7 @@ fun AppDock(
                             vm = vm,
                             expanded = false,
                             modifier = Modifier.weight(1f),
-                            frosted = !searchOpen && vm.screen == Screen.Wall,
+                            frosted = dockFrosted,
                             onOpenPlayer = {
                                 if (menu != null) {
                                     menu = null
@@ -256,7 +257,7 @@ fun AppDock(
                             vm = vm,
                             expanded = true,
                             modifier = Modifier.fillMaxWidth(),
-                            frosted = !searchOpen && vm.screen == Screen.Wall,
+                            frosted = dockFrosted,
                             onOpenPlayer = {
                                 if (menu != null) {
                                     menu = null

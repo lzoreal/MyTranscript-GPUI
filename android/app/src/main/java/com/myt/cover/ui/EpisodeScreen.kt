@@ -27,8 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
@@ -78,7 +80,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 132.dp),
                 ) {
-                    Spacer(Modifier.height(30.dp))
+                    Spacer(Modifier.height(52.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CoverImage(
                             show = show,
@@ -128,38 +130,23 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // 对齐原型 .mp-epchips：5 枚带图标胶囊，顺序与文案固定，横向滚动无滚动条。
                         FilterChip(
-                            text = if (fav) "已收藏" else "收藏",
-                            selected = fav,
-                            onClick = { vm.toggleFavorite(ep.id) },
-                        )
-                        FilterChip(
-                            text = "分享",
+                            text = "加入队列",
                             selected = false,
-                            onClick = { vm.openEpisodeShare(ep.id) },
-                        )
-                        FilterChip(
-                            text = if (vm.isInQueue(ep.id)) "已在队列" else "加入队列",
-                            selected = vm.isInQueue(ep.id),
+                            icon = MpIconKind.QueueAdd,
+                            height = 34.dp,
                             onClick = { vm.addToQueue(ep) },
                         )
-                        if (ep.hasAudio) {
-                            FilterChip(
-                                text = "从头播放",
-                                selected = false,
-                                onClick = {
-                                    vm.playEpisode(ep, fromBeginning = true)
-                                    vm.openPlayer()
-                                },
-                            )
-                        }
                         FilterChip(
                             text = when {
                                 vm.isDownloaded(ep.id) -> "已下载"
                                 fracDownload != null -> "下载中 ${((fracDownload) * 100).toInt()}%"
                                 else -> "下载"
                             },
-                            selected = vm.isDownloaded(ep.id),
+                            selected = false,
+                            icon = MpIconKind.DownloadCircle,
+                            height = 34.dp,
                             onClick = {
                                 when {
                                     !ep.hasAudio -> vm.toast("该集没有可下载的音频或视频地址")
@@ -170,19 +157,25 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             },
                         )
                         FilterChip(
-                            text = if (ep.hasVideo) "播放视频" else "视频单集",
-                            selected = ep.hasVideo,
+                            text = "视频",
+                            selected = false,
+                            icon = MpIconKind.Play,
+                            height = 34.dp,
                             onClick = { vm.openVideo(ep.id) },
                         )
                         FilterChip(
-                            text = "摘录当前句",
+                            text = if (fav) "已收藏" else "收藏",
                             selected = false,
-                            onClick = { vm.captureExcerptHere(ep.id) },
+                            icon = MpIconKind.Star,
+                            height = 34.dp,
+                            onClick = { vm.toggleFavorite(ep.id) },
                         )
                         FilterChip(
-                            text = "摘录本 · ${vm.excerpts.size}",
+                            text = "分享",
                             selected = false,
-                            onClick = { vm.openExcerpts() },
+                            icon = MpIconKind.Share,
+                            height = 34.dp,
+                            onClick = { vm.openEpisodeShare(ep.id) },
                         )
                     }
                     if (!ep.hasAudio) {
@@ -196,8 +189,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         color = Tokens.T1,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp),
+                        letterSpacing = (-0.6).sp,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
                     )
                     val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
                     Text(
@@ -305,7 +298,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 10.dp, top = 24.dp),
+                                .padding(start = 20.dp, end = 10.dp, top = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -313,49 +306,42 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 color = Tokens.T1,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp,
+                                letterSpacing = (-0.6).sp,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
                                 text = "读全文",
                                 color = Tokens.Accent,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .cleanClick { vm.openReader(ep.id) }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                             )
                         }
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) {
-                            lines.take(3).forEachIndexed { index, line ->
-                                if (index > 0) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp)
-                                            .height(1.dp)
-                                            .background(Color.White.copy(alpha = 0.06f))
-                                    )
-                                }
+                        Column(
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            lines.take(3).forEach { line ->
                                 Column(
-                                    Modifier
+                                    modifier = Modifier
                                         .fillMaxWidth()
                                         .cleanClick { vm.openReaderAt(ep.id, line.startSec) }
-                                        .padding(vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = line.en,
                                         color = Tokens.T1,
-                                        fontSize = 14.sp,
-                                        lineHeight = 21.sp,
+                                        fontSize = 15.sp,
+                                        lineHeight = 22.5.sp,
                                     )
                                     if (vm.bilingual && line.zh.isNotBlank()) {
                                         Text(
                                             text = line.zh,
                                             color = Tokens.T2,
                                             fontSize = 13.sp,
-                                            lineHeight = 20.sp,
-                                            modifier = Modifier.padding(top = 4.dp),
+                                            lineHeight = 19.5.sp,
+                                            modifier = Modifier.padding(top = 3.dp),
                                         )
                                     }
                                 }
@@ -370,19 +356,19 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     AsrPanel(vm, ep)
                     if (ep.description.isNotBlank()) {
                         Text(
-                            text = "简介",
+                            text = "节目说明",
                             color = Tokens.T1,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
+                            letterSpacing = (-0.6).sp,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
                         )
                         Text(
                             text = ep.description,
                             color = Tokens.T2,
                             fontSize = 14.sp,
-                            lineHeight = 23.sp,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                            lineHeight = 23.1.sp,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
                         )
                     }
                 }
@@ -454,15 +440,16 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                             vm.openPlayer()
                         }
                     }
-                    .padding(vertical = 13.dp),
+                    .padding(vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = (index + 1).toString().padStart(2, '0'),
-                    color = if (isActive) Tokens.T1 else Tokens.T3,
+                    text = (index + 1).toString(),
+                    color = Tokens.T3,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                     modifier = Modifier.width(24.dp),
                 )
                 Text(
@@ -470,14 +457,16 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                     color = Tokens.T1,
                     fontSize = 15.sp,
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = formatClock(ch.startSec.toLong()),
-                    color = if (isActive) Tokens.Accent else Tokens.T3,
+                    color = Tokens.T3,
                     fontSize = 12.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = FontWeight.Normal,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
         }

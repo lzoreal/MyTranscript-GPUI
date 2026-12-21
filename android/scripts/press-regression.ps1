@@ -139,7 +139,7 @@ if ($btn) {
     $b = Bounds $btn.bounds
     PressPair "episode-action" ([int](($b[0] + $b[2]) / 2)) ([int](($b[1] + $b[3]) / 2)) ($b[0] - 6) ($b[1] - 8) ($b[2] + 6) ($b[3] + 8)
 }
-$chip = Find-Node $n '^分享$'
+$chip = Find-Node $n '^加入队列$'
 if ($chip) {
     $b = Bounds $chip.bounds
     PressPair "episode-chip" ([int](($b[0] + $b[2]) / 2)) ([int](($b[1] + $b[3]) / 2)) ($b[0] - 4) ($b[1] - 6) ($b[2] + 4) ($b[3] + 6)

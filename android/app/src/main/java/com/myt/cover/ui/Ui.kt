@@ -86,7 +86,8 @@ val LocalCoverRepo = staticCompositionLocalOf<CoverRepository> {
 enum class MpIconKind {
     Play, Pause, Back, ChevronDown, Close, Search, Sliders, Person, Grid,
     Share, Star, StarFilled, List, Check, Book, Speed, Sleep, Back15, SkipPrev, SkipNext,
-    Download, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
+    Download, DownloadCircle, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
+    QueueAdd,
 }
 
 @Composable
@@ -259,6 +260,22 @@ fun MpIcon(
                 val p = Path().apply { moveTo(8 * s, 11 * s); lineTo(12 * s, 15 * s); lineTo(16 * s, 11 * s) }
                 strokePath(p)
                 line(5f, 19.5f, 19f, 19.5f)
+            }
+            MpIconKind.DownloadCircle -> {
+                // 原型 i-download：圆圈 + 向下箭头 + 托盘横线
+                drawCircle(tint, 8.2f * s, off(12f, 12f), style = Stroke(stroke))
+                line(12f, 7.5f, 12f, 14.6f)
+                val p = Path().apply { moveTo(8.8f * s, 11.8f * s); lineTo(12f * s, 15f * s); lineTo(15.2f * s, 11.8f * s) }
+                strokePath(p)
+                line(8.7f, 17.4f, 15.3f, 17.4f)
+            }
+            MpIconKind.QueueAdd -> {
+                // 原型 i-queue：三行列表 + 右侧播放三角
+                line(4f, 7.5f, 13f, 7.5f)
+                line(4f, 12f, 13f, 12f)
+                line(4f, 16.5f, 10f, 16.5f)
+                val p = Path().apply { moveTo(17f * s, 8.8f * s); lineTo(17f * s, 15.8f * s); lineTo(22f * s, 12.3f * s); close() }
+                filledPath(p)
             }
             MpIconKind.Plus -> {
                 line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f)

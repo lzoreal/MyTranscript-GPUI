@@ -206,7 +206,8 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                     if (searchOpen) {
                         SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
-                    if ((screen == Screen.Wall || screen == Screen.Radio || screen == Screen.Discover) &&
+                    if ((screen == Screen.Wall || screen == Screen.Radio || screen == Screen.Discover ||
+                            screen is Screen.EpisodeDetail) &&
                         !vm.isMeOpen && !vm.isPlayerOpen &&
                         !(screen == Screen.Radio && vm.radioSheetOpen) &&
                         !(screen == Screen.Discover && vm.discoverChartOpen) &&

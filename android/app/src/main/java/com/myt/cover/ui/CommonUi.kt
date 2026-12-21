@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -216,20 +217,27 @@ fun FilterChip(
     modifier: Modifier = Modifier,
     height: Dp = 32.dp,
     compact: Boolean = false,
+    icon: MpIconKind? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    Box(
+    val fg = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1
+    Row(
         modifier = modifier
             .height(height)
             .cleanClick(onClick = onClick)
             .clip(shape)
             .background(if (selected) Tokens.T1 else Tokens.A10)
             .padding(horizontal = if (compact) 11.dp else 14.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
+        if (icon != null) {
+            MpIcon(icon, Modifier.size(if (compact) 14.dp else 16.dp), fg)
+            Spacer(Modifier.width(5.dp))
+        }
         Text(
             text = text,
-            color = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1,
+            color = fg,
             fontSize = if (compact) 12.sp else 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

@@ -895,7 +895,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openShow(showId: String) = navigate(Screen.ShowDetail(showId))
-    fun openEpisode(episodeId: String) = navigate(Screen.EpisodeDetail(episodeId))
+    fun openEpisode(episodeId: String) {
+        // 单集页顶部无搜索按钮，底部保留原型底栏；没有其它单集在播时让底栏胶囊对应当前查看的单集。
+        val playingId = playbackState.currentMediaId
+        if (playingId == null || playingId == episodeId) {
+            selectedEpisodeId = episodeId
+        }
+        navigate(Screen.EpisodeDetail(episodeId))
+    }
     fun openSettings() = navigate(Screen.Settings)
     /** 直接打开指定设置分组；pane 为 SettingsScreen 的 11 组 key（play/reader/theme/...）。 */
     fun openSettingsPane(pane: String?) {
