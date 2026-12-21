@@ -5,6 +5,8 @@ import com.myt.cover.data.RadioStation
 import com.myt.cover.data.stationMono
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -289,6 +291,26 @@ class RadioParsingTest {
         assertFalse(encoded.contains("\n"))
         val decoded = RadioParsing.parseStations(encoded)
         assertEquals(listOf(input), decoded)
+    }
+
+    @Test
+    fun parserSharesCategoryAndSubcategoryListsAcrossStationsSharingSameCombination() {
+        val raw = """[
+            {"stationuuid":"a","name":"A","url_resolved":"https://a.example/live","tags":"音乐 · 爵士","country":"China","codec":"MP3","categories":["music"],"subcategories":["jazz","chillout"]},
+            {"stationuuid":"b","name":"B","url_resolved":"https://b.example/live","tags":"音乐 · 爵士","country":"China","codec":"MP3","categories":["music"],"subcategories":["jazz","chillout"]},
+            {"stationuuid":"c","name":"C","url_resolved":"https://c.example/live","tags":"新闻","country":"France","codec":"AAC","categories":["news"],"subcategories":["news"]}
+        ]""".trimIndent()
+        val stations = RadioParsing.parseStations(raw)
+        assertEquals(3, stations.size)
+        // 37k 目录里高度重复的分类组合必须折叠为同一列表；内容相等但对象不同会放大常驻内存。
+        assertSame(stations[0].categories, stations[1].categories)
+        assertSame(stations[0].subcategories, stations[1].subcategories)
+        assertSame(stations[0].tags, stations[1].tags)
+        assertSame(stations[0].country, stations[1].country)
+        assertSame(stations[0].codec, stations[1].codec)
+        assertNotSame(stations[0].categories, stations[2].categories)
+        assertEquals(listOf("music"), stations[0].categories)
+        assertEquals(listOf("jazz", "chillout"), stations[0].subcategories)
     }
 
     @Test

@@ -60,6 +60,14 @@ data class RadioStation(
 
 /** 共享种子未覆盖的新增在线结果、内置兜底台使用的轻量分类兜底，保证任何来源都带一级/二级分类与中文展示标签。 */
 private val FALLBACK_CAT_ORDER = listOf("news", "music", "talk", "sports", "culture", "lifestyle", "religion", "entertainment", "kids")
+private val FALLBACK_LIST_POOL = java.util.concurrent.ConcurrentHashMap<List<String>, List<String>>()
+
+private fun canonicalList(values: List<String>): List<String> {
+    if (values.isEmpty()) return emptyList()
+    FALLBACK_LIST_POOL[values]?.let { return it }
+    val canonical = java.util.Collections.unmodifiableList(ArrayList(values))
+    return FALLBACK_LIST_POOL.putIfAbsent(canonical, canonical) ?: canonical
+}
 private val FALLBACK_CAT_LABELS = mapOf(
     "news" to "新闻",
     "music" to "音乐",
@@ -156,8 +164,8 @@ private fun RadioStation.withInferredClassification(): RadioStation {
         cats += "music"
         subs += "variety"
     }
-    val orderedCats = FALLBACK_CAT_ORDER.filter { it in cats }.ifEmpty { cats.toList() }
-    val orderedSubs = subs.toList().ifEmpty { listOf("variety") }
+    val orderedCats = canonicalList(FALLBACK_CAT_ORDER.filter { it in cats }.ifEmpty { cats.toList() })
+    val orderedSubs = canonicalList(subs.toList().ifEmpty { listOf("variety") })
     val labels = orderedCats.mapNotNull { FALLBACK_CAT_LABELS[it] } +
         orderedSubs.mapNotNull { FALLBACK_SUB_LABELS[it] }
     val display = labels.distinct().take(4).joinToString(" · ").ifBlank { tags }
@@ -179,12 +187,13 @@ object RadioParsing {
     fun parseStations(reader: Reader): List<RadioStation> {
         val source = JsonSource(reader)
         val pool = HashMap<String, String>(512)
+        val listPool = HashMap<List<String>, List<String>>(256)
         val out = ArrayList<RadioStation>(4096)
         val seen = HashSet<String>(8192)
         source.skipWs()
         when (source.peek()) {
-            '['.code -> parseStationArray(source, pool, out, seen)
-            '{'.code -> parseWrapper(source, pool, out, seen)
+            '['.code -> parseStationArray(source, pool, listPool, out, seen)
+            '{'.code -> parseWrapper(source, pool, listPool, out, seen)
             -1 -> return emptyList()
             else -> throw IllegalArgumentException("radio catalog must be a JSON array")
         }
@@ -194,6 +203,7 @@ object RadioParsing {
     private fun parseWrapper(
         source: JsonSource,
         pool: HashMap<String, String>,
+        listPool: HashMap<List<String>, List<String>>,
         out: ArrayList<RadioStation>,
         seen: HashSet<String>,
     ) {
@@ -211,7 +221,7 @@ object RadioParsing {
             if (source.next() != ':'.code) throw IllegalArgumentException("expected ':'")
             source.skipWs()
             if (key == "stations" && source.peek() == '['.code) {
-                parseStationArray(source, pool, out, seen)
+                parseStationArray(source, pool, listPool, out, seen)
                 return
             }
             source.skipValue()
@@ -227,6 +237,7 @@ object RadioParsing {
     private fun parseStationArray(
         source: JsonSource,
         pool: HashMap<String, String>,
+        listPool: HashMap<List<String>, List<String>>,
         out: ArrayList<RadioStation>,
         seen: HashSet<String>,
     ) {
@@ -240,7 +251,7 @@ object RadioParsing {
         while (true) {
             source.skipWs()
             if (source.peek() == '{'.code) {
-                val station = parseStationObject(source, pool)
+                val station = parseStationObject(source, pool, listPool)
                 if (station != null && seen.add(station.url)) out.add(station)
             } else {
                 source.skipValue()
@@ -254,7 +265,11 @@ object RadioParsing {
         }
     }
 
-    private fun parseStationObject(source: JsonSource, pool: HashMap<String, String>): RadioStation? {
+    private fun parseStationObject(
+        source: JsonSource,
+        pool: HashMap<String, String>,
+        listPool: HashMap<List<String>, List<String>>,
+    ): RadioStation? {
         source.skipWs()
         if (source.next() != '{'.code) throw IllegalArgumentException("expected '{'")
         source.skipWs()
@@ -294,8 +309,8 @@ object RadioParsing {
                 "bitrate" -> bitrate = source.readInt()
                 "homepage" -> homepage = source.readScalar().trim()
                 "builtin" -> builtin = source.readBoolean()
-                "categories" -> categories = source.readStringArray().map { pool.canonical(it) }
-                "subcategories" -> subcategories = source.readStringArray().map { pool.canonical(it) }
+                "categories" -> categories = readPooledArray(source, pool, listPool)
+                "subcategories" -> subcategories = readPooledArray(source, pool, listPool)
                 else -> source.skipValue()
             }
             source.skipWs()
@@ -328,6 +343,26 @@ object RadioParsing {
             categories = categories,
             subcategories = subcategories,
         )
+    }
+
+    /**
+     * 分类组合高度重复（全表通常只有几百种），解析时把相同组合折叠为同一不可变列表。
+     * 37k 台目录可省下数万个小 ArrayList 及其数组，同时降低缓存反序列化后的常驻内存。
+     */
+    private fun readPooledArray(
+        source: JsonSource,
+        pool: HashMap<String, String>,
+        listPool: HashMap<List<String>, List<String>>,
+    ): List<String> {
+        val raw = source.readStringArray()
+        if (raw.isEmpty()) return emptyList()
+        val pooled = ArrayList<String>(raw.size)
+        for (item in raw) pooled.add(pool.canonical(item))
+        val existing = listPool[pooled]
+        if (existing != null) return existing
+        val canonical = java.util.Collections.unmodifiableList(pooled)
+        listPool[canonical] = canonical
+        return canonical
     }
 
     fun encodeStations(stations: List<RadioStation>): String {
