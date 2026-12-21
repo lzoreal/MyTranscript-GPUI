@@ -38,69 +38,22 @@ pub struct Window {
 
 /// 当前时间落在哪一句：整数 `hint` 命中就直接认，否则扫到最后一个 `start <= time + 0.05` 的句。
 pub fn cue_index_at(lines: &[Line], time_sec: f64, hint: Option<i64>) -> Option<usize> {
-    if let Some(h) = hint
-        && h >= 0
-        && (h as usize) < lines.len()
-    {
-        return Some(h as usize);
-    }
-    let mut idx = None;
-    for (i, line) in lines.iter().enumerate() {
-        if line.start <= time_sec + 0.05 {
-            idx = Some(i);
-        } else {
-            break;
-        }
-    }
-    idx
+    let cues: Vec<mt_core::excerpt::CueRef<'_>> = lines.iter().map(|l| mt_core::excerpt::CueRef {
+        t: l.start as f32, end: l.end as f32, en: l.en.as_str(),
+    }).collect();
+    let hint = hint.filter(|h| *h >= 0).map(|h| h as usize);
+    mt_core::excerpt::cue_index_at(&cues, time_sec as f32, hint)
 }
 
-/// Kotlin `String.trim()`（去掉 <= U+0020 的控制/空白字符）。
-fn java_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| c <= ' ')
-}
-
-/// 折叠 ASCII 空白（`\s+` → 单个空格），与 Kotlin `replace(Regex("\\s+"), " ")` 对齐。
-fn collapse_ws(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut in_ws = false;
-    for c in java_trim(s).chars() {
-        if matches!(c, ' ' | '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r') {
-            if !in_ws {
-                out.push(' ');
-                in_ws = true;
-            }
-        } else {
-            in_ws = false;
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// 取窗：`idx` 前后各一句拼成一段，空白压成一个空格；越界返回 `None`。
 pub fn window(lines: &[Line], idx: i64) -> Option<Window> {
-    if idx < 0 || (idx as usize) >= lines.len() {
-        return None;
-    }
-    let idx = idx as usize;
-    let lo = idx.saturating_sub(1);
-    let hi = (idx + 2).min(lines.len());
-    let slice = &lines[lo..hi];
-    let joined = slice
-        .iter()
-        .map(|l| l.en.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let text = collapse_ws(&joined);
-    Some(Window {
-        text,
-        start: slice[0].start,
-        end: slice[slice.len() - 1].end,
-    })
+    if idx < 0 { return None; }
+    let cues: Vec<mt_core::excerpt::CueRef<'_>> = lines.iter().map(|l| mt_core::excerpt::CueRef {
+        t: l.start as f32, end: l.end as f32, en: l.en.as_str(),
+    }).collect();
+    let (text, start, end) = mt_core::excerpt::window(&cues, idx as usize)?;
+    Some(Window { text, start: start as f64, end: end as f64 })
 }
 
-/// 句尾：词级时间戳给不出就退到下一句起点，再不行按 +4 秒估。
 pub fn cue_end(lines: &[Line], idx: i64) -> f64 {
     if idx < 0 || (idx as usize) >= lines.len() {
         return 0.0;
