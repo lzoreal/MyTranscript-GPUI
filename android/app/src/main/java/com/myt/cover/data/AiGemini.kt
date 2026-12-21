@@ -342,7 +342,7 @@ class GeminiClient(private val keyProvider: () -> String?) {
         var lastError: GeminiException? = null
         for (attempt in 0..GeminiRetry.MAX_RETRIES) {
             val conn = try {
-                NetRoute.open(GeminiProtocol.endpoint(model), NetKind.API)
+                NetRoute.open(GeminiProtocol.endpoint(model), NetKind.CREDENTIAL)
             } catch (t: Throwable) {
                 throw GeminiException("Gemini 网络地址无效：${t.message ?: "未知错误"}")
             }

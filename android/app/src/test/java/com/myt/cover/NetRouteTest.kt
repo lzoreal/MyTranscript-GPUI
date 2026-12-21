@@ -84,6 +84,28 @@ class NetRouteTest {
         assertEquals("https://example.com/a", NetRoute.effectiveUrl("https://example.com/a"))
     }
 
+    @Test fun credentialRequestsRefuseCleartextEvenWithGlobalHttpAllowed() {
+        NetRoute.apply("direct", "")
+        try {
+            NetRoute.open("http://example.com/gemini", NetKind.CREDENTIAL)
+            org.junit.Assert.fail("credential request must refuse http")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message!!.contains("HTTPS"))
+        }
+        // https 凭据请求在创建连接阶段不抛错（不发起网络）
+        val conn = NetRoute.open("https://generativelanguage.googleapis.com/v1beta/models/x:generateContent", NetKind.CREDENTIAL)
+        assertTrue(conn is javax.net.ssl.HttpsURLConnection)
+        conn.disconnect()
+
+        // 镜像模式也不会改写凭据请求
+        NetRoute.apply("mirror", "http://127.0.0.1:1/?url=")
+        assertEquals(
+            "https://example.com/a",
+            NetRoute.effectiveUrl("https://example.com/a", NetKind.CREDENTIAL),
+        )
+        NetRoute.apply("direct", "")
+    }
+
     @Test fun openRoutesRealRequestsThroughMirrorGateway() {
         val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val worker = Thread {

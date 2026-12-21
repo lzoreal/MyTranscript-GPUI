@@ -18,14 +18,20 @@ enum class NetMode(val key: String, val label: String) {
     }
 }
 
-/** 网络请求类型；只有公开内容类（`mirrorable = true`）允许改写为自建镜像，API/密钥/凭据请求永不进镜像。 */
-enum class NetKind(val mirrorable: Boolean) {
-    RSS(true),
-    COVER(true),
-    TRANSCRIPT(true),
-    CATALOG(true),
-    AUDIO(true),
-    API(false),
+/**
+ * 网络请求类型；只有公开内容类（`mirrorable = true`）允许改写为自建镜像，API/密钥/凭据请求永不进镜像。
+ * `allowCleartext = false` 的凭据类请求在路由层强制 https，不受 Android 全局明文放行（公共 HTTP 电台流）影响。
+ */
+enum class NetKind(val mirrorable: Boolean, val allowCleartext: Boolean) {
+    RSS(true, true),
+    COVER(true, true),
+    TRANSCRIPT(true, true),
+    CATALOG(true, true),
+    AUDIO(true, true),
+    API(false, true),
+
+    /** 携带 API Key / 账号密码的请求（Gemini、WebDAV）：只允许 https 且永不走镜像。 */
+    CREDENTIAL(false, false),
 }
 
 /** 代理与镜像的纯规则：可在 JVM 单测直接覆盖。 */
@@ -99,6 +105,9 @@ object NetRoute {
     fun open(originalUrl: String, kind: NetKind = NetKind.API): HttpURLConnection {
         val target = effectiveUrl(originalUrl, kind)
         val url = URL(target)
+        if (!kind.allowCleartext && !url.protocol.equals("https", ignoreCase = true)) {
+            throw java.io.IOException("凭据类请求只允许 HTTPS")
+        }
         return when (mode) {
             NetMode.DIRECT, NetMode.MIRROR -> url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
             NetMode.SYSTEM -> url.openConnection(systemProxy()) as HttpURLConnection

@@ -115,7 +115,7 @@ class WebDavClient(
         }
         for (hop in 0..MAX_REDIRECTS) {
             val conn = try {
-                NetRoute.open(current.toString(), NetKind.API)
+                NetRoute.open(current.toString(), NetKind.CREDENTIAL)
             } catch (e: Exception) {
                 throw WebDavException("WebDAV 地址无法打开：${e.message ?: e.javaClass.simpleName}")
             }
