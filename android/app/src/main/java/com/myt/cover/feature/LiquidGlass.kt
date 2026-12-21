@@ -209,13 +209,18 @@ fun Modifier.liquidGlassBackdrop(
             if (positionInRoot == androidx.compose.ui.geometry.Offset.Zero) return@onDrawBehind
             val w = size.width
             val h = size.height
-            if (shader != null && w > 0f && h > 0f) {
+            if (Build.VERSION.SDK_INT >= 33 && shader != null && w > 0f && h > 0f) {
                 val r = if (circle) min(w, h) / 2f else cornerPx.coerceAtMost(min(w, h) / 2f)
-                shader.setFloatUniform("glassPos", positionInRoot.x, positionInRoot.y)
-                shader.setFloatUniform("glassSize", w, h)
-                shader.setFloatUniform("radius", r)
-                shader.setFloatUniform("refractPx", refractPx)
-                shader.setFloatUniform("dispersion", dispersion.coerceIn(0f, 0.35f))
+                setBackdropRefractUniforms(
+                    shader = shader,
+                    posX = positionInRoot.x,
+                    posY = positionInRoot.y,
+                    width = w,
+                    height = h,
+                    radius = r,
+                    refractPx = refractPx,
+                    dispersion = dispersion.coerceIn(0f, 0.35f),
+                )
             }
             layer.renderEffect = backdropEffect
             translate(-positionInRoot.x, -positionInRoot.y) {
@@ -248,13 +253,39 @@ private fun createBackdropEffect(
         android.graphics.ColorMatrixColorFilter(matrix),
     )
     val blurred = android.graphics.RenderEffect.createChainEffect(saturate, blur)
-    val result = if (shader != null) {
-        val refract = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
-        android.graphics.RenderEffect.createChainEffect(refract, blurred)
+    val result = if (Build.VERSION.SDK_INT >= 33 && shader != null) {
+        applyBackdropRefraction(shader, blurred)
     } else {
         blurred
     }
     return result.asComposeRenderEffect()
+}
+
+@RequiresApi(33)
+private fun setBackdropRefractUniforms(
+    shader: RuntimeShader,
+    posX: Float,
+    posY: Float,
+    width: Float,
+    height: Float,
+    radius: Float,
+    refractPx: Float,
+    dispersion: Float,
+) {
+    shader.setFloatUniform("glassPos", posX, posY)
+    shader.setFloatUniform("glassSize", width, height)
+    shader.setFloatUniform("radius", radius)
+    shader.setFloatUniform("refractPx", refractPx)
+    shader.setFloatUniform("dispersion", dispersion)
+}
+
+@RequiresApi(33)
+private fun applyBackdropRefraction(
+    shader: RuntimeShader,
+    blurred: android.graphics.RenderEffect,
+): android.graphics.RenderEffect {
+    val refract = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+    return android.graphics.RenderEffect.createChainEffect(refract, blurred)
 }
 
 /**
