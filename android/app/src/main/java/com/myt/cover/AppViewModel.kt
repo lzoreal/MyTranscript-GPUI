@@ -1405,6 +1405,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
             return
         }
+        // 阅读页的迷你播放条与句子时间为当前阅读单集服务；从其他单集/书签进入时切过去，避免显示无关节目。
+        if (selectedEpisodeId != episodeId) {
+            if (playbackState.isPlaying && playbackState.currentMediaId != null && playbackState.currentMediaId != episodeId) {
+                playback.pause()
+            }
+            selectedEpisodeId = episodeId
+        }
         navigate(Screen.Reader(episodeId))
         ensureTranscript(episodeId)
         listenLog = listenLog.recordRead(episodeId, System.currentTimeMillis())

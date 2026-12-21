@@ -85,7 +85,7 @@ val LocalCoverRepo = staticCompositionLocalOf<CoverRepository> {
 
 enum class MpIconKind {
     Play, Pause, Back, ChevronDown, Close, Search, Sliders, Person, Grid,
-    Share, Star, StarFilled, List, Check, Book, Speed, Sleep, SkipPrev, SkipNext,
+    Share, Star, StarFilled, List, Check, Book, Speed, Sleep, Back15, SkipPrev, SkipNext,
     Download, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
 }
 
@@ -230,6 +230,19 @@ fun MpIcon(
                     close()
                 }
                 strokePath(p)
+            }
+            MpIconKind.Back15 -> {
+                drawArc(
+                    color = tint,
+                    startAngle = -90f,
+                    sweepAngle = -220f,
+                    useCenter = false,
+                    topLeft = off(4.8f, 4.8f),
+                    size = Size(14.4f * s, 14.4f * s),
+                    style = Stroke(width = stroke, cap = cap),
+                )
+                line(12.2f, 3.4f, 12.2f, 6.6f)
+                line(12.2f, 6.6f, 9f, 6.6f)
             }
             MpIconKind.SkipPrev -> {
                 drawRoundRect(tint, off(5f, 5f), Size(2.4f * s, 14f * s), CornerRadius(1.1f * s))

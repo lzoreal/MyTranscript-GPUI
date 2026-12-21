@@ -107,8 +107,8 @@ function Open-Reader {
     Start-Sleep -Milliseconds 1200
     $t = Wait-Pattern "最新一集" 10
     Adb shell input tap 350 1182
-    $t = Wait-Pattern "读全文" 10
-    Tap-Text "读全文"
+    $t = Wait-Pattern "读文字稿" 10
+    Tap-Text "读文字稿"
     return (Wait-Pattern "本地真实文字稿" 10)
 }
 function Save-Export([string]$formatLabel) {
@@ -132,7 +132,21 @@ try {
     $t = Open-Reader
     Expect "reader-opened" @("文字稿", "*本地真实文字稿*", "Are you prepared to have your mind expanded*") $t
 
-    # 0. 二级工具行可收起/展开：收起后只留入口，再展开恢复工具 chips
+    # 0. 迷你播放条：上一集 / 回退 15 秒 / 播放暂停 / 下一集 + 进度与时间轨道
+    $miniXml = Get-UiXml
+    $miniDesc = @($miniXml.SelectNodes('//node[@content-desc]') | ForEach-Object { $_.'content-desc' })
+    $miniText = @($miniXml.SelectNodes('//node[@text]') | ForEach-Object { $_.text })
+    Expect-True "reader-mini-transport" (
+        ($miniDesc -contains "迷你播放条") -and
+        ($miniDesc -contains "上一集") -and
+        ($miniDesc -contains "回退 15 秒") -and
+        ($miniDesc -contains "下一集") -and
+        (($miniDesc -contains "播放") -or ($miniDesc -contains "暂停"))
+    ) "desc=[$($miniDesc -join ', ')]"
+    Expect-True "reader-mini-track" ([bool]($miniText | Where-Object { $_ -match '^\d+:\d+(:\d+)? / \d+:\d+(:\d+)?$' })) "texts=[$($miniText -join ', ')]"
+    & $AdbBin -s $Serial exec-out screencap -p > (Join-Path $outDir "reader-mini-player.png")
+
+    # 1. 二级工具行可收起/展开：收起后只留入口，再展开恢复工具 chips
     Expect "reader-tools-expanded" @("工具 · 收起", "精听", "查词", "摘录当前句") $t
     & $AdbBin -s $Serial exec-out screencap -p > (Join-Path $outDir "reader-tools-expanded.png")
     Tap-Text "工具 · 收起"

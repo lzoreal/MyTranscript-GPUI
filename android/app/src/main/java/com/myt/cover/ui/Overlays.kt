@@ -339,17 +339,172 @@ fun AppDock(
     }
 }
 
-/** 阅读页底部悬浮的迷你播放条（对齐原型 #miniPlayer）：复用底栏胶囊，点击进全屏播放器。 */
+/** 阅读页底部迷你播放条（对齐原型 #miniPlayer）：40dp 封面 + 标题 + 上一集/回退15秒/播放/下一集 + 62dp 进度与时间轨道。 */
 @Composable
 fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
-    if (vm.currentEpisode() == null) return
-    DockPill(
-        vm = vm,
-        expanded = false,
-        modifier = modifier,
-        onOpenPlayer = { vm.openPlayer() },
-        onLongClick = { vm.openPlayer() },
-    )
+    val ep = vm.currentEpisode() ?: return
+    val live = vm.liveStation()
+    val show = ep.let { vm.show(it.showId) }
+    val playing by remember(vm, live?.id, ep.id) {
+        derivedStateOf {
+            val state = vm.playbackState
+            if (live != null) state.isPlaying else state.currentMediaId == ep.id && state.isPlaying
+        }
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(DockPillOpaqueFillBrush)
+            .background(DockPillSheenBrush)
+            .border(0.8.dp, DockPillBorderBrush, shape)
+            .semantics { contentDescription = "迷你播放条" }
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .cleanClick { vm.openPlayer() }
+                .clip(CircleShape)
+                .semantics { contentDescription = "打开播放器" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (show != null && live == null) {
+                CoverImage(
+                    show = show,
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                    monoSize = 15.sp,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(Tokens.A14, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(MpIconKind.Radio, Modifier.size(19.dp), Tokens.Accent)
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .cleanClick { vm.openPlayer() }
+                .semantics { contentDescription = "打开播放器" },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = if (live != null) live.name else ep.title,
+                color = Tokens.T1,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (live != null) {
+                    "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                } else {
+                    show?.name.orEmpty()
+                },
+                color = if (live != null) Tokens.Accent else Tokens.T2,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            MiniControl(
+                kind = MpIconKind.SkipPrev,
+                description = "上一集",
+                onClick = { vm.skipEpisode(-1) },
+            )
+            MiniControl(
+                kind = MpIconKind.Back15,
+                description = "回退 15 秒",
+                onClick = { vm.seekBy(-15_000L) },
+            )
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .cleanClick { vm.togglePlay() }
+                    .clip(CircleShape)
+                    .background(Tokens.A22)
+                    .semantics { contentDescription = if (playing) "暂停" else "播放" },
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(
+                    kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                    modifier = Modifier.size(18.dp),
+                    tint = Tokens.T1,
+                )
+            }
+            MiniControl(
+                kind = MpIconKind.SkipNext,
+                description = "下一集",
+                onClick = { vm.skipEpisode(1) },
+            )
+        }
+        MiniPlayerTrack(vm, ep)
+    }
+}
+
+@Composable
+private fun MiniControl(kind: MpIconKind, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .cleanClick(onClick = onClick)
+            .clip(CircleShape)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(kind, Modifier.size(18.dp), Tokens.T1)
+    }
+}
+
+@Composable
+private fun MiniPlayerTrack(vm: AppViewModel, ep: Episode) {
+    val positionMs = vm.progressMs(ep)
+    val durationMs = ep.durationSec * 1000L
+    val fraction = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Column(
+        modifier = Modifier.width(62.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Tokens.A22),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(Tokens.T1)
+            )
+        }
+        Text(
+            text = "${formatClock(positionMs / 1000L)} / ${formatClock(ep.durationSec.toLong())}",
+            color = Tokens.T3,
+            fontSize = 10.sp,
+            maxLines = 1,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        )
+    }
 }
 
 @Composable
