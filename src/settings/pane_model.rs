@@ -252,7 +252,7 @@ impl AppState {
         out = out.child(row(
             p,
             "本机识别模型",
-            "实时字幕用流式 zipformer；整集预转写用离线 Whisper，两套模型分开选。每套都分迷你 / 标准 / 大三档：迷你最快、标准更准、大模型最吃 CPU。",
+            "实时字幕用流式 zipformer；整集预转写用离线 Whisper，两套模型分开选。迷你最快、标准更准，大模型最吃 CPU。",
             import,
         ));
 
@@ -268,6 +268,7 @@ impl AppState {
         }
         for m in cards.iter() {
             let active = self.model_is_active(m);
+            let in_use = self.model_in_use(m);
             let busy = dl.as_ref().filter(|(cur, _, _)| cur == &m.id);
             let title = if active {
                 format!("{} · 使用中", m.name)
@@ -287,6 +288,8 @@ impl AppState {
                 }
             } else if m.installed {
                 format!("已安装 {}", crate::models::fmt_bytes(m.bytes))
+            } else if m.part_bytes > 0 {
+                format!("已下载 {}，可续传", crate::models::fmt_bytes(m.part_bytes))
             } else {
                 "未安装".to_string()
             };
@@ -345,12 +348,17 @@ impl AppState {
             } else {
                 if !m.installed {
                     let id = m.id.clone();
+                    let dl_label = if m.part_bytes > 0 {
+                        "继续下载"
+                    } else {
+                        "下载"
+                    };
                     ops = ops.child(
                         asr_btn(
                             self.rt.motion(),
                             p,
                             format!("{}-dl", m.id),
-                            "下载",
+                            dl_label,
                             true,
                             false,
                         )
@@ -392,11 +400,19 @@ impl AppState {
                             false,
                         )
                         .id(format!("mdl-dir-{}", m.id))
+                        .tooltip(crate::ui::tip("在资源管理器里打开模型目录"))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.model_open_dir(&open_id, cx)),
                         ),
                     );
-                    let del_disabled = active;
+                    let del_disabled = active || in_use;
+                    let del_tip = if active {
+                        Some("正在使用，先切到别的模型再删")
+                    } else if in_use {
+                        Some("有任务正用着这个模型，等它跑完再删")
+                    } else {
+                        None
+                    };
                     let id = m.id.clone();
                     let btn = asr_btn(
                         self.rt.motion(),
@@ -407,6 +423,11 @@ impl AppState {
                         del_disabled,
                     )
                     .id(format!("mdl-del-{}", m.id));
+                    let btn = if let Some(tip) = del_tip {
+                        btn.tooltip(crate::ui::tip(tip))
+                    } else {
+                        btn
+                    };
                     let btn = if del_disabled {
                         btn
                     } else {

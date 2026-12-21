@@ -61,6 +61,17 @@ impl AppState {
         }
     }
 
+    /// 当前是否有识别任务正占着该模型（真壳 `model.in_use`）：离线档看整集/本地/视频转写，流式档看实时识别。
+    pub(crate) fn model_in_use(&self, m: &ModelView) -> bool {
+        if m.kind == "whisper" {
+            self.busy(crate::events::Task::Asr)
+                || self.busy(crate::events::Task::LocalAsr)
+                || self.busy(crate::events::Task::VidAsr)
+        } else {
+            self.rt.live_on()
+        }
+    }
+
     pub(crate) fn model_name(&self, id: &str) -> String {
         self.rt
             .models()
@@ -168,6 +179,12 @@ impl AppState {
         let offline = self.model_offline_active();
         if id == streaming || id == offline {
             self.toast("这是正在使用的模型，先切到别的模型再删。", cx);
+            return;
+        }
+        if let Some(card) = self.rt.models().cards.iter().find(|m| m.id == id).cloned()
+            && self.model_in_use(&card)
+        {
+            self.toast("有任务正用着这个模型，等它跑完再删。", cx);
             return;
         }
         if self.busy(crate::events::Task::Model)

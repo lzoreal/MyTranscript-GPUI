@@ -158,6 +158,8 @@ pub struct ModelView {
     pub source: String,
     pub installed: bool,
     pub bytes: u64,
+    /// 未安装目录里残留的 `.part` 分片总字节；>0 时可显示「已下载 X，可续传」。
+    pub part_bytes: u64,
     pub custom: bool,
 }
 
@@ -188,6 +190,23 @@ pub fn source_of(spec: &ModelSpec) -> String {
 
 pub fn dir_bytes(dir: &Path) -> u64 {
     crate::settings::dir_size(dir)
+}
+
+/// 下载中断留下的 `.part` 分片总量（对齐真壳 `model.part_bytes`）。
+pub fn part_bytes(dir: &Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    rd.flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.ends_with(".part") {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            meta.is_file().then_some(meta.len())
+        })
+        .sum()
 }
 
 pub fn installed(dir: &Path) -> bool {
@@ -271,6 +290,7 @@ pub fn list() -> Vec<ModelView> {
             source: source_of(spec),
             installed: installed(&dir),
             bytes,
+            part_bytes: part_bytes(&dir),
             custom: false,
         });
     }
@@ -316,6 +336,7 @@ pub fn list() -> Vec<ModelView> {
                 },
                 installed: installed(&dir),
                 bytes: dir_bytes(&dir),
+                part_bytes: part_bytes(&dir),
                 custom: true,
             });
         }
@@ -658,6 +679,19 @@ mod tests {
             let _ = s.flush();
         });
         (format!("http://{addr}/model"), seen, handle)
+    }
+
+    #[test]
+    fn part_bytes_sums_partial_files_only() {
+        let dir = std::env::temp_dir().join(format!("myt-model-part-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(part_bytes(&dir), 0);
+        std::fs::write(dir.join("encoder.onnx"), b"done").unwrap();
+        std::fs::write(dir.join("decoder.onnx.part"), b"12345").unwrap();
+        std::fs::write(dir.join("tokens.txt.part"), b"678").unwrap();
+        assert_eq!(part_bytes(&dir), 8);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
