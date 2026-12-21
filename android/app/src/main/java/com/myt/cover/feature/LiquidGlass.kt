@@ -58,6 +58,10 @@ uniform float3 tint;
 uniform float tintAlpha;
 uniform float press;
 
+float hash21(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
 float sdRoundBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -98,6 +102,14 @@ half4 main(float2 coord) {
     // 斜向镜面光带，随按压略提亮。
     float band = exp(-pow((gx * 0.9 + gy * 0.55 - 0.52) * 5.5, 2.0));
     col += float3(1.0) * band * (0.045 + press * 0.05) * (1.0 - gy * 0.5);
+
+    // 内圈折射光晕：边缘往内 7~18px 的柔和厚度过渡。
+    float halo = (1.0 - smoothstep(-18.0, -7.0, d)) * (1.0 - smoothstep(-7.0, 0.0, d));
+    col += float3(0.72, 0.86, 1.0) * halo * 0.055 * (0.35 + 0.65 * light);
+
+    // 2~3% 细颗粒，打破纯渐变塑料感。
+    float grain = (hash21(floor(coord * 1.35)) - 0.5) * 0.026;
+    col += float3(grain);
 
     // 中心微提亮，避免纯深色玻璃发闷。
     col += float3(0.03, 0.04, 0.05) * (1.0 - smoothstep(0.0, 0.55, length(p / max(size, 1.0))));

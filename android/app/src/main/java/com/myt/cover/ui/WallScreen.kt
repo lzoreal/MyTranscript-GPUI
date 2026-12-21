@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.feature.liquidGlassSurface
+
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -543,6 +545,7 @@ private fun WallContent(vm: AppViewModel) {
                         .clip(RoundedCornerShape(999.dp))
                         .background(GlassCircleWashBrush)
                         .background(GlassFillBrush)
+                        .liquidGlassSurface(cornerRadius = 999.dp, tint = Color(0xFF1A2229), tintAlpha = 0.36f)
                         .border(
                             0.8.dp,
                             GlassBorderBrush,
