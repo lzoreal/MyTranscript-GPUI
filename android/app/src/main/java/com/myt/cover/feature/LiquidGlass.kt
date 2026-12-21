@@ -237,12 +237,19 @@ private fun createBackdropRefractionShader(): RuntimeShader? =
         .onFailure { android.util.Log.w("LiquidGlass", "折射着色器编译失败，回退高斯模糊", it) }
         .getOrNull()
 
+/** 原型玻璃的 blur + saturate 组合；供首页顶栏等独立背景层复用（API 31+）。 */
 @RequiresApi(31)
-private fun createBackdropEffect(
-    shader: RuntimeShader?,
+fun glassSaturatedBlurEffect(
     blurPx: Float,
     saturation: Float,
-): androidx.compose.ui.graphics.RenderEffect {
+): androidx.compose.ui.graphics.RenderEffect =
+    glassSaturatedBlurEffectAndroid(blurPx, saturation).asComposeRenderEffect()
+
+@RequiresApi(31)
+private fun glassSaturatedBlurEffectAndroid(
+    blurPx: Float,
+    saturation: Float,
+): android.graphics.RenderEffect {
     val blur = android.graphics.RenderEffect.createBlurEffect(
         blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP,
     )
@@ -252,7 +259,16 @@ private fun createBackdropEffect(
     val saturate = android.graphics.RenderEffect.createColorFilterEffect(
         android.graphics.ColorMatrixColorFilter(matrix),
     )
-    val blurred = android.graphics.RenderEffect.createChainEffect(saturate, blur)
+    return android.graphics.RenderEffect.createChainEffect(saturate, blur)
+}
+
+@RequiresApi(31)
+private fun createBackdropEffect(
+    shader: RuntimeShader?,
+    blurPx: Float,
+    saturation: Float,
+): androidx.compose.ui.graphics.RenderEffect {
+    val blurred = glassSaturatedBlurEffectAndroid(blurPx, saturation)
     val result = if (Build.VERSION.SDK_INT >= 33 && shader != null) {
         applyBackdropRefraction(shader, blurred)
     } else {

@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.feature.glassSaturatedBlurEffect
+
 import com.myt.cover.feature.liquidGlassSurface
 
 import android.os.Build
@@ -317,7 +319,8 @@ private fun WallContent(vm: AppViewModel) {
         val headerBlurRadiusPx = with(density) { 26.dp.toPx() }
         val headerBlurEffect = remember(headerBlurRadiusPx) {
             if (Build.VERSION.SDK_INT >= 31) {
-                BlurEffect(headerBlurRadiusPx, headerBlurRadiusPx, TileMode.Clamp)
+                // 原型 .hdr::before：blur(26px) saturate(150%)，避免模糊后封面发灰发脏。
+                glassSaturatedBlurEffect(headerBlurRadiusPx, saturation = 1.5f)
             } else {
                 null
             }
@@ -591,7 +594,7 @@ private fun WallHeaderBackdrop(
     offsetXState: State<Float>,
     offsetYState: State<Float?>,
     homeYState: State<Float>,
-    blurEffect: BlurEffect,
+    blurEffect: androidx.compose.ui.graphics.RenderEffect,
 ) {
     val density = LocalDensity.current
     val stripHeightDp = with(density) { stripHeightPx.toDp() }
@@ -717,7 +720,7 @@ private fun BoxScope.WallDockBackdrop(
     offsetXState: State<Float>,
     offsetYState: State<Float?>,
     homeYState: State<Float>,
-    blurEffect: BlurEffect,
+    blurEffect: androidx.compose.ui.graphics.RenderEffect,
 ) {
     val density = LocalDensity.current
     val d = with(density) { 1.dp.toPx() }
