@@ -910,6 +910,11 @@ impl AppState {
 
     /// 收起当前点选放大的瓦片：布局立刻恢复小格，同时记录 420ms 反向缩回动画，
     /// 对齐真壳 `collapseTiles()` / `flipTile()` 的收起飞行。
+    ///
+    /// 收起只在原地恢复布局，不移动镜头——真壳 `collapseTiles()` 里只有
+    /// `resetWallCameraShift()`（清掉贴边滚动产生的临时偏移），不会把画面滚到在播瓦片；
+    /// 「定位到正在播放」只属于 `.folia-locate` 按钮（见 `poster_locate_playing`）。
+    /// 之前在这里把相机滑回在播卡，导致悬停底栏收起 peek 时墙面自己定位到在播瓦片。
     pub(crate) fn poster_peek_collapse(
         &mut self,
         window: &mut gpui::Window,
@@ -935,57 +940,6 @@ impl AppState {
             *self.ui.poster_wall_pending_y_mut() = 0.;
             *self.ui.poster_wall_mom_x_mut() = 0.;
             *self.ui.poster_wall_mom_y_mut() = 0.;
-            // 真壳 `collapseTiles` 收起后 `resetWallCameraShift`：相机回到在播瓦片。
-            // 同节目副本接管时目标就是正在收起的这张（镜头不动）；点了别的节目时平滑滑回在播卡。
-            let avail = self.ui.page_w().max(100.);
-            let vh = window.viewport_size().height.as_f32().max(200.);
-            let pool = self.poster_pool();
-            if let Some(pk) = self.poster_pick_playing_key(avail, vh, &pool) {
-                *self.ui.poster_playing_key_mut() = Some(pk);
-                // 收起后镜头回落在在播瓦片：缩放窗口的居中锚点也要切回它，
-                // 否则会被刚才收起的 peek 瓦片继续占着，resize 后又飘走。
-                *self.ui.poster_center_key_mut() = Some(pk);
-                let cards = self.poster_wall_cards(avail);
-                let mut best: Option<(f32, f32, f32, f32, f32, bool)> = None;
-                for (k, r) in cards {
-                    if k != pk {
-                        continue;
-                    }
-                    let ix = ((r.0 + r.2).min(avail) - r.0.max(0.)).max(0.);
-                    let iy = ((r.1 + r.3).min(vh) - r.1.max(0.)).max(0.);
-                    let visible = ix > 0. && iy > 0.;
-                    let d =
-                        (r.0 + r.2 / 2. - avail / 2.).powi(2) + (r.1 + r.3 / 2. - vh / 2.).powi(2);
-                    let better = match best {
-                        None => true,
-                        Some((_, _, _, _, bd, bvis)) => {
-                            if visible != bvis {
-                                visible
-                            } else {
-                                d < bd
-                            }
-                        }
-                    };
-                    if better {
-                        best = Some((r.0, r.1, r.2, r.3, d, visible));
-                    }
-                }
-                if let Some((rx, ry, rw, rh, _, _)) = best {
-                    let dx = avail / 2. - (rx + rw / 2.);
-                    let dy = (ry + rh / 2.) - vh / 2. + 20.;
-                    if dx.abs() > 0.5 || dy.abs() > 0.5 {
-                        let sh0 = self.ui.poster_wall_shift();
-                        *self.ui.poster_cam_mut() = Some((
-                            now,
-                            self.ui.poster_wall_x(),
-                            self.ui.poster_wall_y(),
-                            dx,
-                            dy,
-                            sh0,
-                        ));
-                    }
-                }
-            }
             *self.ui.poster_wall_anim_mut() = true;
             *self.ui.poster_wall_last_mut() = Some(now);
             cx.on_next_frame(window, |this, w, cx| this.poster_wall_step(w, cx));
@@ -1398,8 +1352,8 @@ impl AppState {
         let wrap_h = 4. * ROWS as f32 * (col_w + GAP);
 
         if let Some((start, fx, fy, dx, dy, sh0)) = self.ui.poster_cam() {
-            // 收起时相机可能同时做「回到在播卡」的滑行：以较长的收起飞行时长为准，
-            // 否则相机会在卡片还在缩回时提前收尾并把动画标志清掉，后续帧就冻住/跳变。
+            // 点选换卡时相机滑行会与旧卡 420ms 收起飞行同时进行：以较长的收起飞行时长为准，
+            // 否则相机会在旧卡还在缩回时提前收尾并把动画标志清掉，后续帧就冻住/跳变。
             let ms = if self.ui.poster_peek_close().is_some() {
                 close_ms
             } else {
@@ -1678,6 +1632,14 @@ impl AppState {
         } else {
             1.
         };
+        let now_playing = !self.library.live() && self.current_episode().is_some();
+        // 真壳 syncPlayingTiles：只标一张在播瓦片（同节目的其他副本保持普通卡，不再重复显示歌词/放大）。
+        let playing_key = if now_playing {
+            self.poster_pick_playing_key(avail, vh_now, &pool)
+        } else {
+            None
+        };
+        *self.ui.poster_playing_key_mut() = playing_key;
         // Folia `.is-lights-out`：点选放大时其余瓦片压暗，让焦点落在展开卡上；
         // 开合各 260ms 平滑过渡，放大飞行结束后保持全量压暗。
         let dim_ease = |t: f32| 1. - (1. - t).powi(3);

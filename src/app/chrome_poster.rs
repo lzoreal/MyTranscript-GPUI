@@ -524,7 +524,8 @@ impl AppState {
     /// - 收起 180ms 淡出期间重新进入：不换动画代次，沿同一段进度反向展开；
     /// - 每次进入/离开递增 `poster_dock_hover_seq`，让尚未到点的旧定时器自动作废。
     /// - 放大卡 peek 打开时药丸仍可见：悬停药丸先收起 peek，再照常展开底栏，
-    ///   避免「鼠标压在药丸上却没有任何反应」。
+    ///   避免「鼠标压在药丸上却没有任何反应」；收起只在原地恢复布局、不移动镜头，
+    ///   定位到在播瓦片只由「正在播放」胶囊按钮触发。
     fn poster_dock_hover_change(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         const EXPAND_DELAY_MS: u64 = 20;
         const COLLAPSE_DELAY_MS: u64 = 100;
