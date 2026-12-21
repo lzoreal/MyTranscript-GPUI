@@ -246,6 +246,30 @@ fn poster_recentered_wall(
 /// 点选放大态对其余瓦片的压暗（参考 Folia `.is-lights-out`，但收敛到 42%，
 /// 用户反馈 80% 太重：仍能分出焦点，又看清周围封面）
 /// 点选其余瓦片压暗淡幕（真壳 `.folia-wall-plane::after`，色 #07070c，opacity .48，280ms）。
+/// 在播键是否指向当前节目的合法格位：`variant` 0..4、`n` 0..48，且该格位在池里映射到 `slug`。
+fn poster_key_is_current(
+    key: usize,
+    pool_len: usize,
+    matches_slug: impl Fn(usize) -> bool,
+) -> bool {
+    if pool_len == 0 {
+        return false;
+    }
+    let variant = key / 10000;
+    let n = key % 10000;
+    variant < 4 && n < 48 && matches_slug((n + variant * 13) % pool_len)
+}
+
+/// 纵向周期性块副本：返回 `base_y + m*wh` 中离视口中心最近的一份 y（瓦片高 `h`）。
+/// 墙面纵向按 `wh = 4 块`循环，同一块在屏幕上下各有一份无限重复的副本。
+fn poster_nearest_copy_y(base_y: f32, h: f32, wh: f32, vh: f32) -> f32 {
+    if wh <= 0. {
+        return base_y;
+    }
+    let m = ((vh / 2. - (base_y + h / 2.)) / wh).round();
+    base_y + m * wh
+}
+
 const POSTER_DIM: f32 = 0.48;
 const POSTER_DIM_MS: f32 = 280.;
 
@@ -576,14 +600,19 @@ impl AppState {
         pool.get(idx).map(|s| s.slug.clone())
     }
 
-    /// 当前墙面上所有可见瓦片的屏幕矩形（含纵向两份循环副本）：
-    /// `(key, (x, y, w, h))`。与 `home_poster` 的布局算法逐项一致，
-    /// 供「定位到正在播放」和键盘光标选邻格共用。
-    /// 真壳 `syncPlayingTiles`：同一节目在墙上有多份副本时，只挑一张在播瓦片
-    /// （优先保留已有那张；否则挑视口内可见面积最大且离中心最近的副本）。
-    /// 当前在播节目在墙上的所有可见副本（按“它就是在播大卡”的 6×6 展开格位算）：
+    /// 在播键 `key` 是否仍指向当前节目的合法格位（4 个变体 × 4 块 × 12 格 = variant 0..4、n 0..48）。
+    /// 只看「键与节目在池里的排布是否对得上」，**不看它此刻是否落在视口里**：
+    /// 在播瓦片是墙上固定的一张卡，滚动不该把它换成另一份副本去跟随视角。
+    fn poster_key_is_current(&self, key: usize, pool: &[crate::data::Show], slug: &str) -> bool {
+        poster_key_is_current(key, pool.len(), |i| pool[i].slug == slug)
+    }
+
+    /// 当前墙面上在播节目的副本：覆盖 4 个变体列（`k = -1..=2`，各取距视口最近的一列），
+    /// 每块纵向取距视口中心最近的一份周期副本（按「它就是在播大卡」的 6×6 展开格位算）。
     /// 同一节目在不同列/纵向循环块里会出现多次，位置必须用展开后的格位，
     /// 否则和真正渲染出来的大卡位置对不上，会出现定位偏/闪错瓦片。
+    ///
+    /// 返回的 rect 可能在视口外：首次选在播卡和定位按钮会按可见/距离挑选。
     fn poster_playing_copies(
         &self,
         avail: f32,
@@ -599,36 +628,30 @@ impl AppState {
         let wall_x = self.ui.poster_wall_x();
         let wall_y = self.ui.poster_wall_y();
         let shift = self.ui.poster_wall_shift();
-        // 与渲染一致：只有真正落在视口里的两列参与（wall_x∈[0,avail) 时 k=0 为左接缝、k=1 为右列）。
-        for k in 0..2i32 {
+        // 渲染口径：列 k 的左侧在 wall_x + (k-1)*avail、变体 (k-1+shift) mod 4。
+        // k=-1..=2 恰好覆盖 4 个变体，且每列都是该变体离视口最近的一份横向副本。
+        for k in -1..=2i32 {
             let variant = (k - 1 + shift).rem_euclid(4) as usize;
             let col_left = wall_x + (k - 1) as f32 * avail;
-            if col_left >= avail || col_left + avail <= 0. {
-                continue;
-            }
             for b in 0..4usize {
                 let tpl = &TEMPLATES[b % TEMPLATES.len()];
-                let sy0 = (b as f32 * bh - wall_y).rem_euclid(wh);
-                for sy in [sy0, sy0 - wh] {
-                    if sy + bh <= -24. || sy >= vh + 24. {
+                for slot in 0..12usize {
+                    let n = b * 12 + slot;
+                    let idx = (n + variant * 13) % pool.len();
+                    if pool[idx].slug != cur_slug {
                         continue;
                     }
-                    for slot in 0..12usize {
-                        let n = b * 12 + slot;
-                        let idx = (n + variant * 13) % pool.len();
-                        if pool[idx].slug != cur_slug {
-                            continue;
-                        }
-                        let (gx, gy, gw, gh) = expanded_block(tpl, slot)
-                            .map(|a| a[slot])
-                            .unwrap_or(tpl[slot]);
-                        let key = variant * 10000 + n;
-                        let x = col_left + gx as f32 * (cw + GAP);
-                        let y = sy + gy as f32 * (rh + GAP);
-                        let w = gw as f32 * cw + (gw as f32 - 1.) * GAP;
-                        let h = gh as f32 * rh + (gh as f32 - 1.) * GAP;
-                        out.push((key, (x, y, w, h)));
-                    }
+                    let (gx, gy, gw, gh) = expanded_block(tpl, slot)
+                        .map(|a| a[slot])
+                        .unwrap_or(tpl[slot]);
+                    let key = variant * 10000 + n;
+                    let x = col_left + gx as f32 * (cw + GAP);
+                    let w = gw as f32 * cw + (gw as f32 - 1.) * GAP;
+                    let h = gh as f32 * rh + (gh as f32 - 1.) * GAP;
+                    // 纵向周期副本：y = b*bh - wall_y + gy*(rh+GAP) + m*wh，取离视口中心最近的一份。
+                    let base_y = b as f32 * bh - wall_y + gy as f32 * (rh + GAP);
+                    let y = poster_nearest_copy_y(base_y, h, wh, vh);
+                    out.push((key, (x, y, w, h)));
                 }
             }
         }
@@ -656,22 +679,21 @@ impl AppState {
         .into_iter()
         .flatten()
         {
-            let v = mk / 10000;
-            let n = mk % 10000;
-            if !pool.is_empty() {
-                let idx = (n + v * 13) % pool.len();
-                if pool[idx].slug == cur_slug {
-                    return Some(mk);
-                }
+            if self.poster_key_is_current(mk, pool, cur_slug) {
+                return Some(mk);
             }
         }
-        let candidates = self.poster_playing_copies(avail, vh, pool, cur_slug);
+        // 已选定的在播瓦片只要仍指向当前节目就原地保留，不看它此刻是否在视口内：
+        // 真壳 syncPlayingTiles 优先保留已有那张在播卡，滚动期间（wall-scrolling）也直接 return，
+        // 不会换一份可见副本让在播大卡跟着视角跑；滚出视口后由「正在播放」按钮定位回来。
         let stored = self.ui.poster_playing_key();
         if let Some(k) = stored
-            && candidates.iter().any(|(key, _)| *key == k)
+            && self.poster_key_is_current(k, pool, cur_slug)
         {
             return Some(k);
         }
+        // 首次/切节目/墙池变化：挑视口内可见、离中心最近的一份副本作为固定在播瓦片。
+        let candidates = self.poster_playing_copies(avail, vh, pool, cur_slug);
         candidates
             .into_iter()
             .filter(|(_, r)| r.0 < avail && r.0 + r.2 > 0. && r.1 < vh && r.1 + r.3 > 0.)
@@ -873,6 +895,8 @@ impl AppState {
         if self.ui.poster_peek().is_some() {
             self.poster_peek_collapse(window, cx);
         }
+        // 真壳 `.folia-locate`：定位固定那张在播瓦片（同节目副本里离视口最近的一份），
+        // 即使它已经随着墙面滚出视口，也能把镜头滑回去并闪一下。
         let avail = self.ui.page_w().max(100.);
         let vh = window.viewport_size().height.as_f32().max(200.);
         let pool = self.poster_pool();
@@ -880,9 +904,19 @@ impl AppState {
         let cy0 = vh / 2.;
         // 直接按「候选自己成为在播大卡」的展开格位求位置；不要复用上一次渲染的
         // playing_key 布局，否则别的副本展开时会把目标算偏，相机与渲染对不上。
+        let fixed = self
+            .ui
+            .poster_playing_key()
+            .filter(|k| self.poster_key_is_current(*k, &pool, &cur_slug));
         let copies = self.poster_playing_copies(avail, vh, &pool, &cur_slug);
         let mut best: Option<(usize, PosterRect, f32, bool)> = None;
         for (key, rect) in copies {
+            // 已有固定在播卡时只找它自己的副本；它失效/还没有时才退回任意副本。
+            if let Some(fk) = fixed
+                && key != fk
+            {
+                continue;
+            }
             let ix = (rect.0 + rect.2).min(avail) - rect.0.max(0.);
             let iy = (rect.1 + rect.3).min(vh) - rect.1.max(0.);
             let area = (ix.max(0.) * iy.max(0.)) / (rect.2 * rect.3).max(1.);
@@ -3383,5 +3417,34 @@ mod tests {
         assert_eq!(poster_dim_target(false, 0.0), 0.0);
         assert_eq!(poster_dim_target(false, 0.2), 0.2);
         assert_eq!(poster_dim_target(false, POSTER_DIM), POSTER_DIM);
+    }
+
+    #[test]
+    fn playing_key_is_kept_as_long_as_it_points_at_the_playing_show() {
+        // 池里只有下标 3 是在播节目。
+        let on_ep = |i: usize| i == 3;
+        assert!(poster_key_is_current(3, 15, on_ep)); // variant0 n=3 → idx3
+        assert!(poster_key_is_current(10005, 15, on_ep)); // variant1 n=5 → (5+13)%15=3
+        assert!(poster_key_is_current(20007, 15, on_ep)); // variant2 n=7 → (7+26)%15=3
+        assert!(!poster_key_is_current(10003, 15, on_ep)); // variant1 n=3 → idx1
+        assert!(!poster_key_is_current(40003, 15, on_ep)); // variant 越界
+        assert!(!poster_key_is_current(48, 15, on_ep)); // n 越界（块只有 0..4）
+        assert!(!poster_key_is_current(3, 0, on_ep));
+    }
+
+    #[test]
+    fn playing_copy_picks_nearest_vertical_periodic_copy() {
+        let wh = 3845.3_f32;
+        let vh = 900.;
+        // 在视口内的那一份保持原位，不跳到别的周期。
+        assert!((poster_nearest_copy_y(100., 500., wh, vh) - 100.).abs() < 0.01);
+        // 掉到视口下方很远的那一份会被换到离视口中心最近的周期副本。
+        let near = poster_nearest_copy_y(5000., 720., wh, vh);
+        let k = (5000. - near) / wh;
+        assert!((k - k.round()).abs() < 1e-3 && near > -wh && near < vh + wh);
+        // 高出视口很远的一份往上找最近副本（负方向）。
+        let above = poster_nearest_copy_y(-6000., 720., wh, vh);
+        let k2 = (-6000. - above) / wh;
+        assert!((k2 - k2.round()).abs() < 1e-3 && above > -wh && above < vh + wh);
     }
 }
