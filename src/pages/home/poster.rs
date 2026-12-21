@@ -3036,40 +3036,40 @@ impl AppState {
                         // peek 操作条（进入节目页 / 全屏 / 收起）占住底部约 52px：
                         // 在播大卡无论展开 peek 与否都用同一套底部留白（在播态固定上移 60px），
                         // 点击「正在播放」切换 peek 时标题、编号、徽标与角标不再上下跳动。
-                        if is_playing_tile {
-                            if play_big {
-                                // 真壳 `.tile-full`：在播卡右上角常驻 34px 全屏按钮（打开封面舞台）
-                                let slug_stage = show.slug.clone();
-                                let full_id = format!("poster-tile-full-{variant}-{n}");
-                                let full_motion = self.rt.motion().clone();
-                                card = card.child(
-                                    div()
-                                        .id(full_id.clone())
-                                        .absolute()
-                                        .top(px(14.))
-                                        .right(px(14.))
-                                        .size(px(34.))
-                                        .rounded_full()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .bg(rgba(0x08080acc))
-                                        .border_1()
-                                        .border_color(rgba(0xffffff24))
-                                        .cursor_pointer()
-                                        .active(|d| d.opacity(0.88))
-                                        .child(full_motion.hover_wash(
-                                            full_id,
-                                            gpui::Hsla::from(p.accent),
-                                            px(999.),
-                                        ))
-                                        .child(crate::icons::icon("expand", 15., rgb(0xffffff)))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            *this.ui.poster_click_guard_mut() = true;
-                                            this.poster_stage_open(slug_stage.clone(), cx);
-                                        })),
-                                );
-                            }
+                        // peek 优先占块时在播卡会被重排成小格：此时只保留 accent 边框，
+                        // 不再画第二枚「● 正在播放」徽标——它常在右下角与固定的定位胶囊粘成一条。
+                        if is_playing_tile && play_big {
+                            // 真壳 `.tile-full`：在播卡右上角常驻 34px 全屏按钮（打开封面舞台）
+                            let slug_stage = show.slug.clone();
+                            let full_id = format!("poster-tile-full-{variant}-{n}");
+                            let full_motion = self.rt.motion().clone();
+                            card = card.child(
+                                div()
+                                    .id(full_id.clone())
+                                    .absolute()
+                                    .top(px(14.))
+                                    .right(px(14.))
+                                    .size(px(34.))
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(rgba(0x08080acc))
+                                    .border_1()
+                                    .border_color(rgba(0xffffff24))
+                                    .cursor_pointer()
+                                    .active(|d| d.opacity(0.88))
+                                    .child(full_motion.hover_wash(
+                                        full_id,
+                                        gpui::Hsla::from(p.accent),
+                                        px(999.),
+                                    ))
+                                    .child(crate::icons::icon("expand", 15., rgb(0xffffff)))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        *this.ui.poster_click_guard_mut() = true;
+                                        this.poster_stage_open(slug_stage.clone(), cx);
+                                    })),
+                            );
                             // 真壳 `.pod-card.is-playing-tile .pod-card-main::after`
                             card = card.child(
                                 div()
