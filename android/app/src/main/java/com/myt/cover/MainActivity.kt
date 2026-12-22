@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             AppRoot(vm, debugError) {
-                StartupTrace.mark("wall.firstFrame")
+                vm.onFirstFrameDrawn()
                 if (!fullyDrawnReported) {
                     fullyDrawnReported = true
                     reportFullyDrawn()
@@ -170,8 +170,12 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
         if (contentReady) {
             // 等首屏组合提交后的下一帧再上报，reportFullyDrawn 才对应真实可见内容。
             withFrameNanos { }
+            StartupTrace.markOnce("wall.drawn")
             onFirstFrame()
         }
+    }
+    androidx.compose.runtime.SideEffect {
+        if (contentReady) StartupTrace.markOnce("wall.composed")
     }
 
     val notificationPermission = rememberLauncherForActivityResult(

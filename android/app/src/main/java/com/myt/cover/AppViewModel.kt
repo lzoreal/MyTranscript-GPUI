@@ -881,11 +881,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val overlayGranted: Boolean,
     )
 
+    private var hydrated = false
+    private var firstFrameDrawn = false
+    private var bootTailStarted = false
+
     init {
         StartupTrace.mark("ViewModel.init")
         // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
         playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
         settingsController.initNetRoute()
+        // 目录加载不依赖偏好水合，尽早启动；PlaybackService 改为首次起播/切台时由 PlaybackController 惰性连接。
+        reload()
         // 冷启动：偏好 JSON 解码、Keystore 解密、模型/备份/下载/插件目录扫描全部在 IO 线程完成，
         // 首帧先用空集合占位，hydrate 完成后一次性贴回 Compose 状态。
         viewModelScope.launch {
@@ -943,13 +949,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
             adSkipController.restore(boot.adEdits)
             chartsController.restore(boot.chartFeedUrls)
-            boot.externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = false, notify = false) }
-            maybeAutoRefreshFeeds()
+            hydrated = true
             StartupTrace.mark("boot.hydrate")
+            maybeRunDeferredBoot()
         }
-        playback.connect()
-        reload()
         startTickLoop()
+    }
+
+    /** 首帧已绘制回调（MainActivity onFirstFrame）：订阅源拉取/自动刷新延后到首帧之后再启动。 */
+    fun onFirstFrameDrawn() {
+        StartupTrace.mark("wall.firstFrame")
+        firstFrameDrawn = true
+        maybeRunDeferredBoot()
+    }
+
+    private fun maybeRunDeferredBoot() {
+        if (!hydrated || !firstFrameDrawn || bootTailStarted) return
+        bootTailStarted = true
+        StartupTrace.mark("boot.tail.start")
+        externalFeedUrls.forEach { url -> externalFeedsController.loadFeed(url, force = false, notify = false) }
+        maybeAutoRefreshFeeds()
     }
 
     /** 宿主 onStart：恢复前台节奏（播放中 500ms tick）。 */
@@ -1029,6 +1048,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ?: loaded.episodesByShow["hwmym"]?.firstOrNull()
                     ?: loaded.episodesById.values.firstOrNull()
                 selectedEpisodeId = defaultEp?.id
+                StartupTrace.mark("reload.dataReady")
                 isLoading = false
                 StartupTrace.mark("catalog.loaded")
                 resumePendingDownloads()

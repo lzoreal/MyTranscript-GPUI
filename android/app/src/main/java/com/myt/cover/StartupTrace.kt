@@ -13,6 +13,13 @@ object StartupTrace {
     private val processStartUptime = Process.getStartUptimeMillis()
     private var lastUptime = -1L
 
+    private val onceLabels = HashSet<String>()
+
+    /** 同一进程只记录一次的打点（Compose 重组/多次回调不会重复刷屏）。 */
+    fun markOnce(label: String) {
+        if (onceLabels.add(label)) mark(label)
+    }
+
     fun mark(label: String) {
         val now = SystemClock.uptimeMillis()
         val sinceStart = (now - processStartUptime).coerceAtLeast(0L)
