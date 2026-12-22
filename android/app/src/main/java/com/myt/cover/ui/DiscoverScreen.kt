@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +61,7 @@ private val DISC_CHIPS = listOf("科技", "设计", "心理", "历史", "犯罪"
  * 顶部标题 + 搜索入口、分类 chips、排行榜横滑、精选合集、本站目录。
  * 排行榜数据来自本地节目目录（按单集数排序），不伪造 Apple 榜单地区数据。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
     val currentShow = vm.currentShow()
@@ -130,12 +133,13 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         }
                     }
                     item {
-                        Row(
+                        // 8 个分类 chips 改 FlowRow 自动折行，避免「商业/音乐」在右缘被切一半（M1）。
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             DISC_CHIPS.forEach { c ->
                                 DiscoverChip(c, selected = chip == c) { chip = if (chip == c) null else c }
@@ -164,7 +168,9 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         }
                     }
                     item {
+                        // 卡片横滑：左右 16dp 内边距 + 右侧渐隐提示还有下一张（M1）。
                         LazyRow(
+                            modifier = Modifier.endEdgeFade(28.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -180,8 +186,9 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         }
                     }
                     item {
+                        // M4：去掉面向实现的说明，只保留用户能理解的一句（原先整行在 360dp 下还会折两行）。
                         Text(
-                            "本页横滑为本地目录榜（按集数）；右上角可看 Apple Podcasts 22 地区公开榜。",
+                            "按本站收录集数排序 · 右上角可切换公开榜单",
                             color = Tokens.T3,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
@@ -272,12 +279,15 @@ private fun DiscoverRankCard(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("$rank", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("$rank", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 1.dp))
             Text(
                 show.name,
                 color = Tokens.T1,
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
+                // M2：固定两行占位，1 行标题的卡片不再把分类与订阅按钮顶高一截。
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -296,7 +306,7 @@ private fun DiscoverRankCard(
             text = if (subscribed) "已订阅" else "订阅",
             onClick = onToggleSub,
             primary = false,
-            height = 28.dp,
+            height = 30.dp,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -361,7 +371,8 @@ private fun DiscoverCatalogRow(
     onToggleSub: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp),
+        // M12：右侧给底栏搜索圆钮让位（圆钮中心距右缘约 30dp、半径 28dp），订阅按钮不再被压住。
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 76.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
