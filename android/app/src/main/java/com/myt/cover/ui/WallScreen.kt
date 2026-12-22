@@ -113,8 +113,8 @@ private val WallSegBorderBrush = Brush.verticalGradient(
 )
 private val WallHeaderGapColor = Color(0xFF0D1217)
 private val WallHeroScrimBrush = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = 0.72f),
-    0.40f to Color.Black.copy(alpha = 0.18f),
+    0f to Color.Black.copy(alpha = 0.76f),
+    0.40f to Color.Black.copy(alpha = 0.20f),
     1f to Color.Black.copy(alpha = 0.66f),
 )
 
@@ -208,7 +208,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .background(if (glassQuality == GlassQuality.OFF) WallOverlayFadeBrushOff else WallOverlayFadeBrush)
             )
         }
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp)) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 2.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -246,16 +246,16 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp),
+                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 0.dp),
             )
             val segShape = RoundedCornerShape(14.dp)
             Row(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp)
+                    .padding(top = 4.dp)
                     .fillMaxWidth()
-                    // L1：分段行 40→46dp，单项命中区接近 48dp 且不挤碎胶囊。
-                    .height(46.dp)
+                    // L1：分段行 44dp（单项命中区 ≥44dp），给下方「继续收听」留出不被遮住的顶部空间。
+                    .height(44.dp)
                     .clip(segShape)
                     .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x330B1016))
                     .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF151B22), tintAlpha = 0.28f, quality = glassQuality)
@@ -1078,7 +1078,8 @@ private fun HeroCell(
                     modifier = Modifier
                         .cleanClick(onClick = onOpenContinue)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.18f))
+                        // 亮黄封面上 0.18 白底只有 4.03:1，改半透明黑底承托白字。
+                        .background(Color.Black.copy(alpha = 0.36f))
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
                     Text("全部 ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
