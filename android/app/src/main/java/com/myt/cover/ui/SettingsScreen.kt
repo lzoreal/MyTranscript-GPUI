@@ -82,8 +82,7 @@ private fun SettingGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Tokens.Card),
+            .surfaceCard(RoundedCornerShape(20.dp)),
     ) {
         Text(
             text = title,

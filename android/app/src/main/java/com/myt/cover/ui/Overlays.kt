@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -112,12 +113,9 @@ private val DOCK_TABS = listOf(
     DockTab("search", "搜索", MpIconKind.Search),
 )
 
-private val DockPillFillBrush = Brush.verticalGradient(
-    listOf(Color(0x8018202A), Color(0x660F151C))
-)
 // 没有真实背景模糊的页面（非首页底栏）用更实一点的底色，避免下方文字透出影响可读性。
 private val DockPillOpaqueFillBrush = Brush.verticalGradient(
-    listOf(Color(0xEB171D24), Color(0xD80D1218))
+    listOf(Color(0xFF1A222B), Color(0xFF0E141B))
 )
 private val DockPillSheenBrush = Brush.verticalGradient(
     listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.0f))
@@ -128,7 +126,7 @@ private val DockPillBorderBrush = Brush.verticalGradient(
     1f to Color.White.copy(alpha = 0.07f)
 )
 private val DockTabFillBrush = Brush.verticalGradient(
-    listOf(Color(0x8A181F27), Color(0x6B0D1218))
+    listOf(Color(0xFF1B222B), Color(0xFF0D1319))
 )
 private val DockTabSheenBrush = Brush.verticalGradient(
     listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
@@ -149,8 +147,6 @@ fun AppDock(
     val live = vm.liveStation()
     if (ep == null && live == null) return
     val expanded = vm.dockExpanded
-    // 真实后景采样只在封面墙启用：其余页面/转场/搜索/我的 不做整层离屏录制与全屏模糊，保障 120Hz 帧预算。
-    val dockFrosted = !searchOpen && vm.screen == Screen.Wall
     val activeTab = when {
         searchOpen -> "search"
         vm.screen == Screen.Radio -> "radio"
@@ -240,12 +236,12 @@ fun AppDock(
                             iconSize = 24.dp,
                             tint = Tokens.Accent,
                             glass = true,
+                            heavyGlass = true,
                         )
                         DockPill(
                             vm = vm,
                             expanded = false,
                             modifier = Modifier.weight(1f),
-                            frosted = dockFrosted,
                             onOpenPlayer = {
                                 if (menu != null) {
                                     menu = null
@@ -283,6 +279,7 @@ fun AppDock(
                             size = 50.dp,
                             iconSize = 24.dp,
                             glass = true,
+                            heavyGlass = true,
                         )
                     }
                 } else {
@@ -291,7 +288,6 @@ fun AppDock(
                             vm = vm,
                             expanded = true,
                             modifier = Modifier.fillMaxWidth(),
-                            frosted = dockFrosted,
                             onOpenPlayer = {
                                 if (menu != null) {
                                     menu = null
@@ -549,7 +545,6 @@ private fun DockPill(
     vm: AppViewModel,
     expanded: Boolean,
     modifier: Modifier = Modifier,
-    frosted: Boolean = false,
     onOpenPlayer: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -566,9 +561,7 @@ private fun DockPill(
         }
     }
     val shape = RoundedCornerShape(999.dp)
-    val backdropHost = LocalGlassBackdrop.current
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
-    var dockRootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dockPressed by dockPressSource.collectIsPressedAsState()
     val dockPress = animateFloatAsState(
@@ -583,18 +576,12 @@ private fun DockPill(
                 onLongClick = onLongClick,
                 interactionSource = dockPressSource,
             )
-            .onGloballyPositioned { dockRootPos = it.positionInRoot() }
+            .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
-            .then(
-                if (frosted && glassQuality != GlassQuality.OFF) {
-                    Modifier.liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 14.dp, saturation = 1.8f, quality = glassQuality)
-                } else {
-                    Modifier
-                }
-            )
-            .background(if (frosted && glassQuality != GlassQuality.OFF) DockPillFillBrush else DockPillOpaqueFillBrush)
+            // 实底深色玻璃：保留顶部高光、描边和按压折射，但不让下方瓦片文字穿透播放器文字。
+            .background(DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
-            .liquidGlassSurface(circle = true, tint = Color(0xFF161D25), tintAlpha = if (frosted) 0.30f else 0.46f, press = dockPress, quality = glassQuality)
+            .liquidGlassSurface(circle = true, tint = Color(0xFF161D25), tintAlpha = 0.48f, press = dockPress, quality = glassQuality)
             .border(
                 width = 0.75.dp,
                 brush = DockPillBorderBrush,
@@ -635,31 +622,33 @@ private fun DockPill(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = if (expanded) Arrangement.spacedBy(2.dp) else Arrangement.Center,
             ) {
                 Text(
                     text = if (live != null) live.name else ep?.title.orEmpty(),
                     color = Tokens.T1,
-                    fontSize = 14.sp,
+                    fontSize = if (expanded) 14.sp else 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = if (live != null) {
-                        if (radioNow != null) {
-                            "正在播放 · " + radioNow.title + if (radioNow.artist.isNotBlank()) " - ${radioNow.artist}" else ""
+                if (expanded) {
+                    Text(
+                        text = if (live != null) {
+                            if (radioNow != null) {
+                                "正在播放 · " + radioNow.title + if (radioNow.artist.isNotBlank()) " - ${radioNow.artist}" else ""
+                            } else {
+                                "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                            }
                         } else {
-                            "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
-                        }
-                    } else {
-                        show?.name.orEmpty()
-                    },
-                    color = if (live != null) Tokens.Accent else Tokens.T2,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                            show?.name.orEmpty()
+                        },
+                        color = if (live != null) Tokens.Accent else Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Box(
                 modifier = Modifier
@@ -748,6 +737,7 @@ private fun DockTabBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
+            .shadow(16.dp, barShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(barShape)
             .background(DockTabFillBrush)
             .background(DockTabSheenBrush)
@@ -769,8 +759,8 @@ private fun DockTabBar(
                     .fillMaxWidth(1f / DOCK_TABS.size)
                     .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
+                    .background(Color.White.copy(alpha = 0.09f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
             )
             Row(Modifier.fillMaxSize()) {
                 DOCK_TABS.forEach { tab ->
@@ -1801,8 +1791,7 @@ private fun MeSectionCard(title: String, content: @Composable () -> Unit) {
         modifier = Modifier
             .padding(start = 20.dp, end = 20.dp, top = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Tokens.Card),
+            .surfaceCard(RoundedCornerShape(20.dp)),
     ) {
         Text(
             text = title,
@@ -1864,8 +1853,7 @@ private fun MeQuickLink(
             modifier = Modifier
                 .fillMaxWidth()
                 .cleanClick(pressScale = 0.97f, onClick = onClick)
-                .clip(shape)
-                .background(Tokens.Card)
+                .surfaceCard(shape)
                 .padding(horizontal = 4.dp, vertical = 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -1902,8 +1890,7 @@ private fun MeMonthCard(overview: ListenOverview) {
         modifier = Modifier
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Tokens.Card)
+            .surfaceCard(RoundedCornerShape(20.dp))
             .padding(16.dp),
     ) {
         Text(
@@ -1997,4 +1984,5 @@ private fun SectionLabel(text: String) {
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
     )
 }
+
 

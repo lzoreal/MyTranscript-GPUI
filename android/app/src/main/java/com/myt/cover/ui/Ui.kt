@@ -36,6 +36,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -507,8 +509,8 @@ fun TintBackground(
     val deep by animateColorAsState(baseDeep, tween(380), label = "tintDeep")
     // 冷静深色画布：所有页面共用同一套石墨基底，封面主色只保留 7–14% 的环境染色；
     // 壁纸样式只做明度/冷暖的轻微区分，不再让高饱和封面把整屏染成刺眼的纯色。
-    val topMix = 0.06f + 0.06f * strength
-    val midMix = 0.03f + 0.05f * strength
+    val topMix = 0.10f + 0.11f * strength
+    val midMix = 0.06f + 0.08f * strength
     val graphiteTop = remember(tint, topMix) { lerp(Color(0xFF12181F), tint, topMix) }
     val graphiteMid = remember(deep, midMix) { lerp(Color(0xFF0C1117), deep, midMix) }
     val graphiteBottom = Color(0xFF070A0E)
@@ -538,7 +540,8 @@ fun TintBackground(
         }
     }
     val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 560.dp.toPx() }
-    val glowAlpha = 0.08f + 0.10f * strength
+    val glowAlpha = 0.10f + 0.12f * strength
+    val glowBottomAlpha = 0.07f + 0.09f * strength
     val glowBrush = remember(tint, radiusPx, glowAlpha) {
         Brush.radialGradient(
             colors = listOf(tint.copy(alpha = glowAlpha), tint.copy(alpha = glowAlpha * 0.26f), Color.Transparent),
@@ -550,7 +553,21 @@ fun TintBackground(
         modifier = modifier
             .fillMaxSize()
             .background(brush)
-            .background(glowBrush),
+            .background(glowBrush)
+            .drawBehind {
+                // 右下角补一层封面副色的环境光，和左上主色形成对角纵深，避免整屏平铺成单色。
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            deep.copy(alpha = glowBottomAlpha),
+                            deep.copy(alpha = glowBottomAlpha * 0.32f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width, size.height),
+                        radius = size.maxDimension * 0.72f,
+                    )
+                )
+            },
         content = content,
     )
 }
@@ -639,6 +656,7 @@ fun CircleButton(
     background: Color = Tokens.A10,
     tint: Color = Tokens.T1,
     glass: Boolean = false,
+    heavyGlass: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -665,8 +683,9 @@ fun CircleButton(
     }
     val fillModifier = if (glass) {
         val glassActive = resolveGlassQuality(glassQuality) != GlassQuality.OFF
+        val scrim = if (heavyGlass) Color(0xF2141B22) else Color(0x8F141B22)
         Modifier
-            .then(if (glassActive) Modifier else Modifier.background(Color(0xE61A2229)))
+            .then(if (glassActive) Modifier.background(scrim) else Modifier.background(Color(0xE61A2229)))
             .border(0.75.dp, GlassBorderBrush, CircleShape)
     } else {
         Modifier
@@ -678,9 +697,10 @@ fun CircleButton(
             .minimumInteractiveComponentSize()
             .then(if (width != null) Modifier.width(width).height(size) else Modifier.size(size))
             .then(clickModifier)
+            .then(if (glass) Modifier.shadow(10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
             .clip(CircleShape)
             .then(fillModifier)
-            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1B232C), tintAlpha = 0.38f, press = glassPress, quality = glassQuality) else Modifier)
+            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1B232C), tintAlpha = 0.46f, press = glassPress, quality = glassQuality) else Modifier)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -706,6 +726,14 @@ fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
     this
         .clip(shape)
         .background(Tokens.Card)
+        // 顶部一层很轻的漫反射高光 + 1px 内收描边，让卡片在深色背景上有玻璃质感而不是纯色块。
+        .background(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.055f),
+                0.32f to Color.Transparent,
+            )
+        )
+        .border(0.75.dp, Color.White.copy(alpha = 0.075f), shape)
 
 /** 千分位计数：37438 → 37,438。 */
 fun formatCount(n: Int): String {

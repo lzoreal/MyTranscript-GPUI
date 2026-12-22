@@ -72,6 +72,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1043,28 +1045,31 @@ private fun HeroCell(
                 .fillMaxSize()
                 .padding(
                     start = if (compact) 6.dp else 10.dp,
-                    top = if (compact) 5.dp else 8.dp,
-                    // 右侧给 HeroPlayBadge（26dp + 10dp 外边距）让位，避免「继续收听」/节目名/「全部 ›」撞上按钮。
+                    top = if (compact) 5.dp else 6.dp,
+                    // 右侧给 HeroPlayBadge（28dp + 10dp 外边距）让位，避免「继续收听」/节目标题/「全部 ›」撞上按钮。
                     end = if (compact) 5.dp else 38.dp,
-                    bottom = if (compact) 5.dp else 8.dp,
+                    bottom = if (compact) 5.dp else 7.dp,
                 ),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "继续收听",
                     color = Color.White,
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.4.sp,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
                     modifier = Modifier
                         .cleanClick(onClick = onOpenContinue)
                         .clip(RoundedCornerShape(999.dp))
+                        .semantics { contentDescription = "继续收听列表" }
                         // 亮黄封面上 0.18 白底只有 4.03:1，改半透明黑底承托白字。
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text("全部 ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
@@ -1076,20 +1081,13 @@ private fun HeroCell(
                 Text(
                     text = episode.title,
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 14.sp,
                     letterSpacing = (-0.2).sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
-                )
-                Text(
-                    text = show.name,
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.weight(1f))
                 HeroProgressRow(vm, episode)
@@ -1123,16 +1121,16 @@ private fun HeroPlayBadge(vm: AppViewModel, episode: Episode, modifier: Modifier
     Box(
         modifier = modifier
             .padding(end = 10.dp)
-            .size(26.dp)
+            .size(28.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.22f))
-            .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+            .background(if (playingThis) Tokens.Accent else Color.White.copy(alpha = 0.22f))
+            .border(1.dp, if (playingThis) Tokens.Accent else Color.White.copy(alpha = 0.38f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         MpIcon(
             kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
             modifier = Modifier.size(14.dp),
-            tint = Color.White,
+            tint = if (playingThis) Tokens.Ink else Color.White,
         )
     }
 }

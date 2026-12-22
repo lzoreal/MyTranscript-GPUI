@@ -35,8 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -72,30 +75,46 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
 
     TintBackground(show = show) {
         Box(Modifier.fillMaxSize()) {
-            // 顶部封面底纹：放大 + 模糊 + 渐隐接回整屏染色
-            Box(Modifier.fillMaxWidth().height(210.dp).clipToBounds()) {
-                CoverImage(
-                    show = show,
-                    modifier = Modifier
+            // 顶部封面底纹：放大 + 模糊 + 底部渐隐，直接融进整屏封面染色，避免硬边色块。
+            Box(Modifier.fillMaxWidth().height(230.dp).clipToBounds()) {
+                Box(
+                    Modifier
                         .matchParentSize()
-                        .graphicsLayer {
-                            scaleX = 1.25f
-                            scaleY = 1.25f
-                        }
-                        .blur(26.dp),
-                    shape = RectangleShape,
-                    monoSize = 64.sp,
-                )
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.00f to Color.White.copy(alpha = 0.92f),
+                                    0.42f to Color.White.copy(alpha = 0.72f),
+                                    0.78f to Color.White.copy(alpha = 0.18f),
+                                    1.00f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    CoverImage(
+                        show = show,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                scaleX = 1.25f
+                                scaleY = 1.25f
+                            }
+                            .blur(26.dp),
+                        shape = RectangleShape,
+                        monoSize = 64.sp,
+                    )
+                }
                 Box(
                     Modifier
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                0.00f to Color(0x8004080C),
-                                0.42f to Color(0x2604080C),
-                                0.58f to Color.Transparent,
-                                0.76f to show.c1Color.copy(alpha = 0.74f),
-                                1.00f to show.c1Color,
+                                0.00f to Color(0x7304080C),
+                                0.32f to Color(0x1F04080C),
+                                0.62f to Color.Transparent,
                             )
                         )
                 )
@@ -132,7 +151,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 42.dp, bottom = 128.dp),
+                    contentPadding = PaddingValues(top = 42.dp, bottom = 190.dp),
                 ) {
                     item(key = "head") {
                         Row(
