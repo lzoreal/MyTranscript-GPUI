@@ -148,7 +148,59 @@ class BaselineProfileGenerator {
                 "退出播放器后未回到海报墙",
                 device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 3_000L),
             )
-            // 保持海报墙在前台，由 BaselineProfileRule 在轮次结束时统一结束进程并落盘。
+            device.waitForIdle()
+
+            // 电台墙：切到底部「电台」tab，等内置目录流式载入后滑动墙面，覆盖 RadioWall 平移/可见性门控/瓦片组合。
+            val radioTab = device.wait(Until.findObject(By.text("电台")), 4_000L)
+            assertNotNull("底部电台 tab 未找到", radioTab)
+            radioTab!!.click()
+            device.wait(Until.gone(By.textContains("正在加载电台目录")), 15_000L)
+            device.waitForIdle()
+            assertTrue(
+                "电台墙未就绪（BBC Radio 1 瓦片未出现）",
+                device.wait(Until.hasObject(By.desc("BBC Radio 1")), 12_000L),
+            )
+            repeat(2) {
+                device.swipe(w / 2, (h * 0.68f).toInt(), w / 2, (h * 0.34f).toInt(), 18)
+                device.waitForIdle()
+                device.swipe(w / 2, (h * 0.34f).toInt(), w / 2, (h * 0.68f).toInt(), 18)
+                device.waitForIdle()
+            }
+
+            // 电台详情 → 播放直播（HLS）→ 播放页「更多」里开关实时识别，覆盖直播播放/抽头识别/实时条 UI。
+            val station = device.findVisibleObject(By.desc("BBC Radio 1"), minTop = h / 4)
+            assertNotNull("电台墙未找到 BBC Radio 1 瓦片", station)
+            station!!.click()
+            assertTrue("电台详情未打开", device.wait(Until.hasObject(By.text("今天节目单")), 4_000L))
+            val listen = device.wait(Until.findObject(By.text("收听直播")), 2_000L)
+                ?: device.wait(Until.findObject(By.text("继续直播")), 1_500L)
+            assertNotNull("电台详情未找到收听直播按钮", listen)
+            listen!!.click()
+            assertTrue("直播播放页未打开", device.wait(Until.hasObject(By.desc("更多")), 5_000L))
+            Thread.sleep(800L)
+            val more = device.wait(Until.findObject(By.desc("更多")), 4_000L)
+            if (more != null) {
+                more.click()
+                val liveToggle = device.wait(Until.findObject(By.text("实时识别")), 3_000L)
+                    ?: device.wait(Until.findObject(By.text("停止实时识别")), 1_500L)
+                if (liveToggle != null) {
+                    liveToggle.click()
+                    Thread.sleep(700L)
+                    device.waitForIdle()
+                }
+            }
+            // 收起播放器回到电台页，再经「我的」进入本地文件页（覆盖本地文件列表与导入/录音入口首帧）。
+            device.findVisibleObject(By.desc("收起播放器"), minTop = 0)?.click()
+            device.waitForIdle()
+            val meEntry = device.wait(Until.findObject(By.desc("我的")), 3_000L)
+            if (meEntry != null) {
+                meEntry.click()
+                val localFiles = device.wait(Until.findObject(By.text("本地文件")), 3_000L)
+                assertNotNull("我的页未找到本地文件入口", localFiles)
+                localFiles!!.click()
+                assertTrue("本地文件页未打开", device.wait(Until.hasObject(By.text("导入音频")), 4_000L))
+            }
+            // 保持本地文件页在前台，由 BaselineProfileRule 在轮次结束时统一结束进程并落盘。
             device.waitForIdle()
         }
     }

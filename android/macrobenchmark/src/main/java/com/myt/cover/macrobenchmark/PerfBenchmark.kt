@@ -247,7 +247,77 @@ class PerfBenchmark {
         }
     }
 
-    private fun androidx.benchmark.macro.MacrobenchmarkScope.isProcessAlive(): Boolean =
+    /** 电台墙滑动：覆盖 37k 目录自绘虚拟墙平移/4 格桶窗口/可见性门控（修复 PERF-RECOMP-001 后回归）。 */
+    @Test
+    fun radioWallScrollFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchRadioWall() },
+        ) {
+            val w = device.displayWidth
+            val h = device.displayHeight
+            repeat(2) {
+                device.swipe(w / 2, (h * 0.68f).toInt(), w / 2, (h * 0.34f).toInt(), 18)
+                device.waitForIdle()
+                device.swipe(w / 2, (h * 0.34f).toInt(), w / 2, (h * 0.68f).toInt(), 18)
+                device.waitForIdle()
+            }
+        }
+    }
+
+/** 电台详情 → 播放直播 → 播放页「更多」开关实时识别 → 收起播放器：覆盖直播/HLS 与抽头实时识别 UI。 */
+    @Test
+    fun radioLiveAsrFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchRadioWall() },
+        ) {
+            val station = device.wait(Until.findObject(By.desc("BBC Radio 1")), 3_000L)
+            assertNotNull("电台墙未找到 BBC Radio 1", station)
+            station!!.click()
+            assertTrue("电台详情未打开", device.wait(Until.hasObject(By.text("今天节目单")), 4_000L))
+            val listen = device.wait(Until.findObject(By.text("收听直播")), 2_000L)
+                ?: device.wait(Until.findObject(By.text("继续直播")), 1_500L)
+                ?: device.wait(Until.findObject(By.text("暂停直播")), 1_000L)
+            assertNotNull("电台详情未找到收听直播按钮", listen)
+            listen!!.click()
+            assertTrue("直播播放页未打开", device.wait(Until.hasObject(By.desc("更多")), 5_000L))
+            Thread.sleep(500L)
+            val more = device.wait(Until.findObject(By.desc("更多")), 2_500L)
+            assertNotNull("播放页更多按钮未找到", more)
+            more!!.click()
+            val liveToggle = device.wait(Until.findObject(By.text("实时识别")), 2_500L)
+                ?: device.wait(Until.findObject(By.text("停止实时识别")), 1_500L)
+            assertNotNull("更多面板未找到实时识别开关", liveToggle)
+            liveToggle!!.click()
+            Thread.sleep(500L)
+            device.waitForIdle()
+            device.findObjects(By.desc("收起播放器")).firstOrNull()?.click()
+            device.waitForIdle()
+        }
+    }
+
+private fun androidx.benchmark.macro.MacrobenchmarkScope.launchRadioWall() {
+        launchWall()
+        val radioTab = device.wait(Until.findObject(By.text("电台")), 3_000L)
+        assertNotNull("底部电台 tab 未找到", radioTab)
+        radioTab!!.click()
+        device.wait(Until.gone(By.textContains("正在加载电台目录")), 15_000L)
+        assertTrue(
+            "电台墙未就绪",
+            device.wait(Until.hasObject(By.desc("BBC Radio 1")), 12_000L),
+        )
+    }
+
+private fun androidx.benchmark.macro.MacrobenchmarkScope.isProcessAlive(): Boolean =
         device.executeShellCommand("pidof $target").trim().isNotEmpty()
 
     private fun androidx.benchmark.macro.MacrobenchmarkScope.launchWall() {
