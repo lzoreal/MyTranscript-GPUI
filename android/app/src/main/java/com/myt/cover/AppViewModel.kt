@@ -72,6 +72,7 @@ import com.myt.cover.feature.library.LibraryResolver
 import com.myt.cover.feature.playback.PlaybackFlowController
 import com.myt.cover.feature.playback.SleepTimerState
 import com.myt.cover.feature.playback.AndroidLiveAsrEngine
+import com.myt.cover.feature.playback.AndroidTapLiveAsrEngine
 import com.myt.cover.feature.playback.LiveAsrController
 import com.myt.cover.feature.playback.LiveAsrState
 import com.myt.cover.playback.LiveLine
@@ -576,10 +577,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var liveAsrState by mutableStateOf(LiveAsrState())
         private set
     private val liveAsrEngine: AndroidLiveAsrEngine by lazy {
-        AndroidLiveAsrEngine(java.io.File(java.io.File(getApplication<Application>().filesDir, "vosk"), "model")) {
+        AndroidLiveAsrEngine(liveModelDir()) {
             asrRepository.isModelReady()
         }
     }
+    /** 直播电台用：从播放器音频输出抽头取 PCM（不再开第二条网络连接，HLS / ICY 流都能识别）。 */
+    private val liveTapAsrEngine: AndroidTapLiveAsrEngine by lazy {
+        AndroidTapLiveAsrEngine(liveModelDir()) {
+            asrRepository.isModelReady()
+        }
+    }
+    private fun liveModelDir() = java.io.File(java.io.File(getApplication<Application>().filesDir, "vosk"), "model")
     private val liveAsrController: LiveAsrController by lazy {
         LiveAsrController(
             engine = liveAsrEngine,
@@ -594,10 +602,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             postToMain = { block -> mainHandler.post(block) },
             onChange = { liveAsrState = it },
             initial = liveAsrState,
+            radioEngine = liveTapAsrEngine,
+            currentStation = { liveStation() },
+            radioMediaId = { station -> radioController.mediaId(station) },
+            ensurePlayingForStation = { station -> ensurePlayingForRadioLive(station) },
         )
     }
     val liveOn: Boolean get() = liveAsrState.on
     val liveEpisodeId: String? get() = liveAsrState.episodeId
+    val liveStream: Boolean get() = liveAsrState.stream
     val liveErr: Boolean get() = liveAsrState.err
     val liveText: String get() = liveAsrState.text
     val liveLines: List<LiveLine> get() = liveAsrState.lines
@@ -619,6 +632,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
         playbackCoordinator.playEpisode(ep, fromBeginning = false)
         return startMs.coerceAtLeast(0L) / 1000.0
+    }
+
+    /** 直播电台开启实时识别时：同一台暂停就续播，否则切到该台直播流。 */
+    private fun ensurePlayingForRadioLive(station: RadioStation) {
+        val snap = playbackState
+        val mediaId = radioController.mediaId(station)
+        if (snap.currentMediaId == mediaId && !snap.ended) {
+            playback.play()
+        } else {
+            playStation(station)
+        }
     }
 
     private fun copyTextToClipboard(text: String) {

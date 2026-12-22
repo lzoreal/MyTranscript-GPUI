@@ -1,5 +1,6 @@
 package com.myt.cover.feature.playback
 
+import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
 import com.myt.cover.playback.LiveLine
 import com.myt.cover.playback.PlaybackUiState
@@ -33,6 +34,10 @@ class LiveAsrControllerTest {
 
     private class Harness {
         val engine = FakeEngine()
+        val radioEngine = FakeEngine()
+        var station: RadioStation? = null
+        val stationsEnsured = mutableListOf<String>()
+        var onStationEnsure: () -> Unit = {}
         val ep = Episode(
             id = "ep1", showId = "show1", title = "第一集", dateLabel = "12-22",
             durationSec = 600, audioUrl = "https://example.com/ep1.mp3",
@@ -74,6 +79,13 @@ class LiveAsrControllerTest {
                 if (deferred) postQueue.addLast(block) else block()
             },
             onChange = { states.add(it) },
+            radioEngine = radioEngine,
+            currentStation = { station },
+            radioMediaId = { "radio:${it.id}" },
+            ensurePlayingForStation = { st ->
+                stationsEnsured.add(st.id)
+                onStationEnsure()
+            },
         )
 
         fun drain() {
@@ -362,5 +374,198 @@ class LiveAsrControllerTest {
         h.controller.release()
         assertFalse(h.controller.state.on)
         assertEquals(1, h.engine.stops)
+    }
+
+    // ------------------------------------------------------------ 直播电台
+
+    private fun Harness.withRadioPlaying(id: String = "s1", paused: Boolean = false): RadioStation {
+        val st = RadioStation(id = id, name = "Test FM $id", url = "https://example.com/$id.mp3")
+        station = st
+        snapshot = PlaybackUiState(
+            connected = true, currentMediaId = "radio:$id", isPlaying = !paused,
+            positionMs = 0L, durationMs = 0L,
+        )
+        return st
+    }
+
+    @Test fun radioToggleUsesTapEngineFollowLiveAndIgnoresAdvanceSetting() {
+        val h = Harness()
+        val st = h.withRadioPlaying()
+        h.lead = 60 // 设置里的「实时字幕提前量」对直播无效
+
+        h.controller.toggle()
+
+        val s = h.controller.state
+        assertTrue(s.on)
+        assertEquals("radio:${st.id}", s.episodeId)
+        assertTrue(s.stream)
+        assertEquals("实时识别中…", s.text)
+        assertFalse(s.err)
+        assertTrue(s.lines.isEmpty())
+        assertEquals(0.0, s.aheadSec, 0.0001)
+        assertEquals(1f, s.progress, 0.0001f)
+        assertEquals(0, h.engine.starts) // 单集 URL 预解码引擎不启动
+        assertEquals(1, h.radioEngine.starts)
+        assertTrue(h.stationsEnsured.isEmpty())
+        assertEquals(
+            "实时识别已开启：跟随直播，只显示本次结果，不写回文字稿",
+            h.toasts.last(),
+        )
+        val req = h.radioEngine.lastRequest!!
+        assertEquals(st.url, req.url)
+        assertEquals(0.0, req.anchorSec, 0.0001)
+        assertEquals(0, req.leadSecs())
+        assertEquals(0L, req.durationMs())
+
+        // 直播批：ahead 恒为 0、进度条恒满，行照常追加；改设置里的提前量不影响直播会话
+        h.lead = 120
+        h.radioEngine.listener!!.onBatch(5.0, 0.0, "live radio line")
+        assertEquals("live radio line", h.controller.state.text)
+        assertEquals(listOf(LiveLine(5.0, "live radio line")), h.controller.state.lines)
+        assertEquals(0.0, h.controller.state.aheadSec, 0.0001)
+        assertEquals(1f, h.controller.state.progress, 0.0001f)
+
+        h.controller.copy()
+        assertEquals("[0:05] live radio line", h.clipboard)
+        assertEquals("已复制 1 行实时识别文本", h.toasts.last())
+    }
+
+    @Test fun radioToggleWhenPausedOrOtherMediaStartsStationFirst() {
+        // 同一电台只是暂停：ensurePlayingForStation 续播，toast 用「已开始播放并开启」
+        val h = Harness()
+        h.withRadioPlaying(paused = true)
+        h.controller.toggle()
+        assertEquals(listOf("s1"), h.stationsEnsured)
+        assertEquals(
+            "已开始播放并开启实时识别：跟随直播，只显示本次结果",
+            h.toasts.last(),
+        )
+        assertTrue(h.controller.state.on)
+
+        // 别的媒体在播：先切台，再起会话；起播瞬间迟到的旧媒体事件不算换台
+        val h2 = Harness()
+        h2.station = RadioStation(id = "s2", name = "Other FM", url = "https://example.com/s2.mp3")
+        h2.onStationEnsure = {
+            h2.snapshot = h2.snapshot.copy(currentMediaId = "radio:s2", isPlaying = true, durationMs = 0L)
+        }
+        h2.controller.toggle()
+        assertEquals(listOf("s2"), h2.stationsEnsured)
+        assertEquals(1, h2.radioEngine.starts)
+        assertEquals("radio:s2", h2.controller.state.episodeId)
+        assertTrue(h2.controller.state.on)
+        // 起播瞬间旧的 ep1 状态事件迟到：忽略
+        h2.controller.onPlaybackState(h2.snapshot.copy(currentMediaId = "ep1"))
+        assertTrue(h2.controller.state.on)
+        // 确认到达新电台：继续
+        h2.controller.onPlaybackState(h2.snapshot.copy(currentMediaId = "radio:s2"))
+        assertTrue(h2.controller.state.on)
+        assertEquals(0, h2.radioEngine.stops)
+    }
+
+    @Test fun radioWithoutUrlOrModelRefusesWithoutStartingEngine() {
+        val h = Harness()
+        h.station = RadioStation(id = "s1", name = "No URL", url = "  ")
+        h.controller.toggle()
+        assertEquals(listOf("这个电台没有可用的直播流地址"), h.toasts)
+        assertEquals(0, h.radioEngine.starts)
+        assertTrue(h.stationsEnsured.isEmpty())
+
+        val h2 = Harness()
+        h2.withRadioPlaying()
+        h2.radioEngine.ready = false
+        h2.controller.toggle()
+        assertFalse(h2.controller.state.on)
+        assertEquals(0, h2.radioEngine.starts)
+        assertTrue(h2.toasts.single().contains("设置 → 本地模型"))
+        assertTrue(h2.toasts.single().contains("42 MB"))
+    }
+
+    @Test fun radioSessionIgnoresSeekAndStopsSilentlyOnSwitch() {
+        val h = Harness()
+        h.withRadioPlaying()
+        h.controller.toggle()
+        val req = h.radioEngine.lastRequest!!
+        val epochBefore = req.seekEpoch()
+        h.controller.onSeek(120_000L)
+        assertEquals(epochBefore, req.seekEpoch()) // 直播会话不吃 seek 重锚信号
+
+        // 切到另一个电台 → 静默停止（无新 toast）
+        val toastCount = h.toasts.size
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = "radio:s9"))
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.radioEngine.stops)
+        assertEquals(0, h.engine.stops)
+        assertEquals(toastCount, h.toasts.size)
+        assertTrue(h.controller.state.lines.isEmpty())
+
+        // 电台识别中直接切回单集 → 同样静默停止
+        val h2 = Harness()
+        h2.withRadioPlaying()
+        h2.controller.toggle()
+        h2.controller.onPlaybackState(h2.snapshot.copy(currentMediaId = "ep1"))
+        assertFalse(h2.controller.state.on)
+        assertEquals(1, h2.radioEngine.stops)
+        assertEquals(0, h2.engine.stops)
+    }
+
+    @Test fun radioSessionEndsWithToastWhenStreamEndsOrErrors() {
+        val h = Harness()
+        h.withRadioPlaying()
+        h.controller.toggle()
+        h.radioEngine.listener!!.onBatch(5.0, 0.0, "line one")
+        assertEquals(1, h.controller.state.lines.size)
+
+        // 直播只是缓冲/短暂卡顿（未结束、无错误）：会话保持开启
+        h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false, isBuffering = true))
+        assertTrue(h.controller.state.on)
+        assertEquals(0, h.radioEngine.stops)
+
+        // 直播流被服务端断开 → ENDED：结束识别、清空实时行并提示
+        h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false, ended = true))
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.radioEngine.stops)
+        assertEquals(0, h.engine.stops)
+        assertEquals("直播播放已中断，实时识别已停止", h.toasts.last())
+        assertTrue(h.controller.state.lines.isEmpty())
+        assertFalse(h.controller.state.stream)
+
+        // 播放出错（error 非空）同样结束
+        val h2 = Harness()
+        h2.withRadioPlaying()
+        h2.controller.toggle()
+        h2.controller.onPlaybackState(
+            h2.snapshot.copy(isPlaying = false, error = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"),
+        )
+        assertFalse(h2.controller.state.on)
+        assertEquals(1, h2.radioEngine.stops)
+        assertEquals("直播播放已中断，实时识别已停止", h2.toasts.last())
+
+        // 单集会话不受影响：单集的播完/出错仍由上层播完逻辑与原文字稿视图处理
+        val h3 = Harness()
+        h3.controller.toggle()
+        h3.controller.onPlaybackState(h3.snapshot.copy(isPlaying = false, ended = true))
+        assertTrue(h3.controller.state.on)
+        assertEquals(0, h3.engine.stops)
+    }
+
+    @Test fun radioToggleAgainAndStartFailureStopTapEngine() {
+        val h = Harness()
+        h.withRadioPlaying()
+        h.controller.toggle()
+        h.controller.toggle()
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.radioEngine.stops)
+        assertFalse(h.controller.state.stream)
+        assertEquals(1, h.toasts.size)
+
+        val h2 = Harness()
+        h2.withRadioPlaying()
+        h2.radioEngine.startError = IllegalThreadStateException("boom")
+        h2.controller.toggle()
+        assertFalse(h2.controller.state.on)
+        assertTrue(h2.controller.state.err)
+        assertEquals("实时识别启动失败，请重试", h2.controller.state.text)
+        assertEquals("起后台识别线程失败，请重试", h2.toasts.last())
+        assertEquals(1, h2.radioEngine.stops)
     }
 }

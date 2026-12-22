@@ -1,5 +1,6 @@
 package com.myt.cover.feature.playback
 
+import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
 import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.playback.LiveLine
@@ -14,6 +15,8 @@ data class LiveAsrState(
     val lines: List<LiveLine> = emptyList(),
     val aheadSec: Double = 0.0,
     val progress: Float = 0f,
+    /** true = 直播电台会话：跟随直播音频输出识别，没有提前量，进度条恒满。 */
+    val stream: Boolean = false,
 )
 
 /**
@@ -37,6 +40,11 @@ class LiveAsrController(
     private val postToMain: (() -> Unit) -> Unit,
     private val onChange: (LiveAsrState) -> Unit,
     initial: LiveAsrState = LiveAsrState(),
+    // —— 直播电台：当前有活动电台时优先识别电台；音频来自播放器输出抽头（[radioEngine]），无提前量 ——
+    private val radioEngine: LiveAsrEngine? = null,
+    private val currentStation: () -> RadioStation? = { null },
+    private val radioMediaId: (RadioStation) -> String = { "radio:${it.id}" },
+    private val ensurePlayingForStation: (RadioStation) -> Unit = {},
 ) {
     var state: LiveAsrState = initial
         private set
@@ -48,6 +56,8 @@ class LiveAsrController(
     @Volatile private var seekEpoch: Long = 0L
     @Volatile private var seekAnchorMs: Long = 0L
     @Volatile private var sessionSeq: Long = 0L
+    /** 当前会话实际使用的引擎（单集预解码 / 直播抽头），停止时只停它。 */
+    private var activeEngine: LiveAsrEngine? = null
     /** 本次会话是否已经看到播放器真正切到本集（过滤起播瞬间的旧状态事件）。 */
     private var seenEpisode = false
     /** 开启会话那一刻播放器挂着的媒体 id：切集起播后，这个 id 的迟到状态事件不算「换集」。 */
@@ -60,7 +70,7 @@ class LiveAsrController(
 
     /** 播放器上报了一次明确跳转（拖动进度条 / 跳句 / 广告跳过 / 循环）：进行中的会话重锚到新位置。 */
     fun onSeek(positionMs: Long) {
-        if (!state.on) return
+        if (!state.on || state.stream) return
         val pos = positionMs.coerceAtLeast(0L)
         this.positionMs = pos
         seekAnchorMs = pos
@@ -75,6 +85,13 @@ class LiveAsrController(
         if (!live.on) return
         val mediaId = snapshot.currentMediaId ?: return
         if (mediaId == live.episodeId) {
+            if (live.stream && (snapshot.ended || snapshot.error != null)) {
+                // 直播流被服务端断开（EOF → ENDED）或播放出错：播放器不再产出音频，抽头收不到新 PCM，
+                // 本次识别到此结束（停引擎、清空实时行），避免识别条停在旧行还装作「实时识别中…」。
+                stopSilent()
+                toast("直播播放已中断，实时识别已停止")
+                return
+            }
             seenEpisode = true
             return
         }
@@ -91,6 +108,11 @@ class LiveAsrController(
             toast("实时识别模块已在设置里关闭")
             return
         }
+        val station = currentStation()
+        if (station != null) {
+            toggleStation(station)
+            return
+        }
         val ep = currentEpisode()
         if (ep == null) {
             toast("先选一集，再开启实时识别。")
@@ -102,7 +124,7 @@ class LiveAsrController(
             return
         }
         if (!engine.isModelReady()) {
-            toast("实时识别需要本机语音模型：请先到 设置 → 本地模型 下载 Vosk 英文小模型（约 42 MB）")
+            toast(MODEL_MISSING)
             return
         }
         val snap = playbackState()
@@ -115,22 +137,80 @@ class LiveAsrController(
             ensurePlayingAndAnchorSec(ep)
         }
         val lead = LiveAsrRules.clampLead(leadSecs())
+        val started = startSession(
+            targetId = ep.id, engine = engine, url = url, stream = false,
+            anchorSec = anchorSec, durationMs = (ep.durationSec * 1000.0).toLong().coerceAtLeast(0L),
+            initialPositionMs = (anchorSec * 1000.0).toLong().coerceAtLeast(0L),
+            lead = lead, snap = snap, alreadyPlaying = !wasPaused,
+        )
+        if (!started) return
+        val leadTxt = LiveAsrRules.leadLabel(lead)
+        toast(
+            if (wasPaused) "已开始播放并开启实时识别：$leadTxt，只显示本次结果"
+            else "实时识别已开启：$leadTxt，只显示本次结果，不写回文字稿"
+        )
+    }
+
+    /** 直播电台分支：用播放器音频输出抽头引擎，跟随直播（无提前量）；暂停或别的媒体在播时先起播电台。 */
+    private fun toggleStation(station: RadioStation) {
+        val radio = radioEngine ?: engine
+        val url = station.url.trim()
+        if (url.isEmpty()) {
+            toast("这个电台没有可用的直播流地址")
+            return
+        }
+        if (!radio.isModelReady()) {
+            toast(MODEL_MISSING)
+            return
+        }
+        val snap = playbackState()
+        val mediaId = radioMediaId(station)
+        val playingSame = snap.currentMediaId == mediaId && snap.isPlaying && !snap.ended
+        val wasPaused = !playingSame
+        if (wasPaused) ensurePlayingForStation(station)
+        val started = startSession(
+            targetId = mediaId, engine = radio, url = url, stream = true,
+            anchorSec = 0.0, durationMs = 0L, initialPositionMs = 0L,
+            lead = 0, snap = snap, alreadyPlaying = !wasPaused,
+        )
+        if (!started) return
+        toast(
+            if (wasPaused) "已开始播放并开启实时识别：跟随直播，只显示本次结果"
+            else "实时识别已开启：跟随直播，只显示本次结果，不写回文字稿"
+        )
+    }
+
+    /** 建立一次会话并启动引擎；返回 false 表示引擎启动失败（状态已回滚并 toast）。 */
+    private fun startSession(
+        targetId: String,
+        engine: LiveAsrEngine,
+        url: String,
+        stream: Boolean,
+        anchorSec: Double,
+        durationMs: Long,
+        initialPositionMs: Long,
+        lead: Int,
+        snap: PlaybackUiState,
+        alreadyPlaying: Boolean,
+    ): Boolean {
         val seq = sessionSeq + 1
         sessionSeq = seq
-        seenEpisode = snap.currentMediaId == ep.id && !wasPaused
+        activeEngine = engine
+        seenEpisode = snap.currentMediaId == targetId && alreadyPlaying
         previousMediaId = snap.currentMediaId
         val startSeekEpoch = seekEpoch
-        positionMs = (anchorSec * 1000.0).toLong().coerceAtLeast(0L)
-        durationMs = (ep.durationSec * 1000.0).toLong().coerceAtLeast(0L)
+        positionMs = initialPositionMs.coerceAtLeast(0L)
+        this.durationMs = durationMs
         emit(
             LiveAsrState(
                 on = true,
-                episodeId = ep.id,
+                episodeId = targetId,
                 err = false,
                 text = "实时识别中…",
                 lines = emptyList(),
                 aheadSec = 0.0,
-                progress = if (lead > 0) 0f else 1f,
+                progress = if (stream || lead <= 0) 1f else 0f,
+                stream = stream,
             )
         )
         val listener = object : LiveAsrListener {
@@ -148,8 +228,8 @@ class LiveAsrController(
                     url = url,
                     anchorSec = anchorSec,
                     positionMs = { positionMs },
-                    durationMs = { durationMs },
-                    leadSecs = { leadSecs() },
+                    durationMs = { this.durationMs },
+                    leadSecs = { if (stream) 0 else leadSecs() },
                     seekEpoch = { seekEpoch },
                     seekAnchorMs = { seekAnchorMs },
                     initialSeekEpoch = startSeekEpoch,
@@ -166,13 +246,9 @@ class LiveAsrController(
                 )
             )
             toast("起后台识别线程失败，请重试")
-            return
+            return false
         }
-        val leadTxt = LiveAsrRules.leadLabel(lead)
-        toast(
-            if (wasPaused) "已开始播放并开启实时识别：$leadTxt，只显示本次结果"
-            else "实时识别已开启：$leadTxt，只显示本次结果，不写回文字稿"
-        )
+        return true
     }
 
     /** 实时识别条上的「复制」：把本次会话识别出的全部行（带 [m:ss] 时间戳）写进剪贴板。 */
@@ -198,7 +274,9 @@ class LiveAsrController(
         sessionSeq++
         seenEpisode = false
         previousMediaId = null
-        runCatching { engine.stop() }
+        val used = activeEngine ?: engine
+        activeEngine = null
+        runCatching { used.stop() }
         positionMs = 0L
         durationMs = 0L
         emit(LiveAsrState())
@@ -208,9 +286,10 @@ class LiveAsrController(
 
     private fun handleBatch(seq: Long, atSec: Double, aheadSec: Double, text: String) {
         if (!state.on || seq != sessionSeq) return
-        val lead = LiveAsrRules.clampLead(leadSecs())
-        val ahead = aheadSec.coerceAtLeast(0.0)
-        var next = state.copy(
+        val st = state
+        val lead = if (st.stream) 0 else LiveAsrRules.clampLead(leadSecs())
+        val ahead = if (st.stream) 0.0 else aheadSec.coerceAtLeast(0.0)
+        var next = st.copy(
             err = false,
             aheadSec = ahead,
             progress = LiveAsrRules.progressPct(ahead, lead),
@@ -234,5 +313,10 @@ class LiveAsrController(
                 text = "实时识别不可用：$message",
             )
         )
+    }
+
+    companion object {
+        private const val MODEL_MISSING =
+            "实时识别需要本机语音模型：请先到 设置 → 本地模型 下载 Vosk 英文小模型（约 42 MB）"
     }
 }
