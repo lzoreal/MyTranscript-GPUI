@@ -106,17 +106,19 @@ private val DOCK_TABS = listOf(
 )
 
 private val DockPillFillBrush = Brush.verticalGradient(
-    listOf(Color(0x8F171D24), Color(0x6E0D1218))
+    listOf(Color(0x8018202A), Color(0x660F151C))
 )
-// 没有真实背景模糊的页面（阅读页迷你播放条 / 非首页底栏）用更实一点的底色，避免下方文字透出影响可读性。
+// 没有真实背景模糊的页面（非首页底栏）用更实一点的底色，避免下方文字透出影响可读性。
 private val DockPillOpaqueFillBrush = Brush.verticalGradient(
     listOf(Color(0xEB171D24), Color(0xD80D1218))
 )
 private val DockPillSheenBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.02f))
+    listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.0f))
 )
 private val DockPillBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
+    0f to Color.White.copy(alpha = 0.34f),
+    0.45f to Color.White.copy(alpha = 0.10f),
+    1f to Color.White.copy(alpha = 0.07f)
 )
 private val DockTabFillBrush = Brush.verticalGradient(
     listOf(Color(0x8A181F27), Color(0x6B0D1218))
@@ -575,12 +577,12 @@ private fun DockPill(
             )
             .onGloballyPositioned { dockRootPos = it.positionInRoot() }
             .clip(shape)
-            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 22.dp, saturation = 1.8f, quality = glassQuality)
+            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 14.dp, saturation = 1.8f, quality = glassQuality)
             .background(if (frosted && glassQuality != GlassQuality.OFF) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
-            .liquidGlassSurface(circle = true, tint = Color(0xFF11171E), tintAlpha = if (frosted) 0.36f else 0.55f, press = dockPress, quality = glassQuality)
+            .liquidGlassSurface(circle = true, tint = Color(0xFF161D25), tintAlpha = if (frosted) 0.30f else 0.46f, press = dockPress, quality = glassQuality)
             .border(
-                width = 0.8.dp,
+                width = 0.75.dp,
                 brush = DockPillBorderBrush,
                 shape = shape,
             )

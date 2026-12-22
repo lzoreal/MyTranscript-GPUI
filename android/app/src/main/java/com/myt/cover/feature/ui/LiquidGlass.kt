@@ -115,66 +115,59 @@ uniform float tintAlpha;
 uniform float press;
 uniform float detail;
 
-float hash21(float2 p) {
-    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
-}
-
 float sdRoundBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
 half4 main(float2 coord) {
-    float2 p = coord - size * 0.5;
-    float d = sdRoundBox(p, size * 0.5, radius);
-    float inside = 1.0 - smoothstep(-0.8, 0.8, d);
-    if (inside <= 0.001) {
+    float2 halfSize = size * 0.5;
+    float2 p = coord - halfSize;
+    float d = sdRoundBox(p, halfSize, radius);
+    float mask = 1.0 - smoothstep(-0.75, 0.75, d);
+    if (mask <= 0.001) {
         return half4(0.0);
     }
 
-    // 基础玻璃底色：中上部略亮、底部压暗，形成厚度感。
-    float gy = coord.y / max(size.y, 1.0);
-    float gx = coord.x / max(size.x, 1.0);
+    float gy = clamp(coord.y / max(size.y, 1.0), 0.0, 1.0);
+    float gx = clamp(coord.x / max(size.x, 1.0), 0.0, 1.0);
+
+    // 中性玻璃体：只用明度变化表现厚度，不引入任何彩色倾向。
     float3 col = tint;
-    col += float3(0.10, 0.12, 0.15) * (1.0 - smoothstep(0.0, 0.72, gy));
-    col -= float3(0.10, 0.10, 0.12) * smoothstep(0.58, 1.0, gy) * 0.55;
+    col += float3(1.0) * (1.0 - smoothstep(0.0, 0.66, gy)) * 0.05;
 
-    // 边界法线近似：左上受光更强，右下压暗。
-    float2 n = p / max(length(p), 1.0);
-    float light = max(dot(n, normalize(float2(-0.62, -0.84))), 0.0);
-    float rim = smoothstep(-7.0, 0.0, d) * inside;
+    // SDF 梯度作为内法线，让边缘高光严格跟随形状（圆钮/胶囊/面板一致）。
+    float e = 1.25;
+    float2 g = float2(
+        sdRoundBox(p + float2(e, 0.0), halfSize, radius) - sdRoundBox(p - float2(e, 0.0), halfSize, radius),
+        sdRoundBox(p + float2(0.0, e), halfSize, radius) - sdRoundBox(p - float2(0.0, e), halfSize, radius)
+    );
+    float2 n = normalize(g + float2(1e-5));
+    float ndl = clamp(dot(n, normalize(float2(-0.55, -0.84))), 0.0, 1.0);
+    float depthIn = max(-d, 0.0);
 
-    // 边缘折射高光与冷色色散（detail 控制标准/极致档位的装饰层强度）。
-    float3 accent = float3(0.56, 0.89, 1.0);
-    col += float3(1.0) * rim * (0.10 + 0.34 * light);
-    col += accent * rim * 0.10 * detail * (0.4 + 0.6 * (1.0 - gy));
-    col += float3(0.86, 0.72, 1.0) * rim * 0.045 * detail * light;
+    // 边缘折射带：窄而清晰的亮边 + 极薄的内圈过渡。
+    float rimBand = (1.0 - smoothstep(0.0, 2.2, depthIn)) * mask;
+    float spec = pow(ndl, 4.0) * (1.0 - smoothstep(0.0, 2.8, depthIn)) * mask;
+    col += float3(1.0) * spec * 0.50 * (0.75 + 0.25 * detail);
+    col += float3(1.0) * rimBand * (0.035 + 0.075 * ndl) * detail;
 
-    // 顶部 1px 内高光 + 底部 1px 内阴影（同心圆角边缘）。
-    float topEdge = (1.0 - smoothstep(0.0, 2.2, coord.y)) * smoothstep(-2.2, 0.0, d);
-    float bottomEdge = smoothstep(0.0, 2.4, size.y - coord.y) * smoothstep(-2.4, 0.0, d);
-    col += float3(1.0) * topEdge * 0.22;
-    col -= float3(0.0, 0.0, 0.02) * (1.0 - bottomEdge) * 0.45;
+    // 顶部 1px 内高光 + 底部内阴影：同心圆角，模拟玻璃倒角。
+    float innerTop = (1.0 - smoothstep(0.0, 2.0, coord.y)) * mask;
+    float innerBottom = (1.0 - smoothstep(0.0, 2.4, size.y - coord.y)) * mask;
+    col += float3(1.0) * innerTop * 0.22;
+    col -= float3(0.035) * innerBottom * 0.50;
 
-    // 斜向镜面光带，随按压略提亮。
-    float band = exp(-pow((gx * 0.9 + gy * 0.55 - 0.52) * 5.5, 2.0));
-    col += float3(1.0) * band * (0.045 + press * 0.05) * detail * (1.0 - gy * 0.5);
+    // 左上大面积环境光，强度很低，只负责把材质从「纯色块」里拉出来。
+    float ambient = (1.0 - smoothstep(0.0, 0.60, gy)) * (1.0 - smoothstep(0.15, 0.85, gx * 0.45 + gy * 0.55));
+    col += float3(1.0) * ambient * 0.032 * detail;
 
-    // 内圈折射光晕：边缘往内 7~18px 的柔和厚度过渡。
-    float halo = (1.0 - smoothstep(-18.0, -7.0, d)) * (1.0 - smoothstep(-7.0, 0.0, d));
-    col += float3(0.72, 0.86, 1.0) * halo * 0.055 * detail * (0.35 + 0.65 * light);
+    // 按压微微提亮并加强边缘高光（不改变色相）。
+    col += float3(1.0) * press * 0.05;
 
-    // 2~3% 细颗粒，打破纯渐变塑料感。
-    float grain = (hash21(floor(coord * 1.35)) - 0.5) * 0.026 * detail;
-    col += float3(grain);
-
-    // 中心微提亮，避免纯深色玻璃发闷。
-    col += float3(0.03, 0.04, 0.05) * (1.0 - smoothstep(0.0, 0.55, length(p / max(size, 1.0))));
-    col += float3(1.0) * press * 0.045;
-
-    float a = tintAlpha + rim * 0.22 + band * 0.015 * detail;
-    a = clamp(a, 0.0, 0.96) * inside;
-    return half4(clamp(col, 0.0, 1.0) * a, a);
+    float alpha = tintAlpha * (0.92 + 0.14 * (1.0 - gy));
+    alpha = clamp(alpha + spec * 0.16 + innerTop * 0.20 * detail + press * 0.03, 0.0, 0.94);
+    return half4(clamp(col, 0.0, 1.0) * alpha, alpha) * mask;
 }
 """
 
@@ -196,8 +189,8 @@ fun Modifier.liquidGlassBackdrop(
     blurRadius: Dp = 16.dp,
     cornerRadius: Dp = 16.dp,
     circle: Boolean = false,
-    refraction: Dp = 20.dp,
-    dispersion: Float = 0.10f,
+    refraction: Dp = 16.dp,
+    dispersion: Float = 0.035f,
     saturation: Float = 1.8f,
     quality: GlassQuality = GlassQuality.AUTO,
 ): Modifier {

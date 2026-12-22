@@ -377,12 +377,14 @@ fun GlassSheet(
         val topShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         val sheetFillBrush = remember {
             Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f))
+                listOf(Color(0xD9161C23), Color(0xC70D1218))
             )
         }
         val sheetBorderBrush = remember {
             Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+                0f to Color.White.copy(alpha = 0.30f),
+                0.45f to Color.White.copy(alpha = 0.10f),
+                1f to Color.White.copy(alpha = 0.06f)
             )
         }
         Column(
@@ -395,11 +397,10 @@ fun GlassSheet(
                     alpha = enter
                 }
                 .clip(topShape)
-                .background(Color(0xE61A2229))
                 .background(sheetFillBrush)
-                .liquidGlassSurface(cornerRadius = 20.dp, tint = Color(0xFF1A2229), tintAlpha = 0.50f, quality = glassQuality)
+                .liquidGlassSurface(cornerRadius = 20.dp, tint = Color(0xFF161C23), tintAlpha = 0.30f, quality = glassQuality)
                 .border(
-                    width = 0.8.dp,
+                    width = 0.75.dp,
                     brush = sheetBorderBrush,
                     shape = topShape,
                 )

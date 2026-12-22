@@ -101,7 +101,9 @@ private val WallOverlayFadeBrushOff = Brush.verticalGradient(
     1.00f to Color.Transparent,
 )
 private val WallSegBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f))
+    0f to Color.White.copy(alpha = 0.26f),
+    0.45f to Color.White.copy(alpha = 0.09f),
+    1f to Color.White.copy(alpha = 0.05f)
 )
 private val WallHeaderGapColor = Color(0xFF0D1217)
 private val WallHeroScrimBrush = Brush.verticalGradient(
@@ -246,9 +248,9 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .fillMaxWidth()
                     .height(38.dp)
                     .clip(segShape)
-                    .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x5208080A))
-                    .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF14181D), tintAlpha = 0.34f, quality = glassQuality)
-                    .border(0.8.dp, WallSegBorderBrush, segShape)
+                    .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x330B1016))
+                    .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF151B22), tintAlpha = 0.28f, quality = glassQuality)
+                    .border(0.75.dp, WallSegBorderBrush, segShape)
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -265,10 +267,10 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                                 when {
                                     !on -> Color.Transparent
                                     glassQuality == GlassQuality.OFF -> Color(0xE6232A31)
-                                    else -> Tokens.A22
+                                    else -> Color(0x2EFFFFFF)
                                 }
                             )
-                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF232A31), tintAlpha = 0.30f, quality = glassQuality) else Modifier),
+                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF202830), tintAlpha = 0.22f, quality = glassQuality) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -608,12 +610,12 @@ private fun WallContent(vm: AppViewModel) {
                             if (glassQuality == GlassQuality.OFF) {
                                 Modifier.background(Color(0xE61A2229))
                             } else {
-                                Modifier.background(GlassCircleWashBrush).background(GlassFillBrush)
+                                Modifier
                             }
                         )
-                        .liquidGlassSurface(cornerRadius = 999.dp, tint = Color(0xFF1A2229), tintAlpha = 0.36f, quality = glassQuality)
+                        .liquidGlassSurface(cornerRadius = 999.dp, tint = Color(0xFF1B232C), tintAlpha = 0.36f, quality = glassQuality)
                         .border(
-                            0.8.dp,
+                            0.75.dp,
                             GlassBorderBrush,
                             RoundedCornerShape(999.dp),
                         )

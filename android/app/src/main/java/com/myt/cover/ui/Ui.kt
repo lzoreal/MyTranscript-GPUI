@@ -541,15 +541,11 @@ fun CoverImage(
     }
 }
 
-/** 浮在封面/文字上的玻璃控件：底色压暗一档 + 白色渐变 + 上亮下暗的玻璃倒角。 */
-internal val GlassCircleWashBrush = Brush.verticalGradient(
-    listOf(Color(0x40101418), Color(0x26090C10))
-)
-internal val GlassFillBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.05f))
-)
+/** 浮在封面/文字上的玻璃控件：底色与高光统一交给 AGSL 中性液态玻璃材质，不再叠多层渐变。 */
 internal val GlassBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))
+    0f to Color.White.copy(alpha = 0.30f),
+    0.45f to Color.White.copy(alpha = 0.10f),
+    1f to Color.White.copy(alpha = 0.06f)
 )
 
 @Composable
@@ -591,14 +587,8 @@ fun CircleButton(
     val fillModifier = if (glass) {
         val glassActive = resolveGlassQuality(glassQuality) != GlassQuality.OFF
         Modifier
-            .then(
-                if (glassActive) {
-                    Modifier.background(GlassCircleWashBrush).background(GlassFillBrush)
-                } else {
-                    Modifier.background(Color(0xE61A2229))
-                }
-            )
-            .border(0.8.dp, GlassBorderBrush, CircleShape)
+            .then(if (glassActive) Modifier else Modifier.background(Color(0xE61A2229)))
+            .border(0.75.dp, GlassBorderBrush, CircleShape)
     } else {
         Modifier
             .background(background)
@@ -610,7 +600,7 @@ fun CircleButton(
             .then(clickModifier)
             .clip(CircleShape)
             .then(fillModifier)
-            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1A2229), tintAlpha = 0.34f, press = glassPress, quality = glassQuality) else Modifier)
+            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1B232C), tintAlpha = 0.38f, press = glassPress, quality = glassQuality) else Modifier)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -624,13 +614,11 @@ fun CircleButton(
 fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
     this
         .clip(shape)
-        .background(Tokens.Glass)
-        .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF1A2229), tintAlpha = 0.42f)
+        .background(Color.White.copy(alpha = 0.06f))
+        .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF1B232C), tintAlpha = 0.32f)
         .border(
-            width = 0.8.dp,
-            brush = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
-            ),
+            width = 0.75.dp,
+            brush = GlassBorderBrush,
             shape = shape,
         )
 
