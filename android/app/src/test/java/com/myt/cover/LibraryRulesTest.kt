@@ -53,6 +53,11 @@ class LibraryRulesTest {
         assertEquals(listOf("c"), LibraryRules.apply(shows, subs, "all", "GERGELY") { 20 }.map { it.id })
         assertEquals(emptyList<String>(), LibraryRules.apply(shows, setOf("a"), "all", "") { 20 }.map { it.id }.filter { it != "a" })
         assertEquals(emptyList<String>(), LibraryRules.apply(shows, subs, "all", "不存在") { 20 })
+        // 有未读 chip 以实时收件箱未读集合为准，不再依赖种子里的静态 unread。
+        assertEquals(
+            listOf("c"),
+            LibraryRules.apply(shows, subs, "unread", "", unreadIds = setOf("c")) { 20 }.map { it.id },
+        )
     }
 
     @Test

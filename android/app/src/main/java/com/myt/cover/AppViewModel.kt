@@ -1762,6 +1762,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun markInboxUnread(episodeId: String) = notesController.markInboxUnread(episodeId)
     fun removeFromInbox(episodeId: String) = notesController.removeFromInbox(episodeId)
 
+    /** 各节目当前未读收件箱单集数（随已读/移除/订阅状态实时变化，替代种子里的静态 unread）。 */
+    fun unreadByShow(): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        for ((ep, show) in inboxItems()) {
+            if (ep.id !in inboxReadIds) out[show.id] = (out[show.id] ?: 0) + 1
+        }
+        return out
+    }
+
     fun findVocab(word: String): VocabItem? = notesController.findVocab(word)
     fun addOrUpdateVocab(word: String, meaning: String, episodeId: String, context: String, startSec: Double) =
         notesController.addOrUpdateVocab(word, meaning, episodeId, context, startSec)

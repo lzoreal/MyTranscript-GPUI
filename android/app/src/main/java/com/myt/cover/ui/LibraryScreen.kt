@@ -72,13 +72,21 @@ fun LibraryScreen(vm: AppViewModel) {
         listState.scrollToItem(0)
     }
     val currentShow = vm.currentShow()
-    val list = remember(vm.data, vm.externalFeedStates, vm.subscriptions, vm.libraryChip, vm.libraryQuery) {
+    val unreadMap = remember(
+        vm.data, vm.externalFeedStates, vm.subscriptions, vm.inboxReadIds,
+        vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+    ) { vm.unreadByShow() }
+    val list = remember(
+        vm.data, vm.externalFeedStates, vm.subscriptions, vm.libraryChip, vm.libraryQuery,
+        vm.inboxReadIds, vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+    ) {
         LibraryRules.apply(
             shows = vm.shows,
             subscribedIds = vm.subscriptions,
             chip = vm.libraryChip,
             query = vm.libraryQuery,
             episodeCount = { id -> vm.episodesOf(id).size },
+            unreadIds = unreadMap.keys,
         )
     }
     val bottomPad = if (vm.dockExpanded) 176.dp else 120.dp
@@ -192,7 +200,7 @@ fun LibraryScreen(vm: AppViewModel) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(list, key = { it.id }) { show ->
-                        LibraryGridCell(vm, show)
+                        LibraryGridCell(vm, show, unreadMap[show.id] ?: 0)
                     }
                 }
             } else {
@@ -212,7 +220,7 @@ fun LibraryScreen(vm: AppViewModel) {
     }
 
 @Composable
-private fun LibraryGridCell(vm: AppViewModel, show: Show) {
+private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
     val episodeCount = vm.episodesOf(show.id).size
     Column(
         modifier = Modifier
@@ -226,7 +234,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show) {
                 shape = RoundedCornerShape(14.dp),
                 monoSize = 30.sp,
             )
-            if (show.unread > 0) {
+            if (unread > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -238,7 +246,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = show.unread.toString(),
+                        text = unread.toString(),
                         color = Tokens.T1,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,

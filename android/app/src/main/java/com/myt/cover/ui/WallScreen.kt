@@ -173,8 +173,12 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     val segment = vm.wallSegment
     val shows = remember(vm.data, vm.externalFeedStates) { vm.shows }
-    val unreadShows = remember(shows) { shows.count { it.unread > 0 } }
-    val unreadEps = remember(shows) { shows.sumOf { it.unread } }
+    val unreadMap = remember(
+        vm.data, vm.externalFeedStates, vm.subscriptions, vm.inboxReadIds,
+        vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+    ) { vm.unreadByShow() }
+    val unreadShows = unreadMap.size
+    val unreadEps = unreadMap.values.sum()
     val newOn = segment == WallSegment.New
     val sub = when {
         unreadShows > 0 && newOn -> "只看有更新的 $unreadShows 个节目 · $unreadEps 集未听"
@@ -285,6 +289,10 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
 private fun WallContent(vm: AppViewModel) {
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     val shows = vm.shows
+    val unreadMap = remember(
+        vm.data, vm.externalFeedStates, vm.subscriptions, vm.inboxReadIds,
+        vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+    ) { vm.unreadByShow() }
     val currentEp = vm.currentEpisode()
     val currentShow = currentEp?.let { vm.show(it.showId) }
     // 500ms tick 只驱动该派生值重算；结果未变时墙面可见卡片不重组。
@@ -518,12 +526,14 @@ private fun WallContent(vm: AppViewModel) {
                                         show = show,
                                         density = wallDensity,
                                         latestTitle = vm.episodesOf(show.id).firstOrNull()?.title,
+                                        unread = unreadMap[show.id] ?: 0,
                                     ) { vm.openShow(show.id) }
                                     else -> WallCoverCell(
                                         show = show,
                                         span = sp,
                                         density = wallDensity,
                                         playing = playingShowId == show.id,
+                                        unread = unreadMap[show.id] ?: 0,
                                     ) { vm.openShow(show.id) }
                                 }
                             }
@@ -1142,6 +1152,7 @@ private fun WallCoverCell(
     span: Int,
     density: WallRules.Density,
     playing: Boolean,
+    unread: Int,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(7.dp)
@@ -1164,7 +1175,7 @@ private fun WallCoverCell(
             monoSize = monoSize,
         )
         // tiny 档只留封面缩写大字（原型：48–64pt 装不下角标与文字，纯封面最干净）。
-        if (show.unread > 0 && density != WallRules.Density.Tiny) {
+        if (unread > 0 && density != WallRules.Density.Tiny) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1176,7 +1187,7 @@ private fun WallCoverCell(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = show.unread.toString(),
+                    text = unread.toString(),
                     color = Color.White,
                     fontSize = if (big) 11.sp else 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -1198,6 +1209,7 @@ private fun WallCardCell(
     show: Show,
     density: WallRules.Density,
     latestTitle: String?,
+    unread: Int,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(7.dp)
@@ -1263,7 +1275,7 @@ private fun WallCardCell(
                 )
             }
         }
-        if (show.unread > 0) {
+        if (unread > 0) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1275,7 +1287,7 @@ private fun WallCardCell(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = show.unread.toString(),
+                    text = unread.toString(),
                     color = Color.White,
                     fontSize = if (big) 11.sp else 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -1352,11 +1364,19 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
     val dataKey = vm.data
     val feedKey = vm.externalFeedStates
     val shows = remember(dataKey, feedKey) { vm.shows }
-    val unreadShows = remember(shows) { shows.filter { it.unread > 0 } }
+    val unreadMap = remember(
+        dataKey, feedKey, vm.subscriptions, vm.inboxReadIds,
+        vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+    ) { vm.unreadByShow() }
     when (segment) {
         WallSegment.New -> {
-            val episodes = remember(shows, unreadShows) {
-                unreadShows.flatMap { show -> vm.episodesOf(show.id).take(show.unread) }
+            val episodes = remember(
+                dataKey, feedKey, vm.subscriptions, vm.inboxReadIds,
+                vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+            ) {
+                vm.inboxItems()
+                    .filter { it.first.id !in vm.inboxReadIds }
+                    .map { it.first }
             }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
@@ -1393,7 +1413,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
                     ListHeader("全部节目 · ${shows.size} 个")
                 }
                 items(shows, key = { it.id }) { show ->
-                    HostRow(vm, show)
+                    HostRow(vm, show, unreadMap[show.id] ?: 0)
                 }
             }
         }
@@ -1419,7 +1439,10 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .cleanClick { vm.openEpisode(ep.id) }
+            .cleanClick {
+                if (showMintDot) vm.markInboxRead(ep.id)
+                vm.openEpisode(ep.id)
+            }
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1482,7 +1505,7 @@ private fun EpisodePlayIcon(vm: AppViewModel, episodeId: String) {
 }
 
 @Composable
-private fun HostRow(vm: AppViewModel, show: Show) {
+private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1510,7 +1533,7 @@ private fun HostRow(vm: AppViewModel, show: Show) {
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (show.unread > 0) {
+        if (unread > 0) {
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 20.dp, minHeight = 18.dp)
@@ -1519,7 +1542,7 @@ private fun HostRow(vm: AppViewModel, show: Show) {
                     .padding(horizontal = 6.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(show.unread.toString(), color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(unread.toString(), color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
         MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)

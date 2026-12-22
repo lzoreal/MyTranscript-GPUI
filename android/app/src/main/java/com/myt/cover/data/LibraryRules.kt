@@ -31,12 +31,13 @@ object LibraryRules {
         subscribedIds: Set<String>,
         chip: String,
         query: String,
+        unreadIds: Set<String>? = null,
         episodeCount: (String) -> Int,
     ): List<Show> {
         val q = query.trim().lowercase(Locale.ROOT)
         var list = shows.filter { it.id in subscribedIds }
         when (normalizeChip(chip)) {
-            "unread" -> list = list.filter { it.unread > 0 }
+            "unread" -> list = if (unreadIds != null) list.filter { it.id in unreadIds } else list.filter { it.unread > 0 }
             "recent" -> list = list.sortedByDescending { episodeCount(it.id) > 0 }
             "cat" -> {
                 val collator = Collator.getInstance(Locale.SIMPLIFIED_CHINESE)
