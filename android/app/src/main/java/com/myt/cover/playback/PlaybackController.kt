@@ -23,6 +23,8 @@ data class PlaybackUiState(
     val speed: Float = 1f,
     val ended: Boolean = false,
     val error: String? = null,
+    /** ExoPlayer 处于 STATE_IDLE：被 stop（如系统通知栏点停止）/ 尚未 prepare / 出错后重置，区别于普通暂停（READY 且 playWhenReady=false）。 */
+    val idle: Boolean = false,
 )
 
 private data class PendingPlay(
@@ -258,6 +260,7 @@ class PlaybackController(
                 speed = if (c.playbackParameters.speed > 0f) c.playbackParameters.speed else preferredSpeed,
                 ended = c.playbackState == Player.STATE_ENDED,
                 error = lastError,
+                idle = c.playbackState == Player.STATE_IDLE,
             )
         )
     }

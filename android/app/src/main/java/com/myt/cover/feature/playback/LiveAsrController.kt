@@ -85,9 +85,11 @@ class LiveAsrController(
         if (!live.on) return
         val mediaId = snapshot.currentMediaId ?: return
         if (mediaId == live.episodeId) {
-            if (live.stream && (snapshot.ended || snapshot.error != null)) {
-                // 直播流被服务端断开（EOF → ENDED）或播放出错：播放器不再产出音频，抽头收不到新 PCM，
-                // 本次识别到此结束（停引擎、清空实时行），避免识别条停在旧行还装作「实时识别中…」。
+            if (live.stream && seenEpisode && (snapshot.ended || snapshot.error != null || snapshot.idle)) {
+                // 直播流被服务端断开（EOF → ENDED）、播放出错，或被系统停播（通知栏/媒体键 STOP → IDLE）：
+                // 播放器不再产出音频，抽头收不到新 PCM，本次识别到此结束（停引擎、清空实时行），
+                // 避免识别条停在旧行还装作「实时识别中…」。普通暂停（READY 且 playWhenReady=false，含睡眠定时/
+                // 音频焦点暂失）不在此列：暂停保留会话，继续播放后接着识别。
                 stopSilent()
                 toast("直播播放已中断，实时识别已停止")
                 return

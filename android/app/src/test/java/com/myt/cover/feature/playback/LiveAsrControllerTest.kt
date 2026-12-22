@@ -520,6 +520,12 @@ class LiveAsrControllerTest {
         assertTrue(h.controller.state.on)
         assertEquals(0, h.radioEngine.stops)
 
+        // 普通暂停（手动暂停 / 睡眠定时到点 / 音频焦点暂失）：保留会话，继续播放后接着识别
+        h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false))
+        assertTrue(h.controller.state.on)
+        assertEquals(0, h.radioEngine.stops)
+        assertEquals(1, h.controller.state.lines.size)
+
         // 直播流被服务端断开 → ENDED：结束识别、清空实时行并提示
         h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false, ended = true))
         assertFalse(h.controller.state.on)
@@ -546,6 +552,37 @@ class LiveAsrControllerTest {
         h3.controller.onPlaybackState(h3.snapshot.copy(isPlaying = false, ended = true))
         assertTrue(h3.controller.state.on)
         assertEquals(0, h3.engine.stops)
+    }
+
+    @Test fun radioSessionStopsOnSystemStopIdleAndIgnoresStaleStoppedBeforeConfirmed() {
+        // 系统停播（通知栏/媒体键 STOP → ExoPlayer STATE_IDLE，媒体 id 不变）：结束识别并提示
+        val h = Harness()
+        h.withRadioPlaying()
+        h.controller.toggle()
+        h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false, idle = true))
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.radioEngine.stops)
+        assertEquals("直播播放已中断，实时识别已停止", h.toasts.last())
+
+        // 从停播/暂停态点实时识别：重新起播是异步的，确认本台真正进入缓冲/播放前，旧的 idle/ended 快照迟到不算中断
+        val h2 = Harness()
+        h2.withRadioPlaying(paused = true)
+        h2.snapshot = h2.snapshot.copy(idle = true)
+        h2.controller.toggle()
+        assertEquals(listOf("s1"), h2.stationsEnsured)
+        assertTrue(h2.controller.state.on)
+        h2.controller.onPlaybackState(h2.snapshot.copy(isPlaying = false, idle = true, ended = true))
+        assertTrue(h2.controller.state.on)
+        assertEquals(0, h2.radioEngine.stops)
+
+        // 播放器确认切回本台（缓冲中）
+        h2.controller.onPlaybackState(h2.snapshot.copy(isPlaying = false, isBuffering = true, idle = false))
+        assertTrue(h2.controller.state.on)
+        // 之后系统停播 → 正常收尾
+        h2.controller.onPlaybackState(h2.snapshot.copy(isPlaying = false, idle = true))
+        assertFalse(h2.controller.state.on)
+        assertEquals(1, h2.radioEngine.stops)
+        assertEquals("直播播放已中断，实时识别已停止", h2.toasts.last())
     }
 
     @Test fun radioToggleAgainAndStartFailureStopTapEngine() {

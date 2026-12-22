@@ -59,6 +59,10 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     val lead = vm.advanceSecs
     val ahead = vm.liveAheadSec.coerceAtLeast(0.0)
     val pct = if (err) 0f else vm.liveProgress.coerceIn(0f, 1f)
+    // 直播会话遇到普通暂停（手动 / 睡眠定时到点 / 音频焦点暂失）：保留会话但不再「跟随直播」，等继续播放再接着识别。
+    val streamPaused = stream && vm.liveOn && vm.playbackState.let { st ->
+        !st.isPlaying && !st.isBuffering && !st.ended && st.error == null && !st.idle
+    }
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
@@ -95,16 +99,23 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Tokens.Accent.copy(alpha = 0.12f))
+                        .background(if (streamPaused) Tokens.T2.copy(alpha = 0.10f) else Tokens.Accent.copy(alpha = 0.12f))
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                         .iconDescription(
-                            if (stream) "直播流按播放进度实时识别，没有提前量"
-                            else "识别进度已跑到播放前面多少秒（设置 → 实时字幕提前量）"
+                            when {
+                                streamPaused -> "直播已暂停，继续播放后会接着识别"
+                                stream -> "直播流按播放进度实时识别，没有提前量"
+                                else -> "识别进度已跑到播放前面多少秒（设置 → 实时字幕提前量）"
+                            }
                         ),
                 ) {
                     Text(
-                        text = if (stream) "跟随直播" else "已提前 ${ahead.roundToInt()} 秒",
-                        color = Tokens.Accent,
+                        text = when {
+                            streamPaused -> "已暂停"
+                            stream -> "跟随直播"
+                            else -> "已提前 ${ahead.roundToInt()} 秒"
+                        },
+                        color = if (streamPaused) Tokens.T2 else Tokens.Accent,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
