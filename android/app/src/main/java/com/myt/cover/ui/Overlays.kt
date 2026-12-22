@@ -96,6 +96,9 @@ import kotlin.math.roundToInt
 import com.myt.cover.AppViewModel
 import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.SLEEP_OPTIONS
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Screen
 import com.myt.cover.model.Show
@@ -1172,6 +1175,22 @@ private fun DockMenuRow(
         }
     }
 }
+private val SEARCH_TABS = listOf(
+    "all" to "全部",
+    "podcasts" to "节目",
+    "episodes" to "单集",
+    "transcripts" to "文字稿",
+    "library" to "文字稿库",
+)
+private val SEARCH_TRIES = listOf("剧本", "排练", "地铁图", "记忆", "算法")
+private const val SEARCH_DEBOUNCE_MS = 120L
+private const val SEARCH_EPISODE_LIMIT = 40
+
+private data class SearchHits(
+    val shows: List<Show> = emptyList(),
+    val episodes: List<Episode> = emptyList(),
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
@@ -1183,31 +1202,40 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
         runCatching { focusRequester.requestFocus() }
     }
     val q = query.trim()
-    val searchTabs = listOf(
-        "all" to "全部",
-        "podcasts" to "节目",
-        "episodes" to "单集",
-        "transcripts" to "文字稿",
-        "library" to "文字稿库",
-    )
-    val tries = listOf("剧本", "排练", "地铁图", "记忆", "算法")
+    val searchTabs = SEARCH_TABS
+    val tries = SEARCH_TRIES
     val feedKey = vm.externalFeedStates
     val dataKey = vm.data
-    // 结果只在目录/订阅源或搜索词变化时重算，overlay 内其他 state 刷新不重扫全部单集。
-    val showHits = remember(dataKey, feedKey, q) {
-        if (q.isEmpty()) emptyList() else vm.shows.filter {
-            it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
-        }
+    // 目录/订阅源快照在主线程廉价取得；真正扫描放 Default 线程并做 120ms 防抖，输入法连打不阻塞主线程。
+    val showsSnapshot = vm.shows
+    val episodesSnapshot = remember(dataKey, feedKey, showsSnapshot) {
+        showsSnapshot.associate { s -> s.id to vm.episodesOf(s.id) }
     }
-    val episodeHits = remember(dataKey, feedKey, q) {
-        if (q.isEmpty()) emptyList() else buildList {
-            vm.shows.forEach { s ->
-                vm.episodesOf(s.id).forEach { ep ->
-                    if (ep.title.contains(q, true) && size < 40) add(ep)
+    var hits by remember { mutableStateOf(SearchHits()) }
+    LaunchedEffect(dataKey, feedKey, q, showsSnapshot, episodesSnapshot) {
+        if (q.isEmpty()) {
+            hits = SearchHits()
+            return@LaunchedEffect
+        }
+        delay(SEARCH_DEBOUNCE_MS)
+        hits = withContext(Dispatchers.Default) {
+            val showHits = showsSnapshot.filter {
+                it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
+            }
+            val episodeHits = ArrayList<Episode>(SEARCH_EPISODE_LIMIT)
+            outer@ for (s in showsSnapshot) {
+                for (ep in episodesSnapshot[s.id].orEmpty()) {
+                    if (ep.title.contains(q, true)) {
+                        episodeHits.add(ep)
+                        if (episodeHits.size >= SEARCH_EPISODE_LIMIT) break@outer
+                    }
                 }
             }
+            SearchHits(showHits, episodeHits)
         }
     }
+    val showHits = hits.shows
+    val episodeHits = hits.episodes
     val showsVisible = if (scope == "all" || scope == "podcasts") showHits else emptyList()
     val episodesVisible = if (scope == "all" || scope == "episodes") episodeHits else emptyList()
     fun runSearch(term: String) {
