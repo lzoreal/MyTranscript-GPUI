@@ -92,6 +92,7 @@ class LocalFilesController(
 
     private var batchJob: Job? = null
     private var timerJob: Job? = null
+    private var recordPrepJob: Job? = null
     private var recorder: LocalRecorderSession? = null
     private var recordStartedAt = 0L
 
@@ -172,42 +173,54 @@ class LocalFilesController(
     // ---------- 录音 ----------
 
     fun startRecording() {
-        if (state.recording || state.recordSaving) return
-        val session = try {
-            gateway.createRecorder()
-        } catch (t: Throwable) {
-            toast("无法开始录音：${t.message ?: t.javaClass.simpleName}")
-            return
-        }
-        try {
-            session.start { text ->
-                scope.launch {
-                    if (state.recording) state = state.copy(recordLiveText = text)
+        if (state.recording || state.recordSaving || recordPrepJob?.isActive == true) return
+        // createRecorder() 会加载 Vosk 模型（数百 ms~1s+）：放到 IO 线程准备，主线程不阻塞；
+        // 准备期间再次点击由 recordPrepJob 去重，取消录音会同时取消准备任务。
+        val job = scope.launch {
+            val session = try {
+                withContext(io) { gateway.createRecorder() }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                toast("无法开始录音：${t.message ?: t.javaClass.simpleName}")
+                return@launch
+            }
+            if (!isActive || state.recording || state.recordSaving) {
+                // 准备期间被取消/已开始另一段：释放刚创建好的会话，不进入录音态。
+                runCatching { withContext(io) { session.cancel() } }
+                return@launch
+            }
+            try {
+                session.start { text ->
+                    scope.launch {
+                        if (state.recording) state = state.copy(recordLiveText = text)
+                    }
+                }
+            } catch (t: Throwable) {
+                runCatching { withContext(io) { session.cancel() } }
+                toast("无法开始录音：${t.message ?: t.javaClass.simpleName}")
+                return@launch
+            }
+            recorder = session
+            recordStartedAt = elapsed()
+            state = state.copy(
+                recording = true,
+                recordElapsedMs = 0L,
+                recordLiveText = "",
+                recordLiveActive = session.liveActive,
+            )
+            timerJob?.cancel()
+            timerJob = scope.launch {
+                while (isActive && state.recording) {
+                    state = state.copy(
+                        recordElapsedMs = (elapsed() - recordStartedAt).coerceAtLeast(0L),
+                    )
+                    delay(100)
                 }
             }
-        } catch (t: Throwable) {
-            runCatching { session.cancel() }
-            state = state.copy(recordLiveActive = false)
-            toast("无法开始录音：${t.message ?: t.javaClass.simpleName}")
-            return
+            recordPrepJob = null
         }
-        recorder = session
-        recordStartedAt = elapsed()
-        state = state.copy(
-            recording = true,
-            recordElapsedMs = 0L,
-            recordLiveText = "",
-            recordLiveActive = session.liveActive,
-        )
-        timerJob?.cancel()
-        timerJob = scope.launch {
-            while (isActive && state.recording) {
-                state = state.copy(
-                    recordElapsedMs = (elapsed() - recordStartedAt).coerceAtLeast(0L),
-                )
-                delay(100)
-            }
-        }
+        recordPrepJob = job
     }
 
     fun stopRecording() {
@@ -257,6 +270,8 @@ class LocalFilesController(
 
     fun cancelRecording() {
         if (state.recordSaving) return
+        recordPrepJob?.cancel()
+        recordPrepJob = null
         timerJob?.cancel()
         timerJob = null
         recorder?.cancel()
@@ -361,6 +376,8 @@ class LocalFilesController(
     fun cancelActiveWork() {
         batchJob?.cancel()
         batchJob = null
+        recordPrepJob?.cancel()
+        recordPrepJob = null
         timerJob?.cancel()
         timerJob = null
         runCatching { recorder?.cancel() }
