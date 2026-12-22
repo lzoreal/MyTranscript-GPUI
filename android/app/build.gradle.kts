@@ -120,6 +120,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.media3:media3-exoplayer:1.8.1")
+    // HLS 电台流（.m3u8）：DefaultMediaSourceFactory 通过反射加载 HlsMediaSource，缺模块会 ClassNotFoundException。
+    implementation("androidx.media3:media3-exoplayer-hls:1.8.1")
     implementation("androidx.media3:media3-session:1.8.1")
     implementation("androidx.media3:media3-ui:1.8.1")
 
