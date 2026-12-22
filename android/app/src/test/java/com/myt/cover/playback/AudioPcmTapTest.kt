@@ -71,6 +71,28 @@ class AudioPcmTapTest {
         assertArrayEquals(oneSecond, out.copyOfRange(16_000, 32_000))
     }
 
+    @Test fun dropStaleKeepsNewestWindowOnlyWhenBacklogExceedsThreshold() {
+        AudioPcmTap.start()
+        // 推 10 秒：未超过 12 秒阈值前不丢
+        for (s in 0 until 10) {
+            AudioPcmTap.push(ShortArray(16_000) { (s + 1).toShort() })
+        }
+        assertEquals(0L, AudioPcmTap.dropStale())
+        assertEquals(10L * 16_000L, AudioPcmTap.bufferedSamples())
+        // 再推到 15 秒（超过 12 秒阈值）：丢弃最旧，仅保留最新 5 秒（即第 11~15 秒的块）
+        for (s in 10 until 15) {
+            AudioPcmTap.push(ShortArray(16_000) { (s + 1).toShort() })
+        }
+        val dropped = AudioPcmTap.dropStale()
+        assertEquals(10L * 16_000L, dropped)
+        assertEquals(5L * 16_000L, AudioPcmTap.bufferedSamples())
+        val out = ShortArray(16_000 * 5)
+        assertEquals(out.size, AudioPcmTap.read(out, 0, out.size))
+        for (i in 0 until 5) {
+            assertEquals((11 + i).toShort(), out[i * 16_000])
+        }
+    }
+
     @Test fun oversizedSinglePushKeepsNewestTail() {
         AudioPcmTap.start()
         val big = ShortArray((AudioPcmTap.MAX_SAMPLES + 5_000L).toInt()) { i -> (i and 0xFF).toShort() }

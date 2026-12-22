@@ -79,6 +79,11 @@ private class TapLiveAsrWorker(
             var batchStartSamples = 0L
             var lastBeat = System.nanoTime() - 1_000_000_000L
             while (!cancelled.get()) {
+                // 识别线程落后（模型加载/长尾推理/切台暂停）导致积压超过阈值：丢掉陈旧音频，只保留最近一个批次窗口。
+                if (AudioPcmTap.bufferedSamples() > AudioPcmTap.STALE_THRESHOLD_SAMPLES) {
+                    AudioPcmTap.dropStale()
+                    filled = 0
+                }
                 val n = AudioPcmTap.read(batch, filled, batch.size - filled)
                 if (n > 0) filled += n
                 if (filled >= batch.size) {

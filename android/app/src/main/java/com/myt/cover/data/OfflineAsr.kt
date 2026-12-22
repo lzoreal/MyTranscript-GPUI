@@ -726,11 +726,12 @@ internal class MonoResampler(
     private var carry = FloatArray(0)
     private var pos = 0.0
 
-    fun process(mono: FloatArray): ShortArray {
-        if (mono.isEmpty()) return ShortArray(0)
-        val merged = FloatArray(carry.size + mono.size)
+    fun process(mono: FloatArray, count: Int = mono.size): ShortArray {
+        val n = count.coerceAtMost(mono.size)
+        if (n <= 0) return ShortArray(0)
+        val merged = FloatArray(carry.size + n)
         System.arraycopy(carry, 0, merged, 0, carry.size)
-        System.arraycopy(mono, 0, merged, carry.size, mono.size)
+        System.arraycopy(mono, 0, merged, carry.size, n)
         if (merged.size < 2) {
             carry = merged
             return ShortArray(0)

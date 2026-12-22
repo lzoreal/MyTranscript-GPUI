@@ -16,8 +16,12 @@ import java.nio.ByteOrder
  * 不另开第二条连接、也不依赖格式）；单集实时识别仍走解码预读（可提前 N 秒）。
  */
 object AudioPcmTap {
-    /** 最多缓存 120 秒音频，识别线程卡顿或长时间暂停时不会无限涨内存。 */
-    internal const val MAX_SAMPLES = 16_000L * 120
+    /** 队列上限 20 秒：常驻内存约 0.64MB（原 120 秒 3.84MB），且直播实时识别只关心最近几秒。 */
+    internal const val MAX_SAMPLES = 16_000L * 20
+    /** 积压超过 12 秒视为识别线程已明显落后，下次取数前丢弃陈旧音频。 */
+    internal const val STALE_THRESHOLD_SAMPLES = 16_000L * 12
+    /** 丢弃陈旧积压后保留的最新窗口（5 秒，正好一个识别批次）。 */
+    internal const val STALE_KEEP_SAMPLES = 16_000L * 5
 
     private val lock = Any()
     private var active = false
@@ -85,6 +89,34 @@ object AudioPcmTap {
         }
     }
 
+    /**
+     * 丢弃陈旧积压：仅当积压超过 [thresholdSamples] 时，丢掉最旧样本只保留最新 [keepSamples] 个，
+     * 避免识别线程（模型加载/长尾推理/切台暂停后）继续咀嚼过期音频。返回丢弃的采样数。
+     */
+    fun dropStale(
+        thresholdSamples: Long = STALE_THRESHOLD_SAMPLES,
+        keepSamples: Long = STALE_KEEP_SAMPLES,
+    ): Long = synchronized(lock) {
+        if (buffered <= thresholdSamples) return@synchronized 0L
+        val keep = keepSamples.coerceIn(0L, buffered)
+        var drop = buffered - keep
+        val dropped = drop
+        while (drop > 0L && chunks.isNotEmpty()) {
+            val head = chunks.first()
+            val available = (head.size - headOffset).toLong()
+            if (drop >= available) {
+                drop -= available
+                chunks.removeFirst()
+                headOffset = 0
+            } else {
+                headOffset += drop.toInt()
+                drop = 0L
+            }
+        }
+        buffered -= dropped
+        dropped
+    }
+
     internal fun bufferedSamples(): Long = synchronized(lock) { buffered }
 }
 
@@ -104,6 +136,9 @@ internal class TapAudioSink(
     private var channels = 2
     private var sampleRate = 44_100
     private var resampler: MonoResampler? = null
+    // 字段级 scratch：音频线程每 buffer 复用同一块 FloatArray 与 ByteBuffer 副本，降低长时间直播 GC 压力。
+    private var monoScratch = FloatArray(4_096)
+    private var tapDup: ByteBuffer? = null
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
@@ -125,8 +160,19 @@ internal class TapAudioSink(
     }
 
     override fun handleBuffer(inputBuffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        // super 可能会推进原 buffer 的 position，所以接收前先留一份独立 position/limit 的副本。
-        val tapBuf = if (AudioPcmTap.isActive() && inputBuffer.remaining() > 0) inputBuffer.duplicate() else null
+        // super 可能会推进原 buffer 的 position，所以接收前先记下 position/limit；复用同一块副本避免每 buffer 新建对象。
+        var tapBuf: ByteBuffer? = null
+        if (AudioPcmTap.isActive() && inputBuffer.remaining() > 0) {
+            var dup = tapDup
+            if (dup == null || dup.capacity() < inputBuffer.capacity()) {
+                dup = inputBuffer.duplicate()
+                tapDup = dup
+            }
+            dup.clear()
+            dup.limit(inputBuffer.limit())
+            dup.position(inputBuffer.position())
+            tapBuf = dup
+        }
         val accepted = super.handleBuffer(inputBuffer, presentationTimeUs, encodedAccessUnitCount)
         // 返回 false = 下层没吃下、ExoPlayer 会拿同一个 buffer 重试；此时不能抽头，否则重复。
         if (!accepted || tapBuf == null) return accepted
@@ -135,60 +181,70 @@ internal class TapAudioSink(
     }
 
     private fun tap(buffer: ByteBuffer) {
-        val dup = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-        val remaining = dup.remaining()
-        if (remaining <= 0) return
-        val mono = when (encoding) {
-            C.ENCODING_PCM_FLOAT -> readFloats(dup, channels)
-            C.ENCODING_PCM_8BIT -> readBytes(dup, channels)
-            else -> readShorts(dup, channels)
+        buffer.order(ByteOrder.LITTLE_ENDIAN)
+        if (buffer.remaining() <= 0) return
+        val monoCount = when (encoding) {
+            C.ENCODING_PCM_FLOAT -> readFloats(buffer, channels)
+            C.ENCODING_PCM_8BIT -> readBytes(buffer, channels)
+            else -> readShorts(buffer, channels)
         }
-        if (mono.isEmpty()) return
+        if (monoCount <= 0) return
         val shorts = if (sampleRate == TARGET_SAMPLE_RATE) {
-            ShortArray(mono.size) { i -> (mono[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
+            val out = ShortArray(monoCount)
+            for (i in 0 until monoCount) {
+                out[i] = (monoScratch[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+            }
+            out
         } else {
             val r = resampler ?: MonoResampler(sampleRate, TARGET_SAMPLE_RATE).also { resampler = it }
-            r.process(mono)
+            r.process(monoScratch, monoCount)
         }
         if (shorts.isNotEmpty()) AudioPcmTap.push(shorts)
     }
 
-    private fun readShorts(buf: ByteBuffer, ch: Int): FloatArray {
+    private fun ensureMonoScratch(frames: Int) {
+        if (monoScratch.size < frames) monoScratch = FloatArray(maxOf(frames, monoScratch.size * 2))
+    }
+
+    private fun readShorts(buf: ByteBuffer, ch: Int): Int {
         val sb = buf.asShortBuffer()
         val frames = sb.remaining() / ch
-        if (frames <= 0) return FloatArray(0)
-        val out = FloatArray(frames)
+        if (frames <= 0) return 0
+        ensureMonoScratch(frames)
+        val out = monoScratch
         for (i in 0 until frames) {
             var sum = 0f
             for (c in 0 until ch) sum += sb.get() / 32768f
             out[i] = sum / ch
         }
-        return out
+        return frames
     }
 
-    private fun readFloats(buf: ByteBuffer, ch: Int): FloatArray {
+    private fun readFloats(buf: ByteBuffer, ch: Int): Int {
         val fb = buf.asFloatBuffer()
         val frames = fb.remaining() / ch
-        if (frames <= 0) return FloatArray(0)
-        val out = FloatArray(frames)
+        if (frames <= 0) return 0
+        ensureMonoScratch(frames)
+        val out = monoScratch
         for (i in 0 until frames) {
             var sum = 0f
             for (c in 0 until ch) sum += fb.get()
             out[i] = sum / ch
         }
-        return out
+        return frames
     }
 
-    private fun readBytes(buf: ByteBuffer, ch: Int): FloatArray {
+    private fun readBytes(buf: ByteBuffer, ch: Int): Int {
         val frames = buf.remaining() / ch
-        if (frames <= 0) return FloatArray(0)
-        val out = FloatArray(frames)
+        if (frames <= 0) return 0
+        ensureMonoScratch(frames)
+        val out = monoScratch
         for (i in 0 until frames) {
             var sum = 0f
             for (c in 0 until ch) sum += ((buf.get().toInt() and 0xFF) - 128) / 128f
             out[i] = sum / ch
         }
-        return out
+        return frames
     }
 
     companion object {
