@@ -151,3 +151,12 @@ cargo test -p mt-mobile; cargo clippy -p mt-mobile -p mt-mobile-jni --all-target
 5. **氛围背景**：在既有调色板内做柔和渐变/光晕，必要时叠 2–4% 透明度细颗粒；禁止引入网页模板常见"紫蓝 AI 渐变"、无关装饰和过多强调色。
 6. **微交互**：悬停上浮 1–2px/轻微提亮、按下 scale 0.98 物理反馈、150–300ms 自定义缓动；入场 staggered 只用于有意义的首屏；全部改动必须 60fps 验证。
 7. **红线**：不因"高级感"改字体族/主色/布局骨架；不照搬网上的具体 hex、字体与装饰；所有材质和动效都翻译回我们的 `Palette` token 与真壳 CSS 依据。
+
+### 9.2 文案与去 AI slop 原则
+
+> **Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.**
+
+- 界面让标题、分段条、图标、状态值与布局自己表达信息；不要用副标题、口号、操作说明、空态教程、技术脚注弥补层级问题。
+- 删除多余的 `supporting` / helper / description 文案：不重复解释控件、不把操作写成说明书、不暴露内部实现术语（RSS / GPU / VDOM 等）；保留功能性标签、真实错误、必要确认和可访问性描述。
+- 空态只保留当前状态（如「还没有下载。」），不再教用户一步步怎么操作；允许布局和已有按钮自解释。
+- 用户只说「丑 / 像说明书」时，优先做现有原型的文案减法与实现偏差修复，不自行另起视觉方向或换配色。
