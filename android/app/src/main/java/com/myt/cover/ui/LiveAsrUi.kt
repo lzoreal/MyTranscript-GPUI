@@ -55,9 +55,10 @@ private val LiveErrorColor = Color(0xFFC96363)
 @Composable
 fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     val err = vm.liveErr
+    val stream = vm.liveStream
     val lead = vm.advanceSecs
     val ahead = vm.liveAheadSec.coerceAtLeast(0.0)
-    val pct = if (err) 0f else LiveAsrRules.progressPct(ahead, lead)
+    val pct = if (err) 0f else vm.liveProgress.coerceIn(0f, 1f)
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
@@ -90,16 +91,19 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (!err && lead > 0) {
+            if (!err && (stream || lead > 0)) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .background(Tokens.Accent.copy(alpha = 0.12f))
                         .padding(horizontal = 5.dp, vertical = 2.dp)
-                        .iconDescription("识别进度已跑到播放前面多少秒（设置 → 实时字幕提前量）"),
+                        .iconDescription(
+                            if (stream) "直播流按播放进度实时识别，没有提前量"
+                            else "识别进度已跑到播放前面多少秒（设置 → 实时字幕提前量）"
+                        ),
                 ) {
                     Text(
-                        text = "已提前 ${ahead.roundToInt()} 秒",
+                        text = if (stream) "跟随直播" else "已提前 ${ahead.roundToInt()} 秒",
                         color = Tokens.Accent,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
@@ -118,7 +122,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                 text = if (err) "关闭" else "停止",
                 color = Tokens.Accent,
                 weight = FontWeight.SemiBold,
-                description = "停止本次实时识别并恢复原文字稿",
+                description = if (stream) "停止本次实时识别" else "停止本次实时识别并恢复原文字稿",
             ) { vm.liveStop() }
         }
         if (!err) {
@@ -180,6 +184,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
     val lines = vm.liveLines
     val err = vm.liveErr
     val text = vm.liveText
+    val stream = vm.liveStream
     val listState = rememberLazyListState()
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) {
@@ -213,7 +218,11 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
                 )
                 if (!err) {
                     Text(
-                        text = "每约 5 秒识别一批，第一行出来需要几秒；结果只保留在本次会话，不写回文字稿。",
+                        text = if (stream) {
+                            "每约 5 秒识别一批，第一行出来需要几秒；直播识别结果只保留在本次会话，不会保存。"
+                        } else {
+                            "每约 5 秒识别一批，第一行出来需要几秒；结果只保留在本次会话，不写回文字稿。"
+                        },
                         color = Tokens.T3,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,

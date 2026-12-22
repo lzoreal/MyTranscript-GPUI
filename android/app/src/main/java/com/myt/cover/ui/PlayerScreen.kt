@@ -817,6 +817,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val context = LocalContext.current
     val state = vm.playbackState
     val mediaId = vm.radioMediaId(station)
+    val liveHere = vm.liveOn && vm.liveEpisodeId == mediaId
     val isCurrent = state.currentMediaId == mediaId
     val playing = isCurrent && state.isPlaying
     val loading = isCurrent && state.isBuffering
@@ -948,6 +949,36 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (liveHere) {
+                    // 直播电台的「实时识别」区（对齐单集阅读页的 live 条 + 实时行视图）：
+                    // 直播流不可预读，跟随播放器音频输出逐批识别，只在本次会话显示。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                    ) {
+                        Text(
+                            text = "实时识别",
+                            color = Tokens.T1,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                        LiveAsrBar(vm)
+                        Spacer(Modifier.height(8.dp))
+                        val liveShape = RoundedCornerShape(14.dp)
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(320.dp)
+                                .clip(liveShape)
+                                .background(Color(0x6610171E))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.08f), liveShape),
+                        ) {
+                            LiveAsrTranscript(vm)
+                        }
+                    }
+                }
                 if (nowPlaying != null) {
                     val secondary = nowPlaying.secondary
                     Column(
@@ -1204,6 +1235,21 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     ) {
                         vm.togglePlay()
                         sheet = null
+                    }
+                    if (vm.moduleLiveAsr) {
+                        SheetRow(
+                            label = if (liveHere) "停止实时识别" else "实时识别",
+                            supporting = if (liveHere) {
+                                "运行中 · 跟随直播逐批识别，点此停止（实时识别区在播放页顶部）"
+                            } else {
+                                "本机实时识别当前直播：每约 5 秒识别一批，只在本次会话显示，不写回文字稿"
+                            },
+                            selected = liveHere,
+                            value = if (liveHere) "停止" else null,
+                        ) {
+                            vm.liveToggle()
+                            sheet = null
+                        }
                     }
                     SheetRow(
                         label = "重试当前直播流",
