@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -338,7 +340,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 singleLine = true,
                                 textStyle = SettingsSearchTextStyle,
                                 cursorBrush = SolidColor(Tokens.Accent),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索设置项" },
                             )
                         }
                         if (query.isNotEmpty()) {
@@ -1360,7 +1362,7 @@ private fun SettingsInputBox(
             singleLine = true,
             textStyle = SettingsFieldTextStyle,
             cursorBrush = SolidColor(Tokens.Accent),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
         )
     }
 }

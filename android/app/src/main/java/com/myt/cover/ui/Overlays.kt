@@ -1278,7 +1278,8 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             cursorBrush = SolidColor(Tokens.Accent),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .focusRequester(focusRequester),
+                                .focusRequester(focusRequester)
+                                .semantics { contentDescription = "搜索节目、单集" },
                         )
                     }
                     if (query.isNotEmpty()) {

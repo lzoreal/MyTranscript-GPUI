@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,7 +122,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             onClick = { vm.openReader(ep.id) },
                             primary = false,
                             modifier = Modifier.weight(1f),
-                            height = 46.dp,
+                            height = 48.dp,
                         )
                     }
                     // 动作胶囊单行横滑（对齐原型 .mp-epchips），右侧渐隐提示还有后续动作。
@@ -311,7 +312,9 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .cleanClick { vm.openReaderAt(ep.id, line.startSec) }
+                                        .heightIn(min = 48.dp)
+                                        .cleanClick { vm.openReaderAt(ep.id, line.startSec) },
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
                                     Text(
                                         text = line.en,
@@ -379,7 +382,7 @@ private fun EpisodePlayPill(vm: AppViewModel, ep: com.myt.cover.model.Episode, m
         icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
         onClick = { vm.onEpisodePlayClicked(ep) },
         modifier = modifier,
-        height = 46.dp,
+        height = 48.dp,
     )
 }
 
@@ -456,3 +459,4 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
         }
     }
 }
+

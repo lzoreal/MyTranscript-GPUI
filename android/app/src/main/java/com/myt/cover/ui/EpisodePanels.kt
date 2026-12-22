@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -274,7 +277,7 @@ private fun AdRangeRow(
             modifier = Modifier.padding(top = 3.dp),
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -350,7 +353,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                     singleLine = true,
                     textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
                     cursorBrush = SolidColor(Tokens.Accent),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "问这一集" },
                 )
             }
             if (query.isNotEmpty()) {
@@ -780,7 +783,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
                         singleLine = true,
                         textStyle = TextStyle(color = Tokens.T1, fontSize = 12.sp),
                         cursorBrush = SolidColor(Tokens.Accent),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "复述这一句" },
                     )
                 }
                 PrimaryPill(
@@ -819,3 +822,4 @@ fun RepeatStatusRow(vm: AppViewModel, modifier: Modifier = Modifier) {
         )
     }
 }
+

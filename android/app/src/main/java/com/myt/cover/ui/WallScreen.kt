@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -115,9 +117,9 @@ private val WallSegBorderBrush = Brush.verticalGradient(
 )
 private val WallHeaderGapColor = Color(0xFF0D1217)
 private val WallHeroScrimBrush = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = 0.76f),
-    0.40f to Color.Black.copy(alpha = 0.20f),
-    1f to Color.Black.copy(alpha = 0.66f),
+    0f to Color.Black.copy(alpha = 0.84f),
+    0.42f to Color.Black.copy(alpha = 0.28f),
+    1f to Color.Black.copy(alpha = 0.78f),
 )
 
 internal val ROWS = arrayOf(
@@ -1063,9 +1065,7 @@ private fun HeroCell(
                 )
                 Box(
                     modifier = Modifier
-                        .cleanClick(onClick = onOpenContinue)
                         .clip(RoundedCornerShape(999.dp))
-                        .semantics { contentDescription = "继续收听列表" }
                         // 亮黄封面上 0.18 白底只有 4.03:1，改半透明黑底承托白字。
                         .background(Color.Black.copy(alpha = 0.42f))
                         .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
@@ -1087,12 +1087,22 @@ private fun HeroCell(
                     letterSpacing = (-0.2).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 3f)),
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 HeroProgressRow(vm, episode)
             }
         }
+        // 「全部 ›」视觉胶囊保持紧凑，命中区用独立 48dp 透明槽，不挤压 Tiny 档 Hero 的信息密度。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = -(if (compact) 2.dp else 38.dp), y = 0.dp)
+                .requiredSize(width = 48.dp, height = 64.dp)
+                .iconDescription("继续收听列表")
+                .cleanClick(onClick = onOpenContinue),
+        )
         if (!compact) {
             HeroPlayBadge(vm, episode, Modifier.align(Alignment.CenterEnd))
         }
@@ -1616,3 +1626,5 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
         MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
     }
 }
+
+

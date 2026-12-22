@@ -43,6 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,7 +154,7 @@ fun LibraryScreen(vm: AppViewModel) {
                         singleLine = true,
                         textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
                         cursorBrush = SolidColor(Tokens.Accent),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "在我的播客中搜索" },
                     )
                 }
                 if (vm.libraryQuery.isNotEmpty()) {
@@ -338,7 +340,7 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                         singleLine = true,
                         textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
                         cursorBrush = SolidColor(Tokens.Accent),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "粘贴 RSS 地址或节目链接" },
                     )
                 }
                 if (input.isNotEmpty()) {

@@ -149,6 +149,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             Text("排行榜", color = Tokens.T1, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .cleanClick { vm.discoverChartOpen = true }
                                     .padding(horizontal = 8.dp, vertical = 5.dp),

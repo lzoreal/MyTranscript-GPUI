@@ -275,7 +275,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                                 singleLine = true,
                                 textStyle = remember { TextStyle(color = Tokens.T1, fontSize = 15.sp) },
                                 cursorBrush = SolidColor(Tokens.Accent),
-                                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).semantics { contentDescription = "在这一集里查找" },
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
@@ -767,7 +767,7 @@ private fun ReaderTabBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(40.dp)
+                        .height(48.dp)
                         .cleanClick(pressScale = 0.98f, onClick = { onSelect(key) }),
                     contentAlignment = Alignment.Center,
                 ) {

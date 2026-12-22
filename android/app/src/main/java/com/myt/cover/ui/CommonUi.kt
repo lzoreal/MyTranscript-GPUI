@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -56,6 +57,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -64,7 +66,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -73,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -279,11 +281,11 @@ fun FilterChip(
         label = "chipStroke",
     )
     val padH = horizontalPadding ?: if (compact) 11.dp else 14.dp
-    // L1：外层占位 ≥48dp 命中区（视觉胶囊仍保持 34/36dp 高，居中绘制），FlowRow 里自动折行不互相挤压。
+    // L1：显式 48dp 布局命中槽（水平滚动容器里 M3 minimumInteractiveComponentSize 会失效），
+    // 视觉胶囊仍保持 34/36dp 高居中绘制；pop 动效放到内层，缩放不改变可点/读屏边界。
     Box(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .popWhenSelected(selected)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .cleanClick(onClick = onClick)
             .semantics {
                 role = Role.Button
@@ -293,6 +295,7 @@ fun FilterChip(
     ) {
         Row(
             modifier = Modifier
+                .popWhenSelected(selected)
                 .height(height)
                 .clip(shape)
                 .background(bg)
@@ -393,7 +396,8 @@ fun GlassSheet(
                 .matchParentSize()
                 .graphicsLayer { alpha = enter }
                 .background(Color.Black.copy(alpha = 0.60f))
-                .cleanClick(role = null, pressScale = 1f, onClick = dismiss)
+                // 遮罩只负责点外关闭：用 pointerInput 而不是 clickable，避免读屏/自动化多出一个无标签可点节点。
+                .pointerInput(Unit) { detectTapGestures { dismiss() } }
         )
         val topShape = RoundedCornerShape(topStart = Radius.Sheet, topEnd = Radius.Sheet)
         // 实色底：背景页面文字不再穿透浮层（此前 0xE6→0xD4 透明渐变 + 玻璃内透会把底层设置项叠进前景）。

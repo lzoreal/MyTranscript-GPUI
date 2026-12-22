@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -234,7 +236,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                     singleLine = true,
                     textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
                     cursorBrush = SolidColor(Tokens.Accent),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "粘贴音频直链" },
                 )
             }
             val err = vm.localLinkError
