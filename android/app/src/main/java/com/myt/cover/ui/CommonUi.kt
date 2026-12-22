@@ -253,24 +253,24 @@ fun FilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 32.dp,
+    height: Dp = 34.dp,
     compact: Boolean = false,
     icon: MpIconKind? = null,
     horizontalPadding: Dp? = null,
 ) {
     val shape = RoundedCornerShape(Radius.Pill)
     val fg by animateColorAsState(
-        targetValue = if (selected) Tokens.T1 else if (compact) Tokens.T2 else Tokens.T2,
+        targetValue = if (selected) Tokens.Ink else Tokens.T2,
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipFg",
     )
     val bg by animateColorAsState(
-        targetValue = if (selected) Color.White.copy(alpha = 0.16f) else Tokens.Card,
+        targetValue = if (selected) Tokens.T1 else Tokens.Card,
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipBg",
     )
     val stroke by animateColorAsState(
-        targetValue = if (selected) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f),
+        targetValue = if (selected) Color.Transparent else Color.White.copy(alpha = 0.07f),
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipStroke",
     )
@@ -372,19 +372,20 @@ fun GlassSheet(
         ),
         label = "sheetEnter",
     )
-    val glassQuality = LocalGlassQuality.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = enter }
-                .background(Color.Black.copy(alpha = 0.50f))
+                .background(Color.Black.copy(alpha = 0.60f))
                 .cleanClick(role = null, pressScale = 1f, onClick = dismiss)
         )
         val topShape = RoundedCornerShape(topStart = Radius.Sheet, topEnd = Radius.Sheet)
+        // 实色底：背景页面文字不再穿透浮层（此前 0xE6→0xD4 透明渐变 + 玻璃内透会把底层设置项叠进前景）。
+        // 保留顶部 0.30 高光描边与底部抬升边，玻璃感只做在边缘与按压反馈上。
         val sheetFillBrush = remember {
             Brush.verticalGradient(
-                listOf(Color(0xE61A222A), Color(0xD40E1319))
+                listOf(Color(0xFF131A21), Color(0xFF0A0F14))
             )
         }
         val sheetBorderBrush = remember {
@@ -405,7 +406,6 @@ fun GlassSheet(
                 }
                 .clip(topShape)
                 .background(sheetFillBrush)
-                .liquidGlassSurface(cornerRadius = Radius.Sheet, tint = Color(0xFF161C23), tintAlpha = 0.32f, quality = glassQuality)
                 .border(
                     width = 0.75.dp,
                     brush = sheetBorderBrush,
