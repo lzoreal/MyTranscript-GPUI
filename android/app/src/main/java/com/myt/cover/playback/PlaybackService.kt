@@ -43,10 +43,17 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // 按播放源动态切唤醒模式：网络流才持网络锁，本地/下载单集不保持 WiFi 常亮。
+                player.setWakeMode(
+                    if (WakeModeRules.isNetworkStream(mediaItem?.localConfiguration?.uri?.toString())) {
+                        C.WAKE_MODE_NETWORK
+                    } else {
+                        C.WAKE_MODE_LOCAL
+                    }
+                )
                 IcyMetadataBus.clear()
             }
 
