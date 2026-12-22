@@ -61,9 +61,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
+import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.GlassBackdropHost
+import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.RefreshRateController
 import com.myt.cover.feature.ui.shouldShowAppDock
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
@@ -105,6 +108,7 @@ import com.myt.cover.ui.motionDepth
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
     private var fullyDrawnReported = false
+    private var previousDisplayModeId: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -139,6 +143,17 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.onHostStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        previousDisplayModeId = window.attributes.preferredDisplayModeId
+        RefreshRateController.apply(window)
+    }
+
+    override fun onPause() {
+        RefreshRateController.restore(window, previousDisplayModeId)
+        super.onPause()
     }
 
     override fun onStop() {
@@ -180,11 +195,13 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
     val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val backdropHost = remember { GlassBackdropHost() }
     backdropHost.layer = backdropLayer
+    val backdropPaused = remember { mutableStateOf(false) }
     CompositionLocalProvider(
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
         LocalGlassBackdrop provides backdropHost,
         LocalGlassQuality provides vm.glassQualityMode,
+        LocalBackdropPause provides backdropPaused,
     ) {
         Box(Modifier.fillMaxSize().background(Tokens.Ink)) {
             when {
@@ -218,8 +235,17 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                         Modifier
                             .fillMaxSize()
                             .drawWithContent {
-                                backdropLayer.record { this@drawWithContent.drawContent() }
-                                drawLayer(backdropLayer)
+                                val recordBackdrop = !backdropPaused.value &&
+                                    !searchOpen && !vm.isMeOpen && !vm.isPlayerOpen &&
+                                    vm.glassQualityMode != GlassQuality.OFF &&
+                                    vm.screen == Screen.Wall &&
+                                    (vm.currentEpisode() != null || vm.liveStation() != null)
+                                if (recordBackdrop) {
+                                    backdropLayer.record { this@drawWithContent.drawContent() }
+                                    drawLayer(backdropLayer)
+                                } else {
+                                    drawContent()
+                                }
                             },
                     ) {
                     AnimatedContent(

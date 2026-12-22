@@ -142,7 +142,8 @@ fun AppDock(
     val live = vm.liveStation()
     if (ep == null && live == null) return
     val expanded = vm.dockExpanded
-    val dockFrosted = !searchOpen && (vm.screen == Screen.Wall || vm.screen is Screen.EpisodeDetail || vm.screen is Screen.ShowDetail)
+    // 真实后景采样只在封面墙启用：其余页面/转场/搜索/我的 不做整层离屏录制与全屏模糊，保障 120Hz 帧预算。
+    val dockFrosted = !searchOpen && vm.screen == Screen.Wall
     val activeTab = when {
         searchOpen -> "search"
         vm.screen == Screen.Radio -> "radio"
@@ -577,7 +578,13 @@ private fun DockPill(
             )
             .onGloballyPositioned { dockRootPos = it.positionInRoot() }
             .clip(shape)
-            .liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 14.dp, saturation = 1.8f, quality = glassQuality)
+            .then(
+                if (frosted && glassQuality != GlassQuality.OFF) {
+                    Modifier.liquidGlassBackdrop(backdropHost, dockRootPos, blurRadius = 26.dp, cornerRadius = 999.dp, refraction = 14.dp, saturation = 1.8f, quality = glassQuality)
+                } else {
+                    Modifier
+                }
+            )
             .background(if (frosted && glassQuality != GlassQuality.OFF) DockPillFillBrush else DockPillOpaqueFillBrush)
             .background(DockPillSheenBrush)
             .liquidGlassSurface(circle = true, tint = Color(0xFF161D25), tintAlpha = if (frosted) 0.30f else 0.46f, press = dockPress, quality = glassQuality)

@@ -92,6 +92,19 @@ $env:ANDROID_SERIAL = 'emulator-5554'
 4. **滚动期间挂起后景模糊**：`pointerInput` 首次拖动即置 `scrolling=true`（只在 `graphicsLayer` 绘制阶段读取，不触发组合），抬手后 260ms 恢复真实模糊；滚动中玻璃片退化为静态半透明底，静止后恢复完整玻璃效果。该改动把 `wallScrollFrames` P50 CPU 从 22.8 ms 降到 11.3 ms、P50 帧超支从 13.6 ms 降到 5.2 ms。
 5. **底栏 backdrop 仅组合可见相交格**：按每个玻璃层的 `origin/size` 与 4 格窗口最大平移量保守外扩，替代原先按整屏可见范围全量铺 `CoverImage`。
 
+#### 120Hz 目标优化（2026-12-22，待真机复测）
+
+针对 120Hz 的 8.33ms 帧预算，追加以下改动（真机当前离线，尚未产出 120Hz 口径实测表）：
+
+1. **请求 120Hz 显示模式**：`RefreshRateController` 在 `onResume` 按当前分辨率选择最高支持刷新率（封顶 120Hz），写入 `preferredDisplayModeId` 与 `preferredRefreshRate`，`onPause` 恢复进入前模式；纯选择规则有 `RefreshRateControllerTest` 覆盖。
+2. **整层离屏录制按需启用**：`MainActivity` 根层 `drawWithContent` 原先对每个页面、每帧都录一份全屏 `GraphicsLayer` 再合成；现在只在封面墙且底栏可见、未滚动、未开搜索/我的/播放器时录制，其余页面直接绘制，消除一整遍全屏离屏拷贝。
+3. **底栏后景采样只在封面墙启用**：非封面墙（节目/单集详情、我的、设置、阅读器、电台、搜索等）不再触发 `liquidGlassBackdrop` 的全屏 RenderEffect 模糊；底栏使用不透明玻璃填充，保留中性玻璃材质。
+4. **滚动期间同时暂停底栏采样与根层录制**：`LocalBackdropPause` 与 `scrolling` 同步置位，拖动/惯性期间 `liquidGlassBackdrop` 直接跳过 `drawLayer`，根层 `drawWithContent` 跳过离屏录制；抬手 260ms 后恢复。
+5. **主墙瓦片按视口裁剪**：4 格粗桶仍保留以避免频繁重组，但桶内每个格子用 `derivedStateOf` 判断是否在视口 ±1 格外，只组合/绘制可见瓦片（4 栏手机从 ~100 个渲染格降到 ~30 个）。
+6. **Macrobenchmark 适配**：`motionTransitionsFrames` 的「我的」浮层锚点从已被重排移除的「返回」改为常显文本「本月收听」。
+
+**待真机复测**：PowerShell `adb install -r` 真机 release 后，在 120Hz 模式下复跑 `PerfBenchmark` 全部交互帧用例（`FrameTimingMetric` 此时按 8.33ms 预算计超支），按 P50/P90/P95/P99 判断是否达到 120fps；若 P90+ 仍超支，下一步是把主墙改为单 Canvas 直绘或进一步降低瓦片模糊/阴影层。
+
 #### 真机验收结论
 
 - **已达标**：启动（冷/温/热 TTID/TTFD）、阅读器滚动（P50 负超支）、海报墙滚动相对基线大幅改善（P50 CPU 25.3→11.3 ms、帧超支 28.1→5.2 ms，约降 81%–96%）。

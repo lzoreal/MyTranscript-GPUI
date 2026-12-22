@@ -224,11 +224,11 @@ class PerfBenchmark {
             val meButton = device.wait(Until.findObject(By.desc("我的")), 1_500L)
             assertNotNull("海报墙「我的」入口未找到", meButton)
             meButton!!.click()
-            assertTrue("我的浮层未打开", device.wait(Until.hasObject(By.desc("返回")), 2_000L))
+            assertTrue("我的浮层未打开", device.wait(Until.hasObject(By.text("本月收听")), 2_000L))
             device.waitForIdle()
             Thread.sleep(300L)
             device.pressBack()
-            assertTrue("我的浮层未关闭", device.wait(Until.gone(By.desc("返回")), 2_000L))
+            assertTrue("我的浮层未关闭", device.wait(Until.gone(By.text("本月收听")), 2_000L))
             device.waitForIdle()
             Thread.sleep(300L)
 

@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -179,10 +180,17 @@ class GlassBackdropHost {
 val LocalGlassBackdrop = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdropHost?> { null }
 
 /**
+ * 封面墙拖动/惯性期间置 true：暂停底栏的后景整层录制与模糊采样，
+ * 抬手静止约 260ms 后恢复，避免滚动时每帧多做一次全屏离屏录制 + 高斯模糊。
+ */
+val LocalBackdropPause = androidx.compose.runtime.compositionLocalOf { androidx.compose.runtime.mutableStateOf(false) }
+
+/**
  * 真实后景采样：把根页面已录制的 GraphicsLayer 按玻璃在根坐标系的位置偏移采样到玻璃下方。
  * API 33+ 走「内层高斯模糊 + 外层 AGSL 边缘位移/色散」的 RenderEffect 链，模拟玻璃边缘折射；
  * API 31-32 仅做高斯模糊；API 31 以下直接跳过，保留原有半透明兜底材质。
  */
+@Composable
 fun Modifier.liquidGlassBackdrop(
     host: GlassBackdropHost?,
     positionInRoot: androidx.compose.ui.geometry.Offset,
@@ -196,6 +204,7 @@ fun Modifier.liquidGlassBackdrop(
 ): Modifier {
     val effective = resolveGlassQuality(quality)
     if (effective == GlassQuality.OFF || Build.VERSION.SDK_INT < 31 || host == null) return this
+    val pausedState = LocalBackdropPause.current
     return this.drawWithCache {
         val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
         val refractPx = refraction.toPx().coerceAtLeast(0f)
@@ -208,6 +217,7 @@ fun Modifier.liquidGlassBackdrop(
         // 原型玻璃：blur(26px) saturate(180%)；标准档仅保留模糊 + 增饱和，不做折射色散。
         val backdropEffect = createBackdropEffect(shader, blurPx, saturation)
         onDrawBehind {
+            if (pausedState.value) return@onDrawBehind
             val layer = host.layer ?: return@onDrawBehind
             if (positionInRoot == androidx.compose.ui.geometry.Offset.Zero) return@onDrawBehind
             val w = size.width

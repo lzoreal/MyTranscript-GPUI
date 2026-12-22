@@ -2,6 +2,7 @@ package com.myt.cover.ui
 
 import com.myt.cover.feature.ui.glassSaturatedBlurEffect
 import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.resolveGlassQuality
@@ -40,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -352,6 +354,12 @@ private fun WallContent(vm: AppViewModel) {
         // 再恢复真实模糊。该状态只在 pointerInput 写入、在 graphicsLayer 里按绘制阶段读取，
         // 不参与 WallContent 组合，避免手势起止引发整面墙重组。
         val scrolling = remember { mutableStateOf(false) }
+        val backdropPaused = LocalBackdropPause.current
+        DisposableEffect(Unit) {
+            onDispose {
+                backdropPaused.value = false
+            }
+        }
         val scrollSeq = remember { mutableIntStateOf(0) }
         val gestureScope = rememberCoroutineScope()
         // 顶栏磨砂：把顶栏高度的墙面单独画一层再整体 GPU 模糊 + 渐隐，等价于原型 .hdr 的
@@ -435,6 +443,8 @@ private fun WallContent(vm: AppViewModel) {
                             if (pan != Offset.Zero) {
                                 if (!scrolling.value) {
                                     scrolling.value = true
+                                    // 拖动期间同时暂停底栏的真实背景采样与根层离屏录制。
+                                    backdropPaused.value = true
                                     scrollSeq.intValue += 1
                                 }
                                 offsetXState.floatValue -= pan.x
@@ -450,7 +460,10 @@ private fun WallContent(vm: AppViewModel) {
                             val seq = scrollSeq.intValue
                             gestureScope.launch {
                                 delay(260)
-                                if (scrollSeq.intValue == seq) scrolling.value = false
+                                if (scrollSeq.intValue == seq) {
+                                    scrolling.value = false
+                                    backdropPaused.value = false
+                                }
                             }
                         }
                         if (chosen != null && chosen != colsState.value) {
@@ -507,36 +520,53 @@ private fun WallContent(vm: AppViewModel) {
                         val yPx = r * pitch - baseY
                         val wDp = with(density) { wPx.toDp() }
                         val cellKey = "$r:$b:$k"
-
-                        Box(
-                            modifier = Modifier
-                                .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
-                                .size(wDp, cellDp),
+                        // 桶窗口按 4 格对齐避免频繁重组，但只真正组合/绘制视口附近（外扩约 1 格）的瓦片：
+                        // 原先 4 格桶会在 4 栏手机上同时挂着 ~100 个瓦片，远超可见的 ~28 个。
+                        val cellVisible by remember(
+                            cellKey, col, r, pitch, wPx, widthPx, heightPx, homeY,
                         ) {
-                            androidx.compose.runtime.key(cellKey) {
-                                when {
-                                    hero && currentEp != null && currentShow != null -> {
-                                        HeroCell(
-                                            vm = vm,
-                                            episode = currentEp,
-                                            show = currentShow,
-                                            compact = wallDensity == WallRules.Density.Tiny,
-                                            onOpenContinue = { showContinueSheet = true },
-                                        )
+                            derivedStateOf {
+                                val ox = offsetXState.floatValue
+                                val oy = offsetYState.value ?: homeY
+                                val margin = pitch
+                                val left = col * pitch
+                                val top = r * pitch
+                                left + wPx > ox - margin && left < ox + widthPx + margin &&
+                                    top + cellPx > oy - margin && top < oy + heightPx + margin
+                            }
+                        }
+
+                        if (cellVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+                                    .size(wDp, cellDp),
+                            ) {
+                                androidx.compose.runtime.key(cellKey) {
+                                    when {
+                                        hero && currentEp != null && currentShow != null -> {
+                                            HeroCell(
+                                                vm = vm,
+                                                episode = currentEp,
+                                                show = currentShow,
+                                                compact = wallDensity == WallRules.Density.Tiny,
+                                                onOpenContinue = { showContinueSheet = true },
+                                            )
+                                        }
+                                        asCard -> WallCardCell(
+                                            show = show,
+                                            density = wallDensity,
+                                            latestTitle = vm.episodesOf(show.id).firstOrNull()?.title,
+                                            unread = unreadMap[show.id] ?: 0,
+                                        ) { vm.openShow(show.id) }
+                                        else -> WallCoverCell(
+                                            show = show,
+                                            span = sp,
+                                            density = wallDensity,
+                                            playing = playingShowId == show.id,
+                                            unread = unreadMap[show.id] ?: 0,
+                                        ) { vm.openShow(show.id) }
                                     }
-                                    asCard -> WallCardCell(
-                                        show = show,
-                                        density = wallDensity,
-                                        latestTitle = vm.episodesOf(show.id).firstOrNull()?.title,
-                                        unread = unreadMap[show.id] ?: 0,
-                                    ) { vm.openShow(show.id) }
-                                    else -> WallCoverCell(
-                                        show = show,
-                                        span = sp,
-                                        density = wallDensity,
-                                        playing = playingShowId == show.id,
-                                        unread = unreadMap[show.id] ?: 0,
-                                    ) { vm.openShow(show.id) }
                                 }
                             }
                         }
