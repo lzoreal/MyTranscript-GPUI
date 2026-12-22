@@ -99,7 +99,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Box(Modifier.padding(horizontal = 8.dp)) {
                         ToggleRow(
                             label = "连文字稿一起存",
-                            supporting = "下载完成后把在线文字稿一并缓存到本机（files/transcripts），离线也能读；关闭后只存音频",
+                            supporting = "下载完成后把在线文字稿一并存到本机，离线也能读；关闭后只存音频",
                             checked = vm.downloadTranscript,
                             onCheckedChange = { vm.applyDownloadTranscript(it) },
                         )
@@ -147,7 +147,8 @@ fun DownloadsScreen(vm: AppViewModel) {
                 }
                 item(key = "note") {
                     Spacer(Modifier.height(6.dp))
-                    GlassNote("下载的单集文件保存在应用私有目录（files/downloads），先写 .part 分片，支持 HTTP Range 断点续传；任务清单保存在 tasks.json，进程被杀或退出后重新打开会自动继续未完成任务。下载完成后若开启「连文字稿一起存」，会把在线文字稿一并缓存到本机（files/transcripts），离线也能读；内置稿与离线 ASR 稿本就可离线读取。离线时播放器优先读取本地文件；点 × 才取消下载并清理分片，删除只删本机文件，不影响订阅与收听进度。")
+                    // M4：删除 files/downloads、.part、HTTP Range、tasks.json 等实现细节，只留用户需要知道的结果。
+                    GlassNote("下载的音频保存在本机，离线也能播放；下载中断后重新打开会自动继续。点 × 取消下载，删除只清理本机文件，不影响订阅与收听进度。")
                 }
             }
         }

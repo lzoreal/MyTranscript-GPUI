@@ -175,7 +175,7 @@ fun QueueScreen(vm: AppViewModel) {
                     ) {
                         MpIcon(MpIconKind.Info, Modifier.size(15.dp), Tokens.T3)
                         Text(
-                            text = "队列播完后自动停止。点 ≡ 或 ↑ ↓ 可调整顺序，✕ 移出队列。",
+                            text = "队列播完后自动停止。用每行的 ↑ ↓ 调整顺序，✕ 移出队列。",
                             color = Tokens.T3,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
@@ -230,6 +230,7 @@ private fun QueueRow(
                     color = dim,
                     fontSize = 13.sp,
                     modifier = Modifier
+                        .iconDescription("上移")
                         .cleanClick(enabled = index > 0) { onMoveUp() }
                         .padding(horizontal = 3.dp, vertical = 1.dp),
                 )
@@ -238,15 +239,18 @@ private fun QueueRow(
                     color = if (index == total - 1) Tokens.T4 else Tokens.T2,
                     fontSize = 13.sp,
                     modifier = Modifier
+                        .iconDescription("下移")
                         .cleanClick(enabled = index < total - 1) { onMoveDown() }
                         .padding(horizontal = 3.dp, vertical = 1.dp),
                 )
             }
+            // L3：去掉不可拖动的「≡」假手柄，改显示真实序号。
             Text(
-                text = "≡",
+                text = (index + 1).toString(),
                 color = Tokens.T3,
-                fontSize = 15.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
         }
         cover()
@@ -279,6 +283,7 @@ private fun QueueRow(
             color = Tokens.T3,
             fontSize = 14.sp,
             modifier = Modifier
+                .iconDescription("移出队列：$title")
                 .cleanClick(onClick = onRemove)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
         )

@@ -133,6 +133,8 @@ fun InboxScreen(vm: AppViewModel) {
                                     color = Tokens.T3,
                                     fontSize = 13.sp,
                                     modifier = Modifier
+                                        // M10：✕ 对 TalkBack 读出动作，而不是“乘号”。
+                                        .iconDescription("忽略这条更新：${ep.title}")
                                         .cleanClick { vm.removeFromInbox(ep.id) }
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                 )

@@ -48,6 +48,11 @@ fun StatsScreen(vm: AppViewModel) {
     val overview = remember(vm.listenLog) { vm.listenOverview() }
     val showMap = remember(vm.data, vm.externalFeedStates) { vm.shows.associateBy { it.id } }
     var selectedDay by remember { mutableIntStateOf(-1) }
+    // L4：默认选中今天（没有今天则选最后一天），打开即可读到数值，不必先点柱子。
+    val defaultDay = remember(overview.weekBars) {
+        overview.weekBars.indexOfLast { it.today }.let { if (it >= 0) it else overview.weekBars.lastIndex }
+    }
+    val activeDay = if (selectedDay == -1) defaultDay else selectedDay
 
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -92,20 +97,20 @@ fun StatsScreen(vm: AppViewModel) {
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f),
                                 )
-                                val sel = overview.weekBars.getOrNull(selectedDay)
+                                val sel = overview.weekBars.getOrNull(activeDay)
                                 Text(
                                     text = when {
-                                        sel == null -> "点柱子看当天合计"
+                                        sel == null -> "最近 7 天合计"
                                         sel.totalMs > 0L -> "${sel.dayOfMonth} 日 · ${StatsRules.formatListened(sel.totalMs)}"
                                         else -> "${sel.dayOfMonth} 日 · 没有收听"
                                     },
-                                    color = Tokens.T3,
+                                    color = Tokens.T2,
                                     fontSize = 12.sp,
                                 )
                             }
                             WeekBarRow(
                                 bars = overview.weekBars,
-                                selected = selectedDay,
+                                selected = activeDay,
                                 onSelect = { selectedDay = if (selectedDay == it) -1 else it },
                                 modifier = Modifier.padding(top = 12.dp),
                             )
@@ -395,42 +400,66 @@ private fun WeekBarRow(
     modifier: Modifier = Modifier,
 ) {
     val maxMs = bars.maxOfOrNull { it.totalMs }?.coerceAtLeast(1L) ?: 1L
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        bars.forEachIndexed { index, bar ->
-            val h = if (bar.totalMs <= 0L) 4.dp else (8f + (bar.totalMs.toFloat() / maxMs) * 44f).dp
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .cleanClick { onSelect(index) }
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.height(52.dp), contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        Modifier
-                            .width(18.dp)
-                            .height(h)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(
-                                when {
-                                    index == selected -> Tokens.Accent
-                                    bar.on -> Tokens.T1
-                                    else -> Color.White.copy(alpha = 0.22f)
-                                }
+    val maxMin = (maxMs / 60_000.0).roundToInt().coerceAtLeast(1)
+    Column(modifier = modifier.fillMaxWidth()) {
+        // L4：给图表一个可读上限刻度，柱顶直接标分钟数。
+        Text(
+            text = "单位：分钟 · 最高 $maxMin 分钟",
+            color = Tokens.T3,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            bars.forEachIndexed { index, bar ->
+                val hasValue = bar.totalMs > 0L
+                val h = if (!hasValue) 4.dp else (8f + (bar.totalMs.toFloat() / maxMs) * 44f).dp
+                val mins = (bar.totalMs / 60_000.0).roundToInt()
+                val isActive = index == selected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .cleanClick { onSelect(index) }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(Modifier.height(56.dp), contentAlignment = Alignment.BottomCenter) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (hasValue) "$mins" else "0",
+                                color = if (isActive) Tokens.T1 else Tokens.T3,
+                                fontSize = 9.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(bottom = 2.dp),
                             )
+                            Box(
+                                Modifier
+                                    .width(18.dp)
+                                    .height(h)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(
+                                        when {
+                                            !hasValue -> Color.White.copy(alpha = 0.08f)
+                                            isActive -> Tokens.Accent
+                                            bar.on -> Tokens.T1
+                                            else -> Color.White.copy(alpha = 0.22f)
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                    Text(
+                        text = bar.label,
+                        color = if (bar.today || isActive) Tokens.T2 else Tokens.T3,
+                        fontSize = 10.sp,
+                        fontWeight = if (bar.today || isActive) FontWeight.Bold else FontWeight.Normal,
                     )
                 }
-                Text(
-                    text = bar.label,
-                    color = if (bar.today || index == selected) Tokens.T2 else Tokens.T3,
-                    fontSize = 10.sp,
-                    fontWeight = if (bar.today || index == selected) FontWeight.Bold else FontWeight.Normal,
-                )
             }
         }
     }
