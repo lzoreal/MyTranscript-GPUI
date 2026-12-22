@@ -1469,6 +1469,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
         vm.inboxItems().count { it.first.id !in vm.inboxReadIds }
     }
     val historyCount = remember(vm.listenLog) { vm.listenHistory().size }
+    BackHandler(enabled = !showAllFunctions, onBack = onClose)
     fun badge(n: Int): String? = if (n > 0) (if (n > 99) "99+" else "$n") else null
     Box(Modifier.fillMaxSize()) {
         UtilityTintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
