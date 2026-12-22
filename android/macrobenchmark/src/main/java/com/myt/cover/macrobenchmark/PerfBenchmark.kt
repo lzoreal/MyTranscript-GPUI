@@ -188,6 +188,54 @@ class PerfBenchmark {
         }
     }
 
+    @Test
+    fun motionTransitionsFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchWall() },
+        ) {
+            val h = device.displayHeight
+            val show = visible(By.desc("The Daily"), minTop = h / 5)
+            assertNotNull("海报墙 The Daily 不可见", show)
+            show!!.click()
+            assertTrue("节目详情 push 未完成", device.wait(Until.hasObject(By.text("最新一集")), 3_000L))
+            device.waitForIdle()
+            Thread.sleep(450L)
+            device.pressBack()
+            assertTrue("节目详情 pop 未回到海报墙", device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 3_000L))
+            device.waitForIdle()
+            Thread.sleep(450L)
+
+            val meButton = device.wait(Until.findObject(By.desc("我的")), 1_500L)
+            assertNotNull("海报墙「我的」入口未找到", meButton)
+            meButton!!.click()
+            assertTrue("我的浮层未打开", device.wait(Until.hasObject(By.desc("返回")), 2_000L))
+            device.waitForIdle()
+            Thread.sleep(300L)
+            device.pressBack()
+            assertTrue("我的浮层未关闭", device.wait(Until.gone(By.desc("返回")), 2_000L))
+            device.waitForIdle()
+            Thread.sleep(300L)
+
+            val searchButton = device.wait(Until.findObject(By.desc("搜索（长按更多）")), 1_500L)
+            assertNotNull("海报墙搜索入口未找到", searchButton)
+            searchButton!!.click()
+            assertTrue("搜索浮层未打开", device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 2_500L))
+            device.waitForIdle()
+            Thread.sleep(300L)
+            val close = device.wait(Until.findObject(By.desc("关闭搜索")), 1_500L)
+            assertNotNull("关闭搜索按钮未找到", close)
+            close!!.click()
+            assertTrue("搜索浮层未关闭", device.wait(Until.gone(By.clazz("android.widget.EditText")), 2_500L))
+            device.waitForIdle()
+            Thread.sleep(250L)
+        }
+    }
+
     private fun androidx.benchmark.macro.MacrobenchmarkScope.isProcessAlive(): Boolean =
         device.executeShellCommand("pidof $target").trim().isNotEmpty()
 
