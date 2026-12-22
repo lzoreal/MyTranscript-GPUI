@@ -1,0 +1,366 @@
+package com.myt.cover.feature.playback
+
+import com.myt.cover.model.Episode
+import com.myt.cover.playback.LiveLine
+import com.myt.cover.playback.PlaybackUiState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LiveAsrControllerTest {
+    private class FakeEngine(var ready: Boolean = true) : LiveAsrEngine {
+        var starts = 0
+        var stops = 0
+        var lastRequest: LiveAsrRequest? = null
+        var listener: LiveAsrListener? = null
+        var startError: Throwable? = null
+        override fun isModelReady(): Boolean = ready
+        override fun start(request: LiveAsrRequest, listener: LiveAsrListener) {
+            startError?.let { throw it }
+            starts++
+            lastRequest = request
+            this.listener = listener
+        }
+
+        override fun stop() {
+            stops++
+            listener = null
+        }
+    }
+
+    private class Harness {
+        val engine = FakeEngine()
+        val ep = Episode(
+            id = "ep1", showId = "show1", title = "第一集", dateLabel = "12-22",
+            durationSec = 600, audioUrl = "https://example.com/ep1.mp3",
+        )
+        val ep2 = ep.copy(id = "ep2", title = "第二集")
+        var moduleOn = true
+        var lead = 60
+        var episode: Episode? = ep
+        var url: String? = "https://example.com/ep1.mp3"
+        var snapshot = PlaybackUiState(
+            connected = true, currentMediaId = "ep1", isPlaying = true,
+            positionMs = 42_000L, durationMs = 600_000L,
+        )
+        var ensureAnchor = 30.0
+        val ensured = mutableListOf<String>()
+        val toasts = mutableListOf<String>()
+        var clipboard: String? = null
+        var clipCount = 0
+        val states = mutableListOf<LiveAsrState>()
+        var onEnsure: () -> Unit = {}
+        private val postQueue = ArrayDeque<() -> Unit>()
+        var deferred = false
+
+        val controller = LiveAsrController(
+            engine = engine,
+            currentEpisode = { episode },
+            audioUrlFor = { url },
+            playbackState = { snapshot },
+            ensurePlayingAndAnchorSec = { ensuredEp ->
+                ensured.add(ensuredEp.id)
+                onEnsure()
+                ensureAnchor
+            },
+            leadSecs = { lead },
+            moduleOn = { moduleOn },
+            copyToClipboard = { clipboard = it; clipCount++ },
+            toast = { toasts.add(it) },
+            postToMain = { block ->
+                if (deferred) postQueue.addLast(block) else block()
+            },
+            onChange = { states.add(it) },
+        )
+
+        fun drain() {
+            while (postQueue.isNotEmpty()) postQueue.removeFirst()()
+        }
+    }
+
+    @Test fun toggleWhenModuleOffRefusesWithoutStartingEngine() {
+        val h = Harness()
+        h.moduleOn = false
+        h.controller.toggle()
+        assertFalse(h.controller.state.on)
+        assertEquals(0, h.engine.starts)
+        assertEquals(listOf("实时识别模块已在设置里关闭"), h.toasts)
+        assertTrue(h.states.isEmpty())
+    }
+
+    @Test fun toggleWithoutEpisodeOrAudioUrlRefuses() {
+        val h = Harness()
+        h.episode = null
+        h.controller.toggle()
+        assertEquals(listOf("先选一集，再开启实时识别。"), h.toasts)
+        assertEquals(0, h.engine.starts)
+
+        val h2 = Harness()
+        h2.url = "  "
+        h2.controller.toggle()
+        assertEquals(listOf("这一集没有可采集的音频地址。"), h2.toasts)
+        assertEquals(0, h2.engine.starts)
+    }
+
+    @Test fun toggleWithoutModelTellsWhereToDownload() {
+        val h = Harness()
+        h.engine.ready = false
+        h.controller.toggle()
+        assertFalse(h.controller.state.on)
+        assertEquals(0, h.engine.starts)
+        assertTrue(h.toasts.single().contains("设置 → 本地模型"))
+        assertTrue(h.toasts.single().contains("42 MB"))
+    }
+
+    @Test fun toggleWhilePlayingSameEpisodeStartsAheadWithoutRestartingPlayback() {
+        val h = Harness()
+        h.controller.toggle()
+
+        assertTrue(h.controller.state.on)
+        assertEquals("ep1", h.controller.state.episodeId)
+        assertFalse(h.controller.state.err)
+        assertEquals("实时识别中…", h.controller.state.text)
+        assertTrue(h.controller.state.lines.isEmpty())
+        assertEquals(0.0, h.controller.state.aheadSec, 0.0001)
+        assertEquals(0f, h.controller.state.progress, 0.0001f)
+        assertEquals(1, h.engine.starts)
+        assertTrue(h.ensured.isEmpty())
+        assertEquals(
+            "实时识别已开启：提前 60 秒预识别，只显示本次结果，不写回文字稿",
+            h.toasts.last(),
+        )
+        val req = h.engine.lastRequest!!
+        assertEquals("https://example.com/ep1.mp3", req.url)
+        assertEquals(42.0, req.anchorSec, 0.0001)
+        assertEquals(42_000L, req.positionMs())
+        assertEquals(600_000L, req.durationMs())
+        assertEquals(60, req.leadSecs())
+    }
+
+    @Test fun toggleWhenPausedStartsPlaybackFirstAndUsesAnchor() {
+        val h = Harness()
+        h.snapshot = h.snapshot.copy(isPlaying = false, positionMs = 10_000L)
+        h.ensureAnchor = 17.5
+        h.controller.toggle()
+
+        assertEquals(listOf("ep1"), h.ensured)
+        assertEquals(17.5, h.engine.lastRequest!!.anchorSec, 0.0001)
+        assertEquals("已开始播放并开启实时识别：提前 60 秒预识别，只显示本次结果", h.toasts.last())
+    }
+
+    @Test fun toggleWhenDifferentEpisodePlayingStartsItAndLeadZeroIsFollowMode() {
+        val h = Harness()
+        h.snapshot = h.snapshot.copy(currentMediaId = "ep0", isPlaying = true)
+        h.lead = 0
+        h.ensureAnchor = 25.0
+        h.controller.toggle()
+
+        assertEquals(listOf("ep1"), h.ensured)
+        assertEquals(0, h.engine.lastRequest!!.leadSecs())
+        assertEquals(1f, h.controller.state.progress, 0.0001f)
+        assertEquals("已开始播放并开启实时识别：跟随播放，只显示本次结果", h.toasts.last())
+    }
+
+    @Test fun toggleAgainStopsSessionAndResetsState() {
+        val h = Harness()
+        h.controller.toggle()
+        h.controller.toggle()
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.engine.stops)
+        assertNull(h.controller.state.episodeId)
+        assertEquals("", h.controller.state.text)
+        assertTrue(h.controller.state.lines.isEmpty())
+        assertEquals(1, h.toasts.size)
+    }
+
+    @Test fun batchUpdatesAheadProgressAndLinesUsingDynamicLead() {
+        val h = Harness()
+        h.controller.toggle()
+
+        // 静音批（text 为空）：只更新领先秒数与进度，文本保持「实时识别中…」
+        h.engine.listener!!.onBatch(60.0, 30.0, "")
+        assertEquals(30.0, h.controller.state.aheadSec, 0.0001)
+        assertEquals(0.5f, h.controller.state.progress, 0.0001f)
+        assertEquals("实时识别中…", h.controller.state.text)
+        assertTrue(h.controller.state.lines.isEmpty())
+
+        // 有文本：更新最新文本 + 追加识别行
+        h.engine.listener!!.onBatch(60.0, 62.0, " hello world ")
+        assertEquals("hello world", h.controller.state.text)
+        assertEquals(listOf(LiveLine(60.0, "hello world")), h.controller.state.lines)
+        assertEquals("hello world", h.controller.state.lines.single().text)
+        // ahead 62 > lead 60 → 进度封顶 1
+        assertEquals(1f, h.controller.state.progress, 0.0001f)
+
+        // 提前量运行中改成 120 秒：下一批按新进度口径算；前缀增长就地覆盖同一行
+        h.lead = 120
+        h.engine.listener!!.onBatch(65.0, 60.0, "hello world today")
+        assertEquals(1, h.controller.state.lines.size)
+        assertEquals("hello world today", h.controller.state.lines.single().text)
+        assertEquals("hello world today", h.controller.state.text)
+        assertEquals(60.0, h.controller.state.lines.single().atSec, 0.0001)
+        assertEquals(0.5f, h.controller.state.progress, 0.0001f)
+
+        // 新句子 → 追加一行；负 ahead 夹到 0
+        h.engine.listener!!.onBatch(70.0, -3.0, "next sentence")
+        assertEquals(2, h.controller.state.lines.size)
+        assertEquals("next sentence", h.controller.state.text)
+        assertEquals(0.0, h.controller.state.aheadSec, 0.0001)
+        assertEquals(0f, h.controller.state.progress, 0.0001f)
+    }
+
+    @Test fun errorEntersErrorStateWithDesktopCopy() {
+        val h = Harness()
+        h.controller.toggle()
+        h.engine.listener!!.onBatch(60.0, 30.0, "hello")
+        h.engine.listener!!.onError("decode failed")
+        val st = h.controller.state
+        assertTrue(st.on)
+        assertTrue(st.err)
+        assertEquals(0f, st.progress, 0.0001f)
+        assertEquals(0.0, st.aheadSec, 0.0001)
+        assertEquals("实时识别不可用：decode failed", st.text)
+        // 已识别出的行仍保留给用户复制
+        assertEquals(1, st.lines.size)
+    }
+
+    @Test fun staleCallbacksFromOldSessionAreIgnoredAfterStop() {
+        val h = Harness()
+        h.deferred = true
+        h.controller.toggle()
+        val oldListener = h.engine.listener!!
+        oldListener.onBatch(60.0, 30.0, "old result")
+        oldListener.onError("old error")
+        // 还没派发回主线程时用户停止
+        h.controller.stop()
+        h.drain()
+        assertFalse(h.controller.state.on)
+        assertTrue(h.controller.state.lines.isEmpty())
+        assertEquals("", h.controller.state.text) // 停止后回到干净默认态，旧会话结果未污染
+
+        // 重新开启后，旧会话迟到的回调同样被 seq 丢弃
+        h.deferred = false
+        h.controller.toggle()
+        oldListener.onBatch(60.0, 30.0, "late from old")
+        assertEquals(0, h.controller.state.lines.size)
+        assertEquals("实时识别中…", h.controller.state.text)
+    }
+
+    @Test fun copyWithNoLinesToastsAndCopyWithLinesUsesTimestampedFormat() {
+        val h = Harness()
+        h.controller.toggle()
+        h.controller.copy()
+        assertEquals("还没有识别出文字，等几秒再复制", h.toasts.last())
+        assertEquals(0, h.clipCount)
+
+        h.engine.listener!!.onBatch(5.0, 1.0, "hello world")
+        h.engine.listener!!.onBatch(65.4, 1.0, "next sentence")
+        h.controller.copy()
+        assertEquals("[0:05] hello world\n[1:05] next sentence", h.clipboard)
+        assertEquals(1, h.clipCount)
+        assertEquals("已复制 2 行实时识别文本", h.toasts.last())
+    }
+
+    @Test fun switchingEpisodeSilentlyStopsLiveSession() {
+        val h = Harness()
+        h.controller.toggle()
+        h.engine.listener!!.onBatch(60.0, 30.0, "hello")
+        val toastCount = h.toasts.size
+
+        // 播放器确认本集状态：会话继续
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = "ep1"))
+        assertTrue(h.controller.state.on)
+        // 换到另一集 → 静默停止（无 toast）
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = "ep2"))
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.engine.stops)
+        assertEquals(toastCount, h.toasts.size)
+        assertTrue(h.controller.state.lines.isEmpty())
+    }
+
+    @Test fun startingFromAnotherEpisodeIgnoresInFlightOldMediaStateUntilSeen() {
+        val h = Harness()
+        h.snapshot = h.snapshot.copy(currentMediaId = "ep0", isPlaying = true)
+        h.controller.toggle()
+        assertTrue(h.controller.state.on)
+        // 旧事件（ep0）在真正切到 ep1 前到达，不能把新会话停掉
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = "ep0"))
+        assertTrue(h.controller.state.on)
+        // null 媒体（播放器暂时空）同样忽略
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = null))
+        assertTrue(h.controller.state.on)
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = "ep1"))
+        assertTrue(h.controller.state.on)
+        assertEquals(0, h.engine.stops)
+        // 用户又切去了第三集（既不是旧媒体也不是本次识别集）→ 立刻静默停止
+        h.controller.onPlaybackState(h.snapshot.copy(currentMediaId = "ep3"))
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.engine.stops)
+    }
+
+    @Test fun playbackTickSnapshotsPositionAndDurationForWorker() {
+        val h = Harness()
+        h.controller.toggle()
+        h.controller.onPlaybackState(h.snapshot.copy(positionMs = 55_000L, durationMs = 700_000L))
+        val req = h.engine.lastRequest!!
+        assertEquals(55_000L, req.positionMs())
+        assertEquals(700_000L, req.durationMs())
+    }
+
+    @Test fun engineStartFailureRollsBackStateAndToasts() {
+        val h = Harness()
+        h.engine.startError = IllegalThreadStateException("boom")
+        h.controller.toggle()
+        assertFalse(h.controller.state.on)
+        assertTrue(h.controller.state.err)
+        assertEquals("实时识别启动失败，请重试", h.controller.state.text)
+        assertEquals("起后台识别线程失败，请重试", h.toasts.last())
+        assertEquals(1, h.engine.stops)
+    }
+
+    @Test fun seekSignalAdvancesEpochAndAnchorForRunningSession() {
+        val h = Harness()
+        // 未开启时忽略 seek，不消耗信号
+        h.controller.onSeek(500_000L)
+        assertEquals(0L, h.engine.lastRequest?.seekEpoch?.invoke() ?: 0L)
+
+        h.controller.toggle()
+        val req = h.engine.lastRequest!!
+        assertEquals(0L, req.initialSeekEpoch)
+        val epochBefore = req.seekEpoch()
+        h.controller.onSeek(120_000L)
+        assertEquals(epochBefore + 1, req.seekEpoch())
+        assertEquals(120_000L, req.seekAnchorMs())
+        assertEquals(120_000L, req.positionMs())
+
+        // 会话进行中再次跳转：继续自增
+        h.controller.onSeek(360_000L)
+        assertEquals(epochBefore + 2, req.seekEpoch())
+        assertEquals(360_000L, req.seekAnchorMs())
+    }
+
+    @Test fun newSessionCapturesCurrentSeekEpochAsBaseline() {
+        val h = Harness()
+        h.controller.toggle()
+        h.controller.onSeek(120_000L)
+        h.controller.stop()
+        h.controller.toggle()
+        val req = h.engine.lastRequest!!
+        // 上次会话的 seek 已包含在基线里，不会被新会话误当成一次跳转
+        assertEquals(req.seekEpoch(), req.initialSeekEpoch)
+    }
+
+    @Test fun stopSilentIsNoOpWhenNotOnAndReleaseStops() {
+        val h = Harness()
+        h.controller.stopSilent()
+        assertEquals(0, h.engine.stops)
+        h.controller.toggle()
+        assertNotNull(h.engine.listener)
+        h.controller.release()
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.engine.stops)
+    }
+}

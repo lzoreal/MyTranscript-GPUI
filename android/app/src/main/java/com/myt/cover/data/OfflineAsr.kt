@@ -712,7 +712,7 @@ class OfflineAsrRepository(private val context: Context) {
 }
 
 /** 流式的立体声->单声道由调用方先处理；这里做线性插值重采样到 16 kHz。 */
-private class MonoResampler(
+internal class MonoResampler(
     srcRate: Int,
     dstRate: Int,
 ) {
