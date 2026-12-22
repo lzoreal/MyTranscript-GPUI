@@ -100,9 +100,9 @@ fun LocalFilesScreen(vm: AppViewModel) {
                                 .cleanClick {
                                     if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
                                 }
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Tokens.A10)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
+                                .clip(RoundedCornerShape(Radius.Control))
+                                .background(Tokens.Card)
+                                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control)),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -123,9 +123,8 @@ fun LocalFilesScreen(vm: AppViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 4.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Tokens.A10)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .surfaceCard()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -312,9 +311,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Tokens.A10)
-                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .surfaceCard(RoundedCornerShape(Radius.Control))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Text(
@@ -383,14 +380,16 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .surfaceCard()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Tokens.A10),
             contentAlignment = Alignment.Center,
         ) {

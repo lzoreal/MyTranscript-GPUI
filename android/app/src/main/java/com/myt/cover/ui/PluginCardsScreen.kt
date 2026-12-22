@@ -56,9 +56,9 @@ fun PluginCardsScreen(vm: AppViewModel) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Tokens.A10)
-                            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(Radius.Pill))
+                            .background(Tokens.Card)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Pill))
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -69,9 +69,10 @@ fun PluginCardsScreen(vm: AppViewModel) {
                     Text(
                         text = "学习卡片",
                         color = Tokens.T1,
-                        fontSize = 26.sp,
+                        fontSize = TypeScale.DisplaySize,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
+                        letterSpacing = TypeScale.DisplayTracking,
+                        lineHeight = 32.sp,
                         modifier = Modifier.padding(top = 10.dp),
                     )
                     Text(
@@ -151,14 +152,11 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     cards.forEach { line ->
-                                        val shape = RoundedCornerShape(16.dp)
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(shape)
-                                                .background(Tokens.A10)
-                                                .border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
-                                                .padding(horizontal = 15.dp, vertical = 13.dp),
+                                                .surfaceCard()
+                                                .padding(horizontal = 15.dp, vertical = 14.dp),
                                         ) {
                                             Text(
                                                 text = "“${line.en}”",

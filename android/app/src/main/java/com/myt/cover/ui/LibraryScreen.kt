@@ -321,11 +321,11 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 6.dp)
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Tokens.A10)
-                .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 13.dp),
+                .height(46.dp)
+                .clip(RoundedCornerShape(Radius.Pill))
+                .background(Color(0x2610171E))
+                .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {

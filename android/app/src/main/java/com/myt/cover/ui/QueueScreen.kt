@@ -62,9 +62,7 @@ fun QueueScreen(vm: AppViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Tokens.A10)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                                .surfaceCard()
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -169,9 +167,8 @@ fun QueueScreen(vm: AppViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Tokens.A06)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .surfaceCard()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -219,10 +216,9 @@ private fun QueueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.A06)
-            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .surfaceCard()
+            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -272,7 +268,7 @@ private fun QueueRow(
             Text(
                 text = if (meta.isBlank()) showName else "$showName · $meta",
                 color = Tokens.T3,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),

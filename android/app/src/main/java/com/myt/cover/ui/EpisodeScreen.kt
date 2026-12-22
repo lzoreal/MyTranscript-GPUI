@@ -87,7 +87,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             modifier = Modifier
                                 .size(132.dp)
                                 .cleanClick { vm.openShow(show.id) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(Radius.Card),
                             monoSize = 36.sp,
                         )
                     }
@@ -187,9 +187,9 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = "章节",
                         color = Tokens.T1,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
+                        fontSize = TypeScale.SectionTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = TypeScale.SectionTitleTracking,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
                     )
                     val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
@@ -203,8 +203,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             else -> "尚未加载章节"
                         },
                         color = Tokens.T3,
-                        fontSize = 11.sp,
-                        lineHeight = 17.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
                     )
                     if (aiChapterError != null) {

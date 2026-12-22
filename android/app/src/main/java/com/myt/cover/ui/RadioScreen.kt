@@ -795,9 +795,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                    .surfaceCard(RoundedCornerShape(Radius.Control))
                     .semantics {
                         contentDescription = buildString {
                             append("正在播放 ").append(nowPlaying.title)

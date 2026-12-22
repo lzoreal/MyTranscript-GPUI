@@ -60,9 +60,8 @@ fun DownloadsScreen(vm: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Tokens.A10)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .surfaceCard()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -169,6 +168,7 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .cleanClick {
                 if (done) {
                     vm.openEpisode(ep.id)
@@ -176,9 +176,8 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
                     vm.toast("正在下载中，完成后可打开单集")
                 }
             }
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .surfaceCard()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

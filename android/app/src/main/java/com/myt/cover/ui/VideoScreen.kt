@@ -92,9 +92,9 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(Radius.Card))
                         .background(Color.Black)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
+                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Card)),
                 ) {
                     if (ep.hasVideo) {
                         AndroidView(
@@ -490,7 +490,7 @@ private fun VideoSubtitleList(
                         },
                         onLongClick = { onLongPress(line) },
                     )
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.Control))
                     .background(if (active) Tokens.A14 else Tokens.A06)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {

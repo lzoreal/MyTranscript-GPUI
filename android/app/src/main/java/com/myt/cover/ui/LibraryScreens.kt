@@ -60,8 +60,10 @@ fun FavoritesScreen(vm: AppViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                             .cleanClick { vm.openEpisode(ep.id) }
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                            .surfaceCard()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -208,8 +210,7 @@ private fun QuoteCard(
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(onClick = onClick)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.A10)
+            .surfaceCard()
             .height(IntrinsicSize.Min)
             .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

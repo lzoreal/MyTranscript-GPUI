@@ -106,6 +106,8 @@ object TypeScale {
     val DisplaySize = 28.sp
     val DisplayTracking = (-0.8).sp
     val PageTitleSize = 18.sp
+    val SectionTitleSize = 18.sp
+    val SectionTitleTracking = (-0.3).sp
     val BodySize = 15.sp
     val CaptionSize = 13.sp
 }

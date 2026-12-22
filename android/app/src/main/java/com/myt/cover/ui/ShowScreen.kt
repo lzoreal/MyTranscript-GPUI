@@ -291,19 +291,18 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
     val finished = flags.finished
     val hasTranscript = !episode.transcriptAsset.isNullOrBlank() || !episode.transcriptUrl.isNullOrBlank()
     val partial = flags.partial
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(Radius.Card)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick { vm.openEpisode(episode.id) }
-            .clip(shape)
-            .background(Tokens.Card)
+            .surfaceCard(shape)
             .then(
                 if (isCurrent) Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), shape)
                 else Modifier
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 13.dp, vertical = 11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -116,16 +116,17 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             modifier = Modifier
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Tokens.A10)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(Radius.Pill))
+                                .background(Color(0x2610171E))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
                                 .cleanClick(onClick = onSearch)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T3)
-                            Text("搜索节目、单集、主题", color = Tokens.T3, fontSize = 14.sp)
+                            MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
+                            Text("搜索节目、单集、主题", color = Tokens.T3, fontSize = 15.sp)
                         }
                     }
                     item {
@@ -243,24 +244,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
 
 @Composable
 private fun DiscoverChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = Modifier
-            .height(34.dp)
-            .clip(shape)
-            .background(if (selected) Tokens.Accent else Tokens.A10)
-            .border(0.8.dp, if (selected) Color.Transparent else Color.White.copy(alpha = 0.14f), shape)
-            .cleanClick(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (selected) Color(0xFF0E1418) else Tokens.T2,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        )
-    }
+    FilterChip(text = label, selected = selected, onClick = onClick, height = 34.dp)
 }
 
 @Composable
@@ -327,14 +311,11 @@ private fun DiscoverCollectionCard(
     shows: List<Show>,
     onOpen: (Show) -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(shape)
-            .background(Tokens.A10)
-            .border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
+            .surfaceCard()
             .padding(14.dp),
     ) {
         Row(
@@ -344,7 +325,7 @@ private fun DiscoverCollectionCard(
             shows.firstOrNull()?.let { CoverImage(it, Modifier.size(42.dp), RoundedCornerShape(10.dp), 15.sp) }
             Column(Modifier.weight(1f)) {
                 Text("${category}精选", color = Tokens.T1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("$count 个节目 · 共 $episodeCount 集", color = Tokens.T3, fontSize = 11.sp)
+                Text("$count 个节目 · 共 $episodeCount 集", color = Tokens.T3, fontSize = 12.sp)
             }
         }
         Text(

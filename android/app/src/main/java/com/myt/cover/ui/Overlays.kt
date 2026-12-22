@@ -1798,9 +1798,7 @@ private fun AllFuncCell(item: AllFuncItem, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .height(62.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.A10)
-            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .surfaceCard(RoundedCornerShape(Radius.Control))
             .cleanClick { item.onClick() }
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -80,17 +80,16 @@ fun StatsScreen(vm: AppViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Tokens.A10)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .surfaceCard()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "最近 7 天",
                                     color = Tokens.T1,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f),
                                 )
                                 val sel = overview.weekBars.getOrNull(selectedDay)
@@ -101,7 +100,7 @@ fun StatsScreen(vm: AppViewModel) {
                                         else -> "${sel.dayOfMonth} 日 · 没有收听"
                                     },
                                     color = Tokens.T3,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                 )
                             }
                             WeekBarRow(
@@ -126,9 +125,9 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = "本月听最多的节目",
                             color = Tokens.T1,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
+                            fontSize = TypeScale.SectionTitleSize,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = TypeScale.SectionTitleTracking,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
                         )
                     }
@@ -146,9 +145,9 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = "累计收听",
                             color = Tokens.T1,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
+                            fontSize = TypeScale.SectionTitleSize,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = TypeScale.SectionTitleTracking,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
                         )
                     }
@@ -158,8 +157,7 @@ fun StatsScreen(vm: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Tokens.A10)
+                            .surfaceCard()
                             .padding(horizontal = 18.dp, vertical = 18.dp),
                     ) {
                         Text(
@@ -190,9 +188,9 @@ fun StatsScreen(vm: AppViewModel) {
                     Text(
                         text = "节目收听时长",
                         color = Tokens.T1,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp,
+                        fontSize = TypeScale.SectionTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = TypeScale.SectionTitleTracking,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
                     )
                 }
@@ -217,9 +215,9 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = "年度回顾",
                             color = Tokens.T1,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
+                            fontSize = TypeScale.SectionTitleSize,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = TypeScale.SectionTitleTracking,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -331,7 +329,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
         modifier = Modifier
             .width(168.dp)
             .clip(shape)
-            .background(if (card.current) Tokens.A14 else Tokens.A10)
+            .background(if (card.current) Tokens.A14 else Tokens.Card)
             .then(
                 if (card.current) Modifier.border(1.dp, Tokens.Accent.copy(alpha = 0.35f), shape) else Modifier
             )
@@ -370,8 +368,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
 private fun StatTile(value: String, unit: String, label: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Tokens.A10)
+            .surfaceCard()
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -385,7 +382,7 @@ private fun StatTile(value: String, unit: String, label: String, modifier: Modif
                 modifier = Modifier.padding(start = 2.dp, bottom = 3.dp),
             )
         }
-        Text(label, color = Tokens.T2, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(label, color = Tokens.T2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -443,8 +440,10 @@ private fun TopShowRow(show: Show, item: ShowListening, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .cleanClick(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .surfaceCard()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

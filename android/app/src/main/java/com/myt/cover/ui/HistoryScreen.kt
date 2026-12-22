@@ -68,8 +68,10 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .cleanClick(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .surfaceCard()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -111,7 +113,7 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit)
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
+        MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotateChevron(), Tokens.T3)
     }
 }
 

@@ -45,7 +45,7 @@ fun InboxScreen(vm: AppViewModel) {
                 Text(
                     text = "订阅节目最新一集 · 未读 $unreadCount / 共 ${items.size}",
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
                 )
             }
@@ -68,10 +68,9 @@ fun InboxScreen(vm: AppViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 4.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Tokens.A06)
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .surfaceCard()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -107,7 +106,7 @@ fun InboxScreen(vm: AppViewModel) {
                                     Text(
                                         text = "${show.name} · ${ep.dateLabel}",
                                         color = Tokens.T3,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(top = 2.dp),
