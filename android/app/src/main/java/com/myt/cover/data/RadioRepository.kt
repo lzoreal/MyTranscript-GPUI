@@ -767,6 +767,8 @@ class RadioRepository(
     private val seedLoader: () -> String? = { null },
     private val seedVersion: String? = null,
     private val backgroundScope: CoroutineScope? = null,
+    /** 流式种子读取器：直接按 Reader 解析 17.9MB asset，避免整份读成 String/JSONObject 造成内存峰值。 */
+    private val seedReaderLoader: (() -> java.io.Reader?)? = null,
 ) {
 
     private data class Loaded(val stations: List<RadioStation>, val fallback: Boolean)
@@ -902,7 +904,11 @@ class RadioRepository(
     }
 
     private fun loadSeedStations(): List<RadioStation> = runCatching {
-        seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList()
+        if (seedReaderLoader != null) {
+            seedReaderLoader()?.use { reader -> RadioParsing.parseStations(reader) } ?: emptyList()
+        } else {
+            seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList()
+        }
     }.getOrDefault(emptyList())
 
     private fun remember(stations: List<RadioStation>, fallback: Boolean) {

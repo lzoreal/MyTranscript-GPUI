@@ -30,9 +30,10 @@ class AndroidRadioGateway(context: Context) : RadioGateway {
 
     private val catalog = RadioRepository(
         cacheRoot = File(app.cacheDir, "radio-catalog-cache"),
-        seedLoader = {
+        seedLoader = { null },
+        seedReaderLoader = {
             runCatching {
-                app.assets.open("radio/catalog_seed.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                app.assets.open("radio/catalog_seed.json").bufferedReader(Charsets.UTF_8)
             }.getOrNull()
         },
         seedVersion = seedVersion,
