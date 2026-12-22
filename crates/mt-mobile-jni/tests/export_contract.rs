@@ -21,27 +21,39 @@ fn extract_after(src: &str, needle: &str) -> BTreeSet<String> {
 #[test]
 fn every_kotlin_external_has_rust_jni_export() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let kt = fs::read_to_string(root.join("android/app/src/main/java/com/myt/cover/rust/RustCore.kt"))
-        .expect("RustCore.kt");
+    let kt =
+        fs::read_to_string(root.join("android/app/src/main/java/com/myt/cover/rust/RustCore.kt"))
+            .expect("RustCore.kt");
     let rs = fs::read_to_string(root.join("crates/mt-mobile-jni/src/lib.rs"))
         .expect("mt-mobile-jni lib.rs");
 
     let declared = extract_after(&kt, "external fun native");
     let exported = extract_after(&rs, "fn Java_com_myt_cover_rust_RustCore_native");
-    assert!(declared.len() >= 60, "expected >=60 JNI externals, got {}", declared.len());
+    assert!(
+        declared.len() >= 60,
+        "expected >=60 JNI externals, got {}",
+        declared.len()
+    );
     let missing: Vec<_> = declared.difference(&exported).cloned().collect();
-    assert!(missing.is_empty(), "Kotlin externals missing Rust JNI exports: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "Kotlin externals missing Rust JNI exports: {missing:?}"
+    );
 }
 
 #[test]
 fn every_rust_export_is_declared_in_kotlin() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let kt = fs::read_to_string(root.join("android/app/src/main/java/com/myt/cover/rust/RustCore.kt"))
-        .expect("RustCore.kt");
+    let kt =
+        fs::read_to_string(root.join("android/app/src/main/java/com/myt/cover/rust/RustCore.kt"))
+            .expect("RustCore.kt");
     let rs = fs::read_to_string(root.join("crates/mt-mobile-jni/src/lib.rs"))
         .expect("mt-mobile-jni lib.rs");
     let declared = extract_after(&kt, "external fun native");
     let exported = extract_after(&rs, "fn Java_com_myt_cover_rust_RustCore_native");
     let extra: Vec<_> = exported.difference(&declared).cloned().collect();
-    assert!(extra.is_empty(), "Rust JNI exports not declared in Kotlin: {extra:?}");
+    assert!(
+        extra.is_empty(),
+        "Rust JNI exports not declared in Kotlin: {extra:?}"
+    );
 }

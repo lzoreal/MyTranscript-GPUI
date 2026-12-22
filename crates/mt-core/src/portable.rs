@@ -39,7 +39,8 @@ struct RawSnapshot {
 
 /// 解析并迁移到当前 schema；非法 JSON / 超前版本返回可读错误。
 pub fn decode(raw: &str) -> Result<PortableSnapshot, String> {
-    let parsed: RawSnapshot = serde_json::from_str(raw).map_err(|e| format!("invalid snapshot json: {e}"))?;
+    let parsed: RawSnapshot =
+        serde_json::from_str(raw).map_err(|e| format!("invalid snapshot json: {e}"))?;
     migrate(parsed)
 }
 
@@ -67,7 +68,8 @@ fn migrate(raw: RawSnapshot) -> Result<PortableSnapshot, String> {
         }
     }
     if let Some(obj) = prefs.as_object_mut() {
-        obj.entry("intensiveCollapsed").or_insert(serde_json::Value::Bool(false));
+        obj.entry("intensiveCollapsed")
+            .or_insert(serde_json::Value::Bool(false));
         obj.entry("skipLevel").or_insert(serde_json::json!("ads"));
         obj.entry("wallpaper").or_insert(serde_json::json!("tint"));
     }

@@ -38,20 +38,36 @@ pub struct Window {
 
 /// 当前时间落在哪一句：整数 `hint` 命中就直接认，否则扫到最后一个 `start <= time + 0.05` 的句。
 pub fn cue_index_at(lines: &[Line], time_sec: f64, hint: Option<i64>) -> Option<usize> {
-    let cues: Vec<mt_core::excerpt::CueRef<'_>> = lines.iter().map(|l| mt_core::excerpt::CueRef {
-        t: l.start as f32, end: l.end as f32, en: l.en.as_str(),
-    }).collect();
+    let cues: Vec<mt_core::excerpt::CueRef<'_>> = lines
+        .iter()
+        .map(|l| mt_core::excerpt::CueRef {
+            t: l.start as f32,
+            end: l.end as f32,
+            en: l.en.as_str(),
+        })
+        .collect();
     let hint = hint.filter(|h| *h >= 0).map(|h| h as usize);
     mt_core::excerpt::cue_index_at(&cues, time_sec as f32, hint)
 }
 
 pub fn window(lines: &[Line], idx: i64) -> Option<Window> {
-    if idx < 0 { return None; }
-    let cues: Vec<mt_core::excerpt::CueRef<'_>> = lines.iter().map(|l| mt_core::excerpt::CueRef {
-        t: l.start as f32, end: l.end as f32, en: l.en.as_str(),
-    }).collect();
+    if idx < 0 {
+        return None;
+    }
+    let cues: Vec<mt_core::excerpt::CueRef<'_>> = lines
+        .iter()
+        .map(|l| mt_core::excerpt::CueRef {
+            t: l.start as f32,
+            end: l.end as f32,
+            en: l.en.as_str(),
+        })
+        .collect();
     let (text, start, end) = mt_core::excerpt::window(&cues, idx as usize)?;
-    Some(Window { text, start: start as f64, end: end as f64 })
+    Some(Window {
+        text,
+        start: start as f64,
+        end: end as f64,
+    })
 }
 
 pub fn cue_end(lines: &[Line], idx: i64) -> f64 {

@@ -75,14 +75,7 @@ impl ByteLru {
         }
         self.clock += 1;
         let stamp = self.clock;
-        self.map.insert(
-            key.clone(),
-            LruEntry {
-                img,
-                bytes,
-                stamp,
-            },
-        );
+        self.map.insert(key.clone(), LruEntry { img, bytes, stamp });
         self.queue.push_back((stamp, key));
         self.used_bytes += bytes;
         while self.used_bytes > self.cap_bytes {

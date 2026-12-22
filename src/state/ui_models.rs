@@ -327,4 +327,3 @@ pub struct QuoteCard {
     /// 下载用的文件名（`myt-quote-<秒>.png`）
     pub stem: String,
 }
-

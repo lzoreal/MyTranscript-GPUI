@@ -43,25 +43,47 @@ pub fn query_terms(query: &str) -> (String, Vec<String>) {
 }
 
 fn as_core_cues(cues: &[AskCue]) -> Vec<(f64, f64, String, String)> {
-    cues.iter().map(|c| (c.start, c.end, c.text.clone(), c.zh.clone())).collect()
+    cues.iter()
+        .map(|c| (c.start, c.end, c.text.clone(), c.zh.clone()))
+        .collect()
 }
 
 fn from_core_hit(h: mt_core::ask::Hit) -> AskHit {
-    AskHit { index: h.index, start: h.start, end: h.end, text: h.text, zh: h.zh, score: h.score }
+    AskHit {
+        index: h.index,
+        start: h.start,
+        end: h.end,
+        text: h.text,
+        zh: h.zh,
+        score: h.score,
+    }
 }
 
 fn as_core_hits(hits: &[AskHit]) -> Vec<mt_core::ask::Hit> {
-    hits.iter().map(|h| mt_core::ask::Hit {
-        index: h.index, start: h.start, end: h.end, text: h.text.clone(), zh: h.zh.clone(), score: h.score,
-    }).collect()
+    hits.iter()
+        .map(|h| mt_core::ask::Hit {
+            index: h.index,
+            start: h.start,
+            end: h.end,
+            text: h.text.clone(),
+            zh: h.zh.clone(),
+            score: h.score,
+        })
+        .collect()
 }
 
 pub fn search(cues: &[AskCue], query: &str) -> Vec<AskHit> {
-    mt_core::ask::search(&as_core_cues(cues), query).into_iter().map(from_core_hit).collect()
+    mt_core::ask::search(&as_core_cues(cues), query)
+        .into_iter()
+        .map(from_core_hit)
+        .collect()
 }
 
 pub fn pick_context(cues: &[AskCue], query: &str, limit: usize) -> Vec<AskHit> {
-    mt_core::ask::pick_context(&as_core_cues(cues), query, limit).into_iter().map(from_core_hit).collect()
+    mt_core::ask::pick_context(&as_core_cues(cues), query, limit)
+        .into_iter()
+        .map(from_core_hit)
+        .collect()
 }
 
 pub fn build_prompt(question: &str, hits: &[AskHit]) -> String {

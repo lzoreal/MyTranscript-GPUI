@@ -1382,4 +1382,3 @@ pub fn fixed_rgba_fffffff2() -> Rgba {
 pub fn fixed_rgba_fffffff5() -> Rgba {
     rgba(0xfffffff5)
 }
-
