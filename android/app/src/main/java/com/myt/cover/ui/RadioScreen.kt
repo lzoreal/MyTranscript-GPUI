@@ -278,6 +278,8 @@ private fun stationNowLabel(station: RadioStation, isLive: Boolean): String {
     return if (isLive) "正在播 · $format" else format
 }
 
+private const val RADIO_WINDOW_CELLS = 4
+
 /**
  * 电台封面墙：与播客墙同一套 6 档镜头（8/6/5/4/3/2 栏）与 1/2 格拼贴、2D 平移和双指缩放。
  * 双指缩放以手势中心为锚，松手吸附到档位并沿用 vm.wallCols（与播客墙共享镜头偏好）。
@@ -306,13 +308,25 @@ private fun RadioWall(
         val pitch = WallRules.pitchPx(widthPx, gapPx, activeCols)
         val cellDp = with(density) { cellPx.toDp() }
         val tier = WallRules.densityForCell(cellDp.value)
-        var offsetX by remember { mutableFloatStateOf(0f) }
-        var offsetY by remember { mutableFloatStateOf(0f) }
+        // 偏移放进 State，只在 graphicsLayer / offset / derivedStateOf 的绘制与布局阶段读 .value，
+        // 手指平移时组合阶段零读取；拖拽每帧不再触发整面电台墙重组（对齐 WallScreen 写法）。
+        val offsetXState = remember { mutableFloatStateOf(0f) }
+        val offsetYState = remember { mutableFloatStateOf(0f) }
         val colsState = rememberUpdatedState(vm.wallCols)
         val gapState = rememberUpdatedState(gapPx)
         val widthState = rememberUpdatedState(widthPx)
-        val bucketX by remember(pitch) { derivedStateOf { floor(offsetX / pitch).toInt() } }
-        val bucketY by remember(pitch) { derivedStateOf { floor(offsetY / pitch).toInt() } }
+        val openState = rememberUpdatedState(onOpen)
+        // 格桶按 WINDOW_CELLS(4 格) 对齐，快速滑动只在跨过 4 格桶时重算可见范围。
+        val bucketX by remember(pitch) {
+            derivedStateOf {
+                floor(offsetXState.floatValue / (pitch * RADIO_WINDOW_CELLS)).toInt() * RADIO_WINDOW_CELLS
+            }
+        }
+        val bucketY by remember(pitch) {
+            derivedStateOf {
+                floor(offsetYState.floatValue / (pitch * RADIO_WINDOW_CELLS)).toInt() * RADIO_WINDOW_CELLS
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -337,15 +351,15 @@ private fun RadioWall(
                                     if (previewCols != next) previewCols = next
                                 }
                                 if (pan != Offset.Zero) {
-                                    offsetX -= pan.x
-                                    offsetY -= pan.y
+                                    offsetXState.floatValue -= pan.x
+                                    offsetYState.floatValue -= pan.y
                                 }
                                 if (zoomChange != 1f || pan != Offset.Zero) {
                                     event.changes.forEach { it.consume() }
                                 }
                             } else if (pan != Offset.Zero) {
-                                offsetX -= pan.x
-                                offsetY -= pan.y
+                                offsetXState.floatValue -= pan.x
+                                offsetYState.floatValue -= pan.y
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
@@ -359,17 +373,17 @@ private fun RadioWall(
                             val newPitch = WallRules.pitchPx(width, gap, chosen)
                             val ax = anchor.x.coerceIn(0f, width)
                             val ay = anchor.y.coerceAtLeast(0f)
-                            offsetX = WallRules.anchoredOffset(offsetX, oldPitch, newPitch, ax)
-                            offsetY = WallRules.anchoredOffset(offsetY, oldPitch, newPitch, ay)
+                            offsetXState.floatValue = WallRules.anchoredOffset(offsetXState.floatValue, oldPitch, newPitch, ax)
+                            offsetYState.floatValue = WallRules.anchoredOffset(offsetYState.floatValue, oldPitch, newPitch, ay)
                             vm.applyWallCols(chosen)
                         }
                     }
                 }
         ) {
             val r0 = bucketY - 1
-            val r1 = floor(((bucketY * pitch) + heightPx) / pitch).toInt() + 1
+            val r1 = floor(((bucketY * pitch) + RADIO_WINDOW_CELLS * pitch + heightPx) / pitch).toInt() + 1
             val c0 = bucketX - 1
-            val c1 = floor(((bucketX * pitch) + widthPx) / pitch).toInt() + 1
+            val c1 = floor(((bucketX * pitch) + RADIO_WINDOW_CELLS * pitch + widthPx) / pitch).toInt() + 1
             val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
             val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
             val baseX = bucketX * pitch
@@ -378,8 +392,8 @@ private fun RadioWall(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = baseX - offsetX
-                        translationY = baseY - offsetY
+                        translationX = baseX - offsetXState.floatValue
+                        translationY = baseY - offsetYState.floatValue
                     },
             ) {
                 for (r in r0..r1) {
@@ -398,18 +412,38 @@ private fun RadioWall(
                             val wPx = sp * cellPx + (sp - 1) * gapPx
                             val xPx = col * pitch - baseX
                             val yPx = r * pitch - baseY
-                            Box(
-                                modifier = Modifier
-                                    .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
-                                    .size(with(density) { wPx.toDp() }, cellDp),
+                            val cellKey = "$r:$b:$k:${station.id}"
+                            // 4 格桶内只真正组合/绘制视口外扩 1 格的瓦片，进出视口才触发组合/重组。
+                            val cellVisible by remember(
+                                cellKey, col, r, pitch, wPx, widthPx, heightPx,
                             ) {
-                                RadioWallCell(
-                                    station = station,
-                                    span = sp,
-                                    density = tier,
-                                    isLive = live?.id == station.id,
-                                    onOpen = { onOpen(station) },
-                                )
+                                derivedStateOf {
+                                    val ox = offsetXState.floatValue
+                                    val oy = offsetYState.floatValue
+                                    val margin = pitch
+                                    val left = col * pitch
+                                    val top = r * pitch
+                                    left + wPx > ox - margin && left < ox + widthPx + margin &&
+                                        top + cellPx > oy - margin && top < oy + heightPx + margin
+                                }
+                            }
+                            if (cellVisible) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+                                        .size(with(density) { wPx.toDp() }, cellDp),
+                                ) {
+                                    androidx.compose.runtime.key(cellKey) {
+                                        val cellOpen = remember(station.id) { { openState.value(station) } }
+                                        RadioWallCell(
+                                            station = station,
+                                            span = sp,
+                                            density = tier,
+                                            isLive = live?.id == station.id,
+                                            onOpen = cellOpen,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
