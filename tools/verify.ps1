@@ -36,15 +36,18 @@ try {
   if (-not $SkipFmt) {
     Write-Output '[1/11] cargo fmt --check'
     cargo fmt --all -- --check
+    if ($LASTEXITCODE -ne 0) { throw "cargo fmt --check 失败（exit $LASTEXITCODE）" }
   }
 
   if (-not $SkipClippy) {
     Write-Output '[2/11] cargo clippy -D warnings'
     cargo clippy --workspace --all-targets --quiet -- -D warnings
+    if ($LASTEXITCODE -ne 0) { throw "cargo clippy 失败（exit $LASTEXITCODE）" }
   }
 
   Write-Output '[3/11] cargo test --workspace'
   cargo test --workspace --quiet
+  if ($LASTEXITCODE -ne 0) { throw "cargo test 失败（exit $LASTEXITCODE）" }
 
   # 依赖漏洞审计：硬闸口。缺工具不静默跳过，给出安装命令；CI 由 workflow 安装 cargo-audit。
   Write-Output '[4/11] cargo audit'
@@ -59,26 +62,32 @@ try {
   # 拆分后最容易退化的就是这一层（删错一行会连锁断链），所以放进提交前门禁。
   Write-Output '[5/11] import-audit --strict'
   node tools/import-audit.mjs --strict
+  if ($LASTEXITCODE -ne 0) { throw "import-audit 失败（exit $LASTEXITCODE）" }
 
   Write-Output '[6/11] schema-audit'
   node tools/schema-audit.mjs
+  if ($LASTEXITCODE -ne 0) { throw "schema-audit 失败（exit $LASTEXITCODE）" }
 
   # 颜色体检：页面/组件/播放器生产代码禁止裸十六进制，固定色只能收口在 src/theme/。
   Write-Output '[7/11] color-audit'
   node tools/color-audit.mjs
+  if ($LASTEXITCODE -ne 0) { throw "color-audit 失败（exit $LASTEXITCODE）" }
 
   # 分层体检：界面层禁止直接 fs/线程/网络，统一走 app / services / store。
   Write-Output '[8/11] arch-audit'
   node tools/arch-audit.mjs
+  if ($LASTEXITCODE -ne 0) { throw "arch-audit 失败（exit $LASTEXITCODE）" }
 
   if (-not $SkipGate -and -not $SkipStale) {
     Write-Output '[9/11] stale --reuse 前提'
     node tools/stale.mjs
+    if ($LASTEXITCODE -ne 0) { throw "stale 检查失败（exit $LASTEXITCODE）" }
   }
 
   if (-not $SkipGate) {
     Write-Output '[10/11] gate --reuse'
     node tools/gate.mjs --reuse
+    if ($LASTEXITCODE -ne 0) { throw "gate --reuse 失败（exit $LASTEXITCODE）" }
   }
 
   if (-not $SkipAndroid) {
