@@ -625,8 +625,34 @@ mod tests {
         let srv = std::thread::spawn(move || {
             for _ in 0..2 {
                 let (mut stream, _) = listener.accept().unwrap();
+                // 必须读到完整请求（头部 + Content-Length 正文）再回包：
+                // 只 read 一次可能只拿到头部，服务器随即 close 会让客户端写正文撞 10053/10054。
+                let mut req = Vec::new();
                 let mut buf = [0u8; 4096];
-                let _ = stream.read(&mut buf);
+                loop {
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    req.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = req.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&req[..pos]);
+                        let want: usize = head
+                            .lines()
+                            .find_map(|l| {
+                                let (k, v) = l.split_once(':')?;
+                                if k.eq_ignore_ascii_case("content-length") {
+                                    v.trim().parse().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        if req.len() >= pos + 4 + want {
+                            break;
+                        }
+                    }
+                }
                 let body = r#"{"choices":[{"message":{"content":"[\"译文\"]"}}]}"#;
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -634,6 +660,7 @@ mod tests {
                     body
                 );
                 let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
             }
         });
         let cfg = Config {
