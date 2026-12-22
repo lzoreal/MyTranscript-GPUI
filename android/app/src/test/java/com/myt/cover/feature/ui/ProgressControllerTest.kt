@@ -34,7 +34,7 @@ class ProgressControllerTest {
         )
     }
 
-    @Test fun tickingPlayingUpdatesUiEachSecondAndSavesEveryFive() {
+    @Test fun tickingPlayingUpdatesUiEachSecondAndSavesEveryFifteen() {
         val h = Harness()
         h.playback = PlaybackUiState(connected = true, isPlaying = true, currentMediaId = "ep1", positionMs = 10_000, durationMs = 120_000)
         h.controller.tick()
@@ -44,12 +44,30 @@ class ProgressControllerTest {
         h.now += 1_000
         h.controller.tick()
         assertEquals(12_000L, h.progress["ep1"])
-        h.playback = h.playback.copy(positionMs = 15_000)
-        h.now += 4_000
+        h.playback = h.playback.copy(positionMs = 25_000)
+        h.now += 14_000
         h.controller.tick()
-        assertEquals(15_000L, h.progress["ep1"])
+        assertEquals(25_000L, h.progress["ep1"])
         assertEquals(1, h.prefs.saved.size)
         assertEquals(1, h.listenPersists)
+        // 15s 节流内即使继续推进也不重复写盘
+        h.playback = h.playback.copy(positionMs = 26_000)
+        h.now += 1_000
+        h.controller.tick()
+        assertEquals(26_000L, h.progress["ep1"])
+        assertEquals(1, h.prefs.saved.size)
+    }
+
+    @Test fun savesSkippedWhenPositionDeltaUnderOneSecond() {
+        val h = Harness()
+        h.playback = PlaybackUiState(connected = true, isPlaying = false, currentMediaId = "ep1", positionMs = 30_000, durationMs = 120_000)
+        h.controller.tick()
+        assertEquals(1, h.prefs.saved.size)
+        h.playback = h.playback.copy(positionMs = 30_400)
+        h.now += 1_000
+        h.controller.tick()
+        assertEquals(30_400L, h.progress["ep1"])
+        assertEquals(1, h.prefs.saved.size)
     }
 
     @Test fun pauseSavesChangedPositionImmediately() {

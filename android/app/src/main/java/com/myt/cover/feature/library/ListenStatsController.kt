@@ -9,6 +9,8 @@ import com.myt.cover.playback.PlaybackUiState
 
 interface ListenStatsPrefs {
     var listenLogJson: String
+    /** 可选异步编码落盘；返回 true 表示实现已接管，调用方无需在主线程编码。 */
+    fun saveListenLogAsync(log: ListenLog): Boolean = false
 }
 
 /**
@@ -109,7 +111,8 @@ class ListenStatsController(
         flush(nowMs())
         if (!dirty) return
         dirty = false
-        prefs.listenLogJson = ListenLogCodec.encode(log)
+        val snapshot = log
+        if (!prefs.saveListenLogAsync(snapshot)) prefs.listenLogJson = ListenLogCodec.encode(snapshot)
     }
 
     fun reset() {

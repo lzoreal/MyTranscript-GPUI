@@ -1392,7 +1392,8 @@ private fun AutoFitWallTitle(
 private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val dataKey = vm.data
     val feedKey = vm.externalFeedStates
-    val entries = remember(vm.progress, dataKey, feedKey) {
+    val progressKey = vm.progressMapRevision
+    val entries = remember(vm.progress, progressKey, dataKey, feedKey) {
         vm.progress.entries
             .filter { it.value > 5_000L }
             .mapNotNull { (id, pos) -> vm.episode(id)?.let { it to pos } }

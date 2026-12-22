@@ -5,9 +5,19 @@ import org.json.JSONObject
 
 class PrefsStore(context: Context) {
     private val sp = context.getSharedPreferences("myt_cover_prefs", Context.MODE_PRIVATE)
+    private val persistExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "myt-prefs-persist").apply { isDaemon = true }
+    }
+    private val progressLock = Any()
+    private var pendingProgress: Map<String, Long>? = null
 
     init {
         migrateSchemaIfNeeded()
+    }
+
+    /** 后台单线程执行序列化/落盘：调用方只交快照，避免主线程构建大 JSON。 */
+    fun runPersistTask(task: () -> Unit) {
+        persistExecutor.execute { runCatching { task() } }
     }
 
     /** 当前偏好 schema 版本；缺失时按旧档 v0 迁移。 */
@@ -357,8 +367,23 @@ class PrefsStore(context: Context) {
     }
 
     fun saveProgress(progress: Map<String, Long>) {
-        val obj = JSONObject()
-        progress.forEach { (key, value) -> if (value > 0L) obj.put(key, value) }
-        sp.edit().putString("progress", obj.toString()).apply()
+        // 仅登记最新不可变快照；序列化与 SharedPreferences.apply 都在后台线程合并执行。
+        synchronized(progressLock) { pendingProgress = progress }
+        persistExecutor.execute { drainPendingProgress() }
+    }
+
+    private fun drainPendingProgress() {
+        while (true) {
+            val snapshot = synchronized(progressLock) {
+                val p = pendingProgress
+                pendingProgress = null
+                p
+            } ?: return
+            runCatching {
+                val obj = JSONObject()
+                snapshot.forEach { (key, value) -> if (value > 0L) obj.put(key, value) }
+                sp.edit().putString("progress", obj.toString()).apply()
+            }
+        }
     }
 }

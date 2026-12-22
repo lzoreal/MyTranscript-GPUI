@@ -1504,7 +1504,8 @@ fun Modifier.rotateChevron(): Modifier = this.then(Modifier.rotate(180f))
 fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) {
     var showAllFunctions by remember { mutableStateOf(false) }
     val currentShow = vm.currentShow()
-    val listenedCount = remember(vm.progress) { vm.progress.count { it.value > 5_000L } }
+    val progressKey = vm.progressMapRevision
+    val listenedCount = remember(vm.progress, progressKey) { vm.progress.count { it.value > 5_000L } }
     val feedKey = vm.externalFeedStates
     val dataKey = vm.data
     val overview = remember(vm.listenLog) { vm.listenOverview() }

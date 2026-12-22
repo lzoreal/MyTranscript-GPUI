@@ -206,6 +206,10 @@ class AndroidListenStatsPrefs(private val p: PrefsStore) : ListenStatsPrefs {
     override var listenLogJson: String
         get() = p.listenLogJson
         set(value) { p.listenLogJson = value }
+    override fun saveListenLogAsync(log: com.myt.cover.playback.ListenLog): Boolean {
+        p.runPersistTask { p.listenLogJson = com.myt.cover.playback.ListenLogCodec.encode(log) }
+        return true
+    }
 }
 
 class AndroidProgressPrefs(private val p: PrefsStore) : ProgressPrefs {

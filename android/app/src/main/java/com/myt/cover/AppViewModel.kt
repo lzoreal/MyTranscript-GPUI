@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -302,8 +303,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var playbackState by mutableStateOf(PlaybackUiState())
         private set
-    var progress by mutableStateOf<Map<String, Long>>(emptyMap())
-        private set
+    // 进度状态用 SnapshotStateMap 原地增量更新：播放每秒只写单个 key，不再复制整份历史 Map。
+    private val progressState = mutableStateMapOf<String, Long>()
+    private var progressRevision by mutableIntStateOf(0)
+    var progress: Map<String, Long>
+        get() {
+            progressRevision
+            return progressState
+        }
+        set(value) {
+            progressState.clear()
+            progressState.putAll(value)
+            progressRevision++
+        }
+    /** 供 remember 等以不可变 Map 实例作 key 的调用方订阅内容变化。 */
+    val progressMapRevision: Int get() = progressRevision
+
+    /** 增量写入单集进度（O(1)），同步推进版本号以触发读取 progress 的组合刷新。 */
+    fun putProgress(id: String, pos: Long) {
+        if ((progressState[id] ?: -1L) != pos) {
+            progressState[id] = pos
+            progressRevision++
+        }
+    }
     /** 本机收听日志：按天累计真实播放时长、收听历史、听完/读过文字稿记录。 */
     var listenLog by mutableStateOf(ListenLog())
         private set
@@ -719,7 +741,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             },
             onAutoSkip = { id, toMs ->
                 playback.seekTo(toMs)
-                progress = progress + (id to toMs)
+                putProgress(id, toMs)
             },
             toast = { msg -> toast(msg) }, onChange = { adSkipState = it },
             initial = adSkipState,
@@ -819,7 +841,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ProgressController(
             prefs = AndroidProgressPrefs(prefs), episodeById = { episode(it) },
             playbackState = { playbackState }, progress = { progress },
-            onProgress = { progress = it }, persistListenLog = { listenStatsController.persist() },
+            onProgress = { progress = it }, onProgressEntry = { id, pos -> putProgress(id, pos) },
+            persistListenLog = { listenStatsController.persist() },
         )
     }
     private val transcriptCacheController: TranscriptCacheController by lazy {
@@ -1747,7 +1770,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val clamped = positionMs.coerceIn(0L, max)
         if (playbackState.currentMediaId == ep.id) {
             playback.seekTo(clamped)
-            progress = progress + (ep.id to clamped)
+            putProgress(ep.id, clamped)
         } else if (ep.hasAudio) {
             playAndSeek(ep, clamped)
         }
@@ -1978,7 +2001,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ms = (seek * 1000.0).toLong().coerceAtLeast(0L)
             playback.seekTo(ms)
             val id = state.currentMediaId
-            if (id != null) progress = progress + (id to ms)
+            if (id != null) putProgress(id, ms)
         } else if (tick.pause) {
             repeatEpisodeId = null
             playback.pause()

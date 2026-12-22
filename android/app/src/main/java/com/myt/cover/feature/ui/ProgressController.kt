@@ -20,9 +20,25 @@ class ProgressController(
     private val onProgress: (Map<String, Long>) -> Unit,
     private val persistListenLog: () -> Unit,
     private val now: () -> Long = { SystemClock.elapsedRealtime() },
+    /** 增量更新单个单集进度，避免每秒复制整份历史进度 Map。 */
+    private val onProgressEntry: ((String, Long) -> Unit)? = null,
 ) {
     private var lastProgressUiAt = 0L
     private var lastProgressSaveAt = 0L
+    private var lastSavedId = ""
+    private var lastSavedPos = -1L
+
+    private fun publishProgress(id: String, pos: Long) {
+        val entry = onProgressEntry
+        if (entry != null) entry(id, pos) else onProgress(progress() + (id to pos))
+    }
+
+    /** 仅当切集、或进度变化 ≥1s（含播完夹到全长）时才落盘。 */
+    private fun shouldPersist(id: String, pos: Long, duration: Long): Boolean {
+        if (id != lastSavedId) return true
+        if (pos == lastSavedPos) return false
+        return kotlin.math.abs(pos - lastSavedPos) >= PROGRESS_SAVE_MIN_DELTA_MS || pos == duration
+    }
 
     fun tick() {
         val state = playbackState()
@@ -37,9 +53,10 @@ class ProgressController(
         if (state.isPlaying || state.ended) {
             if (t - lastProgressUiAt >= 1_000L) {
                 lastProgressUiAt = t
-                if (changed) onProgress(progress() + (id to pos))
+                if (changed) publishProgress(id, pos)
             }
-            if (t - lastProgressSaveAt >= 5_000L) {
+            if (lastProgressSaveAt == 0L) lastProgressSaveAt = t
+            if (t - lastProgressSaveAt >= PROGRESS_SAVE_INTERVAL_MS) {
                 lastProgressSaveAt = t
                 updateFromPlayback(save = true)
             }
@@ -56,11 +73,19 @@ class ProgressController(
         val pos = (if (state.ended) duration else state.positionMs).coerceIn(0L, duration)
         if (pos > 0L) {
             val current = progress()
-            if ((current[id] ?: -1L) != pos) onProgress(current + (id to pos))
-            if (save) {
+            if ((current[id] ?: -1L) != pos) publishProgress(id, pos)
+            if (save && shouldPersist(id, pos, duration)) {
+                lastSavedId = id
+                lastSavedPos = pos
                 prefs.saveProgress(progress())
                 persistListenLog()
             }
         }
+    }
+
+    companion object {
+        /** 播放中进度落盘节流间隔（暂停/切集仍立即写）。 */
+        const val PROGRESS_SAVE_INTERVAL_MS = 15_000L
+        const val PROGRESS_SAVE_MIN_DELTA_MS = 1_000L
     }
 }
