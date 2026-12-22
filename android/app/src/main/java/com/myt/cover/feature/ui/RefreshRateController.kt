@@ -9,28 +9,40 @@ import androidx.annotation.VisibleForTesting
  */
 object RefreshRateController {
     const val MAX_TARGET_HZ = 120f
+    /** 静止且未播放时的省电刷新率上限。 */
+    const val LOW_TARGET_HZ = 60f
 
     data class Mode(val modeId: Int, val width: Int, val height: Int, val refreshRate: Float)
 
     @VisibleForTesting
-    fun chooseBestMode(modes: List<Mode>, currentWidth: Int, currentHeight: Int): Mode? {
+    fun chooseBestMode(
+        modes: List<Mode>,
+        currentWidth: Int,
+        currentHeight: Int,
+        capHz: Float = MAX_TARGET_HZ,
+    ): Mode? {
         if (modes.isEmpty()) return null
         val sameResolution = modes.filter { it.width == currentWidth && it.height == currentHeight }
         val pool = sameResolution.ifEmpty { modes }
-        val capped = pool.filter { it.refreshRate <= MAX_TARGET_HZ + 0.5f }
-        val candidates = capped.ifEmpty { pool }
+        val capped = pool.filter { it.refreshRate <= capHz + 0.5f }
+        val candidates = when {
+            capped.isNotEmpty() -> capped
+            // 低刷上限下该分辨率没有 ≤cap 的档位：选最接近上限的最低档，而不是反而跳最高刷。
+            capHz < MAX_TARGET_HZ -> pool.minByOrNull { it.refreshRate }?.let { listOf(it) } ?: pool
+            else -> pool
+        }
         return candidates.maxByOrNull { it.refreshRate }
     }
 
-    /** 在当前 Window 上请求最佳显示模式与帧率；失败时静默回退系统默认。 */
-    fun apply(window: Window) {
+    /** 在当前 Window 上请求最佳显示模式与帧率；[capHz] 可按场景降到 60Hz 省电；失败时静默回退系统默认。 */
+    fun apply(window: Window, capHz: Float = MAX_TARGET_HZ) {
         runCatching {
             val display = window.windowManager.defaultDisplay
             val current = display.mode
             val modes = display.supportedModes.map {
                 Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate)
             }
-            val best = chooseBestMode(modes, current.physicalWidth, current.physicalHeight) ?: return@runCatching
+            val best = chooseBestMode(modes, current.physicalWidth, current.physicalHeight, capHz) ?: return@runCatching
             val attrs = window.attributes
             attrs.preferredDisplayModeId = best.modeId
             attrs.preferredRefreshRate = best.refreshRate

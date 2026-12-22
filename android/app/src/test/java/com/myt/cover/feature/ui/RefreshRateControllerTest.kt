@@ -34,6 +34,24 @@ class RefreshRateControllerTest {
     }
 
     @Test
+    fun lowPowerCapSelects60hzMode() {
+        val low = RefreshRateController.chooseBestMode(modes, 1220, 2712, RefreshRateController.LOW_TARGET_HZ)
+        assertEquals(1, low?.modeId)
+        assertEquals(60f, low?.refreshRate)
+    }
+
+    @Test
+    fun lowPowerCapWithout60hzPicksLowestAvailable() {
+        val pool = listOf(
+            RefreshRateController.Mode(7, 1220, 2712, 120f),
+            RefreshRateController.Mode(8, 1220, 2712, 90f),
+        )
+        val low = RefreshRateController.chooseBestMode(pool, 1220, 2712, RefreshRateController.LOW_TARGET_HZ)
+        assertEquals(8, low?.modeId)
+        assertEquals(90f, low?.refreshRate)
+    }
+
+    @Test
     fun emptyModesReturnsNull() {
         assertEquals(null, RefreshRateController.chooseBestMode(emptyList(), 1220, 2712))
     }

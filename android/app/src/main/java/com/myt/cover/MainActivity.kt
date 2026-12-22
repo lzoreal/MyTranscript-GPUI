@@ -109,6 +109,13 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
     private var fullyDrawnReported = false
     private var previousDisplayModeId: Int = 0
+    // 自适应刷新率：播放中或最近 5s 有交互保持高刷，静止且未播放降到 60Hz 省电。
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var isResumed = false
+    private var playbackActive = false
+    private var highRefreshActive = false
+    private var lastInteractionAt = 0L
+    private val dropToLowRefresh = Runnable { applyRefreshForIdle() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -130,7 +137,7 @@ class MainActivity : ComponentActivity() {
             android.widget.Toast.makeText(this, "已清除全部本地数据，应用已重置", android.widget.Toast.LENGTH_SHORT).show()
         }
         setContent {
-            AppRoot(vm, debugError) {
+            AppRoot(vm, debugError, onPlayingChanged = ::onPlaybackActivityChanged) {
                 vm.onFirstFrameDrawn()
                 if (!fullyDrawnReported) {
                     fullyDrawnReported = true
@@ -147,25 +154,82 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isResumed = true
         previousDisplayModeId = window.attributes.preferredDisplayModeId
-        RefreshRateController.apply(window)
+        lastInteractionAt = android.os.SystemClock.elapsedRealtime()
+        highRefreshActive = true
+        RefreshRateController.apply(window, RefreshRateController.MAX_TARGET_HZ)
+        scheduleIdleRefreshDrop()
     }
 
     override fun onPause() {
+        isResumed = false
+        uiHandler.removeCallbacks(dropToLowRefresh)
         RefreshRateController.restore(window, previousDisplayModeId)
+        highRefreshActive = false
         super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (!isResumed) return
+        lastInteractionAt = android.os.SystemClock.elapsedRealtime()
+        if (!highRefreshActive) {
+            highRefreshActive = true
+            RefreshRateController.apply(window, RefreshRateController.MAX_TARGET_HZ)
+        }
+        scheduleIdleRefreshDrop()
+    }
+
+    private fun onPlaybackActivityChanged(playing: Boolean) {
+        playbackActive = playing
+        if (playing) {
+            uiHandler.removeCallbacks(dropToLowRefresh)
+            if (isResumed && !highRefreshActive) {
+                highRefreshActive = true
+                RefreshRateController.apply(window, RefreshRateController.MAX_TARGET_HZ)
+            }
+        } else {
+            scheduleIdleRefreshDrop()
+        }
+    }
+
+    /** 播放中保持高刷；未播放时从最后一次交互起算，超过 5s 降到 60Hz。 */
+    private fun scheduleIdleRefreshDrop() {
+        uiHandler.removeCallbacks(dropToLowRefresh)
+        if (!isResumed || playbackActive || !highRefreshActive) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - lastInteractionAt
+        val remain = (IDLE_REFRESH_TIMEOUT_MS - elapsed).coerceAtLeast(0L)
+        uiHandler.postDelayed(dropToLowRefresh, remain)
+    }
+
+    private fun applyRefreshForIdle() {
+        if (!isResumed || playbackActive) return
+        highRefreshActive = false
+        RefreshRateController.apply(window, RefreshRateController.LOW_TARGET_HZ)
     }
 
     override fun onStop() {
         vm.onHostStop()
         super.onStop()
     }
+
+    companion object {
+        private const val IDLE_REFRESH_TIMEOUT_MS = 5_000L
+    }
 }
 
 @Composable
-private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: () -> Unit = {}) {
+private fun AppRoot(
+    vm: AppViewModel,
+    debugError: String? = null,
+    onPlayingChanged: (Boolean) -> Unit = {},
+    onFirstFrame: () -> Unit = {},
+) {
     var searchOpen by remember { mutableStateOf(false) }
     val contentReady = !vm.isLoading && vm.loadError == null
+    val playingNow = vm.playbackState.connected && vm.playbackState.isPlaying && !vm.playbackState.ended
+    LaunchedEffect(playingNow) { onPlayingChanged(playingNow) }
     LaunchedEffect(contentReady) {
         if (contentReady) {
             // 等首屏组合提交后的下一帧再上报，reportFullyDrawn 才对应真实可见内容。
