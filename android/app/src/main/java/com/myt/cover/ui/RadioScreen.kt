@@ -10,12 +10,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,7 +115,6 @@ private fun stationColor2(id: String): Color {
 }
 
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadioScreen(vm: AppViewModel) {
     var category by remember { mutableStateOf("all") }
@@ -135,9 +133,7 @@ fun RadioScreen(vm: AppViewModel) {
 
     val stations = if (category == "fav") vm.radioFavorites else vm.radioStations
     val live = vm.liveStation()
-    val dockPad = if (vm.currentEpisode() == null && vm.liveStation() == null) 36.dp
-        else if (vm.dockExpanded) 176.dp else 116.dp
-
+    
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
@@ -182,50 +178,29 @@ fun RadioScreen(vm: AppViewModel) {
                     glass = true,
                 )
             }
-            // 分类 chips 用 FlowRow：屏宽不够时换行而不是把「谈话」切在屏幕边缘。
-            FlowRow(
+            // 分类单行横滑（对齐原型 .mp-chips）：不再折三行吃掉首屏高度，右侧渐隐提示可横滑。
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .endEdgeFade(28.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val favoriteCount = vm.radioFavorites.size
-                val allCount = if (vm.radioTotalCount > 0) vm.radioTotalCount else vm.radioStations.size
                 RADIO_CATS.forEach { (key, label) ->
-                    // 只有「全部 / 收藏」展示计数；其余分类不要在组合期对 37k 全表 count（见性能评审 P0-2）。
-                    val labelText = when (key) {
-                        "fav" -> "$label ${formatCount(favoriteCount)}"
-                        "all" -> "$label ${formatCount(allCount)}"
-                        else -> label
-                    }
                     FilterChip(
-                        text = labelText,
+                        text = label,
                         selected = category == key,
                         onClick = { category = key },
                     )
                 }
-            }
-            if (category != "fav" && vm.radioFallback && !vm.radioLoading) {
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(Radius.Pill))
-                        .background(Tokens.Card)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Pill))
-                        .cleanClick { vm.loadRadio(category, force = true) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    MpIcon(MpIconKind.Refresh, Modifier.size(14.dp), Tokens.Accent)
-                    Text(
-                        text = "刷新电台列表",
-                        color = Tokens.T2,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (category != "fav" && vm.radioFallback && !vm.radioLoading) {
+                    FilterChip(
+                        text = "刷新",
+                        selected = false,
+                        icon = MpIconKind.Refresh,
+                        onClick = { vm.loadRadio(category, force = true) },
                     )
                 }
             }
@@ -257,7 +232,6 @@ fun RadioScreen(vm: AppViewModel) {
                     vm = vm,
                     stations = stations,
                     live = live,
-                    dockPad = dockPad,
                     onOpen = { station -> selected = station },
                 )
             }
@@ -291,13 +265,12 @@ private fun RadioWall(
     vm: AppViewModel,
     stations: List<RadioStation>,
     live: RadioStation?,
-    dockPad: Dp,
     onOpen: (RadioStation) -> Unit,
 ) {
+    // 电台墙不再在底部裁出一块空白：瓦片滚到玻璃底栏下方，由更实的底栏材质承托。
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(bottom = dockPad)
             .clipToBounds()
     ) {
         val widthPx = constraints.maxWidth.toFloat()
@@ -468,11 +441,6 @@ private fun RadioWallCell(
     val wide = span > 1
     // 所有可见瓦片都常显台名（此前只有 Big / Mid+wide 有名字，首屏 15 块有 13 块无法辨认）。
     val showText = density != WallRules.Density.Tiny
-    val logoSize = when (density) {
-        WallRules.Density.Tiny -> 0.dp
-        WallRules.Density.Mid -> if (wide) 22.dp else 16.dp
-        WallRules.Density.Big -> 34.dp
-    }
     val monoSp = when (density) {
         WallRules.Density.Tiny -> if (wide) 28.sp else 20.sp
         WallRules.Density.Mid -> if (wide) 48.sp else 28.sp
@@ -577,66 +545,51 @@ private fun RadioWallCell(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .padding(
-                        start = if (density == WallRules.Density.Big) 8.dp else 5.dp,
+                        start = if (density == WallRules.Density.Big) 8.dp else 6.dp,
                         end = if (isLive && showText) 24.dp else 6.dp,
                         bottom = if (density == WallRules.Density.Big) 8.dp else 5.dp,
                     ),
-                verticalAlignment = if (density == WallRules.Density.Big) Alignment.Bottom else Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (density == WallRules.Density.Big) 6.dp else 5.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(logoSize)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.34f))
-                        .then(if (isLive) Modifier.border(2.dp, Tokens.Accent, CircleShape) else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(
-                        MpIconKind.Radio,
-                        Modifier.size(if (density == WallRules.Density.Big) 18.dp else 12.dp),
-                        if (isLive) Tokens.Accent else Color.White,
-                    )
-                }
-                if (showText) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = station.name,
-                                color = Tokens.T1,
-                                fontSize = when {
-                                    density == WallRules.Density.Big && wide -> 17.sp
-                                    density == WallRules.Density.Big -> 15.sp
-                                    wide -> 12.sp
-                                    else -> 11.sp
-                                },
-                                lineHeight = if (density == WallRules.Density.Big) 19.sp else 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = if (density == WallRules.Density.Big) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (isLive) {
-                                Spacer(Modifier.width(4.dp))
-                                Box(
-                                    Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Tokens.Live)
-                                )
-                            }
-                        }
-                        if (density == WallRules.Density.Big) {
-                            Text(
-                                text = stationNowLabel(station, isLive),
-                                color = Tokens.T2,
-                                fontSize = 10.sp,
-                                lineHeight = 13.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 1.dp),
+                // 台标大字已经足够识别，去掉每块重复的圆形电台小图标，把宽度让给台名（可换两行不截断）。
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = station.name,
+                            color = Tokens.T1,
+                            fontSize = when {
+                                density == WallRules.Density.Big && wide -> 17.sp
+                                density == WallRules.Density.Big -> 15.sp
+                                wide -> 12.sp
+                                else -> 12.sp
+                            },
+                            lineHeight = if (density == WallRules.Density.Big) 19.sp else 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            // 单格不换行，避免 "Deutschlandf/unk" 这种断词；双格和 Big 才允许两行。
+                            maxLines = if (wide || density == WallRules.Density.Big) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isLive) {
+                            Spacer(Modifier.width(4.dp))
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Tokens.Live)
                             )
                         }
+                    }
+                    if (density == WallRules.Density.Big) {
+                        Text(
+                            text = stationNowLabel(station, isLive),
+                            color = Tokens.T2,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
                     }
                 }
             }
@@ -1084,3 +1037,4 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
         }
     }
 }
+

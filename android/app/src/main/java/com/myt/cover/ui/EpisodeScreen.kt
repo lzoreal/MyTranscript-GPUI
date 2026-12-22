@@ -1,11 +1,10 @@
 package com.myt.cover.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
     val ep = vm.episode(episodeId) ?: return
@@ -126,13 +124,15 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             height = 46.dp,
                         )
                     }
-                    // M1：5 枚动作胶囊改 FlowRow 自动折行，「收藏/分享」不再被切在右缘。
-                    FlowRow(
+                    // 动作胶囊单行横滑（对齐原型 .mp-epchips），右侧渐隐提示还有后续动作。
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                            .endEdgeFade(24.dp)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.Top,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilterChip(
                             text = "加入队列",
@@ -237,15 +237,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         ) {
-                            Text(
-                                text = "无章节",
-                                color = Tokens.T2,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
                             PrimaryPill(
                                 text = "重新检查章节",
                                 primary = false,

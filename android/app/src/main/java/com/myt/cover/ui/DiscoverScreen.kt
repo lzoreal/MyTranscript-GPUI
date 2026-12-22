@@ -9,8 +9,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,7 +59,6 @@ private val DISC_CHIPS = listOf("科技", "设计", "心理", "历史", "犯罪"
  * 顶部标题 + 搜索入口、分类 chips、排行榜横滑、精选合集、本站目录。
  * 排行榜数据来自本地节目目录（按单集数排序），不伪造 Apple 榜单地区数据。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
     val currentShow = vm.currentShow()
@@ -106,7 +103,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 150.dp),
+                    contentPadding = PaddingValues(bottom = 200.dp),
                 ) {
                     item {
                         Row(
@@ -127,13 +124,15 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         }
                     }
                     item {
-                        // 8 个分类 chips 改 FlowRow 自动折行，避免「商业/音乐」在右缘被切一半（M1）。
-                        FlowRow(
+                        // 分类单行横滑（对齐原型 .mp-chips），右侧渐隐提示还有后续分类。
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .endEdgeFade(28.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.Top,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             DISC_CHIPS.forEach { c ->
                                 DiscoverChip(c, selected = chip == c) { chip = if (chip == c) null else c }
