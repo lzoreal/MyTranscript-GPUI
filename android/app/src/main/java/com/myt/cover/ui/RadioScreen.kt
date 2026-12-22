@@ -10,11 +10,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,9 +57,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -111,6 +116,7 @@ private fun stationColor2(id: String): Color {
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadioScreen(vm: AppViewModel) {
     var category by remember { mutableStateOf("all") }
@@ -148,7 +154,7 @@ fun RadioScreen(vm: AppViewModel) {
                         lineHeight = 32.sp,
                     )
                     Text(
-                        text = if (vm.radioLoading && category != "fav") "正在加载电台目录…" else "${stations.size} 个台 · 直播",
+                        text = if (vm.radioLoading && category != "fav") "正在加载电台目录…" else "${formatCount(stations.size)} 个台 · 直播",
                         color = Tokens.T2,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -174,21 +180,21 @@ fun RadioScreen(vm: AppViewModel) {
                     glass = true,
                 )
             }
-            Row(
+            // 分类 chips 用 FlowRow：屏宽不够时换行而不是把「谈话」切在屏幕边缘。
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val favoriteCount = vm.radioFavorites.size
                 val allCount = if (vm.radioTotalCount > 0) vm.radioTotalCount else vm.radioStations.size
                 RADIO_CATS.forEach { (key, label) ->
                     // 只有「全部 / 收藏」展示计数；其余分类不要在组合期对 37k 全表 count（见性能评审 P0-2）。
                     val labelText = when (key) {
-                        "fav" -> "$label $favoriteCount"
-                        "all" -> "$label $allCount"
+                        "fav" -> "$label ${formatCount(favoriteCount)}"
+                        "all" -> "$label ${formatCount(allCount)}"
                         else -> label
                     }
                     FilterChip(
@@ -213,7 +219,7 @@ fun RadioScreen(vm: AppViewModel) {
                 ) {
                     MpIcon(MpIconKind.Refresh, Modifier.size(14.dp), Tokens.Accent)
                     Text(
-                        text = "使用本地离线电台目录 · 点此刷新在线目录",
+                        text = "刷新电台列表",
                         color = Tokens.T2,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -241,7 +247,7 @@ fun RadioScreen(vm: AppViewModel) {
                             )
                         }
                         category == "fav" -> EmptyHint("还没有收藏电台。点开任意电台，在详情里点「收藏」，收藏的台会出现在这里。")
-                        else -> EmptyHint("暂时没有可用的电台。切换其他分类，或点击上方提示重试刷新。")
+                        else -> EmptyHint("暂时没有可用的电台。切换其他分类，或点上方「刷新电台列表」重试。")
                     }
                 }
             } else {
@@ -424,10 +430,11 @@ private fun RadioWallCell(
 ) {
     val shape = RoundedCornerShape(if (density == WallRules.Density.Tiny) 8.dp else 10.dp)
     val wide = span > 1
-    val showText = density == WallRules.Density.Big || (density == WallRules.Density.Mid && wide)
+    // 所有可见瓦片都常显台名（此前只有 Big / Mid+wide 有名字，首屏 15 块有 13 块无法辨认）。
+    val showText = density != WallRules.Density.Tiny
     val logoSize = when (density) {
         WallRules.Density.Tiny -> 0.dp
-        WallRules.Density.Mid -> if (wide) 22.dp else 20.dp
+        WallRules.Density.Mid -> if (wide) 22.dp else 16.dp
         WallRules.Density.Big -> 34.dp
     }
     val monoSp = when (density) {
@@ -475,14 +482,39 @@ private fun RadioWallCell(
                 shape = shape,
             ),
     ) {
+        val mono = stationMono(station.name)
+        val measure = rememberTextMeasurer()
+        val fontScale = LocalDensity.current.fontScale
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stationMono(station.name),
-                color = Color.White.copy(alpha = if (density == WallRules.Density.Tiny) 0.9f else 0.24f),
-                fontSize = monoSp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-            )
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // 按瓦片可用宽度自适应缩字，避免「SR / 国际」这类缩写被瓦片边缘裁掉。
+                val fittedSp = remember(mono, constraints.maxWidth, monoSp, fontScale) {
+                    var sp = monoSp.value
+                    while (sp > 10f) {
+                        val widthPx = measure.measure(
+                            text = AnnotatedString(mono),
+                            style = TextStyle(
+                                fontSize = sp.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.sp,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width
+                        if (widthPx <= constraints.maxWidth * 0.76f) break
+                        sp -= 2f
+                    }
+                    sp.sp
+                }
+                Text(
+                    text = mono,
+                    color = Color.White.copy(alpha = if (density == WallRules.Density.Tiny) 0.9f else 0.22f),
+                    fontSize = fittedSp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
         if (density != WallRules.Density.Tiny) {
             Box(
@@ -539,9 +571,10 @@ private fun RadioWallCell(
                                 fontSize = when {
                                     density == WallRules.Density.Big && wide -> 17.sp
                                     density == WallRules.Density.Big -> 15.sp
-                                    else -> 12.sp
+                                    wide -> 12.sp
+                                    else -> 11.sp
                                 },
-                                lineHeight = if (density == WallRules.Density.Big) 19.sp else 15.sp,
+                                lineHeight = if (density == WallRules.Density.Big) 19.sp else 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = if (density == WallRules.Density.Big) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,

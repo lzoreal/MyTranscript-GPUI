@@ -628,6 +628,18 @@ fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
         .clip(shape)
         .background(Tokens.Card)
 
+/** 千分位计数：37438 → 37,438。 */
+fun formatCount(n: Int): String {
+    val neg = n < 0
+    val digits = kotlin.math.abs(n).toString()
+    val sb = StringBuilder()
+    for ((i, ch) in digits.withIndex()) {
+        if (i > 0 && (digits.length - i) % 3 == 0) sb.append(',')
+        sb.append(ch)
+    }
+    return if (neg) "-$sb" else sb.toString()
+}
+
 fun formatDurationLabel(durationSec: Int): String {
     if (durationSec <= 0) return "0 分钟"
     val minutes = (durationSec + 30) / 60
