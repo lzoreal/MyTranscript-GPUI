@@ -71,12 +71,12 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .cleanClick(onClick = onClick)
             .surfaceCard()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (show != null) {
-            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+            CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
         } else {
             Column(
                 modifier = Modifier

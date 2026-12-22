@@ -147,7 +147,7 @@ fun QueueScreen(vm: AppViewModel) {
                             total = queued.size,
                             cover = {
                                 if (epShow != null) {
-                                    CoverImage(epShow, Modifier.size(44.dp), RoundedCornerShape(10.dp), 15.sp)
+                                    CoverImage(epShow, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
                                 }
                             },
                             onPlay = {
