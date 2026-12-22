@@ -1,5 +1,6 @@
 package com.myt.cover.macrobenchmark
 
+import android.os.SystemClock
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
@@ -162,19 +163,29 @@ class PerfBenchmark {
             setupBlock = {
                 launchWall()
                 val h = device.displayHeight
-                assertTrue("海报墙未出现 The Daily", device.wait(Until.hasObject(By.desc("The Daily")), 3_000L))
-                val daily = visible(By.desc("The Daily"), minTop = h / 5)
-                assertNotNull("The Daily 海报不可见", daily)
-                daily!!.click()
+                // 用内置离线文字稿（SmartLess · Bill Hader）做阅读器滚动验收：
+                // The Daily 等远端文字稿指向 raw.githubusercontent.com，真机网络下会一直加载。
+                val smartless = waitForPoster("SmartLess", minTop = h / 5)
+                assertNotNull("海报墙 SmartLess 不可见", smartless)
+                smartless!!.click()
                 assertTrue("节目详情未打开", device.wait(Until.hasObject(By.text("最新一集")), 3_000L))
-                assertTrue("详情页文字稿入口未出现", device.wait(Until.hasObject(By.text("文字稿")), 3_000L))
-                val transcript = device.findObjects(By.text("文字稿"))
-                    .firstOrNull { it.visibleBounds.centerY() > h / 2 }
-                assertNotNull("详情页未找到可点击的文字稿入口", transcript)
-                transcript!!.click()
-                assertTrue("文字稿阅读器未打开", device.wait(Until.hasObject(By.text("精听")), 5_000L))
-                // 「在本集里查找」是顶栏按钮的 contentDescription，不是文本节点。
-                assertTrue("阅读器在本集查找入口未出现", device.wait(Until.hasObject(By.desc("在本集里查找")), 3_000L))
+                // 节目详情页单集卡片带「有文字稿」标记；点卡片进入单集页，再点「读文字稿」进入阅读器。
+                assertTrue("节目详情未出现有文字稿单集", device.wait(Until.hasObject(By.text("有文字稿")), 3_000L))
+                val transcriptFlag = device.findObjects(By.text("有文字稿"))
+                    .firstOrNull { it.visibleBounds.centerY() > h * 0.25f }
+                assertNotNull("节目详情可点击单集未出现", transcriptFlag)
+                transcriptFlag!!.click()
+                assertTrue("单集页未打开", device.wait(Until.hasObject(By.text("读文字稿")), 3_000L)
+                    || device.wait(Until.hasObject(By.text("读全文")), 3_000L))
+                // 本地文字稿（SmartLess）在单集页已加载完成时入口文案是「读全文」；
+                // 远端文字稿未加载完成时是「读文字稿」。
+                val read = device.wait(Until.findObject(By.text("读全文")), 500L)
+                    ?: device.wait(Until.findObject(By.text("读文字稿")), 1_500L)
+                assertNotNull("单集页阅读器入口未出现", read)
+                read!!.click()
+                // 阅读器顶栏的「在本集里查找」是稳定锚点（contentDescription）。
+                assertTrue("文字稿阅读器未打开", device.wait(Until.hasObject(By.desc("在本集里查找")), 5_000L))
+                device.wait(Until.gone(By.textContains("正在加载文字稿")), 5_000L)
             },
         ) {
             val w = device.displayWidth
@@ -199,7 +210,7 @@ class PerfBenchmark {
             setupBlock = { launchWall() },
         ) {
             val h = device.displayHeight
-            val show = visible(By.desc("The Daily"), minTop = h / 5)
+            val show = waitForPoster("The Daily", minTop = h / 5)
             assertNotNull("海报墙 The Daily 不可见", show)
             show!!.click()
             assertTrue("节目详情 push 未完成", device.wait(Until.hasObject(By.text("最新一集")), 3_000L))
@@ -247,11 +258,31 @@ class PerfBenchmark {
         assertTrue("海报墙未就绪", device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 8_000L))
     }
 
-    private fun androidx.benchmark.macro.MacrobenchmarkScope.visible(
-        selector: androidx.test.uiautomator.BySelector,
+    /**
+     * Compose 海报卡片的语义节点在不同系统/无障碍配置下可能是 contentDescription，也可能只暴露文本子节点；
+     * 两种都接受，并按可见区域过滤，避免匹配到折叠区或底部迷你播放器里的同名节点。
+     */
+    private fun androidx.benchmark.macro.MacrobenchmarkScope.waitForPoster(
+        name: String,
         minTop: Int = 0,
-    ): UiObject2? = device.findObjects(selector).firstOrNull {
-        val b = it.visibleBounds
-        b.width() > 16 && b.height() > 16 && b.top >= minTop && b.bottom <= device.displayHeight
+        timeoutMs: Long = 5_000L,
+    ): UiObject2? {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            findPoster(name, minTop)?.let { return it }
+            Thread.sleep(100L)
+        }
+        return findPoster(name, minTop)
+    }
+
+    private fun androidx.benchmark.macro.MacrobenchmarkScope.findPoster(
+        name: String,
+        minTop: Int = 0,
+    ): UiObject2? {
+        val candidates = device.findObjects(By.desc(name)) + device.findObjects(By.text(name))
+        return candidates.firstOrNull {
+            val b = it.visibleBounds
+            b.width() > 16 && b.height() > 16 && b.top >= minTop && b.bottom <= device.displayHeight
+        }
     }
 }
