@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -98,14 +99,15 @@ fun PlayerScreen(vm: AppViewModel) {
             )
             val artSize = 318.dp
                 .coerceAtMost(maxWidth - 48.dp)
-                .coerceAtMost(maxHeight * 0.42f)
+                .coerceAtMost(maxHeight * 0.34f)
+                .coerceAtLeast(160.dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp),
+                    .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 10.dp),
             ) {
                 Box(Modifier.fillMaxWidth().height(40.dp)) {
                     CircleButton(
@@ -136,12 +138,28 @@ fun PlayerScreen(vm: AppViewModel) {
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().height(artSize), contentAlignment = Alignment.Center) {
+                    // 封面染色光晕：把当前节目主色柔化在封面背后，让深色画布与封面有色彩联系。
+                    Box(
+                        Modifier
+                            .size(artSize + 76.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(
+                                        show.c1Color.copy(alpha = 0.34f),
+                                        show.c2Color.copy(alpha = 0.12f),
+                                        Color.Transparent,
+                                    )
+                                ),
+                                CircleShape,
+                            )
+                    )
                     CoverImage(
                         show = show,
                         modifier = Modifier
                             .size(artSize)
+                            .shadow(24.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black, spotColor = Color.Black)
                             .cleanClick(pressScale = 0.98f) {
                                 vm.closePlayer()
                                 vm.openReader(ep.id)
@@ -155,14 +173,14 @@ fun PlayerScreen(vm: AppViewModel) {
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 24.sp,
+                    lineHeight = 22.sp,
                     letterSpacing = (-0.5).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(top = 14.dp)
+                        .padding(top = 8.dp)
                         .cleanClick(pressScale = 1f) {
                             vm.closePlayer()
                             vm.openReader(ep.id)
@@ -170,13 +188,13 @@ fun PlayerScreen(vm: AppViewModel) {
                         .semantics { contentDescription = "看文字稿" },
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = show.name,
                         color = Tokens.T2,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -195,7 +213,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 PlayerTransport(vm, ep)
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, start = 2.dp, end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -289,7 +307,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -548,7 +566,7 @@ private fun PlayerChip(
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
-            .height(54.dp)
+            .height(46.dp)
             .cleanClick(onClick = onClick)
             .clip(shape)
             .background(if (active) Color.White.copy(alpha = 0.14f) else Tokens.Card)
@@ -557,11 +575,11 @@ private fun PlayerChip(
                 if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
                 shape,
             )
-            .padding(horizontal = 4.dp, vertical = 7.dp),
+            .padding(horizontal = 4.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        MpIcon(icon, Modifier.size(20.dp), if (active) Tokens.Accent else Tokens.T1)
+        MpIcon(icon, Modifier.size(19.dp), if (active) Tokens.Accent else Tokens.T1)
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
@@ -614,7 +632,7 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
         }
     }
 
-    Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         SeekBar(
             fraction = fraction,
             scrubbing = scrub != null,
@@ -659,7 +677,7 @@ private fun PlayerPlayButton(vm: AppViewModel, episodeId: String) {
     val playing = state.isPlaying && state.currentMediaId == episodeId
     Box(
         modifier = Modifier
-            .size(66.dp)
+            .size(60.dp)
             .cleanClick { vm.togglePlay() }
             .clip(CircleShape)
             .background(Tokens.T1)
@@ -719,7 +737,7 @@ private fun SeekBar(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(38.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -815,14 +833,14 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     .matchParentSize()
                     .background(PlayerTopFadeBrush)
             )
-            val artSize = 230
+            val artSize = 184
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp),
+                    .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 10.dp),
             ) {
                 Box(Modifier.fillMaxWidth().height(40.dp)) {
                     CircleButton(
@@ -853,7 +871,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (artwork != null) {
                         val artShape = RoundedCornerShape((artSize * 0.16f).dp)
@@ -872,7 +890,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 }
 
                 Row(
-                    modifier = Modifier.padding(top = 18.dp),
+                    modifier = Modifier.padding(top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -1083,7 +1101,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 22.dp, bottom = 6.dp),
+                        .padding(top = 14.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
@@ -1125,7 +1143,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 14.dp),
+                        .padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
