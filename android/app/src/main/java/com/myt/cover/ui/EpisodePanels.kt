@@ -76,7 +76,7 @@ private fun PanelHead(title: String, sub: String) {
         Text(
             text = sub,
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 2,
             modifier = Modifier.weight(1f),
         )

@@ -242,7 +242,8 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
                         .padding(7.dp)
                         .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x9E000000))
+                        .background(Color(0xCC0B1016))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -268,7 +269,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
         Text(
             text = "$episodeCount 集 · ${show.freq}",
             color = Tokens.T2,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp),

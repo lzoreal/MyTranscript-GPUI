@@ -79,6 +79,7 @@ fun PlayerScreen(vm: AppViewModel) {
     val ep = vm.currentEpisode() ?: return
     val show = vm.show(ep.showId) ?: return
     val context = LocalContext.current
+    val auxScroll = rememberScrollState()
     var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
     val fav = vm.isFavorite(ep.id)
     val chaptersLoading = vm.chaptersLoading(ep.id)
@@ -244,7 +245,8 @@ fun PlayerScreen(vm: AppViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                        .then(if (auxScroll.canScrollForward) Modifier.endEdgeFade(26.dp) else Modifier)
+                        .horizontalScroll(auxScroll)
                         .padding(top = 12.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -560,10 +562,10 @@ private fun PlayerChip(
             .height(54.dp)
             .cleanClick(onClick = onClick)
             .clip(shape)
-            .background(if (active) Tokens.A14 else Tokens.A10)
+            .background(if (active) Color.White.copy(alpha = 0.14f) else Tokens.Card)
             .border(
-                0.8.dp,
-                if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f),
+                0.75.dp,
+                if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
                 shape,
             )
             .padding(horizontal = 4.dp, vertical = 7.dp),
@@ -575,7 +577,7 @@ private fun PlayerChip(
         Text(
             text = label,
             color = if (active) Tokens.Accent else Tokens.T1,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
@@ -914,9 +916,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                            .surfaceCard(RoundedCornerShape(Radius.Control))
                             .semantics {
                                 contentDescription = buildString {
                                     append("正在播放 ").append(nowPlaying.title)
@@ -924,7 +924,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     if (nowPlaying.source.isNotBlank()) append(" · ").append(nowPlaying.source)
                                 }
                             }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

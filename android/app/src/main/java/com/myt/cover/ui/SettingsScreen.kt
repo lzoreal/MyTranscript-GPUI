@@ -270,7 +270,8 @@ fun SettingsScreen(vm: AppViewModel) {
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Tokens.A10),
+                                    .background(Tokens.Card)
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 MpIcon(row.icon, Modifier.size(18.dp), Tokens.T1)
