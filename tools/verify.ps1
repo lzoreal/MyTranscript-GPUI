@@ -8,18 +8,20 @@ param(
 
 # 一条命令跑完提交前的本地门禁。
 # 用法：pwsh -File tools/verify.ps1 [-SkipClippy] [-SkipGate] [-SkipFmt] [-SkipStale] [-SkipAndroid]
+# 依赖审计需本机有 cargo-audit：cargo install cargo-audit --locked（CI 由 taiki-e/install-action 安装）
 #
 # 每一步都是「能拦住问题」的硬闸口，不是打印日志：
 # 1 fmt      —— 提交前必须干净
 # 2 clippy   —— `-D warnings`：有告警即失败（先把存量清干净了才敢这么开）
 # 3 test     —— 工作区全量单测
-# 4 audit    —— 导入体检（拆分后最容易退化的一层）
-# 5 schema   —— 存档字段必须带默认值，新增字段不能破老档
-# 6 color    —— 生产代码裸色值体检（固定色只允许收口在 src/theme/）
-# 7 arch     —— 界面层分层体检（pages/settings/player 禁止直接 fs/线程/网络）
-# 8 stale    —— 截图是否比源码旧（`gate --reuse` 的绿灯前提）
-# 9 gate     —— 叠图门禁
-# 10 android —— Android JVM 单测 + lintDebug（Gradle 离线缓存可用时加 --offline）
+# 4 cargo-audit —— RustSec 依赖漏洞审计（Cargo.lock；缺失工具直接失败并提示安装命令）
+# 5 audit    —— 导入体检（拆分后最容易退化的一层）
+# 6 schema   —— 存档字段必须带默认值，新增字段不能破老档
+# 7 color    —— 生产代码裸色值体检（固定色只允许收口在 src/theme/）
+# 8 arch     —— 界面层分层体检（pages/settings/player 禁止直接 fs/线程/网络）
+# 9 stale    —— 截图是否比源码旧（`gate --reuse` 的绿灯前提）
+# 10 gate     —— 叠图门禁
+# 11 android —— Android JVM 单测 + lintDebug（Gradle 离线缓存可用时加 --offline）
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -32,46 +34,55 @@ try {
   }
 
   if (-not $SkipFmt) {
-    Write-Output '[1/10] cargo fmt --check'
+    Write-Output '[1/11] cargo fmt --check'
     cargo fmt --all -- --check
   }
 
   if (-not $SkipClippy) {
-    Write-Output '[2/10] cargo clippy -D warnings'
+    Write-Output '[2/11] cargo clippy -D warnings'
     cargo clippy --workspace --all-targets --quiet -- -D warnings
   }
 
-  Write-Output '[3/10] cargo test --workspace'
+  Write-Output '[3/11] cargo test --workspace'
   cargo test --workspace --quiet
+
+  # 依赖漏洞审计：硬闸口。缺工具不静默跳过，给出安装命令；CI 由 workflow 安装 cargo-audit。
+  Write-Output '[4/11] cargo audit'
+  if (-not (Get-Command cargo-audit -ErrorAction SilentlyContinue)) {
+    throw '缺少 cargo-audit：请先执行 cargo install cargo-audit --locked'
+  }
+  # --no-yanked：拉 yanked 状态要访问 crates.io，网络慢时会刷超时噪音；漏洞审计只看本地 RustSec 库。
+  cargo audit --no-yanked
+  if ($LASTEXITCODE -ne 0) { throw "cargo audit 发现依赖漏洞或执行失败（exit $LASTEXITCODE）" }
 
   # 导入体检：只剩「必须保留」与「提供者保护」，一条 `use super::*` 能覆盖的重复导入都不许留。
   # 拆分后最容易退化的就是这一层（删错一行会连锁断链），所以放进提交前门禁。
-  Write-Output '[4/10] import-audit --strict'
+  Write-Output '[5/11] import-audit --strict'
   node tools/import-audit.mjs --strict
 
-  Write-Output '[5/10] schema-audit'
+  Write-Output '[6/11] schema-audit'
   node tools/schema-audit.mjs
 
   # 颜色体检：页面/组件/播放器生产代码禁止裸十六进制，固定色只能收口在 src/theme/。
-  Write-Output '[6/10] color-audit'
+  Write-Output '[7/11] color-audit'
   node tools/color-audit.mjs
 
   # 分层体检：界面层禁止直接 fs/线程/网络，统一走 app / services / store。
-  Write-Output '[7/10] arch-audit'
+  Write-Output '[8/11] arch-audit'
   node tools/arch-audit.mjs
 
   if (-not $SkipGate -and -not $SkipStale) {
-    Write-Output '[8/10] stale --reuse 前提'
+    Write-Output '[9/11] stale --reuse 前提'
     node tools/stale.mjs
   }
 
   if (-not $SkipGate) {
-    Write-Output '[9/10] gate --reuse'
+    Write-Output '[10/11] gate --reuse'
     node tools/gate.mjs --reuse
   }
 
   if (-not $SkipAndroid) {
-    Write-Output '[10/10] android testDebugUnitTest + lintDebug'
+    Write-Output '[11/11] android testDebugUnitTest + lintDebug'
     $gradlew = if ($IsWindows -or $env:OS -eq 'Windows_NT') { '.\gradlew.bat' } else { './gradlew' }
     Push-Location (Join-Path $root 'android')
     try {
@@ -83,7 +94,7 @@ try {
     }
   }
   else {
-    Write-Output '[10/10] android (skipped)'
+    Write-Output '[11/11] android (skipped)'
   }
 }
 finally {

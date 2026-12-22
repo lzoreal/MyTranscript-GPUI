@@ -262,12 +262,12 @@ cd android
 > `set-models` 会扫模型目录，冷盘时 6.5s 内列表还没出来（历史上两次批量首项都恰好 29.51，单独复跑 10.05）。
 > 该项在 `gate.mjs` 里单独给了 `settle: 11000`，别再把冷盘抖动当回归。
 
-提交门槛：`pwsh -File tools/verify.ps1` 十步全绿（fmt / clippy `-D warnings` / test / import-audit / schema-audit / color-audit / arch-audit / stale / gate `--reuse` / android `testDebugUnitTest + lintDebug`；只跑桌面可加 `-SkipAndroid`）；改视觉必须重截并附 `out/gate/` 说明。`arch-audit` 禁止页面/设置/播放器层出现 `std::fs::`、`std::process::Command`、`thread::spawn`、`task::spawn`、`ureq::`、`std::net::`、`reqwest::`；`color-audit` 禁止生产代码裸色值（只允许 `src/theme.rs`/`src/theme/**`）。
+提交门槛：`pwsh -File tools/verify.ps1` 十一步全绿（fmt / clippy `-D warnings` / test / cargo-audit / import-audit / schema-audit / color-audit / arch-audit / stale / gate `--reuse` / android `testDebugUnitTest + lintDebug`；只跑桌面可加 `-SkipAndroid`）；cargo-audit 查 RustSec 依赖漏洞（本机缺工具时硬失败并提示 `cargo install cargo-audit --locked`，CI 由 `taiki-e/install-action` 安装；2026-12-22 实测 1,673 条公告 / 665 个依赖：**0 vulnerability**，5 条 unmaintained 警告——`paste 1.0.15`、`ttf-parser 0.25.1`、`zbus_names 3.0.0`、`zvariant 4.2.0`、`zvariant_derive 4.2.0`，均为传递依赖且无修复版本，默认不挡门禁）；Android 依赖漏洞由 CI push 时的 Gradle dependency-submission（提交依赖图给 GitHub Dependabot alerts）+ `.github/dependabot.yml` 的 cargo/gradle/github-actions 周期更新覆盖；改视觉必须重截并附 `out/gate/` 说明。`arch-audit` 禁止页面/设置/播放器层出现 `std::fs::`、`std::process::Command`、`thread::spawn`、`task::spawn`、`ureq::`、`std::net::`、`reqwest::`；`color-audit` 禁止生产代码裸色值（只允许 `src/theme.rs`/`src/theme/**`）。
 
 > `gate --reuse` 只比对 `out/gate/` 里的旧图，改完代码不重截也会绿。所以第 5 步 `tools/stale.mjs`
 > 会核「最新源码 mtime vs 最新门禁 `g-*.png` 截图 mtime」（默认容忍窗 0，路径从脚本位置推导），
 > 过期直接失败并给出重截命令。这就是「绿色承诺」不落空的机制。
-日常一条命令：`pwsh -File tools/verify.ps1`（`fmt --check` → `clippy` → `test --workspace` → `import-audit --strict` → `schema-audit` → `color-audit` → `arch-audit` → `stale` → `gate --reuse` → `android :app:testDebugUnitTest :app:lintDebug`；只想快跑加 `-SkipClippy -SkipGate -SkipStale -SkipAndroid`）。
+日常一条命令：`pwsh -File tools/verify.ps1`（`fmt --check` → `clippy` → `test --workspace` → `cargo audit` → `import-audit --strict` → `schema-audit` → `color-audit` → `arch-audit` → `stale` → `gate --reuse` → `android :app:testDebugUnitTest :app:lintDebug`；只想快跑加 `-SkipClippy -SkipGate -SkipStale -SkipAndroid`）。
 
 ## 9. 调试与诊断
 

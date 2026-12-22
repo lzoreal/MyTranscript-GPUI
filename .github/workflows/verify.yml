@@ -1,8 +1,8 @@
 name: verify
 
 # 本地门禁的 CI 版：
-# - verify（windows-latest）：fmt / clippy -D warnings / test / import-audit / schema / color / arch，Android 交给独立 job；
-# - android（ubuntu-latest）：Android JVM 单测 + lintDebug。
+# - verify（windows-latest）：fmt / clippy -D warnings / test / cargo audit / import-audit / schema / color / arch，Android 交给独立 job；
+# - android（ubuntu-latest）：Android JVM 单测 + lintDebug；push 时把 Gradle 依赖图提交到 GitHub（Dependabot alerts 覆盖）。
 # 叠图门禁（gate）依赖真壳参考目录与 out/gate 截图，不在 CI 跑；
 # 本地提交前仍走完整的 `pwsh -File tools/verify.ps1`（含 stale + gate + android）。
 on:
@@ -21,12 +21,17 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
       - name: verify (fmt + clippy + test + audits)
         shell: pwsh
         run: ./tools/verify.ps1 -SkipGate -SkipAndroid
 
   android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: android
@@ -40,3 +45,8 @@ jobs:
       - uses: android-actions/setup-android@v3
       - name: Android unit tests + lint
         run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+      - name: Submit Gradle dependency graph
+        if: github.event_name == 'push'
+        uses: gradle/actions/dependency-submission@v4
+        with:
+          build-root-directory: android
