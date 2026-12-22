@@ -332,7 +332,8 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             val note = when (state) {
                 is TranscriptUiState.Ready -> state.result.note
                 is TranscriptUiState.Error -> state.message
-                TranscriptUiState.Loading -> "正在加载文字稿…"
+                // L2：顶部只标来源与加载态，不再与中央文案重复。
+                TranscriptUiState.Loading -> "文字稿 · 加载中"
                 TranscriptUiState.Idle -> ""
             }
             val sample = state is TranscriptUiState.Ready && state.result.note.contains("示例")
@@ -368,6 +369,38 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     .height(1.dp)
                     .background(Color.White.copy(alpha = 0.06f))
             )
+            // M11：查词模式改为可关闭的顶部模式条，不再用 Toast 压在正文上。
+            if (wordLookupMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Tokens.A10)
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MpIcon(MpIconKind.Search, Modifier.size(14.dp), Tokens.Accent)
+                    Text(
+                        text = "查词模式：点文字稿里的任意英文单词",
+                        color = Tokens.T1,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "退出",
+                        color = Tokens.Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .cleanClick { wordLookupMode = false }
+                            .clip(RoundedCornerShape(999.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+            }
             if (!vm.intensiveCollapsed) {
                 IntensivePanel(vm, episodeId, lines)
             }
@@ -402,11 +435,26 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(28.dp),
                         )
+                        // L2：3 行文本骨架替代重复的「正在加载文字稿…」文字。
+                        Column(
+                            modifier = Modifier.width(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            listOf(1f, 0.94f, 0.68f).forEach { w ->
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(w)
+                                        .height(13.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color.White.copy(alpha = 0.09f))
+                                )
+                            }
+                        }
                         Text(
                             text = "正在加载文字稿…",
-                            color = Tokens.T2,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 12.dp),
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 14.dp),
                         )
                     }
                 }
@@ -549,7 +597,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     selected = wordLookupMode,
                     onClick = {
                         wordLookupMode = !wordLookupMode
-                        if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
                         moreSheet = false
                     },
                 )

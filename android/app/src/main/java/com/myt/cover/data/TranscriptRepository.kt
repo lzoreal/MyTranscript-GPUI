@@ -62,7 +62,7 @@ class TranscriptRepository(private val context: Context) {
             if (!raw.isNullOrBlank()) {
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
                 if (lines.isNotEmpty()) {
-                    val result = TranscriptResult(lines, TranscriptSource.LOCAL, "本地真实文字稿")
+                    val result = TranscriptResult(lines, TranscriptSource.LOCAL, "文字稿已就绪")
                     remember(episode.id, result)
                     return@withContext result
                 }
@@ -82,7 +82,7 @@ class TranscriptRepository(private val context: Context) {
             if (!raw.isNullOrBlank()) {
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
                 if (lines.isNotEmpty()) {
-                    val result = TranscriptResult(lines, TranscriptSource.REMOTE, "已缓存的在线真实文字稿")
+                    val result = TranscriptResult(lines, TranscriptSource.REMOTE, "文字稿已就绪 · 已缓存本机")
                     remember(episode.id, result)
                     return@withContext result
                 }
@@ -99,7 +99,7 @@ class TranscriptRepository(private val context: Context) {
                         tmp.writeText(raw, Charsets.UTF_8)
                         AtomicFiles.replace(tmp, cacheFile)
                     }
-                    val result = TranscriptResult(lines, TranscriptSource.REMOTE, "在线真实文字稿")
+                    val result = TranscriptResult(lines, TranscriptSource.REMOTE, "文字稿已就绪")
                     remember(episode.id, result)
                     return@withContext result
                 }
