@@ -137,7 +137,13 @@ fun PlayerScreen(vm: AppViewModel) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CoverImage(
                         show = show,
-                        modifier = Modifier.size(artSize),
+                        modifier = Modifier
+                            .size(artSize)
+                            .cleanClick(pressScale = 0.98f) {
+                                vm.closePlayer()
+                                vm.openReader(ep.id)
+                            }
+                            .semantics { contentDescription = "看文字稿" },
                         shape = RoundedCornerShape(20.dp),
                         monoSize = 64.sp,
                     )
@@ -152,7 +158,13 @@ fun PlayerScreen(vm: AppViewModel) {
                     letterSpacing = (-0.5).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 14.dp),
+                    modifier = Modifier
+                        .padding(top = 14.dp)
+                        .cleanClick(pressScale = 1f) {
+                            vm.closePlayer()
+                            vm.openReader(ep.id)
+                        }
+                        .semantics { contentDescription = "看文字稿" },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
