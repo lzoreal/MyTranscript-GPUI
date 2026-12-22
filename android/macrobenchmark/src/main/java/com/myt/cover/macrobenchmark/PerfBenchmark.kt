@@ -280,8 +280,8 @@ class PerfBenchmark {
             iterations = 5,
             setupBlock = { launchRadioWall() },
         ) {
-            val station = device.wait(Until.findObject(By.desc("BBC Radio 1")), 3_000L)
-            assertNotNull("电台墙未找到 BBC Radio 1", station)
+            val station = device.wait(Until.findObject(By.descContains("Radio Paradise Main Mix")), 3_000L)
+            assertNotNull("电台墙未找到 Radio Paradise Main Mix", station)
             station!!.click()
             assertTrue("电台详情未打开", device.wait(Until.hasObject(By.text("今天节目单")), 4_000L))
             val listen = device.wait(Until.findObject(By.text("收听直播")), 2_000L)
@@ -307,13 +307,18 @@ class PerfBenchmark {
 
 private fun androidx.benchmark.macro.MacrobenchmarkScope.launchRadioWall() {
         launchWall()
+        val expandDock = device.wait(Until.findObject(By.desc("展开底栏")), 2_000L)
+        if (expandDock != null) {
+            expandDock.click()
+            device.waitForIdle()
+        }
         val radioTab = device.wait(Until.findObject(By.text("电台")), 3_000L)
         assertNotNull("底部电台 tab 未找到", radioTab)
         radioTab!!.click()
         device.wait(Until.gone(By.textContains("正在加载电台目录")), 15_000L)
         assertTrue(
             "电台墙未就绪",
-            device.wait(Until.hasObject(By.desc("BBC Radio 1")), 12_000L),
+            device.wait(Until.hasObject(By.descContains("Radio Paradise Main Mix")), 12_000L),
         )
     }
 

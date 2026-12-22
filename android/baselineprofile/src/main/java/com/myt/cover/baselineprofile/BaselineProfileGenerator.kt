@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -101,14 +103,17 @@ class BaselineProfileGenerator {
             assertNotNull("The Daily 海报不可见", daily)
             daily!!.click()
             assertTrue("节目详情未打开", device.wait(Until.hasObject(By.text("最新一集")), 4_000L))
-            val transcript = device.findObjects(By.text("文字稿"))
-                .firstOrNull { it.visibleBounds.centerY() > h / 2 }
-            assertNotNull("详情页未找到可点击的文字稿入口", transcript)
-            transcript!!.click()
-            assertTrue("文字稿阅读器未打开", device.wait(Until.hasObject(By.text("精听")), 5_000L))
+            // 节目详情页本身没有「文字稿」入口：先点最新一集卡片进单集页，再点「读文字稿」。
+            val latestEpisode = device.wait(Until.findObject(By.textContains("Grand Theft Auto")), 4_000L)
+            assertNotNull("节目详情未找到 The Daily 最新单集卡片", latestEpisode)
+            latestEpisode!!.click()
+            val readTranscript = device.wait(Until.findObject(By.text("读文字稿")), 4_000L)
+                ?: device.wait(Until.findObject(By.text("读全文")), 1_500L)
+            assertNotNull("单集页未找到可点击的文字稿入口", readTranscript)
+            readTranscript!!.click()
             assertTrue(
                 "阅读器在本集查找入口未出现",
-                device.wait(Until.hasObject(By.desc("在本集里查找")), 4_000L),
+                device.wait(Until.hasObject(By.desc("在本集里查找")), 6_000L),
             )
             device.swipe(w / 2, (h * 0.78f).toInt(), w / 2, (h * 0.35f).toInt(), 18)
             device.waitForIdle()
@@ -117,6 +122,14 @@ class BaselineProfileGenerator {
             val readerBack = device.findVisibleObject(By.desc("返回"), minTop = 0)
             assertNotNull("阅读器返回按钮未找到", readerBack)
             readerBack!!.click()
+            assertTrue(
+                "未返回单集页",
+                device.wait(Until.hasObject(By.text("读文字稿")), 3_000L) ||
+                    device.wait(Until.hasObject(By.text("读全文")), 1_500L),
+            )
+            val episodeBack = device.findVisibleObject(By.desc("返回"), minTop = 0)
+            assertNotNull("单集页返回按钮未找到", episodeBack)
+            episodeBack!!.click()
             assertTrue("未返回节目详情", device.wait(Until.hasObject(By.text("最新一集")), 3_000L))
             val detailBack = device.findVisibleObject(By.desc("返回"), minTop = 0)
             assertNotNull("节目详情返回按钮未找到", detailBack)
@@ -134,6 +147,17 @@ class BaselineProfileGenerator {
             val showCard = device.findVisibleObject(By.desc("How We Made Your Mother"), minTop = h / 5)
             assertNotNull("推荐节目卡片不可见", showCard)
             showCard!!.click()
+            assertTrue("节目详情未打开", device.wait(Until.hasObject(By.text("最新一集")), 4_000L))
+            // 点节目详情「最新一集」起播，再回墙面点左上 Hero「继续收听」进播放器。
+            val playLatest = device.wait(Until.findObject(By.text("最新一集")), 2_000L)
+            assertNotNull("节目详情未找到最新一集播放入口", playLatest)
+            playLatest!!.click()
+            Thread.sleep(1_200L)
+            device.waitForIdle()
+            device.pressBack()
+            val heroContinue = device.wait(Until.findObject(By.textContains("继续收听")), 5_000L)
+            assertNotNull("起播后海报墙未出现继续收听 Hero 卡", heroContinue)
+            heroContinue!!.click()
             assertTrue("播放器未打开", device.wait(Until.hasObject(By.text("正在播放")), 4_000L))
             Thread.sleep(700L)
             val playPause = device.findVisibleObject(By.desc("播放"), minTop = h / 4)
@@ -151,25 +175,23 @@ class BaselineProfileGenerator {
             device.waitForIdle()
 
             // 电台墙：切到底部「电台」tab，等内置目录流式载入后滑动墙面，覆盖 RadioWall 平移/可见性门控/瓦片组合。
+            val expandDock = device.wait(Until.findObject(By.desc("展开底栏")), 3_000L)
+            if (expandDock != null) {
+                expandDock.click()
+                device.waitForIdle()
+            }
             val radioTab = device.wait(Until.findObject(By.text("电台")), 4_000L)
             assertNotNull("底部电台 tab 未找到", radioTab)
             radioTab!!.click()
             device.wait(Until.gone(By.textContains("正在加载电台目录")), 15_000L)
             device.waitForIdle()
             assertTrue(
-                "电台墙未就绪（BBC Radio 1 瓦片未出现）",
-                device.wait(Until.hasObject(By.desc("BBC Radio 1")), 12_000L),
+                "电台墙未就绪（Radio Paradise Main Mix 瓦片未出现）",
+                device.wait(Until.hasObject(By.descContains("Radio Paradise Main Mix")), 12_000L),
             )
-            repeat(2) {
-                device.swipe(w / 2, (h * 0.68f).toInt(), w / 2, (h * 0.34f).toInt(), 18)
-                device.waitForIdle()
-                device.swipe(w / 2, (h * 0.34f).toInt(), w / 2, (h * 0.68f).toInt(), 18)
-                device.waitForIdle()
-            }
-
             // 电台详情 → 播放直播（HLS）→ 播放页「更多」里开关实时识别，覆盖直播播放/抽头识别/实时条 UI。
-            val station = device.findVisibleObject(By.desc("BBC Radio 1"), minTop = h / 4)
-            assertNotNull("电台墙未找到 BBC Radio 1 瓦片", station)
+            val station = device.findVisibleObject(By.descContains("Radio Paradise Main Mix"), minTop = h / 4)
+            assertNotNull("电台墙未找到 Radio Paradise Main Mix 瓦片", station)
             station!!.click()
             assertTrue("电台详情未打开", device.wait(Until.hasObject(By.text("今天节目单")), 4_000L))
             val listen = device.wait(Until.findObject(By.text("收听直播")), 2_000L)
@@ -192,12 +214,47 @@ class BaselineProfileGenerator {
             // 收起播放器回到电台页，再经「我的」进入本地文件页（覆盖本地文件列表与导入/录音入口首帧）。
             device.findVisibleObject(By.desc("收起播放器"), minTop = 0)?.click()
             device.waitForIdle()
-            val meEntry = device.wait(Until.findObject(By.desc("我的")), 3_000L)
-            if (meEntry != null) {
-                meEntry.click()
-                val localFiles = device.wait(Until.findObject(By.text("本地文件")), 3_000L)
-                assertNotNull("我的页未找到本地文件入口", localFiles)
-                localFiles!!.click()
+            // 收起播放器后电台详情 sheet 仍在：先返回关闭 sheet，再在电台墙上滑动覆盖虚拟墙平移。
+            if (device.hasObject(By.text("今天节目单"))) {
+                device.pressBack()
+                device.wait(Until.gone(By.text("今天节目单")), 2_000L)
+            }
+            device.waitForIdle()
+            repeat(2) {
+                device.swipe(w / 2, (h * 0.68f).toInt(), w / 2, (h * 0.34f).toInt(), 18)
+                device.waitForIdle()
+                device.swipe(w / 2, (h * 0.34f).toInt(), w / 2, (h * 0.68f).toInt(), 18)
+                device.waitForIdle()
+            }
+            // 回到海报墙（电台页底部无「我的」入口）。
+            var wallTab = device.wait(Until.findObject(By.text("播客")), 1_500L)
+            if (wallTab == null) {
+                device.findVisibleObject(By.desc("展开底栏"), minTop = 0)?.click()
+                device.waitForIdle()
+                wallTab = device.wait(Until.findObject(By.text("播客")), 3_000L)
+            }
+            if (wallTab != null) {
+                wallTab.click()
+                device.waitForIdle()
+            }
+            val meEntry = device.wait(Until.hasObject(By.desc("我的")), 5_000L)
+            if (meEntry) {
+                assertTrue("我的入口点击失败", device.clickFresh(By.desc("我的")))
+                var localFiles = device.wait(Until.hasObject(By.text("本地文件")), 1_500L)
+                repeat(4) {
+                    if (!localFiles) {
+                        device.swipe(w / 2, (h * 0.72f).toInt(), w / 2, (h * 0.34f).toInt(), 320)
+                        device.waitForIdle()
+                        Thread.sleep(250L)
+                        localFiles = device.wait(Until.hasObject(By.text("本地文件")), 1_500L)
+                    }
+                }
+                assertTrue("我的页未找到本地文件入口", localFiles)
+                // 再轻推一点，避免「本地文件」行落在底栏/播放器药丸遮挡带。
+                device.swipe(w / 2, (h * 0.60f).toInt(), w / 2, (h * 0.46f).toInt(), 320)
+                device.waitForIdle()
+                Thread.sleep(300L)
+                assertTrue("本地文件入口点击失败", device.clickFresh(By.text("本地文件")))
                 assertTrue("本地文件页未打开", device.wait(Until.hasObject(By.text("导入音频")), 4_000L))
             }
             // 保持本地文件页在前台，由 BaselineProfileRule 在轮次结束时统一结束进程并落盘。
@@ -213,3 +270,21 @@ private fun UiDevice.findVisibleObject(
     val b = it.visibleBounds
     b.width() > 16 && b.height() > 16 && b.top >= minTop && b.bottom <= displayHeight
 }
+
+/** 页面切换动画期间重新查询并点击，避免拿着旧节点触发 StaleObjectException。 */
+private fun UiDevice.clickFresh(selector: BySelector, attempts: Int = 5): Boolean {
+    repeat(attempts) {
+        try {
+            val node = findObject(selector)
+            if (node != null) {
+                node.click()
+                return true
+            }
+        } catch (_: StaleObjectException) {
+            // 下一轮重新查询
+        }
+        Thread.sleep(250L)
+    }
+    return false
+}
+
