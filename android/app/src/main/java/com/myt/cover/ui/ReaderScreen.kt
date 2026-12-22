@@ -181,7 +181,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     }
 
     TintBackground(show = show) {
-        val hasMiniPlayer = vm.currentEpisode() != null
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -585,7 +584,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             },
                             wordLookupMode = wordLookupMode,
                             onWordTap = { target -> wordTarget = target },
-                            bottomPadding = if (hasMiniPlayer) 112.dp else 32.dp,
+                            bottomPadding = 32.dp,
                             modifier = Modifier.weight(1f).then(
                                 if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
                             ),
@@ -611,15 +610,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
-        }
-        if (hasMiniPlayer) {
-            MiniPlayerBar(
-                vm = vm,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
-            )
         }
         if (readerSheet) {
             GlassSheet(title = "阅读设置", onDismiss = { readerSheet = false }) {
