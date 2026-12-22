@@ -1375,13 +1375,13 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             }
                         }
                     }
-                    item(key = "tries-label") { SearchSectionLabel("试试搜索") }
                     item(key = "tries-chips") {
                         // M1：试试搜索 chips 同样改 FlowRow，避免末项贴边被切。
                         FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 2.dp),
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 12.dp, bottom = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.Top,
                         ) {
@@ -1545,12 +1545,6 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.8).sp,
                             )
-                            Text(
-                                text = "${vm.subscriptions.size} 个订阅 · $listenedCount 集已听",
-                                color = Tokens.T2,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
                         }
                         CircleButton(
                             icon = MpIconKind.Gear,
@@ -1657,7 +1651,6 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text("MyTranscript", color = Tokens.T3, fontSize = 12.sp)
-                        Text("本地优先 · 不上传", color = Tokens.T3, fontSize = 12.sp)
                     }
                 }
             }

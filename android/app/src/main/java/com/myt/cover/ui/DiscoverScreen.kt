@@ -94,12 +94,6 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             letterSpacing = TypeScale.DisplayTracking,
                             lineHeight = 32.sp,
                         )
-                        Text(
-                            "全网播客与本站精选",
-                            color = Tokens.T2,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
                     }
                     CircleButton(
                         icon = MpIconKind.Search,
@@ -186,15 +180,6 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         }
                     }
                     item {
-                        // M4：去掉面向实现的说明，只保留用户能理解的一句（原先整行在 360dp 下还会折两行）。
-                        Text(
-                            "按本站收录集数排序 · 右上角可切换公开榜单",
-                            color = Tokens.T3,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                        )
-                    }
-                    item {
                         Text(
                             "精选合集",
                             color = Tokens.T1,
@@ -205,27 +190,23 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     }
                     itemsIndexed(topCats, key = { _, entry -> "collect:${entry.key}" }) { index, entry ->
                         val catShows = entry.value.take(3)
-                        val eps = entry.value.sumOf { vm.episodesOf(it.id).size }
                         Box(Modifier.fadeUpEnter(index, key = "discover:collect")) {
                             DiscoverCollectionCard(
                                 category = entry.key,
                                 count = entry.value.size,
-                                episodeCount = eps,
                                 shows = catShows,
                                 onOpen = { vm.openShow(it.id) },
                             )
                         }
                     }
                     item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Text("本站目录", color = Tokens.T1, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${chipPool.size} 个节目 · 本地目录", color = Tokens.T3, fontSize = 11.sp)
-                        }
+                        Text(
+                            "本站目录",
+                            color = Tokens.T1,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+                        )
                     }
                     itemsIndexed(chipPool.take(4), key = { _, show -> "cat:${show.id}" }) { index, show ->
                         Box(Modifier.fadeUpEnter(index, key = "discover:catalog")) {
@@ -317,7 +298,6 @@ private fun DiscoverRankCard(
 private fun DiscoverCollectionCard(
     category: String,
     count: Int,
-    episodeCount: Int,
     shows: List<Show>,
     onOpen: (Show) -> Unit,
 ) {
@@ -328,23 +308,13 @@ private fun DiscoverCollectionCard(
             .surfaceCard()
             .padding(14.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             shows.firstOrNull()?.let { CoverImage(it, Modifier.size(42.dp), RoundedCornerShape(10.dp), 15.sp) }
             Column(Modifier.weight(1f)) {
                 Text("${category}精选", color = Tokens.T1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("$count 个节目 · 共 $episodeCount 集", color = Tokens.T3, fontSize = 12.sp)
+                Text("$count 个节目", color = Tokens.T3, fontSize = 12.sp)
             }
         }
-        Text(
-            "按顺序听完这一组，是理解这个门类最快的路。",
-            color = Tokens.T2,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(top = 10.dp),
-        )
         Row(
             modifier = Modifier.padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -454,7 +424,7 @@ private fun ChartSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Apple Podcasts 公开榜 · ${vm.chartRegion} · ${vm.chartTab}（心理取 Health & Fitness 榜）",
+                "Apple Podcasts · ${vm.chartRegion} · ${vm.chartTab}",
                 color = Tokens.T3,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,

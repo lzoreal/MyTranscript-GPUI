@@ -153,14 +153,16 @@ fun RadioScreen(vm: AppViewModel) {
                         letterSpacing = TypeScale.DisplayTracking,
                         lineHeight = 32.sp,
                     )
-                    Text(
-                        text = if (vm.radioLoading && category != "fav") "正在加载电台目录…" else "${formatCount(stations.size)} 个台 · 直播",
-                        color = Tokens.T2,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                    if (vm.radioLoading && category != "fav") {
+                        Text(
+                            text = "正在加载电台目录…",
+                            color = Tokens.T2,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
                 CircleButton(
                     icon = MpIconKind.Person,
@@ -246,8 +248,8 @@ fun RadioScreen(vm: AppViewModel) {
                                 modifier = Modifier.padding(top = 12.dp),
                             )
                         }
-                        category == "fav" -> EmptyHint("还没有收藏电台。点开任意电台，在详情里点「收藏」，收藏的台会出现在这里。")
-                        else -> EmptyHint("暂时没有可用的电台。切换其他分类，或点上方「刷新电台列表」重试。")
+                        category == "fav" -> EmptyHint("还没有收藏电台。")
+                        else -> EmptyHint("暂时没有可用的电台。")
                     }
                 }
             } else {
@@ -709,7 +711,7 @@ private fun RadioStationRow(
                 if (station.builtin) add("内置源")
             }.joinToString(" · ")
             Text(
-                text = meta.ifBlank { "网络电台直播" },
+                text = meta.ifBlank { "网络电台" },
                 color = Tokens.T3,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -787,31 +789,25 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "直播电台",
-                    color = Tokens.Accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.4.sp,
-                )
-                Text(
                     text = listOf(station.country, station.city).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" },
                     color = Tokens.T1,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 3.dp),
                 )
-                Text(
-                    text = buildList {
-                        if (station.tags.isNotBlank()) add(station.tags)
-                        if (station.codec.isNotBlank()) add(station.codec)
-                        if (station.bitrate > 0) add("${station.bitrate} kbps")
-                        if (station.builtin) add("内置 HTTPS 源")
-                    }.joinToString(" · ").ifBlank { "HTTPS 直播流" },
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+                val meta = buildList {
+                    if (station.tags.isNotBlank()) add(station.tags)
+                    if (station.codec.isNotBlank()) add(station.codec)
+                    if (station.bitrate > 0) add("${station.bitrate} kbps")
+                }.joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
             }
         }
         Row(
@@ -869,15 +865,6 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     },
                 )
             }
-        }
-        if (isLive) {
-            Text(
-                text = if (playing) "正在直播 · 打开播放页可暂停、调睡眠定时或切回单集" else "直播已暂停",
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
-            )
         }
         if (nowPlaying != null) {
             val secondary = nowPlaying.secondary
@@ -951,16 +938,15 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
         when {
             scheduleUnsupported -> {
                 Text(
-                    text = "这个台没有已适配的公开节目单。公开电台目录不提供节目表；目前接入 NPO、Deutschlandfunk、SWR3、SomaFM Specials、Sveriges Radio 的官方节目单，不编造节目时间。",
+                    text = "暂无节目单",
                     color = Tokens.T3,
                     fontSize = 12.sp,
-                    lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
                 )
             }
             scheduleLoading && schedule == null -> {
                 Text(
-                    text = "正在获取官方节目单…",
+                    text = "正在加载节目单…",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
@@ -990,9 +976,9 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 val next = RadioScheduleRules.nextProgram(schedule, nowMin)
                 Text(
                     text = buildString {
-                        append(schedule.providerLabel).append(" 官方节目单 · ")
+                        append(schedule.providerLabel).append(" · ")
                         append(RadioScheduleRules.zoneLabel(schedule.zoneId))
-                        if (scheduleFromCache) append(" · 离线缓存")
+                        if (scheduleFromCache) append(" · 缓存")
                         if (scheduleLoading) append(" · 刷新中…")
                     },
                     color = Tokens.T3,
@@ -1094,30 +1080,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         }
                     }
                 }
-                Text(
-                    text = "节目单来自官方页面，按电台当地时区（${RadioScheduleRules.zoneLabel(schedule.zoneId)}）显示；直播可能临时调整。",
-                    color = Tokens.T3,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
-                )
             }
         }
-        Text(
-            text = "流地址：${station.url}",
-            color = Tokens.T4,
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-        )
-        Text(
-            text = "电台为直播流，没有固定时长与进度条；播放失败时请在播放页点重试或换一个台。",
-            color = Tokens.T3,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
-        )
     }
 }

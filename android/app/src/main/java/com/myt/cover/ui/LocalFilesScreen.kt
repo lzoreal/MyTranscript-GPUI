@@ -173,10 +173,6 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 } else {
                     items(items, key = { it.id }) { item -> LocalAudioRow(vm, item) }
                 }
-                item(key = "local-note") {
-                    Spacer(Modifier.height(12.dp))
-                    GlassNote("本地文件不经过服务器：转写在本机跑，模型在「设置 · 本地模型」里管。")
-                }
             }
         }
     }
@@ -191,7 +187,6 @@ fun LocalFilesScreen(vm: AppViewModel) {
             }
             SheetRow(
                 label = "从链接导入",
-                value = "直链或分享链接",
             ) {
                 importSheet = false
                 vm.clearLocalLinkError()
@@ -199,18 +194,10 @@ fun LocalFilesScreen(vm: AppViewModel) {
             }
             SheetRow(
                 label = "录一段",
-                value = "边录边转写",
             ) {
                 importSheet = false
                 startRecordingFlow()
             }
-            Text(
-                text = "导入的文件只存在本机，文字稿可以在本机用 Vosk 离线转。",
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-            )
         }
     }
     if (linkSheet) {
@@ -218,13 +205,6 @@ fun LocalFilesScreen(vm: AppViewModel) {
             title = "从链接导入",
             onDismiss = { if (!vm.localLinkImporting) linkSheet = false },
         ) {
-            Text(
-                text = "粘贴指向音频文件（mp3 / m4a / wav / ogg 等）的 http/https 直链；文件下载到本机 local_audio，不上传任何内容。",
-                color = Tokens.T2,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
-            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -235,7 +215,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                     .padding(horizontal = 14.dp, vertical = 13.dp),
             ) {
                 if (linkInput.isEmpty()) {
-                    Text("粘贴音频直链（https://…/episode.mp3）", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                    Text("粘贴音频直链（https://…）", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
                 }
                 BasicTextField(
                     value = linkInput,
@@ -272,13 +252,6 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
                 enabled = !vm.localLinkImporting && linkInput.isNotBlank(),
             )
-            Text(
-                text = "只接受 http/https 音频直链；返回网页或 JSON 的分享页不会被当作音频保存。",
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
-            )
         }
     }
     if (vm.localRecording || vm.localRecordSaving) {
@@ -297,9 +270,9 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 )
                 Text(
                     text = when {
-                        vm.localRecordSaving -> "封装 WAV 并写入本地文件…"
-                        vm.localRecordLiveActive -> "正在录音 · 边录边转写（本机 Vosk）"
-                        else -> "正在录音 · 离线语音模型未下载，本次只录音"
+                        vm.localRecordSaving -> "WAV"
+                        vm.localRecordLiveActive -> "实时转写"
+                        else -> "仅录音"
                     },
                     color = if (vm.localRecordLiveActive) Tokens.Accent else Tokens.T2,
                     fontSize = 13.sp,
@@ -315,7 +288,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Text(
-                            text = vm.localRecordLiveText.ifBlank { "开始说话后，这里会实时出现英文识别结果…" },
+                            text = vm.localRecordLiveText.ifBlank { "等待语音…" },
                             color = if (vm.localRecordLiveText.isBlank()) Tokens.T3 else Tokens.T1,
                             fontSize = 14.sp,
                             lineHeight = 21.sp,
@@ -323,14 +296,6 @@ fun LocalFilesScreen(vm: AppViewModel) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else if (vm.localRecording) {
-                    Text(
-                        text = "停止后保存为本地 WAV，可在列表点「批量转写」用本机 Vosk 转写（仅英文）。",
-                        color = Tokens.T3,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
@@ -351,13 +316,6 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Text(
-                    text = "录音只保存在本机 files/local_audio，不会上传；模型就绪时停止后直接生成离线文字稿。",
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
             }
         }
     }

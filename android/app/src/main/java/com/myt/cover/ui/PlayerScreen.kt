@@ -341,23 +341,11 @@ fun PlayerScreen(vm: AppViewModel) {
                             sheet = null
                         }
                     }
-                    Text(
-                        text = "语速会立即作用于正在播放的单集，并记为默认倍速。",
-                        color = Tokens.T3,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-                    )
-                }
+                    }
                 "sleep" -> GlassSheet(title = "睡眠定时", onDismiss = { sheet = null }) {
                     SLEEP_OPTIONS.forEach { opt ->
                         SheetRow(
                             label = opt.label,
-                            supporting = when (opt.key) {
-                                "off" -> "不自动暂停"
-                                "end" -> "当前单集播完后暂停"
-                                else -> "倒计时结束自动暂停"
-                            },
                             selected = vm.sleepKey == opt.key,
                         ) {
                             vm.setSleep(opt.key)
@@ -372,7 +360,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     when {
                         chaptersLoading -> {
                             Text(
-                                text = "正在从节目 RSS / Podcast Chapters 加载章节…",
+                                text = "正在加载章节…",
                                 color = Tokens.T2,
                                 fontSize = 13.sp,
                                 lineHeight = 20.sp,
@@ -398,13 +386,7 @@ fun PlayerScreen(vm: AppViewModel) {
                             }
                         }
                         ep.chapters.isEmpty() -> {
-                            EmptyHint(
-                                if (chaptersChecked) {
-                                    "无章节 · ${ep.chaptersOrigin.ifBlank { "该集 RSS 未提供章节数据" }}"
-                                } else {
-                                    "这一集没有章节信息。"
-                                }
-                            )
+                            EmptyHint("无章节")
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                                 PrimaryPill(
                                     text = "重新检查章节",
@@ -421,15 +403,9 @@ fun PlayerScreen(vm: AppViewModel) {
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = "真实章节 · 来源：${ep.chaptersOrigin.ifBlank { "RSS / Podcast Chapters" }}",
-                                    color = Tokens.T3,
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
                                 PrimaryPill(
                                     text = "刷新",
                                     primary = false,
@@ -443,7 +419,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 }
                 "queue" -> GlassSheet(title = "队列 · 接下来 ${vm.queueIds.size} 集", onDismiss = { sheet = null }) {
                     PrimaryPill(
-                        text = "管理队列（重排 / 移除）",
+                        text = "管理队列",
                         primary = false,
                         height = 40.dp,
                         fontSize = 13.sp,
@@ -455,7 +431,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     )
                     val queued = remember(vm.queueIds) { vm.queueIds.mapNotNull { vm.episode(it) } }
                     if (queued.isEmpty()) {
-                        EmptyHint("队列是空的。在单集页点「加入队列」。")
+                        EmptyHint("队列是空的。")
                     } else {
                         Box(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                             LazyColumn(Modifier.fillMaxWidth()) {
@@ -480,7 +456,6 @@ fun PlayerScreen(vm: AppViewModel) {
                 "translation" -> GlassSheet(title = "译文显示", onDismiss = { sheet = null }) {
                     SheetRow(
                         label = "双语并排",
-                        supporting = "英文原文 + 中文译文",
                         selected = vm.bilingual,
                     ) {
                         vm.applyBilingual(true)
@@ -488,7 +463,6 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                     SheetRow(
                         label = "仅英文",
-                        supporting = "只显示英文原文",
                         selected = !vm.bilingual,
                     ) {
                         vm.applyBilingual(false)
@@ -498,14 +472,12 @@ fun PlayerScreen(vm: AppViewModel) {
                 "more" -> GlassSheet(title = "正在播放", onDismiss = { sheet = null }) {
                     SheetRow(
                         label = if (fav) "取消收藏这一集" else "收藏这一集",
-                        supporting = "${show.name} · ${ep.title}",
                     ) {
                         vm.toggleFavorite(ep.id)
                         sheet = null
                     }
                     SheetRow(
                         label = "看文字稿",
-                        supporting = "与播放进度同步，点击句子可跳转",
                     ) {
                         sheet = null
                         vm.closePlayer()
@@ -515,11 +487,6 @@ fun PlayerScreen(vm: AppViewModel) {
                     if (vm.moduleLiveAsr) {
                         SheetRow(
                             label = if (vm.liveOn) "停止实时识别" else "实时识别",
-                            supporting = if (vm.liveOn) {
-                                "运行中 · 点此停止并恢复原文字稿（实时识别条在阅读页顶部）"
-                            } else {
-                                "本机实时识别当前播放：每约 5 秒识别一批，只在本次会话显示，不写回文字稿；再点停止"
-                            },
                             selected = vm.liveOn,
                             value = if (vm.liveOn) "停止" else null,
                         ) {
@@ -529,14 +496,13 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                     SheetRow(
                         label = "查看节目",
-                        supporting = "${show.name} · 最新一集与筛选",
+                        supporting = show.name,
                     ) {
                         sheet = null
                         vm.openShowAndClosePlayer(ep.showId)
                     }
                     SheetRow(
                         label = "单集详情",
-                        supporting = "单集信息与章节列表",
                     ) {
                         sheet = null
                         vm.openEpisodeAndClosePlayer(ep.id)
@@ -548,14 +514,12 @@ fun PlayerScreen(vm: AppViewModel) {
                             frac != null -> "下载中 ${(frac * 100).toInt()}%"
                             else -> "下载这一集"
                         },
-                        supporting = "把音频存到本机，下次离线播放优先读取本地文件",
                     ) {
                         if (!vm.isDownloaded(ep.id) && vm.downloadFraction(ep.id) == null) vm.startDownload(ep)
                         sheet = null
                     }
                     SheetRow(
                         label = if (ep.hasVideo) "播放视频" else "视频单集",
-                        supporting = if (ep.hasVideo) "视频 · 同步字幕" else "这一集没有视频，可查看说明与字幕",
                     ) {
                         sheet = null
                         vm.closePlayer()
@@ -563,7 +527,6 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                     SheetRow(
                         label = "分享",
-                        supporting = "复制单集链接 / 当前位置 / 分享卡",
                     ) {
                         sheet = null
                         vm.openEpisodeShare(ep.id)
@@ -827,7 +790,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
         listOf(station.country, station.city, station.tags)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
-            .ifBlank { "网络电台 · 直播" }
+            .ifBlank { "网络电台" }
     }
     val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
@@ -1195,25 +1158,13 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         onClick = { shareText(context, "${station.name} · ${station.url}") },
                     )
                 }
-                Text(
-                    text = "直播流没有固定时长与进度条；切回任意单集后恢复单集播放与续播进度。",
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
+                }
 
             when (sheet) {
                 "sleep" -> GlassSheet(title = "睡眠定时", onDismiss = { sheet = null }) {
                     SLEEP_OPTIONS.forEach { opt ->
                         SheetRow(
                             label = opt.label,
-                            supporting = when (opt.key) {
-                                "off" -> "不自动暂停"
-                                "end" -> "切回单集播完后暂停"
-                                else -> "倒计时结束自动暂停直播"
-                            },
                             selected = vm.sleepKey == opt.key,
                         ) {
                             vm.setSleep(opt.key)
@@ -1224,14 +1175,12 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 "more" -> GlassSheet(title = "正在直播", onDismiss = { sheet = null }) {
                     SheetRow(
                         label = if (fav) "取消收藏电台" else "收藏电台",
-                        supporting = station.name,
                     ) {
                         vm.toggleRadioFavorite(station)
                         sheet = null
                     }
                     SheetRow(
                         label = if (playing) "暂停直播" else "继续直播",
-                        supporting = subtitle,
                     ) {
                         vm.togglePlay()
                         sheet = null
@@ -1239,11 +1188,6 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     if (vm.moduleLiveAsr) {
                         SheetRow(
                             label = if (liveHere) "停止实时识别" else "实时识别",
-                            supporting = if (liveHere) {
-                                "运行中 · 跟随直播逐批识别，点此停止（实时识别区在播放页顶部）"
-                            } else {
-                                "本机实时识别当前直播：每约 5 秒识别一批，只在本次会话显示，不写回文字稿"
-                            },
                             selected = liveHere,
                             value = if (liveHere) "停止" else null,
                         ) {
@@ -1253,21 +1197,18 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     }
                     SheetRow(
                         label = "重试当前直播流",
-                        supporting = station.url,
                     ) {
                         vm.retryPlayback()
                         sheet = null
                     }
                     SheetRow(
                         label = "打开电台库",
-                        supporting = "全部 / 收藏 / 新闻 / 音乐 / 谈话",
                     ) {
                         sheet = null
                         vm.openRadioLibrary()
                     }
                     SheetRow(
                         label = "分享",
-                        supporting = "系统分享电台名与流地址",
                     ) {
                         shareText(context, "${station.name} · ${station.url}")
                         sheet = null

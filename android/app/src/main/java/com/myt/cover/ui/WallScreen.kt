@@ -180,19 +180,11 @@ fun WallScreen(vm: AppViewModel) {
 private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = Modifier) {
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     val segment = vm.wallSegment
-    val shows = remember(vm.data, vm.externalFeedStates) { vm.shows }
     val unreadMap = remember(
         vm.data, vm.externalFeedStates, vm.subscriptions, vm.inboxReadIds,
         vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
     ) { vm.unreadByShow() }
     val unreadShows = unreadMap.size
-    val unreadEps = unreadMap.values.sum()
-    val newOn = segment == WallSegment.New
-    val sub = when {
-        unreadShows > 0 && newOn -> "只看有更新的 $unreadShows 个节目 · $unreadEps 集未听"
-        unreadShows > 0 -> "$unreadEps 个新单集 · $unreadShows 个节目有更新"
-        else -> "${shows.size} 个节目 · 双语文字稿"
-    }
     val segments = buildList {
         if (unreadShows > 0) add(WallSegment.New to "新 $unreadShows")
         add(WallSegment.Shows to "节目")
@@ -240,14 +232,6 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     glass = true,
                 )
             }
-            Text(
-                text = sub,
-                color = Tokens.T1,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 0.dp),
-            )
             val segShape = RoundedCornerShape(14.dp)
             Row(
                 modifier = Modifier
@@ -1469,7 +1453,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
                 contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
-                    ListHeader("今日新单集 · ${episodes.size} 集")
+                    ListHeader("今日新单集")
                 }
                 items(episodes, key = { it.id }) { ep ->
                     EpisodeRow(vm, ep, showMintDot = true)
@@ -1483,7 +1467,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
                 contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
-                    ListHeader("最近单集 · ${episodes.size} 集 · 每个节目 4 集")
+                    ListHeader("最近单集")
                 }
                 items(episodes, key = { it.id }) { ep ->
                     EpisodeRow(vm, ep)
@@ -1496,7 +1480,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
                 contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
             ) {
                 item {
-                    ListHeader("全部节目 · ${shows.size} 个")
+                    ListHeader("全部节目")
                 }
                 items(shows, key = { it.id }) { show ->
                     HostRow(vm, show, unreadMap[show.id] ?: 0)

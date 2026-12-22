@@ -181,12 +181,6 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             onClick = { vm.openEpisodeShare(ep.id) },
                         )
                     }
-                    if (!ep.hasAudio) {
-                        Spacer(Modifier.height(16.dp))
-                        GlassNote(
-                            "这一集暂无在线音频，可以先读文字稿。"
-                        )
-                    }
                     Text(
                         text = "章节",
                         color = Tokens.T1,
@@ -272,14 +266,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                         ) {
-                            Text(
-                                text = if (aiOrigin) "当前为 AI 生成章节，可随时恢复原章节" else "点击章节跳到对应时间点",
-                                color = Tokens.T3,
-                                fontSize = 11.sp,
-                                modifier = Modifier.weight(1f),
-                            )
                             PrimaryPill(
                                 text = if (aiChaptersBusy) "生成中…" else if (aiOrigin) "AI 重新生成" else "AI 生成",
                                 primary = false,

@@ -390,7 +390,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 ) {
                     MpIcon(MpIconKind.Search, Modifier.size(14.dp), Tokens.Accent)
                     Text(
-                        text = "查词模式：点文字稿里的任意英文单词",
+                        text = "点单词查词",
                         color = Tokens.T1,
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
@@ -416,7 +416,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "盲听中：文字稿已压暗，先专注听 30 秒抓大意。",
+                        text = "盲听中",
                         color = Tokens.Accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -547,7 +547,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 SheetSectionLabel("阅读")
                 SheetRow(
                     label = "阅读设置",
-                    supporting = "字号、行距、双语与自动滚动",
                     value = "${vm.readerFontSp.toInt()} sp",
                     onClick = {
                         moreSheet = false
@@ -557,7 +556,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 SheetSectionLabel("本集文字稿")
                 SheetRow(
                     label = "复制全文",
-                    supporting = if (lines.isEmpty()) "当前没有可复制的文字稿" else "${lines.size} 段 · ${if (vm.bilingual) "英中双语" else "英文原文"}",
+                    supporting = if (lines.isEmpty()) "当前没有可复制的文字稿" else null,
                     onClick = {
                         if (lines.isEmpty()) {
                             vm.toast("当前没有可复制的文字稿")
@@ -570,7 +569,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "导出文字稿",
-                    supporting = "SRT 字幕 / JSON 数据",
                     value = "SRT / JSON",
                     onClick = {
                         moreSheet = false
@@ -579,7 +577,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "重新加载文字稿",
-                    supporting = "忽略缓存，重新读取内置稿或在线稿",
                     onClick = {
                         moreSheet = false
                         vm.loadTranscript(episodeId, force = true)
@@ -589,7 +586,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 SheetSectionLabel("学习工具")
                 SheetRow(
                     label = if (!vm.intensiveCollapsed) "收起精听模式" else "精听模式",
-                    supporting = "盲听 / 看稿 / 跟读 / 复述四步",
                     value = if (!vm.intensiveCollapsed) "进行中" else null,
                     selected = !vm.intensiveCollapsed,
                     onClick = {
@@ -599,7 +595,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = if (wordLookupMode) "退出查词" else "查词模式",
-                    supporting = "点文字稿里的任意英文单词查词典",
                     value = if (wordLookupMode) "已开启" else null,
                     selected = wordLookupMode,
                     onClick = {
@@ -609,7 +604,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
-                    supporting = "把正在播放的一句循环复读 3 遍",
                     value = vm.repeatLoop?.let { "剩 ${it.left} 遍" },
                     selected = vm.repeatLoop != null,
                     onClick = {
@@ -632,7 +626,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "本集问答",
-                    supporting = "基于当前文字稿向 AI 提问",
                     onClick = {
                         moreSheet = false
                         askSheet = true
@@ -640,7 +633,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "广告区间",
-                    supporting = "扫描文字稿里的广告段并手动修正",
                     onClick = {
                         moreSheet = false
                         adSheet = true
@@ -648,7 +640,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "摘录当前句",
-                    supporting = "把正在播放的一句收进摘录本",
                     value = "${vm.excerpts.size} 条",
                     onClick = {
                         vm.captureExcerptHere(episodeId)
@@ -657,7 +648,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "打开摘录本",
-                    supporting = "查看已收集的全部摘录",
                     onClick = {
                         vm.openExcerpts()
                         moreSheet = false
@@ -666,7 +656,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 SheetSectionLabel("离线")
                 SheetRow(
                     label = "离线转写（Vosk）",
-                    supporting = "用本机离线语音识别生成本集文字稿",
                     onClick = {
                         moreSheet = false
                         asrSheet = true
@@ -684,7 +673,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 SheetSectionLabel("选择格式")
                 SheetRow(
                     label = "SRT 字幕",
-                    supporting = if (lines.isEmpty()) "当前没有可导出的文字稿" else "${lines.size} 段 · 可导入播放器或剪辑软件",
+                    supporting = if (lines.isEmpty()) "当前没有可导出的文字稿" else null,
                     value = if (lines.isEmpty()) null else ".srt",
                     onClick = {
                         if (lines.isEmpty()) {
@@ -698,7 +687,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
                 SheetRow(
                     label = "JSON 数据",
-                    supporting = if (lines.isEmpty()) "当前没有可导出的文字稿" else "${lines.size} 段 · 起始/结束时间与英中文本",
+                    supporting = if (lines.isEmpty()) "当前没有可导出的文字稿" else null,
                     value = if (lines.isEmpty()) null else ".json",
                     onClick = {
                         if (lines.isEmpty()) {
@@ -848,22 +837,22 @@ private fun ReaderExtraPanel(
     }
     val chapters = ep.chapters
     if (tab == "notes" && episodeNotes.isEmpty()) {
-        EmptyHint("还没有这一集的笔记。长按文字稿里的一句，点「记一条笔记」。", modifier)
+        EmptyHint("还没有笔记。", modifier)
         return
     }
     if (tab == "marks" && marks.isEmpty()) {
-        EmptyHint("还没有书签。长按文字稿里的一句，点「加为书签」。", modifier)
+        EmptyHint("还没有书签。", modifier)
         return
     }
     if (tab == "vocab") {
         if (vm.vocab.isEmpty()) {
-            EmptyHint("生词本还是空的。点阅读页右上角「⋯」打开查词模式，再点任意英文单词加入生词本。", modifier)
+            EmptyHint("生词本是空的。", modifier)
             return
         }
     }
     if (tab == "series" && chapters.isEmpty()) {
         EmptyHint(
-            if (vm.chaptersLoading(ep.id)) "正在加载章节…" else "这一集还没有章节信息。",
+            if (vm.chaptersLoading(ep.id)) "正在加载章节…" else "还没有章节。",
             modifier,
         )
         return
@@ -881,10 +870,9 @@ private fun ReaderExtraPanel(
                 ReaderPanelRow(
                     icon = MpIconKind.Book,
                     title = v.word,
-                    subtitle = v.meaning.ifBlank { "还没写释义，点一下可切换已掌握 / 学习中" },
+                    subtitle = v.meaning.ifBlank { "—" },
                     detail = buildString {
                         append(if (v.known) "已掌握" else "学习中")
-                        append(" · 点击切换状态")
                         if (v.context.isNotBlank()) append("\n${v.context}")
                     },
                     onClick = { vm.toggleVocabKnown(v.word) },
