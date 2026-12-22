@@ -51,73 +51,83 @@ fun DownloadsScreen(vm: AppViewModel) {
     TintBackground(show = show) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "下载", onBack = { vm.handleBack() })
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 36.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .surfaceCard()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "summary") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .surfaceCard()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = formatBytes(totalBytes),
-                                color = Tokens.T1,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                            Text(
-                                text = "${vm.downloadedIds.size} 集",
-                                color = Tokens.T2,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = formatBytes(totalBytes),
+                        color = Tokens.T1,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "${vm.downloadedIds.size} 集",
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                PrimaryPill(
+                    text = "下载当前单集",
+                    icon = MpIconKind.Download,
+                    onClick = {
+                        if (currentEp == null) {
+                            vm.toast("先选一集正在播放的单集")
+                        } else {
+                            vm.startDownload(currentEp)
                         }
-                        PrimaryPill(
-                            text = "下载当前单集",
-                            icon = MpIconKind.Download,
-                            onClick = {
-                                if (currentEp == null) {
-                                    vm.toast("先选一集正在播放的单集")
-                                } else {
-                                    vm.startDownload(currentEp)
-                                }
-                            },
-                            enabled = currentEp?.hasAudio == true,
-                            height = 38.dp,
-                            fontSize = 13.sp,
-                        )
-                    }
+                    },
+                    enabled = currentEp?.hasAudio == true,
+                    height = 40.dp,
+                    fontSize = 13.sp,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .surfaceCard()
+                    .padding(vertical = 2.dp),
+            ) {
+                ToggleRow(
+                    label = "连文字稿一起存",
+                    checked = vm.downloadTranscript,
+                    onCheckedChange = { vm.applyDownloadTranscript(it) },
+                    outerPadding = 0.dp,
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .height(0.75.dp)
+                        .background(Color.White.copy(alpha = 0.07f))
+                )
+                ToggleRow(
+                    label = "只在 Wi-Fi 下下载",
+                    checked = vm.wifiOnlyDownload,
+                    onCheckedChange = { vm.applyWifiOnlyDownload(it) },
+                    outerPadding = 0.dp,
+                )
+            }
+            if (ids.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyHint("还没有下载。")
                 }
-                item(key = "with_transcript") {
-                    Box(Modifier.padding(horizontal = 8.dp)) {
-                        ToggleRow(
-                            label = "连文字稿一起存",
-                            checked = vm.downloadTranscript,
-                            onCheckedChange = { vm.applyDownloadTranscript(it) },
-                        )
-                    }
-                }
-                item(key = "wifi_only") {
-                    Box(Modifier.padding(horizontal = 8.dp)) {
-                        ToggleRow(
-                            label = "只在 Wi-Fi 下下载",
-                            checked = vm.wifiOnlyDownload,
-                            onCheckedChange = { vm.applyWifiOnlyDownload(it) },
-                        )
-                    }
-                }
-                if (ids.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyHint("还没有下载。")
-                    }
-                } else {
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                ) {
                     itemsIndexed(ids, key = { _, id -> "dl:$id" }) { index, id ->
                         Box(
                             Modifier
@@ -136,7 +146,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                                 text = "全部删除",
                                 primary = false,
                                 enabled = ids.isNotEmpty(),
-                                height = 38.dp,
+                                height = 40.dp,
                                 fontSize = 13.sp,
                                 onClick = { vm.clearDownloads() },
                             )

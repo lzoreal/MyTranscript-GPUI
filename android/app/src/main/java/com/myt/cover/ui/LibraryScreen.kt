@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -308,64 +309,120 @@ private fun LibraryListRow(vm: AppViewModel, show: Show) {
 @Composable
 fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     var input by remember { mutableStateOf("") }
+    val canSubmit = input.isNotBlank()
+    val recommended = listOf("daily", "hidden").mapNotNull { vm.show(it) }
     GlassSheet(title = "添加订阅", onDismiss = onDismiss) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 6.dp)
-                .height(46.dp)
-                .clip(RoundedCornerShape(Radius.Pill))
-                .background(Color(0x2610171E))
-                .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 20.dp)
+                .padding(top = 10.dp),
         ) {
-            Box(Modifier.weight(1f)) {
-                if (input.isEmpty()) {
-                    Text("粘贴 RSS 地址或节目链接", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(Radius.Pill))
+                    .background(Tokens.A10)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (input.isEmpty()) {
+                        Text("粘贴 RSS 地址或节目链接", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                    }
+                    BasicTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                        cursorBrush = SolidColor(Tokens.Accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                BasicTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
-                    cursorBrush = SolidColor(Tokens.Accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (input.isNotEmpty()) {
-                Box(
-                    modifier = Modifier.size(28.dp).iconDescription("清空订阅地址").cleanClick { input = "" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                if (input.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .iconDescription("清空订阅地址")
+                            .cleanClick { input = "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                    }
                 }
             }
+            PrimaryPill(
+                text = "订阅这个地址",
+                icon = MpIconKind.Plus,
+                onClick = {
+                    if (vm.addExternalFeed(input)) onDismiss()
+                },
+                enabled = canSubmit,
+                height = 48.dp,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            )
         }
-        SheetRow(
-            label = "订阅这个地址",
-            onClick = {
-                if (vm.addExternalFeed(input)) onDismiss()
-            },
-        )
+        Spacer(Modifier.height(6.dp))
         SheetRow(
             label = "从 OPML 导入",
-            value = "设置",
+            leadingIcon = MpIconKind.Folder,
+            trailingChevron = true,
             onClick = {
                 onDismiss()
                 vm.openSettingsPane("subs")
             },
         )
-        listOf("daily" to "The Daily", "hidden" to "Hidden Brain").forEach { (id, label) ->
-            val show = vm.show(id)
-            if (show != null) {
-                SheetRow(label = label, value = show.cat) {
-                    onDismiss()
-                    vm.openShow(show.id)
+        if (recommended.isNotEmpty()) {
+            SheetSectionLabel("推荐订阅")
+            recommended.forEachIndexed { index, show ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 8.dp)
+                        .cleanClick {
+                            onDismiss()
+                            vm.openShow(show.id)
+                        }
+                        .clip(RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(8.dp), 13.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = show.name,
+                            color = Tokens.T1,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${show.host} · ${show.cat}",
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    MpIcon(MpIconKind.Plus, Modifier.size(18.dp), Tokens.T2)
+                }
+                if (index < recommended.lastIndex) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .height(0.75.dp)
+                            .background(Color.White.copy(alpha = 0.07f))
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }

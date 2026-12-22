@@ -70,6 +70,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -439,7 +440,7 @@ fun GlassSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -449,17 +450,24 @@ fun GlassSheet(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
+                // 44dp 视觉圆钮 + ≥48dp 命中槽：独立 48dp 布局盒，避免被 sheet 顶边裁成 47dp。
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .iconDescription("关闭")
-                        .cleanClick(onClick = dismiss)
-                        .clip(CircleShape)
-                        .background(Tokens.A10)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                        .cleanClick(onClick = dismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    MpIcon(MpIconKind.Close, Modifier.size(16.dp), Tokens.T2)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Tokens.A10)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(MpIconKind.Close, Modifier.size(16.dp), Tokens.T2)
+                    }
                 }
             }
             Column(
@@ -478,47 +486,74 @@ fun SheetRow(
     selected: Boolean = false,
     value: String? = null,
     supporting: String? = null,
+    leadingIcon: MpIconKind? = null,
+    trailingChevron: Boolean = false,
+    divider: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick(onClick = onClick)
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = label,
-                color = if (selected) Tokens.Accent else Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!supporting.isNullOrBlank()) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .cleanClick(onClick = onClick)
+                .padding(horizontal = 8.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                MpIcon(
+                    leadingIcon,
+                    Modifier.size(18.dp),
+                    if (selected) Tokens.Accent else Tokens.T2,
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = supporting,
-                    color = Tokens.T3,
+                    text = label,
+                    color = if (selected) Tokens.Accent else Tokens.T1,
+                    fontSize = 15.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!supporting.isNullOrBlank()) {
+                    Text(
+                        text = supporting,
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            if (value != null) {
+                Text(
+                    text = value,
+                    color = if (selected) Tokens.Accent else Tokens.T3,
                     fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    modifier = Modifier.padding(top = 2.dp),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                MpIcon(MpIconKind.Check, Modifier.size(18.dp), Tokens.Accent)
+            } else if (trailingChevron) {
+                Spacer(Modifier.width(6.dp))
+                MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
+            }
         }
-        if (value != null) {
-            Text(
-                text = value,
-                color = if (selected) Tokens.Accent else Tokens.T3,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 8.dp),
+        if (divider) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+                    .height(0.75.dp)
+                    .background(Color.White.copy(alpha = 0.07f))
             )
-        }
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            MpIcon(MpIconKind.Check, Modifier.size(18.dp), Tokens.Accent)
         }
     }
 }
@@ -529,11 +564,13 @@ fun ToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     supporting: String? = null,
+    outerPadding: Dp = 8.dp,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = outerPadding)
             .clip(RoundedCornerShape(14.dp))
             .toggleable(
                 value = checked,

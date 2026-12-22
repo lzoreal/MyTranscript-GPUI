@@ -128,16 +128,16 @@ fun InboxScreen(vm: AppViewModel) {
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "✕",
-                                    color = Tokens.T3,
-                                    fontSize = 13.sp,
+                                Box(
                                     modifier = Modifier
+                                        .size(30.dp)
                                         // M10：✕ 对 TalkBack 读出动作，而不是“乘号”。
                                         .iconDescription("忽略这条更新：${ep.title}")
-                                        .cleanClick { vm.removeFromInbox(ep.id) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                        .cleanClick { vm.removeFromInbox(ep.id) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                                }
                             }
                         }
                         }

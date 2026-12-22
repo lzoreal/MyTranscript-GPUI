@@ -37,7 +37,7 @@ fun HistoryScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "收听历史", onBack = { vm.handleBack() })
             if (entries.isEmpty()) {
-                EmptyHint("还没有收听历史。")
+                EmptyHint("还没有收听历史。", Modifier.weight(1f).fillMaxWidth())
                 return@Column
             }
             LazyColumn(

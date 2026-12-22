@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -766,10 +767,11 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Tokens.A10)
                         .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(start = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -788,8 +790,9 @@ fun SettingsScreen(vm: AppViewModel) {
                     Spacer(Modifier.width(8.dp))
                     PrimaryPill(
                         text = "添加",
-                        height = 32.dp,
+                        height = 36.dp,
                         fontSize = 12.sp,
+                        enabled = feedInput.isNotBlank(),
                         onClick = {
                             if (vm.addExternalFeed(feedInput)) feedInput = ""
                         },
@@ -848,12 +851,16 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetRow(
                     label = "导出 OPML",
                     value = "${vm.subscriptions.size} 个节目",
+                    leadingIcon = MpIconKind.Download,
+                    divider = true,
                 ) {
                     exportOpmlLauncher.launch("myt-subscriptions.opml")
                 }
                 SheetRow(
                     label = "导入 OPML",
                     value = "从文件",
+                    leadingIcon = MpIconKind.Folder,
+                    trailingChevron = true,
                 ) {
                     importOpmlLauncher.launch(arrayOf("*/*"))
                 }
@@ -861,17 +868,21 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetRow(
                     label = "代理与镜像",
                     value = vm.proxyLabel,
+                    leadingIcon = MpIconKind.Sliders,
+                    trailingChevron = true,
                 ) {
                     sheet = "proxy"
                 }
                 SheetSectionLabel("内置节目")
-                vm.shows.filterNot { it.external }.forEach { s ->
+                val builtIn = vm.shows.filterNot { it.external }
+                builtIn.forEachIndexed { index, s ->
                     val on = vm.isSubscribed(s.id)
                     SheetRow(
                         label = s.name,
                         supporting = "${s.host} · ${s.cat}",
                         selected = on,
                         value = if (on) "已订阅" else "未订阅",
+                        divider = index < builtIn.lastIndex,
                     ) {
                         vm.toggleSubscription(s.id)
                     }

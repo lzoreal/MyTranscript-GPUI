@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1165,12 +1166,11 @@ private fun DockMenuRow(
         }
     }
 }
+// 只保留真实可过滤的范围；此前「文字稿 / 文字稿库」没有对应索引，选中必然空结果，已移除假范围。
 private val SEARCH_TABS = listOf(
     "all" to "全部",
     "podcasts" to "节目",
     "episodes" to "单集",
-    "transcripts" to "文字稿",
-    "library" to "文字稿库",
 )
 private val SEARCH_TRIES = listOf("剧本", "排练", "地铁图", "记忆", "算法")
 private const val SEARCH_DEBOUNCE_MS = 120L
@@ -1193,7 +1193,9 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     }
     val q = query.trim()
     val searchTabs = SEARCH_TABS
-    val tries = SEARCH_TRIES
+    val recent = vm.recentSearches
+    // 推荐词不再与最近搜索重复：重复项只占一屏高度，还让「最近」和「试试」看起来像两份同样的入口。
+    val tries = remember(recent) { SEARCH_TRIES.filterNot { it in recent } }
     val feedKey = vm.externalFeedStates
     val dataKey = vm.data
     // 目录/订阅源快照在主线程廉价取得；真正扫描放 Default 线程并做 120ms 防抖，输入法连打不阻塞主线程。
@@ -1266,7 +1268,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("搜索节目、单集、文字稿", color = Tokens.T3, fontSize = 15.sp)
+                            Text("搜索节目、单集", color = Tokens.T3, fontSize = 15.sp)
                         }
                         BasicTextField(
                             value = query,
@@ -1337,9 +1339,10 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .padding(horizontal = 12.dp)
                                     .cleanClick { runSearch(term) }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -1365,18 +1368,21 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             }
                         }
                     }
-                    item(key = "tries-chips") {
-                        // M1：试试搜索 chips 同样改 FlowRow，避免末项贴边被切。
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 12.dp, bottom = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.Top,
-                        ) {
-                            tries.forEach { term ->
-                                FilterChip(text = term, selected = false, onClick = { runSearch(term) })
+                    if (tries.isNotEmpty()) {
+                        item(key = "tries-label") { SearchSectionLabel("试试搜索") }
+                        item(key = "tries-chips") {
+                            // M1：试试搜索 chips 同样改 FlowRow，避免末项贴边被切。
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp)
+                                    .padding(top = 2.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.Top,
+                            ) {
+                                tries.forEach { term ->
+                                    FilterChip(text = term, selected = false, onClick = { runSearch(term) })
+                                }
                             }
                         }
                     }

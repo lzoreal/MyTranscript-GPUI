@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -63,114 +64,114 @@ fun LocalFilesScreen(vm: AppViewModel) {
         if (granted) vm.startLocalRecording() else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
     val items = vm.localFiles
+    val canBatch = items.isNotEmpty() || vm.localBatchRunning
     Box(Modifier.fillMaxSize()) {
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "本地文件", onBack = { vm.handleBack() })
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 36.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 6.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "local-actions") {
-                    Row(
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .cleanClick { importSheet = true }
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Tokens.Accent),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    MpIcon(MpIconKind.Folder, Modifier.size(17.dp), Tokens.Ink)
+                    Spacer(Modifier.size(7.dp))
+                    Text("导入音频", color = Tokens.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .alpha(if (canBatch) 1f else 0.4f)
+                        .cleanClick(enabled = canBatch) {
+                            if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
+                        }
+                        .clip(RoundedCornerShape(Radius.Control))
+                        .background(Tokens.Card)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    MpIcon(if (vm.localBatchRunning) MpIconKind.Close else MpIconKind.Mic, Modifier.size(17.dp), Tokens.T1)
+                    Spacer(Modifier.size(7.dp))
+                    Text(
+                        if (vm.localBatchRunning) "取消转写" else "批量转写",
+                        color = Tokens.T1,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (vm.localBatchRunning) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .surfaceCard()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "离线转写",
+                            color = Tokens.T1,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val f = vm.localBatchFraction
+                        if (f != null) {
+                            Text("${(f * 100).toInt()}%", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        text = vm.localBatchStage.ifBlank { "准备本地转写…" },
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .padding(top = 6.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(top = 9.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Tokens.A22),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .cleanClick { importSheet = true }
-                                .clip(RoundedCornerShape(14.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth((vm.localBatchFraction ?: 0f).coerceIn(0f, 1f))
+                                .height(4.dp)
                                 .background(Tokens.Accent),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            MpIcon(MpIconKind.Folder, Modifier.size(17.dp), Tokens.Ink)
-                            Spacer(Modifier.size(7.dp))
-                            Text("导入音频", color = Tokens.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .cleanClick {
-                                    if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
-                                }
-                                .clip(RoundedCornerShape(Radius.Control))
-                                .background(Tokens.Card)
-                                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control)),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            MpIcon(if (vm.localBatchRunning) MpIconKind.Close else MpIconKind.Mic, Modifier.size(17.dp), Tokens.T1)
-                            Spacer(Modifier.size(7.dp))
-                            Text(
-                                if (vm.localBatchRunning) "取消转写" else "批量转写",
-                                color = Tokens.T1,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                        )
                     }
                 }
-                if (vm.localBatchRunning) {
-                    item(key = "local-progress") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 4.dp)
-                                .surfaceCard()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "离线转写",
-                                    color = Tokens.T1,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                val f = vm.localBatchFraction
-                                if (f != null) {
-                                    Text("${(f * 100).toInt()}%", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Text(
-                                text = vm.localBatchStage.ifBlank { "准备本地转写…" },
-                                color = Tokens.T2,
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 9.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(Tokens.A22),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth((vm.localBatchFraction ?: 0f).coerceIn(0f, 1f))
-                                        .height(4.dp)
-                                        .background(Tokens.Accent),
-                                )
-                            }
-                        }
-                    }
+            }
+            if (items.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyHint("还没有导入本地文件。")
                 }
-                if (items.isEmpty()) {
-                    item(key = "local-empty") {
-                        Spacer(Modifier.height(24.dp))
-                        EmptyHint("还没有导入本地文件。")
-                    }
-                } else {
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                ) {
                     items(items, key = { it.id }) { item -> LocalAudioRow(vm, item) }
                 }
             }
@@ -181,12 +182,17 @@ fun LocalFilesScreen(vm: AppViewModel) {
             SheetRow(
                 label = "从文件选择",
                 value = "mp3 / m4a / wav",
+                leadingIcon = MpIconKind.Folder,
+                divider = true,
             ) {
                 importSheet = false
                 picker.launch(arrayOf("audio/*"))
             }
             SheetRow(
                 label = "从链接导入",
+                leadingIcon = MpIconKind.Download,
+                trailingChevron = true,
+                divider = true,
             ) {
                 importSheet = false
                 vm.clearLocalLinkError()
@@ -194,6 +200,8 @@ fun LocalFilesScreen(vm: AppViewModel) {
             }
             SheetRow(
                 label = "录一段",
+                leadingIcon = MpIconKind.Mic,
+                trailingChevron = true,
             ) {
                 importSheet = false
                 startRecordingFlow()

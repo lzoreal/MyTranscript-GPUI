@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -110,18 +111,19 @@ fun QueueScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                item(key = "next-label") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        QueueGroupLabel("接下来 ${queued.size} 集", Modifier.weight(1f))
-                        if (queued.isNotEmpty()) {
+                if (queued.isNotEmpty()) {
+                    item(key = "next-label") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            QueueGroupLabel("接下来 ${queued.size} 集", Modifier.weight(1f))
                             Text(
                                 text = "清空",
                                 color = Tokens.T3,
                                 fontSize = 12.sp,
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .cleanClick { vm.clearQueue() }
                                     .padding(horizontal = 6.dp, vertical = 6.dp),
                             )

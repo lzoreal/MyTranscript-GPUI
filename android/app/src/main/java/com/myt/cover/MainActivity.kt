@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -299,9 +300,13 @@ private fun AppRoot(
                     // 页面子树内的玻璃不能采样自身捕获层（会递归），改用前景材质；
                     // 浮层与底栏位于捕获层之外，可通过 LocalGlassBackdrop 真实采样页面背景。
                     CompositionLocalProvider(LocalGlassBackdrop provides null) {
+                    // 模态覆盖层（搜索 / 我的 / 播放器）打开时，底层页面视觉仍保留但必须退出无障碍树，
+                    // 否则 TalkBack 与自动化仍能聚焦被遮住的页头、筛选项和列表。
+                    val coverModal = searchOpen || vm.isMeOpen || vm.isPlayerOpen
                     Box(
                         Modifier
                             .fillMaxSize()
+                            .then(if (coverModal) Modifier.clearAndSetSemantics {} else Modifier)
                             .drawWithContent {
                                 val recordBackdrop = !backdropPaused.value &&
                                     !searchOpen && !vm.isMeOpen && !vm.isPlayerOpen &&
