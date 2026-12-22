@@ -72,7 +72,10 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -90,16 +93,17 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// 对齐原型 .hdr::before：上半段 70%→55% 暗化，再用模糊与渐隐压住背后封面文字。
+// 对齐原型 .hdr::before：上半段暗化，再用模糊与渐隐压住背后封面文字。
+// 亮红/白封面上实测副标题 3.39:1，压暗到 90%→80% 并配合 T1 文案，保证 13sp 正文 ≥4.5:1。
 private val WallOverlayFadeBrush = Brush.verticalGradient(
-    0.00f to Color(0xB3060608),
-    0.55f to Color(0x8A060608),
+    0.00f to Color(0xE6060608),
+    0.55f to Color(0xCC060608),
     1.00f to Color.Transparent,
 )
 // 玻璃关闭/低版本降级时不做后景模糊，用更实的暗化渐变保证标题可读性。
 private val WallOverlayFadeBrushOff = Brush.verticalGradient(
-    0.00f to Color(0xE60A0E12),
-    0.62f to Color(0xCC0A0E12),
+    0.00f to Color(0xF20A0E12),
+    0.62f to Color(0xE00A0E12),
     1.00f to Color.Transparent,
 )
 private val WallSegBorderBrush = Brush.verticalGradient(
@@ -109,9 +113,9 @@ private val WallSegBorderBrush = Brush.verticalGradient(
 )
 private val WallHeaderGapColor = Color(0xFF0D1217)
 private val WallHeroScrimBrush = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = 0.55f),
-    0.40f to Color.Black.copy(alpha = 0.10f),
-    1f to Color.Black.copy(alpha = 0.62f),
+    0f to Color.Black.copy(alpha = 0.72f),
+    0.40f to Color.Black.copy(alpha = 0.18f),
+    1f to Color.Black.copy(alpha = 0.66f),
 )
 
 internal val ROWS = arrayOf(
@@ -193,7 +197,8 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
         if (unreadShows > 0) add(WallSegment.New to "新 $unreadShows")
         add(WallSegment.Shows to "节目")
         add(WallSegment.Episodes to "单集")
-        add(WallSegment.Hosts to "主播")
+        // 该分段展示「全部节目 · N 个」列表（含出版方/频率/分类），名称与之保持一致，不再叫「主播」。
+        add(WallSegment.Hosts to "全部")
     }
     Box(modifier.fillMaxWidth()) {
         if (overlay) {
@@ -237,7 +242,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
             }
             Text(
                 text = sub,
-                color = Tokens.T2,
+                color = Tokens.T1,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -266,20 +271,13 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                             .popWhenSelected(on)
                             .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                when {
-                                    !on -> Color.Transparent
-                                    glassQuality == GlassQuality.OFF -> Color(0xE6232A31)
-                                    else -> Color(0x2BFFFFFF)
-                                }
-                            )
-                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF202830), tintAlpha = 0.22f, quality = glassQuality) else Modifier)
-                            .then(if (on) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp)) else Modifier),
+                            // 选中态对齐原型 .seg button.on：白底黑字（此前 0x2B 白底白字区分度不足）。
+                            .background(if (on) Tokens.T1 else Color.Transparent),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
-                            color = if (on) Tokens.T1 else Tokens.T2,
+                            color = if (on) Tokens.Ink else Tokens.T1,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1061,7 +1059,8 @@ private fun HeroCell(
                 .padding(
                     start = if (compact) 6.dp else 10.dp,
                     top = if (compact) 5.dp else 8.dp,
-                    end = if (compact) 5.dp else 8.dp,
+                    // 右侧给 HeroPlayBadge（26dp + 10dp 外边距）让位，避免「继续收听」/节目名/「全部 ›」撞上按钮。
+                    end = if (compact) 5.dp else 38.dp,
                     bottom = if (compact) 5.dp else 8.dp,
                 ),
         ) {
@@ -1277,16 +1276,16 @@ private fun WallCardCell(
                 letterSpacing = 0.4.sp,
                 maxLines = 1,
             )
-            Text(
+            // 固定一条 maxWidth 约束，按需缩字号，避免 1.3× 字体下「SmartLess」被硬断成「SmartLes / s」。
+            AutoFitWallTitle(
                 text = show.name,
-                color = Tokens.T1,
-                fontSize = if (big) 16.sp else 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = if (big) 19.sp else 14.sp,
-                letterSpacing = (-0.3).sp,
+                baseSp = if (big) 16f else 12f,
+                minSp = if (big) 12f else 9.5f,
                 maxLines = if (big) 3 else 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = if (big) 3.dp else 2.dp),
+                lineHeightFactor = if (big) 1.19f else 1.17f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (big) 3.dp else 2.dp),
             )
             if (big && !latestTitle.isNullOrBlank()) {
                 Text(
@@ -1335,6 +1334,56 @@ private fun WallCardCell(
 private fun vmLatestDurationLabel(show: Show): String? {
     val latest = show.latestDurationSec
     return if (latest != null) formatDurationLabel(latest) else null
+}
+
+/**
+ * 墙面瓦片节目名：宽度不足（窄瓦片 / 大字体缩放）时按 0.5sp 步进缩小字号，
+ * 优先保持整词，不再把英文节目名从中间硬断行。最小字号兜底后仍超限才省略号。
+ */
+@Composable
+private fun AutoFitWallTitle(
+    text: String,
+    baseSp: Float,
+    minSp: Float,
+    maxLines: Int,
+    lineHeightFactor: Float,
+    modifier: Modifier = Modifier,
+) {
+    val measurer = rememberTextMeasurer()
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier) {
+        val maxWidth = constraints.maxWidth
+        val fitted = remember(text, maxWidth, baseSp, minSp, maxLines, lineHeightFactor, fontScale) {
+            var sp = baseSp
+            while (sp > minSp) {
+                val res = measurer.measure(
+                    text = AnnotatedString(text),
+                    style = TextStyle(
+                        fontSize = sp.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = (sp * lineHeightFactor).sp,
+                        letterSpacing = (-0.3).sp,
+                    ),
+                    overflow = TextOverflow.Clip,
+                    maxLines = maxLines,
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxWidth.coerceAtLeast(0)),
+                )
+                if (!res.hasVisualOverflow) break
+                sp -= 0.5f
+            }
+            sp.coerceAtLeast(minSp)
+        }
+        Text(
+            text = text,
+            color = Tokens.T1,
+            fontSize = fitted.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = (fitted * lineHeightFactor).sp,
+            letterSpacing = (-0.3).sp,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
