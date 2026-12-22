@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +85,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // 对齐原型 .hdr::before：上半段 70%→55% 暗化，再用模糊与渐隐压住背后封面文字。
 private val WallOverlayFadeBrush = Brush.verticalGradient(
@@ -121,6 +124,10 @@ internal val ROWS = arrayOf(
 )
 private const val HERO_R = 2
 private const val HERO_K = 1
+
+// 封面墙组合窗口按 4 格对齐：平移在窗口内时只改 graphicsLayer 的绘制平移，
+// 不触发整面墙重组；跨出 4 格才换窗重建可见单元格。
+private const val WINDOW_CELLS = 4
 
 private fun mod(a: Int, n: Int): Int = ((a % n) + n) % n
 
@@ -326,14 +333,24 @@ private fun WallContent(vm: AppViewModel) {
         val homeTopPx = statusInsetPx + with(density) { 115.dp.toPx() }
         val homeY = HERO_R * pitch - homeTopPx
 
-        var offsetX by remember { mutableFloatStateOf(0f) }
-        var offsetY by remember { mutableStateOf<Float?>(null) }
-        val offsetXState = rememberUpdatedState(offsetX)
-        val offsetYState = rememberUpdatedState(offsetY)
+        // 偏移必须是 State 对象而不是 `by` 解包变量：解包后在组合阶段读取，拖动每一帧
+        // 都会让整个 WallContent 重组；而 graphicsLayer / offset lambda 只需要在绘制/
+        // 布局阶段读 .value，才能保证平移时只有绘制层失效。
+        val offsetXState = remember { mutableFloatStateOf(0f) }
+        val offsetYState = remember { mutableStateOf<Float?>(null) }
+        // 拖动/惯性期间挂起高成本的后景高斯模糊：玻璃片退化为静态半透明底，抬手静止后
+        // 再恢复真实模糊。该状态只在 pointerInput 写入、在 graphicsLayer 里按绘制阶段读取，
+        // 不参与 WallContent 组合，避免手势起止引发整面墙重组。
+        val scrolling = remember { mutableStateOf(false) }
+        val scrollSeq = remember { mutableIntStateOf(0) }
+        val gestureScope = rememberCoroutineScope()
         // 顶栏磨砂：把顶栏高度的墙面单独画一层再整体 GPU 模糊 + 渐隐，等价于原型 .hdr 的
         // backdrop blur；只读绘制阶段平移，拖动时不会重组整面墙。
         val headerBlurBottomPx = statusInsetPx + with(density) { 126.dp.toPx() }
-        val headerBlurRadiusDp = if (glassQuality == GlassQuality.STANDARD) 18.dp else 26.dp
+        // 实测真机 RenderEffect 大半径离屏模糊是封面墙滚动最大开销：26dp 在 520dpi 下
+        // 等效 sigma≈85px，对整横幅做两次（顶栏+底栏）直接把 P50 CPU 从 10ms 推到 29ms+。
+        // 玻璃观感在手机尺寸下 10~12dp 足以达到同等雾化；保留高清档位差异，按物理像素封顶。
+        val headerBlurRadiusDp = if (glassQuality == GlassQuality.STANDARD) 8.dp else 11.dp
         val headerBlurRadiusPx = with(density) { headerBlurRadiusDp.toPx() }
         val headerBlurSaturation = if (glassQuality == GlassQuality.HIGH) 1.5f else 1.25f
         val headerBlurEffect = remember(headerBlurRadiusPx, headerBlurSaturation, glassQuality) {
@@ -352,32 +369,30 @@ private fun WallContent(vm: AppViewModel) {
         // 底栏磨砂：按底栏胶囊/圆按钮轮廓裁出真实的背景模糊，等价原型底栏的 backdrop-filter。
         val dockBlurStripPx = with(density) { 186.dp.toPx() }
         val dockBlurTopPx = heightPx - dockBlurStripPx
-        val dockBlurRows = ceil(dockBlurStripPx / pitch).toInt() + 2
-        val dockBucketY by remember(pitch, heightPx, homeY) {
-            derivedStateOf {
-                floor(((offsetYState.value ?: homeYState.value) + dockBlurTopPx) / pitch).toInt()
-            }
-        }
         val dockNavBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
 
         LaunchedEffect(vm.homeSignal) {
             if (vm.homeSignal != seenSignal) {
                 seenSignal = vm.homeSignal
-                offsetX = 0f
-                offsetY = homeY
+                offsetXState.floatValue = 0f
+                offsetYState.value = homeY
             }
         }
 
         // 平移时只让 graphicsLayer 读真实偏移（绘制阶段），组合阶段只在跨过一格时重算可见范围，
         // 避免每个触摸事件都重组整面墙。
-        val bucketX by remember(pitch, homeY) { derivedStateOf { floor(offsetX / pitch).toInt() } }
-        val bucketY by remember(pitch, homeY) { derivedStateOf { floor((offsetY ?: homeY) / pitch).toInt() } }
+        val bucketX by remember(pitch, homeY) {
+            derivedStateOf { floor(offsetXState.floatValue / (pitch * WINDOW_CELLS)).toInt() * WINDOW_CELLS }
+        }
+        val bucketY by remember(pitch, homeY) {
+            derivedStateOf { floor((offsetYState.value ?: homeY) / (pitch * WINDOW_CELLS)).toInt() * WINDOW_CELLS }
+        }
         val heroW = 2 * cellPx + gapPx
         val heroH = cellPx
         val heroVisible by remember(pitch, cellPx, gapPx, widthPx, heightPx, currentEp, currentShow?.id, homeY) {
             derivedStateOf {
-                val oxNow = offsetX
-                val oyNow = offsetY ?: homeY
+                val oxNow = offsetXState.floatValue
+                val oyNow = offsetYState.value ?: homeY
                 val hx = 1 * pitch - oxNow
                 val hy = HERO_R * pitch - oyNow
                 val vw = minOf(hx + heroW, widthPx) - maxOf(hx, 0f)
@@ -392,10 +407,10 @@ private fun WallContent(vm: AppViewModel) {
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
-                        if (offsetY == null) offsetY = homeYState.value
+                        if (offsetYState.value == null) offsetYState.value = homeYState.value
                         val startCols = colsState.value
                         var zoom = 1f
-                        var anchor = Offset(widthState.value / 2f, offsetY ?: homeYState.value)
+                        var anchor = Offset(widthState.value / 2f, offsetYState.value ?: homeYState.value)
                         do {
                             val event = awaitPointerEvent()
                             val zoomChange = event.calculateZoom()
@@ -408,8 +423,12 @@ private fun WallContent(vm: AppViewModel) {
                                 if (previewCols != next) previewCols = next
                             }
                             if (pan != Offset.Zero) {
-                                offsetX -= pan.x
-                                offsetY = (offsetY ?: homeYState.value) - pan.y
+                                if (!scrolling.value) {
+                                    scrolling.value = true
+                                    scrollSeq.intValue += 1
+                                }
+                                offsetXState.floatValue -= pan.x
+                                offsetYState.value = (offsetYState.value ?: homeYState.value) - pan.y
                             }
                             if (zoomChange != 1f || pan != Offset.Zero) {
                                 event.changes.forEach { it.consume() }
@@ -417,6 +436,13 @@ private fun WallContent(vm: AppViewModel) {
                         } while (event.changes.any { it.pressed })
                         val chosen = previewCols
                         previewCols = null
+                        if (scrolling.value) {
+                            val seq = scrollSeq.intValue
+                            gestureScope.launch {
+                                delay(260)
+                                if (scrollSeq.intValue == seq) scrolling.value = false
+                            }
+                        }
                         if (chosen != null && chosen != colsState.value) {
                             val width = widthState.value.coerceAtLeast(1f)
                             val gap = gapState.value
@@ -424,17 +450,17 @@ private fun WallContent(vm: AppViewModel) {
                             val newPitch = WallRules.pitchPx(width, gap, chosen)
                             val ax = anchor.x.coerceIn(0f, width)
                             val ay = anchor.y.coerceAtLeast(0f)
-                            offsetX = WallRules.anchoredOffset(offsetX, oldPitch, newPitch, ax)
-                            offsetY = WallRules.anchoredOffset(offsetY ?: homeYState.value, oldPitch, newPitch, ay)
+                            offsetXState.floatValue = WallRules.anchoredOffset(offsetXState.floatValue, oldPitch, newPitch, ax)
+                            offsetYState.value = WallRules.anchoredOffset(offsetYState.value ?: homeYState.value, oldPitch, newPitch, ay)
                             vm.applyWallCols(chosen)
                         }
                     }
                 }
         ) {
             val r0 = bucketY - 1
-            val r1 = floor(((bucketY * pitch) + heightPx) / pitch).toInt() + 1
+            val r1 = floor(((bucketY * pitch) + WINDOW_CELLS * pitch + heightPx) / pitch).toInt() + 1
             val c0 = bucketX - 1
-            val c1 = floor(((bucketX * pitch) + widthPx) / pitch).toInt() + 1
+            val c1 = floor(((bucketX * pitch) + WINDOW_CELLS * pitch + widthPx) / pitch).toInt() + 1
             val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
             val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
             // 单元格相对「当前格桶原点」静态定位，整面墙的实时平移只改这一层
@@ -446,8 +472,8 @@ private fun WallContent(vm: AppViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = baseX - offsetX
-                        translationY = baseY - (offsetY ?: homeY)
+                        translationX = baseX - offsetXState.floatValue
+                        translationY = baseY - (offsetYState.value ?: homeY)
                     },
             ) {
             for (r in r0..r1) {
@@ -526,6 +552,7 @@ private fun WallContent(vm: AppViewModel) {
                     offsetYState = offsetYState,
                     homeYState = homeYState,
                     blurEffect = headerBlurEffect,
+                    scrolling = scrolling,
                 )
             }
 
@@ -541,8 +568,7 @@ private fun WallContent(vm: AppViewModel) {
                     cellPx = cellPx,
                     cellDp = cellDp,
                     bucketX = bucketX,
-                    bucketY = dockBucketY,
-                    rowCount = dockBlurRows,
+                    bucketY = bucketY,
                     deck = deck,
                     currentEp = currentEp,
                     currentShow = currentShow,
@@ -551,6 +577,7 @@ private fun WallContent(vm: AppViewModel) {
                     offsetYState = offsetYState,
                     homeYState = homeYState,
                     blurEffect = headerBlurEffect,
+                    scrolling = scrolling,
                 )
             }
 
@@ -563,8 +590,8 @@ private fun WallContent(vm: AppViewModel) {
                         .navigationBarsPadding()
                         .padding(bottom = if (vm.dockExpanded) 164.dp else 96.dp)
                         .cleanClick {
-                            offsetX = 0f
-                            offsetY = homeY
+                            offsetXState.floatValue = 0f
+                            offsetYState.value = homeY
                         }
                         .clip(RoundedCornerShape(999.dp))
                         .then(
@@ -619,14 +646,15 @@ private fun WallHeaderBackdrop(
     offsetYState: State<Float?>,
     homeYState: State<Float>,
     blurEffect: androidx.compose.ui.graphics.RenderEffect,
+    scrolling: State<Boolean>,
 ) {
     val density = LocalDensity.current
     val stripHeightDp = with(density) { stripHeightPx.toDp() }
     val c0 = bucketX - 1
-    val c1 = floor((bucketX * pitch + widthPx) / pitch).toInt() + 1
+    val c1 = floor((bucketX * pitch + WINDOW_CELLS * pitch + widthPx) / pitch).toInt() + 1
     val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
     val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
-    val rowCount = ceil(stripHeightPx / pitch).toInt() + 1
+    val rowCount = ceil(stripHeightPx / pitch).toInt() + WINDOW_CELLS + 1
     val cellShape = RoundedCornerShape(7.dp)
 
     Box(
@@ -659,8 +687,20 @@ private fun WallHeaderBackdrop(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { renderEffect = blurEffect },
+                .graphicsLayer {
+                    val moving = scrolling.value
+                    renderEffect = if (moving) null else blurEffect
+                    alpha = if (moving) 0f else 1f
+                },
         ) {
+            val baseX = bucketX * pitch
+            val baseY = bucketY * pitch
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationX = baseX - offsetXState.value
+                    translationY = baseY - (offsetYState.value ?: homeYState.value)
+                }
+            ) {
             for (r in bucketY until bucketY + rowCount) {
                 val rowPattern = ROWS[mod(r, ROWS.size)]
                 var offCols = 0
@@ -682,11 +722,9 @@ private fun WallHeaderBackdrop(
                         Box(
                             modifier = Modifier
                                 .offset {
-                                    val ox = offsetXState.value
-                                    val oy = offsetYState.value ?: homeYState.value
                                     IntOffset(
-                                        (col * pitch - ox).roundToInt(),
-                                        (r * pitch - oy).roundToInt(),
+                                        (col * pitch - baseX).roundToInt(),
+                                        (r * pitch - baseY).roundToInt(),
                                     )
                                 }
                                 .size(wDp, cellDp)
@@ -719,6 +757,7 @@ private fun WallHeaderBackdrop(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -736,7 +775,6 @@ private fun BoxScope.WallDockBackdrop(
     cellDp: Dp,
     bucketX: Int,
     bucketY: Int,
-    rowCount: Int,
     deck: List<Show>,
     currentEp: Episode,
     currentShow: Show,
@@ -745,6 +783,7 @@ private fun BoxScope.WallDockBackdrop(
     offsetYState: State<Float?>,
     homeYState: State<Float>,
     blurEffect: androidx.compose.ui.graphics.RenderEffect,
+    scrolling: State<Boolean>,
 ) {
     val density = LocalDensity.current
     val d = with(density) { 1.dp.toPx() }
@@ -752,58 +791,90 @@ private fun BoxScope.WallDockBackdrop(
     val bottom = screenHeightPx - navBottomPx - 22f * d
     val fullW = widthPx - 28f * d
 
-    class LayerSpec(val x: Float, val y: Float, val w: Float, val h: Float, val shape: Shape)
-
-    val layers: List<LayerSpec> = if (expanded) {
+    val rawLayers: List<DockLayerPx> = if (expanded) {
         val pillBottom = bottom - 58f * d - 8f * d
         listOf(
-            LayerSpec(14f * d, bottom - 58f * d, fullW, 58f * d, RoundedCornerShape(20.dp)),
-            LayerSpec(14f * d, pillBottom - 69f * d, fullW, 69f * d, RoundedCornerShape(34.5f.dp)),
+            DockLayerPx(14f * d, bottom - 58f * d, fullW, 58f * d, 20f * d),
+            DockLayerPx(14f * d, pillBottom - 69f * d, fullW, 69f * d, 34.5f * d),
         )
     } else {
         val cy = bottom - 34.5f * d
         listOf(
-            LayerSpec(14f * d, cy - 25f * d, 50f * d, 50f * d, CircleShape),
-            LayerSpec(74f * d, bottom - 69f * d, widthPx - 148f * d, 69f * d, RoundedCornerShape(34.5f.dp)),
-            LayerSpec(widthPx - 64f * d, cy - 25f * d, 50f * d, 50f * d, CircleShape),
+            DockLayerPx(14f * d, cy - 25f * d, 50f * d, 50f * d, 25f * d),
+            DockLayerPx(74f * d, bottom - 69f * d, widthPx - 148f * d, 69f * d, 34.5f * d),
+            DockLayerPx(widthPx - 64f * d, cy - 25f * d, 50f * d, 50f * d, 25f * d),
         )
     }
+    // 原先 3 个玻璃片各自建一个 RenderEffect 模糊层，等于同一条底栏重复做 2~3 遍
+    // 大半径离屏模糊；改为把所有玻璃片并到一个紧贴包围盒的模糊层，用联合圆角 Path 裁剪。
+    // 一次离屏模糊同时裁出 3 个形状，间隙处仍采样真实墙面，边缘折射更完整。
+    val boxX = rawLayers.minOf { it.x }
+    val boxY = rawLayers.minOf { it.y }
+    val boxR = rawLayers.maxOf { it.x + it.w }
+    val boxB = rawLayers.maxOf { it.y + it.h }
+    val boxW = boxR - boxX
+    val boxH = boxB - boxY
+    val unionShape = remember(rawLayers, boxX, boxY) { DockUnionShape(rawLayers, boxX, boxY) }
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(boxX.roundToInt(), boxY.roundToInt()) }
+            .size(with(density) { boxW.toDp() }, with(density) { boxH.toDp() })
+            .graphicsLayer {
+                shape = unionShape
+                clip = true
+                val moving = scrolling.value
+                renderEffect = if (moving) null else blurEffect
+                alpha = if (moving) 0f else 1f
+            },
+    ) {
+        DockBlurCells(
+            originX = boxX,
+            originY = boxY,
+            viewWidthPx = boxW,
+            viewHeightPx = boxH,
+            pitch = pitch,
+            gapPx = gapPx,
+            cellPx = cellPx,
+            cellDp = cellDp,
+            bucketX = bucketX,
+            bucketY = bucketY,
+            deck = deck,
+            currentEp = currentEp,
+            currentShow = currentShow,
+            wallDensity = wallDensity,
+            offsetXState = offsetXState,
+            offsetYState = offsetYState,
+            homeYState = homeYState,
+        )
+    }
+}
 
-    Box(Modifier.fillMaxSize()) {
-        for (spec in layers) {
-            val wDp = with(density) { spec.w.toDp() }
-            val hDp = with(density) { spec.h.toDp() }
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(spec.x.roundToInt(), spec.y.roundToInt()) }
-                    .size(wDp, hDp)
-                    .graphicsLayer {
-                        shape = spec.shape
-                        clip = true
-                        renderEffect = blurEffect
-                    },
-            ) {
-                DockBlurCells(
-                    originX = spec.x,
-                    originY = spec.y,
-                    widthPx = widthPx,
-                    pitch = pitch,
-                    gapPx = gapPx,
-                    cellPx = cellPx,
-                    cellDp = cellDp,
-                    bucketX = bucketX,
-                    bucketY = bucketY,
-                    rowCount = rowCount,
-                    deck = deck,
-                    currentEp = currentEp,
-                    currentShow = currentShow,
-                    wallDensity = wallDensity,
-                    offsetXState = offsetXState,
-                    offsetYState = offsetYState,
-                    homeYState = homeYState,
+private data class DockLayerPx(val x: Float, val y: Float, val w: Float, val h: Float, val radius: Float)
+
+private class DockUnionShape(
+    private val layers: List<DockLayerPx>,
+    private val originX: Float,
+    private val originY: Float,
+) : Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val path = androidx.compose.ui.graphics.Path()
+        layers.forEach { s ->
+            val r = s.radius.coerceAtMost(minOf(s.w, s.h) / 2f)
+            path.addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    left = s.x - originX,
+                    top = s.y - originY,
+                    right = s.x + s.w - originX,
+                    bottom = s.y + s.h - originY,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
                 )
-            }
+            )
         }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
     }
 }
 
@@ -811,14 +882,14 @@ private fun BoxScope.WallDockBackdrop(
 private fun DockBlurCells(
     originX: Float,
     originY: Float,
-    widthPx: Float,
+    viewWidthPx: Float,
+    viewHeightPx: Float,
     pitch: Float,
     gapPx: Float,
     cellPx: Float,
     cellDp: Dp,
     bucketX: Int,
     bucketY: Int,
-    rowCount: Int,
     deck: List<Show>,
     currentEp: Episode,
     currentShow: Show,
@@ -828,13 +899,26 @@ private fun DockBlurCells(
     homeYState: State<Float>,
 ) {
     val density = LocalDensity.current
-    val c0 = bucketX - 1
-    val c1 = floor((bucketX * pitch + widthPx) / pitch).toInt() + 1
+    // 每个底栏玻璃片只组合真正会落进自己可见区域的那几格；并在 4 格组合窗口
+    // 的最大平移范围内保守外扩，确保窗口内平移无需重组。
+    val padCells = WINDOW_CELLS
+    val padPx = padCells * pitch + cellPx + gapPx
+    val c0 = bucketX + floor(((originX - 2 * cellPx - gapPx) / pitch).toDouble()).toInt() - 1
+    val c1 = bucketX + ceil(((originX + viewWidthPx + padPx) / pitch).toDouble()).toInt() + 1
+    val r0 = bucketY + floor(((originY - 2 * cellPx - gapPx) / pitch).toDouble()).toInt() - 1
+    val r1 = bucketY + ceil(((originY + viewHeightPx + padPx) / pitch).toDouble()).toInt() + 1
     val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
     val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
     val cellShape = RoundedCornerShape(7.dp)
-    Box(Modifier.fillMaxSize()) {
-        for (r in bucketY until bucketY + rowCount) {
+    val baseX = bucketX * pitch
+    val baseY = bucketY * pitch
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            translationX = baseX - offsetXState.value
+            translationY = baseY - (offsetYState.value ?: homeYState.value)
+        }
+    ) {
+        for (r in r0..r1) {
             val rowPattern = ROWS[mod(r, ROWS.size)]
             var offCols = 0
             for (k in rowPattern.indices) {
@@ -855,11 +939,9 @@ private fun DockBlurCells(
                     Box(
                         modifier = Modifier
                             .offset {
-                                val ox = offsetXState.value
-                                val oy = offsetYState.value ?: homeYState.value
                                 IntOffset(
-                                    (col * pitch - ox - originX).roundToInt(),
-                                    (r * pitch - oy - originY).roundToInt(),
+                                    (col * pitch - baseX - originX).roundToInt(),
+                                    (r * pitch - baseY - originY).roundToInt(),
                                 )
                             }
                             .size(wDp, cellDp)
