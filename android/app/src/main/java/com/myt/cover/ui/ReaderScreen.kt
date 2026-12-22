@@ -275,7 +275,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                                 singleLine = true,
                                 textStyle = remember { TextStyle(color = Tokens.T1, fontSize = 15.sp) },
                                 cursorBrush = SolidColor(Tokens.Accent),
-                                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).semantics { contentDescription = "在这一集里查找" },
+                                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).semantics { contentDescription = "在本集里查找" },
                             )
                         }
                         if (searchQuery.isNotEmpty()) {

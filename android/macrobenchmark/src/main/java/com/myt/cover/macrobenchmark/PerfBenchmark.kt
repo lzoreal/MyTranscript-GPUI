@@ -177,10 +177,9 @@ class PerfBenchmark {
                 transcriptFlag!!.click()
                 assertTrue("单集页未打开", device.wait(Until.hasObject(By.text("读文字稿")), 3_000L)
                     || device.wait(Until.hasObject(By.text("读全文")), 3_000L))
-                // 本地文字稿（SmartLess）在单集页已加载完成时入口文案是「读全文」；
-                // 远端文字稿未加载完成时是「读文字稿」。
-                val read = device.wait(Until.findObject(By.text("读全文")), 500L)
-                    ?: device.wait(Until.findObject(By.text("读文字稿")), 1_500L)
+                // 单集页主操作「读文字稿」始终可见；预览区底部「读全文」位于浮动底栏命中区内，点击会被底栏拦截。
+                val read = device.wait(Until.findObject(By.text("读文字稿")), 1_500L)
+                    ?: device.wait(Until.findObject(By.text("读全文")), 500L)
                 assertNotNull("单集页阅读器入口未出现", read)
                 read!!.click()
                 // 阅读器顶栏的「在本集里查找」是稳定锚点（contentDescription）。
