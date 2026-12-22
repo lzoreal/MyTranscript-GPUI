@@ -206,7 +206,7 @@ fun SettingsScreen(vm: AppViewModel) {
         }
     }
 
-    TintBackground(show = show) {
+    UtilityTintBackground(show = show) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "设置", onBack = { vm.handleBack() })
             LazyColumn(

@@ -1478,7 +1478,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
     }
     val historyCount = remember(vm.listenLog) { vm.listenHistory().size }
     Box(Modifier.fillMaxSize()) {
-    TintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
+    UtilityTintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(
                 title = "我的",

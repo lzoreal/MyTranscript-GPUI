@@ -443,6 +443,54 @@ fun TintBackground(
     )
 }
 
+/**
+ * 工具页（我的 / 设置）背景：深石墨底 + 封面主色极轻的顶部晕染。
+ * 相比整屏高饱和 c1→c2 渐变，避免暖色/低彩度封面把整页染成发棕发脏的色块，
+ * 同时保留一点来自当前封面的色彩联系。
+ */
+@Composable
+fun UtilityTintBackground(
+    show: Show?,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val repo = LocalCoverLoader.current
+    val fallbackTint = show?.c1Color ?: Tokens.DefaultTint
+    val fallbackDeep = show?.c2Color ?: Tokens.DefaultDeep
+    val extracted by produceState(initialValue = show?.let { repo.peekTint(it) }, key1 = show?.id, key2 = show?.imageUrl) {
+        if (value == null && show != null) value = repo.tint(show)
+    }
+    val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
+    val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep
+    val tint by animateColorAsState(baseTint, tween(380), label = "utilityTint")
+    val deep by animateColorAsState(baseDeep, tween(380), label = "utilityDeep")
+    val graphiteTop = remember(tint) { lerp(Color(0xFF10161C), tint, 0.10f) }
+    val graphiteMid = remember(tint, deep) { lerp(Color(0xFF0C1116), deep, 0.07f) }
+    val graphiteBottom = Color(0xFF080B0F)
+    val baseBrush = remember(graphiteTop, graphiteMid) {
+        Brush.verticalGradient(
+            0f to graphiteTop,
+            0.52f to graphiteMid,
+            1f to graphiteBottom,
+        )
+    }
+    val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 560.dp.toPx() }
+    val glowBrush = remember(tint, radiusPx) {
+        Brush.radialGradient(
+            colors = listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.06f), Color.Transparent),
+            center = Offset.Zero,
+            radius = radiusPx,
+        )
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(baseBrush)
+            .background(glowBrush),
+        content = content,
+    )
+}
+
 @Composable
 fun CoverImage(
     show: Show,
