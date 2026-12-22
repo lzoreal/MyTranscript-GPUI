@@ -136,14 +136,14 @@ impl AppState {
     pub(crate) fn poster_series_rail(
         &mut self,
         p: &Palette,
-        vw: f32,
+        _vw: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let poster = p.pack.poster();
-        // 真壳 `bindLedgerUI`: 仅 innerWidth >= 1200 时默认展开左右栏；窄窗先看正文。
-        let open =
-            self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
+        // 进入阅读页默认收起剧集栏，由顶栏「剧集」按钮按需展开；
+        // 不再按 1200 宽自动展开，避免一进来两侧栏把正文挤窄。
+        let open = self.ui.reader_series_open();
         let (line, muted, accent, ink) = (
             if poster { rgba(LINE) } else { p.line },
             p.muted,
@@ -317,7 +317,7 @@ impl AppState {
             );
         let rev = self.ui.reader_series_anim();
         if rev == 0 {
-            // 首次进入阅读页：静态落在初始位置，不能播一遍滑出动画；宽窗默认展开双栏。
+            // 首次进入阅读页：静态落在初始位置，不能播一遍滑出动画；默认收起。
             if open {
                 rail.left(px(0.)).into_any_element()
             } else {
@@ -344,13 +344,13 @@ impl AppState {
     pub(crate) fn poster_notes_rail(
         &mut self,
         p: &Palette,
-        vw: f32,
+        _vw: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let poster = p.pack.poster();
-        // 同左栏：>=1200 默认展开，窄窗默认收起，由顶栏「笔记」按钮按需浮出。
-        let open = self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+        // 同左栏：进入阅读页默认收起，由顶栏「笔记」按钮按需浮出。
+        let open = self.ui.reader_notes_open();
         let (line, edge, muted, accent, ink, r_small) = (
             if poster { rgba(LINE) } else { p.line },
             if poster {
@@ -616,7 +616,7 @@ impl AppState {
             );
         let rev = self.ui.reader_notes_anim();
         if rev == 0 {
-            // 首次进入阅读页：静态落在初始位置，宽窗默认展开双栏。
+            // 首次进入阅读页：静态落在初始位置；默认收起。
             if open {
                 rail.right(px(0.)).into_any_element()
             } else {

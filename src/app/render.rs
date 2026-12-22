@@ -14,6 +14,14 @@ impl Render for AppState {
         if self.ui.page() != self.ui.page_last() {
             *self.ui.page_last_mut() = self.ui.page();
             *self.ui.page_gen_mut() += 1;
+            // 进入字幕/阅读页时不默认展开任何侧栏：剧集栏与笔记栏都先收起，
+            // 保持正文居中；用户按顶栏「剧集 / 笔记」再单独展开。
+            if self.ui.page() == Page::Reader {
+                *self.ui.reader_series_open_mut() = false;
+                *self.ui.reader_series_anim_mut() = 0;
+                *self.ui.reader_notes_open_mut() = false;
+                *self.ui.reader_notes_anim_mut() = 0;
+            }
         }
         if self.ui.sheet() != self.ui.sheet_last() {
             let prev = self.ui.sheet_last();
@@ -554,7 +562,7 @@ impl Render for AppState {
                 // 真壳 `.reader{transition:left/right 240ms var(--ease)}`：
                 // 左右侧栏开合时正文让位跟着滑，而不是瞬间跳。
                 let srev = self.ui.reader_series_anim();
-                let sopen = self.ui.reader_series_open() || (srev == 0 && vw >= 1200.);
+                let sopen = self.ui.reader_series_open();
                 let s_inset = sopen && vw > 1080.;
                 if srev > 0 {
                     main_el = div()
@@ -590,7 +598,7 @@ impl Render for AppState {
                         .into_any_element();
                 }
                 let nrev = self.ui.reader_notes_anim();
-                let nopen = self.ui.reader_notes_open() || (nrev == 0 && vw >= 1200.);
+                let nopen = self.ui.reader_notes_open();
                 let n_inset = nopen && vw > 1080.;
                 if nrev > 0 {
                     main_el = div()
@@ -769,10 +777,8 @@ impl Render for AppState {
             && self.ui.page() == Page::Reader
             && !self.ui.immersive())
             || generic_full_reader;
-        let surv_series_open =
-            self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
-        let surv_notes_open =
-            self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+        let surv_series_open = self.ui.reader_series_open();
+        let surv_notes_open = self.ui.reader_notes_open();
         // 真壳 `@media(max-width:1080px)`：阅读侧栏改为浮层，正文不再让出 220/250 宽度。
         let surv_inset = surv_reader && vw > 1080.;
         if top_shell {

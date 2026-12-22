@@ -17,10 +17,8 @@ impl AppState {
         // 的 player-open 阅读器使用（见 render.rs full_reader 条件）。
         if p.kind != crate::theme::Kind::Console && p.pack != crate::theme::Pack::Surveillance {
             let vw = f32::from(window.viewport_size().width);
-            let series_open =
-                self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
-            let notes_open =
-                self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+            let series_open = self.ui.reader_series_open();
+            let notes_open = self.ui.reader_notes_open();
             let show = self
                 .current_episode()
                 .map(|e| e.show.clone())
@@ -65,26 +63,20 @@ impl AppState {
                     .hover(|s| s.text_color(p.accent_ink))
                     .child(label)
             };
-            let series_btn = pill("grdx-series", "剧集", series_open).on_click(cx.listener(
-                |this, _, window, cx| {
-                    let wide = f32::from(window.viewport_size().width) >= 1200.;
-                    let open =
-                        this.ui.reader_series_open() || (this.ui.reader_series_anim() == 0 && wide);
+            let series_btn =
+                pill("grdx-series", "剧集", series_open).on_click(cx.listener(|this, _, _, cx| {
+                    let open = this.ui.reader_series_open();
                     *this.ui.reader_series_open_mut() = !open;
                     *this.ui.reader_series_anim_mut() += 1;
                     cx.notify();
-                },
-            ));
-            let notes_btn = pill("grdx-notes", "笔记", notes_open).on_click(cx.listener(
-                |this, _, window, cx| {
-                    let wide = f32::from(window.viewport_size().width) >= 1200.;
-                    let open =
-                        this.ui.reader_notes_open() || (this.ui.reader_notes_anim() == 0 && wide);
+                }));
+            let notes_btn =
+                pill("grdx-notes", "笔记", notes_open).on_click(cx.listener(|this, _, _, cx| {
+                    let open = this.ui.reader_notes_open();
                     *this.ui.reader_notes_open_mut() = !open;
                     *this.ui.reader_notes_anim_mut() += 1;
                     cx.notify();
-                },
-            ));
+                }));
             return div()
                 .h(px(58.))
                 .flex_none()
@@ -135,10 +127,8 @@ impl AppState {
         }
         if p.pack == crate::theme::Pack::Surveillance {
             let vw = f32::from(window.viewport_size().width);
-            let series_open =
-                self.ui.reader_series_open() || (self.ui.reader_series_anim() == 0 && vw >= 1200.);
-            let notes_open =
-                self.ui.reader_notes_open() || (self.ui.reader_notes_anim() == 0 && vw >= 1200.);
+            let series_open = self.ui.reader_series_open();
+            let notes_open = self.ui.reader_notes_open();
             // ≤1080 时正文不再被侧栏挤窄（侧栏改浮层），但顶栏动作仍按真壳让出侧栏宽度；
             // ≤820 真壳把顶栏范围收回整宽。
             let narrow_inset = vw <= 1080. && vw > 820.;
@@ -196,25 +186,20 @@ impl AppState {
                     .child(label)
             };
             let series_btn = tab("rdx-tab-series", "剧集", series_open).on_click(cx.listener(
-                |this, _, window, cx| {
-                    let wide = f32::from(window.viewport_size().width) >= 1200.;
-                    let open =
-                        this.ui.reader_series_open() || (this.ui.reader_series_anim() == 0 && wide);
+                |this, _, _, cx| {
+                    let open = this.ui.reader_series_open();
                     *this.ui.reader_series_open_mut() = !open;
                     *this.ui.reader_series_anim_mut() += 1;
                     cx.notify();
                 },
             ));
-            let notes_btn = tab("rdx-tab-notes", "笔记", notes_open).on_click(cx.listener(
-                |this, _, window, cx| {
-                    let wide = f32::from(window.viewport_size().width) >= 1200.;
-                    let open =
-                        this.ui.reader_notes_open() || (this.ui.reader_notes_anim() == 0 && wide);
+            let notes_btn =
+                tab("rdx-tab-notes", "笔记", notes_open).on_click(cx.listener(|this, _, _, cx| {
+                    let open = this.ui.reader_notes_open();
                     *this.ui.reader_notes_open_mut() = !open;
                     *this.ui.reader_notes_anim_mut() += 1;
                     cx.notify();
-                },
-            ));
+                }));
             return div()
                 .h(px(52.))
                 .flex_none()

@@ -1826,9 +1826,9 @@ impl AppState {
         let edge = crate::theme::tokens::fixed_rgba_ffffff24();
         let series_rev = self.ui.reader_series_anim();
         let notes_rev = self.ui.reader_notes_anim();
-        // 真壳 `bindLedgerUI`：innerWidth >= 1200 时默认展开左右栏。
-        let open_series = self.ui.reader_series_open() || (series_rev == 0 && vw >= 1200.);
-        let open_notes = self.ui.reader_notes_open() || (notes_rev == 0 && vw >= 1200.);
+        // 进入阅读页默认收起左右栏，由顶栏「剧集 / 笔记」按钮按需展开。
+        let open_series = self.ui.reader_series_open();
+        let open_notes = self.ui.reader_notes_open();
         let pill = |id: &'static str, label: &'static str, on: bool| {
             div()
                 .id(id)
@@ -1870,10 +1870,8 @@ impl AppState {
             )
             .child(
                 pill("poster-rd-series", "剧集", open_series).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        let wide = f32::from(window.viewport_size().width) >= 1200.;
-                        let open = this.ui.reader_series_open()
-                            || (this.ui.reader_series_anim() == 0 && wide);
+                    |this, _, _, cx| {
+                        let open = this.ui.reader_series_open();
                         *this.ui.reader_series_open_mut() = !open;
                         *this.ui.reader_series_anim_mut() += 1;
                         cx.notify();
@@ -1882,10 +1880,8 @@ impl AppState {
             )
             .child(
                 pill("poster-rd-notes", "笔记", open_notes).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        let wide = f32::from(window.viewport_size().width) >= 1200.;
-                        let open = this.ui.reader_notes_open()
-                            || (this.ui.reader_notes_anim() == 0 && wide);
+                    |this, _, _, cx| {
+                        let open = this.ui.reader_notes_open();
                         *this.ui.reader_notes_open_mut() = !open;
                         *this.ui.reader_notes_anim_mut() += 1;
                         cx.notify();
