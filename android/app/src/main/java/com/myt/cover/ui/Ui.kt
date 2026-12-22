@@ -121,6 +121,8 @@ enum class MpIconKind {
     Share, Star, StarFilled, List, Check, Book, Speed, Sleep, Back15, SkipPrev, SkipNext,
     Download, DownloadCircle, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
     QueueAdd,
+    // M5：为「收件箱 / 笔记 / 书签 / 摘录 / 主题外观 / 设置」补齐独立语义图标，避免一个 glyph 多用。
+    Inbox, Note, Bookmark, Quote, Palette, Gear,
 }
 
 @Composable
@@ -396,6 +398,81 @@ fun MpIcon(
                 strokePath(stand)
                 line(12f, 17.6f, 12f, 21f)
                 line(8.8f, 21f, 15.2f, 21f)
+            }
+            MpIconKind.Inbox -> {
+                // 收件托盘：上窄下宽的盒体 + 中间凹槽
+                val tray = Path().apply {
+                    moveTo(4f * s, 13f * s)
+                    lineTo(7f * s, 5.5f * s)
+                    lineTo(17f * s, 5.5f * s)
+                    lineTo(20f * s, 13f * s)
+                    lineTo(20f * s, 19f * s)
+                    lineTo(4f * s, 19f * s)
+                    close()
+                }
+                strokePath(tray)
+                val slot = Path().apply {
+                    moveTo(4f * s, 13f * s)
+                    lineTo(9f * s, 13f * s)
+                    lineTo(10.4f * s, 15.4f * s)
+                    lineTo(13.6f * s, 15.4f * s)
+                    lineTo(15f * s, 13f * s)
+                    lineTo(20f * s, 13f * s)
+                }
+                strokePath(slot)
+            }
+            MpIconKind.Note -> {
+                val doc = Path().apply {
+                    moveTo(6f * s, 4f * s)
+                    lineTo(14f * s, 4f * s)
+                    lineTo(18f * s, 8f * s)
+                    lineTo(18f * s, 20f * s)
+                    lineTo(6f * s, 20f * s)
+                    close()
+                }
+                strokePath(doc)
+                line(14f, 4f, 14f, 8f); line(14f, 8f, 18f, 8f)
+                line(9f, 12.5f, 15f, 12.5f); line(9f, 16.2f, 13f, 16.2f)
+            }
+            MpIconKind.Bookmark -> {
+                val p = Path().apply {
+                    moveTo(7f * s, 4.5f * s)
+                    lineTo(17f * s, 4.5f * s)
+                    lineTo(17f * s, 20f * s)
+                    lineTo(12f * s, 16f * s)
+                    lineTo(7f * s, 20f * s)
+                    close()
+                }
+                strokePath(p)
+            }
+            MpIconKind.Quote -> {
+                // 两个粗引号
+                drawLine(tint, off(8f, 16.5f), off(10.6f, 8f), strokeWidth = 3.2f * s, cap = cap)
+                drawLine(tint, off(15.6f, 16.5f), off(18.2f, 8f), strokeWidth = 3.2f * s, cap = cap)
+                drawCircle(tint, 1.8f * s, off(7.6f, 16.8f))
+                drawCircle(tint, 1.8f * s, off(15.2f, 16.8f))
+            }
+            MpIconKind.Palette -> {
+                drawCircle(tint, 8.6f * s, off(12f, 12f), style = Stroke(stroke))
+                drawCircle(tint, 1.5f * s, off(8.6f, 9.6f))
+                drawCircle(tint, 1.5f * s, off(12.4f, 7.8f))
+                drawCircle(tint, 1.5f * s, off(16f, 10.4f))
+                drawCircle(tint, 2.0f * s, off(9.4f, 15.2f), style = Stroke(1.6f * s))
+            }
+            MpIconKind.Gear -> {
+                drawCircle(tint, 3.0f * s, off(12f, 12f), style = Stroke(stroke))
+                drawCircle(tint, 6.0f * s, off(12f, 12f), style = Stroke(stroke))
+                for (i in 0 until 8) {
+                    val a = i * PI / 4.0
+                    val c = cos(a).toFloat(); val sn = sin(a).toFloat()
+                    drawLine(
+                        tint,
+                        off(12f + c * 7.6f, 12f + sn * 7.6f),
+                        off(12f + c * 9.4f, 12f + sn * 9.4f),
+                        strokeWidth = 2.4f * s,
+                        cap = cap,
+                    )
+                }
             }
         }
     }

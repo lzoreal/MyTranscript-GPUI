@@ -33,6 +33,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -48,12 +50,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -1168,6 +1172,7 @@ private fun DockMenuRow(
         }
     }
 }
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     val show = vm.currentShow()
@@ -1259,7 +1264,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     if (query.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(36.dp)
                                 .iconDescription("清除搜索")
                                 .cleanClick { query = "" }
                                 .clip(CircleShape),
@@ -1277,16 +1282,16 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .cleanClick(onClick = onClose)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 )
             }
-            Row(
+            // M1/L1：5 个范围 chips 改 FlowRow 自动折行，完整可读、命中区 ≥48dp 高。
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 searchTabs.forEach { (key, label) ->
                     FilterChip(text = label, selected = scope == key, onClick = { scope = key })
@@ -1344,13 +1349,13 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     }
                     item(key = "tries-label") { SearchSectionLabel("试试搜索") }
                     item(key = "tries-chips") {
-                        Row(
+                        // M1：试试搜索 chips 同样改 FlowRow，避免末项贴边被切。
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             tries.forEach { term ->
                                 FilterChip(text = term, selected = false, onClick = { runSearch(term) })
@@ -1480,10 +1485,19 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
     }
     val historyCount = remember(vm.listenLog) { vm.listenHistory().size }
     BackHandler(enabled = !showAllFunctions, onBack = onClose)
+    // M7：记住 Me 列表滚动位置，从子页返回时恢复原处。
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = vm.meScrollIndex,
+        initialFirstVisibleItemScrollOffset = vm.meScrollOffset,
+    )
+    DisposableEffect(Unit) {
+        onDispose { vm.saveMeScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
     fun badge(n: Int): String? = if (n > 0) (if (n > 99) "99+" else "$n") else null
     Box(Modifier.fillMaxSize()) {
         UtilityTintBackground(show = currentShow, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 110.dp),
             ) {
@@ -1510,7 +1524,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             )
                         }
                         CircleButton(
-                            icon = MpIconKind.Sliders,
+                            icon = MpIconKind.Gear,
                             contentDescription = "设置",
                             onClick = onOpenSettings,
                             size = 38.dp,
@@ -1529,11 +1543,11 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                     ) {
                         MeQuickLink(
                             label = "收件箱",
-                            icon = MpIconKind.Info,
+                            icon = MpIconKind.Inbox,
                             badge = badge(inboxUnread),
                             modifier = Modifier.weight(1f),
                         ) {
-                            onClose()
+                            // M7：不再先 onClose()——navigate() 自己会收起 Me 并记下 reopenMeOnBack，子页返回可回到「我的」。
                             vm.openInbox()
                         }
                         MeQuickLink(
@@ -1542,7 +1556,6 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             badge = badge(vm.queueIds.size),
                             modifier = Modifier.weight(1f),
                         ) {
-                            onClose()
                             vm.openQueue()
                         }
                         MeQuickLink(
@@ -1551,7 +1564,6 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             badge = badge(historyCount),
                             modifier = Modifier.weight(1f),
                         ) {
-                            onClose()
                             vm.openHistory()
                         }
                         MeQuickLink(
@@ -1560,30 +1572,26 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             badge = badge(vm.downloadedIds.size),
                             modifier = Modifier.weight(1f),
                         ) {
-                            onClose()
                             vm.openDownloads()
                         }
                     }
                 }
                 item(key = "me-browse") {
                     MeSectionCard("浏览") {
-                        MeLibraryRow(MpIconKind.Grid, "首页", divider = false) { onClose(); vm.showCoverWall() }
-                        MeLibraryRow(MpIconKind.List, "播客库") { onClose(); vm.selectLibraryView("grid") }
-                        MeLibraryRow(MpIconKind.Chart, "发现") { onClose(); vm.openDiscover() }
+                        MeLibraryRow(MpIconKind.Grid, "首页", divider = false) { vm.showCoverWall() }
+                        MeLibraryRow(MpIconKind.List, "播客库") { vm.selectLibraryView("grid") }
+                        MeLibraryRow(MpIconKind.Chart, "发现") { vm.openDiscover() }
                     }
                 }
                 item(key = "me-library") {
                     MeSectionCard("资料") {
                         MeLibraryRow(MpIconKind.Star, "收藏", vm.favorites.size, divider = false) {
-                            onClose()
                             vm.openFavorites()
                         }
-                        MeLibraryRow(MpIconKind.Book, "书签", vm.bookmarks.size) {
-                            onClose()
+                        MeLibraryRow(MpIconKind.Bookmark, "书签", vm.bookmarks.size) {
                             vm.openBookmarks()
                         }
-                        MeLibraryRow(MpIconKind.Info, "笔记", vm.notes.size) {
-                            onClose()
+                        MeLibraryRow(MpIconKind.Note, "笔记", vm.notes.size) {
                             vm.openNotes()
                         }
                     }
@@ -1591,25 +1599,22 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                 item(key = "me-stats") {
                     MeSectionCard("数据") {
                         MeLibraryRow(MpIconKind.Chart, "统计与回顾", divider = false) {
-                            onClose()
                             vm.openStats()
                         }
                     }
                 }
                 item(key = "me-tools") {
                     MeSectionCard("工具") {
-                        MeLibraryRow(MpIconKind.Folder, "本地文件", divider = false) { onClose(); vm.openLocalFiles() }
-                        MeLibraryRow(MpIconKind.Speed, "收听模式") { onClose(); vm.openListening() }
+                        MeLibraryRow(MpIconKind.Folder, "本地文件", divider = false) { vm.openLocalFiles() }
+                        MeLibraryRow(MpIconKind.Speed, "收听模式") { vm.openListening() }
                     }
                 }
                 item(key = "me-app") {
                     MeSectionCard("应用") {
-                        MeLibraryRow(MpIconKind.Sliders, "主题外观", divider = false) {
-                            onClose()
+                        MeLibraryRow(MpIconKind.Palette, "主题外观", divider = false) {
                             vm.openSettingsPane("theme")
                         }
-                        MeLibraryRow(MpIconKind.Sliders, "设置") {
-                            onClose()
+                        MeLibraryRow(MpIconKind.Gear, "设置") {
                             onOpenSettings()
                         }
                         MeLibraryRow(MpIconKind.More, "全部功能") { showAllFunctions = true }
@@ -1629,18 +1634,11 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
             }
         }
         if (showAllFunctions) {
+            // M7：从「全部功能」跳转不关闭 Me 层——navigate() 会记录 reopenMeOnBack，子页返回回到 Me。
             AllFunctionsSheet(
                 vm = vm,
                 onDismiss = { showAllFunctions = false },
-                leaveMe = {
-                    showAllFunctions = false
-                    onClose()
-                },
-                onOpenSettingsPane = { pane ->
-                    showAllFunctions = false
-                    onClose()
-                    vm.openSettingsPane(pane)
-                },
+                onDismissForJump = { showAllFunctions = false },
             )
         }
     }
@@ -1650,121 +1648,62 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
 private fun AllFunctionsSheet(
     vm: AppViewModel,
     onDismiss: () -> Unit,
-    leaveMe: () -> Unit,
-    onOpenSettingsPane: (String) -> Unit,
+    onDismissForJump: () -> Unit,
 ) {
     val current = vm.currentEpisode()
-    val ctx = LocalContext.current
     GlassSheet(title = "全部功能", onDismiss = onDismiss) {
+        // L5：只保留「我的」没有的不常用入口（电台/摘录/卡片/插件/关于），不再重复收藏/书签/笔记/下载/统计/设置。
         SectionLabel("快捷")
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AllFuncPill("播放速度 ${formatSpeed(vm.speed)}", MpIconKind.Play, Modifier.weight(1f)) {
+            AllFuncPill("播放速度 ${formatSpeed(vm.speed)}", MpIconKind.Speed, Modifier.weight(1f)) {
                 val opts = AppViewModel.SPEED_OPTIONS
                 val next = opts[(opts.indexOfFirst { kotlin.math.abs(it - vm.speed) < 0.01f }.coerceAtLeast(0) + 1) % opts.size]
                 vm.applySpeed(next)
                 vm.toast("播放速度 ${formatSpeed(next)}")
             }
-            AllFuncPill("主题", MpIconKind.Sliders, Modifier.weight(1f)) {
-                leaveMe()
-                onOpenSettingsPane("theme")
-            }
-            AllFuncPill("下载", MpIconKind.Download, Modifier.weight(1f)) {
-                leaveMe()
-                vm.openDownloads()
-            }
-        }
-
-        val browse = listOf(
-            AllFuncItem("首页", MpIconKind.Grid) { leaveMe(); vm.showCoverWall() },
-            AllFuncItem("播客库", MpIconKind.List) { leaveMe(); vm.selectLibraryView("grid") },
-            AllFuncItem("发现", MpIconKind.Search) { leaveMe(); vm.openDiscover() },
-            AllFuncItem("电台", MpIconKind.Radio) { leaveMe(); vm.openRadio() },
-        )
-        val listen = buildList {
-            add(AllFuncItem("收件箱", MpIconKind.Info) { leaveMe(); vm.openInbox() })
-            add(AllFuncItem("播放队列", MpIconKind.List) { leaveMe(); vm.openQueue() })
-            add(AllFuncItem("收听历史", MpIconKind.Info) { leaveMe(); vm.openHistory() })
-            add(AllFuncItem("收藏", MpIconKind.Star) { leaveMe(); vm.openFavorites() })
-            add(AllFuncItem("书签", MpIconKind.Book) { leaveMe(); vm.openBookmarks() })
-            add(AllFuncItem("笔记", MpIconKind.Info) { leaveMe(); vm.openNotes() })
-            if (vm.moduleStats) add(AllFuncItem("统计与回顾", MpIconKind.Chart) { leaveMe(); vm.openStats() })
-            add(AllFuncItem("摘录与笔记", MpIconKind.Book) { leaveMe(); vm.openExcerpts() })
-        }
-        val tools = listOf(
-            AllFuncItem("本地文件", MpIconKind.Folder) { leaveMe(); vm.openLocalFiles() },
-            AllFuncItem("下载管理", MpIconKind.Download) { leaveMe(); vm.openDownloads() },
-            AllFuncItem("收听模式", MpIconKind.Play) { leaveMe(); vm.openListening() },
-            AllFuncItem("设置", MpIconKind.Sliders) { leaveMe(); vm.openSettings() },
-        )
-        val nowPlaying = buildList {
-            add(AllFuncItem("播放页", MpIconKind.Play) {
-                leaveMe()
-                if (current != null) vm.openPlayer() else vm.toast("当前没有正在播放的单集")
-            })
-            add(AllFuncItem("阅读页", MpIconKind.Book) {
-                leaveMe()
-                if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
-            })
-            add(AllFuncItem("笔记", MpIconKind.Info) { leaveMe(); vm.openNotes() })
-            add(AllFuncItem("分享当前单集", MpIconKind.Share) {
+            AllFuncPill("分享当前单集", MpIconKind.Share, Modifier.weight(1f)) {
                 if (current != null) {
-                    leaveMe()
+                    onDismissForJump()
                     vm.openEpisodeShare(current.id)
                 } else {
                     vm.toast("当前没有正在播放的单集")
                 }
+            }
+            AllFuncPill("添加 RSS", MpIconKind.Plus, Modifier.weight(1f)) {
+                onDismissForJump()
+                vm.openLibraryAddSheet()
+            }
+        }
+
+        val nowPlaying = buildList {
+            add(AllFuncItem("播放页", MpIconKind.Play) {
+                onDismissForJump()
+                if (current != null) vm.openPlayer() else vm.toast("当前没有正在播放的单集")
+            })
+            add(AllFuncItem("阅读页", MpIconKind.Book) {
+                onDismissForJump()
+                if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
             })
             add(AllFuncItem("视频播放", MpIconKind.Play) {
-                leaveMe()
+                onDismissForJump()
                 if (current != null) vm.openVideo(current.id) else vm.toast("当前没有正在播放的单集")
             })
         }
-        val settings = listOf(
-            Triple("play", "播放", MpIconKind.Play),
-            Triple("reader", "文字稿与字幕", MpIconKind.Book),
-            Triple("theme", "外观", MpIconKind.Sliders),
-            Triple("modules", "模块开关", MpIconKind.Grid),
-            Triple("models", "本地模型", MpIconKind.Download),
-            Triple("auto", "自动刷新", MpIconKind.Refresh),
-            Triple("subs", "订阅与 RSS", MpIconKind.Plus),
-            Triple("study", "AI 接口", MpIconKind.Sliders),
-            Triple("plugin", "插件", MpIconKind.Plug),
-            Triple("data", "数据管理", MpIconKind.Folder),
-            Triple("about", "关于", MpIconKind.Info),
-        )
-        val settingItems = settings.map { (key, label, icon) ->
-            AllFuncItem(label, icon) { onOpenSettingsPane(key) }
+        val more = buildList {
+            add(AllFuncItem("电台", MpIconKind.Radio) { onDismissForJump(); vm.openRadio() })
+            add(AllFuncItem("摘录与笔记", MpIconKind.Quote) { onDismissForJump(); vm.openExcerpts() })
+            if (vm.pluginCardsEnabled) {
+                add(AllFuncItem("学习卡片页", MpIconKind.Book) { onDismissForJump(); vm.openPluginCards() })
+            }
+            add(AllFuncItem("内置插件", MpIconKind.Plug) { onDismissForJump(); vm.openSettingsPane("plugin") })
+            add(AllFuncItem("关于与诊断", MpIconKind.Info) { onDismissForJump(); vm.openSettingsPane("about") })
         }
 
-        AllFuncGroup("浏览", browse)
-        AllFuncGroup("收听", listen)
-        AllFuncGroup("资料与工具", tools)
         AllFuncGroup("正在播放", nowPlaying)
-        AllFuncGroup("设置", settingItems)
-        val plugins = buildList {
-            add(AllFuncItem("内置插件", MpIconKind.Plug) { onOpenSettingsPane("plugin") })
-            if (vm.pluginCardsEnabled) add(AllFuncItem("学习卡片页", MpIconKind.Book) { leaveMe(); vm.openPluginCards() })
-        }
-        AllFuncGroup("插件", plugins)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Tokens.A14)
-                .cleanClick {
-                    leaveMe()
-                    vm.openLibraryAddSheet()
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text("＋ 添加 RSS", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
+        AllFuncGroup("更多", more)
         Spacer(Modifier.height(8.dp))
     }
 }

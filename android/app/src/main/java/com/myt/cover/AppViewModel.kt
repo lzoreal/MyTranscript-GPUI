@@ -242,6 +242,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var isMeOpen by mutableStateOf(false)
         private set
+    /** M7：「我的」打开了二级页，返回栈清空时恢复 Me 层（而不是直接丢回首页）。 */
+    private var reopenMeOnBack by mutableStateOf(false)
+    /** 「我的」列表滚动位置：关掉 Me 去子页再返回时恢复原处。 */
+    var meScrollIndex by mutableIntStateOf(0)
+        private set
+    var meScrollOffset by mutableIntStateOf(0)
+        private set
     /** 底栏形态：false = 圆钮+胶囊+圆钮（compact），true = 胶囊在上 + 三段标签在下（tabs）。 */
     var dockExpanded by mutableStateOf(false)
     /** 电台详情弹层打开时隐藏底栏，避免底栏浮在弹层之上。 */
@@ -942,7 +949,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         backStack.add(screen)
         screen = target
         isPlayerOpen = false
-        isMeOpen = false
+        if (isMeOpen) {
+            reopenMeOnBack = true
+            isMeOpen = false
+        }
     }
 
     fun handleBack(): Boolean {
@@ -952,10 +962,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (isMeOpen) {
             isMeOpen = false
+            reopenMeOnBack = false
             return true
         }
         if (backStack.isNotEmpty()) {
             screen = backStack.removeAt(backStack.lastIndex)
+            // M7：从「我的」进入的二级页逐级返回到栈底时恢复 Me 层（含滚动位置）。
+            if (reopenMeOnBack && backStack.isEmpty()) {
+                reopenMeOnBack = false
+                isMeOpen = true
+            }
             return true
         }
         return false
@@ -1015,6 +1031,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openRadioTab() {
         isPlayerOpen = false
         isMeOpen = false
+        reopenMeOnBack = false
         backStack.clear()
         screen = Screen.Radio
     }
@@ -1089,11 +1106,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openMe() {
+        reopenMeOnBack = false
         isMeOpen = true
     }
 
     fun closeMe() {
+        reopenMeOnBack = false
         isMeOpen = false
+    }
+
+    fun saveMeScroll(index: Int, offset: Int) {
+        meScrollIndex = index
+        meScrollOffset = offset
     }
     fun openPlayer() {
         if (currentEpisode() != null) isPlayerOpen = true
@@ -1172,6 +1196,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 回到播客 tab（保留播客库当前固定形态，对齐原型底栏不清 libView）。 */
     fun goHome() {
         isPlayerOpen = false
+        isMeOpen = false
+        reopenMeOnBack = false
         libraryAddSheetOpen = false
         backStack.clear()
         wallSegment = WallSegment.Shows
@@ -1189,12 +1215,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 切换播客库固定形态：wall / grid / list；不在封面墙时同时回到播客 tab。 */
     fun selectLibraryView(view: String) {
         val value = LibraryRules.normalizeView(view)
+        if (isMeOpen) {
+            isMeOpen = false
+            reopenMeOnBack = false
+        }
         if (libraryView != value) {
             libraryView = value
             prefs.libraryView = value
         }
         if (screen != Screen.Wall) {
             isPlayerOpen = false
+            isMeOpen = false
+            reopenMeOnBack = false
             libraryAddSheetOpen = false
             backStack.clear()
             screen = Screen.Wall
