@@ -232,11 +232,12 @@ fun StatsScreen(vm: AppViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = 20.dp)
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         overview.yearMonths.forEach { card -> YearMonthCard(card) }
+                        Spacer(Modifier.width(4.dp))
                     }
                 }
                 item(key = "note") {

@@ -108,7 +108,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 PrimaryPill(
                     text = if (aiLoading) "AI 释义中…" else "用 Gemini 释义",
                     primary = false,
-                    height = 32.dp,
+                    height = 34.dp,
                     fontSize = 12.sp,
                     enabled = !aiLoading,
                     onClick = {
@@ -132,8 +132,8 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 Text(
                     text = if (!vm.aiConfigured) "需先在 设置 → AI 接口 配置 Gemini" else "结合原句给出词性与语境义，填入下方仍可修改",
                     color = Tokens.T3,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                     modifier = Modifier.weight(1f),
                 )
             }
