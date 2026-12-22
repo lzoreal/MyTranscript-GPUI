@@ -43,7 +43,7 @@ fun InboxScreen(vm: AppViewModel) {
             CrumbBar(title = "收件箱", onBack = { vm.handleBack() })
             if (items.isNotEmpty()) {
                 Text(
-                    text = "订阅节目最新一集 · 未读 $unreadCount / 共 ${items.size}",
+                    text = if (unreadCount > 0) "未读 $unreadCount" else "${items.size} 集",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
@@ -55,7 +55,7 @@ fun InboxScreen(vm: AppViewModel) {
             ) {
                 if (items.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("收件箱是空的。订阅节目的新单集会出现在这里。")
+                        EmptyHint("收件箱是空的。")
                     }
                 } else {
                     itemsIndexed(items, key = { _, item -> "inbox:${item.first.id}" }) { index, (ep, show) ->

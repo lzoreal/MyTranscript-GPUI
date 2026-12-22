@@ -130,7 +130,7 @@ fun QueueScreen(vm: AppViewModel) {
                 }
                 if (queued.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("队列是空的。在单集页点「加入队列」。")
+                        EmptyHint("队列是空的。")
                     }
                 } else {
                     itemsIndexed(queued, key = { _, ep -> "q:${ep.id}" }) { index, ep ->
@@ -161,25 +161,6 @@ fun QueueScreen(vm: AppViewModel) {
                             onRemove = { vm.removeFromQueue(ep.id) },
                         )
                         }
-                    }
-                }
-                item(key = "note") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .surfaceCard()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MpIcon(MpIconKind.Info, Modifier.size(15.dp), Tokens.T3)
-                        Text(
-                            text = "队列播完后自动停止。用每行的 ↑ ↓ 调整顺序，✕ 移出队列。",
-                            color = Tokens.T3,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                        )
                     }
                 }
             }

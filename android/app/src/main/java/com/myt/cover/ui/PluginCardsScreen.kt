@@ -53,39 +53,9 @@ fun PluginCardsScreen(vm: AppViewModel) {
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 36.dp),
             ) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.Pill))
-                            .background(Tokens.Card)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Pill))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        MpIcon(MpIconKind.Plug, Modifier.size(13.dp), Tokens.Accent)
-                        Text("内置插件", color = Tokens.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = "学习卡片",
-                        color = Tokens.T1,
-                        fontSize = TypeScale.DisplaySize,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = TypeScale.DisplayTracking,
-                        lineHeight = 32.sp,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                    Text(
-                        text = "从当前这一集里挑出 4 张卡：每张一句英文原文、一句中文译文、一个可跳转的时间点。",
-                        color = Tokens.T2,
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-
                 if (!vm.pluginCardsEnabled) {
-                    GlassNote("学习卡片插件已在 设置 → 插件 中停用。")
+                    Spacer(Modifier.height(12.dp))
+                    GlassNote("学习卡片已在 设置 → 插件 中停用。")
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.padding(horizontal = 20.dp)) {
                         PrimaryPill(
@@ -96,11 +66,11 @@ fun PluginCardsScreen(vm: AppViewModel) {
                         )
                     }
                 } else if (ep == null || show == null) {
-                    EmptyHint("还没有选中的单集。先在封面墙打开一集，再来看学习卡片。")
+                    EmptyHint("还没有选中的单集。")
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
                     ) {
                         CoverImage(show, Modifier.size(34.dp), RoundedCornerShape(8.dp), 12.sp)
                         Spacer(Modifier.width(8.dp))
@@ -202,7 +172,6 @@ fun PluginCardsScreen(vm: AppViewModel) {
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                GlassNote("卡片内容直接取自当前单集的真实文字稿（内置稿或在线拉取并缓存），点「去听」会跳到对应时间点并打开播放器。学习卡片可在 设置 → 插件 中启用或停用。")
             }
         }
     }

@@ -137,7 +137,7 @@ fun StatsScreen(vm: AppViewModel) {
                         )
                     }
                     if (overview.topShows.isEmpty()) {
-                        item(key = "month-top-empty") { EmptyHint("本月还没有按节目汇总的收听时长。") }
+                        item(key = "month-top-empty") { EmptyHint("本月暂无记录。") }
                     } else {
                         items(overview.topShows.take(5), key = { "month-top:${it.showId}" }) { item ->
                             val show = showMap[item.showId]
@@ -166,7 +166,7 @@ fun StatsScreen(vm: AppViewModel) {
                             .padding(horizontal = 18.dp, vertical = 18.dp),
                     ) {
                         Text(
-                            text = if (overview.monthTotalMs > 0L) "按当前进度估算" else "累计收听",
+                            text = "累计收听",
                             color = Tokens.T3,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -202,7 +202,7 @@ fun StatsScreen(vm: AppViewModel) {
                 val top = summary.topShows
                 if (top.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("还没有收听记录。播放任意单集超过 5 秒后，这里会按节目汇总已听时长。")
+                        EmptyHint("还没有收听记录。")
                     }
                 } else {
                     items(top, key = { "stat:${it.showId}" }) { item ->
@@ -245,10 +245,6 @@ fun StatsScreen(vm: AppViewModel) {
                         Spacer(Modifier.width(4.dp))
                     }
                 }
-                item(key = "note") {
-                    Spacer(Modifier.height(10.dp))
-                    GlassNote("「本月收听 / 最近 7 天 / 年度回顾」按本机真实播放时间累计（暂停不计时）；下方「累计收听」按每集当前进度估算，每集最多计到单集时长。数据只存在本机，可随数据导出一并备份。")
-                }
             }
         }
     }
@@ -288,7 +284,7 @@ private fun DayDetailPanel(
         }
         if (details.isEmpty()) {
             Text(
-                text = "这一天没有逐集明细。",
+                text = "没有明细。",
                 color = Tokens.T3,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp),
@@ -361,7 +357,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
             )
         }
         Text(
-            text = "听了 ${card.episodes} 集\n平均每天 $avgMinutes 分钟",
+            text = "${card.episodes} 集 · 日均 $avgMinutes 分钟",
             color = Tokens.T2,
             fontSize = 12.sp,
             lineHeight = 18.sp,
@@ -404,7 +400,7 @@ private fun WeekBarRow(
     Column(modifier = modifier.fillMaxWidth()) {
         // L4：给图表一个可读上限刻度，柱顶直接标分钟数。
         Text(
-            text = "单位：分钟 · 最高 $maxMin 分钟",
+            text = "最高 $maxMin 分钟",
             color = Tokens.T3,
             fontSize = 10.sp,
             modifier = Modifier.padding(bottom = 2.dp),

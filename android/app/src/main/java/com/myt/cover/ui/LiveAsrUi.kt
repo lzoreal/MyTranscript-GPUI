@@ -205,7 +205,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize()) {
         if (err) {
             Text(
-                text = "$text（点实时识别条上的「关闭」结束本次识别；模型未就绪请去 设置 → 本地模型）",
+                text = text,
                 color = LiveErrorColor,
                 fontSize = 12.sp,
                 lineHeight = 19.sp,
@@ -227,19 +227,6 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Medium,
                 )
-                if (!err) {
-                    Text(
-                        text = if (stream) {
-                            "每约 5 秒识别一批，第一行出来需要几秒；直播识别结果只保留在本次会话，不会保存。"
-                        } else {
-                            "每约 5 秒识别一批，第一行出来需要几秒；结果只保留在本次会话，不写回文字稿。"
-                        },
-                        color = Tokens.T3,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
             }
         } else {
             LazyColumn(

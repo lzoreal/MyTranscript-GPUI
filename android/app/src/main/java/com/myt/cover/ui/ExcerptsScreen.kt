@@ -84,15 +84,8 @@ fun ExcerptsScreen(vm: AppViewModel) {
                         )
                     },
                 )
-                Text(
-                    text = "摘录只保存在本机（上限 ${Excerpts.EXCERPT_MAX} 条，新的在最前）；导出 JSON 形状为 {version:1, exportedAt, cards:[…]}，不含音频与完整文字稿。",
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp),
-                )
                 if (items.isEmpty()) {
-                    EmptyHint("还没有摘录。在单集页或阅读页点「摘录当前句」，会把当前句及前后各一句收进这里。")
+                    EmptyHint("还没有摘录。")
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -134,7 +127,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "清空后不可恢复（已导出的 JSON 文件不受影响）。",
+                            text = "清空后不可恢复。",
                             color = Tokens.T2,
                             fontSize = 13.sp,
                             lineHeight = 19.sp,

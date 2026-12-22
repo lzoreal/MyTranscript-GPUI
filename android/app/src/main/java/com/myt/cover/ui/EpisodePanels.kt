@@ -100,10 +100,10 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
     val aiError = vm.aiAdsError(ep.id)
     val aiHasResult = vm.aiAdRanges.containsKey(ep.id)
     val sub = when {
-        aiBusy -> "Gemini 正在分析上下文…"
-        ranges.isEmpty() -> if (aiHasResult) "AI 已扫描 · 未发现广告段" else "没找到明显的广告段 · 文本启发式"
-        aiCount > 0 -> "疑似 ${ranges.size} 段 · 规则 + AI（$aiCount 段含 AI）"
-        else -> "疑似 ${ranges.size} 段 · 文本启发式"
+        aiBusy -> "正在用 AI 分析…"
+        ranges.isEmpty() -> if (aiHasResult) "AI 未发现广告段" else "未发现广告段"
+        aiCount > 0 -> "疑似 ${ranges.size} 段 · 含 AI"
+        else -> "疑似 ${ranges.size} 段"
     }
     val hasAudio = ep.hasAudio
     PanelCard(modifier) {
@@ -148,18 +148,15 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
                 enabled = !aiBusy,
                 onClick = { vm.scanAdsWithAi(ep.id) },
             )
-            Text(
-                text = when {
-                    !vm.aiConfigured -> "需先在 设置 → AI 接口 配置 Gemini"
-                    aiBusy -> "只上传本集带时间戳文字稿，不上传音频"
-                    aiHasResult -> "已合并 AI 结果；可再次扫描覆盖"
-                    else -> "让 Gemini 结合上下文补找规则漏掉的广告/推广"
-                },
-                color = Tokens.T3,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.weight(1f),
-            )
+            if (!vm.aiConfigured) {
+                Text(
+                    text = "需先在 设置 → AI 接口 配置 Gemini",
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         if (aiError != null) {
             Spacer(Modifier.height(6.dp))
@@ -167,7 +164,7 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
         }
         if (ranges.isEmpty()) {
             Text(
-                text = "文字稿里没有出现「sponsored by / 本节目由…赞助」这类明确句式。规则宁可漏，不误杀；可点上方「AI 语义扫描」结合上下文补找，也可以在播放时手动标记。",
+                text = "未发现明显广告。",
                 color = Tokens.T3,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -221,13 +218,6 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
                 )
             }
         }
-        Text(
-            text = "文本规则：sponsored by / 本节目由…赞助 / 优惠码 等命中广告，subscribe / patreon / 周边 等命中自我推广，开场客套命中寒暄；AI 语义扫描结果合并到同一列表并标「AI」，同样可跳过或忽略；自动跳过只在播放本集时生效。",
-            color = Tokens.T4,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }
 
@@ -331,7 +321,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
     PanelCard(modifier) {
         PanelHead(
             title = "本集问答",
-            sub = if (vm.aiConfigured) "本地检索原话 · Gemini 可生成回答" else "本地检索原话 · 未配置 AI 接口",
+            sub = "本地检索原话",
         )
         Row(
             modifier = Modifier
@@ -347,7 +337,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "问这一集，例如：提到了什么工具？",
+                        text = "问这一集",
                         color = Tokens.T3,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -392,18 +382,20 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 enabled = ai?.loading != true,
                 onClick = { vm.askAiNow(episodeId, lines) },
             )
-            Text(
-                text = when {
-                    !vm.aiConfigured -> "需先在 设置 → AI 接口 配置 Gemini"
-                    lines.isEmpty() -> "等文字稿加载完成可用"
-                    query.isBlank() -> "先输入问题，再把命中片段交给 Gemini"
-                    else -> "只上传命中原话片段，回答会带 [m:ss] 引用"
-                },
-                color = Tokens.T3,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.weight(1f),
-            )
+            val aiHint = when {
+                !vm.aiConfigured -> "需先配置 Gemini"
+                lines.isEmpty() -> "文字稿加载后可用"
+                else -> null
+            }
+            if (aiHint != null) {
+                Text(
+                    text = aiHint,
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         if (ai != null) {
             Column(
@@ -424,7 +416,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 )
                 when {
                     ai.loading -> Text(
-                        text = "Gemini 正在根据命中片段组织回答…",
+                        text = "正在组织回答…",
                         color = Tokens.T3,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -483,29 +475,17 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
         when {
             lines.isEmpty() -> {
                 Text(
-                    text = "这一集还没有加载文字稿。先点「▶ 播放单集」，等字幕出来再问。",
+                    text = "文字稿尚未加载。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 9.dp),
                 )
             }
-            !searched -> {
-                Text(
-                    text = "本地检索不调用 AI：直接在本集文字稿里搜相关原话，点命中行跳到对应时间；配置 Gemini 后可点「AI 回答」生成带时间引用的回答。",
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(top = 9.dp),
-                )
-            }
+            !searched -> Unit
             hits.isEmpty() -> {
                 Text(
-                    text = if (EpisodeAsk.hasCjk(query)) {
-                        "没有找到相关原话。中文检索只覆盖带中文译文的集；也可以换英文关键词试试。"
-                    } else {
-                        "没有找到相关原话。换个更短的说法试试。"
-                    },
+                    text = "没有找到相关原话。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -514,7 +494,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
             }
             else -> {
                 Text(
-                    text = "命中 ${hits.size} 条原话（最多展示 ${EpisodeAsk.HIT_ROWS} 条）· 点击跳转",
+                    text = "命中 ${hits.size} 条",
                     color = Tokens.T3,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 9.dp, bottom = 2.dp),
@@ -550,20 +530,12 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                             .background(Tokens.A06)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = EpisodeAsk.clockLabel(hit.start),
-                                color = Tokens.Accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "跳到 ${EpisodeAsk.clockLabel(hit.start)}",
-                                color = Tokens.T3,
-                                fontSize = 10.sp,
-                            )
-                        }
+                        Text(
+                            text = EpisodeAsk.clockLabel(hit.start),
+                            color = Tokens.Accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                         Text(
                             text = marked,
                             color = Tokens.T1,
@@ -586,13 +558,6 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                         }
                     }
                 }
-                Text(
-                    text = "本地命中行可点击跳转；「AI 回答」只基于上方命中的原话片段作答，不会用片段外的知识补全。",
-                    color = Tokens.T4,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         }
     }
@@ -618,7 +583,7 @@ fun PodcastExtrasPanel(vm: AppViewModel, ep: Episode, modifier: Modifier = Modif
     val context = LocalContext.current
     PanelCard(modifier) {
         if (ep.persons.isNotEmpty()) {
-            PanelHead(title = "谁在这集里", sub = "${ep.persons.size} 位 · 来自 RSS podcast:person")
+            PanelHead(title = "谁在这集里", sub = "${ep.persons.size} 位")
             ep.persons.forEach { person ->
                 val sub = PodcastExtras.personSubtitle(person.role, person.group)
                 Column(Modifier.padding(top = 7.dp)) {
@@ -654,7 +619,7 @@ fun PodcastExtrasPanel(vm: AppViewModel, ep: Episode, modifier: Modifier = Modif
             }
             PanelHead(
                 title = "这一集的其他音源",
-                sub = "${ep.alternates.size} 个 · 来自 RSS podcast:alternateEnclosure",
+                sub = "${ep.alternates.size} 个",
             )
             ep.alternates.forEach { alt ->
                 val title = PodcastExtras.alternateTitle(alt)
@@ -762,7 +727,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
             )
         }
         Text(
-            text = if (lines.isEmpty()) "文字稿还没加载出来；加载后四步提示与复读才会生效。" else hint,
+            text = if (lines.isEmpty()) "文字稿尚未加载。" else hint,
             color = Tokens.T2,
             fontSize = 12.sp,
             lineHeight = 18.sp,
@@ -802,7 +767,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
                 ) {
                     if (vm.intensiveNote.isEmpty()) {
                         Text(
-                            text = "用一句话复述这一句的意思…",
+                            text = "复述这一句…",
                             color = Tokens.T3,
                             fontSize = 12.sp,
                             maxLines = 1,

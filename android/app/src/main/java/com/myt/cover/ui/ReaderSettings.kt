@@ -18,7 +18,6 @@ fun ReaderSettingsContent(vm: AppViewModel) {
         val selected = abs(vm.readerFontSp - opt.sp) < 0.01f
         SheetRow(
             label = "${opt.label} · ${opt.sp.toInt()} pt",
-            supporting = if (opt.label == "标准") "默认字号" else null,
             selected = selected,
             value = if (selected) "当前" else null,
         ) {
@@ -39,30 +38,20 @@ fun ReaderSettingsContent(vm: AppViewModel) {
     SheetSectionLabel("同步")
     ToggleRow(
         label = "跟随播放自动滚动",
-        supporting = "播放推进时自动把当前句滚到屏幕上方；关闭后仍可手动滚动",
         checked = vm.autoScroll,
         onCheckedChange = { vm.applyAutoScroll(it) },
     )
     SheetSectionLabel("字幕")
     SheetRow(
         label = "双语并排",
-        supporting = "英文原文 + 中文译文",
         selected = vm.bilingual,
     ) {
         vm.applyBilingual(true)
     }
     SheetRow(
         label = "仅英文",
-        supporting = "只显示英文原文",
         selected = !vm.bilingual,
     ) {
         vm.applyBilingual(false)
     }
-    Text(
-        text = "文字稿优先读取应用内置的真实 JSON 或已缓存的离线 ASR 结果；其余单集按 catalog / 外部 RSS 的 transcript 地址在线拉取并缓存到本机。网络失败且没有离线 ASR 结果时显示示例稿并明确标注。",
-        color = Tokens.T3,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
-        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-    )
 }

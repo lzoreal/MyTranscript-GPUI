@@ -122,7 +122,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             MpIcon(MpIconKind.Play, Modifier.size(11.dp), Tokens.T1)
-                            Text("真实视频流 · RSS enclosure", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("视频", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                         VideoStagePlayOverlay(vm, ep)
                         VideoStageStatus(vm, ep)
@@ -160,20 +160,8 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 MpIcon(MpIconKind.Info, Modifier.size(11.dp), Tokens.T1)
-                                Text("无视频流 · 仅音频单集", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("无视频", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
-                            Text(
-                                text = "该单集 RSS 未提供视频流",
-                                color = Tokens.T1,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 12.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
                         }
                     }
                 }
@@ -243,14 +231,6 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                     )
                 }
 
-                if (!ep.hasAudio) {
-                    GlassNote("该集没有可播放的音频或视频地址，舞台与控制仅展示壳；字幕为示例稿。")
-                    Spacer(Modifier.height(12.dp))
-                } else if (!ep.hasVideo) {
-                    GlassNote("该单集 RSS 未提供视频流（没有 video enclosure）。这里只显示封面与同步字幕；可返回用音频播放，或在视频 RSS 源里选择带视频的单集。")
-                    Spacer(Modifier.height(12.dp))
-                }
-
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -261,12 +241,6 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "跟播放同步",
-                        color = Tokens.T3,
-                        fontSize = 11.sp,
                     )
                 }
 
@@ -308,27 +282,9 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                 lines = lines,
                                 onLongPress = { line -> lineTarget = LineTarget(ep.id, line.en, line.zh, line.startSec) },
                             )
-                            Text(
-                                text = buildString {
-                                    append(result.note)
-                                    append(" · 点击任意字幕跳转")
-                                },
-                                color = Tokens.T3,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
-                            )
                         }
                     }
                 }
-
-                Spacer(Modifier.height(14.dp))
-                GlassNote(
-                    if (ep.hasVideo) {
-                        "视频流来自该单集 RSS 的 video enclosure（多为 MP4），由同一个 Media3 播放器播放并在后台继续播声音；字幕来自文字稿，随播放进度高亮。下载按钮会下载该视频文件（而非仅音频）。"
-                    } else {
-                        "当前版本不会为没有视频源的节目合成视频：只有 RSS 明确提供 video enclosure 的单集才显示真实视频流。"
-                    }
-                )
             }
         }
         when (sheet) {

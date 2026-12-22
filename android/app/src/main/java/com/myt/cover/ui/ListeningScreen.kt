@@ -40,11 +40,9 @@ fun ListeningScreen(vm: AppViewModel) {
                 .padding(bottom = 28.dp),
         ) {
             CrumbBar(title = "收听模式", onBack = { vm.handleBack() })
-            Spacer(Modifier.height(8.dp))
-            GlassNote("收听模式：只留播放键与进度，其余界面收起，适合走路或通勤时听。")
             if (ep == null) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    EmptyHint("当前没有正在播放的单集。从播客里选一集开始播放后再进入收听模式。")
+                    EmptyHint("当前没有正在播放的单集。")
                 }
             } else {
                 Column(

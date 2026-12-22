@@ -49,7 +49,7 @@ fun FavoritesScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "收藏", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
-                EmptyHint("还没有收藏。在单集页点「收藏」。")
+                EmptyHint("还没有收藏。")
                 return@Column
             }
             LazyColumn(
@@ -113,7 +113,7 @@ fun BookmarksScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "书签", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
-                EmptyHint("还没有书签。阅读页长按一句，点「加为书签」，之后从这里跳回去。")
+                EmptyHint("还没有书签。")
                 return@Column
             }
             LazyColumn(
@@ -154,7 +154,7 @@ fun NotesScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             CrumbBar(title = "笔记", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
-                EmptyHint("还没有笔记。阅读页长按一句，点「记一条笔记」，写完会出现在这里。")
+                EmptyHint("还没有笔记。")
                 return@Column
             }
             LazyColumn(

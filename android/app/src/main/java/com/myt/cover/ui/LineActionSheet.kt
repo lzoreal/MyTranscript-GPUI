@@ -116,7 +116,7 @@ fun LineActionSheet(vm: AppViewModel, target: LineTarget, onDismiss: () -> Unit)
                 }
                 LineActRow(
                     icon = if (bookmarked) MpIconKind.StarFilled else MpIconKind.Star,
-                    label = if (bookmarked) "已加为书签 · 点击移除" else "加为书签",
+                    label = if (bookmarked) "移除书签" else "加为书签",
                     tint = if (bookmarked) Tokens.Accent else Tokens.T1,
                 ) {
                     val episode = ep
@@ -139,13 +139,6 @@ fun LineActionSheet(vm: AppViewModel, target: LineTarget, onDismiss: () -> Unit)
                 onDismiss()
             }
         }
-        Text(
-            text = "长按句子即可再打开这张卡；点一下句子仍然是从这里播放。",
-            color = Tokens.T3,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 4.dp),
-        )
     }
 }
 

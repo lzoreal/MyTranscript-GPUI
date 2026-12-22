@@ -66,14 +66,12 @@ fun EpisodeShareSheet(vm: AppViewModel, ep: Episode, show: Show) {
         }
         SheetRow(
             label = "系统分享",
-            supporting = "调起系统分享面板发送单集文字",
         ) {
             shareText(context, text)
             vm.closeShare()
         }
         SheetRow(
             label = "生成分享卡",
-            supporting = "封面 + 标题 + 时间戳，生成真实 PNG 图片并调用系统分享",
         ) {
             scope.launch {
                 val cover = runCatching { vm.loadShowCover(show) }.getOrNull()?.asAndroidBitmap()

@@ -77,19 +77,12 @@ fun AsrPanel(
             MpIcon(MpIconKind.Mic, Modifier.size(18.dp), Tokens.Accent)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "离线语音转写 · Vosk 英文小模型",
+                text = "离线语音转写",
                 color = Tokens.T1,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
-        Text(
-            text = "用 Vosk 在本机识别已下载单集的音频，不联网、不上传。仅支持英文且没有中文译文；结果按句时间戳缓存，可在阅读页随播放高亮。",
-            color = Tokens.T3,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(top = 6.dp),
-        )
 
         if (!modelReady) {
             Spacer(Modifier.height(10.dp))
@@ -113,7 +106,7 @@ fun AsrPanel(
                         fontSize = 13.sp,
                         onClick = { vm.downloadAsrModel() },
                     )
-                    Text("首次需联网 · 约 42 MB · 解压到应用私有目录", color = Tokens.T3, fontSize = 11.sp)
+                    Text("约 42 MB", color = Tokens.T3, fontSize = 11.sp)
                 }
             }
         } else {
@@ -126,7 +119,7 @@ fun AsrPanel(
                         .background(Tokens.Accent)
                 )
                 Text(
-                    text = "模型已就绪 · 本机占用 ${formatBytes(vm.asrModelSize)}",
+                    text = "已就绪 · ${formatBytes(vm.asrModelSize)}",
                     color = Tokens.T2,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
@@ -145,7 +138,7 @@ fun AsrPanel(
 
             if (ep == null) {
                 Spacer(Modifier.height(8.dp))
-                Text("当前没有选中的单集；在单集页或文字稿页可对本集已下载音频发起离线转写。", color = Tokens.T3, fontSize = 12.sp)
+                Text("当前没有选中的单集。", color = Tokens.T3, fontSize = 12.sp)
             } else {
                 Spacer(Modifier.height(10.dp))
                 val local = vm.hasLocalAudio(ep.id)
@@ -169,21 +162,21 @@ fun AsrPanel(
                     else -> {
                         if (result != null) {
                             Text(
-                                text = "已生成离线文字稿 · ${result.lines.size} 句（仅英文）",
+                                text = "已生成 · ${result.lines.size} 句",
                                 color = Tokens.T2,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                             )
                         } else if (vm.hasAsrCache(ep.id)) {
                             Text(
-                                text = "本集已有缓存的离线文字稿；重新加载文字稿时会优先显示，也可再次转写覆盖。",
+                                text = "已有离线文字稿。",
                                 color = Tokens.T2,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                             )
                         } else {
                             Text(
-                                text = "本集已下载到本机（${formatBytes(vm.downloadedBytes(ep.id))}），可离线转写。",
+                                text = "已下载 · ${formatBytes(vm.downloadedBytes(ep.id))}",
                                 color = Tokens.T2,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
@@ -237,7 +230,7 @@ private fun AsrModelDownloading(vm: AppViewModel) {
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         PrimaryPill(
-            text = "暂停下载（保留已下载部分）",
+            text = "暂停下载",
             primary = false,
             height = 34.dp,
             fontSize = 12.sp,
@@ -265,9 +258,9 @@ private fun AsrNotLocalContent(vm: AppViewModel, ep: Episode) {
     val fracDownload = vm.downloadFraction(ep.id)
     Text(
         text = if (fracDownload != null) {
-            "正在下载本集音频 ${((fracDownload) * 100).toInt()}% · 完成后才能离线转写"
+            "下载本集音频 ${((fracDownload) * 100).toInt()}%"
         } else {
-            "本集尚未下载到本机；离线转写只读取已下载的音频文件。"
+            "需先下载本集音频。"
         },
         color = Tokens.T2,
         fontSize = 12.sp,

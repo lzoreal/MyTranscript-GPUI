@@ -128,14 +128,16 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                         }
                     },
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (!vm.aiConfigured) "需先在 设置 → AI 接口 配置 Gemini" else "结合原句给出词性与语境义，填入下方仍可修改",
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    modifier = Modifier.weight(1f),
-                )
+                if (!vm.aiConfigured) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "需先在 设置 → AI 接口 配置 Gemini",
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             if (aiError != null) {
                 Text(
@@ -162,7 +164,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 if (meaning.isEmpty()) {
-                    Text("写一句自己的释义（可选，之后也能改）", color = Tokens.T3, fontSize = 13.sp)
+                    Text("写一句自己的释义", color = Tokens.T3, fontSize = 13.sp)
                 }
                 BasicTextField(
                     value = meaning,

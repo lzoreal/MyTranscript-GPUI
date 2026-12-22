@@ -73,7 +73,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                                 fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
-                                text = "${vm.downloadedIds.size} 集 · 音频已存到本机",
+                                text = "${vm.downloadedIds.size} 集",
                                 color = Tokens.T2,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -99,7 +99,6 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Box(Modifier.padding(horizontal = 8.dp)) {
                         ToggleRow(
                             label = "连文字稿一起存",
-                            supporting = "下载完成后把在线文字稿一并存到本机，离线也能读；关闭后只存音频",
                             checked = vm.downloadTranscript,
                             onCheckedChange = { vm.applyDownloadTranscript(it) },
                         )
@@ -109,7 +108,6 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Box(Modifier.padding(horizontal = 8.dp)) {
                         ToggleRow(
                             label = "只在 Wi-Fi 下下载",
-                            supporting = "开启后移动网络下拒绝发起新下载；已在进行中的下载不受影响",
                             checked = vm.wifiOnlyDownload,
                             onCheckedChange = { vm.applyWifiOnlyDownload(it) },
                         )
@@ -117,7 +115,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                 }
                 if (ids.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("还没有下载。在单集页点「下载」，或长按底栏当前播放打开「下载这一集」，把音频存到本机离线播放。")
+                        EmptyHint("还没有下载。")
                     }
                 } else {
                     itemsIndexed(ids, key = { _, id -> "dl:$id" }) { index, id ->
@@ -144,11 +142,6 @@ fun DownloadsScreen(vm: AppViewModel) {
                             )
                         }
                     }
-                }
-                item(key = "note") {
-                    Spacer(Modifier.height(6.dp))
-                    // M4：删除 files/downloads、.part、HTTP Range、tasks.json 等实现细节，只留用户需要知道的结果。
-                    GlassNote("下载的音频保存在本机，离线也能播放；下载中断后重新打开会自动继续。点 × 取消下载，删除只清理本机文件，不影响订阅与收听进度。")
                 }
             }
         }

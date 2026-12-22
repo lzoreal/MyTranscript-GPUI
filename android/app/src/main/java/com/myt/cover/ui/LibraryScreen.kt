@@ -108,14 +108,6 @@ fun LibraryScreen(vm: AppViewModel) {
                         letterSpacing = TypeScale.DisplayTracking,
                         lineHeight = 32.sp,
                     )
-                    Text(
-                        text = "${vm.subscriptions.size} 个订阅",
-                        color = Tokens.T2,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
                 }
                 CircleButton(
                     icon = if (vm.libraryView == "grid") MpIconKind.List else MpIconKind.Grid,
@@ -353,21 +345,19 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         }
         SheetRow(
             label = "订阅这个地址",
-            supporting = "后台抓取并解析 RSS / Atom，成功后自动并入封面墙、订阅与搜索",
             onClick = {
                 if (vm.addExternalFeed(input)) onDismiss()
             },
         )
         SheetRow(
             label = "从 OPML 导入",
-            supporting = "进入 设置 → 订阅与 RSS，按 feed / 标题 / 内置节目匹配导入",
             value = "设置",
             onClick = {
                 onDismiss()
                 vm.openSettingsPane("subs")
             },
         )
-        listOf("daily" to "推荐：The Daily", "hidden" to "推荐：Hidden Brain").forEach { (id, label) ->
+        listOf("daily" to "The Daily", "hidden" to "Hidden Brain").forEach { (id, label) ->
             val show = vm.show(id)
             if (show != null) {
                 SheetRow(label = label, value = show.cat) {
@@ -375,14 +365,6 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     vm.openShow(show.id)
                 }
             }
-        }
-        Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Text(
-                text = "支持 RSS / Atom 链接；内置节目会自动匹配文字稿与章节来源。",
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
         }
         Spacer(Modifier.height(6.dp))
     }
