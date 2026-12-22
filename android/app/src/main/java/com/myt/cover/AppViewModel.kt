@@ -1,5 +1,8 @@
 package com.myt.cover
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.app.Application
 import android.net.ConnectivityManager
@@ -68,6 +71,10 @@ import com.myt.cover.feature.playback.TranscriptCacheController
 import com.myt.cover.feature.library.LibraryResolver
 import com.myt.cover.feature.playback.PlaybackFlowController
 import com.myt.cover.feature.playback.SleepTimerState
+import com.myt.cover.feature.playback.AndroidLiveAsrEngine
+import com.myt.cover.feature.playback.LiveAsrController
+import com.myt.cover.feature.playback.LiveAsrState
+import com.myt.cover.playback.LiveLine
 import com.myt.cover.feature.settings.applySyncPrefsToControllers
 import com.myt.cover.feature.settings.buildSyncSnapshot
 import com.myt.cover.feature.playback.VideoController
@@ -344,6 +351,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val glassQualityMode: GlassQuality get() = GlassQuality.fromKey(settingsState.glassQuality)
     val moduleNotes: Boolean get() = settingsState.moduleNotes
     val moduleStats: Boolean get() = settingsState.moduleStats
+    val moduleLiveAsr: Boolean get() = settingsState.moduleLiveAsr
+    /** 实时字幕提前量（秒）：0 表示只跟随播放；运行中的实时识别每轮动态读取。 */
+    val advanceSecs: Int get() = settingsState.advanceSecs
     val proxyMode: String get() = settingsState.netMode
     val mirrorBase: String get() = settingsState.mirrorBase
     val proxyLabel: String get() = settingsController.proxyLabel
@@ -561,6 +571,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     val moduleTranscript: Boolean get() = floatingState.transcriptModule
     val moduleFloat: Boolean get() = floatingState.floatModule
+
+    // ---------- 实时识别（播放中提前识别，只在本次会话显示，不写回文字稿） ----------
+    private var liveAsrState by mutableStateOf(LiveAsrState())
+        private set
+    private val liveAsrEngine: AndroidLiveAsrEngine by lazy {
+        AndroidLiveAsrEngine(java.io.File(java.io.File(getApplication<Application>().filesDir, "vosk"), "model")) {
+            asrRepository.isModelReady()
+        }
+    }
+    private val liveAsrController: LiveAsrController by lazy {
+        LiveAsrController(
+            engine = liveAsrEngine,
+            currentEpisode = { currentEpisode() },
+            audioUrlFor = { ep -> mediaUrlFor(ep) },
+            playbackState = { playbackState },
+            ensurePlayingAndAnchorSec = { ep -> ensurePlayingForLive(ep) },
+            leadSecs = { prefs.advanceSecs },
+            moduleOn = { settingsController.state.moduleLiveAsr },
+            copyToClipboard = { text -> copyTextToClipboard(text) },
+            toast = { msg -> toast(msg) },
+            postToMain = { block -> mainHandler.post(block) },
+            onChange = { liveAsrState = it },
+            initial = liveAsrState,
+        )
+    }
+    val liveOn: Boolean get() = liveAsrState.on
+    val liveEpisodeId: String? get() = liveAsrState.episodeId
+    val liveErr: Boolean get() = liveAsrState.err
+    val liveText: String get() = liveAsrState.text
+    val liveLines: List<LiveLine> get() = liveAsrState.lines
+    val liveAheadSec: Double get() = liveAsrState.aheadSec
+    val liveProgress: Float get() = liveAsrState.progress
+
+    private fun ensurePlayingForLive(ep: Episode): Double {
+        val snap = playbackState
+        if (snap.currentMediaId == ep.id && !snap.ended) {
+            // 同一集只是暂停：直接续播，锚点用当前播放位置。
+            playback.play()
+            return snap.positionMs.coerceAtLeast(0L) / 1000.0
+        }
+        val startMs = PlaybackRules.startPositionMs(
+            savedMs = progressMs(ep),
+            durationMs = ep.durationSec * 1000L,
+            fromBeginning = false,
+            skipIntro = skipIntro,
+        )
+        playbackCoordinator.playEpisode(ep, fromBeginning = false)
+        return startMs.coerceAtLeast(0L) / 1000.0
+    }
+
+    private fun copyTextToClipboard(text: String) {
+        val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("实时识别", text))
+    }
     var subscriptions by mutableStateOf(prefs.subscriptions)
         private set
     var favorites by mutableStateOf(prefs.favorites)
@@ -768,6 +832,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         StartupTrace.mark("ViewModel.init")
+        // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
+        playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
         settingsController.initNetRoute()
         // 冷启动：偏好 JSON 解码、Keystore 解密、模型/备份/下载/插件目录扫描全部在 IO 线程完成，
         // 首帧先用空集合占位，hydrate 完成后一次性贴回 Compose 状态。
@@ -1286,7 +1352,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             clearError = { playbackEventHandler.clearError() }, toast = { msg -> toast(msg) },
         )
     }
-    private fun onPlaybackState(state: PlaybackUiState) = playbackEventHandler.onPlaybackState(state)
+    private fun onPlaybackState(state: PlaybackUiState) {
+        playbackEventHandler.onPlaybackState(state)
+        liveAsrController.onPlaybackState(state)
+    }
     private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) = radioController.syncIcyMetadata(state, old)
     private fun stopRadioSession() = radioController.stopSession()
     /** 悬浮字幕 FGS 仅在「开关开启 + 正在播放 + 有悬浮窗权限」时驻留；暂停/停止即关闭服务与悬浮窗。 */
@@ -1483,6 +1552,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * 不保留偏好副本（含历史 broken 隔离目录一并删除），最后以 CLEAR_TASK 重启 MainActivity 回到首次安装状态。
      */
     fun wipeAllLocalData() {
+        liveAsrController.stopSilent()
         downloadsController.cancelAll()
         backupSyncController.cancelActiveWork()
         aiController.cancelAll()
@@ -1589,6 +1659,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 模块 / 网络 / 外观 / 下载 / 阅读设置（委托 SettingsController） ----------
     fun applyModuleNotes(value: Boolean) = settingsController.applyModuleNotes(value)
     fun applyModuleStats(value: Boolean) = settingsController.applyModuleStats(value)
+    /** 实时识别模块开关：关闭时立刻结束进行中的会话（不再显示入口/状态条）。 */
+    fun applyModuleLiveAsr(value: Boolean) {
+        settingsController.applyModuleLiveAsr(value)
+        if (!value) liveAsrController.stopSilent()
+    }
+    /** 实时字幕提前量：运行中的实时识别每轮动态读取，立即生效。 */
+    fun applyAdvanceSecs(sec: Int) = settingsController.applyAdvanceSecs(sec)
+    fun liveToggle() = liveAsrController.toggle()
+    fun liveStop() = liveAsrController.stop()
+    fun liveCopy() = liveAsrController.copy()
     fun applyNetMode(key: String) = settingsController.applyNetMode(key)
     fun applyMirrorBase(raw: String): Boolean = settingsController.applyMirrorBase(raw)
     fun applyRefreshHours(hours: Int) = settingsController.applyRefreshHours(hours)
@@ -1893,7 +1973,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     fun clearProgress() = clearProgressAction(
-        { stopRadioSession() }, { playback.stopAndClear() }, { progress = it }, { prefs.saveProgress(it) },
+        { stopRadioSession(); liveAsrController.stopSilent() }, { playback.stopAndClear() }, { progress = it }, { prefs.saveProgress(it) },
         { listenStatsController.reset() }, { msg -> toast(msg) },
     )
 
@@ -1911,6 +1991,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         // 收尾：逐一取消全部在飞协程/任务表，并摘除 mainHandler 里尚未派发的延迟回调。
+        runCatching { liveAsrController.release() }
         runCatching { localFilesController.cancelActiveWork() }
         runCatching { backupSyncController.cancelActiveWork() }
         runCatching { downloadsController.cancelAll() }

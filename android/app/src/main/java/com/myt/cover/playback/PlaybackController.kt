@@ -46,9 +46,26 @@ class PlaybackController(
     private var lastError: String? = null
     private var preferredSpeed = 1f
 
+    /** 明确的进度跳转（拖动进度条 / 跳句 / 广告跳过 / 循环回到开头）回调：新位置（毫秒）。 */
+    var onSeek: ((Long) -> Unit)? = null
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publish()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT ||
+                reason == Player.DISCONTINUITY_REASON_SKIP ||
+                reason == Player.DISCONTINUITY_REASON_INTERNAL
+            ) {
+                onSeek?.invoke(newPosition.positionMs.coerceAtLeast(0L))
+            }
         }
 
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
