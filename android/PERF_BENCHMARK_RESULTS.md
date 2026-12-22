@@ -23,7 +23,7 @@ $env:ANDROID_SERIAL = 'emulator-5554'
   --offline -q
 ```
 
-把 `#coldStartup` 换成 `#warmStartup`、`#hotStartup`、`#wallScrollFrames`、`#searchOpenCloseFrames`、`#readerScrollFrames` 可单跑其余用例；去掉 `-P...` 则整套运行。运行前先 `adb disconnect` 其余 MuMu 端口，只保留 `emulator-5554`，否则 UTP 会因多设备枚举失败。
+把 `#coldStartup` 换成 `#warmStartup`、`#hotStartup`、`#wallScrollFrames`、`#searchOpenCloseFrames`、`#readerScrollFrames`、`#motionTransitionsFrames` 可单跑其余用例；去掉 `-P...` 则整套运行。运行前先 `adb disconnect` 其余 MuMu 端口，只保留 `emulator-5554`，否则 UTP 会因多设备枚举失败。
 
 结果位于 `macrobenchmark/build/outputs/connected_android_test_additional_output/benchmark/connected/<device>/*-benchmarkData.json` 与同目录 Perfetto trace。
 
@@ -53,11 +53,27 @@ $env:ANDROID_SERIAL = 'emulator-5554'
 
 > 说明：Benchmark 1.5 的 `FrameTimingMetric` 把分位数与逐帧数组放在 `sampledMetrics` 中，`metrics` 只保留 `frameCount`。搜索场景的浮层打开/输入/关闭是瞬时重组，没有长动画，帧数较少属正常；海报墙与阅读器滚动帧数稳定在 80+。阅读器首轮遇到并行 UI 自动化抢占模拟器时出现 35.7 ms 的 P99 尖刺，独占模拟器复跑后 P99 帧超支回到 -10.0 ms，故采用复跑数据。
 
+## 真机复跑记录（2026-12-22）
+
+- 设备：Xiaomi `2407FRK8EC`（HyperOS V816 / Android 16 / API 36 / arm64-v8a / 1220×2712 / 当前刷新率 60Hz / `animator_duration_scale=1.0`）。
+- 安装现状：主 APK（`app-release.apk`）已手动安装（`com.myt.cover`，`versionName=0.1.0-mvp`）；`adb install` 与 Gradle `connectedBenchmarkAndroidTest` 均被 MIUI 安装器拦截为 `INSTALL_FAILED_USER_RESTRICTED: Invalid apk`。Macrobenchmark 测试包 `com.myt.cover.macrobenchmark` 目前在真机 `pm list packages` 中查不到，因此 `motionTransitionsFrames` 尚未在真机通过 instrumentation 跑通；该用例已补齐（含「我的」浮层返回节点修正为 `返回`）并通过 `:macrobenchmark:compileBenchmarkKotlin`。
+- 真机帧率抽查（不依赖测试包，使用 `dumpsys gfxinfo com.myt.cover`）：`reset` 后在同一次连续操作中执行「海报墙 → The Daily 详情 push/pop → 我的浮层开/关 → 搜索浮层开/关」，共采样 682 帧：
+
+| 指标 | 真机实测 |
+|---|---:|
+| Total frames rendered | 682 |
+| Janky frames（现代口径） | 9（1.32%） |
+| 50th / 90th / 95th / 99th percentile | 11 / 19 / 22 / 38 ms |
+| Number Missed Vsync | 0 |
+| GPU 50th / 90th / 95th / 99th | 4 / 6 / 6 / 7 ms |
+
+- 解读：动效转场与浮层开关在真机 60Hz 下中位 11ms、GPU 余量充足、未错过 Vsync，janky 帧 1.32%，满足 60fps 验收线；P90/P95/P99 仍有 19/22/38ms 尾帧，建议待测试包可安装后用 `motionTransitionsFrames` 的 `FrameTimingMetric` 复跑并观察单帧超支。
+
 ## 结论与边界
 
 - 启动：冷启动 TTID 中位 380 ms / TTFD 460 ms，温启动 TTID 187 ms / TTFD 231 ms，热启动 TTID 49 ms；冷启动 TTFD `<500ms`、温启动 `<300ms` 的审计目标在模拟器口径下达成（含软件渲染与基线 Profile 生效）。
 - 帧率：海报墙滚动 P90/P95/P99 帧超支均为负（-5.7/-3.7/-0.6 ms），60fps 预算内；文字稿阅读器 P90/P95/P99 为 -12.2/-11.8/-10.0 ms，余量充足；搜索开/关 P90/P95 为 -4.3/-1.0 ms，P99 仍有 +4.0 ms 尾帧，主要来自搜索浮层结果首帧重组，后续可继续观察。
-- **这些是模拟器软件渲染数据，只用于纵向对比优化前后；真机 60fps / 帧率验收仍需实体 Android 手机复跑同一套 Macrobenchmark。当前主机无可用真机，本轮无法完成该验收。**
+- **上述启动/帧超支表是 2026-12-21 模拟器软件渲染数据，只用于纵向对比优化前后；真机 2026-12-22 的转场/浮层抽查见上一节，完整真机 Macrobenchmark 需待 `com.myt.cover.macrobenchmark` 测试包装入后复跑。**
 - Hot start 已补齐（提交 `c6d18a8`），报告不再为 UNKNOWN；温启动口径同步修正并实测验证。
 - Baseline Profile 重新生成时修复了两处会导致旅程静默跳步的脚本问题：`关闭搜索` 按钮位于左上角（top≈87）不能按高度比例过滤；阅读器「在本集里查找」是 `contentDescription` 而非文本节点。另在生成前直接对被测包 `pm grant POST_NOTIFICATIONS`（自仪器化模块的 `GrantPermissionRule` 授权对象是测试包，首启权限框会遮挡海报墙），并把各旅程节点改为断言，避免再次生成缺页的 Profile。
 - 本轮实测期间发现并修复：release 开启 R8 后 `WorkDatabase_Impl.<init>()` 被当作未使用代码裁掉，导致 WorkManager 初始化时 `NoSuchMethodException`、进程每次启动即崩溃（连 `DROP_SHADER_CACHE` 广播都返回 0）。已在 `app/proguard-rules.pro` 保留 Room 生成库的无参构造与 `WorkDatabase_Impl`（提交 `114d3ee`）；修复后 release 冷启动正常、profileinstaller 广播返回 14，以上基准才得以跑通。
