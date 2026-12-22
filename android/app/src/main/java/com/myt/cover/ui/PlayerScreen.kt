@@ -111,7 +111,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         onClick = { vm.closePlayer() },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        background = Tokens.A14,
+                        glass = true,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     Text(
@@ -128,7 +128,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         onClick = { sheet = "more" },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        background = Tokens.A14,
+                        glass = true,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
@@ -827,7 +827,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         onClick = { vm.closePlayer() },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        background = Tokens.A14,
+                        glass = true,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     Text(
@@ -844,7 +844,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         onClick = { sheet = "more" },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        background = Tokens.A14,
+                        glass = true,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }

@@ -240,7 +240,7 @@ fun PrimaryPill(
             text = text,
             color = fg,
             fontSize = fontSize,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -258,16 +258,21 @@ fun FilterChip(
     icon: MpIconKind? = null,
     horizontalPadding: Dp? = null,
 ) {
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(Radius.Pill)
     val fg by animateColorAsState(
-        targetValue = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1,
+        targetValue = if (selected) Tokens.T1 else if (compact) Tokens.T2 else Tokens.T2,
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipFg",
     )
     val bg by animateColorAsState(
-        targetValue = if (selected) Tokens.T1 else Tokens.A10,
+        targetValue = if (selected) Color.White.copy(alpha = 0.16f) else Tokens.Card,
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipBg",
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (selected) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f),
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "chipStroke",
     )
     val padH = horizontalPadding ?: if (compact) 11.dp else 14.dp
     Row(
@@ -277,6 +282,7 @@ fun FilterChip(
             .cleanClick(onClick = onClick)
             .clip(shape)
             .background(bg)
+            .border(0.75.dp, stroke, shape)
             .padding(horizontal = padH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -315,14 +321,15 @@ fun CrumbBar(
             onClick = onBack,
             size = 38.dp,
             iconSize = 20.dp,
-            background = Tokens.A10,
+            glass = true,
         )
         Spacer(Modifier.width(10.dp))
         Text(
             text = title,
             color = Tokens.T1,
-            fontSize = 17.sp,
+            fontSize = TypeScale.PageTitleSize,
             fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -374,10 +381,10 @@ fun GlassSheet(
                 .background(Color.Black.copy(alpha = 0.50f))
                 .cleanClick(role = null, pressScale = 1f, onClick = dismiss)
         )
-        val topShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        val topShape = RoundedCornerShape(topStart = Radius.Sheet, topEnd = Radius.Sheet)
         val sheetFillBrush = remember {
             Brush.verticalGradient(
-                listOf(Color(0xD9161C23), Color(0xC70D1218))
+                listOf(Color(0xE61A222A), Color(0xD40E1319))
             )
         }
         val sheetBorderBrush = remember {
@@ -398,7 +405,7 @@ fun GlassSheet(
                 }
                 .clip(topShape)
                 .background(sheetFillBrush)
-                .liquidGlassSurface(cornerRadius = 20.dp, tint = Color(0xFF161C23), tintAlpha = 0.30f, quality = glassQuality)
+                .liquidGlassSurface(cornerRadius = Radius.Sheet, tint = Color(0xFF161C23), tintAlpha = 0.32f, quality = glassQuality)
                 .border(
                     width = 0.75.dp,
                     brush = sheetBorderBrush,
@@ -406,37 +413,39 @@ fun GlassSheet(
                 )
                 .cleanClick(role = null, pressScale = 1f, onClick = {})
                 .navigationBarsPadding()
-                .padding(top = 8.dp, bottom = 18.dp),
+                .padding(top = 8.dp, bottom = 20.dp),
         ) {
             Box(
                 Modifier
                     .align(Alignment.CenterHorizontally)
-                    .size(width = 38.dp, height = 4.dp)
+                    .size(width = 40.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(Tokens.A28)
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 4.dp),
+                    .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = title,
                     color = Tokens.T1,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .iconDescription("关闭")
                         .cleanClick(onClick = dismiss)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .background(Tokens.A10)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    MpIcon(MpIconKind.Close, Modifier.size(18.dp), Tokens.T2)
+                    MpIcon(MpIconKind.Close, Modifier.size(16.dp), Tokens.T2)
                 }
             }
             Column(

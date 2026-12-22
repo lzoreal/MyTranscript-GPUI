@@ -116,7 +116,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         onClick = { vm.handleBack() },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        background = Tokens.A10,
+                        glass = true,
                     )
                     CircleButton(
                         icon = MpIconKind.Share,
@@ -126,7 +126,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         },
                         size = 38.dp,
                         iconSize = 19.dp,
-                        background = Tokens.A10,
+                        glass = true,
                     )
                 }
 

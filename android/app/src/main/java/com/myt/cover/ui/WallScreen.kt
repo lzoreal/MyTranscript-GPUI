@@ -211,9 +211,10 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                 Text(
                     text = "播客",
                     color = Tokens.T1,
-                    fontSize = 24.sp,
+                    fontSize = TypeScale.DisplaySize,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.7).sp,
+                    letterSpacing = TypeScale.DisplayTracking,
+                    lineHeight = 32.sp,
                     modifier = Modifier.weight(1f),
                 )
                 CircleButton(
@@ -237,7 +238,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
             Text(
                 text = sub,
                 color = Tokens.T2,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp),
@@ -248,7 +249,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .padding(horizontal = 16.dp)
                     .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .height(38.dp)
+                    .height(40.dp)
                     .clip(segShape)
                     .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x330B1016))
                     .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF151B22), tintAlpha = 0.28f, quality = glassQuality)
@@ -269,10 +270,11 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                                 when {
                                     !on -> Color.Transparent
                                     glassQuality == GlassQuality.OFF -> Color(0xE6232A31)
-                                    else -> Color(0x2EFFFFFF)
+                                    else -> Color(0x2BFFFFFF)
                                 }
                             )
-                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF202830), tintAlpha = 0.22f, quality = glassQuality) else Modifier),
+                            .then(if (on) Modifier.liquidGlassSurface(cornerRadius = 10.dp, tint = Color(0xFF202830), tintAlpha = 0.22f, quality = glassQuality) else Modifier)
+                            .then(if (on) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp)) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

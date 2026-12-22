@@ -141,14 +141,15 @@ fun RadioScreen(vm: AppViewModel) {
                     Text(
                         text = "电台",
                         color = Tokens.T1,
-                        fontSize = 24.sp,
+                        fontSize = TypeScale.DisplaySize,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.7).sp,
+                        letterSpacing = TypeScale.DisplayTracking,
+                        lineHeight = 32.sp,
                     )
                     Text(
                         text = if (vm.radioLoading && category != "fav") "正在加载电台目录…" else "${stations.size} 个台 · 直播",
                         color = Tokens.T2,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -160,7 +161,7 @@ fun RadioScreen(vm: AppViewModel) {
                     onClick = vm::openMe,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
                 Spacer(Modifier.width(8.dp))
                 CircleButton(
@@ -169,7 +170,7 @@ fun RadioScreen(vm: AppViewModel) {
                     onClick = { vm.openSettings() },
                     size = 38.dp,
                     iconSize = 19.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
             }
             Row(

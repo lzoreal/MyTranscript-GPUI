@@ -103,14 +103,15 @@ fun LibraryScreen(vm: AppViewModel) {
                     Text(
                         text = "播客",
                         color = Tokens.T1,
-                        fontSize = 24.sp,
+                        fontSize = TypeScale.DisplaySize,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.7).sp,
+                        letterSpacing = TypeScale.DisplayTracking,
+                        lineHeight = 32.sp,
                     )
                     Text(
                         text = "${vm.subscriptions.size} 个订阅",
                         color = Tokens.T2,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -122,7 +123,7 @@ fun LibraryScreen(vm: AppViewModel) {
                     onClick = vm::toggleLibraryView,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
                 Spacer(Modifier.width(8.dp))
                 CircleButton(
@@ -131,7 +132,7 @@ fun LibraryScreen(vm: AppViewModel) {
                     onClick = vm::openLibraryAddSheet,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
             }
 
@@ -139,14 +140,14 @@ fun LibraryScreen(vm: AppViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Tokens.A10)
-                    .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 13.dp),
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(Radius.Pill))
+                    .background(Color(0x2610171E))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
+                MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (vm.libraryQuery.isEmpty()) {

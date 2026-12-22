@@ -173,7 +173,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(onClick = onJump)
-            .surfaceCard(RoundedCornerShape(14.dp))
+            .surfaceCard()
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

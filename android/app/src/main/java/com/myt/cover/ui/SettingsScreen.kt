@@ -219,14 +219,14 @@ fun SettingsScreen(vm: AppViewModel) {
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
                             .padding(bottom = 10.dp)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Tokens.A10)
-                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp),
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(Radius.Pill))
+                            .background(Color(0x2610171E))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
+                        MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (query.isEmpty()) {

@@ -761,8 +761,9 @@ private fun DockTabBar(
                     .fillMaxHeight()
                     .fillMaxWidth(1f / DOCK_TABS.size)
                     .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0x66101317)),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
             )
             Row(Modifier.fillMaxSize()) {
                 DOCK_TABS.forEach { tab ->
@@ -1226,19 +1227,19 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     onClick = onClose,
                     size = 38.dp,
                     iconSize = 20.dp,
-                    background = Tokens.A10,
+                    glass = true,
                 )
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Tokens.A10)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp),
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(Radius.Pill))
+                        .background(Color(0x2610171E))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
+                    MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
@@ -1514,7 +1515,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             onClick = onOpenSettings,
                             size = 38.dp,
                             iconSize = 19.dp,
-                            background = Tokens.A10,
+                            glass = true,
                         )
                     }
                 }

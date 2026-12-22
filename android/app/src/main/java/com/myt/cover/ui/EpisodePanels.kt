@@ -55,7 +55,7 @@ private fun PanelCard(modifier: Modifier = Modifier, content: @Composable () -> 
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 7.dp)
-            .surfaceCard(RoundedCornerShape(14.dp))
+            .surfaceCard()
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         content()
@@ -719,7 +719,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp)
-            .surfaceCard(RoundedCornerShape(14.dp))
+            .surfaceCard()
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -83,11 +83,18 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("发现", color = Tokens.T1, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            "发现",
+                            color = Tokens.T1,
+                            fontSize = TypeScale.DisplaySize,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = TypeScale.DisplayTracking,
+                            lineHeight = 32.sp,
+                        )
                         Text(
                             "全网播客与本站精选",
-                            color = Tokens.T3,
-                            fontSize = 12.sp,
+                            color = Tokens.T2,
+                            fontSize = 13.sp,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
@@ -97,7 +104,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         onClick = onSearch,
                         size = 38.dp,
                         iconSize = 19.dp,
-                        background = Tokens.A10,
+                        glass = true,
                     )
                 }
                 LazyColumn(

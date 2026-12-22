@@ -93,6 +93,23 @@ object Tokens {
     val DefaultDeep = Color(0xFF0B1F2E)
 }
 
+/** 统一圆角节奏：卡片 20 / 控件 14 / 胶囊全圆，避免同层级容器圆角各不相同。 */
+object Radius {
+    val Control = 14.dp
+    val Card = 20.dp
+    val Sheet = 24.dp
+    val Pill = 999.dp
+}
+
+/** 统一字阶：大标题 28 ExtraBold，页面标题 18 Bold，正文 15，辅助文字 13。 */
+object TypeScale {
+    val DisplaySize = 28.sp
+    val DisplayTracking = (-0.8).sp
+    val PageTitleSize = 18.sp
+    val BodySize = 15.sp
+    val CaptionSize = 13.sp
+}
+
 val LocalCoverLoader = staticCompositionLocalOf<CoverLoader> {
     error("CoverLoader not provided")
 }
@@ -406,39 +423,54 @@ fun TintBackground(
     val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
     val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep
     val strength = style.strength.coerceIn(0.6f, 1.4f)
-    val rawTint = if (strength < 1f) lerp(baseTint, baseDeep, (1f - strength) * 0.7f) else baseTint
-    val rawDeep = if (strength > 1f) lerp(baseDeep, baseTint, (strength - 1f) * 0.55f) else baseDeep
-    val tint by animateColorAsState(rawTint, tween(380), label = "tintTop")
-    val deep by animateColorAsState(rawDeep, tween(380), label = "tintDeep")
-    val brush = remember(style.wallpaper, tint, deep) {
+    val tint by animateColorAsState(baseTint, tween(380), label = "tintTop")
+    val deep by animateColorAsState(baseDeep, tween(380), label = "tintDeep")
+    // 冷静深色画布：所有页面共用同一套石墨基底，封面主色只保留 7–14% 的环境染色；
+    // 壁纸样式只做明度/冷暖的轻微区分，不再让高饱和封面把整屏染成刺眼的纯色。
+    val topMix = 0.06f + 0.06f * strength
+    val midMix = 0.03f + 0.05f * strength
+    val graphiteTop = remember(tint, topMix) { lerp(Color(0xFF12181F), tint, topMix) }
+    val graphiteMid = remember(deep, midMix) { lerp(Color(0xFF0C1117), deep, midMix) }
+    val graphiteBottom = Color(0xFF070A0E)
+    val brush = remember(style.wallpaper, graphiteTop, graphiteMid) {
         when (style.wallpaper) {
-        "dusk" -> Brush.linearGradient(
-            0f to lerp(tint, Color(0xFF20142E), 0.38f),
-            0.5f to lerp(tint, deep, 0.45f),
-            1f to lerp(deep, Color(0xFF07060B), 0.55f),
-        )
-        "split" -> Brush.verticalGradient(
-            0f to lerp(tint, Color.White, 0.06f),
-            0.46f to tint,
-            0.54f to lerp(tint, deep, 0.72f),
-            1f to deep,
-        )
-        "noir" -> Brush.verticalGradient(
-            0f to lerp(tint, Color(0xFF0A0A0C), 0.74f),
-            0.55f to lerp(tint, deep, 0.85f),
-            1f to lerp(deep, Color(0xFF050506), 0.72f),
-        )
-        else -> Brush.verticalGradient(
-            0f to tint,
-            0.52f to tint,
-            1f to deep,
-        )
+            "dusk" -> Brush.linearGradient(
+                0f to graphiteTop,
+                0.55f to lerp(graphiteMid, Color(0xFF171126), 0.22f),
+                1f to lerp(graphiteBottom, Color(0xFF0B0814), 0.30f),
+            )
+            "split" -> Brush.verticalGradient(
+                0f to lerp(graphiteTop, Color.White, 0.035f),
+                0.46f to graphiteTop,
+                0.54f to graphiteMid,
+                1f to graphiteBottom,
+            )
+            "noir" -> Brush.verticalGradient(
+                0f to lerp(graphiteTop, Color(0xFF07090C), 0.35f),
+                0.55f to lerp(graphiteMid, Color(0xFF05070A), 0.35f),
+                1f to Color(0xFF040608),
+            )
+            else -> Brush.verticalGradient(
+                0f to graphiteTop,
+                0.52f to graphiteMid,
+                1f to graphiteBottom,
+            )
+        }
     }
+    val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 560.dp.toPx() }
+    val glowAlpha = 0.08f + 0.10f * strength
+    val glowBrush = remember(tint, radiusPx, glowAlpha) {
+        Brush.radialGradient(
+            colors = listOf(tint.copy(alpha = glowAlpha), tint.copy(alpha = glowAlpha * 0.26f), Color.Transparent),
+            center = Offset.Zero,
+            radius = radiusPx,
+        )
     }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(brush),
+            .background(brush)
+            .background(glowBrush),
         content = content,
     )
 }
@@ -454,41 +486,8 @@ fun UtilityTintBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val repo = LocalCoverLoader.current
-    val fallbackTint = show?.c1Color ?: Tokens.DefaultTint
-    val fallbackDeep = show?.c2Color ?: Tokens.DefaultDeep
-    val extracted by produceState(initialValue = show?.let { repo.peekTint(it) }, key1 = show?.id, key2 = show?.imageUrl) {
-        if (value == null && show != null) value = repo.tint(show)
-    }
-    val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
-    val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep
-    val tint by animateColorAsState(baseTint, tween(380), label = "utilityTint")
-    val deep by animateColorAsState(baseDeep, tween(380), label = "utilityDeep")
-    val graphiteTop = remember(tint) { lerp(Color(0xFF10161C), tint, 0.10f) }
-    val graphiteMid = remember(tint, deep) { lerp(Color(0xFF0C1116), deep, 0.07f) }
-    val graphiteBottom = Color(0xFF080B0F)
-    val baseBrush = remember(graphiteTop, graphiteMid) {
-        Brush.verticalGradient(
-            0f to graphiteTop,
-            0.52f to graphiteMid,
-            1f to graphiteBottom,
-        )
-    }
-    val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 560.dp.toPx() }
-    val glowBrush = remember(tint, radiusPx) {
-        Brush.radialGradient(
-            colors = listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.06f), Color.Transparent),
-            center = Offset.Zero,
-            radius = radiusPx,
-        )
-    }
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(baseBrush)
-            .background(glowBrush),
-        content = content,
-    )
+    // 工具页与所有内容页共用同一套冷静石墨 + 封面轻晕染画布，避免页面之间底色割裂。
+    TintBackground(show = show, modifier = modifier, content = content)
 }
 
 @Composable
@@ -622,11 +621,10 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShap
             shape = shape,
         )
 
-fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
+fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Card)): Modifier =
     this
         .clip(shape)
         .background(Tokens.Card)
-        .border(0.8.dp, Color.White.copy(alpha = 0.06f), shape)
 
 fun formatDurationLabel(durationSec: Int): String {
     if (durationSec <= 0) return "0 分钟"
