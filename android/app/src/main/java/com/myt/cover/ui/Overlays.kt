@@ -22,7 +22,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -188,7 +190,15 @@ fun AppDock(
             AnimatedContent(
                 targetState = expanded,
                 transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    (
+                        fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                            slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { it / 3 } +
+                            scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f)
+                        ) togetherWith (
+                        fadeOut(tween(180, easing = Motion.Accel)) +
+                            slideOutVertically(tween(180, easing = Motion.Accel)) { it / 4 } +
+                            scaleOut(tween(180, easing = Motion.Accel), targetScale = 0.97f)
+                        )
                 },
                 label = "dockForm",
             ) { open ->

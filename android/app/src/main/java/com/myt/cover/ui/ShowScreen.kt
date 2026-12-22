@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -252,8 +252,12 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         }
                     }
 
-                    items(episodes, key = { it.id }) { ep ->
-                        Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    itemsIndexed(episodes, key = { _, ep -> ep.id }) { index, ep ->
+                        Box(
+                            Modifier
+                                .fadeUpEnter(index, key = "show:$showId:$tab")
+                                .padding(horizontal = 20.dp, vertical = 4.dp)
+                        ) {
                             EpisodeCard(vm = vm, show = show, episode = ep)
                         }
                     }

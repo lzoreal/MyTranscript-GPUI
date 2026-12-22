@@ -3,6 +3,7 @@ package com.myt.cover.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -136,6 +137,7 @@ fun QueueScreen(vm: AppViewModel) {
                 } else {
                     itemsIndexed(queued, key = { _, ep -> "q:${ep.id}" }) { index, ep ->
                         val epShow = vm.show(ep.showId)
+                        Box(Modifier.fadeUpEnter(index, key = "queue:${ep.id}")) {
                         QueueRow(
                             vm = vm,
                             title = ep.title,
@@ -160,6 +162,7 @@ fun QueueScreen(vm: AppViewModel) {
                             onMoveDown = { vm.moveQueue(index, index + 1) },
                             onRemove = { vm.removeFromQueue(ep.id) },
                         )
+                        }
                     }
                 }
                 item(key = "note") {

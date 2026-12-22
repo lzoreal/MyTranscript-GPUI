@@ -247,6 +247,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .popWhenSelected(on)
                             .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(10.dp))
                             .background(

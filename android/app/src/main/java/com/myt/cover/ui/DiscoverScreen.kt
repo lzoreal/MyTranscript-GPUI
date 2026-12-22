@@ -188,16 +188,18 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
                         )
                     }
-                    items(topCats, key = { "collect:${it.key}" }) { entry ->
+                    itemsIndexed(topCats, key = { _, entry -> "collect:${entry.key}" }) { index, entry ->
                         val catShows = entry.value.take(3)
                         val eps = entry.value.sumOf { vm.episodesOf(it.id).size }
-                        DiscoverCollectionCard(
-                            category = entry.key,
-                            count = entry.value.size,
-                            episodeCount = eps,
-                            shows = catShows,
-                            onOpen = { vm.openShow(it.id) },
-                        )
+                        Box(Modifier.fadeUpEnter(index, key = "discover:collect")) {
+                            DiscoverCollectionCard(
+                                category = entry.key,
+                                count = entry.value.size,
+                                episodeCount = eps,
+                                shows = catShows,
+                                onOpen = { vm.openShow(it.id) },
+                            )
+                        }
                     }
                     item {
                         Row(
@@ -210,13 +212,15 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             Text("${chipPool.size} 个节目 · 本地目录", color = Tokens.T3, fontSize = 11.sp)
                         }
                     }
-                    items(chipPool.take(4), key = { "cat:${it.id}" }) { show ->
-                        DiscoverCatalogRow(
-                            show = show,
-                            subscribed = vm.isSubscribed(show.id),
-                            onOpen = { vm.openShow(show.id) },
-                            onToggleSub = { vm.toggleSubscription(show.id) },
-                        )
+                    itemsIndexed(chipPool.take(4), key = { _, show -> "cat:${show.id}" }) { index, show ->
+                        Box(Modifier.fadeUpEnter(index, key = "discover:catalog")) {
+                            DiscoverCatalogRow(
+                                show = show,
+                                subscribed = vm.isSubscribed(show.id),
+                                onOpen = { vm.openShow(show.id) },
+                                onToggleSub = { vm.toggleSubscription(show.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -505,11 +509,17 @@ private fun ChartSheet(
                 Box(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     LazyColumn(Modifier.fillMaxWidth()) {
                         itemsIndexed(vm.chartEntries, key = { _, entry -> entry.appleId }) { index, entry ->
-                            ChartRow(
-                                vm = vm,
-                                rank = index + 1,
-                                entry = entry,
-                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .fadeUpEnter(index, key = "chart:${vm.chartRegion}:${vm.chartTab}")
+                            ) {
+                                ChartRow(
+                                    vm = vm,
+                                    rank = index + 1,
+                                    entry = entry,
+                                )
+                            }
                         }
                     }
                 }

@@ -18,6 +18,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +84,7 @@ import com.myt.cover.ui.LocalFilesScreen
 import com.myt.cover.ui.ListeningScreen
 import com.myt.cover.ui.LocalWallStyle
 import com.myt.cover.ui.MeScreen
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.PlayerScreen
 import com.myt.cover.ui.PluginCardsScreen
 import com.myt.cover.ui.PrimaryPill
@@ -84,6 +100,7 @@ import com.myt.cover.ui.Tokens
 import com.myt.cover.ui.VideoScreen
 import com.myt.cover.ui.WallScreen
 import com.myt.cover.ui.WallStyle
+import com.myt.cover.ui.motionDepth
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -205,42 +222,71 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                                 drawLayer(backdropLayer)
                             },
                     ) {
-                    when (screen) {
-                        Screen.Wall -> WallScreen(vm)
-                        is Screen.ShowDetail -> ShowScreen(vm, screen.showId, onSearch = { searchOpen = true })
-                        is Screen.EpisodeDetail -> EpisodeScreen(vm, screen.episodeId)
-                        is Screen.Reader -> ReaderScreen(vm, screen.episodeId)
-                        Screen.Settings -> SettingsScreen(vm)
-                        Screen.Downloads -> DownloadsScreen(vm)
-                        Screen.Stats -> StatsScreen(vm)
-                        Screen.Radio -> RadioScreen(vm)
-                        Screen.PluginCards -> PluginCardsScreen(vm)
-                        is Screen.Video -> VideoScreen(vm, screen.episodeId)
-                        Screen.Excerpts -> ExcerptsScreen(vm)
-                Screen.Queue -> QueueScreen(vm)
-                        Screen.Inbox -> InboxScreen(vm)
-                        Screen.History -> HistoryScreen(vm)
-                        Screen.Favorites -> FavoritesScreen(vm)
-                        Screen.Bookmarks -> BookmarksScreen(vm)
-                        Screen.Notes -> NotesScreen(vm)
-                        Screen.LocalFiles -> LocalFilesScreen(vm)
-                        Screen.Listening -> ListeningScreen(vm)
-                        Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
+                    AnimatedContent(
+                        targetState = screen,
+                        transitionSpec = {
+                            val fromDepth = initialState.motionDepth()
+                            val toDepth = targetState.motionDepth()
+                            if (fromDepth == 0 && toDepth == 0) {
+                                // tab 切换：平级目的地无方向感，直接换页，避免左右横跳。
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                pageTransition(forward = toDepth >= fromDepth)
+                            }
+                        },
+                        label = "screenRoute",
+                    ) { target ->
+                        when (target) {
+                            Screen.Wall -> WallScreen(vm)
+                            is Screen.ShowDetail -> ShowScreen(vm, target.showId, onSearch = { searchOpen = true })
+                            is Screen.EpisodeDetail -> EpisodeScreen(vm, target.episodeId)
+                            is Screen.Reader -> ReaderScreen(vm, target.episodeId)
+                            Screen.Settings -> SettingsScreen(vm)
+                            Screen.Downloads -> DownloadsScreen(vm)
+                            Screen.Stats -> StatsScreen(vm)
+                            Screen.Radio -> RadioScreen(vm)
+                            Screen.PluginCards -> PluginCardsScreen(vm)
+                            is Screen.Video -> VideoScreen(vm, target.episodeId)
+                            Screen.Excerpts -> ExcerptsScreen(vm)
+                            Screen.Queue -> QueueScreen(vm)
+                            Screen.Inbox -> InboxScreen(vm)
+                            Screen.History -> HistoryScreen(vm)
+                            Screen.Favorites -> FavoritesScreen(vm)
+                            Screen.Bookmarks -> BookmarksScreen(vm)
+                            Screen.Notes -> NotesScreen(vm)
+                            Screen.LocalFiles -> LocalFilesScreen(vm)
+                            Screen.Listening -> ListeningScreen(vm)
+                            Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
+                        }
                     }
                     }
                     }
 
-                    if (searchOpen) {
+                    AnimatedVisibility(
+                        visible = searchOpen,
+                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                            scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.98f),
+                        exit = fadeOut(tween(160, easing = Motion.Accel)) +
+                            scaleOut(tween(160, easing = Motion.Accel), targetScale = 0.98f),
+                    ) {
                         SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
-                    if (shouldShowAppDock(
-                            screen = screen, isMeOpen = vm.isMeOpen, isPlayerOpen = vm.isPlayerOpen,
-                            radioSheetOpen = vm.radioSheetOpen, discoverChartOpen = vm.discoverChartOpen,
-                            libraryAddSheetOpen = vm.libraryAddSheetOpen,
-                            hasCurrentEpisode = vm.currentEpisode() != null, hasLiveStation = vm.liveStation() != null,
-                        )
-                    ) {
-                        Box(Modifier.align(Alignment.BottomCenter)) {
+                    val dockVisible = shouldShowAppDock(
+                        screen = screen, isMeOpen = vm.isMeOpen, isPlayerOpen = vm.isPlayerOpen,
+                        radioSheetOpen = vm.radioSheetOpen, discoverChartOpen = vm.discoverChartOpen,
+                        libraryAddSheetOpen = vm.libraryAddSheetOpen,
+                        hasCurrentEpisode = vm.currentEpisode() != null, hasLiveStation = vm.liveStation() != null,
+                    )
+                    Box(Modifier.align(Alignment.BottomCenter)) {
+                        AnimatedVisibility(
+                            visible = dockVisible,
+                            enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                                slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { (it * 0.34f).toInt() } +
+                                scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f),
+                            exit = fadeOut(tween(180, easing = Motion.Accel)) +
+                                slideOutVertically(tween(180, easing = Motion.Accel)) { (it * 0.34f).toInt() } +
+                                scaleOut(tween(180, easing = Motion.Accel), targetScale = 0.97f),
+                        ) {
                             AppDock(
                                 vm = vm,
                                 searchOpen = searchOpen,
@@ -249,14 +295,26 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
                             )
                         }
                     }
-                    if (vm.isMeOpen) {
+                    AnimatedVisibility(
+                        visible = vm.isMeOpen,
+                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel, delayMillis = 80)) +
+                            slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.18f).toInt() },
+                        exit = fadeOut(tween(180, easing = Motion.Accel)) +
+                            slideOutHorizontally(tween(200, easing = Motion.Accel)) { (it * 0.18f).toInt() },
+                    ) {
                         MeScreen(
                             vm = vm,
                             onClose = { vm.closeMe() },
                             onOpenSettings = { vm.openSettings() },
                         )
                     }
-                    if (vm.isPlayerOpen) {
+                    AnimatedVisibility(
+                        visible = vm.isPlayerOpen,
+                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                            slideInVertically(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.18f).toInt() },
+                        exit = fadeOut(tween(180, easing = Motion.Accel)) +
+                            slideOutVertically(tween(220, easing = Motion.Accel)) { (it * 0.18f).toInt() },
+                    ) {
                         PlayerScreen(vm)
                     }
                     if (vm.libraryAddSheetOpen && !vm.isPlayerOpen) {
@@ -269,6 +327,20 @@ private fun AppRoot(vm: AppViewModel, debugError: String? = null, onFirstFrame: 
             }
         }
     }
+}
+
+/** 页面 push / pop：旧页 200ms accel 先退场，新页延迟 120ms 后 420ms decel 进场，避免两页半透明叠影。 */
+private fun pageTransition(forward: Boolean): ContentTransform {
+    val dir = if (forward) 1f else -1f
+    val enter = fadeIn(tween(Motion.PAGE, easing = Motion.Decel, delayMillis = 120)) +
+        slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel, delayMillis = 120)) {
+            (it * 0.18f * dir).toInt()
+        }
+    val exit = fadeOut(tween(200, easing = Motion.Accel)) +
+        slideOutHorizontally(tween(200, easing = Motion.Accel)) {
+            (-it * 0.18f * dir).toInt()
+        }
+    return enter togetherWith exit
 }
 
 @Composable

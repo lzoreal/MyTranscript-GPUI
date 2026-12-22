@@ -2,6 +2,7 @@ package com.myt.cover.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,9 +44,15 @@ fun HistoryScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
             ) {
-                items(entries, key = { "history:${it.episodeId}" }) { entry ->
-                    HistoryRow(vm, entry) {
-                        vm.openEpisode(entry.episodeId)
+                itemsIndexed(entries, key = { _, entry -> "history:${entry.episodeId}" }) { index, entry ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .fadeUpEnter(index, key = "history:${entry.episodeId}")
+                    ) {
+                        HistoryRow(vm, entry) {
+                            vm.openEpisode(entry.episodeId)
+                        }
                     }
                 }
             }

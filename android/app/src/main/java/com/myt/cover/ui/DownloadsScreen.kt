@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -121,8 +121,14 @@ fun DownloadsScreen(vm: AppViewModel) {
                         EmptyHint("还没有下载。在单集页点「下载」，或长按底栏当前播放打开「下载这一集」，把音频存到本机离线播放。")
                     }
                 } else {
-                    items(ids, key = { "dl:$it" }) { id ->
-                        DownloadRow(vm = vm, id = id)
+                    itemsIndexed(ids, key = { _, id -> "dl:$id" }) { index, id ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .fadeUpEnter(index, key = "dl:$id")
+                        ) {
+                            DownloadRow(vm = vm, id = id)
+                        }
                     }
                     item(key = "clear") {
                         Row(

@@ -2,6 +2,7 @@ package com.myt.cover.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -57,8 +58,13 @@ fun InboxScreen(vm: AppViewModel) {
                         EmptyHint("收件箱是空的。订阅节目的新单集会出现在这里。")
                     }
                 } else {
-                    items(items, key = { "inbox:${it.first.id}" }) { (ep, show) ->
+                    itemsIndexed(items, key = { _, item -> "inbox:${item.first.id}" }) { index, (ep, show) ->
                         val unread = ep.id !in vm.inboxReadIds
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .fadeUpEnter(index, key = "inbox:${ep.id}")
+                        ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -132,6 +138,7 @@ fun InboxScreen(vm: AppViewModel) {
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
+                        }
                         }
                     }
                 }

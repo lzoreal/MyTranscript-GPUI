@@ -19,8 +19,25 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
@@ -182,16 +199,24 @@ fun PrimaryPill(
     fontSize: TextUnit = 15.sp,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    val bg = when {
-        !enabled -> Tokens.A10
-        primary -> Tokens.T1
-        else -> Tokens.A14
-    }
-    val fg = when {
-        !enabled -> Tokens.T3
-        primary -> Tokens.Ink
-        else -> Tokens.T1
-    }
+    val bg by animateColorAsState(
+        targetValue = when {
+            !enabled -> Tokens.A10
+            primary -> Tokens.T1
+            else -> Tokens.A14
+        },
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "pillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = when {
+            !enabled -> Tokens.T3
+            primary -> Tokens.Ink
+            else -> Tokens.T1
+        },
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "pillFg",
+    )
     Row(
         modifier = modifier
             .height(height)
@@ -234,14 +259,24 @@ fun FilterChip(
     horizontalPadding: Dp? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    val fg = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1
+    val fg by animateColorAsState(
+        targetValue = if (selected) Tokens.Ink else if (compact) Tokens.T2 else Tokens.T1,
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "chipFg",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (selected) Tokens.T1 else Tokens.A10,
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "chipBg",
+    )
     val padH = horizontalPadding ?: if (compact) 11.dp else 14.dp
     Row(
         modifier = modifier
             .height(height)
+            .popWhenSelected(selected)
             .cleanClick(onClick = onClick)
             .clip(shape)
-            .background(if (selected) Tokens.T1 else Tokens.A10)
+            .background(bg)
             .padding(horizontal = padH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -302,14 +337,42 @@ fun GlassSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
+    val motionOn = Motion.enabled()
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    val dismiss: () -> Unit = {
+        if (!closing) {
+            closing = true
+            shown = false
+            if (motionOn) {
+                scope.launch {
+                    delay(Motion.BASE.toLong())
+                    onDismiss()
+                }
+            } else {
+                onDismiss()
+            }
+        }
+    }
+    BackHandler(onBack = dismiss)
+    val enter by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (motionOn) Motion.BASE else 0,
+            easing = if (shown) Motion.Decel else Motion.Accel,
+        ),
+        label = "sheetEnter",
+    )
     val glassQuality = LocalGlassQuality.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .matchParentSize()
+                .graphicsLayer { alpha = enter }
                 .background(Color.Black.copy(alpha = 0.50f))
-                .cleanClick(role = null, pressScale = 1f, onClick = onDismiss)
+                .cleanClick(role = null, pressScale = 1f, onClick = dismiss)
         )
         val topShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         val sheetFillBrush = remember {
@@ -327,6 +390,10 @@ fun GlassSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .heightIn(max = maxHeight * 0.86f)
+                .graphicsLayer {
+                    translationY = size.height * (1f - enter)
+                    alpha = enter
+                }
                 .clip(topShape)
                 .background(Color(0xE61A2229))
                 .background(sheetFillBrush)
@@ -364,7 +431,7 @@ fun GlassSheet(
                     modifier = Modifier
                         .size(36.dp)
                         .iconDescription("关闭")
-                        .cleanClick(onClick = onDismiss)
+                        .cleanClick(onClick = dismiss)
                         .clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -472,19 +539,35 @@ fun ToggleRow(
             }
         }
         Spacer(Modifier.width(12.dp))
+        val toggleEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+        val trackColor by animateColorAsState(
+            targetValue = if (checked) Tokens.Accent else Tokens.A22,
+            animationSpec = tween(durationMillis = 160, easing = toggleEase),
+            label = "toggleTrack",
+        )
+        val thumbColor by animateColorAsState(
+            targetValue = if (checked) Tokens.Ink else Tokens.T2,
+            animationSpec = tween(durationMillis = 160, easing = toggleEase),
+            label = "toggleThumb",
+        )
+        val thumbX by animateDpAsState(
+            targetValue = if (checked) 18.dp else 0.dp,
+            animationSpec = tween(durationMillis = 160, easing = toggleEase),
+            label = "toggleThumbX",
+        )
         Box(
             modifier = Modifier
                 .size(width = 42.dp, height = 24.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (checked) Tokens.Accent else Tokens.A22)
+                .background(trackColor)
                 .padding(3.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
             Box(
                 Modifier
+                    .offset(x = thumbX)
                     .size(18.dp)
                     .clip(CircleShape)
-                    .background(if (checked) Tokens.Ink else Tokens.T2)
+                    .background(thumbColor)
             )
         }
     }
@@ -531,19 +614,49 @@ private val EqualizerHeights = floatArrayOf(0.45f, 1f, 0.65f)
 
 @Composable
 fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, barHeight: Dp = 12.dp) {
+    val motionOn = Motion.enabled()
     Row(
         modifier = modifier.height(barHeight),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
-        EqualizerHeights.forEach { f ->
-            Box(
-                Modifier
-                    .width(2.5.dp)
-                    .height(barHeight * f)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(tint)
-            )
+        if (!motionOn) {
+            EqualizerHeights.forEach { f ->
+                Box(
+                    Modifier
+                        .width(2.5.dp)
+                        .height(barHeight * f)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(tint)
+                )
+            }
+        } else {
+            val transition = rememberInfiniteTransition(label = "equalizer")
+            val pulses = EqualizerHeights.indices.map { i ->
+                transition.animateFloat(
+                    initialValue = 0.42f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 560 + i * 140, easing = Motion.Std),
+                        repeatMode = RepeatMode.Reverse,
+                        initialStartOffset = StartOffset(i * 110),
+                    ),
+                    label = "equalizerBar$i",
+                )
+            }
+            pulses.forEach { pulse ->
+                Box(
+                    Modifier
+                        .width(2.5.dp)
+                        .height(barHeight)
+                        .graphicsLayer {
+                            scaleY = pulse.value
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        }
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(tint)
+                )
+            }
         }
     }
 }
