@@ -14,7 +14,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -774,6 +776,8 @@ class RadioRepository(
     private data class Loaded(val stations: List<RadioStation>, val fallback: Boolean)
 
     private val loadMutex = Mutex()
+    /** 在线源并发上限：~38 路 HTTP 请求同时发出会打满移动网络连接/唤醒射频，限 6 路并发即可。 */
+    private val fetchGate = Semaphore(NETWORK_FETCH_CONCURRENCY)
 
     @Volatile
     private var refreshing = false
@@ -962,7 +966,7 @@ class RadioRepository(
     }
 
     private suspend fun jsDelivrOrNull(path: String): String? = try {
-        withContext(Dispatchers.IO) { getJsDelivr(path) }
+        withContext(Dispatchers.IO) { fetchGate.withPermit { getJsDelivr(path) } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -970,7 +974,7 @@ class RadioRepository(
     }
 
     private suspend fun <T> safeList(block: () -> List<T>): List<T> = try {
-        withContext(Dispatchers.IO) { block() }
+        withContext(Dispatchers.IO) { fetchGate.withPermit { block() } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -1086,6 +1090,8 @@ class RadioRepository(
         "https://de1.api.radio-browser.info/json/stations/search?limit=100&$query&hidebroken=true&order=clickcount&reverse=true"
 
     companion object {
+        /** 电台在线刷新时同时在飞的 HTTP 请求上限。 */
+        const val NETWORK_FETCH_CONCURRENCY = 6
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
         const val OFFLINE_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
         const val CACHE_SCHEMA = 2
