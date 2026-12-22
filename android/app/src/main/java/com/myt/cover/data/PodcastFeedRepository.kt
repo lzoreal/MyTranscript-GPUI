@@ -110,7 +110,11 @@ object ExternalFeedMapper {
  * 不直接触达 UI；调用方在 IO 线程调用，再把结果贴回 Compose 状态。
  */
 class PodcastFeedRepository(context: Context) {
-    private val cacheDir: File = File(context.filesDir, "feeds").apply { mkdirs() }
+    private val cacheDir: File = File(context.filesDir, "feeds")
+
+    private fun ensureCacheDir() {
+        if (!cacheDir.isDirectory) runCatching { cacheDir.mkdirs() }
+    }
     // 外部 RSS 解析结果按访问序做 LRU，避免多个大源（各最多 300 集）常驻堆内存。
     private val feedMemory = object : LinkedHashMap<String, RssFeed>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RssFeed>?): Boolean =
@@ -212,6 +216,7 @@ class PodcastFeedRepository(context: Context) {
     }
 
     private fun writeAtomically(target: File, text: String) {
+        ensureCacheDir()
         val tmp = File(target.parentFile, target.name + ".tmp")
         tmp.writeText(text, Charsets.UTF_8)
         if (target.exists()) target.delete()

@@ -11,10 +11,6 @@ class PrefsStore(context: Context) {
     private val progressLock = Any()
     private var pendingProgress: Map<String, Long>? = null
 
-    init {
-        migrateSchemaIfNeeded()
-    }
-
     /** 后台单线程执行序列化/落盘：调用方只交快照，避免主线程构建大 JSON。 */
     fun runPersistTask(task: () -> Unit) {
         persistExecutor.execute { runCatching { task() } }
@@ -24,7 +20,11 @@ class PrefsStore(context: Context) {
     val schemaVersion: Int
         get() = sp.getInt(PrefsSchema.KEY, PrefsSchema.CURRENT)
 
-    private fun migrateSchemaIfNeeded() {
+    /**
+     * 偏好 schema 迁移：由 ViewModel 在 IO hydrate 协程里调用一次，
+     * 构造期不再读 sp.all / 在主线程写盘；已是当前版本时幂等返回。
+     */
+    fun migrateSchemaIfNeeded() {
         val hasVersion = sp.contains(PrefsSchema.KEY)
         val from = when {
             hasVersion -> sp.getInt(PrefsSchema.KEY, PrefsSchema.LEGACY)

@@ -53,9 +53,12 @@ class FloatingSubtitleController(
         onChange(next)
     }
 
+    /** 供后台线程预先查询悬浮窗权限，避免主线程 binder IPC。 */
+    fun canDrawOverlay(): Boolean = gateway.canDrawOverlays()
+
     /** 启动时校正：悬浮字幕需文字稿模块 + 悬浮窗权限，不满足则关掉并落盘。 */
-    fun sanitizeOnBoot() {
-        if (state.floatModule && (!state.transcriptModule || !gateway.canDrawOverlays())) {
+    fun sanitizeOnBoot(overlayGranted: Boolean = gateway.canDrawOverlays()) {
+        if (state.floatModule && (!state.transcriptModule || !overlayGranted)) {
             prefs.moduleFloat = false
             emit(state.copy(floatModule = false))
         }

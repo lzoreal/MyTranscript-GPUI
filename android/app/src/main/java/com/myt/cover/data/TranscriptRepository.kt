@@ -17,8 +17,13 @@ class TranscriptRepository(private val context: Context) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TranscriptResult>?): Boolean =
             size > MAX_MEMORY_EPISODES
     }
-    private val cacheDir = File(context.filesDir, "transcripts").apply { mkdirs() }
-    private val asrDir = File(context.filesDir, "transcripts_asr").apply { mkdirs() }
+    private val cacheDir = File(context.filesDir, "transcripts")
+    private val asrDir = File(context.filesDir, "transcripts_asr")
+
+    /** 目录惰性创建：首次写缓存时在 IO 路径补建，冷启动构造不做 mkdirs。 */
+    private fun ensureDir(dir: File) {
+        if (!dir.isDirectory) runCatching { dir.mkdirs() }
+    }
 
     private fun recall(episodeId: String): TranscriptResult? = synchronized(memory) { memory[episodeId] }
 
@@ -40,6 +45,7 @@ class TranscriptRepository(private val context: Context) {
     suspend fun saveAsrCache(episodeId: String, result: TranscriptResult) = withContext(Dispatchers.IO) {
         val file = asrCacheFile(episodeId)
         runCatching {
+            ensureDir(asrDir)
             val tmp = File(asrDir, file.name + ".tmp")
             tmp.writeText(AsrTranscriptCodec.encode(result), Charsets.UTF_8)
             AtomicFiles.replace(tmp, file)
@@ -95,6 +101,7 @@ class TranscriptRepository(private val context: Context) {
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
                 if (lines.isNotEmpty()) {
                     runCatching {
+                        ensureDir(cacheDir)
                         val tmp = File(cacheDir, cacheFile.name + ".tmp")
                         tmp.writeText(raw, Charsets.UTF_8)
                         AtomicFiles.replace(tmp, cacheFile)

@@ -878,6 +878,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val aiAdRanges: Map<String, List<AdRange>>,
         val aiChapters: Map<String, List<Chapter>>,
         val intensiveSteps: Map<String, List<Boolean>>,
+        val overlayGranted: Boolean,
     )
 
     init {
@@ -891,6 +892,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val boot = withContext(Dispatchers.IO) {
                 // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
                 @Suppress("UNUSED_EXPRESSION") runCatching { com.myt.cover.rust.RustCore.available }
+                prefs.migrateSchemaIfNeeded()
                 val storedAiKey = runCatching { aiGateway.loadKey() }.getOrNull()
                 val localAll = LocalFilesCodec.decode(prefs.localFilesJson)
                 val localFiltered = localAll.filter { File(it.audioPath).isFile }
@@ -916,9 +918,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     aiAdRanges = AdScan.decodeRanges(prefs.aiAdsJson),
                     aiChapters = AiChapterCodec.decode(prefs.aiChaptersJson),
                     intensiveSteps = Intensive.decodeProgress(prefs.intensiveProgressJson),
+                    overlayGranted = if (floatingState.floatModule && floatingState.transcriptModule) {
+                        floatingController.canDrawOverlay()
+                    } else {
+                        true
+                    },
                 )
             }
             aiController.restore(apiKey = boot.aiApiKey, adRanges = boot.aiAdRanges, chapters = boot.aiChapters)
+            floatingController.sanitizeOnBoot(boot.overlayGranted)
             backupSyncController.restore(backupCount = boot.backupCount, webDavPassword = boot.webDavPassword)
             radioController.restoreFavorites(boot.radioFavorites)
             asrController.restore(boot.asrModelReady, boot.asrModelSize)
@@ -939,7 +947,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             maybeAutoRefreshFeeds()
             StartupTrace.mark("boot.hydrate")
         }
-        floatingController.sanitizeOnBoot()
         playback.connect()
         reload()
         startTickLoop()

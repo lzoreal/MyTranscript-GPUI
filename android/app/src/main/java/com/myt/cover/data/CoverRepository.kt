@@ -43,7 +43,12 @@ class CoverRepository(private val context: Context) {
         synchronized(tintLock) { tintCache.clear() }
     }
 
-    private val remoteDir: File = File(context.filesDir, "covers").apply { mkdirs() }
+    private val remoteDir: File = File(context.filesDir, "covers")
+
+    /** 目录惰性创建：首次真正写远程封面时才触发磁盘 IO，冷启动构造不做 mkdirs。 */
+    private fun ensureRemoteDir() {
+        if (!remoteDir.isDirectory) runCatching { remoteDir.mkdirs() }
+    }
 
     fun peek(id: String): ImageBitmap? = cache.get(id)
 
@@ -202,6 +207,7 @@ class CoverRepository(private val context: Context) {
     private fun ensureRemoteCover(show: Show): File? {
         val file = remoteCoverFile(show.imageUrl) ?: return null
         if (file.isFile && file.length() > 0L) return file
+        ensureRemoteDir()
         var conn: HttpURLConnection? = null
         val tmp = File(remoteDir, file.name + ".tmp")
         return try {

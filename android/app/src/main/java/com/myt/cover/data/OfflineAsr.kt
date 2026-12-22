@@ -226,7 +226,11 @@ object AsrModelPolicy {
  * - 模型下载支持 .part 续传（Range），转写过程可取消并清理临时 PCM。
  */
 class OfflineAsrRepository(private val context: Context) {
-    private val baseDir: File = File(context.filesDir, "vosk").apply { mkdirs() }
+    // 目录惰性创建：下载/解压/转写临时文件时才 mkdirs，冷启动构造不做磁盘 IO。
+    private val baseDir: File = File(context.filesDir, "vosk")
+    private fun ensureBaseDir() {
+        if (!baseDir.isDirectory) runCatching { baseDir.mkdirs() }
+    }
     private val modelDir = File(baseDir, "model")
     private val partFile = File(baseDir, "model.zip.part")
     private val tmpDir = File(baseDir, "model-tmp")
@@ -360,6 +364,7 @@ class OfflineAsrRepository(private val context: Context) {
             }
             var copied = existing
             if (!ranged) onProgress(AsrProgress(0f, "正在下载模型 0%"))
+            ensureBaseDir()
             conn.inputStream.use { input ->
                 FileOutputStream(partFile, ranged).use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -477,6 +482,7 @@ class OfflineAsrRepository(private val context: Context) {
     fun transcribe(audioFile: File, onProgress: (AsrProgress) -> Unit): com.myt.cover.model.TranscriptResult {
         if (!isModelReady()) throw IOException("离线语音模型尚未下载")
         if (!audioFile.isFile || audioFile.length() <= 0L) throw IOException("本地音频文件不存在")
+        ensureBaseDir()
         val pcmFile = File(baseDir, "asr-tmp-${System.nanoTime()}.pcm")
         try {
             decodeToPcm16k(audioFile, pcmFile) { f, stage ->
