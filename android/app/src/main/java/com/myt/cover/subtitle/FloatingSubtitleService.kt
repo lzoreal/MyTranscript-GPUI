@@ -63,7 +63,9 @@ class FloatingSubtitleService : Service() {
                 FloatingSubtitleBus.state.collect { render(it) }
             }
         }
-        return START_STICKY
+        // 悬浮字幕依赖「正在播放」上下文：进程被回收后不自动重建常驻前台服务，
+        // 下一次播放由 FloatingSubtitleController.syncService() 按需重新拉起。
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
