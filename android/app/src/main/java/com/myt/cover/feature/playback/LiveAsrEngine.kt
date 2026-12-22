@@ -66,8 +66,11 @@ class AndroidLiveAsrEngine(
     override fun isModelReady(): Boolean = modelReadyCheck()
 
     override fun start(request: LiveAsrRequest, listener: LiveAsrListener) {
-        stop()
-        val worker = LiveAsrWorker(modelDir, request, listener)
+        // 旧会话先取消；新会话的识别线程要等旧识别器真正退出后再创建 Recognizer，
+        // 避免快速重开时两个 Vosk 会话并存（Model 本身已由 VoskModelPool 共享）。
+        val prev = current.getAndSet(null)
+        prev?.cancel()
+        val worker = LiveAsrWorker(modelDir, request, listener, prev?.doneLatch)
         current.set(worker)
         worker.start()
     }
@@ -85,7 +88,10 @@ private class LiveAsrWorker(
     private val modelDir: File,
     private val request: LiveAsrRequest,
     private val listener: LiveAsrListener,
+    private val prevDone: java.util.concurrent.CountDownLatch? = null,
 ) {
+    /** 当前会话识别线程真正结束（含原生识别器 close）后才倒计数，供下一会话串行等待。 */
+    val doneLatch = java.util.concurrent.CountDownLatch(1)
     private val cancelled = AtomicBoolean(false)
     private val generation = AtomicLong(1L)
     private val anchorSec = AtomicReference(request.anchorSec.coerceAtLeast(0.0))
@@ -182,6 +188,12 @@ private class LiveAsrWorker(
     private fun workerLoop() {
         var recognizer: VoskBatchRecognizer? = null
         try {
+            // 等上一会话的识别器关闭（带上限，避免异常情况永久等待）；中断 = 本会话被取消。
+            val prev = prevDone
+            if (prev != null) {
+                runCatching { prev.await(PREV_SESSION_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS) }
+                if (cancelled.get()) return
+            }
             recognizer = try {
                 VoskBatchRecognizer(modelDir)
             } catch (t: Throwable) {
@@ -286,9 +298,12 @@ private class LiveAsrWorker(
             }
         } finally {
             runCatching { recognizer?.close() }
+            doneLatch.countDown()
         }
     }
 }
+
+private const val PREV_SESSION_WAIT_SECONDS = 8L
 
 /** 连续 16 kHz 单声道 PCM 缓冲：记录缓冲首采样的正片时间（秒），支持追加 / 预看 / 取批 / 丢弃 / 重置。 */
 internal class PcmQueue(anchorSec: Double) {
@@ -374,7 +389,8 @@ internal class PcmQueue(anchorSec: Double) {
  * 能干净地区分「已确认句子」与「还在增长的当前句」。
  */
 internal class VoskBatchRecognizer(modelDir: File) : java.io.Closeable {
-    private val model = Model(modelDir.absolutePath)
+    // 模型走进程级共享池，只随 Recognizer 生命周期开关识别器，不关闭共享 Model。
+    private val model = VoskModelPool.acquire(modelDir)
     private val recognizer = Recognizer(model, TARGET_RATE.toFloat()).apply { setWords(true) }
 
     fun reset() {
@@ -419,7 +435,6 @@ internal class VoskBatchRecognizer(modelDir: File) : java.io.Closeable {
 
     override fun close() {
         runCatching { recognizer.close() }
-        runCatching { model.close() }
     }
 }
 

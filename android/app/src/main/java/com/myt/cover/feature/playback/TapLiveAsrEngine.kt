@@ -20,8 +20,10 @@ class AndroidTapLiveAsrEngine(
     override fun isModelReady(): Boolean = modelReadyCheck()
 
     override fun start(request: LiveAsrRequest, listener: LiveAsrListener) {
-        stop()
-        val worker = TapLiveAsrWorker(modelDir, listener)
+        val prev = current.getAndSet(null)
+        prev?.cancel()
+        AudioPcmTap.stop()
+        val worker = TapLiveAsrWorker(modelDir, listener, prev?.doneLatch)
         current.set(worker)
         worker.start()
     }
@@ -35,7 +37,10 @@ class AndroidTapLiveAsrEngine(
 private class TapLiveAsrWorker(
     private val modelDir: File,
     private val listener: LiveAsrListener,
+    private val prevDone: java.util.concurrent.CountDownLatch? = null,
 ) {
+    /** 本会话识别线程退出后才倒计数，保证新旧会话的 Vosk Recognizer 不并存。 */
+    val doneLatch = java.util.concurrent.CountDownLatch(1)
     private val cancelled = AtomicBoolean(false)
     private var thread: Thread? = null
 
@@ -55,6 +60,11 @@ private class TapLiveAsrWorker(
     private fun loop() {
         var recognizer: VoskBatchRecognizer? = null
         try {
+            val prev = prevDone
+            if (prev != null) {
+                runCatching { prev.await(8L, java.util.concurrent.TimeUnit.SECONDS) }
+                if (cancelled.get()) return
+            }
             recognizer = try {
                 VoskBatchRecognizer(modelDir)
             } catch (t: Throwable) {
@@ -122,6 +132,7 @@ private class TapLiveAsrWorker(
             }
         } finally {
             runCatching { recognizer?.close() }
+            doneLatch.countDown()
         }
     }
 
