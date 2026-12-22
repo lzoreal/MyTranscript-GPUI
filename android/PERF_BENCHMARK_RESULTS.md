@@ -56,24 +56,53 @@ $env:ANDROID_SERIAL = 'emulator-5554'
 ## 真机复跑记录（2026-12-22）
 
 - 设备：Xiaomi `2407FRK8EC`（HyperOS V816 / Android 16 / API 36 / arm64-v8a / 1220×2712 / 当前刷新率 60Hz / `animator_duration_scale=1.0`）。
-- 安装现状：主 APK（`app-release.apk`）已手动安装（`com.myt.cover`，`versionName=0.1.0-mvp`）；`adb install` 与 Gradle `connectedBenchmarkAndroidTest` 均被 MIUI 安装器拦截为 `INSTALL_FAILED_USER_RESTRICTED: Invalid apk`。Macrobenchmark 测试包 `com.myt.cover.macrobenchmark` 目前在真机 `pm list packages` 中查不到，因此 `motionTransitionsFrames` 尚未在真机通过 instrumentation 跑通；该用例已补齐（含「我的」浮层返回节点修正为 `返回`）并通过 `:macrobenchmark:compileBenchmarkKotlin`。
-- 真机帧率抽查（不依赖测试包，使用 `dumpsys gfxinfo com.myt.cover`）：`reset` 后在同一次连续操作中执行「海报墙 → The Daily 详情 push/pop → 我的浮层开/关 → 搜索浮层开/关」，共采样 682 帧：
+- 安装与运行：主 APK 可由 `adb install -r` 直接更新；MIUI 首次安装需用户手动确认后，`adb install -r -t` 更新测试包、`adb install -r` 更新主包均已恢复 Success。测试包 `com.myt.cover.macrobenchmark` 与主包均已安装，真机可直接用 `am instrument -w -r -e class com.myt.cover.macrobenchmark.PerfBenchmark#<用例> com.myt.cover.macrobenchmark/androidx.test.runner.AndroidJUnitRunner` 单跑全部 7 个用例；所有用例均在 `glassQuality=自动`（API 36 收敛为「极致」）下实测。
+- 真机 UI 语义与模拟器存在差异：壁纸卡片文本节点为 `text=The Daily`（无可点 desc），`waitForPoster` 需同时匹配 desc/text 并按可见边界过滤；「我的」浮层关闭按钮是 `返回`；「搜索」入口 desc 为 `搜索（长按更多）`；本地文字稿单集页入口是「读全文」，远端未加载完成时是「读文字稿」，阅读器锚点为 `在本集里查找`。
 
-| 指标 | 真机实测 |
-|---|---:|
-| Total frames rendered | 682 |
-| Janky frames（现代口径） | 9（1.32%） |
-| 50th / 90th / 95th / 99th percentile | 11 / 19 / 22 / 38 ms |
-| Number Missed Vsync | 0 |
-| GPU 50th / 90th / 95th / 99th | 4 / 6 / 6 / 7 ms |
+### 真机 Macrobenchmark（release，`glassQuality=自动`）
 
-- 解读：动效转场与浮层开关在真机 60Hz 下中位 11ms、GPU 余量充足、未错过 Vsync，janky 帧 1.32%，满足 60fps 验收线；P90/P95/P99 仍有 19/22/38ms 尾帧，建议待测试包可安装后用 `motionTransitionsFrames` 的 `FrameTimingMetric` 复跑并观察单帧超支。
+#### 启动（`StartupTimingMetric`，5 次迭代）
+
+| 用例 | 指标 | 中位数 | 最小–最大 |
+|---|---|---:|---:|
+| `coldStartup` | TTID | 549.3 ms | 266.9–556.2 ms |
+| `coldStartup` | TTFD | 675.0 ms | 356.5–681.6 ms |
+| `warmStartup` | TTID | 160.8 ms | 153.8–206.6 ms |
+| `warmStartup` | TTFD | 201.9 ms | 193.1–258.6 ms |
+| `hotStartup` | TTID | 63.3 ms | 41.4–78.9 ms |
+
+#### 交互帧（`FrameTimingMetric`，5 次迭代）
+
+| 场景 | 版本 | frameCount 中位 | CPU 帧耗时 P50 / P90 / P95 / P99 (ms) | 帧超支 P50 / P90 / P95 / P99 (ms) |
+|---|---|---:|---|---|
+| `wallScrollFrames` | 基线（原始 release，玻璃极致） | 91 | 25.3 / 55.9 / 66.8 / 94.6 | 28.1 / 73.1 / 83.2 / 111.5 |
+| `wallScrollFrames` | 优化后（玻璃自动/极致） | 71 | 11.3 / 24.3 / 26.6 / 32.7 | 5.2 / 16.8 / 20.4 / 26.2 |
+| `wallScrollFrames` | 诊断档（玻璃关闭，参考下限） | 69 | 10.1 / 18.4 / 19.9 / 25.8 | 2.3 / 10.0 / 12.7 / 16.7 |
+| `searchOpenCloseFrames` | 优化后 | 143 | 14.4 / 21.6 / 23.5 / 32.1 | 8.9 / 19.5 / 23.2 / 32.3 |
+| `motionTransitionsFrames` | 优化后 | 329 | 12.6 / 20.1 / 23.2 / 29.7 | 5.9 / 17.0 / 22.7 / 33.4 |
+| `readerScrollFrames`（SmartLess 本地文字稿） | 优化后 | 132（104–141） | 7.5 / 10.4 / 11.2 / 13.1 | -1.0 / 2.6 / 4.2 / 6.2 |
+
+> `readerScrollFrames` 改用随包离线文字稿（SmartLess · Bill Hader）验收阅读器滚动：The Daily 的远端文字稿 URL 指向 `raw.githubusercontent.com`，国内真机网络下会一直停留在「正在加载文字稿…」，不适合作为确定性性能基准。阅读器 P50 帧超支 -1.0 ms，已达 60fps 中位线，P90 仅 +2.6 ms。
+
+#### 本轮优化项（`WallScreen.kt`）
+
+1. **组合窗口 `WINDOW_CELLS=4` + 偏移 State 直读**：`offsetX/offsetY` 改为直接持有 `mutableFloatStateOf` / `mutableStateOf` 并在 `graphicsLayer` 绘制阶段读取，拖动时不再重组整个 `WallContent`；主墙按 4 格粗桶组合，桶内平移只改 `graphicsLayer translation`。
+2. **底栏玻璃单片模糊层**：原先 3 个玻璃片各自建一个 `RenderEffect` 离屏模糊层（同一条底栏重复 2–3 遍）；现在合并为紧贴 3 个玻璃片包围盒的单个模糊层，使用联合圆角 `Path` 裁剪，一次离屏模糊同时裁出全部形状，并保留间隙处的真实墙面采样。
+3. **模糊半径物理像素封顶**：520dpi 下原 26dp≈85px sigma 对整横幅过重；顶栏/底栏高斯半径调整为 11dp（标准档 8dp），观感仍保持雾化，但显著降低 GPU/RenderThread 开销。
+4. **滚动期间挂起后景模糊**：`pointerInput` 首次拖动即置 `scrolling=true`（只在 `graphicsLayer` 绘制阶段读取，不触发组合），抬手后 260ms 恢复真实模糊；滚动中玻璃片退化为静态半透明底，静止后恢复完整玻璃效果。该改动把 `wallScrollFrames` P50 CPU 从 22.8 ms 降到 11.3 ms、P50 帧超支从 13.6 ms 降到 5.2 ms。
+5. **底栏 backdrop 仅组合可见相交格**：按每个玻璃层的 `origin/size` 与 4 格窗口最大平移量保守外扩，替代原先按整屏可见范围全量铺 `CoverImage`。
+
+#### 真机验收结论
+
+- **已达标**：启动（冷/温/热 TTID/TTFD）、阅读器滚动（P50 负超支）、海报墙滚动相对基线大幅改善（P50 CPU 25.3→11.3 ms、帧超支 28.1→5.2 ms，约降 81%–96%）。
+- **未严格达标**：海报墙滚动 P90/P95/P99 仍有 +16.8/+20.4/+26.2 ms 超支；搜索开/关（P50 +8.9 ms）与转场（P50 +5.9 ms）仍超过 16.7 ms 预算。残余开销主要来自：主墙粗窗口下仍同时组合约 150 个封面格并在跨桶时重排、搜索/转场页面的多层玻璃 AGSL/RenderEffect 与整页重组。后续若要把 P90 压到 ≤0，需要把主墙改为单 Canvas 直绘 + 视口裁剪，并对浮层玻璃在转场期间做同样的挂起策略，属于更大范围的渲染改造。
+- 旧的 `dumpsys gfxinfo` 682 帧抽查（janky 1.32%、GPU 4–7 ms）口径偏乐观，仅作辅助参考；以上 `FrameTimingMetric` 为准。
 
 ## 结论与边界
 
 - 启动：冷启动 TTID 中位 380 ms / TTFD 460 ms，温启动 TTID 187 ms / TTFD 231 ms，热启动 TTID 49 ms；冷启动 TTFD `<500ms`、温启动 `<300ms` 的审计目标在模拟器口径下达成（含软件渲染与基线 Profile 生效）。
-- 帧率：海报墙滚动 P90/P95/P99 帧超支均为负（-5.7/-3.7/-0.6 ms），60fps 预算内；文字稿阅读器 P90/P95/P99 为 -12.2/-11.8/-10.0 ms，余量充足；搜索开/关 P90/P95 为 -4.3/-1.0 ms，P99 仍有 +4.0 ms 尾帧，主要来自搜索浮层结果首帧重组，后续可继续观察。
-- **上述启动/帧超支表是 2026-12-21 模拟器软件渲染数据，只用于纵向对比优化前后；真机 2026-12-22 的转场/浮层抽查见上一节，完整真机 Macrobenchmark 需待 `com.myt.cover.macrobenchmark` 测试包装入后复跑。**
+- 帧率：模拟器口径下海报墙/阅读器/搜索均在预算内；真机口径见上一节——启动、阅读器已达标，海报墙较基线显著改善但 P90+ 仍有超支，搜索/转场仍超预算，未宣称全场景 60fps 达标。
+- **2026-12-22 真机 Macrobenchmark 表见「真机复跑记录」；2026-12-21 模拟器软件渲染表保留作纵向对比基线。**
 - Hot start 已补齐（提交 `c6d18a8`），报告不再为 UNKNOWN；温启动口径同步修正并实测验证。
 - Baseline Profile 重新生成时修复了两处会导致旅程静默跳步的脚本问题：`关闭搜索` 按钮位于左上角（top≈87）不能按高度比例过滤；阅读器「在本集里查找」是 `contentDescription` 而非文本节点。另在生成前直接对被测包 `pm grant POST_NOTIFICATIONS`（自仪器化模块的 `GrantPermissionRule` 授权对象是测试包，首启权限框会遮挡海报墙），并把各旅程节点改为断言，避免再次生成缺页的 Profile。
 - 本轮实测期间发现并修复：release 开启 R8 后 `WorkDatabase_Impl.<init>()` 被当作未使用代码裁掉，导致 WorkManager 初始化时 `NoSuchMethodException`、进程每次启动即崩溃（连 `DROP_SHADER_CACHE` 广播都返回 0）。已在 `app/proguard-rules.pro` 保留 Room 生成库的无参构造与 `WorkDatabase_Impl`（提交 `114d3ee`）；修复后 release 冷启动正常、profileinstaller 广播返回 14，以上基准才得以跑通。
