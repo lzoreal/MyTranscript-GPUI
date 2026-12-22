@@ -132,7 +132,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             .fillMaxWidth()
                             .padding(start = 20.dp, end = 20.dp, top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         FilterChip(
                             text = "加入队列",

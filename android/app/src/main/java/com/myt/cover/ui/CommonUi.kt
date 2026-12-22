@@ -64,6 +64,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -72,6 +73,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -275,29 +278,40 @@ fun FilterChip(
         label = "chipStroke",
     )
     val padH = horizontalPadding ?: if (compact) 11.dp else 14.dp
-    Row(
+    // L1：外层占位 ≥48dp 命中区（视觉胶囊仍保持 34/36dp 高，居中绘制），FlowRow 里自动折行不互相挤压。
+    Box(
         modifier = modifier
-            .height(height)
+            .minimumInteractiveComponentSize()
             .popWhenSelected(selected)
             .cleanClick(onClick = onClick)
-            .clip(shape)
-            .background(bg)
-            .border(0.75.dp, stroke, shape)
-            .padding(horizontal = padH),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .semantics {
+                role = Role.Button
+                this.selected = selected
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            MpIcon(icon, Modifier.size(if (compact) 14.dp else 16.dp), fg)
-            Spacer(Modifier.width(5.dp))
+        Row(
+            modifier = Modifier
+                .height(height)
+                .clip(shape)
+                .background(bg)
+                .border(0.75.dp, stroke, shape)
+                .padding(horizontal = padH),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) {
+                MpIcon(icon, Modifier.size(if (compact) 14.dp else 16.dp), fg)
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                text = text,
+                color = fg,
+                fontSize = if (compact) 12.sp else 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
-        Text(
-            text = text,
-            color = fg,
-            fontSize = if (compact) 12.sp else 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
     }
 }
 

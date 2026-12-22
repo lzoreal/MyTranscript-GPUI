@@ -1291,7 +1291,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.Top,
             ) {
                 searchTabs.forEach { (key, label) ->
                     FilterChip(text = label, selected = scope == key, onClick = { scope = key })
@@ -1355,7 +1355,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.Top,
                         ) {
                             tries.forEach { term ->
                                 FilterChip(text = term, selected = false, onClick = { runSearch(term) })
@@ -1715,7 +1715,7 @@ private fun AllFuncGroup(title: String, items: List<AllFuncItem>) {
     SectionLabel(title)
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
         items.chunked(4).forEach { row ->
             Row(

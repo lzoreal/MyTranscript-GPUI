@@ -186,7 +186,7 @@ fun RadioScreen(vm: AppViewModel) {
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.Top,
             ) {
                 val favoriteCount = vm.radioFavorites.size
                 val allCount = if (vm.radioTotalCount > 0) vm.radioTotalCount else vm.radioStations.size

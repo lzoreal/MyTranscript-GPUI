@@ -139,7 +139,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.Top,
                         ) {
                             DISC_CHIPS.forEach { c ->
                                 DiscoverChip(c, selected = chip == c) { chip = if (chip == c) null else c }

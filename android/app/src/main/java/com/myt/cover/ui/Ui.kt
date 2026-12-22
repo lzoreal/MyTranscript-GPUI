@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -674,6 +675,7 @@ fun CircleButton(
     }
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .then(if (width != null) Modifier.width(width).height(size) else Modifier.size(size))
             .then(clickModifier)
             .clip(CircleShape)

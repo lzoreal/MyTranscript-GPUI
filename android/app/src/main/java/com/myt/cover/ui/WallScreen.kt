@@ -254,7 +254,8 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     .padding(horizontal = 16.dp)
                     .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .height(40.dp)
+                    // L1：分段行 40→46dp，单项命中区接近 48dp 且不挤碎胶囊。
+                    .height(46.dp)
                     .clip(segShape)
                     .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x330B1016))
                     .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF151B22), tintAlpha = 0.28f, quality = glassQuality)
