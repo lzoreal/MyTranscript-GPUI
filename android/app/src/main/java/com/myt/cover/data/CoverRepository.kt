@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 封面解码、缓存与自动取色。
@@ -23,7 +22,27 @@ class CoverRepository(private val context: Context) {
     private val cache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
-    private val tintCache = ConcurrentHashMap<String, TintPair>()
+    // 封面染色缓存有上限：键包含外部源封面 URL，刷新换图会产生新键，不能只增不减。
+    private val tintLock = Any()
+    private val tintCache = object : LinkedHashMap<String, TintPair>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TintPair>?): Boolean =
+            size > MAX_TINT_ENTRIES
+    }
+
+    private fun cachedTint(key: String): TintPair? = synchronized(tintLock) { tintCache[key] }
+
+    private fun putTint(key: String, pair: TintPair) {
+        synchronized(tintLock) { tintCache[key] = pair }
+    }
+
+    private fun removeTint(key: String) {
+        synchronized(tintLock) { tintCache.remove(key) }
+    }
+
+    private fun clearTintCache() {
+        synchronized(tintLock) { tintCache.clear() }
+    }
+
     private val remoteDir: File = File(context.filesDir, "covers").apply { mkdirs() }
 
     fun peek(id: String): ImageBitmap? = cache.get(id)
@@ -31,9 +50,9 @@ class CoverRepository(private val context: Context) {
     fun peek(show: Show): ImageBitmap? = cache.get(show.id)
 
     /** 已算好的封面染色（同步读，供首帧避免闪烁）；外部源把封面 URL 纳入键，换图后不复用旧色。 */
-    fun peekTint(show: Show): TintPair? = tintCache[tintKey(show)]
+    fun peekTint(show: Show): TintPair? = cachedTint(tintKey(show))
 
-    fun peekTint(id: String): TintPair? = tintCache[id]
+    fun peekTint(id: String): TintPair? = cachedTint(id)
 
     private fun tintKey(show: Show): String =
         if (show.external) "${show.id}|${show.imageUrl.trim()}" else show.id
@@ -63,9 +82,9 @@ class CoverRepository(private val context: Context) {
     /** 从封面缩略图自动取色；内置节目读资产，外部节目读取/下载远程封面。 */
     suspend fun tint(show: Show): TintPair? {
         val key = tintKey(show)
-        tintCache[key]?.let { return it }
+        cachedTint(key)?.let { return it }
         return withContext(Dispatchers.IO) {
-            tintCache[key]?.let { return@withContext it }
+            cachedTint(key)?.let { return@withContext it }
             val pair = runCatching {
                 val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
                 val bitmap = decodeCover(show, opts) ?: return@runCatching null
@@ -80,16 +99,16 @@ class CoverRepository(private val context: Context) {
                     bitmap.recycle()
                 }
             }.getOrNull() ?: return@withContext null
-            tintCache[key] = pair
+            putTint(key, pair)
             pair
         }
     }
 
     /** 兼容仅按 id 调用（内置资产封面）；外部节目请用 tint(Show)。 */
     suspend fun tint(id: String): TintPair? {
-        tintCache[id]?.let { return it }
+        cachedTint(id)?.let { return it }
         return withContext(Dispatchers.IO) {
-            tintCache[id]?.let { return@withContext it }
+            cachedTint(id)?.let { return@withContext it }
             val pair = runCatching {
                 val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
                 val bitmap = context.assets.open("covers/$id.jpg").use { stream ->
@@ -106,7 +125,7 @@ class CoverRepository(private val context: Context) {
                     bitmap.recycle()
                 }
             }.getOrNull() ?: return@withContext null
-            tintCache[id] = pair
+            putTint(id, pair)
             pair
         }
     }
@@ -114,8 +133,8 @@ class CoverRepository(private val context: Context) {
     /** 移除外部 RSS 时清掉对应封面缓存与内存。 */
     fun forgetRemote(show: Show) {
         cache.remove(show.id)
-        tintCache.remove(tintKey(show))
-        tintCache.remove(show.id)
+        removeTint(tintKey(show))
+        removeTint(show.id)
         remoteCoverFile(show.imageUrl)?.let { runCatching { it.delete() } }
     }
 
@@ -133,7 +152,7 @@ class CoverRepository(private val context: Context) {
     /** 清空远程封面临时文件与内存缓存；下次显示外部节目时按需重新下载。 */
     fun clearRemoteCovers() {
         cache.evictAll()
-        tintCache.clear()
+        clearTintCache()
         remoteDir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
     }
 
@@ -226,6 +245,7 @@ class CoverRepository(private val context: Context) {
 
     companion object {
         /** 远程封面单张上限，避免误抓大图或非图片响应。 */
+        const val MAX_TINT_ENTRIES = 512
         const val MAX_COVER_BYTES: Long = 8L * 1024 * 1024
         private const val COVER_MAX_DECODE_EDGE = 512
     }
