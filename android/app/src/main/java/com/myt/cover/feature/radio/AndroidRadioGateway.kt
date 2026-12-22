@@ -10,6 +10,7 @@ import com.myt.cover.data.RadioStation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -39,6 +40,11 @@ class AndroidRadioGateway(context: Context) : RadioGateway {
     )
     private val scheduleCache = RadioScheduleRepository(File(app.cacheDir, "radio-schedule-cache"))
     private val nowPlaying = RadioNowPlayingRepository()
+
+    /** ViewModel 销毁时取消后台在线刷新作用域，避免页面销毁后仍合并 37k 目录并写 16MB 缓存。 */
+    fun close() {
+        refreshScope.cancel()
+    }
 
     override suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean> =
         withContext(Dispatchers.IO) { catalog.fetch(category, force) }

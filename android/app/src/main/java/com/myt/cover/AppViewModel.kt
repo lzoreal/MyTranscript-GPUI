@@ -472,7 +472,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var radioState by mutableStateOf(RadioState())
         private set
     private val radioPrefs = AndroidRadioPrefs(prefs)
-    private val radioGateway: AndroidRadioGateway by lazy { AndroidRadioGateway(getApplication()) }
+    private var radioGatewayRef: AndroidRadioGateway? = null
+    private val radioGateway: AndroidRadioGateway by lazy {
+        AndroidRadioGateway(getApplication()).also { radioGatewayRef = it }
+    }
     private val radioController: RadioController by lazy {
         RadioController(
             scope = viewModelScope, gateway = radioGateway,
@@ -2024,6 +2027,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { asrController.cancelAll() }
         runCatching { externalFeedsController.cancelAll() }
         runCatching { radioController.cancelAll() }
+        // 电台网关自带后台刷新作用域：仅当本次进程真正用过电台模块时才取消，避免惰性初始化。
+        radioGatewayRef?.let { gw -> runCatching { gw.close() } }
+        radioGatewayRef = null
         tickJob?.cancel()
         runCatching { progressController.updateFromPlayback(save = true) }
         runCatching { listenStatsController.persist() }
