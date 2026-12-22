@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,8 +65,84 @@ private data class SettingRow(
     val key: String,
     val icon: MpIconKind,
     val name: String,
-    val value: String,
+    /** 右侧单行摘要（M8，对齐原型）：≤8 字，一眼扫完。 */
+    val summary: String,
+    /** 搜索用关键词：保留完整状态描述，但不再占据列表行高。 */
+    val keywords: String = "",
 )
+
+/** M8：原型式设置分组卡——圆角卡 + 小标题 + 行（图标方块 / 标题 / 右侧单行摘要 / ›）。 */
+@Composable
+private fun SettingGroupCard(
+    title: String,
+    rows: List<SettingRow>,
+    onClick: (SettingRow) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Tokens.Card),
+    ) {
+        Text(
+            text = title,
+            color = Tokens.T3,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
+        )
+        rows.forEachIndexed { index, row ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .padding(horizontal = 14.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.06f))
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cleanClick(pressScale = 0.99f) { onClick(row) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Tokens.A10),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(row.icon, Modifier.size(17.dp), Tokens.T1)
+                }
+                Text(
+                    text = row.name,
+                    color = Tokens.T1,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = row.summary,
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp),
+                )
+                MpIcon(MpIconKind.Back, Modifier.size(15.dp).rotate(180f), Tokens.T3)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}
 
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
@@ -130,80 +207,102 @@ fun SettingsScreen(vm: AppViewModel) {
         vm.aiConfigured, vm.aiKeyMask, vm.autoBackup, vm.syncEnabled, vm.webDavLabel, vm.webDavConfigured,
         vm.pluginSummary(),
     ) {
+        val moduleOnCount = listOf(vm.moduleTranscript, vm.moduleNotes, vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats).count { it }
         listOf(
         SettingRow(
             "play",
             MpIconKind.Play,
             "播放",
-            "${formatSpeed(vm.speed)} · 睡眠$sleepText · 跳过片头${if (vm.skipIntro) "开" else "关"}",
+            "${formatSpeed(vm.speed)} · 睡眠$sleepText",
+            "跳过片头${if (vm.skipIntro) "开" else "关"} · 自动连播${if (vm.autoNext) "开" else "关"}",
         ),
         SettingRow(
             "reader",
             MpIconKind.Book,
             "文字稿与字幕",
-            "${if (vm.bilingual) "双语并排" else "仅英文"} · 字号${ReaderStyle.fontLabel(vm.readerFontSp)}",
+            "${if (vm.bilingual) "双语" else "英文"} · 字号${ReaderStyle.fontLabel(vm.readerFontSp)}",
+            "双语并排 · 字号",
         ),
         SettingRow(
             "theme",
             MpIconKind.Sliders,
             "外观",
-            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 玻璃${AppViewModel.glassQualityLabel(vm.glassQuality)} · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
+            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · ${AppViewModel.glassQualityLabel(vm.glassQuality)}",
+            "壁纸 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 玻璃 · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
         ),
         SettingRow(
             "modules",
             MpIconKind.Book,
             "模块开关",
+            "已开 $moduleOnCount/5",
             "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 悬浮字幕${if (vm.moduleFloat) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"}",
         ),
         SettingRow(
             "models",
             MpIconKind.Download,
             "本地模型",
-            if (vm.asrModelReady) "Vosk 英文模型已就绪 · ${formatBytes(vm.asrModelSize)}" else "Vosk 英文模型未下载 · 约 42 MB",
+            if (vm.asrModelReady) "已就绪" else "未下载",
+            "Vosk 英文模型 ${
+                if (vm.asrModelReady) "已就绪 · ${formatBytes(vm.asrModelSize)}" else "未下载 · 约 42 MB"
+            }",
         ),
         SettingRow(
             "auto",
             MpIconKind.Refresh,
             "自动刷新",
-            "${if (vm.refreshHours > 0) "外部 RSS 每 ${vm.refreshHours} 小时" else "外部 RSS 仅手动刷新"} · 收件箱${if (vm.autoInbox) "开" else "关"}",
+            if (vm.refreshHours > 0) "每 ${vm.refreshHours} 小时" else "手动刷新",
+            "外部 RSS 刷新 · 收件箱${if (vm.autoInbox) "开" else "关"}",
         ),
         SettingRow(
             "subs",
             MpIconKind.Plus,
             "订阅与 RSS",
-            "${vm.subscriptions.size} 个节目 · ${vm.externalFeedUrls.size} 个外部源",
+            "${vm.subscriptions.size} 个节目",
+            "${vm.externalFeedUrls.size} 个外部源 · OPML · 代理与镜像",
         ),
         SettingRow(
             "study",
             MpIconKind.Sliders,
             "AI 接口",
-            "在线模型 ${if (vm.aiConfigured) "Gemini ${vm.aiKeyMask}" else "未配置"} · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"}",
+            if (vm.aiConfigured) "已配置" else "未配置",
+            "在线模型 ${if (vm.aiConfigured) "Gemini ${vm.aiKeyMask}" else "未配置"} · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"}",
         ),
         SettingRow(
             "plugin",
             MpIconKind.Plug,
             "插件",
-            "${vm.pluginSummary()} · 学习卡片${if (vm.pluginCardsEnabled) "已启用" else "已停用"}",
+            "卡片${if (vm.pluginCardsEnabled) "开" else "关"}",
+            vm.pluginSummary(),
         ),
         SettingRow(
             "data",
             MpIconKind.Folder,
             "数据管理",
-            "自动备份 ${if (vm.autoBackup) "开" else "关"} · 跨设备同步 ${when { vm.syncEnabled -> vm.webDavLabel; vm.webDavConfigured -> "已配置未开启"; else -> "未配置" }}",
+            "备份${if (vm.autoBackup) "开" else "关"}",
+            "自动备份 · 跨设备同步 ${when { vm.syncEnabled -> vm.webDavLabel; vm.webDavConfigured -> "已配置未开启"; else -> "未配置" }} · 导出导入",
         ),
         SettingRow(
             "about",
             MpIconKind.Info,
             "关于",
-            "0.1.0 MVP",
+            "0.1.0",
+            "MVP · 诊断",
         ),
     )
     }
     val q = remember(query) { query.trim() }
     val filtered = remember(q, rows) {
         if (q.isEmpty()) rows else rows.filter {
-            it.name.contains(q, true) || it.value.contains(q, true)
+            it.name.contains(q, true) || it.summary.contains(q, true) || it.keywords.contains(q, true)
         }
+    }
+    // M8：对齐原型——分组圆角卡 + 右侧单行摘要 + ›，去掉每行第二行说明。
+    val groups = remember {
+        listOf(
+            "播放与阅读" to listOf("play", "reader", "theme"),
+            "内容与服务" to listOf("modules", "models", "auto", "subs", "study", "plugin"),
+            "数据与关于" to listOf("data", "about"),
+        )
     }
 
     UtilityTintBackground(show = show) {
@@ -251,51 +350,17 @@ fun SettingsScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                if (filtered.isEmpty()) {
+                val hasGroups = groups.any { (_, keys) -> filtered.any { it.key in keys } }
+                if (!hasGroups) {
                     item(key = "empty") {
                         EmptyHint("没有匹配「$q」的设置项。")
                     }
                 }
-                items(filtered, key = { it.key }) { row ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .cleanClick { sheet = row.key }
-                            .padding(horizontal = 12.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .padding(horizontal = 8.dp, vertical = 11.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Tokens.Card)
-                                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                MpIcon(row.icon, Modifier.size(18.dp), Tokens.T1)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = row.name,
-                                    color = Tokens.T1,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = row.value,
-                                    color = Tokens.T3,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                            MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
+                groups.forEach { (title, keys) ->
+                    val grpRows = filtered.filter { it.key in keys }
+                    if (grpRows.isNotEmpty()) {
+                        item(key = "group:$title") {
+                            SettingGroupCard(title, grpRows) { sheet = it.key }
                         }
                     }
                 }
@@ -435,7 +500,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     sheet = null
                 }
                 Text(
-                    text = "本地模型只存本机：当前仅包含 Vosk 英文语音转写模型（约 42 MB）；在线 Gemini 在 设置 → AI 接口 单独配置。不生成伪模型项。",
+                    text = "本地模型只保存在本机：目前提供英文离线语音转写模型（约 42 MB）；在线 Gemini 请在 设置 → AI 接口 单独配置。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -526,7 +591,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     sheet = "plugin"
                 }
                 Text(
-                    text = "密钥用 Android Keystore 的 AES-GCM 加密后只存本机，界面只显示末四位、不可查看；只有点击 AI 按钮时才会携带密钥请求 Gemini。",
+                    text = "密钥已加密保存在本机，界面不可查看、只显示末四位；只在你点 AI 按钮时使用。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -538,12 +603,12 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("磁盘占用")
                 SheetRow(
                     label = "文字稿 / 译文缓存",
-                    supporting = "在线文字稿、双语译文与本机 Vosk 转写结果（files/transcripts、files/transcripts_asr）；内置稿与随应用打包内容不计入",
+                    supporting = "缓存在本机的在线文字稿、双语译文与本机转写结果；内置文字稿不计入",
                     value = "${vm.transcriptCacheInfo.files} 个 · ${formatCacheSize(vm.transcriptCacheInfo.bytes)}",
                 ) {}
                 SheetRow(
                     label = "封面临时文件",
-                    supporting = "外部 RSS 节目下载的封面原图（files/covers/remote-*.img）；清空后下次显示会按需重新下载",
+                    supporting = "外部 RSS 节目下载的封面缓存；清空后下次显示会重新下载",
                     value = "${vm.coverCacheInfo.files} 张 · ${formatCacheSize(vm.coverCacheInfo.bytes)}",
                 ) {}
                 SheetSectionLabel("清理")
@@ -615,7 +680,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "完整密钥不可查看；只在本机 Keystore 解密后随请求头发送，不写日志、不拼进 URL",
+                        text = "完整密钥不可查看，只在本机加密保存，仅用于向 AI 服务发起请求",
                         color = Tokens.T3,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -665,7 +730,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 }
                 Text(
-                    text = "提示：广告段与章节只在单集页点击「AI」按钮时才会上传该集带时间戳的文字稿；本集问答只上传本地检索命中的原话片段；生词释义只上传单词、原句与译文。未配置密钥时所有本地功能照常可用。若无法直连 Google，请到 设置 → 订阅与 RSS → 代理与镜像 切换「走系统代理」或「自建镜像」后再点测试连接。",
+                    text = "提示：AI 广告段、AI 章节、本集问答与生词释义只在你点击对应 AI 按钮时才会上传必要片段（带时间戳的文字稿、命中的原话或单词与译文）；未配置密钥时本地功能照常可用。若无法直连 Google，请在 设置 → 订阅与 RSS → 代理与镜像 切换「走系统代理」或「自建镜像」后再点测试连接。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -796,7 +861,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "subs" -> GlassSheet(title = "订阅与 RSS · ${vm.subscriptions.size} 个订阅", onDismiss = { sheet = null }) {
                 var feedInput by remember { mutableStateOf("") }
                 Text(
-                    text = "点击切换内置节目的订阅状态。外部 RSS 源会真实抓取并解析频道与单集（音频 / 视频 enclosure、章节、时长），成功后自动加入封面墙、订阅与搜索；也可通过 OPML 导入，未匹配内置节目的源会按外部 RSS 源处理。",
+                    text = "点击切换内置节目的订阅状态。也可以添外部 RSS 源：添加后会拉取节目与单集信息，并自动加入封面墙、订阅与搜索；也支持用 OPML 文件一次导入多个源。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -838,7 +903,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 if (vm.externalFeedUrls.isEmpty()) {
                     Text(
-                        text = "还没有外部 RSS 源。添加 feed URL 后会在后台下载并解析，缓存到应用私有目录；RSS 中若包含 podcast:chapters / psc:chapter 或 video enclosure 会一并生效。",
+                        text = "还没有外部 RSS 源。在下方填入节目的 RSS 地址后，会在后台拉取节目与单集信息；有章节或视频的集会自动识别。",
                         color = Tokens.T3,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -907,7 +972,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 SheetRow(
                     label = "导入 OPML",
-                    supporting = "按 feed 地址 / 标题 / slug 匹配内置节目；未匹配的源作为外部 RSS 添加",
+                    supporting = "用 OPML 从其他播客应用导入订阅；已内置的节目自动归位，其余作为外部源添加",
                     value = "从文件",
                 ) {
                     importOpmlLauncher.launch(arrayOf("*/*"))
@@ -915,7 +980,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("网络")
                 SheetRow(
                     label = "代理与镜像",
-                    supporting = "直连 / 走系统代理 / 自建镜像；影响抓取 RSS、榜单、电台目录、封面、在线文字稿与 Gemini 请求",
+                    supporting = "直连 / 走系统代理 / 自建镜像；影响 RSS 刷新、榜单、电台、封面、文字稿与 AI 请求",
                     value = vm.proxyLabel,
                 ) {
                     sheet = "proxy"
@@ -936,7 +1001,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "asr" -> GlassSheet(title = "离线语音转写 · Vosk", onDismiss = { sheet = null }) {
                 AsrPanel(vm, vm.currentEpisode(), showDeleteModel = true)
                 Text(
-                    text = "模型：vosk-model-small-en-us-0.15（alphacephei.com，约 42 MB），下载时先写 .part 并支持 Range 续传，解压到应用私有目录 files/vosk/model。转写全程不联网、不上传；目前仅识别英文且没有中文译文，结果按单集缓存到本机。",
+                    text = "英文离线语音模型（约 42 MB）。下载中断后会自动续传；转写全程在本机完成、不联网不上传，目前仅支持英文，结果按单集保存在本机。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -947,7 +1012,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("备份与同步")
                 ToggleRow(
                     label = "自动备份",
-                    supporting = "每天最多一份，写入应用私有 files/backups，保留最近 ${com.myt.cover.data.BackupRules.KEEP} 份（当前 ${vm.backupCount} 份${if (vm.lastBackupDate.isNotBlank()) " · 最近 ${vm.lastBackupDate}" else ""}）；只存本机、不联网",
+                    supporting = "每天最多一份，只保留最近 ${com.myt.cover.data.BackupRules.KEEP} 份（当前 ${vm.backupCount} 份${if (vm.lastBackupDate.isNotBlank()) " · 最近 ${vm.lastBackupDate}" else ""}）；只存本机、不联网",
                     checked = vm.autoBackup,
                     onCheckedChange = { vm.applyAutoBackup(it) },
                 )
@@ -1136,7 +1201,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 }
                 Text(
-                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${WebDavRules.maskUser(vm.webDavUser)} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n仅支持 https 目录且地址内不能写账号密码；密码用 Android Keystore 的 AES-256-GCM 加密后只存本机，界面不回显；修改地址或用户名后需重新输入密码。",
+                    text = "当前：${if (vm.webDavConfigured) "${vm.webDavUrl} · 用户 ${WebDavRules.maskUser(vm.webDavUser)} · 密码${if (vm.webDavHasPassword) "已保存" else "未设置"}" else "未配置"}\n需要 https 开头的目录地址；密码加密保存在本机、界面不回显；修改地址或用户名后需重新输入密码。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -1192,14 +1257,14 @@ fun SettingsScreen(vm: AppViewModel) {
                     ) { confirm = "listen" }
                     SheetRow(
                         label = "清除全部数据",
-                        supporting = "清空偏好（含 Keystore 密钥别名）、全部本机文件与缓存，不保留偏好副本，应用回到首次安装状态",
+                        supporting = "清空偏好、本机文件、缓存与全部密钥，应用回到首次安装状态",
                         value = "需二次确认",
                     ) { confirm = "all" }
                 } else {
                     val all = confirm == "all"
                     GlassNote(
                         if (all) {
-                            "即将清空全部本地数据（偏好、Gemini 与 WebDAV 密钥及其 Keystore 别名、订阅与收藏、笔记书签、本地文件、下载、缓存与插件清单），不保留偏好副本；应用会立即重置重启。"
+                            "即将清空全部本地数据（偏好、AI 与 WebDAV 密钥、订阅与收藏、笔记书签、本地文件、下载、缓存与插件），且无法恢复；应用会立即重置并重启。"
                         } else {
                             "即将清除全部收听进度、收听历史与统计；订阅、收藏、笔记、书签与下载文件不受影响。"
                         }
@@ -1232,7 +1297,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "proxy" -> GlassSheet(title = "代理与镜像", onDismiss = { sheet = null }) {
                 var mirrorInput by remember(vm.mirrorBase) { mutableStateOf(vm.mirrorBase) }
                 Text(
-                    text = "直连与系统代理影响抓取 RSS、Apple 榜单、电台目录、封面、在线文字稿与 Gemini 请求（音频下载与离线模型仍走系统网络）；自建镜像会把原始远程地址改写到你的镜像网关。",
+                    text = "直连或走系统代理会影响 RSS 刷新、榜单、电台、封面、文字稿与 AI 请求（音频下载与离线模型始终走系统网络）；自建镜像会把全部远程请求改发到你的镜像网关。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -1322,7 +1387,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
                 ToggleRow(
                     label = "学习卡片",
-                    supporting = "从当前单集的真实文字稿挑 4 句中英文句子生成卡片，点「去听」跳到对应时间点",
+                    supporting = "从当前单集的文字稿挑 4 句中英文句子生成卡片，点「去听」跳到对应时间点",
                     checked = vm.pluginCardsEnabled,
                     onCheckedChange = { vm.applyPluginCards(it) },
                 )
@@ -1382,7 +1447,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
                 Text(
-                    text = "插件只走宿主 api：内置插件（文字稿库、悬浮字幕、学习卡片）由宿主直接提供；第三方插件以声明式清单安装，明确列出申请的宿主能力（如 ui.page / library.read / transcript.read），不执行任何插件脚本，拿不到 API Key 与原始存储。清单文件保存在应用私有 files/plugins/，可随时停用或移除。",
+                    text = "内置插件（文字稿库、悬浮字幕、学习卡片）随应用提供；第三方插件需要你手动导入插件文件，安装前会明确列出它要读取的内容，不运行任何脚本，也无法读取你的 AI 密钥与原始数据。插件可随时停用或移除。",
                     color = Tokens.T3,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -1471,23 +1536,9 @@ fun SettingsScreen(vm: AppViewModel) {
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Text(
-                        text = "· 视觉与信息架构对照 cover-tint-2026 原型\n" +
-                            "· 节目：内置 14 个 MyTranscript catalog 节目（各 20 集真实音频）+ The Pragmatic Engineer 示例单集（无在线音频）；另可添加外部 RSS 源（也支持 OPML 导入未匹配源），解析后并入封面墙、订阅与搜索\n" +
-                            "· 封面：内置节目使用打包在离线 assets 的 15 张真实 400×400 封面图；外部源无封面时按源名生成渐变字母封面\n" +
-                            "· 文字稿：内置 1 集真实双语稿；其余按 catalog / 外部 RSS 的 transcript 地址在线拉取并缓存；失败且无离线 ASR 结果时回退到明确标注的示例稿\n" +
-                            "· 章节：默认使用真实数据源（节目 RSS 的 psc:chapter 内联章节或 podcast:chapters 指向的 Podcast Chapters JSON），无数据时显示「无章节」；配置 Gemini 后可点「AI 生成章节」按带时间戳文字稿生成并缓存，随时可「恢复 RSS」\n" +
-                            "· 下载：任务清单持久化到 tasks.json，.part 分片支持 HTTP Range（206）续传，进程被杀后重新打开自动继续未完成任务，显式取消或删除才清理\n" +
-                            "· 视频：仅当 RSS 提供真实 video enclosure（如 TWiT 视频源）时在视频页用 Media3 PlayerView 播放真实视频流；没有视频源的单集明确显示「该单集 RSS 未提供视频流」，不合成画面\n" +
-                            "· 离线 ASR：Vosk 英文小模型（首次联网下载约 42 MB 并解压到应用私有目录）；用 MediaExtractor + MediaCodec 把已下载音频解码为 16 kHz 单声道 PCM 后在本机识别，按句时间戳缓存并可在阅读页高亮\n" +
-                            "· 广告区间：按文字稿做启发式扫描（广告 / 自我推广 / 寒暄），单集页可逐段跳过、听开头前 1 秒、忽略、手动从当前时间标记；配置 Gemini 后可「AI 语义扫描」补找漏判并合并进同一列表（标「AI」）；自动跳过仅在播放本集时按设置的级别生效\n" +
-                            "· 本集问答：在单集页/阅读页输入问题，350ms 防抖后只在本集文字稿里本地检索原话并高亮命中，点命中行跳到对应时间；配置 Gemini 后可点「AI 回答」，只把命中片段交给模型生成中文回答与可点击的 [m:ss] 引用\n" +
-                            "· 摘录本：单集页/阅读页可「摘录当前句」（当前句及前后各一句），上限 500 条，可跳转、删除、确认清空并导出 JSON 文件\n" +
-                            "· 精听四步与逐句复读：盲听（压暗文字稿）/ 看稿（滚到当前句）/ 跟读（连播当前句 3 遍）/ 复述（存为本集笔记），进度按集存本机；阅读页长按句子或点「复读当前句」连播 3 遍\n" +
-                            "· Podcasting 2.0：RSS 提供 podcast:person 时显示「谁在这集里」，提供 podcast:alternateEnclosure 时显示「这一集的其他音源」并可复制直链；两者都没有时整块不渲染\n" +
-                            "· 插件：内置文字稿库 / 悬浮字幕 / 学习卡片；第三方插件从文件安装声明式清单（.json 或含 plugin.json 的 .zip），只登记宿主能力授权（ui.page / library.read / transcript.read / player.read / notes.read / network.fetch），不执行插件脚本，可停用或移除\n" +
-                            "· 数据：自动备份每天写一份到应用私有 files/backups（保留最近 7 份）；可导出全部数据 JSON、收听记录 CSV、笔记与书签 Markdown 并按 JSON 导入合并；可配置 WebDAV 目录做跨设备同步（密码加密保存）；清除收听记录/清除全部数据均需二次确认，清空全部前先把偏好原文留存到 files/broken/\n" +
-                            "· 已实现：封面墙双指缩放 / 下载与续传 / 外部 RSS 解析与播放 / 电台直播 / 真实章节与 AI 章节 / 真实视频流 / 离线 ASR / 学习卡片插件 / 第三方插件清单安装 / 悬浮字幕 / 代理与镜像 / 广告区间与自动跳过 / AI 广告段语义扫描 / 本集问答本地检索与 Gemini 回答 / 生词本与 Gemini 释义 / 摘录本 / 精听四步与逐句复读 / person 与 alternateEnclosure / OPML 与 JSON·CSV·Markdown 导出 / 自动备份 / WebDAV 跨设备同步 / 壁纸与染色强度 / 收听统计\n" +
-                            "· 明确限制：没有官方账号后端，跨设备同步需用户自备 WebDAV 目录或本地导出导入；第三方插件只支持声明式清单，不执行任意脚本；文本广告规则与 AI 语义扫描都可能漏判或误判，AI 结果可逐段忽略或手动标记；Gemini 需要用户自备 API Key 且设备网络能访问 Google 接口（可切系统代理或自建镜像）；离线 ASR 只支持英文、没有中文译文，且只转写已下载到本机的音频；Vosk 模型需首次联网下载；视频/章节/person/其他音源取决于 RSS 或 AI 返回；摘录本、精听进度、AI 结果与手动广告修正只存本机；The Pragmatic Engineer 仍为无音频的示例单集",
+                        text = "本地优先的播客客户端：订阅与 RSS、离线下载、双语文字稿、章节与视频、电台直播、AI 章节 / 广告段 / 本集问答（自备 Gemini Key）、离线英文转写、精听复读、摘录与收听统计。\n" +
+                            "· 数据默认只存本机：可导出 JSON / CSV / Markdown，或填写 WebDAV 目录做跨设备同步；自动备份保留最近 7 份。\n" +
+                            "· 需要知道的限制：跨设备同步需要自备 WebDAV 目录，AI 功能需要自备 Gemini Key；离线转写仅支持英文；广告段识别与 AI 结果可能漏判，可逐段忽略或手动修正；无在线音频的示例单集仅提供文字稿。",
                         color = Tokens.T2,
                         fontSize = 13.sp,
                         lineHeight = 21.sp,
