@@ -1808,7 +1808,7 @@ private fun AllFuncCell(item: AllFuncItem, modifier: Modifier = Modifier) {
         Text(
             text = item.label,
             color = Tokens.T1,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1820,9 +1820,9 @@ private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Mo
     Row(
         modifier = modifier
             .height(42.dp)
-            .clip(RoundedCornerShape(21.dp))
-            .background(Tokens.A10)
-            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(21.dp))
+            .clip(RoundedCornerShape(Radius.Pill))
+            .background(Tokens.Card)
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Pill))
             .cleanClick(onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

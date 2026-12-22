@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -198,25 +199,47 @@ fun RadioScreen(vm: AppViewModel) {
                 }
             }
             if (category != "fav" && vm.radioFallback && !vm.radioLoading) {
-                Text(
-                    text = "当前使用本地离线电台目录 · 点此刷新在线目录（可能较慢）",
-                    color = Tokens.T3,
-                    fontSize = 11.sp,
+                Row(
                     modifier = Modifier
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 4.dp)
-                        .cleanClick { vm.loadRadio(category, force = true) },
-                )
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(Radius.Pill))
+                        .background(Tokens.Card)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Pill))
+                        .cleanClick { vm.loadRadio(category, force = true) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MpIcon(MpIconKind.Refresh, Modifier.size(14.dp), Tokens.Accent)
+                    Text(
+                        text = "使用本地离线电台目录 · 点此刷新在线目录",
+                        color = Tokens.T2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (stations.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(top = 72.dp)) {
                     when {
-                        vm.radioLoading && category != "fav" -> Text(
-                            text = "正在加载电台目录…",
-                            color = Tokens.T3,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 22.dp),
-                        )
+                        vm.radioLoading && category != "fav" -> Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CircularProgressIndicator(
+                                color = Tokens.Accent,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Text(
+                                text = "正在加载电台目录…",
+                                color = Tokens.T2,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
                         category == "fav" -> EmptyHint("还没有收藏电台。点开任意电台，在详情里点「收藏」，收藏的台会出现在这里。")
                         else -> EmptyHint("暂时没有可用的电台。切换其他分类，或点击上方提示重试刷新。")
                     }
