@@ -88,6 +88,11 @@ class PrefsStore(context: Context) {
         get() = sp.getInt("seek_forward_sec", 30)
         set(value) = sp.edit().putInt("seek_forward_sec", value).apply()
 
+    /** 实时字幕提前量（秒）：识别跑到播放前面多少秒；0 表示只跟随播放；上限 600（对齐桌面端 advance_secs）。 */
+    var advanceSecs: Int
+        get() = sp.getInt("advance_secs", 60).coerceIn(0, 600)
+        set(value) = sp.edit().putInt("advance_secs", value.coerceIn(0, 600)).apply()
+
     var wallCols: Int
         get() = sp.getInt("wall_cols", 4).coerceIn(2, 8)
         set(value) = sp.edit().putInt("wall_cols", value.coerceIn(2, 8)).apply()
@@ -171,6 +176,11 @@ class PrefsStore(context: Context) {
     var moduleNotes: Boolean
         get() = sp.getBoolean("module_notes", true)
         set(value) = sp.edit().putBoolean("module_notes", value).apply()
+
+    /** 实时识别模块：关闭后播放器与阅读页不渲染实时识别入口/状态条（对齐桌面端 liveAsr 模块）。 */
+    var moduleLiveAsr: Boolean
+        get() = sp.getBoolean("module_live_asr", true)
+        set(value) = sp.edit().putBoolean("module_live_asr", value).apply()
 
     var moduleStats: Boolean
         get() = sp.getBoolean("module_stats", true)

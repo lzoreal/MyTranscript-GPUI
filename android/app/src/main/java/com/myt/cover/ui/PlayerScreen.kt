@@ -511,6 +511,22 @@ fun PlayerScreen(vm: AppViewModel) {
                         vm.closePlayer()
                         vm.openReader(ep.id)
                     }
+                    // 实时识别入口（对齐桌面端「更多工具」里的 liveBtn）：模块关闭时整行不渲染。
+                    if (vm.moduleLiveAsr) {
+                        SheetRow(
+                            label = if (vm.liveOn) "停止实时识别" else "实时识别",
+                            supporting = if (vm.liveOn) {
+                                "运行中 · 点此停止并恢复原文字稿（实时识别条在阅读页顶部）"
+                            } else {
+                                "本机实时识别当前播放：每约 5 秒识别一批，只在本次会话显示，不写回文字稿；再点停止"
+                            },
+                            selected = vm.liveOn,
+                            value = if (vm.liveOn) "停止" else null,
+                        ) {
+                            vm.liveToggle()
+                            sheet = null
+                        }
+                    }
                     SheetRow(
                         label = "查看节目",
                         supporting = "${show.name} · 最新一集与筛选",

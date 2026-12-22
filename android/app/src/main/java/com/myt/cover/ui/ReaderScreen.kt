@@ -239,6 +239,12 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 ),
             )
             if (rdTab == "text") {
+            val liveHere = vm.liveOn && vm.liveEpisodeId == ep.id
+            if (liveHere) {
+                // 实时识别开启（对齐真壳 .live-on）：隐藏原文字稿，只显示本次识别行与实时识别条。
+                LiveAsrBar(vm, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                LiveAsrTranscript(vm, Modifier.weight(1f))
+            } else {
             if (searchOpen) {
                 Row(
                     modifier = Modifier
@@ -510,6 +516,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         )
                     }
                 }
+            }
             }
             } else {
                 ReaderExtraPanel(

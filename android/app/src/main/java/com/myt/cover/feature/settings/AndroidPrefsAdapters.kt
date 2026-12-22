@@ -40,6 +40,9 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var seekForwardSec: Int
         get() = p.seekForwardSec
         set(value) { p.seekForwardSec = value }
+    override var advanceSecs: Int
+        get() = p.advanceSecs
+        set(value) { p.advanceSecs = value }
     override var readerFontSp: Float
         get() = p.readerFontSp
         set(value) { p.readerFontSp = value }
@@ -73,6 +76,9 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var moduleStats: Boolean
         get() = p.moduleStats
         set(value) { p.moduleStats = value }
+    override var moduleLiveAsr: Boolean
+        get() = p.moduleLiveAsr
+        set(value) { p.moduleLiveAsr = value }
     override var netMode: String
         get() = p.netMode
         set(value) { p.netMode = value }

@@ -17,6 +17,8 @@ data class SettingsState(
     val downloadTranscript: Boolean = true,
     val seekBackSec: Int = 15,
     val seekForwardSec: Int = 30,
+    /** 实时字幕提前量（秒）：识别跑到播放前面多少秒；0 表示只跟随播放。 */
+    val advanceSecs: Int = 60,
     val readerFontSp: Float = 17f,
     val readerLead: Float = 1.5f,
     val autoScroll: Boolean = true,
@@ -26,6 +28,8 @@ data class SettingsState(
     val glassQuality: String = GlassQuality.AUTO.key,
     val moduleNotes: Boolean = true,
     val moduleStats: Boolean = true,
+    /** 实时识别模块开关（对齐桌面端 liveAsr）：关闭后播放器/阅读页不显示实时识别入口。 */
+    val moduleLiveAsr: Boolean = true,
     val netMode: String = NetMode.DIRECT.key,
     val mirrorBase: String = "",
     val refreshHours: Int = 0,
@@ -42,6 +46,7 @@ interface SettingsPrefs {
     var gapless: Boolean
     var seekBackSec: Int
     var seekForwardSec: Int
+    var advanceSecs: Int
     var readerFontSp: Float
     var readerLead: Float
     var autoScroll: Boolean
@@ -53,6 +58,7 @@ interface SettingsPrefs {
     var downloadTranscript: Boolean
     var moduleNotes: Boolean
     var moduleStats: Boolean
+    var moduleLiveAsr: Boolean
     var netMode: String
     var mirrorBase: String
     var refreshHours: Int
@@ -83,6 +89,7 @@ class SettingsController(
         downloadTranscript = prefs.downloadTranscript,
         seekBackSec = prefs.seekBackSec.coerceIn(5, 60),
         seekForwardSec = prefs.seekForwardSec.coerceIn(5, 90),
+        advanceSecs = prefs.advanceSecs.coerceIn(0, 600),
         readerFontSp = ReaderStyle.clampFont(prefs.readerFontSp),
         readerLead = ReaderStyle.clampLead(prefs.readerLead),
         autoScroll = prefs.autoScroll,
@@ -92,6 +99,7 @@ class SettingsController(
         glassQuality = GlassQuality.fromKey(prefs.glassQuality).key,
         moduleNotes = prefs.moduleNotes,
         moduleStats = prefs.moduleStats,
+        moduleLiveAsr = prefs.moduleLiveAsr,
         netMode = prefs.netMode,
         mirrorBase = prefs.mirrorBase.trim(),
         refreshHours = prefs.refreshHours,
@@ -131,6 +139,27 @@ class SettingsController(
         prefs.moduleStats = value
         emit(state.copy(moduleStats = value))
         toast(if (value) "统计与回顾已开启" else "统计与回顾已关闭，统计入口不再显示")
+    }
+
+    fun applyModuleLiveAsr(value: Boolean) {
+        prefs.moduleLiveAsr = value
+        emit(state.copy(moduleLiveAsr = value))
+        toast(
+            if (value) "实时识别已开启"
+            else "实时识别已关闭，播放器与阅读页不再显示实时识别入口"
+        )
+    }
+
+    /** 实时字幕提前量：运行中的实时识别每轮动态读取，改完立即生效（对齐桌面端）。 */
+    fun applyAdvanceSecs(sec: Int) {
+        val v = sec.coerceIn(0, 600)
+        if (v == state.advanceSecs) return
+        prefs.advanceSecs = v
+        emit(state.copy(advanceSecs = v))
+        toast(
+            if (v == 0) "实时字幕提前量：跟随播放（只识别已播到的部分）"
+            else "实时字幕提前量：$v 秒，正在进行的实时识别立即生效"
+        )
     }
 
     fun applyNetMode(key: String) {

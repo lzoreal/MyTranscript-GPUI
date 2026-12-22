@@ -16,6 +16,7 @@ class SettingsControllerTest {
         override var gapless: Boolean = false
         override var seekBackSec: Int = 15
         override var seekForwardSec: Int = 30
+        override var advanceSecs: Int = 60
         override var readerFontSp: Float = 17f
         override var readerLead: Float = 1.5f
         override var autoScroll: Boolean = true
@@ -27,6 +28,7 @@ class SettingsControllerTest {
         override var downloadTranscript: Boolean = true
         override var moduleNotes: Boolean = true
         override var moduleStats: Boolean = true
+        override var moduleLiveAsr: Boolean = true
         override var netMode: String = NetMode.DIRECT.key
         override var mirrorBase: String = ""
         override var refreshHours: Int = 0
@@ -200,6 +202,38 @@ class SettingsControllerTest {
         assertFalse(h.prefs.autoScroll)
         assertTrue(h.toasts.any { it.contains("已开启无缝接续") })
         assertTrue(h.toasts.any { it.contains("已关闭只在 Wi-Fi 下下载") })
+    }
+
+    @Test fun advanceSecsAndLiveModulePersistAndClamp() {
+        val h = Harness(FakePrefs().apply { advanceSecs = 9999 })
+        assertEquals(600, h.controller.state.advanceSecs)
+        assertEquals(60, Harness().controller.state.advanceSecs)
+
+        h.controller.applyAdvanceSecs(15)
+        assertEquals(15, h.controller.state.advanceSecs)
+        assertEquals(15, h.prefs.advanceSecs)
+        assertTrue(h.toasts.last().contains("15 秒"))
+        assertTrue(h.toasts.last().contains("立即生效"))
+        val toastCount = h.toasts.size
+        h.controller.applyAdvanceSecs(15)
+        assertEquals(toastCount, h.toasts.size)
+
+        h.controller.applyAdvanceSecs(0)
+        assertEquals(0, h.controller.state.advanceSecs)
+        assertEquals(0, h.prefs.advanceSecs)
+        assertTrue(h.toasts.last().contains("跟随播放"))
+
+        h.controller.applyAdvanceSecs(900)
+        assertEquals(600, h.controller.state.advanceSecs)
+
+        assertTrue(h.controller.state.moduleLiveAsr)
+        h.controller.applyModuleLiveAsr(false)
+        assertFalse(h.controller.state.moduleLiveAsr)
+        assertFalse(h.prefs.moduleLiveAsr)
+        assertTrue(h.toasts.last().contains("实时识别已关闭"))
+        h.controller.applyModuleLiveAsr(true)
+        assertTrue(h.prefs.moduleLiveAsr)
+        assertEquals("实时识别已开启", h.toasts.last())
     }
 
     @Test fun seekAndReaderValuesClampAndPersist() {

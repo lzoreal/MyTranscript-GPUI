@@ -200,14 +200,15 @@ fun SettingsScreen(vm: AppViewModel) {
     }
     // 11 组顺序、名称对齐 cover-tint-2026 原型 SET_PANES / PANE_ORDER。
     val rows = remember(
-        vm.speed, sleepText, vm.skipIntro, vm.bilingual, vm.readerFontSp,
+        vm.speed, sleepText, vm.skipIntro, vm.autoNext, vm.bilingual, vm.readerFontSp,
         vm.wallpaper, vm.tintStrength, vm.dockExpanded, vm.moduleTranscript, vm.moduleNotes,
-        vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.asrModelReady, vm.asrModelSize,
+        vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.advanceSecs, vm.moduleLiveAsr,
+        vm.asrModelReady, vm.asrModelSize,
         vm.refreshHours, vm.autoInbox, vm.subscriptions.size, vm.externalFeedUrls.size,
         vm.aiConfigured, vm.aiKeyMask, vm.autoBackup, vm.syncEnabled, vm.webDavLabel, vm.webDavConfigured,
         vm.pluginSummary(),
     ) {
-        val moduleOnCount = listOf(vm.moduleTranscript, vm.moduleNotes, vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats).count { it }
+        val moduleOnCount = listOf(vm.moduleTranscript, vm.moduleNotes, vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.moduleLiveAsr).count { it }
         listOf(
         SettingRow(
             "play",
@@ -234,8 +235,8 @@ fun SettingsScreen(vm: AppViewModel) {
             "modules",
             MpIconKind.Book,
             "模块开关",
-            "已开 $moduleOnCount/5",
-            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 悬浮字幕${if (vm.moduleFloat) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"}",
+            "已开 $moduleOnCount/6",
+            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 悬浮字幕${if (vm.moduleFloat) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"} · 实时识别${if (vm.moduleLiveAsr) "开" else "关"}",
         ),
         SettingRow(
             "models",
@@ -395,6 +396,14 @@ fun SettingsScreen(vm: AppViewModel) {
                     checked = vm.skipIntro,
                     onCheckedChange = { vm.applySkipIntro(it) },
                 )
+                SheetSectionLabel("实时识别")
+                SheetRow(
+                    label = "实时字幕提前量",
+                    supporting = "识别跑到播放前面多少秒；0 表示只跟随播放",
+                    value = if (vm.advanceSecs == 0) "跟随播放" else "${vm.advanceSecs} 秒",
+                ) {
+                    sheet = "advance"
+                }
                 SheetSectionLabel("默认倍速")
                 AppViewModel.SPEED_OPTIONS.forEach { value ->
                     val selected = abs(vm.speed - value) < 0.01f
@@ -435,12 +444,46 @@ fun SettingsScreen(vm: AppViewModel) {
                     sheet = "ads"
                 }
             }
+            "advance" -> GlassSheet(title = "实时字幕提前量", onDismiss = { sheet = null }) {
+                listOf(
+                    0 to "0 秒（跟随播放）",
+                    15 to "15 秒",
+                    30 to "30 秒",
+                    60 to "60 秒（1 分钟）",
+                    120 to "120 秒（2 分钟）",
+                    300 to "300 秒（5 分钟）",
+                ).forEach { (sec, label) ->
+                    val selected = vm.advanceSecs == sec
+                    SheetRow(
+                        label = label,
+                        supporting = if (sec == 0) "只识别已经播到的部分，不提前" else "播放器实时识别提前 $sec 秒预识别",
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyAdvanceSecs(sec)
+                        sheet = null
+                    }
+                }
+                Text(
+                    text = "提前量越大，越早看到还没播到的字幕，但更吃 CPU 与本机模型速度；运行中修改立即生效，不必重新开启。",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+            }
             "modules" -> GlassSheet(title = "模块开关", onDismiss = { sheet = null }) {
                 ToggleRow(
                     label = "文字稿与字幕",
                     supporting = "关闭后不显示看文字稿 / 读文字稿入口，直接打开时提示模块已关闭",
                     checked = vm.moduleTranscript,
                     onCheckedChange = { vm.applyModuleTranscript(it) },
+                )
+                ToggleRow(
+                    label = "实时识别",
+                    supporting = "实时 ASR、提前识别与本地模型：播放中每约 5 秒识别一批，结果只在本次会话显示；关闭后播放器与阅读页不显示实时识别入口",
+                    checked = vm.moduleLiveAsr,
+                    onCheckedChange = { vm.applyModuleLiveAsr(it) },
                 )
                 ToggleRow(
                     label = "笔记与书签",
