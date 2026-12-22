@@ -1,10 +1,11 @@
 package com.myt.cover.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
     val ep = vm.episode(episodeId) ?: return
@@ -78,14 +80,16 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
-                        .padding(bottom = 132.dp),
+                        // M12：底部给悬浮底栏（约 76dp）+ 手势区留足空间，末项不被压住。
+                        .padding(bottom = 156.dp),
                 ) {
-                    Spacer(Modifier.height(52.dp))
+                    // M12：首屏上移，章节操作与动作胶囊不再落进底栏遮挡带。
+                    Spacer(Modifier.height(10.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CoverImage(
                             show = show,
                             modifier = Modifier
-                                .size(132.dp)
+                                .size(120.dp)
                                 .cleanClick { vm.openShow(show.id) },
                             shape = RoundedCornerShape(Radius.Card),
                             monoSize = 36.sp,
@@ -99,7 +103,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         lineHeight = 25.sp,
                         letterSpacing = (-0.5).sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
                     )
                     Text(
                         text = sub,
@@ -122,15 +126,14 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             height = 46.dp,
                         )
                     }
-                    Row(
+                    // M1：5 枚动作胶囊改 FlowRow 自动折行，「收藏/分享」不再被切在右缘。
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // 对齐原型 .mp-epchips：5 枚带图标胶囊，顺序与文案固定，横向滚动无滚动条。
                         FilterChip(
                             text = "加入队列",
                             selected = false,
@@ -181,7 +184,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     if (!ep.hasAudio) {
                         Spacer(Modifier.height(16.dp))
                         GlassNote(
-                            "示例单集：本地 catalog 没有这个节目的音频源，播放与章节跳转不可用；文字稿为演示内容。"
+                            "这一集暂无在线音频，可以先读文字稿。"
                         )
                     }
                     Text(
@@ -195,11 +198,11 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
                     Text(
                         text = when {
-                            aiChaptersBusy -> "Gemini 正在生成章节…"
-                            chaptersLoading -> "正在从节目 RSS / Podcast Chapters 加载章节…"
-                            ep.chapters.isNotEmpty() -> (if (aiOrigin) "AI 章节 · " else "真实章节 · ") +
-                                "${ep.chapters.size} 段 · 来源：${ep.chaptersOrigin.ifBlank { "RSS / Podcast Chapters" }}"
-                            chaptersChecked -> ep.chaptersOrigin.ifBlank { "该集 RSS 未提供章节数据" }
+                            // M4：去掉 RSS / Podcast Chapters / 真实数据等实现术语，只描述用户可见状态。
+                            aiChaptersBusy -> "正在用 AI 生成章节…"
+                            chaptersLoading -> "正在加载章节…"
+                            ep.chapters.isNotEmpty() -> (if (aiOrigin) "AI 章节" else "章节") + " · ${ep.chapters.size} 段"
+                            chaptersChecked -> "这一集没有章节"
                             else -> "尚未加载章节"
                         },
                         color = Tokens.T3,
@@ -272,7 +275,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = if (aiOrigin) "当前为 Gemini 生成章节，可随时恢复 RSS 章节" else "点击章节跳到对应时间点；章节来自 RSS 真实数据",
+                                text = if (aiOrigin) "当前为 AI 生成章节，可随时恢复原章节" else "点击章节跳到对应时间点",
                                 color = Tokens.T3,
                                 fontSize = 11.sp,
                                 modifier = Modifier.weight(1f),
