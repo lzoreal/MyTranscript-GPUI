@@ -90,7 +90,7 @@ fun EpisodeShareSheet(vm: AppViewModel, ep: Episode, show: Show) {
 }
 
 private fun String.shortForSheet(): String =
-    if (length <= 76) this else take(73) + "…"
+    if (length <= 50) this else take(47) + "…"
 
 /** 用原生 Canvas 画 1080×1080 分享卡；不依赖截屏权限，也不伪造数据。 */
 internal object ShareCardRenderer {

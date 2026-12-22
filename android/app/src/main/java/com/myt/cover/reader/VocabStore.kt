@@ -64,13 +64,12 @@ object VocabStore {
     fun fallbackMeaning(word: String): String {
         val w = word.trim().lowercase()
         if (w.isEmpty()) return ""
-        val suffix = when {
-            w.endsWith("ing") -> "（-ing 形式）"
-            w.endsWith("ed") -> "（-ed 过去式/过去分词）"
-            w.endsWith("s") && !w.endsWith("ss") -> "（复数/第三人称单数）"
-            w.endsWith("ly") -> "（副词 -ly）"
+        return when {
+            w.endsWith("ing") && w.length > 4 -> "疑似 -ing 形式，可结合原句判断词义"
+            w.endsWith("ed") && w.length > 3 -> "疑似 -ed 过去式/过去分词形式"
+            w.endsWith("s") && !w.endsWith("ss") && w.length > 4 -> "疑似复数或第三人称单数形式"
+            w.endsWith("ly") && w.length > 4 -> "疑似 -ly 副词形式"
             else -> ""
         }
-        return suffix
     }
 }
