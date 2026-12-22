@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -120,12 +119,10 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var adSheet by remember(episodeId) { mutableStateOf(false) }
     var lineTarget by remember(episodeId) { mutableStateOf<LineTarget?>(null) }
     var rdTab by remember(episodeId) { mutableStateOf("text") }
-    var toolsExpanded by remember(episodeId) { mutableStateOf(true) }
     var wordLookupMode by remember(episodeId) { mutableStateOf(false) }
     var wordTarget by remember(episodeId) { mutableStateOf<WordTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    val toolScroll = rememberScrollState()
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
     val writeExport: (android.net.Uri?) -> Unit = { uri ->
@@ -193,110 +190,84 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .cleanClick { vm.handleBack() }
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "返回" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(MpIconKind.Back, Modifier.size(20.dp), Tokens.T1)
-                }
+                CircleButton(
+                    icon = MpIconKind.Back,
+                    contentDescription = "返回",
+                    onClick = { vm.handleBack() },
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    glass = true,
+                )
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
                 Spacer(Modifier.width(2.dp))
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .cleanClick { searchOpen = true }
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "在本集里查找" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(MpIconKind.Search, Modifier.size(18.dp), Tokens.T2)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .cleanClick { readerSheet = true }
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "阅读设置" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Aa", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .cleanClick { moreSheet = true }
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "更多文字稿操作" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(MpIconKind.More, Modifier.size(18.dp), Tokens.T2)
-                }
+                CircleButton(
+                    icon = MpIconKind.Search,
+                    contentDescription = "在本集里查找",
+                    onClick = { searchOpen = true },
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    glass = true,
+                )
+                Spacer(Modifier.width(4.dp))
+                CircleButton(
+                    icon = MpIconKind.More,
+                    contentDescription = "更多文字稿操作",
+                    onClick = { moreSheet = true },
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    glass = true,
+                )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(
+            ReaderTabBar(
+                selected = rdTab,
+                onSelect = { rdTab = it },
+                tabs = listOf(
                     "text" to "文字稿",
                     "notes" to "笔记",
                     "marks" to "书签",
                     "vocab" to "生词",
                     "series" to "章节",
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        text = label,
-                        selected = rdTab == key,
-                        height = 32.dp,
-                        onClick = { rdTab = key },
-                    )
-                }
-            }
+                ),
+            )
             if (rdTab == "text") {
             if (searchOpen) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 6.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Tokens.A10)
-                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 10.dp),
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(Radius.Pill))
+                            .background(Color(0x2610171E))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
+                        MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T2)
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
-                                Text("在这一集里查找", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                                Text("在这一集里查找", color = Tokens.T3, fontSize = 15.sp, maxLines = 1)
                             }
                             BasicTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
-                                textStyle = remember { TextStyle(color = Tokens.T1, fontSize = 14.sp) },
+                                textStyle = remember { TextStyle(color = Tokens.T1, fontSize = 15.sp) },
                                 cursorBrush = SolidColor(Tokens.Accent),
                                 modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                             )
@@ -310,33 +281,32 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             }
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(44.dp)
                             .cleanClick {
                                 searchOpen = false
                                 searchQuery = ""
                             }
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Tokens.A10)
-                            .padding(horizontal = 12.dp),
+                            .clip(RoundedCornerShape(Radius.Pill))
+                            .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("关闭", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("取消", color = Tokens.T2, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(start = 20.dp, end = 10.dp)
                         .padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val status = when {
                         searchQuery.isBlank() -> "输入英文或中文关键词"
                         hits.isEmpty() -> "没有匹配「${searchQuery.trim()}」"
-                        else -> "共 ${hits.size} 处匹配 · 当前第 ${activeHitIndex + 1} 处"
+                        else -> "共 ${hits.size} 处匹配 · 第 ${activeHitIndex + 1} 处"
                     }
                     Text(
                         text = status,
@@ -346,22 +316,16 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    PrimaryPill(
-                        text = "上一处",
+                    SearchStepButton(
+                        forward = false,
+                        enabled = hits.isNotEmpty(),
                         onClick = { hitIndex = TranscriptSearch.step(activeHitIndex, hits.size, -1) },
-                        primary = false,
-                        enabled = hits.isNotEmpty(),
-                        height = 32.dp,
-                        fontSize = 12.sp,
                     )
-                    Spacer(Modifier.width(6.dp))
-                    PrimaryPill(
-                        text = "下一处",
-                        onClick = { hitIndex = TranscriptSearch.step(activeHitIndex, hits.size, 1) },
-                        primary = false,
+                    Spacer(Modifier.width(2.dp))
+                    SearchStepButton(
+                        forward = true,
                         enabled = hits.isNotEmpty(),
-                        height = 32.dp,
-                        fontSize = 12.sp,
+                        onClick = { hitIndex = TranscriptSearch.step(activeHitIndex, hits.size, 1) },
                     )
                 }
             }
@@ -392,7 +356,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         append(note)
                     },
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -404,99 +368,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     .height(1.dp)
                     .background(Color.White.copy(alpha = 0.06f))
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                FilterChip(
-                    text = if (toolsExpanded) "工具 · 收起" else "工具 · 展开",
-                    selected = false,
-                    height = 28.dp,
-                    compact = true,
-                    onClick = { toolsExpanded = !toolsExpanded },
-                )
-                if (toolsExpanded) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (toolScroll.canScrollForward) Modifier.endEdgeFade(26.dp) else Modifier)
-                            .horizontalScroll(toolScroll),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        FilterChip(
-                            text = if (vm.intensiveCollapsed) "精听" else "精听 · 收起",
-                            selected = !vm.intensiveCollapsed,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = { vm.toggleIntensive(episodeId) },
-                        )
-                        FilterChip(
-                            text = if (wordLookupMode) "查词中 · 点单词" else "查词",
-                            selected = wordLookupMode,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = {
-                                wordLookupMode = !wordLookupMode
-                                if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
-                            },
-                        )
-                        FilterChip(
-                            text = "摘录当前句",
-                            selected = false,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = { vm.captureExcerptHere(episodeId) },
-                        )
-                        FilterChip(
-                            text = "摘录本 · ${vm.excerpts.size}",
-                            selected = false,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = { vm.openExcerpts() },
-                        )
-                        FilterChip(
-                            text = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
-                            selected = vm.repeatLoop != null,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = {
-                                if (vm.repeatLoop != null) {
-                                    vm.stopRepeat()
-                                } else if (lines.isNotEmpty()) {
-                                    // 点击时再读播放进度，组合阶段不订阅 tick。
-                                    val pos = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
-                                    val idx = findLineIndex(lines, pos / 1000.0)
-                                    if (idx >= 0) {
-                                        vm.repeatLine(episodeId, idx, 3)
-                                    } else {
-                                        vm.toast("这一集还没有可复读的文字稿。")
-                                    }
-                                } else {
-                                    vm.toast("这一集还没有可复读的文字稿。")
-                                }
-                            },
-                        )
-                        FilterChip(
-                            text = "本集问答",
-                            selected = false,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = { askSheet = true },
-                        )
-                        FilterChip(
-                            text = "广告区间",
-                            selected = false,
-                            height = 28.dp,
-                            compact = true,
-                            onClick = { adSheet = true },
-                        )
-                    }
-                }
-            }
             if (!vm.intensiveCollapsed) {
                 IntensivePanel(vm, episodeId, lines)
             }
@@ -508,7 +379,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = "盲听中：文字稿已压暗，先专注听 30 秒抓大意。",
                         color = Tokens.Accent,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -617,7 +488,17 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             }
         }
         if (moreSheet) {
-            GlassSheet(title = "文字稿", onDismiss = { moreSheet = false }) {
+            GlassSheet(title = "更多", onDismiss = { moreSheet = false }) {
+                SheetSectionLabel("阅读")
+                SheetRow(
+                    label = "阅读设置",
+                    supporting = "字号、行距、双语与自动滚动",
+                    value = "${vm.readerFontSp.toInt()} sp",
+                    onClick = {
+                        moreSheet = false
+                        readerSheet = true
+                    },
+                )
                 SheetSectionLabel("本集文字稿")
                 SheetRow(
                     label = "复制全文",
@@ -642,38 +523,99 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     },
                 )
                 SheetRow(
-                    label = "书签列表",
-                    supporting = "查看这一集保存的全部书签",
-                    value = "${vm.bookmarks.count { it.episodeId == ep.id }} 条",
-                    onClick = {
-                        rdTab = "marks"
-                        moreSheet = false
-                    },
-                )
-                SheetSectionLabel("工具")
-                SheetRow(
-                    label = "阅读设置",
-                    supporting = "字号、行距、双语与自动滚动",
-                    onClick = {
-                        moreSheet = false
-                        readerSheet = true
-                    },
-                )
-                SheetRow(
-                    label = "离线转写（Vosk）",
-                    supporting = "用本机离线语音识别生成本集文字稿",
-                    onClick = {
-                        moreSheet = false
-                        asrSheet = true
-                    },
-                )
-                SheetRow(
                     label = "重新加载文字稿",
                     supporting = "忽略缓存，重新读取内置稿或在线稿",
                     onClick = {
                         moreSheet = false
                         vm.loadTranscript(episodeId, force = true)
                         vm.toast("正在重新加载文字稿…")
+                    },
+                )
+                SheetSectionLabel("学习工具")
+                SheetRow(
+                    label = if (!vm.intensiveCollapsed) "收起精听模式" else "精听模式",
+                    supporting = "盲听 / 看稿 / 跟读 / 复述四步",
+                    value = if (!vm.intensiveCollapsed) "进行中" else null,
+                    selected = !vm.intensiveCollapsed,
+                    onClick = {
+                        vm.toggleIntensive(episodeId)
+                        moreSheet = false
+                    },
+                )
+                SheetRow(
+                    label = if (wordLookupMode) "退出查词" else "查词模式",
+                    supporting = "点文字稿里的任意英文单词查词典",
+                    value = if (wordLookupMode) "已开启" else null,
+                    selected = wordLookupMode,
+                    onClick = {
+                        wordLookupMode = !wordLookupMode
+                        if (wordLookupMode) vm.toast("查词模式：点文字稿里的任意英文单词")
+                        moreSheet = false
+                    },
+                )
+                SheetRow(
+                    label = if (vm.repeatLoop != null) "停止复读" else "复读当前句",
+                    supporting = "把正在播放的一句循环复读 3 遍",
+                    value = vm.repeatLoop?.let { "剩 ${it.left} 遍" },
+                    selected = vm.repeatLoop != null,
+                    onClick = {
+                        if (vm.repeatLoop != null) {
+                            vm.stopRepeat()
+                        } else if (lines.isNotEmpty()) {
+                            // 点击时再读播放进度，组合阶段不订阅 tick。
+                            val pos = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
+                            val idx = findLineIndex(lines, pos / 1000.0)
+                            if (idx >= 0) {
+                                vm.repeatLine(episodeId, idx, 3)
+                            } else {
+                                vm.toast("这一集还没有可复读的文字稿。")
+                            }
+                        } else {
+                            vm.toast("这一集还没有可复读的文字稿。")
+                        }
+                        moreSheet = false
+                    },
+                )
+                SheetRow(
+                    label = "本集问答",
+                    supporting = "基于当前文字稿向 AI 提问",
+                    onClick = {
+                        moreSheet = false
+                        askSheet = true
+                    },
+                )
+                SheetRow(
+                    label = "广告区间",
+                    supporting = "扫描文字稿里的广告段并手动修正",
+                    onClick = {
+                        moreSheet = false
+                        adSheet = true
+                    },
+                )
+                SheetRow(
+                    label = "摘录当前句",
+                    supporting = "把正在播放的一句收进摘录本",
+                    value = "${vm.excerpts.size} 条",
+                    onClick = {
+                        vm.captureExcerptHere(episodeId)
+                        moreSheet = false
+                    },
+                )
+                SheetRow(
+                    label = "打开摘录本",
+                    supporting = "查看已收集的全部摘录",
+                    onClick = {
+                        vm.openExcerpts()
+                        moreSheet = false
+                    },
+                )
+                SheetSectionLabel("离线")
+                SheetRow(
+                    label = "离线转写（Vosk）",
+                    supporting = "用本机离线语音识别生成本集文字稿",
+                    onClick = {
+                        moreSheet = false
+                        asrSheet = true
                     },
                 )
             }
@@ -744,6 +686,72 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     }
 }
 
+/** 查找结果上/下一处：图标化轻量按钮，无命中时禁用并降透明度。 */
+@Composable
+private fun SearchStepButton(forward: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .cleanClick(enabled = enabled, pressScale = 0.9f, onClick = onClick)
+            .semantics { contentDescription = if (forward) "下一处" else "上一处" },
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(
+            MpIconKind.Back,
+            Modifier
+                .size(16.dp)
+                .graphicsLayer { rotationZ = if (forward) 180f else 0f },
+            if (enabled) Tokens.T1 else Tokens.T3.copy(alpha = 0.35f),
+        )
+    }
+}
+
+/** 字幕页一级分段：等宽文字标签 + 底部细指示线，替代一排胶囊按钮，减少视觉噪音。 */
+@Composable
+private fun ReaderTabBar(
+    selected: String,
+    onSelect: (String) -> Unit,
+    tabs: List<Pair<String, String>>,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { (key, label) ->
+                val active = selected == key
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .cleanClick(pressScale = 0.98f, onClick = { onSelect(key) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Tokens.T1 else Tokens.T3,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                    if (active) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 3.dp)
+                                .size(width = 16.dp, height = 2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(Tokens.Accent)
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+    }
+}
+
 /** 横向工具行或标签条溢出时，在最右缘做渐隐提示（对齐原型 overflow 边缘遮罩）。 */
 fun Modifier.endEdgeFade(fade: Dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -795,7 +803,7 @@ private fun ReaderExtraPanel(
     }
     if (tab == "vocab") {
         if (vm.vocab.isEmpty()) {
-            EmptyHint("生词本还是空的。点阅读页上方「查词」，再点任意英文单词加入生词本。", modifier)
+            EmptyHint("生词本还是空的。点阅读页右上角「⋯」打开查词模式，再点任意英文单词加入生词本。", modifier)
             return
         }
     }
@@ -887,9 +895,8 @@ private fun ReaderPanelRow(
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(onClick = onClick)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.A06)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .surfaceCard()
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -897,7 +904,8 @@ private fun ReaderPanelRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Tokens.A10),
+                .background(Tokens.A10)
+                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             MpIcon(icon, Modifier.size(17.dp), Tokens.Accent)
@@ -926,8 +934,8 @@ private fun ReaderPanelRow(
             Text(
                 text = detail,
                 color = Tokens.T3,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
