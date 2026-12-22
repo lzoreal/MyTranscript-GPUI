@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,8 +48,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +82,6 @@ fun PlayerScreen(vm: AppViewModel) {
     val ep = vm.currentEpisode() ?: return
     val show = vm.show(ep.showId) ?: return
     val context = LocalContext.current
-    val auxScroll = rememberScrollState()
     var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
     val fav = vm.isFavorite(ep.id)
     val chaptersLoading = vm.chaptersLoading(ep.id)
@@ -96,7 +98,7 @@ fun PlayerScreen(vm: AppViewModel) {
             )
             val artSize = 318.dp
                 .coerceAtMost(maxWidth - 48.dp)
-                .coerceAtMost(maxHeight * 0.34f)
+                .coerceAtMost(maxHeight * 0.42f)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -242,47 +244,55 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                 }
 
+                // 主操作 5 等分（对齐原型 1×/睡眠/章节/队列/译文 一屏完整），不横滑、不裁切。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (auxScroll.canScrollForward) Modifier.endEdgeFade(26.dp) else Modifier)
-                        .horizontalScroll(auxScroll)
-                        .padding(top = 12.dp, bottom = 2.dp),
+                        .padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlayerChip(
                         icon = MpIconKind.Speed,
                         label = formatSpeed(vm.speed),
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { sheet = "speed" },
                     )
                     PlayerChip(
                         icon = MpIconKind.Sleep,
                         label = if (vm.sleepKey == "off") "睡眠" else vm.sleepLabel,
                         active = vm.sleepKey != "off",
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { sheet = "sleep" },
                     )
                     PlayerChip(
                         icon = MpIconKind.List,
                         label = "章节",
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { sheet = "chapters" },
                     )
                     PlayerChip(
                         icon = MpIconKind.SkipNext,
                         label = "队列",
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { sheet = "queue" },
                     )
                     PlayerChip(
                         icon = MpIconKind.Book,
                         label = if (vm.bilingual) "译文" else "仅英文",
                         active = vm.bilingual,
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { sheet = "translation" },
                     )
+                }
+                // 次要操作 3 等分：下载 / 分享 / 收藏，避免挤进主操作条把「译文」挤出屏幕。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     val chipFrac = vm.downloadFraction(ep.id)
                     val chipDone = vm.isDownloaded(ep.id)
                     PlayerChip(
@@ -293,7 +303,7 @@ fun PlayerScreen(vm: AppViewModel) {
                             else -> "下载"
                         },
                         active = chipDone,
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             when {
                                 chipDone -> vm.toast("已下载这一集")
@@ -305,14 +315,14 @@ fun PlayerScreen(vm: AppViewModel) {
                     PlayerChip(
                         icon = MpIconKind.Share,
                         label = "分享",
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { vm.openEpisodeShare(ep.id) },
                     )
                     PlayerChip(
                         icon = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
                         label = if (fav) "已收藏" else "收藏",
                         active = fav,
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.weight(1f),
                         onClick = { vm.toggleFavorite(ep.id) },
                     )
                 }
@@ -529,7 +539,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                     SheetRow(
                         label = if (ep.hasVideo) "播放视频" else "视频单集",
-                        supporting = if (ep.hasVideo) "真实视频流 · RSS video enclosure + 同步字幕" else "该单集 RSS 未提供视频流（可查看说明与字幕）",
+                        supporting = if (ep.hasVideo) "视频 · 同步字幕" else "这一集没有视频，可查看说明与字幕",
                     ) {
                         sheet = null
                         vm.closePlayer()
@@ -580,6 +590,7 @@ private fun PlayerChip(
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -628,6 +639,7 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
         SeekBar(
             fraction = fraction,
             scrubbing = scrub != null,
+            description = "${formatClock(posMs / 1000L)} / ${formatClock(duration / 1000L)}",
             onScrub = { scrub = it },
             onCommit = { f ->
                 scrub = null
@@ -720,6 +732,7 @@ private fun PlayerChapterRow(
 private fun SeekBar(
     fraction: Float,
     scrubbing: Boolean,
+    description: String,
     onScrub: (Float) -> Unit,
     onCommit: (Float) -> Unit,
 ) {
@@ -727,7 +740,7 @@ private fun SeekBar(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(30.dp)
+            .height(48.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -743,6 +756,15 @@ private fun SeekBar(
                         change.consume()
                     }
                     onCommit(f)
+                }
+            }
+            .semantics {
+                contentDescription = "播放进度"
+                stateDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)
+                setProgress { target ->
+                    onCommit(target.coerceIn(0f, 1f))
+                    true
                 }
             }
     ) {
