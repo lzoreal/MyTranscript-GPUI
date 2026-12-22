@@ -35,6 +35,7 @@ private data class PendingPlay(
     val album: String?,
     val startMs: Long,
     val speed: Float,
+    val isStream: Boolean = false,
 )
 
 /** 连接 PlaybackService 的 MediaController 封装；所有方法都在主线程调用。 */
@@ -45,8 +46,11 @@ class PlaybackController(
     private var controller: MediaController? = null
     private var connecting = false
     private var pending: PendingPlay? = null
+    private var currentRequest: PendingPlay? = null
     private var lastError: String? = null
     private var preferredSpeed = 1f
+    /** 每次起播/停止自增：异步 HTML 探测回来时用它判断结果是否还属于当前这次播放。 */
+    private var playGeneration = 0
 
     /** 明确的进度跳转（拖动进度条 / 跳句 / 广告跳过 / 循环回到开头）回调：新位置（毫秒）。 */
     var onSeek: ((Long) -> Unit)? = null
@@ -75,9 +79,30 @@ class PlaybackController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            lastError = error.errorCodeName + (error.message?.let { " · $it" } ?: "")
+            val request = currentRequest
+            val code = error.errorCodeName
+            val raw = code + (error.message?.let { " · $it" } ?: "")
+            lastError = PlaybackErrors.describe(code, isStream = request?.isStream == true) ?: raw
             publish()
+            // 电台流返回的可能是 HTML 维护页：后台探测确认后把提示换成更明确的「打开是网页」。
+            if (request != null && request.isStream && PlaybackErrors.mayBeHtmlResponse(code)) {
+                probeHtmlInBackground(request, playGeneration)
+            }
         }
+    }
+
+    /** 后台探测电台流地址是否返回 HTML 网页；确认后只在仍是同一次播放、仍处于出错态时更新提示。 */
+    private fun probeHtmlInBackground(request: PendingPlay, generation: Int) {
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        Thread({
+            if (!PlaybackErrors.probeHtml(request.url)) return@Thread
+            mainExecutor.execute {
+                if (generation != playGeneration) return@execute
+                if (currentRequest?.url != request.url || lastError == null) return@execute
+                lastError = PlaybackErrors.HTML_STREAM
+                publish()
+            }
+        }, "playback-html-probe").apply { isDaemon = true }.start()
     }
 
     fun connect() {
@@ -145,6 +170,7 @@ class PlaybackController(
             album = subtitle.ifBlank { null },
             startMs = 0L,
             speed = 1f,
+            isStream = true,
         )
         preferredSpeed = 1f
         lastError = null
@@ -159,6 +185,8 @@ class PlaybackController(
 
     private fun startInternal(request: PendingPlay) {
         val c = controller ?: return
+        currentRequest = request
+        playGeneration++
         lastError = null
         val item = MediaItem.Builder()
             .setUri(request.url)
@@ -221,6 +249,8 @@ class PlaybackController(
     /** 停止播放并清空当前媒体（清空收听进度时避免后台继续把旧位置写回）。 */
     fun stopAndClear() {
         IcyMetadataBus.clear()
+        currentRequest = null
+        playGeneration++
         val c = controller ?: return
         c.stop()
         c.clearMediaItems()
@@ -271,5 +301,7 @@ class PlaybackController(
         controller = null
         connecting = false
         pending = null
+        currentRequest = null
+        playGeneration++
     }
 }
