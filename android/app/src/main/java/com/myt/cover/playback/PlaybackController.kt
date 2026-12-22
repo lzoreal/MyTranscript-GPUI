@@ -183,7 +183,7 @@ class PlaybackController(
         if (c.isPlaying) {
             c.pause()
         } else {
-            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
+            restartIfStopped(c)
             c.play()
         }
     }
@@ -194,8 +194,22 @@ class PlaybackController(
 
     fun play() {
         val c = controller ?: return
-        if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
+        restartIfStopped(c)
         c.play()
+    }
+
+    /**
+     * ExoPlayer 在播完（STATE_ENDED，例如直播流被服务端断开）或出错/被停（STATE_IDLE）后不会自动重新准备，
+     * 这时直接 play() 播不起来（按钮像没响应）：ENDED 先回到开头重开，IDLE 有媒体就重新 prepare()。
+     */
+    private fun restartIfStopped(c: MediaController) {
+        when (c.playbackState) {
+            Player.STATE_ENDED -> {
+                c.seekTo(0L)
+                c.prepare()
+            }
+            Player.STATE_IDLE -> if (c.mediaItemCount > 0) c.prepare()
+        }
     }
 
     fun seekTo(positionMs: Long) {
