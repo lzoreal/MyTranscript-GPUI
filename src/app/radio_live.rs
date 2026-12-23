@@ -1,13 +1,11 @@
-//! 直播电台会话：多线路起播、在播曲目/节目单轮询、回听、歌词与手动切线。
+//! 直播电台会话：多线路起播、在播曲目/节目单轮询、歌词与手动切线。
 //!
-//! 规则与 Android `RadioReplay`/`RadioLyrics`/`AppViewModel` 共用同一套上游协议
+//! 规则与 Android `RadioLyrics`/`AppViewModel` 共用同一套上游协议
 //! （实现见 `crate::feed::radio_live`）；这里只负责把结果接到桌面播放引擎与 `Library.radio_live`。
 
 use crate::app::*;
 use crate::events::AppEvent;
-use crate::feed::{
-    self, RadioLiveState, RadioNowPlaying, RadioReplayProgram, RadioReplayTrack, Station, now_ms,
-};
+use crate::feed::{self, RadioLiveState, RadioNowPlaying, Station, now_ms};
 use gpui::Context;
 
 impl AppState {
@@ -56,10 +54,6 @@ impl AppState {
             live.schedule_loading = false;
             live.schedule_error.clear();
             live.schedule_for.clear();
-            live.replay_title.clear();
-            live.replay = None;
-            live.replay_seq += 1;
-            live.replay_loading = false;
             live.lyrics.clear();
             live.lyrics_synced = false;
             live.lyrics_for.clear();
@@ -188,81 +182,14 @@ impl AppState {
         cx.notify();
     }
 
-    /// 回听：拉某期节目的音频列表并在同一播放引擎里起播（非直播流，可拖动）。
-    pub fn play_radio_replay(
-        &mut self,
-        station: &Station,
-        program: &RadioReplayProgram,
-        cx: &mut Context<Self>,
-    ) {
-        if station.replay_api.trim().is_empty() {
-            self.toast("这个台暂不支持回听".to_string(), cx);
-            return;
-        }
-        if program.end_sec > now_ms() / 1000 {
-            self.toast("节目还没结束".to_string(), cx);
-            return;
-        }
-        let seq = {
-            let live = self.library.radio_live_mut();
-            live.replay_seq += 1;
-            live.replay_loading = true;
-            live.replay_title = program.title.clone();
-            live.replay = None;
-            live.replay_seq
-        };
-        let sid = self.library.radio_live().station_id.clone();
-        let tx = self.rt.bus().sender();
-        let st = station.clone();
-        let prog = program.clone();
-        let audio = self.rt.audio().clone();
-        let title = format!("{} · {}", program.title, station.name);
-        crate::task::spawn("radio-replay", move || {
-            let track = feed::fetch_replay(&st, &prog);
-            if let Some(t) = &track {
-                audio.set_eq(0);
-                audio.play_routes(&t.urls, &title, 0);
-            }
-            let _ = tx.send(AppEvent::RadioReplay {
-                station_id: sid,
-                seq,
-                track,
-            });
-        });
-        self.toast(format!("正在准备回听：{}", program.title), cx);
-        cx.notify();
-    }
-
     /// 电台会话被别的播放替换时清掉直播态（保留函数名给播放路径调用）。
     pub fn reset_radio_live(&mut self) {
         let live = self.library.radio_live_mut();
         *live = RadioLiveState::default();
     }
 
-    /// UI 便捷读取：当前是否在回听。
-    pub fn radio_is_replay(&self) -> bool {
-        self.library.live() && self.library.radio_live().replay.is_some()
-    }
-
-    /// 在播曲目（回听时用回听标题/封面冒充在播展示）。
+    /// 当前在播曲目。
     pub fn radio_now(&self) -> Option<RadioNowPlaying> {
-        let live = self.library.radio_live();
-        if let Some(r) = &live.replay {
-            return Some(RadioNowPlaying {
-                station_id: live.station_id.clone(),
-                title: r.title.clone(),
-                artist: r.subtitle.clone(),
-                album: String::new(),
-                cover_url: r.cover_url.clone(),
-                source: "replay".to_string(),
-                fetched_at_ms: now_ms(),
-            });
-        }
-        live.now.clone()
-    }
-
-    /// 回听曲目（播放器底部显示回听标记用）。
-    pub fn radio_replay_track(&self) -> Option<RadioReplayTrack> {
-        self.library.radio_live().replay.clone()
+        self.library.radio_live().now.clone()
     }
 }

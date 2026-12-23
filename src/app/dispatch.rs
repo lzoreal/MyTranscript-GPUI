@@ -572,24 +572,6 @@ impl AppState {
                 }
                 true
             }
-            AppEvent::RadioReplay {
-                station_id,
-                seq,
-                track,
-            } => {
-                let live = self.library.radio_live_mut();
-                if live.station_id == station_id && live.replay_seq == seq {
-                    live.replay_loading = false;
-                    match track {
-                        Some(t) => live.replay = Some(t),
-                        None => {
-                            live.replay = None;
-                            live.replay_title.clear();
-                        }
-                    }
-                }
-                true
-            }
             AppEvent::RadioLyrics { key, lyrics } => {
                 let live = self.library.radio_live_mut();
                 if live.lyrics_for == key {

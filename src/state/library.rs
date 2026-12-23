@@ -60,7 +60,7 @@ pub struct Library {
     radio_tag: String,
     radio_favs: Vec<crate::feed::Station>,
     my_stations: Vec<crate::feed::Station>,
-    /// 直播电台会话态：当前在播曲目、节目单、回听、歌词（只驻内存，不落盘）。
+    /// 直播电台会话态：当前在播曲目、节目单、歌词（只驻内存，不落盘）。
     radio_live: crate::feed::RadioLiveState,
 
     // —— 学习 / 笔记 / 摘录 ——

@@ -96,8 +96,6 @@ struct SharedSeedRow {
     #[serde(default)]
     now_playing_config: Option<String>,
     #[serde(default)]
-    replay_api: Option<String>,
-    #[serde(default)]
     meta_type: Option<String>,
     #[serde(default)]
     lyrics_offset_ms: Option<i64>,
@@ -193,7 +191,6 @@ fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
                 alt_urls: row.alt_urls.unwrap_or_default(),
                 epg_config: row.epg_config.unwrap_or_default(),
                 now_playing_config: row.now_playing_config.unwrap_or_default(),
-                replay_api: row.replay_api.unwrap_or_default(),
                 meta_type: row.meta_type.unwrap_or_default(),
                 lyrics_offset_ms: row.lyrics_offset_ms.unwrap_or(0),
                 hq: row.hq.unwrap_or(false),

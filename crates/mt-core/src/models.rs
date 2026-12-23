@@ -253,9 +253,6 @@ pub struct Station {
     /// COOL 声明式在播曲目配置（JSON 字符串）。
     #[serde(default)]
     pub now_playing_config: String,
-    /// COOL 往期回听接口（如 `/api/replay`）。
-    #[serde(default)]
-    pub replay_api: String,
     #[serde(default)]
     pub meta_type: String,
     /// 歌词与歌曲开始时间的对齐偏移（毫秒）。

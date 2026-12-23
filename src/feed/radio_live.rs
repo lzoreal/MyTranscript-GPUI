@@ -1,4 +1,4 @@
-//! 电台直播元数据：对齐 Android 的通用 EPG / 在播曲目 / 回听 / 歌词能力。
+//! 电台直播元数据：对齐 Android 的通用 EPG / 在播曲目 / 歌词能力。
 //!
 //! COOL Radio 目录里的 `now_playing_config` / `epg_config` 是声明式 JSON 规则，这里在桌面端
 //! 复用同一套语义（与 `android/.../RadioNowPlayingConfig.kt`、`RadioEpg.kt` 对等）；
@@ -35,24 +35,6 @@ impl RadioNowPlaying {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct RadioReplayProgram {
-    pub title: String,
-    pub start_sec: i64,
-    pub end_sec: i64,
-    pub desc: String,
-    pub cover_url: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct RadioReplayTrack {
-    pub urls: Vec<String>,
-    pub duration_sec: i64,
-    pub title: String,
-    pub subtitle: String,
-    pub cover_url: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
 pub struct RadioLyricLine {
     pub time_ms: i64,
     pub text: String,
@@ -81,7 +63,7 @@ pub struct RadioSchedule {
     pub fetched_at_ms: i64,
 }
 
-/// 直播电台的会话态（当前在播、节目单、回听、歌词、线路）；只驻内存，不落盘。
+/// 直播电台的会话态（当前在播、节目单、歌词、线路）；只驻内存，不落盘。
 #[derive(Clone, Debug, Default)]
 pub struct RadioLiveState {
     pub station_id: String,
@@ -91,10 +73,6 @@ pub struct RadioLiveState {
     pub schedule_loading: bool,
     pub schedule_error: String,
     pub schedule_for: String,
-    pub replay_title: String,
-    pub replay: Option<RadioReplayTrack>,
-    pub replay_seq: u64,
-    pub replay_loading: bool,
     pub lyrics: Vec<RadioLyricLine>,
     pub lyrics_synced: bool,
     pub lyrics_for: String,
@@ -1177,190 +1155,6 @@ pub fn fetch_now_playing(station: &Station) -> Option<RadioNowPlaying> {
     parse_now_playing(&cfg, &raw, &station.id, now, "电台实时元数据", &vars, &url)
 }
 
-// ---------- 回听 ----------
-
-fn java_hash(s: &str) -> i32 {
-    let mut h: i32 = 0;
-    for u in s.encode_utf16() {
-        h = h.wrapping_mul(31).wrapping_add(u as i32);
-    }
-    h
-}
-
-pub fn sid_of(station: &Station) -> String {
-    let id = station.id.trim();
-    let Some(bare) = id.strip_prefix("cooltv:") else {
-        return id.to_string();
-    };
-    let suffix = format!("_{:x}", java_hash(&station.url) as u32);
-    bare.strip_suffix(&suffix).unwrap_or(bare).to_string()
-}
-
-pub fn replay_url(station: &Station, start_sec: i64, end_sec: i64) -> Option<String> {
-    let raw = station.replay_api.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let base = if raw.starts_with("http://") || raw.starts_with("https://") {
-        raw.to_string()
-    } else if raw.starts_with('/') {
-        format!("https://cooltv.top{raw}")
-    } else {
-        format!("https://cooltv.top/{raw}")
-    };
-    let sid = pct_encode(&sid_of(station));
-    let sep = if base.contains('?') { '&' } else { '?' };
-    Some(format!("{base}{sep}sid={sid}&s={start_sec}&e={end_sec}"))
-}
-
-pub fn replay_day_url(station: &Station, day: &str) -> Option<String> {
-    let raw = station.replay_api.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let base = if raw.starts_with("http://") || raw.starts_with("https://") {
-        raw.to_string()
-    } else if raw.starts_with('/') {
-        format!("https://cooltv.top{raw}")
-    } else {
-        format!("https://cooltv.top/{raw}")
-    };
-    let prefix = base.trim_end_matches('/');
-    Some(format!(
-        "{prefix}/day?sid={}&d={day}",
-        pct_encode(&sid_of(station))
-    ))
-}
-
-pub fn parse_replay_track(raw: &str) -> Option<RadioReplayTrack> {
-    let root = parse_json_lenient(raw)?;
-    if !root.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-        return None;
-    }
-    let mut urls: Vec<String> = Vec::new();
-    if let Some(arr) = root.get("urls").and_then(Value::as_array) {
-        for v in arr {
-            let u = v.as_str().unwrap_or("").trim();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                urls.push(u.to_string());
-            }
-        }
-    } else {
-        for u in root
-            .get("url")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .split(',')
-        {
-            let u = u.trim();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                urls.push(u.to_string());
-            }
-        }
-    }
-    if urls.is_empty() {
-        return None;
-    }
-    urls.dedup();
-    Some(RadioReplayTrack {
-        urls,
-        duration_sec: root.get("dur").and_then(Value::as_i64).unwrap_or(0).max(0),
-        title: root
-            .get("title")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_string(),
-        subtitle: root
-            .get("subtitle")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_string(),
-        cover_url: String::new(),
-    })
-}
-
-pub fn parse_replay_day_rows(raw: &str, tz: &jiff::tz::TimeZone) -> Vec<RadioReplayProgram> {
-    let Some(root) = parse_json_lenient(raw) else {
-        return Vec::new();
-    };
-    if !root.get("ok").and_then(Value::as_bool).unwrap_or(true) {
-        return Vec::new();
-    }
-    let Some(rows) = root.get("rows").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for row in rows {
-        let Some(arr) = row.as_array() else {
-            continue;
-        };
-        let Some(start) = arr
-            .first()
-            .and_then(|v| parse_time_ms(v, tz))
-            .map(|ms| ms / 1000)
-        else {
-            continue;
-        };
-        let Some(end) = arr
-            .get(1)
-            .and_then(|v| parse_time_ms(v, tz))
-            .map(|ms| ms / 1000)
-        else {
-            continue;
-        };
-        if end <= start {
-            continue;
-        }
-        let title = arr
-            .get(2)
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let cover = arr
-            .get(3)
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| arr.get(4).and_then(Value::as_str))
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        out.push(RadioReplayProgram {
-            title: if title.is_empty() {
-                "未知节目".to_string()
-            } else {
-                title
-            },
-            start_sec: start,
-            end_sec: end,
-            desc: arr
-                .get(5)
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim()
-                .to_string(),
-            cover_url: if cover.starts_with("https://") {
-                cover
-            } else {
-                String::new()
-            },
-        });
-    }
-    out.sort_by_key(|p| p.start_sec);
-    out
-}
-
-pub fn fetch_replay(station: &Station, program: &RadioReplayProgram) -> Option<RadioReplayTrack> {
-    let url = replay_url(station, program.start_sec, program.end_sec)?;
-    let raw = http_request("GET", &url, &[], None)?;
-    let mut track = parse_replay_track(&raw)?;
-    track.title = program.title.clone();
-    track.cover_url = program.cover_url.clone();
-    Some(track)
-}
-
 // ---------- 歌词 ----------
 
 pub fn lyrics_search_url(artist: &str, title: &str) -> Option<String> {
@@ -2179,63 +1973,6 @@ pub fn fetch_epg(station: &Station, now: i64) -> Option<RadioSchedule> {
 mod tests {
     use super::*;
 
-    fn station() -> Station {
-        Station {
-            id: format!(
-                "cooltv:bbc_radio_one_{:x}",
-                java_hash("https://icecast.bbc.co.uk/radio1") as u32
-            ),
-            name: "BBC Radio 1".into(),
-            url: "https://icecast.bbc.co.uk/radio1".into(),
-            replay_api: "/api/replay".into(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn sid_restores_from_catalog_id() {
-        assert_eq!(sid_of(&station()), "bbc_radio_one");
-    }
-
-    #[test]
-    fn replay_urls_encode_sid_and_range() {
-        let u = replay_url(&station(), 1_700_000_000, 1_700_003_600).unwrap();
-        assert_eq!(
-            u,
-            "https://cooltv.top/api/replay?sid=bbc_radio_one&s=1700000000&e=1700003600"
-        );
-        let mut s = station();
-        s.replay_api = "https://radio.example/api/replay".into();
-        assert_eq!(
-            replay_url(&s, 1, 2).unwrap(),
-            "https://radio.example/api/replay?sid=bbc_radio_one&s=1&e=2"
-        );
-        s.replay_api.clear();
-        assert!(replay_url(&s, 1, 2).is_none());
-    }
-
-    #[test]
-    fn replay_track_accepts_array_and_rejects_bad_urls() {
-        let t = parse_replay_track(r#"{"ok":true,"urls":["https://a.example/1.mp3","https://a.example/2.mp3"],"dur":3600}"#).unwrap();
-        assert_eq!(t.urls.len(), 2);
-        assert_eq!(t.duration_sec, 3600);
-        assert!(parse_replay_track(r#"{"ok":false}"#).is_none());
-        assert!(parse_replay_track(r#"{"ok":true,"urls":["javascript:alert(1)"]}"#).is_none());
-    }
-
-    #[test]
-    fn replay_day_rows_parse_epoch() {
-        let tz = tz_of("Asia/Shanghai", "UTC");
-        let rows = parse_replay_day_rows(
-            r#"{"ok":true,"rows":[[1700000000,1700003600,"Breakfast Show","https://i.example/a.jpg","","desc"]]}"#,
-            &tz,
-        );
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].title, "Breakfast Show");
-        assert_eq!(rows[0].cover_url, "https://i.example/a.jpg");
-        assert_eq!(rows[0].end_sec - rows[0].start_sec, 3600);
-    }
-
     #[test]
     fn lrc_parses_offset_multi_tags_and_order() {
         let lrc = "[ar:Artist]\n[offset:-500]\n[00:12.50][00:42.50]Chorus\n[00:05.00]First line\n[00:20.00]\n";
@@ -2405,33 +2142,12 @@ mod tests {
             sched.as_ref().map(|s| (s.day.as_str(), s.programs.len()))
         );
 
-        let mut track = None;
-        for k in 1..=24i64 {
-            let end = now / 1000 - (k - 1) * 600 - 120;
-            let prog = RadioReplayProgram {
-                title: "smoke".into(),
-                start_sec: end - 600,
-                end_sec: end,
-                desc: String::new(),
-                cover_url: String::new(),
-            };
-            if let Some(t) = fetch_replay(&zj, &prog) {
-                track = Some(t);
-                break;
-            }
-        }
-        println!(
-            "[replay 1322] {:?}",
-            track.as_ref().map(|t| (t.urls.len(), t.duration_sec))
-        );
-
         let ly = fetch_lyrics("Ed Sheeran", "Shape of You");
         println!(
             "[lyrics] {:?}",
             ly.as_ref().map(|l| (l.synced, l.lines.len()))
         );
 
-        assert!(track.is_some(), "近期回听窗口应至少命中一段");
         assert!(
             ly.as_ref().map(|l| !l.lines.is_empty()).unwrap_or(false),
             "LRCLIB 应能返回歌词"

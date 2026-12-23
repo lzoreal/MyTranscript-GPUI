@@ -1,13 +1,13 @@
 //! 播放器覆盖层、底部浮层、单集页。
 use crate::app::{AppState, Page};
-use crate::feed::{self, RadioReplayProgram};
+use crate::feed;
 use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Context, Div, div, px};
 impl AppState {
-    /// 电台直播时的播放器：台标 / 在播歌曲封面、在播元数据、节目单（含回听）、歌词与线路切换。
+    /// 电台直播时的播放器：台标 / 在播歌曲封面、在播元数据、节目单、歌词与线路切换。
     pub(crate) fn live_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let name = if self.library.live_name().is_empty() {
             "电台".to_string()
@@ -17,7 +17,6 @@ impl AppState {
         let station = self.active_station();
         let live = self.library.radio_live().clone();
         let now = self.radio_now();
-        let is_replay = live.replay.is_some();
         let route_total = self.rt.audio().route_total() as usize;
         let route_index = self.rt.audio().route_index() as usize;
         let playing = self.library.playing();
@@ -58,12 +57,10 @@ impl AppState {
             ui::cover(self.rt.art(), &initial, 200., &name, 78.)
         };
 
-        // 文案：回听显示节目名；直播有在播歌曲时主标题给歌名、副标题给台·艺人
+        // 文案：直播有在播歌曲时主标题给歌名、副标题给台·艺人
         let song_title = now.as_ref().map(|n| n.title.clone()).unwrap_or_default();
         let song_artist = now.as_ref().map(|n| n.artist.clone()).unwrap_or_default();
-        let (heading, subtitle) = if is_replay {
-            (live.replay_title.clone(), format!("{name} · 回听"))
-        } else if !song_title.trim().is_empty() {
+        let (heading, subtitle) = if !song_title.trim().is_empty() {
             (
                 song_title.clone(),
                 if song_artist.trim().is_empty() {
@@ -160,11 +157,7 @@ impl AppState {
                             .child(ui::tracked("NOW PLAYING")),
                     ),
             )
-            .child(if is_replay {
-                chip("REPLAY", p.accent, p.accent.opacity(0.14))
-            } else {
-                chip("LIVE", p.status(), p.status().opacity(0.14))
-            });
+            .child(chip("LIVE", p.status(), p.status().opacity(0.14)));
 
         // 电平条跟着播放状态动：每 250ms 重绘一次，相位来自已播秒数
         let phase = (self.library.elapsed() * 4.) as usize;
@@ -219,7 +212,7 @@ impl AppState {
                         cx.notify();
                     })),
             );
-        if !is_replay && route_total > 1 {
+        if route_total > 1 {
             controls = controls.child(
                 ui::pill_button(
                     self.rt.motion(),
@@ -270,16 +263,10 @@ impl AppState {
             lyrics_panel = Some(col);
         }
 
-        // 节目单：当前节目高亮，已结束且电台支持回听时可点
+        // 节目单：当前节目高亮，已结束节目弱化展示
         let mut sched_panel: Option<Div> = None;
         if let Some(sched) = &live.schedule {
             let now_min = feed::minutes_now_in(&sched.zone_id, feed::now_ms());
-            let day_start = feed::day_start_secs(&sched.day).unwrap_or(0);
-            let can_replay = station
-                .as_ref()
-                .map(|s| !s.replay_api.trim().is_empty())
-                .unwrap_or(false);
-            let st_for_click = station.clone();
             let mut col = div()
                 .flex()
                 .flex_col()
@@ -291,8 +278,7 @@ impl AppState {
                 .bg(p.surface())
                 .border_1()
                 .border_color(p.hair());
-            for (idx, prog) in sched.programs.iter().enumerate() {
-                let st_click = st_for_click.clone();
+            for prog in &sched.programs {
                 let is_now = now_min >= prog.start_min && now_min < prog.end_min;
                 let ended = now_min >= prog.end_min;
                 let time = format!("{:02}:{:02}", prog.start_min / 60, prog.start_min % 60);
@@ -320,7 +306,7 @@ impl AppState {
                             .min_w_0()
                             .truncate()
                             .text_size(px(12.5))
-                            .text_color(if ended && !can_replay { p.muted } else { p.ink })
+                            .text_color(if ended { p.muted } else { p.ink })
                             .child(title.clone()),
                     );
                 if !presenter.is_empty() {
@@ -339,40 +325,6 @@ impl AppState {
                             .text_color(p.accent)
                             .child(ui::tracked("直播中")),
                     );
-                } else if ended && can_replay {
-                    let replay_prog = RadioReplayProgram {
-                        title: prog.title.clone(),
-                        start_sec: day_start + prog.start_min as i64 * 60,
-                        end_sec: day_start + prog.end_min as i64 * 60,
-                        desc: String::new(),
-                        cover_url: String::new(),
-                    };
-                    let loading_this = live.replay_loading
-                        && live.replay_title == prog.title
-                        && live.replay_seq > 0;
-                    let label =
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.accent)
-                            .child(if loading_this {
-                                "准备中…"
-                            } else {
-                                "回听"
-                            });
-                    row = row.child(label);
-                    col = col.child(
-                        div()
-                            .id(("live-replay", idx))
-                            .cursor_pointer()
-                            .rounded(p.r(2.))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(st) = &st_click {
-                                    this.play_radio_replay(st, &replay_prog, cx);
-                                }
-                            }))
-                            .child(row),
-                    );
-                    continue;
                 }
                 col = col.child(row);
             }
@@ -429,12 +381,8 @@ impl AppState {
                     .child(
                         div()
                             .text_size(px(9.5))
-                            .text_color(if is_replay { p.accent } else { p.status() })
-                            .child(ui::tracked(if is_replay {
-                                "ON AIR · 回听"
-                            } else {
-                                "ON AIR · 直播"
-                            })),
+                            .text_color(p.status())
+                            .child(ui::tracked("ON AIR · 直播")),
                     )
                     .child(
                         div()

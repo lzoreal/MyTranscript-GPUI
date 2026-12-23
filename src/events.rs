@@ -124,12 +124,6 @@ pub enum AppEvent {
         station_id: String,
         schedule: Option<crate::feed::RadioSchedule>,
     },
-    /// 直播电台回听音频列表回包。
-    RadioReplay {
-        station_id: String,
-        seq: u64,
-        track: Option<crate::feed::RadioReplayTrack>,
-    },
     /// 在播歌曲歌词回包（`key` = 艺人|歌名）。
     RadioLyrics {
         key: String,
@@ -312,7 +306,6 @@ impl AppEvent {
             Self::RadioMix(_) => "radio-mix",
             Self::RadioNowPlaying { .. } => "radio-now-playing",
             Self::RadioSchedule { .. } => "radio-schedule",
-            Self::RadioReplay { .. } => "radio-replay",
             Self::RadioLyrics { .. } => "radio-lyrics",
             Self::HotkeyFail { .. } => "hotkey-fail",
             Self::HotkeyOk { .. } => "hotkey-ok",
