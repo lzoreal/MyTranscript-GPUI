@@ -839,19 +839,15 @@ impl AppState {
             .child(off_rows);
 
         let big = big_card(p)
-            .child(sechead(p, "界面", "正文与底栏怎么显示"))
+            .child(sechead(p, "界面", ""))
             .child(cards)
-            .child(
-                div()
-                    .mt(px(22.))
-                    .child(sechead(p, "播完之后", "自动续播到哪里")),
-            )
+            .child(div().mt(px(22.)).child(sechead(p, "播完之后", "")))
             .child(bc);
 
         let sleep_active =
             self.prefs.sleep_episode() || self.prefs.sleep_chapter() || self.prefs.sleep_min() > 0;
         let sleepp = indep_card(p)
-            .child(sechead(p, "睡眠定时", "结束后自动暂停"))
+            .child(sechead(p, "睡眠定时", ""))
             .child(sleep)
             .child(
                 div()

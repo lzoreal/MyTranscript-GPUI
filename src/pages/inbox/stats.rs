@@ -310,9 +310,9 @@ impl AppState {
                 // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
                 .gap(if p.pack.poster() { px(32.) } else { px(0.) })
                 .mb(px(16.))
-                .child(ui::kv_card(p, "累计收听", &v_total, "按播放位置估算"))
-                .child(ui::kv_card(p, "听过的单集", &v_eps, "有播放记录"))
-                .child(ui::kv_card(p, "听完", &v_fin, "接近结尾"))
+                .child(ui::kv_card(p, "累计收听", &v_total, ""))
+                .child(ui::kv_card(p, "听过的单集", &v_eps, ""))
+                .child(ui::kv_card(p, "听完", &v_fin, ""))
         };
 
         // —— 卡一：听最多的节目（集数按单集 ID 去重；秒数也按单集时长封顶，
@@ -705,7 +705,6 @@ impl AppState {
                 (capped(&id, total_raw) as f64 * raw as f64 / total_raw as f64).round() as u32;
             months[mi] += share;
         }
-        let year_count = year_eps.len() as u32;
         let year_sec: u32 = year_eps.iter().map(|(id, sec)| capped(id, *sec)).sum();
         let year_finished = year_eps
             .iter()
@@ -727,18 +726,8 @@ impl AppState {
             .items_stretch()
             .gap(px(if p.pack.poster() { 32. } else { 14. }))
             .mb(px(16.))
-            .child(ui::kv_card(
-                p,
-                "这一年听了",
-                &fmt_hours(year_sec),
-                &format!("{} 集有记录", year_count),
-            ))
-            .child(ui::kv_card(
-                p,
-                "听完",
-                &year_finished.to_string(),
-                "接近结尾",
-            ))
+            .child(ui::kv_card(p, "这一年听了", &fmt_hours(year_sec), ""))
+            .child(ui::kv_card(p, "听完", &year_finished.to_string(), ""))
             .child(ui::kv_card(
                 p,
                 "最忙月份",

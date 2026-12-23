@@ -264,25 +264,6 @@ impl AppState {
         }
 
         if q.is_empty() {
-            body = body.child(
-                div()
-                    .mt(px(14.))
-                    .when(poster, |d| d.mb(px(14.)))
-                    .child(Self::con_empty(
-                        p,
-                        "",
-                        Some(
-                            ui::pill_button(self.rt.motion(), p, "去发现页添加新播客", false)
-                                .id("sq-discover")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.go(Page::Discover, cx);
-                                }))
-                                .into_any_element(),
-                        ),
-                        220.,
-                        16.,
-                    )),
-            );
         } else if rows.is_empty() && shows.is_empty() {
             body = body.child(
                 div().mt(px(14.)).child(Self::con_empty(
