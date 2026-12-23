@@ -120,7 +120,7 @@ const pages = [
     page: 'reader', ref: 'self-immersive', self: true, limit: 3, env: 'MYT_PAUSE=1;MYT_AT=51;MYT_IMMERSIVE=1', settle: 2000,
   },
   // —— 海报墙主题（ct-pack-folia-poster）自回归基线（self）——
-  // 2026-12-18 决策：海报墙美学评审（docs/海报墙美学一致性评审.md）落地后，海报墙页
+  // 2026-12-18 决策：海报墙美学评审（docs/reviews/海报墙美学一致性评审.md）落地后，海报墙页
   // 不再对真壳叠图——「去容器 / 暗房底 / 印在海报上」这类改动是有意偏离 1:1 的，
   // 对真壳算差只会把正确的方向判红。改为比对 shots/self/self-poster-*.png（我们自己的上一版），
   // 只守回归。console 等其它主题仍走上面对真壳的条目，逐像素 1:1 的要求不变。

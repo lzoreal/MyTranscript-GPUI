@@ -1,3 +1,5 @@
+> **历史，非规范。2026-12-13 ～ 12-15 的逐页对照明细；现行门禁以 `tools/gate.mjs` 与 `shots/` 为准。**
+
 # MyTranscript：GPUI 重写 vs Windows 真壳 全量 1:1 对照
 
 口径：真壳 = `D:\MyTranscript`（Tauri v2 + WebView2）当前运行实例，CDP 钉 1120×700、DPR=1 截图；

@@ -37,7 +37,6 @@ const ALLOWED_FILES = new Set([
   "build.rs",
   "Cargo.lock",
   "Cargo.toml",
-  "COMPARE-1TO1.md",
   "README.md",
   "rust-toolchain.toml",
   "rustfmt.toml",

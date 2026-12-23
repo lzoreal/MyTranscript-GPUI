@@ -1,3 +1,5 @@
+> **历史，非规范。逐轮排查日志；现行有效结论与可复用排查法见 `android/ALIGNMENT.md`。**
+
 # Android 对齐手机原型：状态与交互审计
 
 对照对象：`D:\MyTranscript\prototypes\cover-tint-2026`
