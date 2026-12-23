@@ -125,7 +125,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -133,8 +133,8 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         icon = MpIconKind.Back,
                         contentDescription = "返回",
                         onClick = { vm.handleBack() },
-                        size = 38.dp,
-                        iconSize = 20.dp,
+                        size = 36.dp,
+                        iconSize = 18.dp,
                         glass = true,
                     )
                     CircleButton(
@@ -143,74 +143,78 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         onClick = {
                             shareText(context, "${show.name} — ${show.host} · ${show.freq} · ${show.cat}")
                         },
-                        size = 38.dp,
-                        iconSize = 19.dp,
+                        size = 36.dp,
+                        iconSize = 18.dp,
                         glass = true,
                     )
                 }
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 42.dp, bottom = 190.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp),
                 ) {
                     item(key = "head") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CoverImage(
-                                show = show,
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .cleanClick {
-                                        val latest = vm.episodesOf(show.id).firstOrNull()
-                                        if (latest != null) vm.openEpisode(latest.id)
-                                    },
-                                shape = RoundedCornerShape(14.dp),
-                                monoSize = 26.sp,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = show.name,
-                                    color = Tokens.T1,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    lineHeight = 23.sp,
-                                    letterSpacing = (-0.5).sp,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CoverImage(
+                                    show = show,
+                                    modifier = Modifier
+                                        .size(96.dp)
+                                        .cleanClick {
+                                            val latest = vm.episodesOf(show.id).firstOrNull()
+                                            if (latest != null) vm.openEpisode(latest.id)
+                                        },
+                                    shape = RoundedCornerShape(14.dp),
+                                    monoSize = 28.sp,
                                 )
-                                Text(
-                                    text = "${show.host} · ${show.freq} · ${show.cat}",
-                                    color = Tokens.T2,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    PrimaryPill(
-                                        text = "最新一集",
-                                        icon = MpIconKind.Play,
-                                        onClick = { vm.playShowLatest(show.id) },
-                                        height = 32.dp,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.weight(1f),
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = show.name,
+                                        color = Tokens.T1,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        lineHeight = 28.sp,
+                                        letterSpacing = (-0.3).sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    val subscribed = vm.isSubscribed(show.id)
-                                    PrimaryPill(
-                                        text = if (subscribed) "已订阅" else "订阅",
-                                        onClick = { vm.toggleSubscription(show.id) },
-                                        primary = false,
-                                        height = 32.dp,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.weight(1f),
+                                    Text(
+                                        text = "${show.host} · ${show.freq} · ${show.cat}",
+                                        color = Tokens.T2,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 18.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 4.dp),
                                     )
                                 }
+                            }
+                            // 2 枚等宽主按钮独立成行（对齐样张 05），不再挤在封面右侧的小胶囊里。
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PrimaryPill(
+                                    text = "最新一集",
+                                    icon = MpIconKind.Play,
+                                    onClick = { vm.playShowLatest(show.id) },
+                                    height = 44.dp,
+                                    fontSize = 14.5.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val subscribed = vm.isSubscribed(show.id)
+                                PrimaryPill(
+                                    text = if (subscribed) "已订阅" else "订阅",
+                                    onClick = { vm.toggleSubscription(show.id) },
+                                    primary = false,
+                                    height = 44.dp,
+                                    fontSize = 14.5.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
@@ -241,17 +245,17 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                         text = label,
                                         selected = tab == key,
                                         onClick = { tab = key },
-                                        height = 30.dp,
-                                        horizontalPadding = 13.dp,
+                                        height = 36.dp,
+                                        horizontalPadding = 15.dp,
                                     )
                                 }
                                 CircleButton(
                                     icon = MpIconKind.Search,
                                     contentDescription = "搜索节目与单集",
                                     onClick = onSearch,
-                                    size = 30.dp,
-                                    width = 40.dp,
-                                    iconSize = 16.dp,
+                                    size = 36.dp,
+                                    width = 36.dp,
+                                    iconSize = 17.dp,
                                     background = Tokens.A10,
                                 )
                             }
@@ -327,7 +331,8 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
             Text(
                 text = "${episode.dateLabel} · ${formatDurationLabel(episode.durationSec)}",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 maxLines = 1,
             )
             if (hasTranscript) {
@@ -347,12 +352,12 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
         Text(
             text = episode.title,
             color = Tokens.T1,
-            fontSize = 15.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = 20.sp,
+            lineHeight = 21.sp,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
         if (partial) {
             EpisodeCardProgress(vm, episode)
@@ -378,7 +383,7 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
                 onClick = { vm.addToQueue(episode) },
                 primary = false,
                 height = 29.dp,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
             )
             Spacer(Modifier.weight(1f))
             Box(
