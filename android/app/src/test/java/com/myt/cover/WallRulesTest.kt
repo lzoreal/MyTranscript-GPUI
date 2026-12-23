@@ -74,4 +74,24 @@ class WallRulesTest {
         assertEquals(1, WallRules.radioContentIndex(bigPool, 0, 0, 1, 4))
         assertEquals(4, WallRules.radioContentIndex(bigPool, 1, 0, 0, 3))
     }
+
+    @Test
+    fun radioUniformIndexFillsDenseFourColumnRowsInOrder() {
+        // 电台墙密排：每行恒 4 个 1 格瓦片，按行优先顺序铺排，负坐标同样落回池内。
+        assertEquals(0, WallRules.radioUniformIndex(0, 2, 1, 3))
+        assertEquals(0, WallRules.radioUniformIndex(14, 0, 0, 0))
+        assertEquals(3, WallRules.radioUniformIndex(14, 0, 0, 3))
+        assertEquals(4, WallRules.radioUniformIndex(14, 1, 0, 0))
+        assertEquals(5, WallRules.radioUniformIndex(14, 1, 0, 1))
+        assertEquals(4, WallRules.radioUniformIndex(14, 0, 1, 0))
+        assertEquals(2, WallRules.radioUniformIndex(974, 0, 0, 2))
+        for (r in -3..5) {
+            for (b in -2..3) {
+                for (k in 0..3) {
+                    val idx = WallRules.radioUniformIndex(51, r, b, k)
+                    assertTrue(idx in 0 until 51)
+                }
+            }
+        }
+    }
 }

@@ -36,10 +36,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -297,7 +299,9 @@ private fun RadioWall(
         val heightPx = constraints.maxHeight.toFloat()
         val density = LocalDensity.current
         var previewCols by remember { mutableStateOf<Int?>(null) }
-        val activeCols = previewCols ?: vm.wallCols
+        // 电台墙自己的镜头档位，默认 4 栏密排；不写回播客墙的 vm.wallCols（播客封面墙保持原样）。
+        var radioCols by rememberSaveable { mutableIntStateOf(4) }
+        val activeCols = previewCols ?: radioCols
         val gapPx = with(density) { 3.dp.toPx() }
         val cellPx = WallRules.cellPx(widthPx, gapPx, activeCols)
         val pitch = WallRules.pitchPx(widthPx, gapPx, activeCols)
@@ -307,7 +311,7 @@ private fun RadioWall(
         // 手指平移时组合阶段零读取；拖拽每帧不再触发整面电台墙重组（对齐 WallScreen 写法）。
         val offsetXState = remember { mutableFloatStateOf(0f) }
         val offsetYState = remember { mutableFloatStateOf(0f) }
-        val colsState = rememberUpdatedState(vm.wallCols)
+        val colsState = rememberUpdatedState(radioCols)
         val gapState = rememberUpdatedState(gapPx)
         val widthState = rememberUpdatedState(widthPx)
         val openState = rememberUpdatedState(onOpen)
@@ -370,7 +374,7 @@ private fun RadioWall(
                             val ay = anchor.y.coerceAtLeast(0f)
                             offsetXState.floatValue = WallRules.anchoredOffset(offsetXState.floatValue, oldPitch, newPitch, ax)
                             offsetYState.floatValue = WallRules.anchoredOffset(offsetYState.floatValue, oldPitch, newPitch, ay)
-                            vm.applyWallCols(chosen)
+                            radioCols = chosen
                         }
                     }
                 }
@@ -392,7 +396,8 @@ private fun RadioWall(
                     },
             ) {
                 for (r in r0..r1) {
-                    val rowPattern = ROWS[((r % ROWS.size) + ROWS.size) % ROWS.size]
+                    // 电台墙每行都是 4 个等宽 1 格（密排，对齐电台墙样张），不再沿用播客墙的 2 格大块拼贴。
+                    val rowPattern = WallRules.RADIO_ROW
                     var offCols = 0
                     for (k in rowPattern.indices) {
                         val sp = rowPattern[k]
@@ -402,7 +407,7 @@ private fun RadioWall(
                             val col = b * WallRules.BLOCK_COLS + startOffset
                             if (col + sp - 1 < c0 || col > c1) continue
                             val station = stations[
-                                WallRules.radioContentIndex(stations.size, r, b, k, rowPattern.size)
+                                WallRules.radioUniformIndex(stations.size, r, b, k)
                             ]
                             val wPx = sp * cellPx + (sp - 1) * gapPx
                             val xPx = col * pitch - baseX
@@ -573,6 +578,17 @@ private fun RadioWallCell(
             ) {
                 // 台标大字已经足够识别，去掉每块重复的圆形电台小图标，把宽度让给台名（可换两行不截断）。
                 Column(Modifier.weight(1f)) {
+                    if (isLive && density != WallRules.Density.Big) {
+                        Text(
+                            text = "正在播",
+                            color = Tokens.Accent,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            modifier = Modifier.padding(bottom = 1.dp),
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = station.name,
@@ -581,7 +597,8 @@ private fun RadioWallCell(
                                 density == WallRules.Density.Big && wide -> 17.sp
                                 density == WallRules.Density.Big -> 15.sp
                                 wide -> 12.sp
-                                else -> 12.sp
+                                // 密排 1 格瓦片用 11sp 单行，和样张 11/15 一致，能多容 1-2 个字。
+                                else -> 11.sp
                             },
                             lineHeight = if (density == WallRules.Density.Big) 19.sp else 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -600,13 +617,14 @@ private fun RadioWallCell(
                             )
                         }
                     }
-                    if (density == WallRules.Density.Big) {
+                    if (density == WallRules.Density.Big || wide) {
                         Text(
                             text = stationNowLabel(station, isLive),
-                            color = Tokens.T2,
+                            color = if (isLive) Tokens.Accent else Tokens.T2,
                             fontSize = 10.sp,
                             lineHeight = 13.sp,
-                            maxLines = 2,
+                            fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = if (density == WallRules.Density.Big) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 1.dp),
                         )

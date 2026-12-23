@@ -53,6 +53,15 @@ object WallRules {
         return cycle * ROW_CYCLE_CELLS + ROW_CELL_PREFIX[inside]
     }
 
+    /** 电台墙专用均匀 4 栏行模板（每行 4 个等宽 1 格瓦片，不再穿插 2 格大块，对齐密排电台墙样张）。 */
+    val RADIO_ROW = intArrayOf(1, 1, 1, 1)
+
+    /** 电台墙无限循环取台：每行恒为 4 格，按行优先顺序铺排核心台。 */
+    fun radioUniformIndex(n: Int, r: Int, b: Int, k: Int): Int {
+        if (n <= 0) return 0
+        return mod(r * BLOCK_COLS + b * BLOCK_COLS + k, n)
+    }
+
     /**
      * 无限墙按 (r, 块组 b, 行内序号 k) 取池内电台。
      * 与首页封面墙一致按行顺序铺排：目录扩到近千台后，顶部仍是核心台与热门台，
