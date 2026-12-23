@@ -61,7 +61,6 @@ impl AppState {
                 .text_size(px(12.5))
                 .line_height(px(21.25))
                 .text_color(p.muted)
-                .child("该集没有章节信息。")
                 .child(
                     div()
                         .text_size(px(11.5))

@@ -65,7 +65,7 @@ impl AppState {
             p,
             crate::form::Field::AiBase,
             "AI 接口地址",
-            "选服务商会自动填默认地址；也可填完整 endpoint",
+            "",
             "https://api.openai.com/v1",
             174.,
             cx,
@@ -203,7 +203,7 @@ impl AppState {
         out = out.child(row(
             p,
             "讲解语言",
-            "释义、语法与整集摘要使用的语言",
+            "",
             div()
                 .id("study-lang")
                 .flex()
@@ -285,11 +285,6 @@ impl AppState {
             } else {
                 "未安装".to_string()
             };
-            let src = m
-                .source
-                .strip_prefix("https://")
-                .or_else(|| m.source.strip_prefix("http://"))
-                .unwrap_or(&m.source);
             let meta = div()
                 .flex()
                 .flex_col()
@@ -306,18 +301,10 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(2.))
-                        .text_size(px(12.5))
-                        .line_height(px(19.4))
+                        .text_size(px(12.))
+                        .line_height(px(18.))
                         .text_color(p.muted)
-                        .child(format!("{} · {}", m.desc, status)),
-                )
-                .child(
-                    div()
-                        .mt(px(3.))
-                        .text_size(px(11.))
-                        .line_height(px(17.6))
-                        .text_color(p.muted)
-                        .child(format!("{} · {}", m.license, src)),
+                        .child(status),
                 );
 
             let mut ops = div().flex().items_center().gap(px(4.)).flex_none();
@@ -479,9 +466,9 @@ impl AppState {
             let base = found.map(|m| m.name.clone()).unwrap_or_else(|| id.clone());
             let missing = found.map(|m| !m.installed).unwrap_or(true);
             if missing {
-                format!("{base}（未安装，会先下载） · 整集预转写会用这一档")
+                format!("{base}（未安装）")
             } else {
-                format!("{base} · 整集预转写会用这一档")
+                base
             }
         };
         out = out.child(
@@ -553,57 +540,17 @@ impl AppState {
                 .child(""),
         );
 
-        let plugins: [(&str, &str, &str, &str); 8] = [
-            (
-                "podcast20",
-                "Podcasting 2.0 扩展",
-                "v0.1.0 · MyTranscript · 把 feed 里的嘉宾（podcast:person）和替代音源（podcast:alternateEnclosure）显示到单集页，可复制直链。",
-                "权限：UI.DOM、PLAYER",
-            ),
-            (
-                "downloads",
-                "下载管理",
-                "v0.1.0 · MyTranscript · 本机下载、离线队列、分组与清理。",
-                "权限：全部（老清单未声明）",
-            ),
-            (
-                "subtitles",
-                "字幕",
-                "v0.3.0 · MyTranscript · 接管播放器与桌面的全部字幕功能；停用后只保留音频播放。",
-                "权限：全部（内置）",
-            ),
-            (
-                "study",
-                "学英语",
-                "v0.1.0 · MyTranscript · AI 学英语：句子卡、整集总结、复习、生词本与词卡。",
-                "权限：全部（内置）",
-            ),
-            (
-                "distill",
-                "随手摘录",
-                "v0.1.0 · MyTranscript · 听到就摘：把当前句前后一小段收进摘录本，可回跳、可导出。",
-                "权限：UI.DOM、STORAGE、PLAYER、MEDIA",
-            ),
-            (
-                "soundbite",
-                "片段收藏",
-                "v0.1.0 · MyTranscript · 把正在听的 60 秒裁成本机音频片段，留路径可分享。",
-                "权限：UI.DOM、STORAGE、PLAYER、MEDIA",
-            ),
-            (
-                "ask",
-                "本集问答",
-                "v0.2.0 · MyTranscript · 在当前这一集的文字稿里检索并让模型作答。",
-                "权限：UI.DOM、PLAYER、LLM",
-            ),
-            (
-                "adscan",
-                "广告区间",
-                "v0.1.0 · MyTranscript · 用字幕里的赞助句式找出疑似广告区间，可一键跳过。",
-                "权限：UI.DOM、STORAGE、PLAYER",
-            ),
+        let plugins: [(&str, &str); 8] = [
+            ("podcast20", "Podcasting 2.0 扩展"),
+            ("downloads", "下载管理"),
+            ("subtitles", "字幕"),
+            ("study", "学英语"),
+            ("distill", "随手摘录"),
+            ("soundbite", "片段收藏"),
+            ("ask", "本集问答"),
+            ("adscan", "广告区间"),
         ];
-        for (i, (id, name, meta, perms)) in plugins.iter().enumerate() {
+        for (i, (id, name)) in plugins.iter().enumerate() {
             let key = format!("plugin:{id}");
             let on = self.module_on(&key);
             let sw = ui::switch(p, on)
@@ -710,24 +657,8 @@ impl AppState {
                                 )
                                 .child(pill(id.to_string())),
                         )
-                        .child(
-                            div()
-                                .mt(px(3.))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_size(px(9.5))
-                                .line_height(px(13.))
-                                .font_family(p.font())
-                                .text_color(p.muted)
-                                .child(meta.to_string()),
-                        )
                         .child(pills1)
-                        .child(
-                            div()
-                                .mt(px(4.))
-                                .child(pill("未签名（首次启用需授权）".to_string())),
-                        )
-                        .child(div().mt(px(4.)).child(pill(perms.to_string()))),
+                        .child(div().mt(px(4.)).child(pill("未签名".to_string()))),
                 )
                 .child(sw);
             out = out.child(row);

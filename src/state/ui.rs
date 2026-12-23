@@ -370,7 +370,7 @@ impl Ui {
             hist_q: String::new(),
             stats_range: 0,
             mod_q: String::new(),
-            type_note: "timings sidecar、实验包 JSON，或本地 .vtt；也可直接拖进正文。".to_string(),
+            type_note: String::new(),
             type_note_kind: 0,
             excerpt_clear_ask: false,
             ov: OvCard::default(),

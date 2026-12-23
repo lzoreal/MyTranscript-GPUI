@@ -91,8 +91,7 @@ impl AppState {
             return;
         };
         *self.rt.doc_mut() = Some(base);
-        *self.ui.type_note_mut() =
-            "timings sidecar、实验包 JSON，或本地 .vtt；也可直接拖进正文。".to_string();
+        *self.ui.type_note_mut() = String::new();
         *self.ui.type_note_kind_mut() = 0;
         self.toast("已还原剧集数据", cx);
         cx.notify();

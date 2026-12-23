@@ -26,64 +26,32 @@ pub const PANES: [(&str, &str); 13] = [
 
 /// 页面模块（可开关，关闭后侧栏入口与整页一起隐藏）。
 /// id 与真壳 `data-module` 一一对应，落盘 `off_modules` 与真壳同义。
-pub const PAGE_MODULES: [(&str, &str, &str); 13] = [
-    (
-        "discover",
-        "发现",
-        "在线目录、在线搜索、添加 RSS 与 OPML 导入",
-    ),
-    ("search", "搜索", "全局搜索；包含「文字稿库」索引搜索"),
-    ("local", "本地文件", "本地音频/视频扫描、播放列表、离线单集"),
-    ("inbox", "收件箱", "订阅刷新发现的新单集列表"),
-    ("queue", "播放队列", "待播队列与自动续播顺序"),
-    ("history", "收听历史", "播放过的单集记录"),
-    (
-        "stats",
-        "统计与年度回顾",
-        "收听时长、节目分布、连续天数与年度总结",
-    ),
-    ("favorites", "收藏", "收藏的单集列表"),
-    ("bookmarks", "书签", "按句收藏与跳回"),
-    ("notes", "笔记", "单集笔记"),
-    ("listening", "收听模式", "连续播放、单集、电台等模式选择"),
-    (
-        "radio",
-        "电台",
-        "全球直播电台目录、收藏与自建电台；播放走底栏和迷你窗",
-    ),
-    ("video", "视频播放页", "本地视频与 RSS 视频单集的播放页"),
+pub const PAGE_MODULES: [(&str, &str); 13] = [
+    ("discover", "发现"),
+    ("search", "搜索"),
+    ("local", "本地文件"),
+    ("inbox", "收件箱"),
+    ("queue", "播放队列"),
+    ("history", "收听历史"),
+    ("stats", "统计与年度回顾"),
+    ("favorites", "收藏"),
+    ("bookmarks", "书签"),
+    ("notes", "笔记"),
+    ("listening", "收听模式"),
+    ("radio", "电台"),
+    ("video", "视频播放页"),
 ];
 
 /// 播放器模块（顺序与真壳 `#pane-modules` 下半段一致）。
-pub const PLAYER_MODULES: [(&str, &str, &str, bool); 8] = [
-    (
-        "transcript",
-        "文字稿",
-        "关闭后播放器不再下载和显示逐词字幕，只保留音频播放",
-        true,
-    ),
-    ("liveAsr", "实时识别", "实时 ASR、提前识别与模型管理", true),
-    (
-        "translate",
-        "自动翻译",
-        "字幕与实时识别结果的自动翻译",
-        true,
-    ),
-    ("floatWindow", "悬浮窗", "桌面悬浮文字稿窗口", true),
-    ("chapters", "章节", "章节列表与章节跳转", true),
-    (
-        "offline",
-        "离线下载",
-        "单集下载按钮与离线列表；整集下载会同时保存词级文字稿",
-        true,
-    ),
-    ("exportShare", "导出与分享", "字幕导出和当前句分享图", true),
-    (
-        "study",
-        "AI 学英语",
-        "句子学习卡、整集总结与主题时间戳、生词本；关闭后不显示入口、不发起 LLM 请求",
-        true,
-    ),
+pub const PLAYER_MODULES: [(&str, &str, bool); 8] = [
+    ("transcript", "文字稿", true),
+    ("liveAsr", "实时识别", true),
+    ("translate", "自动翻译", true),
+    ("floatWindow", "悬浮窗", true),
+    ("chapters", "章节", true),
+    ("offline", "离线下载", true),
+    ("exportShare", "导出与分享", true),
+    ("study", "AI 学英语", true),
 ];
 
 /// 旧版界面拿图标名当模块 id（`compass` / `folder` / `list` ...），

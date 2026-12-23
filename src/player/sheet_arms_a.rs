@@ -299,27 +299,26 @@ impl AppState {
             p,
             crate::form::Field::FeedUrl,
             "RSS 地址",
-            "粘贴 feed 的 xml 地址，订阅会真的去拉一次",
+            "",
             500.,
             cx,
         );
         let action = div()
             .flex()
             .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(if waiting.is_some() {
-                        p.status()
-                    } else {
-                        p.muted
-                    })
-                    .child(match waiting {
-                        Some(u) => format!("正在读取 {}", short(&u, 46)),
-                        None => "支持 RSS 2.0 / Atom；opml 请在播客库整包导入。".to_string(),
-                    }),
-            )
+            .when(waiting.is_some(), |d| d.justify_between())
+            .when(waiting.is_none(), |d| d.justify_end())
+            .when(waiting.is_some(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(p.status())
+                        .child(match waiting {
+                            Some(u) => format!("正在读取 {}", short(&u, 46)),
+                            None => String::new(),
+                        }),
+                )
+            })
             .child(
                 ui::pill_button(self.rt.motion(), p, "订阅", true)
                     .id("feed-go")
@@ -341,7 +340,7 @@ impl AppState {
             p,
             crate::form::Field::RadioQ,
             "关键词",
-            "台名、城市或风格，例如 BBC、jazz",
+            "",
             500.,
             cx,
         );
@@ -379,7 +378,7 @@ impl AppState {
             p,
             crate::form::Field::StUrl,
             "流地址",
-            "https 直播流（mp3 / aac / ogg），保存后出现在「我的电台」",
+            "",
             500.,
             cx,
         );

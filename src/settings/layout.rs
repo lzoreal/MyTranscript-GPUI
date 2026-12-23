@@ -540,7 +540,6 @@ impl AppState {
         p: &Palette,
         id: &'static str,
         name: &'static str,
-        sub: &'static str,
         on: bool,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -550,6 +549,6 @@ impl AppState {
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.apply_togg(Togg::Module(id), cx);
             }));
-        row(p, name, sub, sw)
+        row(p, name, "", sw)
     }
 }

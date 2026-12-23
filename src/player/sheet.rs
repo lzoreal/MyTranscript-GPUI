@@ -114,18 +114,18 @@ impl AppState {
                     },
                 )
             }
-            Sheet::Queue => ("播放队列", "按顺序播".to_string()),
-            Sheet::Speed => ("倍速", "1.0× 默认".to_string()),
+            Sheet::Queue => ("播放队列", String::new()),
+            Sheet::Speed => ("倍速", String::new()),
             Sheet::ExportSub => ("导出字幕", String::new()),
-            Sheet::Downloads => ("下载管理", "离线可用".to_string()),
-            Sheet::AddRss => ("添加 RSS", "订阅源 URL".to_string()),
+            Sheet::Downloads => ("下载管理", String::new()),
+            Sheet::AddRss => ("添加 RSS", String::new()),
             Sheet::AddPlaylist => (
                 "加入播放列表",
                 format!("{} 个列表", self.library.playlists().len()),
             ),
-            Sheet::NoteShow => ("关联节目", "只列已订阅".to_string()),
-            Sheet::RadioQ => ("搜索电台", "radio-browser · 目录检索".to_string()),
-            Sheet::AddStation => ("添加直播流", "自建电台".to_string()),
+            Sheet::NoteShow => ("关联节目", String::new()),
+            Sheet::RadioQ => ("搜索电台", String::new()),
+            Sheet::AddStation => ("添加直播流", String::new()),
             Sheet::Type => ("阅读排版", String::new()),
             Sheet::Builtin => {
                 let n = self.library.catalog().shows.len();
@@ -139,8 +139,14 @@ impl AppState {
                 let _ = (on, n);
                 ("导入内置源", String::new())
             }
-            Sheet::Tools => ("更多", "播放工具".to_string()),
-            Sheet::Sleep => ("睡眠定时", self.sleep_tile_label()),
+            Sheet::Tools => ("更多", String::new()),
+            Sheet::Sleep => {
+                let label = self.sleep_tile_label();
+                (
+                    "睡眠定时",
+                    if label == "睡眠" { String::new() } else { label },
+                )
+            }
         }
     }
     pub(crate) fn sheet_body(&mut self, kind: Sheet, p: &Palette, cx: &mut Context<Self>) -> Div {

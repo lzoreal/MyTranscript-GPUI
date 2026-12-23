@@ -599,14 +599,16 @@ impl AppState {
                                 .text_color(p.ink)
                                 .child(title.unwrap_or_default().to_string()),
                         )
-                        .child(
-                            div()
-                                .mt(px(4.))
-                                .text_size(px(11.))
-                                .text_color(p.muted)
-                                .line_height(px(15.))
-                                .child(sub.unwrap_or_default().to_string()),
-                        ),
+                        .when(sub.is_some_and(|s| !s.is_empty()), |d| {
+                            d.child(
+                                div()
+                                    .mt(px(4.))
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .line_height(px(15.))
+                                    .child(sub.unwrap_or_default().to_string()),
+                            )
+                        }),
                 )
                 .child(area);
         }
@@ -629,12 +631,14 @@ impl AppState {
                             .text_color(p.ink)
                             .child(title.unwrap_or_default().to_string()),
                     )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.dim)
-                            .child(sub.unwrap_or_default().to_string()),
-                    ),
+                    .when(sub.is_some_and(|s| !s.is_empty()), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(p.dim)
+                                .child(sub.unwrap_or_default().to_string()),
+                        )
+                    }),
             )
             .child(area)
     }

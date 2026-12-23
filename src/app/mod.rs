@@ -373,8 +373,8 @@ impl AppState {
             let key = crate::settings::canonical_module(m);
             let name = crate::settings::PAGE_MODULES
                 .iter()
-                .find(|(id, _, _)| *id == key)
-                .map(|(_, n, _)| *n)
+                .find(|(id, _)| *id == key)
+                .map(|(_, n)| *n)
                 .unwrap_or("该模块");
             self.toast(format!("{name}已在设置里关闭"), cx);
             return;

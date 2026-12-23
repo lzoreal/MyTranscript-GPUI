@@ -144,12 +144,7 @@ impl AppState {
             .child(auto_row);
 
         let body = if ranges.is_empty() {
-            let msg = "没有找到明显的广告口播。";
             div()
-                .text_size(px(12.))
-                .line_height(px(19.))
-                .text_color(p.muted)
-                .child(msg)
         } else {
             let mut list = div().flex().flex_col();
             for (i, r) in ranges.iter().enumerate() {

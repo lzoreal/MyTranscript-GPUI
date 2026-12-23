@@ -357,18 +357,20 @@ impl AppState {
                             .child("还原"),
                     ),
             )
-            .child(
-                div()
-                    .mt(px(2.))
-                    .text_size(px(11.5))
-                    .line_height(px(17.8))
-                    .text_color(match import_kind {
-                        1 => p.ink,
-                        2 => p.accent,
-                        _ => p.muted,
-                    })
-                    .child(import_note),
-            );
+            .when(!import_note.is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt(px(2.))
+                        .text_size(px(11.5))
+                        .line_height(px(17.8))
+                        .text_color(match import_kind {
+                            1 => p.ink,
+                            2 => p.accent,
+                            _ => p.muted,
+                        })
+                        .child(import_note),
+                )
+            });
         let ghost = self.ui.sheet_ghost();
         div()
             .absolute()

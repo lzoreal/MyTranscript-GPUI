@@ -193,14 +193,17 @@ impl AppState {
                 );
             }
         }
-        if card.data.is_none() && !card.busy && card.error.as_deref() != Some("setup") {
-            body = body.child(div().text_size(px(11.5)).text_color(p.muted).child(
-                if has_doc {
-                    "点「生成概览」，用当前模型把整集压成一句话 + 3–5 条带时间戳的要点；也可以先「＋ 记此刻」。"
-                } else {
-                    "这一集还没有文字稿；仍可以点「＋ 记此刻」把此刻存进笔记。"
-                },
-            ));
+        if card.data.is_none()
+            && !card.busy
+            && card.error.as_deref() != Some("setup")
+            && !has_doc
+        {
+            body = body.child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(p.muted)
+                    .child("还没有文字稿"),
+            );
         }
         if !mentions.is_empty() {
             let mut row = div()

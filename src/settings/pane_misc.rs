@@ -85,7 +85,7 @@ impl AppState {
                         this.refresh_subscriptions_now(cx);
                     })),
             );
-        out = out.child(row(p, "立即刷新", "手动检查所有订阅的新单集", refresh_ctl));
+        out = out.child(row(p, "立即刷新", "", refresh_ctl));
         out.child(note(p, ""))
     }
 
@@ -310,7 +310,7 @@ impl AppState {
             row(
                 p,
                 "订阅健康检查",
-                "检查失效、重复和超过 90 天没更新的 feed",
+                "",
                 div()
                     .id("sub-health")
                     .flex()
@@ -371,7 +371,7 @@ impl AppState {
         out = out.child(row(
             p,
             "导出本地数据",
-            "订阅、进度、笔记、主题与排版设置",
+            "",
             div()
                 .id("data-export")
                 .px(px(12.))

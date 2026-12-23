@@ -103,66 +103,46 @@ impl AppState {
         let mut out = div().flex().flex_col();
         out = out.child(self.filter_bar(p, crate::form::Field::ModQ, cx));
         let q = self.ui.mod_q().trim().to_lowercase();
-        let hit = |name: &str, sub: &str, id: &str| {
+        let hit = |name: &str, id: &str| {
             q.is_empty()
                 || name.to_lowercase().contains(&q)
-                || sub.to_lowercase().contains(&q)
                 || id.to_lowercase().contains(&q)
         };
         let pages: Vec<_> = PAGE_MODULES
             .iter()
             .copied()
-            .filter(|(id, name, sub)| hit(name, sub, id))
+            .filter(|(id, name)| hit(name, id))
             .collect();
         let players: Vec<_> = PLAYER_MODULES
             .iter()
             .copied()
-            .filter(|(id, name, sub, _)| hit(name, sub, id))
+            .filter(|(id, name, _)| hit(name, id))
             .collect();
         if pages.is_empty() && players.is_empty() {
             out = out.child(note(p, ""));
         }
         if !pages.is_empty() {
-            out = out.child(section(p, "页面模块", "关闭后侧边栏入口和整页一起隐藏"));
-            for (id, name, sub) in pages {
+            out = out.child(section(p, "页面模块", ""));
+            for (id, name) in pages {
                 let on = self.module_on(id);
-                out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
+                out = out.child(self.toggle_row_module(p, id, name, on, cx));
             }
         }
         if !players.is_empty() {
-            out = out.child(div().mt(px(18.)).child(section(
-                p,
-                "播放器模块",
-                "关闭后入口和后台能力一起停用",
-            )));
-            for (id, name, sub, wired) in players {
+            out = out.child(div().mt(px(18.)).child(section(p, "播放器模块", "")));
+            for (id, name, wired) in players {
                 let on = self.module_on(id);
                 if wired {
-                    out = out.child(self.toggle_row_module(p, id, name, sub, on, cx));
+                    out = out.child(self.toggle_row_module(p, id, name, on, cx));
                 } else {
-                    out = out.child(row(p, name, sub, unsupported(p, "本机没有对应引擎")));
+                    out = out.child(row(p, name, "", unsupported(p, "本机没有对应引擎")));
                 }
             }
         }
         let has_off = !self.prefs.off_modules().is_empty();
-        out = out.child(
-            div()
-                .mt(px(14.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(12.))
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(p.dim)
-                        .child(if has_off {
-                            "已关闭部分模块；恢复默认会全部重新开启。"
-                        } else {
-                            "当前全部模块均已开启。"
-                        }),
-                )
-                .child(
+        if has_off {
+            out = out.child(
+                div().mt(px(14.)).flex().justify_end().child(
                     div()
                         .id("mod-reset-all")
                         .h(px(30.))
@@ -173,32 +153,26 @@ impl AppState {
                         .border_1()
                         .border_color(p.line)
                         .text_size(px(11.5))
-                        .text_color(if has_off { p.ink } else { p.dim })
-                        .when(has_off, |d| d.cursor_pointer())
-                        .when(!has_off, |d| d.opacity(0.45))
-                        .child("恢复默认（全部开启）")
+                        .text_color(p.ink)
+                        .cursor_pointer()
+                        .child("恢复全部")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if this.prefs.off_modules().is_empty() {
-                                return;
-                            }
                             this.prefs.off_modules_mut().clear();
                             this.save();
                             this.toast("已恢复全部模块", cx);
                             cx.notify();
                         })),
                 ),
-        );
-        out.child(note(
-            p,
-            "首页、播客库、播放器、设置是核心模块，不提供关闭。",
-        ))
+            );
+        }
+        out
     }
     pub(crate) fn pane_nav(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let _ = cx;
         div()
             .flex()
             .flex_col()
-            .child(section(p, "底栏", "固定布局，无需配置"))
+            .child(section(p, "底栏", ""))
             .child(div().mt(px(4.)).child(note(p, "")))
             .child(note(p, ""))
     }
@@ -207,8 +181,8 @@ impl AppState {
         let order = self.sidebar_order_clean();
         let items = crate::app::AppState::sidebar_items();
         let mut out = div().flex().flex_col();
-        out = out.child(section(p, "工作台", "用 ↑↓ 调整顺序"));
-        for (group_top, title, small) in [(true, "", ""), (false, "你的收听", "显示/隐藏与顺序")]
+        out = out.child(section(p, "工作台", ""));
+        for (group_top, title, small) in [(true, "", ""), (false, "你的收听", "")]
         {
             if !group_top {
                 out = out.child(div().mt(px(20.)).child(section(p, title, small)));
@@ -335,19 +309,7 @@ impl AppState {
                                 .min_w(px(0.))
                                 .flex()
                                 .flex_col()
-                                .child(label_row)
-                                .child(
-                                    div()
-                                        .mt(px(4.))
-                                        .text_size(px(11.))
-                                        .text_color(p.muted)
-                                        .line_height(px(17.6))
-                                        .child(if shown {
-                                            "显示在侧边栏"
-                                        } else {
-                                            "已从侧边栏隐藏"
-                                        }),
-                                ),
+                                .child(label_row),
                         )
                         .child(controls),
                 );

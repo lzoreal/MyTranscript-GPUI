@@ -16,7 +16,7 @@ impl AppState {
     ) -> Div {
         let sub = match self.video_current() {
             Some((_, name)) => name,
-            None => "没有可播放的视频".to_string(),
+            None => String::new(),
         };
 
         let back = ui::pill_button(self.rt.motion(), p, "← 返回", false)
