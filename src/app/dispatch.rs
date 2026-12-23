@@ -504,6 +504,109 @@ impl AppState {
                 self.done(Task::StudyEp);
                 self.study_ep_end()
             }
+            AppEvent::RadioNowPlaying { station_id, now } => {
+                let live = self.library.radio_live();
+                let is_active = live.station_id == station_id;
+                let changed_key = now.as_ref().map(|n| format!("{}|{}", n.artist, n.title));
+                let prev_key = live.lyrics_for.clone();
+                {
+                    let live = self.library.radio_live_mut();
+                    if live.poll_for == station_id {
+                        live.poll_for.clear();
+                        live.loading = false;
+                    }
+                    if is_active {
+                        if now.is_some() {
+                            live.now = now;
+                        }
+                        live.next_poll_ms = crate::feed::now_ms() + 20_000;
+                    }
+                }
+                if is_active && let Some(key) = changed_key {
+                    let should_fetch = key != prev_key && !key.ends_with('|');
+                    if should_fetch {
+                        let (artist, title) = self
+                            .library
+                            .radio_live()
+                            .now
+                            .as_ref()
+                            .map(|n| (n.artist.clone(), n.title.clone()))
+                            .unwrap_or_default();
+                        {
+                            let live = self.library.radio_live_mut();
+                            live.lyrics_for = key.clone();
+                            live.lyrics = Vec::new();
+                            live.lyrics_loading = !title.trim().is_empty();
+                        }
+                        if !title.trim().is_empty() {
+                            let tx = self.rt.bus().sender();
+                            crate::task::spawn("radio-lyrics", move || {
+                                let lyrics = crate::feed::fetch_lyrics(&artist, &title);
+                                let _ = tx.send(AppEvent::RadioLyrics { key, lyrics });
+                            });
+                        }
+                    }
+                }
+                true
+            }
+            AppEvent::RadioSchedule {
+                station_id,
+                schedule,
+            } => {
+                let live = self.library.radio_live_mut();
+                if live.schedule_for == station_id {
+                    live.schedule_for.clear();
+                    live.schedule_loading = false;
+                }
+                if live.station_id == station_id {
+                    match schedule {
+                        Some(s) => {
+                            live.schedule = Some(s);
+                            live.schedule_error.clear();
+                        }
+                        None => {
+                            live.schedule = None;
+                            live.schedule_error = "今天暂无节目单".to_string();
+                        }
+                    }
+                }
+                true
+            }
+            AppEvent::RadioReplay {
+                station_id,
+                seq,
+                track,
+            } => {
+                let live = self.library.radio_live_mut();
+                if live.station_id == station_id && live.replay_seq == seq {
+                    live.replay_loading = false;
+                    match track {
+                        Some(t) => live.replay = Some(t),
+                        None => {
+                            live.replay = None;
+                            live.replay_title.clear();
+                        }
+                    }
+                }
+                true
+            }
+            AppEvent::RadioLyrics { key, lyrics } => {
+                let live = self.library.radio_live_mut();
+                if live.lyrics_for == key {
+                    live.lyrics_loading = false;
+                    match lyrics {
+                        Some(l) => {
+                            live.lyrics_synced = l.synced;
+                            live.lyrics = l.lines;
+                        }
+                        None => {
+                            live.lyrics_synced = false;
+                            live.lyrics = Vec::new();
+                        }
+                    }
+                }
+                true
+            }
             AppEvent::Ov { key, res } => {
                 self.ov_done(key, res);
                 true

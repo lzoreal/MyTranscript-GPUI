@@ -7,6 +7,8 @@ enum Cmd {
         url: String,
         /// 备选音源：本地文件解不开（如离线下载的 m4a 损坏/编码不支持）时改播远程流。
         alt: Option<String>,
+        /// 电台多线路：按顺序依次尝试；普通单集为空。
+        routes: Vec<String>,
         title: String,
         fallback_ms: u64,
     },
@@ -51,6 +53,8 @@ impl Audio {
             tap_on: AtomicBool::new(false),
             tap_lead_ms: AtomicU64::new(0),
             tap: Mutex::new(TapBuf::default()),
+            route_index: AtomicU32::new(0),
+            route_total: AtomicU32::new(1),
         });
         let (tx, rx) = mpsc::channel::<Cmd>();
         let s = shared.clone();
@@ -97,12 +101,51 @@ impl Audio {
         self.shared.loading.store(true, Ordering::Relaxed);
         // 换集/重播：旧波形立即作废，新 Session 解码多少画多少
         self.shared.wave_clear();
+        let mut routes: Vec<String> = Vec::new();
+        if let Some(a) = alt.filter(|a| !a.is_empty() && *a != url) {
+            routes.push(a.to_string());
+        }
+        self.shared.route_index.store(0, Ordering::Relaxed);
+        self.shared
+            .route_total
+            .store(if routes.is_empty() { 1 } else { 2 }, Ordering::Relaxed);
         let _ = self.tx.send(Cmd::Play {
             url: url.to_string(),
             alt: alt.map(str::to_string),
+            routes,
             title: title.to_string(),
             fallback_ms,
         });
+    }
+    /// 电台多线路起播：按 `urls` 顺序尝试，任何一条打不开就自动切下一条。
+    pub fn play_routes(&self, urls: &[String], title: &str, fallback_ms: u64) {
+        let list: Vec<String> = urls
+            .iter()
+            .map(|u| u.trim().to_string())
+            .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+            .collect();
+        let Some(first) = list.first() else {
+            return;
+        };
+        self.shared.loading.store(true, Ordering::Relaxed);
+        self.shared.wave_clear();
+        self.shared.route_index.store(0, Ordering::Relaxed);
+        self.shared
+            .route_total
+            .store(list.len() as u32, Ordering::Relaxed);
+        let _ = self.tx.send(Cmd::Play {
+            url: first.clone(),
+            alt: None,
+            routes: list[1..].to_vec(),
+            title: title.to_string(),
+            fallback_ms,
+        });
+    }
+    pub fn route_index(&self) -> u32 {
+        self.shared.route_index.load(Ordering::Relaxed)
+    }
+    pub fn route_total(&self) -> u32 {
+        self.shared.route_total.load(Ordering::Relaxed)
     }
     pub fn pause(&self) {
         let _ = self.tx.send(Cmd::Pause);
@@ -203,6 +246,7 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>, proxy
                 Cmd::Play {
                     url,
                     alt,
+                    routes,
                     title,
                     fallback_ms,
                 } => {
@@ -215,16 +259,54 @@ fn run(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, cache: Arc<UrlCache>, proxy
                     shared.playing.store(false, Ordering::Relaxed);
                     drop(cur.take());
                     wall_from = None;
-                    let mut opened = Session::open(url, *fallback_ms, Some(&cache), &proxy);
-                    let err_msg = opened.as_ref().err().map(|e| e.to_string());
-                    if let Some(msg) = err_msg
-                        && let Some(a) = alt.as_deref().filter(|a| !a.is_empty() && *a != url)
+                    // 候选列表：主线路 → 备用线路 → 旧式 alt；去重后逐一尝试，任何一条失败就切下一条。
+                    let mut candidates: Vec<&str> = vec![url.as_str()];
+                    for r in routes.iter() {
+                        if !candidates.contains(&r.as_str()) && !r.trim().is_empty() {
+                            candidates.push(r.as_str());
+                        }
+                    }
+                    if let Some(a) = alt.as_deref().filter(|a| !a.is_empty())
+                        && !candidates.contains(&a)
                     {
-                        crate::log_debug!("audio", "本音源打不开（{}），改用备选音源：{}", msg, a);
-                        opened = match Session::open(a, *fallback_ms, Some(&cache), &proxy) {
-                            Ok(s) => Ok(s),
-                            Err(_) => Err(msg.into()),
-                        };
+                        candidates.push(a);
+                    }
+                    shared
+                        .route_total
+                        .store(candidates.len() as u32, Ordering::Relaxed);
+                    let mut opened: Result<Session, String> = Err("no source".to_string());
+                    let mut used_index = 0usize;
+                    for (idx, candidate) in candidates.iter().enumerate() {
+                        match Session::open(candidate, *fallback_ms, Some(&cache), &proxy) {
+                            Ok(s) => {
+                                opened = Ok(s);
+                                used_index = idx;
+                                break;
+                            }
+                            Err(e) => {
+                                let msg = e.to_string();
+                                if idx + 1 < candidates.len() {
+                                    crate::log_debug!(
+                                        "audio",
+                                        "线路 {} 打不开（{}），改用下一条",
+                                        idx + 1,
+                                        msg
+                                    );
+                                }
+                                opened = Err(msg);
+                            }
+                        }
+                    }
+                    shared
+                        .route_index
+                        .store(used_index as u32, Ordering::Relaxed);
+                    if used_index > 0 {
+                        crate::log_debug!(
+                            "audio",
+                            "已切换到备用线路 {}/{}",
+                            used_index + 1,
+                            candidates.len()
+                        );
                     }
                     match opened {
                         Ok(sess) => {

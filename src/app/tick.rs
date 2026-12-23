@@ -34,6 +34,9 @@ impl AppState {
         if self.poll_show_skip() {
             dirty = true;
         }
+        if self.tick_radio(cx) {
+            dirty = true;
+        }
         if self.poll_toast() {
             dirty = true;
         }

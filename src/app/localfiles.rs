@@ -44,6 +44,7 @@ impl AppState {
         }
         self.rt.audio().stop();
         *self.library.live_mut() = false;
+        self.reset_radio_live();
         *self.library.playing_mut() = true;
         self.rt.audio().set_eq(0);
         self.rt.audio().play(path, title, 0);

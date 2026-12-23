@@ -114,6 +114,27 @@ pub enum AppEvent {
         res: AppResult<mt_core::study_ai::Episode>,
     },
     StudyEpEnd,
+    /// 直播电台在播曲目轮询回包（`station_id` 用于丢掉已切台后的迟到结果）。
+    RadioNowPlaying {
+        station_id: String,
+        now: Option<crate::feed::RadioNowPlaying>,
+    },
+    /// 直播电台节目单回包。
+    RadioSchedule {
+        station_id: String,
+        schedule: Option<crate::feed::RadioSchedule>,
+    },
+    /// 直播电台回听音频列表回包。
+    RadioReplay {
+        station_id: String,
+        seq: u64,
+        track: Option<crate::feed::RadioReplayTrack>,
+    },
+    /// 在播歌曲歌词回包（`key` = 艺人|歌名）。
+    RadioLyrics {
+        key: String,
+        lyrics: Option<crate::feed::RadioLyrics>,
+    },
     /// 单集 AI 概览卡：`(缓存键 ov:<epId>, 结果)`。
     Ov {
         key: String,
@@ -289,6 +310,10 @@ impl AppEvent {
             Self::DlAsrProg { .. } => "dl-asr-prog",
             Self::AiAds { .. } => "ai-ads",
             Self::RadioMix(_) => "radio-mix",
+            Self::RadioNowPlaying { .. } => "radio-now-playing",
+            Self::RadioSchedule { .. } => "radio-schedule",
+            Self::RadioReplay { .. } => "radio-replay",
+            Self::RadioLyrics { .. } => "radio-lyrics",
             Self::HotkeyFail { .. } => "hotkey-fail",
             Self::HotkeyOk { .. } => "hotkey-ok",
             Self::Hotkey(_) => "hotkey",

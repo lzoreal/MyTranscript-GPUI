@@ -227,10 +227,15 @@ pub struct DlFile {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Station {
+    /// 共享目录 id（COOL 电台形如 `cooltv:<sid>_<urlHash>`；radio-browser 同步 `stationuuid`）。
+    #[serde(default, alias = "stationuuid")]
+    pub id: String,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub country: String,
+    #[serde(default)]
+    pub city: String,
     #[serde(default)]
     pub tags: String,
     #[serde(default)]
@@ -239,6 +244,44 @@ pub struct Station {
     pub url: String,
     #[serde(default)]
     pub favicon: String,
+    /// 备用直播线路（主线路优先，失败时按顺序尝试）。
+    #[serde(default)]
+    pub alt_urls: Vec<String>,
+    /// COOL 声明式 EPG 配置（JSON 字符串）。
+    #[serde(default)]
+    pub epg_config: String,
+    /// COOL 声明式在播曲目配置（JSON 字符串）。
+    #[serde(default)]
+    pub now_playing_config: String,
+    /// COOL 往期回听接口（如 `/api/replay`）。
+    #[serde(default)]
+    pub replay_api: String,
+    #[serde(default)]
+    pub meta_type: String,
+    /// 歌词与歌曲开始时间的对齐偏移（毫秒）。
+    #[serde(default)]
+    pub lyrics_offset_ms: i64,
+    #[serde(default)]
+    pub hq: bool,
+}
+
+impl Station {
+    /// 主线路优先、备用线路随后且去重。
+    pub fn playable_urls(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for u in std::iter::once(&self.url).chain(self.alt_urls.iter()) {
+            let u = u.trim();
+            if (u.starts_with("http://") || u.starts_with("https://"))
+                && !out.iter().any(|x| x == u)
+            {
+                out.push(u.to_string());
+            }
+        }
+        if out.is_empty() && !self.url.trim().is_empty() {
+            out.push(self.url.trim().to_string());
+        }
+        out
+    }
 }
 
 #[cfg(test)]

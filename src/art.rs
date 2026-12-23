@@ -505,7 +505,20 @@ impl Art {
             .timeout(std::time::Duration::from_secs(25))
             .user_agent("MyTranscript-GPUI/0.1")
             .build();
-        let Ok(resp) = agent.get(url).call() else {
+        // cooltv 图床校验 Referer/UA；与电台页面里封面请求保持一致
+        let req = if url.contains("cooltv.top") {
+            agent
+                .get(url)
+                .set(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+                )
+                .set("Referer", "https://cooltv.top/")
+                .set("Accept", "image/*,*/*;q=0.8")
+        } else {
+            agent.get(url)
+        };
+        let Ok(resp) = req.call() else {
             return false;
         };
         let mut buf = Vec::new();
@@ -586,7 +599,19 @@ pub fn key_of(url_or_name: &str) -> String {
 }
 
 fn download(agent: &ureq::Agent, url: &str) -> Option<Vec<u8>> {
-    let resp = agent.get(url).call().ok()?;
+    let req = if url.contains("cooltv.top") {
+        agent
+            .get(url)
+            .set(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+            )
+            .set("Referer", "https://cooltv.top/")
+            .set("Accept", "image/*,*/*;q=0.8")
+    } else {
+        agent.get(url)
+    };
+    let resp = req.call().ok()?;
     let mut buf = Vec::new();
     use std::io::Read as _;
     resp.into_reader()

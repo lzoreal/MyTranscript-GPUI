@@ -15,14 +15,17 @@ impl AppState {
             (self.library.elapsed() / ep.seconds.max(1) as f32).clamp(0., 1.)
         };
         let title_line = if self.library.live() {
-            format!(
-                "正在收听 · {}",
-                if self.library.live_name().is_empty() {
-                    "电台".to_string()
-                } else {
-                    self.library.live_name().clone()
+            let base = if self.library.live_name().is_empty() {
+                "电台".to_string()
+            } else {
+                self.library.live_name().clone()
+            };
+            match self.radio_now() {
+                Some(n) if !n.title.trim().is_empty() => {
+                    format!("{base} · {}", short(&n.title, 24))
                 }
-            )
+                _ => format!("正在收听 · {base}"),
+            }
         } else {
             short(&ep.title, 30)
         };

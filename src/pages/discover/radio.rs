@@ -422,8 +422,7 @@ impl AppState {
         } else {
             for (i, s) in rows.iter().enumerate() {
                 let label = s.name.clone();
-                let url = s.url.clone();
-                let name = s.name.clone();
+                let tune_station = s.clone();
                 let fav_on = self.library.radio_favs().iter().any(|f| f.url == s.url);
                 let fav_station = s.clone();
                 let meta = {
@@ -438,6 +437,18 @@ impl AppState {
                         parts.push(format!("{}k", s.bitrate));
                     }
                     parts.join(" · ")
+                };
+                let is_on = self.library.live()
+                    && (self.library.live_url() == &s.url
+                        || (!s.id.is_empty() && self.library.radio_live().station_id == s.id));
+                let meta = if is_on {
+                    if meta.is_empty() {
+                        "直播中".to_string()
+                    } else {
+                        format!("直播中 · {meta}")
+                    }
+                } else {
+                    meta
                 };
                 let logo = {
                     let base = div()
@@ -476,11 +487,15 @@ impl AppState {
                         .overflow_hidden()
                         .rounded(p.r(14.))
                         .border_1()
-                        .border_color(self.rt.motion().hover_color(
-                            format!("rdcard-{i}"),
-                            p.surface_line(),
-                            p.accent,
-                        ))
+                        .border_color(if is_on {
+                            gpui::Hsla::from(p.accent)
+                        } else {
+                            self.rt.motion().hover_color(
+                                format!("rdcard-{i}"),
+                                p.surface_line(),
+                                p.accent,
+                            )
+                        })
                         .bg(p.surface())
                         .pl(px(11.))
                         .pr(px(8.))
@@ -494,7 +509,7 @@ impl AppState {
                                 .hover_probe(format!("rdcard-{i}"), format!("rdcard-{i}")),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.tune_any(&name, &url, cx);
+                            this.tune_station_obj(&tune_station, cx);
                         }))
                         .child(logo)
                         .child(

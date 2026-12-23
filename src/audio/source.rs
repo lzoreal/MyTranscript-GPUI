@@ -82,6 +82,19 @@ fn agent(proxy: &Proxy) -> ureq::Agent {
 }
 
 /// 从 `Content-Range: bytes 0-1048575/72755350` 里取文件总长。
+fn with_host_headers(req: ureq::Request, url: &str) -> ureq::Request {
+    if url.contains("cooltv.top") {
+        req.set(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+        )
+        .set("Referer", "https://cooltv.top/")
+        .set("Origin", "https://cooltv.top")
+    } else {
+        req
+    }
+}
+
 fn total_of(resp: &ureq::Response) -> Option<u64> {
     resp.header("Content-Range")
         .and_then(|v| v.rsplit('/').next().map(|s| s.to_string()))
@@ -513,7 +526,9 @@ impl HttpSource {
             } else {
                 agent.get(u)
             };
-            req.call().map_err(|e| io::Error::other(e.to_string()))
+            with_host_headers(req, u)
+                .call()
+                .map_err(|e| io::Error::other(e.to_string()))
         };
         // 上次已经绕到过终点就直接打终点：这几跳广告域实测每跳 1–3 秒，跳过就是几秒的起播
         let cached = cache.and_then(|c| c.get(url));
@@ -753,6 +768,9 @@ pub struct Shared {
     /// 实时字幕提前量（毫秒）：实时识别开启时，解码线程预解码到播放头之后这么多秒。
     pub tap_lead_ms: AtomicU64,
     pub tap: Mutex<TapBuf>,
+    /// 当前音频实际使用第几条线路（0-based）与可用线路总数；普通单集播放时 0 / 1。
+    pub route_index: AtomicU32,
+    pub route_total: AtomicU32,
 }
 
 /// 实时识别采样率：16k 单声道 16bit 是 whisper 的输入规格。
@@ -928,6 +946,8 @@ mod tap_tests {
             tap_on: AtomicBool::new(false),
             tap_lead_ms: AtomicU64::new(0),
             tap: std::sync::Mutex::new(super::TapBuf::default()),
+            route_index: AtomicU32::new(0),
+            route_total: AtomicU32::new(1),
         }
     }
 

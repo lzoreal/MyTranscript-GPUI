@@ -1,21 +1,121 @@
 //! 播放器覆盖层、底部浮层、单集页。
 use crate::app::{AppState, Page};
+use crate::feed::{self, RadioReplayProgram};
 use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
 use gpui::{Context, Div, div, px};
 impl AppState {
-    /// 电台直播时的播放器：没有进度条，只有台标、台名和暂停/收起。
+    /// 电台直播时的播放器：台标 / 在播歌曲封面、在播元数据、节目单（含回听）、歌词与线路切换。
     pub(crate) fn live_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        const NAMES: [&str; 3] = ["BBC World Service", "NPR News Now", "Radio Swiss Classic"];
-        const METAS: [&str; 3] = [
-            "伦敦 · 全球新闻",
-            "华盛顿 · 每小时新闻",
-            "巴塞尔 · 古典音乐",
-        ];
-        let i = self.prefs.station().unwrap_or(0).min(2);
+        let name = if self.library.live_name().is_empty() {
+            "电台".to_string()
+        } else {
+            self.library.live_name().clone()
+        };
+        let station = self.active_station();
+        let live = self.library.radio_live().clone();
+        let now = self.radio_now();
+        let is_replay = live.replay.is_some();
+        let route_total = self.rt.audio().route_total() as usize;
+        let route_index = self.rt.audio().route_index() as usize;
+        let playing = self.library.playing();
+        let initial = name
+            .chars()
+            .next()
+            .map(|c| c.to_string())
+            .unwrap_or_default();
 
+        // 封面优先级：在播歌曲封面 → 台标 favicon → 渐变首字母
+        let mut cover_url = now
+            .as_ref()
+            .map(|n| n.cover_url.clone())
+            .unwrap_or_default();
+        if cover_url.is_empty()
+            && let Some(st) = &station
+        {
+            cover_url = st.favicon.clone();
+        }
+        let pic = if cover_url.is_empty() {
+            None
+        } else {
+            self.rt.art().ensure_remote(&cover_url, &cover_url);
+            self.rt.art().bitmap(&cover_url)
+        };
+        let cover = if let Some(img) = pic {
+            div()
+                .size(px(200.))
+                .flex_shrink_0()
+                .rounded(px(78.))
+                .overflow_hidden()
+                .child(
+                    gpui::img(img)
+                        .object_fit(gpui::ObjectFit::Cover)
+                        .size_full(),
+                )
+        } else {
+            ui::cover(self.rt.art(), &initial, 200., &name, 78.)
+        };
+
+        // 文案：回听显示节目名；直播有在播歌曲时主标题给歌名、副标题给台·艺人
+        let song_title = now.as_ref().map(|n| n.title.clone()).unwrap_or_default();
+        let song_artist = now.as_ref().map(|n| n.artist.clone()).unwrap_or_default();
+        let (heading, subtitle) = if is_replay {
+            (live.replay_title.clone(), format!("{name} · 回听"))
+        } else if !song_title.trim().is_empty() {
+            (
+                song_title.clone(),
+                if song_artist.trim().is_empty() {
+                    name.clone()
+                } else {
+                    format!("{name} · {song_artist}")
+                },
+            )
+        } else {
+            let meta = station
+                .as_ref()
+                .map(|s| {
+                    let mut parts = Vec::new();
+                    if !s.country.is_empty() {
+                        parts.push(s.country.clone());
+                    }
+                    if !s.city.is_empty() {
+                        parts.push(s.city.clone());
+                    }
+                    if parts.is_empty() {
+                        s.tags
+                            .split(',')
+                            .filter(|t| !t.trim().is_empty())
+                            .take(2)
+                            .map(|t| t.trim().to_string())
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    } else {
+                        parts.join(" · ")
+                    }
+                })
+                .unwrap_or_default();
+            (name.clone(), meta)
+        };
+
+        let chip = |text: &str, color: gpui::Rgba, bg: gpui::Rgba| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(10.))
+                .py(px(5.))
+                .rounded_full()
+                .bg(bg)
+                .child(div().size(px(6.)).rounded_full().bg(color))
+                .child(
+                    div()
+                        .text_size(px(9.5))
+                        .text_color(color)
+                        .child(ui::tracked(text)),
+                )
+        };
         let top = div()
             .flex()
             .w_full()
@@ -60,19 +160,11 @@ impl AppState {
                             .child(ui::tracked("NOW PLAYING")),
                     ),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().size(px(6.)).rounded_full().bg(p.status()))
-                    .child(
-                        div()
-                            .text_size(px(9.5))
-                            .text_color(p.status())
-                            .child(ui::tracked("LIVE")),
-                    ),
-            );
+            .child(if is_replay {
+                chip("REPLAY", p.accent, p.accent.opacity(0.14))
+            } else {
+                chip("LIVE", p.status(), p.status().opacity(0.14))
+            });
 
         // 电平条跟着播放状态动：每 250ms 重绘一次，相位来自已播秒数
         let phase = (self.library.elapsed() * 4.) as usize;
@@ -85,8 +177,289 @@ impl AppState {
                     .h(px(h))
                     .rounded_full()
                     .bg(if b % 4 == 0 { p.accent } else { p.line })
-                    .opacity(if self.library.playing() { 1. } else { 0.4 }),
+                    .opacity(if playing { 1. } else { 0.4 }),
             );
+        }
+
+        let mut controls = div()
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .child(
+                div()
+                    .id("live-play")
+                    .relative()
+                    .size(px(62.))
+                    .rounded_full()
+                    .bg(p.ink)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .child(self.rt.motion().hover_wash(
+                        "live-play",
+                        gpui::Hsla::from(p.accent),
+                        px(999.),
+                    ))
+                    .child(icons::icon(
+                        if playing { "pause" } else { "play" },
+                        24.,
+                        p.bg,
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_play();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                ui::pill_button(self.rt.motion(), p, "收起播放器", false)
+                    .id("live-close")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.player_open_mut() = false;
+                        cx.notify();
+                    })),
+            );
+        if !is_replay && route_total > 1 {
+            controls = controls.child(
+                ui::pill_button(
+                    self.rt.motion(),
+                    p,
+                    &format!(
+                        "切换线路 {}/{}",
+                        route_index.min(route_total - 1) + 1,
+                        route_total
+                    ),
+                    false,
+                )
+                .id("live-route")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.switch_radio_route(cx);
+                })),
+            );
+        }
+
+        // 歌词窗：同步歌词按播放位置高亮当前行
+        let mut lyrics_panel: Option<Div> = None;
+        if !live.lyrics.is_empty() {
+            let pos_ms = (self.library.elapsed() * 1000.0) as i64 + live.lyrics_offset_ms;
+            let active = if live.lyrics_synced {
+                feed::active_lyric_index(&live.lyrics, pos_ms)
+            } else {
+                None
+            };
+            let start = active.unwrap_or(0).saturating_sub(2);
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap(px(7.))
+                .w(px(420.))
+                .p(px(16.))
+                .rounded(p.r(3.))
+                .bg(p.surface())
+                .border_1()
+                .border_color(p.hair());
+            for (i, line) in live.lyrics.iter().enumerate().skip(start).take(5) {
+                let is_cur = active == Some(i);
+                col = col.child(
+                    div()
+                        .text_size(px(if is_cur { 15. } else { 12.5 }))
+                        .text_color(if is_cur { p.ink } else { p.muted })
+                        .child(line.text.clone()),
+                );
+            }
+            lyrics_panel = Some(col);
+        }
+
+        // 节目单：当前节目高亮，已结束且电台支持回听时可点
+        let mut sched_panel: Option<Div> = None;
+        if let Some(sched) = &live.schedule {
+            let now_min = feed::minutes_now_in(&sched.zone_id, feed::now_ms());
+            let day_start = feed::day_start_secs(&sched.day).unwrap_or(0);
+            let can_replay = station
+                .as_ref()
+                .map(|s| !s.replay_api.trim().is_empty())
+                .unwrap_or(false);
+            let st_for_click = station.clone();
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .w(px(420.))
+                .max_h(px(206.))
+                .p(px(12.))
+                .rounded(p.r(3.))
+                .bg(p.surface())
+                .border_1()
+                .border_color(p.hair());
+            for (idx, prog) in sched.programs.iter().enumerate() {
+                let st_click = st_for_click.clone();
+                let is_now = now_min >= prog.start_min && now_min < prog.end_min;
+                let ended = now_min >= prog.end_min;
+                let time = format!("{:02}:{:02}", prog.start_min / 60, prog.start_min % 60);
+                let title = prog.title.clone();
+                let presenter = prog.presenter.clone();
+                let mut row = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(8.))
+                    .py(px(7.))
+                    .rounded(p.r(2.))
+                    .when(is_now, |d| d.bg(p.accent.opacity(0.12)));
+                row = row
+                    .child(
+                        div()
+                            .w(px(42.))
+                            .text_size(px(11.))
+                            .text_color(if is_now { p.accent } else { p.muted })
+                            .child(time),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.5))
+                            .text_color(if ended && !can_replay { p.muted } else { p.ink })
+                            .child(title.clone()),
+                    );
+                if !presenter.is_empty() {
+                    row = row.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .truncate()
+                            .child(presenter),
+                    );
+                }
+                if is_now {
+                    row = row.child(
+                        div()
+                            .text_size(px(10.5))
+                            .text_color(p.accent)
+                            .child(ui::tracked("直播中")),
+                    );
+                } else if ended && can_replay {
+                    let replay_prog = RadioReplayProgram {
+                        title: prog.title.clone(),
+                        start_sec: day_start + prog.start_min as i64 * 60,
+                        end_sec: day_start + prog.end_min as i64 * 60,
+                        desc: String::new(),
+                        cover_url: String::new(),
+                    };
+                    let loading_this = live.replay_loading
+                        && live.replay_title == prog.title
+                        && live.replay_seq > 0;
+                    let label =
+                        div()
+                            .text_size(px(11.))
+                            .text_color(p.accent)
+                            .child(if loading_this {
+                                "准备中…"
+                            } else {
+                                "回听"
+                            });
+                    row = row.child(label);
+                    col = col.child(
+                        div()
+                            .id(("live-replay", idx))
+                            .cursor_pointer()
+                            .rounded(p.r(2.))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(st) = &st_click {
+                                    this.play_radio_replay(st, &replay_prog, cx);
+                                }
+                            }))
+                            .child(row),
+                    );
+                    continue;
+                }
+                col = col.child(row);
+            }
+            sched_panel = Some(col);
+        }
+
+        let mut extra = div()
+            .flex()
+            .w_full()
+            .justify_center()
+            .items_start()
+            .gap(px(22.));
+        let mut has_extra = false;
+        if let Some(lp) = lyrics_panel {
+            extra = extra.child(lp);
+            has_extra = true;
+        }
+        if let Some(sp) = sched_panel {
+            extra = extra.child(sp);
+            has_extra = true;
+        }
+        if !has_extra {
+            if live.schedule_loading {
+                extra = extra.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .child("节目单加载中…"),
+                );
+            } else if !live.schedule_error.is_empty() {
+                extra = extra.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .child(live.schedule_error.clone()),
+                );
+            }
+        }
+
+        let mut body = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(18.))
+            .child(cover)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(9.))
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(if is_replay { p.accent } else { p.status() })
+                            .child(ui::tracked(if is_replay {
+                                "ON AIR · 回听"
+                            } else {
+                                "ON AIR · 直播"
+                            })),
+                    )
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(if heading.chars().count() > 22 {
+                                26.
+                            } else {
+                                34.
+                            }))
+                            .child(heading),
+                    )
+                    .child(div().text_size(px(12.)).text_color(p.muted).child(subtitle))
+                    .when(live.lyrics_loading, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(p.muted)
+                                .child("正在查找歌词…"),
+                        )
+                    }),
+            )
+            .child(eq)
+            .child(controls);
+        if has_extra || live.schedule_loading || !live.schedule_error.is_empty() {
+            body = body.child(extra);
         }
 
         div()
@@ -98,86 +471,6 @@ impl AppState {
             .flex_col()
             .bg(p.bg)
             .child(top)
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(22.))
-                    .child(ui::cover(
-                        self.rt.art(),
-                        &NAMES[i][..1],
-                        200.,
-                        NAMES[i],
-                        78.,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(9.))
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .text_color(p.status())
-                                    .child(ui::tracked("ON AIR · 直播")),
-                            )
-                            .child(
-                                div()
-                                    .font_family(p.font())
-                                    .text_size(px(34.))
-                                    .child(NAMES[i]),
-                            )
-                            .child(div().text_size(px(12.)).text_color(p.muted).child(METAS[i])),
-                    )
-                    .child(eq)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(14.))
-                            .child(
-                                div()
-                                    .id("live-play")
-                                    .relative()
-                                    .size(px(62.))
-                                    .rounded_full()
-                                    .bg(p.ink)
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .child(self.rt.motion().hover_wash(
-                                        "live-play",
-                                        gpui::Hsla::from(p.accent),
-                                        px(999.),
-                                    ))
-                                    .child(icons::icon(
-                                        if self.library.playing() {
-                                            "pause"
-                                        } else {
-                                            "play"
-                                        },
-                                        24.,
-                                        p.bg,
-                                    ))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_play();
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                ui::pill_button(self.rt.motion(), p, "收起播放器", false)
-                                    .id("live-close")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        *this.ui.player_open_mut() = false;
-                                        cx.notify();
-                                    })),
-                            ),
-                    ),
-            )
+            .child(body)
     }
 }

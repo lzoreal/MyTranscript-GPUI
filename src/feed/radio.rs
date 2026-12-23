@@ -67,12 +67,16 @@ pub fn radio_search_url(q: &str) -> String {
 
 #[derive(Deserialize)]
 struct SharedSeedRow {
+    #[serde(default, alias = "id")]
+    stationuuid: String,
     #[serde(default)]
     name: String,
     #[serde(default)]
     url_resolved: String,
     #[serde(default)]
     country: String,
+    #[serde(default)]
+    city: String,
     #[serde(default)]
     tags: String,
     #[serde(default)]
@@ -85,6 +89,20 @@ struct SharedSeedRow {
     bitrate: u32,
     #[serde(default)]
     favicon: String,
+    #[serde(default)]
+    alt_urls: Option<Vec<String>>,
+    #[serde(default)]
+    epg_config: Option<String>,
+    #[serde(default)]
+    now_playing_config: Option<String>,
+    #[serde(default)]
+    replay_api: Option<String>,
+    #[serde(default)]
+    meta_type: Option<String>,
+    #[serde(default)]
+    lyrics_offset_ms: Option<i64>,
+    #[serde(default)]
+    hq: Option<bool>,
 }
 
 /// 共享种子中的一行：`station` 用于 UI，其余键保留完整分类/来源标签供本地过滤。
@@ -164,12 +182,21 @@ fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
         };
         out.push(SeedStation {
             station: Station {
+                id: row.stationuuid.trim().to_string(),
                 name: name.clone(),
                 country: row.country.trim().to_string(),
+                city: row.city.trim().to_string(),
                 tags,
                 bitrate: row.bitrate,
                 url,
                 favicon: row.favicon.trim().to_string(),
+                alt_urls: row.alt_urls.unwrap_or_default(),
+                epg_config: row.epg_config.unwrap_or_default(),
+                now_playing_config: row.now_playing_config.unwrap_or_default(),
+                replay_api: row.replay_api.unwrap_or_default(),
+                meta_type: row.meta_type.unwrap_or_default(),
+                lyrics_offset_ms: row.lyrics_offset_ms.unwrap_or(0),
+                hq: row.hq.unwrap_or(false),
             },
             name_key: name.to_lowercase(),
             country_key: row.country.trim().to_lowercase(),
@@ -351,9 +378,19 @@ fn parse_radio_body(body: &str) -> Vec<Station> {
             .take(2)
             .collect();
         out.push(Station {
+            id: r
+                .get("stationuuid")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
             name,
             country: r
                 .get("country")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            city: r
+                .get("state")
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .to_string(),
@@ -366,6 +403,7 @@ fn parse_radio_body(body: &str) -> Vec<Station> {
                 .unwrap_or("")
                 .trim()
                 .to_string(),
+            ..Default::default()
         });
         if out.len() >= 24 {
             break;

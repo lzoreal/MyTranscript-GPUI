@@ -69,6 +69,7 @@ impl AppState {
         };
         self.apply_show_start_prefs(&ep);
         *self.library.live_mut() = false;
+        self.reset_radio_live();
         // 换集就重置「本集问答」（真壳 slot 重挂载，问句与结果都不留）
         if self.ui.ask().ep != ep.id {
             self.ui.ask_mut().reset_for(&ep.id);
