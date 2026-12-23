@@ -71,6 +71,7 @@ import com.myt.cover.feature.ui.liquidGlassBackdrop
 import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
+import com.myt.cover.data.TintPair
 import com.myt.cover.model.Show
 import kotlin.math.PI
 import kotlin.math.cos
@@ -499,14 +500,18 @@ val LocalWallStyle = staticCompositionLocalOf { WallStyle() }
 fun TintBackground(
     show: Show?,
     modifier: Modifier = Modifier,
+    artworkTint: TintPair? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val style = LocalWallStyle.current
     val repo = LocalCoverLoader.current
-    val fallbackTint = show?.c1Color ?: Tokens.DefaultTint
-    val fallbackDeep = show?.c2Color ?: Tokens.DefaultDeep
-    val extracted by produceState(initialValue = show?.let { repo.peekTint(it) }, key1 = show?.id, key2 = show?.imageUrl) {
-        if (value == null && show != null) value = repo.tint(show)
+    val fallbackTint = artworkTint?.let { Color(it.c1) } ?: show?.c1Color ?: Tokens.DefaultTint
+    val fallbackDeep = artworkTint?.let { Color(it.c2) } ?: show?.c2Color ?: Tokens.DefaultDeep
+    val extracted by produceState(
+        initialValue = artworkTint ?: show?.let { repo.peekTint(it) },
+        key1 = artworkTint, key2 = show?.id, key3 = show?.imageUrl,
+    ) {
+        value = artworkTint ?: if (show != null) repo.tint(show) else null
     }
     val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
     val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep

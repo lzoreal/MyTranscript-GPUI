@@ -42,8 +42,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +75,7 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
+import com.myt.cover.data.TintPair
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import kotlin.math.abs
@@ -857,6 +861,9 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
     val nowPlaying = vm.radioNowPlayingFor(station)
     val artwork = rememberRadioArtwork(nowPlaying?.coverUrl)
+    val artworkTint by produceState<TintPair?>(initialValue = null, key1 = artwork) {
+        value = if (artwork == null) null else withContext(Dispatchers.Default) { tintRadioArtwork(artwork) }
+    }
     LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
     var liveClockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(station.id) {
@@ -869,7 +876,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
         schedule?.let { RadioScheduleRules.minutesOfDay(liveClockMs, java.time.ZoneId.of(it.zoneId)) } ?: 0
     }
 
-    TintBackground(show = show) {
+    TintBackground(show = null, artworkTint = artworkTint) {
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier

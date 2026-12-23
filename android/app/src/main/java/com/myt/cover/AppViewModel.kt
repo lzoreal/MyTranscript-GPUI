@@ -493,6 +493,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 电台（委托 RadioController） ----------
     private var radioState by mutableStateOf(RadioState())
         private set
+    private var lastRadioMetadataKey: String? = null
     private val radioPrefs = AndroidRadioPrefs(prefs)
     private var radioGatewayRef: AndroidRadioGateway? = null
     private val radioGateway: AndroidRadioGateway by lazy {
@@ -502,7 +503,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         RadioController(
             scope = viewModelScope, gateway = radioGateway,
             prefs = radioPrefs, io = Dispatchers.IO,
-            toast = { msg -> toast(msg) }, onChange = { radioState = it },
+            toast = { msg -> toast(msg) }, onChange = { onRadioStateChanged(it) },
             initial = radioState,
         )
     }
@@ -1508,6 +1509,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前活动电台的正在播放：台方 API（带专辑/封面）优先，ICY 流内标题兜底；无数据返回 null。 */
     fun radioNowPlayingFor(station: RadioStation): RadioNowPlaying? = radioController.nowPlayingFor(station)
 
+    private fun onRadioStateChanged(next: RadioState) {
+        val previous = radioState
+        radioState = next
+        if (next.activeStation == null) {
+            lastRadioMetadataKey = null
+            return
+        }
+        if (previous.activeStation?.id != next.activeStation.id || previous.apiNowPlaying != next.apiNowPlaying || previous.icyNowPlaying != next.icyNowPlaying) {
+            syncRadioPlaybackMetadata(next)
+        }
+    }
+
+    /** 台方 API/ICY 曲目变化时同步通知栏与锁屏元数据（含封面），不打断直播流播放。 */
+    private fun syncRadioPlaybackMetadata(state: RadioState = radioState) {
+        val station = state.activeStation ?: return
+        val np = RadioNowPlayingRules.merge(state.apiNowPlaying, state.icyNowPlaying)
+        val key = listOf(station.id, np?.title.orEmpty(), np?.artist.orEmpty(), np?.album.orEmpty(), np?.coverUrl.orEmpty()).joinToString("|")
+        if (key == lastRadioMetadataKey) return
+        lastRadioMetadataKey = key
+        val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
+        val title = np?.title?.takeIf { it.isNotBlank() } ?: station.name
+        val artist = when {
+            np == null -> subtitle
+            np.secondary.isNotBlank() -> np.secondary
+            else -> station.name
+        }
+        playback.updateStreamMetadata(radioMediaId(station), title, artist, np?.coverUrl?.takeIf { it.isNotBlank() })
+    }
+
     fun playStation(station: RadioStation) {
         if (station.url.isBlank()) {
             toast("这个电台没有可用的直播流地址")
@@ -1519,7 +1549,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playbackEventHandler.clearError()
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
         // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
+        lastRadioMetadataKey = null
         playback.playStream(radioMediaId(station), station.url, station.name, subtitle)
+        syncRadioPlaybackMetadata()
         isPlayerOpen = true
     }
 

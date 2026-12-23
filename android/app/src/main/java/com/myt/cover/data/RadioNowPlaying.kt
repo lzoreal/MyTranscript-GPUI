@@ -47,6 +47,13 @@ object RadioNowPlayingRules {
         }
     }
 
+    /** 是否有台方实时曲目来源：内置 3 个官方 API，或目录元数据带 now_playing 配置。 */
+    fun supports(station: RadioStation): Boolean =
+        providerFor(station) != RadioNowPlayingProvider.NONE || station.nowPlayingConfig.isNotBlank()
+
+    fun pollIntervalMs(station: RadioStation): Long? =
+        RadioNowPlayingConfigRules.pollIntervalMs(station.nowPlayingConfig)
+
     /**
      * SomaFM 频道 id：优先取内置 id / URL/主页里的挂载名，其次按常见台名归一化。
      * 频道 id 本身可能以数字结尾（sf1033 / groovesalad2），只有在 `.pls` 紧邻数字后缀（如 groovesalad2256.pls）时才剥离码率。
@@ -295,49 +302,138 @@ object RadioNowPlayingRules {
     }
 }
 
-/** 台方 now-playing API 仓库：SomaFM / Radio Paradise / Sveriges Radio；失败返回 null，由 ICY/节目单兜底。 */
+/** 台方 now-playing API 仓库：目录 now_playing 配置优先，内置 SomaFM / Radio Paradise / Sveriges Radio 兜底；失败返回 null。 */
 class RadioNowPlayingRepository {
+    private data class PreparedCache(
+        val prepared: NowPlayingPrepared,
+        val fetchedAt: Long,
+        val ttlMs: Long,
+    )
+
+    private val preparedCache = java.util.concurrent.ConcurrentHashMap<String, PreparedCache>()
 
     fun fetch(station: RadioStation, nowMs: Long = System.currentTimeMillis()): RadioNowPlaying? {
+        if (station.nowPlayingConfig.isNotBlank()) {
+            val config = RadioNowPlayingConfigRules.parseConfig(station.nowPlayingConfig)
+            if (config != null) {
+                val configured = runCatching { fetchConfigured(station, config, nowMs) }.getOrNull()
+                if (configured != null) return configured
+                // 配置存在但当前没有有效曲目时不伪造；仅当同时命中内置源时继续走内置兜底。
+                if (RadioNowPlayingRules.providerFor(station) == RadioNowPlayingProvider.NONE) return null
+            }
+        }
         return when (RadioNowPlayingRules.providerFor(station)) {
             RadioNowPlayingProvider.SOMAFM -> {
                 val channel = RadioNowPlayingRules.somafmChannelId(station) ?: return null
-                RadioNowPlayingRules.parseSomaFm(
-                    get("https://api.somafm.com/channels.json"),
-                    channel,
-                    station.id,
-                    nowMs,
-                )
+                runCatching {
+                    RadioNowPlayingRules.parseSomaFm(
+                        execute(NowPlayingRequest("GET", "https://api.somafm.com/channels.json", emptyMap(), null)),
+                        channel,
+                        station.id,
+                        nowMs,
+                    )
+                }.getOrNull()
             }
             RadioNowPlayingProvider.RADIO_PARADISE -> {
                 val channel = RadioNowPlayingRules.radioParadiseChannel(station) ?: 0
-                RadioNowPlayingRules.parseRadioParadise(
-                    get("https://api.radioparadise.com/api/now_playing?chan=$channel"),
-                    station.id,
-                    nowMs,
-                )
+                runCatching {
+                    RadioNowPlayingRules.parseRadioParadise(
+                        execute(NowPlayingRequest("GET", "https://api.radioparadise.com/api/now_playing?chan=$channel", emptyMap(), null)),
+                        station.id,
+                        nowMs,
+                    )
+                }.getOrNull()
             }
             RadioNowPlayingProvider.SR -> {
                 val channel = RadioNowPlayingRules.srChannelId(station) ?: return null
-                RadioNowPlayingRules.parseSrRightNow(
-                    get("https://api.sr.se/api/v2/playlists/rightnow?channelid=$channel&format=json"),
-                    station.id,
-                    nowMs,
-                )
+                runCatching {
+                    RadioNowPlayingRules.parseSrRightNow(
+                        execute(NowPlayingRequest("GET", "https://api.sr.se/api/v2/playlists/rightnow?channelid=$channel&format=json", emptyMap(), null)),
+                        station.id,
+                        nowMs,
+                    )
+                }.getOrNull()
             }
             RadioNowPlayingProvider.NONE -> null
         }
     }
 
-    private fun get(url: String): String {
-        val conn = NetRoute.open(url, NetKind.API).apply {
+    private fun fetchConfigured(station: RadioStation, config: JSONObject, nowMs: Long): RadioNowPlaying? {
+        var vars: Map<String, String> = emptyMap()
+        val prepare = config.optJSONObject("prepare")
+        if (prepare != null) {
+            val ttlMs = RadioNowPlayingConfigRules.prepareTtlMs(prepare)
+            val cached = preparedCache[station.id]
+            val reusable = cached != null &&
+                nowMs - cached.fetchedAt in 0 until cached.ttlMs &&
+                (cached.prepared.expiresAtMs == null || nowMs < cached.prepared.expiresAtMs)
+            val prepared = if (reusable && cached != null) {
+                cached.prepared
+            } else {
+                val prepReq = RadioNowPlayingConfigRules.buildRequest(prepare, emptyMap(), nowMs)
+                val raw = execute(prepReq)
+                val parsed = RadioNowPlayingConfigRules.parsePrepared(prepare, raw, nowMs)
+                if (parsed.vars.isNotEmpty() || prepare.optJSONObject("extract") == null) {
+                    preparedCache[station.id] = PreparedCache(parsed, nowMs, ttlMs)
+                }
+                parsed
+            }
+            if (prepared.vars.isEmpty() && prepare.optJSONObject("extract") != null) return null
+            vars = prepared.vars
+        }
+        val request = RadioNowPlayingConfigRules.buildRequest(config, vars, nowMs)
+        val raw = execute(request)
+        return RadioNowPlayingConfigRules.parseResponse(
+            config = config,
+            raw = raw,
+            stationId = station.id,
+            nowMs = nowMs,
+            source = sourceLabel(station),
+            vars = vars,
+            requestUrl = request.url,
+        )
+    }
+
+    private fun sourceLabel(station: RadioStation): String {
+        val type = station.metaType.trim().lowercase()
+        return when (type) {
+            "ajmide" -> "阿基米德"
+            "triton" -> "Triton"
+            "bbc" -> "BBC"
+            "kbs" -> "KBS"
+            "iheart" -> "iHeart"
+            "rte" -> "RTÉ"
+            "azuracast" -> "AzuraCast"
+            "apple" -> "Apple Music"
+            "global" -> "Global Player"
+            "" -> "电台实时元数据"
+            else -> station.metaType.trim()
+        }
+    }
+
+    private fun execute(request: NowPlayingRequest): String {
+        val bytes = request.body?.toByteArray(Charsets.UTF_8)
+        val conn = NetRoute.open(request.url, NetKind.API).apply {
             connectTimeout = 10_000
             readTimeout = 14_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
-            setRequestProperty("Accept", "application/json,*/*;q=0.8")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) MyTranscript-Android/0.1")
+            setRequestProperty("Accept", "application/json,application/xml,text/xml,text/html;q=0.9,*/*;q=0.8")
+            for ((key, value) in request.headers) {
+                val lower = key.lowercase()
+                if (lower == "content-length" || lower == "host") continue
+                setRequestProperty(key, value)
+            }
         }
+        val method = request.method.ifBlank { "GET" }.uppercase()
         try {
+            if (method == "POST") {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.outputStream.use { it.write(bytes ?: ByteArray(0)) }
+            } else {
+                conn.requestMethod = method
+            }
             val code = conn.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")
             return BoundedHttp.readText(conn, BoundedHttp.MAX_API_BYTES)

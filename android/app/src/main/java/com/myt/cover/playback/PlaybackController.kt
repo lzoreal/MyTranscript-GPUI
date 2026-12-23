@@ -2,6 +2,7 @@ package com.myt.cover.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -36,6 +37,7 @@ private data class PendingPlay(
     val startMs: Long,
     val speed: Float,
     val isStream: Boolean = false,
+    val artworkUri: String? = null,
 )
 
 /** 连接 PlaybackService 的 MediaController 封装；所有方法都在主线程调用。 */
@@ -160,7 +162,7 @@ class PlaybackController(
     }
 
     /** 直播电台：只给流地址与元数据，没有固定时长（直播流不可拖动到未缓冲位置）。 */
-    fun playStream(id: String, url: String, title: String, subtitle: String) {
+    fun playStream(id: String, url: String, title: String, subtitle: String, artworkUri: String? = null) {
         IcyMetadataBus.clear()
         val request = PendingPlay(
             mediaId = id,
@@ -171,6 +173,7 @@ class PlaybackController(
             startMs = 0L,
             speed = 1f,
             isStream = true,
+            artworkUri = artworkUri?.takeIf { it.isNotBlank() },
         )
         preferredSpeed = 1f
         lastError = null
@@ -191,18 +194,47 @@ class PlaybackController(
         val item = MediaItem.Builder()
             .setUri(request.url)
             .setMediaId(request.mediaId)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(request.title)
-                    .setArtist(request.artist)
-                    .setAlbumTitle(request.album)
-                    .build()
-            )
+            .setMediaMetadata(metadataFor(request))
             .build()
         c.setMediaItem(item, request.startMs.coerceAtLeast(0L))
         c.prepare()
         c.setPlaybackSpeed(request.speed)
         c.play()
+    }
+
+    private fun metadataFor(request: PendingPlay): MediaMetadata {
+        val builder = MediaMetadata.Builder()
+            .setTitle(request.title)
+            .setArtist(request.artist)
+            .setAlbumTitle(request.album)
+        request.artworkUri?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let {
+            runCatching { builder.setArtworkUri(Uri.parse(it)) }
+        }
+        return builder.build()
+    }
+
+    /**
+     * 台方曲目/封面变化时只替换 MediaItem 的 metadata（不重建播放源）：
+     * 通知栏、锁屏与蓝牙 AVRCP 能跟随到当前歌曲封面，直播流不重连。
+     */
+    fun updateStreamMetadata(mediaId: String, title: String, artist: String, artworkUri: String?) {
+        val req = currentRequest?.takeIf { it.isStream && it.mediaId == mediaId }
+            ?: pending?.takeIf { it.isStream && it.mediaId == mediaId }
+            ?: return
+        val next = req.copy(
+            title = title.ifBlank { req.title },
+            artist = artist.ifBlank { req.artist },
+            artworkUri = artworkUri?.takeIf { it.isNotBlank() },
+        )
+        if (next == req) return
+        if (pending == req) pending = next
+        if (currentRequest == req) currentRequest = next
+        val c = controller ?: return
+        val item = c.currentMediaItem ?: return
+        if (item.mediaId != mediaId) return
+        runCatching {
+            c.replaceMediaItem(c.currentMediaItemIndex, item.buildUpon().setMediaMetadata(metadataFor(next)).build())
+        }
     }
 
     fun toggle() {

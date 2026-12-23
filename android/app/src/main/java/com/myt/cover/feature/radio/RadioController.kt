@@ -236,7 +236,8 @@ class RadioController(
         nowPlayingJob = null
         lastIcyRaw = null
         emit(state.copy(activeStation = station, apiNowPlaying = null, icyNowPlaying = null))
-        if (RadioNowPlayingRules.providerFor(station) == RadioNowPlayingProvider.NONE) return
+        if (!RadioNowPlayingRules.supports(station)) return
+        val intervalMs = RadioNowPlayingRules.pollIntervalMs(station) ?: pollMs
         nowPlayingJob = scope.launch {
             while (isActive && state.activeStation?.id == station.id) {
                 val fetched = runRadio {
@@ -244,7 +245,7 @@ class RadioController(
                 }.getOrNull()
                 if (state.activeStation?.id != station.id) return@launch
                 if (fetched != null) emit(state.copy(apiNowPlaying = fetched))
-                delay(pollMs)
+                delay(intervalMs)
             }
         }
     }
