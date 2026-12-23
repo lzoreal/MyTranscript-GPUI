@@ -76,29 +76,6 @@ private data class SettingRow(
     val keywords: String = "",
 )
 
-/** 设置页中性墨色画布（对齐样张 07）：不再继承当前封面的高饱和染色，整页稳定、低干扰。 */
-@Composable
-internal fun InkSettingsCanvas(content: @Composable BoxScope.() -> Unit) {
-    val ink = remember {
-        Brush.verticalGradient(
-            0f to Color(0xFF0D2131),
-            0.48f to Color(0xFF0A1824),
-            1f to Color(0xFF07111A),
-        )
-    }
-    val glow = remember {
-        Brush.verticalGradient(
-            listOf(Color(0x246096C8), Color.Transparent),
-            startY = 0f,
-            endY = 420f,
-        )
-    }
-    Box(Modifier.fillMaxSize().background(ink)) {
-        Box(Modifier.fillMaxWidth().height(420.dp).background(glow))
-        content()
-    }
-}
-
 /** 样张 07 分组卡：组标题在卡外（等宽大写感），卡 14dp 圆角 + 0.75dp 细边，行高 54dp、icon 无底框、分割线缩进 46dp。 */
 @Composable
 private fun SettingGroupCard(
@@ -339,7 +316,7 @@ fun SettingsScreen(vm: AppViewModel) {
         )
     }
 
-    InkSettingsCanvas {
+    InkCanvas {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 modifier = Modifier

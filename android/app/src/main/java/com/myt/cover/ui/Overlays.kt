@@ -1710,7 +1710,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
     }
     fun badge(n: Int): String? = if (n > 0) (if (n > 99) "99+" else "$n") else null
     Box(Modifier.fillMaxSize()) {
-        InkSettingsCanvas {
+        InkCanvas {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
