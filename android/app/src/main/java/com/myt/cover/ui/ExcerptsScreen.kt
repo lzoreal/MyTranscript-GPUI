@@ -52,7 +52,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
         if (uri != null) vm.exportExcerptsToUri(uri)
     }
 
-    TintBackground(show = show) {
+    InkCanvas {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 CrumbBar(
@@ -89,7 +89,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 40.dp),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 108.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(items, key = { it.id }) { item ->
@@ -166,7 +166,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(onClick = onJump)
-            .surfaceCard()
+            .surfaceCard(RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
