@@ -126,7 +126,12 @@ impl Session {
         };
         let mss = MediaSourceStream::new(src, Default::default());
         let mut hint = Hint::new();
-        let ext = url.rsplit('.').next().unwrap_or("mp3").to_lowercase();
+        // HLS 由 ffmpeg 统一转成连续 MP3 流，提示按 mp3 探格式而不是 .m3u8
+        let ext = if is_hls_url(url) {
+            "mp3".to_string()
+        } else {
+            url.rsplit('.').next().unwrap_or("mp3").to_lowercase()
+        };
         hint.with_extension(&ext);
         let probed = symphonia::default::get_probe()
             .format(

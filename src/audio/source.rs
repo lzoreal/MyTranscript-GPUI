@@ -460,6 +460,91 @@ impl Prefetch {
     }
 }
 
+/// HLS（m3u8）直播流地址判断：只看路径/查询里的扩展名，避免把普通直链误判。
+pub fn is_hls_url(url: &str) -> bool {
+    let low = url.to_ascii_lowercase();
+    let path = low.split(['?', '#']).next().unwrap_or("");
+    path.ends_with(".m3u8") || low.contains(".m3u8?") || low.contains("format=m3u8")
+}
+
+/// 让本机 ffmpeg 把 HLS 直播解成一条连续的 MP3 流交给 symphonia。
+/// symphonia 0.5 不带 MPEG-TS 解复用，桌面端视频/裁剪本来就依赖同一个 ffmpeg；
+/// 这里复用同一条「显式平台能力」，没有 ffmpeg 时给出可读错误而不是静默失败。
+struct FfmpegLive {
+    child: std::process::Child,
+    out: std::process::ChildStdout,
+}
+
+impl Read for FfmpegLive {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.out.read(buf)
+    }
+}
+
+impl Drop for FfmpegLive {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// 拼出把 HLS 地址转成流式 MP3 的 ffmpeg 参数（纯函数便于单测）。
+fn hls_ffmpeg_args(url: &str) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-reconnect",
+        "1",
+        "-reconnect_streamed",
+        "1",
+        "-reconnect_delay_max",
+        "5",
+        "-user_agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    if url.contains("cooltv.top") {
+        args.push("-referer".into());
+        args.push("https://cooltv.top/".into());
+    }
+    args.extend(
+        [
+            "-i", url, "-vn", "-sn", "-dn", "-ac", "2", "-ar", "44100", "-f", "mp3", "-b:a",
+            "192k", "pipe:1",
+        ]
+        .into_iter()
+        .map(String::from),
+    );
+    args
+}
+
+fn spawn_hls_live(url: &str) -> io::Result<Box<dyn Read + Send + Sync>> {
+    let ff = crate::video::ffmpeg_path().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::NotFound, "播放 HLS 电台需要本机安装 ffmpeg")
+    })?;
+    let mut cmd = std::process::Command::new(ff);
+    cmd.args(hls_ffmpeg_args(url))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // 不弹 ffmpeg 控制台窗口（和 video.rs 的抽帧进程一致）
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn()?;
+    let out = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("ffmpeg 没有输出管道"))?;
+    Ok(Box::new(FfmpegLive { child, out }))
+}
+
 /// 以 HTTP Range 为后端的媒体源：读多少取多少，seek 只是改预取的起点。
 pub struct HttpSource {
     pub url: String,
@@ -509,6 +594,18 @@ impl HttpSource {
         proxy: &Proxy,
     ) -> io::Result<Self> {
         let proxy = proxy.clone();
+        if is_hls_url(url) {
+            crate::log_debug!("audio", "HLS 直播：{}", short_url(url));
+            let live = spawn_hls_live(url)?;
+            return Ok(HttpSource {
+                url: url.to_string(),
+                pos: 0,
+                total: None,
+                live: Some(live),
+                pre: None,
+                seekable: false,
+            });
+        }
         if try_seek
             && let Some((effective, first, total)) = cache.and_then(|c| c.get_first(url))
             && !first.is_empty()
@@ -1096,5 +1193,65 @@ mod tap_tests {
         // 普通 HTTP 代理（没有 {url} 占位）不当作 CORS 模板
         assert!(cors_proxy_url("http://127.0.0.1:7890", "https://a.example/feed.xml").is_none());
         assert!(cors_proxy_url("", "https://a.example/feed.xml").is_none());
+    }
+}
+
+#[cfg(test)]
+mod hls_tests {
+    use super::{hls_ffmpeg_args, is_hls_url};
+    use symphonia::core::codecs::DecoderOptions;
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+
+    /// 真实网络 HLS 冒烟（默认忽略，手动 --ignored 跑）：ffmpeg 解流 → symphonia 探到 MP3 → 解出 PCM。
+    #[test]
+    #[ignore]
+    fn hls_live_probes_and_decodes() {
+        let url = "https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio=320000.m3u8";
+        let proxy = super::new_proxy();
+        let hs = super::HttpSource::open(url, true, None, &proxy).expect("open hls");
+        assert!(!hs.seekable);
+        let mss = MediaSourceStream::new(Box::new(hs), Default::default());
+        let mut hint = Hint::new();
+        hint.with_extension("mp3");
+        let probed = symphonia::default::get_probe()
+            .format(
+                &hint,
+                mss,
+                &FormatOptions::default(),
+                &MetadataOptions::default(),
+            )
+            .expect("probe mp3 stream");
+        let mut reader = probed.format;
+        let track = reader.default_track().expect("track").clone();
+        let mut decoder = symphonia::default::get_codecs()
+            .make(&track.codec_params, &DecoderOptions::default())
+            .expect("decoder");
+        let pkt = reader.next_packet().expect("first packet");
+        let decoded = decoder.decode(&pkt).expect("decode first packet");
+        assert!(decoded.frames() > 0);
+    }
+
+    #[test]
+    fn hls_urls_are_detected() {
+        assert!(is_hls_url("https://a.example/live/radio.m3u8"));
+        assert!(is_hls_url("https://a.example/live/radio.M3U8?token=1"));
+        assert!(is_hls_url("https://a.example/play?format=m3u8"));
+        assert!(!is_hls_url("https://a.example/live/radio.mp3"));
+        assert!(!is_hls_url("https://a.example/live/radio.aac?x=m3u8fake"));
+    }
+
+    #[test]
+    fn hls_ffmpeg_args_pipe_mp3_and_cooltv_referer() {
+        let args = hls_ffmpeg_args("https://cooltv.top/live/a.m3u8");
+        assert!(args.iter().any(|a| a == "-i"));
+        assert!(args.iter().any(|a| a == "pipe:1"));
+        assert!(args.iter().any(|a| a == "mp3"));
+        assert!(args.iter().any(|a| a == "-referer"));
+        assert!(args.iter().any(|a| a == "https://cooltv.top/"));
+        let plain = hls_ffmpeg_args("https://a.example/live/a.m3u8");
+        assert!(!plain.iter().any(|a| a == "-referer"));
     }
 }
