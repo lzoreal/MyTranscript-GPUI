@@ -134,24 +134,26 @@ fun LibraryScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)
-                    .height(46.dp)
-                    .glass(RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 4.dp)
+                    .height(45.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
-                Spacer(Modifier.width(8.dp))
+                MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
+                Spacer(Modifier.width(9.dp))
                 Box(Modifier.weight(1f)) {
                     if (vm.libraryQuery.isEmpty()) {
-                        Text("在我的播客中搜索", color = Tokens.T3, fontSize = 15.sp, maxLines = 1)
+                        Text("在我的播客中搜索", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
                     }
                     BasicTextField(
                         value = vm.libraryQuery,
                         onValueChange = vm::updateLibraryQuery,
                         singleLine = true,
-                        textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
-                        cursorBrush = SolidColor(Tokens.Accent),
+                        textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                        cursorBrush = if (vm.libraryQuery.isEmpty()) SolidColor(Color.Transparent) else SolidColor(Tokens.Accent),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "在我的播客中搜索" },
                     )
                 }
@@ -165,20 +167,37 @@ fun LibraryScreen(vm: AppViewModel) {
                 }
             }
 
+            // 对齐桌面检索台：扁平文字 tab + 2dp 激活下划线，替代 chip 条。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 LIBRARY_CHIPS.forEach { (key, label) ->
-                    FilterChip(
-                        text = label,
-                        selected = vm.libraryChip == key,
-                        onClick = { vm.selectLibraryChip(key) },
-                        height = 34.dp,
-                    )
+                    val on = vm.libraryChip == key
+                    Column(
+                        modifier = Modifier
+                            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                            .cleanClick { vm.selectLibraryChip(key) }
+                            .padding(end = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (on) Tokens.Accent else Tokens.T3,
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (on) Tokens.Accent else Color.Transparent)
+                        )
+                    }
                 }
             }
 
@@ -273,35 +292,46 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
 @Composable
 private fun LibraryListRow(vm: AppViewModel, show: Show) {
     val episodeCount = vm.episodesOf(show.id).size
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick { vm.openShow(show.id) }
-            .padding(horizontal = 20.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(8.dp), 17.sp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = show.name,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "$episodeCount 集 · ${show.freq}",
-                color = Tokens.T2,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .cleanClick { vm.openShow(show.id) }
+                .padding(horizontal = 18.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(6.dp), 13.sp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = show.name,
+                    color = Tokens.T1,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$episodeCount 集 · ${show.freq}",
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Text(text = "节目", color = Tokens.T3, fontSize = 10.5.sp)
         }
-        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 66.dp, end = 18.dp)
+                .height(0.75.dp)
+                .background(Tokens.A06)
+        )
     }
 }
 
