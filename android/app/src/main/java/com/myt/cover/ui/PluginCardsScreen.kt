@@ -44,14 +44,14 @@ fun PluginCardsScreen(vm: AppViewModel) {
         if (ep != null) vm.ensureTranscript(ep.id)
     }
 
-    TintBackground(show = show) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "学习卡片", onBack = { vm.handleBack() })
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = 36.dp),
+                    .padding(bottom = 108.dp),
             ) {
                 if (!vm.pluginCardsEnabled) {
                     Spacer(Modifier.height(12.dp))
@@ -118,14 +118,14 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                 EmptyHint("这一集的文字稿没有可用来做卡片的中英文句子。")
                             } else {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     cards.forEach { line ->
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .surfaceCard()
+                                                .surfaceCard(RoundedCornerShape(14.dp))
                                                 .padding(horizontal = 15.dp, vertical = 14.dp),
                                         ) {
                                             Text(
