@@ -68,46 +68,46 @@ fun LocalFilesScreen(vm: AppViewModel) {
     val items = vm.localFiles
     val canBatch = items.isNotEmpty() || vm.localBatchRunning
     Box(Modifier.fillMaxSize()) {
-    TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "本地文件", onBack = { vm.handleBack() })
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(top = 6.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(44.dp)
                         .cleanClick { importSheet = true }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Tokens.Accent),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    MpIcon(MpIconKind.Folder, Modifier.size(17.dp), Tokens.Ink)
-                    Spacer(Modifier.size(7.dp))
+                    MpIcon(MpIconKind.Folder, Modifier.size(16.dp), Tokens.Ink)
+                    Spacer(Modifier.size(6.dp))
                     Text("导入音频", color = Tokens.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(44.dp)
                         .alpha(if (canBatch) 1f else 0.4f)
                         .cleanClick(enabled = canBatch) {
                             if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
                         }
-                        .clip(RoundedCornerShape(Radius.Control))
-                        .background(Tokens.Card)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control)),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    MpIcon(if (vm.localBatchRunning) MpIconKind.Close else MpIconKind.Mic, Modifier.size(17.dp), Tokens.T1)
-                    Spacer(Modifier.size(7.dp))
+                    MpIcon(if (vm.localBatchRunning) MpIconKind.Close else MpIconKind.Mic, Modifier.size(16.dp), Tokens.T1)
+                    Spacer(Modifier.size(6.dp))
                     Text(
                         if (vm.localBatchRunning) "取消转写" else "批量转写",
                         color = Tokens.T1,
@@ -120,8 +120,8 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                        .surfaceCard()
+                        .padding(horizontal = 18.dp, vertical = 4.dp)
+                        .surfaceCard(RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +172,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
                 ) {
                     items(items, key = { it.id }) { item -> LocalAudioRow(vm, item) }
                 }
@@ -348,8 +348,8 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .surfaceCard()
+            .padding(horizontal = 18.dp, vertical = 4.dp)
+            .surfaceCard(RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -367,7 +367,7 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio) {
             Text(
                 text = item.name,
                 color = Tokens.T1,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -376,10 +376,10 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio) {
             Text(
                 text = "${StatsRules.formatListened(item.durationMs)} · $state",
                 color = if (active || item.done) Tokens.Accent else Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
         Box(
