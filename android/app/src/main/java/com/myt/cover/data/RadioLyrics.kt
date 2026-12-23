@@ -2,7 +2,6 @@ package com.myt.cover.data
 
 import org.json.JSONTokener
 import java.net.URLEncoder
-import java.util.Locale
 
 data class RadioLyricLine(val timeMs: Long, val text: String)
 data class RadioLyrics(val synced: Boolean, val lines: List<RadioLyricLine>)
