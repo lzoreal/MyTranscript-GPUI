@@ -178,7 +178,7 @@ impl AppState {
         );
 
         // 订阅清单：按真壳 renderSettings 的 `#settingsSubs` 结构渲染 `.ep-row`
-        // （标题 + 大写 feed 地址 + 内置/站外 pill + ✕ 移除）。
+        // （标题 + 站外 feed 地址 + 内置/站外 pill + ✕ 移除）；内置源的本地相对地址不展示。
         let mut subs: Vec<(String, String, String, bool)> = Vec::new();
         for s in self.library.catalog().shows.iter() {
             if !self.library.subscribed().contains(&s.slug) {
@@ -262,6 +262,11 @@ impl AppState {
                         cx,
                     );
                 }));
+            let shown_url = if url.starts_with("http://tauri.localhost/") {
+                ""
+            } else {
+                url.as_str()
+            };
             out = out.child(
                 div()
                     .flex()
@@ -284,16 +289,18 @@ impl AppState {
                                     .text_color(p.ink)
                                     .child(title.clone()),
                             )
-                            .child(
-                                div()
-                                    .mt(px(4.))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_size(px(11.))
-                                    .line_height(px(16.))
-                                    .text_color(p.muted)
-                                    .child(url.clone()),
-                            ),
+                            .when(!shown_url.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .mt(px(4.))
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_size(px(11.))
+                                        .line_height(px(16.))
+                                        .text_color(p.muted)
+                                        .child(shown_url.to_string()),
+                                )
+                            }),
                     )
                     .child(
                         div()
