@@ -33,8 +33,8 @@ import com.myt.cover.playback.ListenLog
 @Composable
 fun HistoryScreen(vm: AppViewModel) {
     val entries = remember(vm.listenLog) { vm.listenHistory() }
-    TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "收听历史", onBack = { vm.handleBack() })
             if (entries.isEmpty()) {
                 EmptyHint("还没有收听历史。", Modifier.weight(1f).fillMaxWidth())
@@ -42,7 +42,7 @@ fun HistoryScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
                 itemsIndexed(entries, key = { _, entry -> "history:${entry.episodeId}" }) { index, entry ->
                     Box(
@@ -68,9 +68,9 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 18.dp, vertical = 4.dp)
             .cleanClick(onClick = onClick)
-            .surfaceCard()
+            .surfaceCard(RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -93,9 +93,9 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit)
             Text(
                 text = ep.title,
                 color = Tokens.T1,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -107,10 +107,10 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit)
             Text(
                 text = sub,
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
         MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotateChevron(), Tokens.T3)
