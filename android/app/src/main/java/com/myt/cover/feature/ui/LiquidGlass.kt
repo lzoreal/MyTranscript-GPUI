@@ -18,33 +18,36 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * Android 13+ AGSL 液态玻璃材质：SDF 圆角、边缘折射高光、顶部内高光、底部内阴影、按压提亮。
- * 低于 API 33 时直接返回原 Modifier，沿用调用方的半透明渐变兜底。
+ * Android 13+ 前景玻璃材质，对齐 cover-tint-2026 原型 `.ct-glass` / `.mt-ib`：
+ * 白 10% 底 + 上沿 1dp 白 22% bevel 高光 + 按压极轻提亮。
+ * 不再叠深色 tint、边缘折射 spec/rim 或环境光，避免与真实后景模糊叠加后发灰发脏。
+ * 低于 API 33 时直接返回原 Modifier，沿用调用方的半透明底色兜底。
  *
  * 性能约定（见架构与性能评审 P1-2）：
  * - RuntimeShader/Paint 按绘制线程缓存复用，不在 drawWithCache 缓存块里反复创建/编译；
  * - press 传入 State<Float> 且只在 onDrawBehind 读取，按压动画只触发重绘，不会让缓存块失效或重组。
- * - quality 控制玻璃材质分级：极致完整 AGSL，标准减弱装饰层并关闭后景折射，关闭跳过所有着色器。
  */
 fun Modifier.liquidGlassSurface(
     cornerRadius: Dp = 16.dp,
     circle: Boolean = false,
-    tint: Color = Color(0xFF1A2229),
-    tintAlpha: Float = 0.62f,
+    fill: Color = Color.White.copy(alpha = 0.10f),
+    bevelAlpha: Float = 0.22f,
     press: State<Float>? = null,
     quality: GlassQuality = GlassQuality.AUTO,
 ): Modifier {
     val effective = resolveGlassQuality(quality)
     if (effective == GlassQuality.OFF || Build.VERSION.SDK_INT < 33) return this
-    val detail = if (effective == GlassQuality.HIGH) 1f else 0.35f
     return this.drawWithCache {
         val radiusPx = cornerRadius.toPx()
-        val tr = tint.red
-        val tg = tint.green
-        val tb = tint.blue
-        val ta = tintAlpha.coerceIn(0f, 1f)
+        val bevelPx = 1.dp.toPx()
+        val fr = fill.red
+        val fg = fill.green
+        val fb = fill.blue
+        val fa = fill.alpha.coerceIn(0f, 1f)
+        val bevel = bevelAlpha.coerceIn(0f, 1f)
         onDrawBehind {
             val w = size.width
             val h = size.height
@@ -56,12 +59,13 @@ fun Modifier.liquidGlassSurface(
                     width = w,
                     height = h,
                     radius = r,
-                    tr = tr,
-                    tg = tg,
-                    tb = tb,
-                    alpha = ta,
+                    fr = fr,
+                    fg = fg,
+                    fb = fb,
+                    alpha = fa,
+                    bevel = bevel,
+                    bevelPx = bevelPx,
                     press = press?.value?.coerceIn(0f, 1f) ?: 0f,
-                    detail = detail,
                 )
             }
         }
@@ -78,19 +82,21 @@ private class GlassRenderer {
         width: Float,
         height: Float,
         radius: Float,
-        tr: Float,
-        tg: Float,
-        tb: Float,
+        fr: Float,
+        fg: Float,
+        fb: Float,
         alpha: Float,
+        bevel: Float,
+        bevelPx: Float,
         press: Float,
-        detail: Float,
     ) {
         shader.setFloatUniform("size", width, height)
         shader.setFloatUniform("radius", radius)
-        shader.setFloatUniform("tint", tr, tg, tb)
-        shader.setFloatUniform("tintAlpha", alpha)
+        shader.setFloatUniform("fillColor", fr, fg, fb)
+        shader.setFloatUniform("fillAlpha", alpha)
+        shader.setFloatUniform("bevelAlpha", bevel)
+        shader.setFloatUniform("bevelPx", bevelPx)
         shader.setFloatUniform("press", press)
-        shader.setFloatUniform("detail", detail)
         paint.shader = shader
         canvas.drawRoundRect(0f, 0f, width, height, radius, radius, paint)
     }
@@ -111,10 +117,11 @@ private fun liquidGlassRenderer(): GlassRenderer {
 private const val LIQUID_GLASS_AGSL = """
 uniform float2 size;
 uniform float radius;
-uniform float3 tint;
-uniform float tintAlpha;
+uniform float3 fillColor;
+uniform float fillAlpha;
+uniform float bevelAlpha;
+uniform float bevelPx;
 uniform float press;
-uniform float detail;
 
 float sdRoundBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -130,51 +137,34 @@ half4 main(float2 coord) {
         return half4(0.0);
     }
 
-    float gy = clamp(coord.y / max(size.y, 1.0), 0.0, 1.0);
-    float gx = clamp(coord.x / max(size.x, 1.0), 0.0, 1.0);
+    // 底：纯色半透明（默认白 10%），不加任何深色 tint。
+    float baseA = clamp(fillAlpha + press * 0.04, 0.0, 1.0);
 
-    // 中性玻璃体：只用明度变化表现厚度，不引入任何彩色倾向。
-    float3 col = tint;
-    col += float3(1.0) * (1.0 - smoothstep(0.0, 0.66, gy)) * 0.05;
-
-    // SDF 梯度作为内法线，让边缘高光严格跟随形状（圆钮/胶囊/面板一致）。
-    float e = 1.25;
+    // 上沿 1dp 内高光（原型 --ct-bevel: inset 0 1px 0 rgba(255,255,255,.22)）：
+    // 用 SDF 梯度取朝上的边缘，圆钮/圆角矩形都只在上沿弧线亮，不污染底部与左右边。
+    float e = 1.0;
     float2 g = float2(
         sdRoundBox(p + float2(e, 0.0), halfSize, radius) - sdRoundBox(p - float2(e, 0.0), halfSize, radius),
         sdRoundBox(p + float2(0.0, e), halfSize, radius) - sdRoundBox(p - float2(0.0, e), halfSize, radius)
     );
     float2 n = normalize(g + float2(1e-5));
-    float ndl = clamp(dot(n, normalize(float2(-0.55, -0.84))), 0.0, 1.0);
+    float up = clamp(-n.y, 0.0, 1.0);
     float depthIn = max(-d, 0.0);
+    float band = 1.0 - smoothstep(0.0, bevelPx * 1.35, depthIn);
+    float bevelA = clamp(bevelAlpha * band * pow(up, 1.35) * mask + press * 0.03 * band, 0.0, 1.0);
 
-    // 边缘折射带：窄而清晰的亮边 + 极薄的内圈过渡。
-    float rimBand = (1.0 - smoothstep(0.0, 2.2, depthIn)) * mask;
-    float spec = pow(ndl, 4.0) * (1.0 - smoothstep(0.0, 2.8, depthIn)) * mask;
-    col += float3(1.0) * spec * 0.50 * (0.75 + 0.25 * detail);
-    col += float3(1.0) * rimBand * (0.035 + 0.075 * ndl) * detail;
-
-    // 顶部 1px 内高光 + 底部内阴影：同心圆角，模拟玻璃倒角。
-    float innerTop = (1.0 - smoothstep(0.0, 2.0, coord.y)) * mask;
-    float innerBottom = (1.0 - smoothstep(0.0, 2.4, size.y - coord.y)) * mask;
-    col += float3(1.0) * innerTop * 0.22;
-    col -= float3(0.035) * innerBottom * 0.50;
-
-    // 左上大面积环境光，强度很低，只负责把材质从「纯色块」里拉出来。
-    float ambient = (1.0 - smoothstep(0.0, 0.60, gy)) * (1.0 - smoothstep(0.15, 0.85, gx * 0.45 + gy * 0.55));
-    col += float3(1.0) * ambient * 0.032 * detail;
-
-    // 按压微微提亮并加强边缘高光（不改变色相）。
-    col += float3(1.0) * press * 0.05;
-
-    float alpha = tintAlpha * (0.92 + 0.14 * (1.0 - gy));
-    alpha = clamp(alpha + spec * 0.16 + innerTop * 0.20 * detail + press * 0.03, 0.0, 0.94);
-    return half4(clamp(col, 0.0, 1.0) * alpha, alpha) * mask;
+    // 合成：底色之上叠白色高光（预乘 alpha 输出）。
+    float outA = baseA + bevelA * (1.0 - baseA);
+    float3 premul = fillColor * baseA + float3(1.0) * bevelA * (1.0 - baseA);
+    return half4(clamp(premul, 0.0, 1.0), clamp(outA, 0.0, 1.0)) * mask;
 }
 """
 
 /** 根页面捕获层句柄：由 MainActivity 提供，底栏玻璃可采样页面区域做真实背景模糊与折射。 */
 class GlassBackdropHost {
     var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
+    /** 当前帧是否真的录入了页面背景；未录制时不采样，避免露出上一屏的陈旧像素。 */
+    var active: Boolean = false
 }
 
 val LocalGlassBackdrop = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdropHost?> { null }
@@ -193,7 +183,7 @@ val LocalBackdropPause = androidx.compose.runtime.compositionLocalOf { androidx.
 @Composable
 fun Modifier.liquidGlassBackdrop(
     host: GlassBackdropHost?,
-    positionInRoot: androidx.compose.ui.geometry.Offset,
+    positionInRoot: () -> androidx.compose.ui.geometry.Offset,
     blurRadius: Dp = 16.dp,
     cornerRadius: Dp = 16.dp,
     circle: Boolean = false,
@@ -204,6 +194,7 @@ fun Modifier.liquidGlassBackdrop(
 ): Modifier {
     val effective = resolveGlassQuality(quality)
     if (effective == GlassQuality.OFF || Build.VERSION.SDK_INT < 31 || host == null) return this
+    val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val pausedState = LocalBackdropPause.current
     return this.drawWithCache {
         val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
@@ -217,17 +208,18 @@ fun Modifier.liquidGlassBackdrop(
         // 原型玻璃：blur(26px) saturate(180%)；标准档仅保留模糊 + 增饱和，不做折射色散。
         val backdropEffect = createBackdropEffect(shader, blurPx, saturation)
         onDrawBehind {
-            if (pausedState.value) return@onDrawBehind
+            if (pausedState.value || !host.active) return@onDrawBehind
             val layer = host.layer ?: return@onDrawBehind
-            if (positionInRoot == androidx.compose.ui.geometry.Offset.Zero) return@onDrawBehind
+            val pos = positionInRoot()
+            if (pos == androidx.compose.ui.geometry.Offset.Zero) return@onDrawBehind
             val w = size.width
             val h = size.height
             if (Build.VERSION.SDK_INT >= 33 && shader != null && w > 0f && h > 0f) {
                 val r = if (circle) min(w, h) / 2f else cornerPx.coerceAtMost(min(w, h) / 2f)
                 setBackdropRefractUniforms(
                     shader = shader,
-                    posX = positionInRoot.x,
-                    posY = positionInRoot.y,
+                    posX = pos.x,
+                    posY = pos.y,
                     width = w,
                     height = h,
                     radius = r,
@@ -235,11 +227,19 @@ fun Modifier.liquidGlassBackdrop(
                     dispersion = dispersion.coerceIn(0f, 0.35f),
                 )
             }
-            layer.renderEffect = backdropEffect
-            translate(-positionInRoot.x, -positionInRoot.y) {
-                drawLayer(layer)
+            // 不能直接给根录制层挂 renderEffect（会连带把整面墙一起模糊），
+// 这里把根层按玻璃位置录进独立的局部图层，再对该图层施加 blur+saturate。
+            backdropLayer.record(
+                density = this,
+                layoutDirection = layoutDirection,
+                size = androidx.compose.ui.unit.IntSize(w.roundToInt(), h.roundToInt()),
+            ) {
+                translate(-pos.x, -pos.y) {
+                    drawLayer(layer)
+                }
             }
-            layer.renderEffect = null
+            backdropLayer.renderEffect = backdropEffect
+            drawLayer(backdropLayer)
         }
     }
 }

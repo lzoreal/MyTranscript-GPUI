@@ -257,9 +257,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .clip(RoundedCornerShape(Radius.Pill))
-                            .background(Color(0x2610171E))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                            .glass(RoundedCornerShape(14.dp))
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

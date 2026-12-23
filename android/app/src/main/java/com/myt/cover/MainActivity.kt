@@ -297,6 +297,19 @@ private fun AppRoot(
                     }
 
                     val screen = vm.screen
+                    // 打开模态浮层或离开可采样页面时立刻失活，避免底栏继续采样上一帧墙面录制层。
+                    LaunchedEffect(
+                        searchOpen, vm.isMeOpen, vm.isPlayerOpen, screen, vm.glassQualityMode,
+                        vm.currentEpisode()?.id, vm.liveStation()?.id,
+                    ) {
+                        val live = (screen == Screen.Wall || screen == Screen.Radio) &&
+                            (vm.currentEpisode() != null || vm.liveStation() != null)
+                        if (searchOpen || vm.isMeOpen || vm.isPlayerOpen ||
+                            vm.glassQualityMode == GlassQuality.OFF || !live
+                        ) {
+                            backdropHost.active = false
+                        }
+                    }
                     // 页面子树内的玻璃不能采样自身捕获层（会递归），改用前景材质；
                     // 浮层与底栏位于捕获层之外，可通过 LocalGlassBackdrop 真实采样页面背景。
                     CompositionLocalProvider(LocalGlassBackdrop provides null) {
@@ -311,8 +324,9 @@ private fun AppRoot(
                                 val recordBackdrop = !backdropPaused.value &&
                                     !searchOpen && !vm.isMeOpen && !vm.isPlayerOpen &&
                                     vm.glassQualityMode != GlassQuality.OFF &&
-                                    vm.screen == Screen.Wall &&
+                                    (vm.screen == Screen.Wall || vm.screen == Screen.Radio) &&
                                     (vm.currentEpisode() != null || vm.liveStation() != null)
+                                backdropHost.active = recordBackdrop
                                 if (recordBackdrop) {
                                     backdropLayer.record { this@drawWithContent.drawContent() }
                                     drawLayer(backdropLayer)

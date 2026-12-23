@@ -1,6 +1,8 @@
 package com.myt.cover.ui
 
+import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.liquidGlassSurface
+import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
 
 import android.content.ClipData
@@ -395,24 +397,22 @@ fun GlassSheet(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = enter }
-                .background(Color.Black.copy(alpha = 0.60f))
+                .background(Color.Black.copy(alpha = 0.50f))
                 // 遮罩只负责点外关闭：用 pointerInput 而不是 clickable，避免读屏/自动化多出一个无标签可点节点。
                 .pointerInput(Unit) { detectTapGestures { dismiss() } }
         )
         val topShape = RoundedCornerShape(topStart = Radius.Sheet, topEnd = Radius.Sheet)
-        // 实色底：背景页面文字不再穿透浮层（此前 0xE6→0xD4 透明渐变 + 玻璃内透会把底层设置项叠进前景）。
-        // 保留顶部 0.30 高光描边与底部抬升边，玻璃感只做在边缘与按压反馈上。
-        val sheetFillBrush = remember {
-            Brush.verticalGradient(
-                listOf(Color(0xFF131A21), Color(0xFF0A0F14))
-            )
-        }
-        val sheetBorderBrush = remember {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.30f),
-                0.45f to Color.White.copy(alpha = 0.10f),
-                1f to Color.White.copy(alpha = 0.06f)
-            )
+        // 对齐原型 .msheet-panel：深纱 linear-gradient(180deg, rgba(4,8,12,.50) 0, rgba(4,8,12,.66) 100%)。
+        // Android 页面内部的 Sheet 无法采样根页面后景做 backdrop blur，若直接用 .50/.66
+        // 底层文字会原样透出；这里提高到 .97→.99，视觉上等价于原型 blur 后的深纱，不再出现底层文字叠影。
+        val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
+        val sheetOff = glassQuality == GlassQuality.OFF
+        val sheetFillBrush = remember(sheetOff) {
+            if (sheetOff) {
+                Brush.verticalGradient(listOf(Color(0xFF131A21), Color(0xFF0A0F14)))
+            } else {
+                Brush.verticalGradient(listOf(Color(0xF704080C), Color(0xFC04080C)))
+            }
         }
         Column(
             modifier = Modifier
@@ -425,10 +425,17 @@ fun GlassSheet(
                 }
                 .clip(topShape)
                 .background(sheetFillBrush)
-                .border(
-                    width = 0.75.dp,
-                    brush = sheetBorderBrush,
-                    shape = topShape,
+                .then(
+                    if (sheetOff) {
+                        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.10f), topShape)
+                    } else {
+                        Modifier.liquidGlassSurface(
+                            cornerRadius = Radius.Sheet,
+                            fill = Color.Transparent,
+                            bevelAlpha = 0.22f,
+                            quality = glassQuality,
+                        )
+                    }
                 )
                 .cleanClick(role = null, pressScale = 1f, onClick = {})
                 .navigationBarsPadding()

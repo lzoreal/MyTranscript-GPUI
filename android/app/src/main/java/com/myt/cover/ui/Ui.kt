@@ -30,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -50,6 +52,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -62,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.feature.library.CoverLoader
 import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.LocalGlassBackdrop
+import com.myt.cover.feature.ui.liquidGlassBackdrop
 import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
@@ -637,13 +643,6 @@ fun CoverImage(
     }
 }
 
-/** 浮在封面/文字上的玻璃控件：底色与高光统一交给 AGSL 中性液态玻璃材质，不再叠多层渐变。 */
-internal val GlassBorderBrush = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.30f),
-    0.45f to Color.White.copy(alpha = 0.10f),
-    1f to Color.White.copy(alpha = 0.06f)
-)
-
 @Composable
 fun CircleButton(
     icon: MpIconKind,
@@ -657,11 +656,15 @@ fun CircleButton(
     tint: Color = Tokens.T1,
     glass: Boolean = false,
     heavyGlass: Boolean = false,
+    sampleBackdrop: Boolean = true,
     onLongClick: (() -> Unit)? = null,
 ) {
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
     val glassQuality = LocalGlassQuality.current
+    val effectiveGlass = resolveGlassQuality(glassQuality)
+    val backdropHost = LocalGlassBackdrop.current
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
     val glassPress = animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = tween(durationMillis = 120),
@@ -682,25 +685,60 @@ fun CircleButton(
         )
     }
     val fillModifier = if (glass) {
-        val glassActive = resolveGlassQuality(glassQuality) != GlassQuality.OFF
-        val scrim = if (heavyGlass) Color(0xF2141B22) else Color(0x8F141B22)
-        Modifier
-            .then(if (glassActive) Modifier.background(scrim) else Modifier.background(Color(0xE61A2229)))
-            .border(0.75.dp, GlassBorderBrush, CircleShape)
+        val glassActive = effectiveGlass != GlassQuality.OFF
+        // 原型 .mt-ib：白 10% 底 + 上沿 inset 白 22%，无深色 scrim、无额外 0.75dp 描边。
+        if (glassActive) Modifier else Modifier.background(Color(0xB8121418))
     } else {
         Modifier
             .background(background)
             .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
     }
+    val backdropActive = glass && sampleBackdrop && backdropHost != null && effectiveGlass != GlassQuality.OFF
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .then(if (width != null) Modifier.width(width).height(size) else Modifier.size(size))
             .then(clickModifier)
-            .then(if (glass) Modifier.shadow(10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+            .then(
+                if (backdropActive) {
+                    Modifier.onGloballyPositioned { rootPos = it.positionInRoot() }
+                } else {
+                    Modifier
+                }
+            )
             .clip(CircleShape)
+            .then(
+                if (backdropActive) {
+                    // 真实后景采样：blur(26px) saturate(180%)（标准档 18/140），不做边缘折射色散。
+                    val high = effectiveGlass == GlassQuality.HIGH
+                    Modifier.liquidGlassBackdrop(
+                        host = backdropHost,
+                        positionInRoot = { rootPos },
+                        blurRadius = if (high) 13.dp else 9.dp,
+                        cornerRadius = size / 2f,
+                        circle = true,
+                        refraction = 0.dp,
+                        saturation = if (high) 1.8f else 1.4f,
+                        quality = glassQuality,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .then(fillModifier)
-            .then(if (glass) Modifier.liquidGlassSurface(circle = true, tint = Color(0xFF1B232C), tintAlpha = 0.46f, press = glassPress, quality = glassQuality) else Modifier)
+            .then(
+                if (glass) {
+                    Modifier.liquidGlassSurface(
+                        circle = true,
+                        fill = Color.White.copy(alpha = 0.10f),
+                        bevelAlpha = 0.22f,
+                        press = glassPress,
+                        quality = glassQuality,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -711,16 +749,21 @@ fun CircleButton(
     }
 }
 
-fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
-    this
-        .clip(shape)
-        .background(Color.White.copy(alpha = 0.06f))
-        .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF1B232C), tintAlpha = 0.32f)
-        .border(
-            width = 0.75.dp,
-            brush = GlassBorderBrush,
-            shape = shape,
+@Composable
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier {
+    val quality = resolveGlassQuality(LocalGlassQuality.current)
+    val base = this.clip(shape)
+    return if (quality == GlassQuality.OFF) {
+        base.background(Color(0xB8121418))
+    } else {
+        base.liquidGlassSurface(
+            cornerRadius = 14.dp,
+            fill = Color.White.copy(alpha = 0.10f),
+            bevelAlpha = 0.22f,
+            quality = quality,
         )
+    }
+}
 
 fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Card)): Modifier =
     this

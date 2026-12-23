@@ -97,11 +97,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// 对齐原型 .hdr::before：上半段暗化，再用模糊与渐隐压住背后封面文字。
-// 亮红/白封面上实测副标题 3.39:1，压暗到 90%→80% 并配合 T1 文案，保证 13sp 正文 ≥4.5:1。
+// 对齐原型 .hdr::before：rgba(6,6,8,.70) → rgba(6,6,8,.54) → transparent。
 private val WallOverlayFadeBrush = Brush.verticalGradient(
-    0.00f to Color(0xE6060608),
-    0.55f to Color(0xCC060608),
+    0.00f to Color(0xB3060608),
+    0.55f to Color(0x8A060608),
     1.00f to Color.Transparent,
 )
 // 玻璃关闭/低版本降级时不做后景模糊，用更实的暗化渐变保证标题可读性。
@@ -109,11 +108,6 @@ private val WallOverlayFadeBrushOff = Brush.verticalGradient(
     0.00f to Color(0xF20A0E12),
     0.62f to Color(0xE00A0E12),
     1.00f to Color.Transparent,
-)
-private val WallSegBorderBrush = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.26f),
-    0.45f to Color.White.copy(alpha = 0.09f),
-    1f to Color.White.copy(alpha = 0.05f)
 )
 private val WallHeaderGapColor = Color(0xFF0D1217)
 private val WallHeroScrimBrush = Brush.verticalGradient(
@@ -245,9 +239,18 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     // L1：分段行 44dp（单项命中区 ≥44dp），给下方「继续收听」留出不被遮住的顶部空间。
                     .height(44.dp)
                     .clip(segShape)
-                    .background(if (glassQuality == GlassQuality.OFF) Color(0xD914181D) else Color(0x330B1016))
-                    .liquidGlassSurface(cornerRadius = 14.dp, tint = Color(0xFF151B22), tintAlpha = 0.28f, quality = glassQuality)
-                    .border(0.75.dp, WallSegBorderBrush, segShape)
+                    .then(
+                        if (glassQuality == GlassQuality.OFF) {
+                            Modifier.background(Color(0xB8121418))
+                        } else {
+                            Modifier.liquidGlassSurface(
+                                cornerRadius = 14.dp,
+                                fill = Color(0x5208080A),
+                                bevelAlpha = 0.10f,
+                                quality = glassQuality,
+                            )
+                        }
+                    )
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -260,13 +263,13 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                             .popWhenSelected(on)
                             .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(10.dp))
-                            // 选中态对齐原型 .seg button.on：白底黑字（此前 0x2B 白底白字区分度不足）。
-                            .background(if (on) Tokens.T1 else Color.Transparent),
+                            // 对齐原型 .mp-chip.on：白 22% 胶囊 + 白色文字。
+                            .background(if (on) Color.White.copy(alpha = 0.22f) else Color.Transparent),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
-                            color = if (on) Tokens.Ink else Tokens.T1,
+                            color = Tokens.T1,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -353,30 +356,25 @@ private fun WallContent(vm: AppViewModel) {
         val gestureScope = rememberCoroutineScope()
         // 顶栏磨砂：把顶栏高度的墙面单独画一层再整体 GPU 模糊 + 渐隐，等价于原型 .hdr 的
         // backdrop blur；只读绘制阶段平移，拖动时不会重组整面墙。
-        val headerBlurBottomPx = statusInsetPx + with(density) { 126.dp.toPx() }
+        val headerBlurBottomPx = statusInsetPx + with(density) { 150.dp.toPx() }
         // 实测真机 RenderEffect 大半径离屏模糊是封面墙滚动最大开销：26dp 在 520dpi 下
         // 等效 sigma≈85px，对整横幅做两次（顶栏+底栏）直接把 P50 CPU 从 10ms 推到 29ms+。
-        // 玻璃观感在手机尺寸下 10~12dp 足以达到同等雾化；保留高清档位差异，按物理像素封顶。
-        val headerBlurRadiusDp = if (glassQuality == GlassQuality.STANDARD) 8.dp else 11.dp
+        // 原型 CSS blur(26px) 在高清屏上的等效雾化半径约 13dp，这里按 13/9dp 分档封顶。
+        val headerBlurRadiusDp = if (glassQuality == GlassQuality.STANDARD) 9.dp else 13.dp
         val headerBlurRadiusPx = with(density) { headerBlurRadiusDp.toPx() }
         val headerBlurSaturation = if (glassQuality == GlassQuality.HIGH) 1.5f else 1.25f
         val headerBlurEffect = remember(headerBlurRadiusPx, headerBlurSaturation, glassQuality) {
-            if (Build.VERSION.SDK_INT >= 31 && glassQuality != GlassQuality.OFF) {
-                // 原型 .hdr::before：blur(26px) saturate(150%)，避免模糊后封面发灰发脏。
-                glassSaturatedBlurEffect(headerBlurRadiusPx, saturation = headerBlurSaturation)
-            } else {
-                null
-            }
+            if (Build.VERSION.SDK_INT < 31 || glassQuality == GlassQuality.OFF) null else
+            glassSaturatedBlurEffect(headerBlurRadiusPx, saturation = headerBlurSaturation)
         }
+        // 底栏玻璃改由 AppDock 通过 LocalGlassBackdrop 直接采样根页面录制层做真实后景模糊，
+// 不再在墙面里重复绘制一份底栏离屏模糊贴片。
         var seenSignal by remember { mutableIntStateOf(vm.homeSignal) }
         val colsState = rememberUpdatedState(vm.wallCols)
         val homeYState = rememberUpdatedState(homeY)
         val widthState = rememberUpdatedState(widthPx)
         val gapState = rememberUpdatedState(gapPx)
         // 底栏磨砂：按底栏胶囊/圆按钮轮廓裁出真实的背景模糊，等价原型底栏的 backdrop-filter。
-        val dockBlurStripPx = with(density) { 186.dp.toPx() }
-        val dockBlurTopPx = heightPx - dockBlurStripPx
-        val dockNavBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
 
         LaunchedEffect(vm.homeSignal) {
             if (vm.homeSignal != seenSignal) {
@@ -565,35 +563,10 @@ private fun WallContent(vm: AppViewModel) {
 
             }
 
-            if (headerBlurEffect != null && currentShow != null) {
+            if (headerBlurEffect != null && deck.isNotEmpty()) {
                 WallHeaderBackdrop(
                     widthPx = widthPx,
                     stripHeightPx = headerBlurBottomPx,
-                    pitch = pitch,
-                    gapPx = gapPx,
-                    cellPx = cellPx,
-                    cellDp = cellDp,
-                    bucketX = bucketX,
-                    bucketY = bucketY,
-                    deck = deck,
-                    currentEp = currentEp,
-                    currentShow = currentShow,
-                    wallDensity = wallDensity,
-                    offsetXState = offsetXState,
-                    offsetYState = offsetYState,
-                    homeYState = homeYState,
-                    blurEffect = headerBlurEffect,
-                    scrolling = scrolling,
-                )
-            }
-
-            if (headerBlurEffect != null && currentShow != null && currentEp != null) {
-                WallDockBackdrop(
-                    widthPx = widthPx,
-                    stripTopPx = dockBlurTopPx,
-                    stripHeightPx = dockBlurStripPx,
-                    navBottomPx = dockNavBottomPx,
-                    expanded = vm.dockExpanded,
                     pitch = pitch,
                     gapPx = gapPx,
                     cellPx = cellPx,
@@ -627,16 +600,15 @@ private fun WallContent(vm: AppViewModel) {
                         .clip(RoundedCornerShape(999.dp))
                         .then(
                             if (glassQuality == GlassQuality.OFF) {
-                                Modifier.background(Color(0xE61A2229))
+                                Modifier.background(Color(0xB8121418))
                             } else {
-                                Modifier
+                                Modifier.liquidGlassSurface(
+                                    cornerRadius = 999.dp,
+                                    fill = Color.White.copy(alpha = 0.10f),
+                                    bevelAlpha = 0.22f,
+                                    quality = glassQuality,
+                                )
                             }
-                        )
-                        .liquidGlassSurface(cornerRadius = 999.dp, tint = Color(0xFF1B232C), tintAlpha = 0.36f, quality = glassQuality)
-                        .border(
-                            0.75.dp,
-                            GlassBorderBrush,
-                            RoundedCornerShape(999.dp),
                         )
                         .padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -671,7 +643,7 @@ private fun WallHeaderBackdrop(
     bucketY: Int,
     deck: List<Show>,
     currentEp: Episode?,
-    currentShow: Show,
+    currentShow: Show?,
     wallDensity: WallRules.Density,
     offsetXState: State<Float>,
     offsetYState: State<Float?>,
@@ -742,8 +714,8 @@ private fun WallHeaderBackdrop(
                     for (b in b0..b1) {
                         val col = b * WallRules.BLOCK_COLS + startOffset
                         if (col + sp - 1 < c0 || col > c1) continue
-                        val hero = currentEp != null && r == HERO_R && b == 0 && k == HERO_K
-                        val show = if (hero) currentShow else {
+                        val hero = currentEp != null && currentShow != null && r == HERO_R && b == 0 && k == HERO_K
+                        val show = if (hero) currentShow!! else {
                             if (deck.isEmpty()) continue
                             contentAt(deck, r, b, k, rowPattern.size)
                         }
@@ -763,7 +735,7 @@ private fun WallHeaderBackdrop(
                         ) {
                             when {
                                 hero -> CoverImage(
-                                    show = currentShow,
+                                    show = currentShow!!,
                                     modifier = Modifier.matchParentSize(),
                                     shape = cellShape,
                                     monoSize = 24.sp,
@@ -788,221 +760,6 @@ private fun WallHeaderBackdrop(
                     }
                 }
             }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.WallDockBackdrop(
-    widthPx: Float,
-    stripTopPx: Float,
-    stripHeightPx: Float,
-    navBottomPx: Float,
-    expanded: Boolean,
-    pitch: Float,
-    gapPx: Float,
-    cellPx: Float,
-    cellDp: Dp,
-    bucketX: Int,
-    bucketY: Int,
-    deck: List<Show>,
-    currentEp: Episode,
-    currentShow: Show,
-    wallDensity: WallRules.Density,
-    offsetXState: State<Float>,
-    offsetYState: State<Float?>,
-    homeYState: State<Float>,
-    blurEffect: androidx.compose.ui.graphics.RenderEffect,
-    scrolling: State<Boolean>,
-) {
-    val density = LocalDensity.current
-    val d = with(density) { 1.dp.toPx() }
-    val screenHeightPx = stripTopPx + stripHeightPx
-    val bottom = screenHeightPx - navBottomPx - 22f * d
-    val fullW = widthPx - 28f * d
-
-    val rawLayers: List<DockLayerPx> = if (expanded) {
-        val pillBottom = bottom - 58f * d - 8f * d
-        listOf(
-            DockLayerPx(14f * d, bottom - 58f * d, fullW, 58f * d, 20f * d),
-            DockLayerPx(14f * d, pillBottom - 69f * d, fullW, 69f * d, 34.5f * d),
-        )
-    } else {
-        val cy = bottom - 34.5f * d
-        listOf(
-            DockLayerPx(14f * d, cy - 25f * d, 50f * d, 50f * d, 25f * d),
-            DockLayerPx(74f * d, bottom - 69f * d, widthPx - 148f * d, 69f * d, 34.5f * d),
-            DockLayerPx(widthPx - 64f * d, cy - 25f * d, 50f * d, 50f * d, 25f * d),
-        )
-    }
-    // 原先 3 个玻璃片各自建一个 RenderEffect 模糊层，等于同一条底栏重复做 2~3 遍
-    // 大半径离屏模糊；改为把所有玻璃片并到一个紧贴包围盒的模糊层，用联合圆角 Path 裁剪。
-    // 一次离屏模糊同时裁出 3 个形状，间隙处仍采样真实墙面，边缘折射更完整。
-    val boxX = rawLayers.minOf { it.x }
-    val boxY = rawLayers.minOf { it.y }
-    val boxR = rawLayers.maxOf { it.x + it.w }
-    val boxB = rawLayers.maxOf { it.y + it.h }
-    val boxW = boxR - boxX
-    val boxH = boxB - boxY
-    val unionShape = remember(rawLayers, boxX, boxY) { DockUnionShape(rawLayers, boxX, boxY) }
-    Box(
-        modifier = Modifier
-            .offset { IntOffset(boxX.roundToInt(), boxY.roundToInt()) }
-            .size(with(density) { boxW.toDp() }, with(density) { boxH.toDp() })
-            .graphicsLayer {
-                shape = unionShape
-                clip = true
-                val moving = scrolling.value
-                renderEffect = if (moving) null else blurEffect
-                alpha = if (moving) 0f else 1f
-            },
-    ) {
-        DockBlurCells(
-            originX = boxX,
-            originY = boxY,
-            viewWidthPx = boxW,
-            viewHeightPx = boxH,
-            pitch = pitch,
-            gapPx = gapPx,
-            cellPx = cellPx,
-            cellDp = cellDp,
-            bucketX = bucketX,
-            bucketY = bucketY,
-            deck = deck,
-            currentEp = currentEp,
-            currentShow = currentShow,
-            wallDensity = wallDensity,
-            offsetXState = offsetXState,
-            offsetYState = offsetYState,
-            homeYState = homeYState,
-        )
-    }
-}
-
-private data class DockLayerPx(val x: Float, val y: Float, val w: Float, val h: Float, val radius: Float)
-
-private class DockUnionShape(
-    private val layers: List<DockLayerPx>,
-    private val originX: Float,
-    private val originY: Float,
-) : Shape {
-    override fun createOutline(
-        size: androidx.compose.ui.geometry.Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density,
-    ): androidx.compose.ui.graphics.Outline {
-        val path = androidx.compose.ui.graphics.Path()
-        layers.forEach { s ->
-            val r = s.radius.coerceAtMost(minOf(s.w, s.h) / 2f)
-            path.addRoundRect(
-                androidx.compose.ui.geometry.RoundRect(
-                    left = s.x - originX,
-                    top = s.y - originY,
-                    right = s.x + s.w - originX,
-                    bottom = s.y + s.h - originY,
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                )
-            )
-        }
-        return androidx.compose.ui.graphics.Outline.Generic(path)
-    }
-}
-
-@Composable
-private fun DockBlurCells(
-    originX: Float,
-    originY: Float,
-    viewWidthPx: Float,
-    viewHeightPx: Float,
-    pitch: Float,
-    gapPx: Float,
-    cellPx: Float,
-    cellDp: Dp,
-    bucketX: Int,
-    bucketY: Int,
-    deck: List<Show>,
-    currentEp: Episode,
-    currentShow: Show,
-    wallDensity: WallRules.Density,
-    offsetXState: State<Float>,
-    offsetYState: State<Float?>,
-    homeYState: State<Float>,
-) {
-    val density = LocalDensity.current
-    // 每个底栏玻璃片只组合真正会落进自己可见区域的那几格；并在 4 格组合窗口
-    // 的最大平移范围内保守外扩，确保窗口内平移无需重组。
-    val padCells = WINDOW_CELLS
-    val padPx = padCells * pitch + cellPx + gapPx
-    val c0 = bucketX + floor(((originX - 2 * cellPx - gapPx) / pitch).toDouble()).toInt() - 1
-    val c1 = bucketX + ceil(((originX + viewWidthPx + padPx) / pitch).toDouble()).toInt() + 1
-    val r0 = bucketY + floor(((originY - 2 * cellPx - gapPx) / pitch).toDouble()).toInt() - 1
-    val r1 = bucketY + ceil(((originY + viewHeightPx + padPx) / pitch).toDouble()).toInt() + 1
-    val b0 = floor(c0.toDouble() / WallRules.BLOCK_COLS).toInt()
-    val b1 = floor(c1.toDouble() / WallRules.BLOCK_COLS).toInt()
-    val cellShape = RoundedCornerShape(7.dp)
-    val baseX = bucketX * pitch
-    val baseY = bucketY * pitch
-    Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            translationX = baseX - offsetXState.value
-            translationY = baseY - (offsetYState.value ?: homeYState.value)
-        }
-    ) {
-        for (r in r0..r1) {
-            val rowPattern = ROWS[mod(r, ROWS.size)]
-            var offCols = 0
-            for (k in rowPattern.indices) {
-                val sp = rowPattern[k]
-                val startOffset = offCols
-                offCols += sp
-                for (b in b0..b1) {
-                    val col = b * WallRules.BLOCK_COLS + startOffset
-                    if (col + sp - 1 < c0 || col > c1) continue
-                    val hero = r == HERO_R && b == 0 && k == HERO_K
-                    val show = if (hero) currentShow else {
-                        if (deck.isEmpty()) continue
-                        contentAt(deck, r, b, k, rowPattern.size)
-                    }
-                    val asCard = !hero && wallDensity != WallRules.Density.Tiny && cardOf(r, b, k)
-                    val wPx = sp * cellPx + (sp - 1) * gapPx
-                    val wDp = with(density) { wPx.toDp() }
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    (col * pitch - baseX - originX).roundToInt(),
-                                    (r * pitch - baseY - originY).roundToInt(),
-                                )
-                            }
-                            .size(wDp, cellDp)
-                            .clip(cellShape),
-                    ) {
-                        when {
-                            hero -> CoverImage(
-                                show = currentShow,
-                                modifier = Modifier.matchParentSize(),
-                                shape = cellShape,
-                                monoSize = 24.sp,
-                            )
-                            asCard -> Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .background(
-                                        remember(show.c1Color, show.c2Color) {
-                                            Brush.linearGradient(listOf(show.c1Color, show.c2Color))
-                                        }
-                                    )
-                            )
-                            else -> CoverImage(
-                                show = show,
-                                modifier = Modifier.matchParentSize(),
-                                shape = cellShape,
-                                monoSize = 24.sp,
-                            )
-                        }
-                    }
-                }
             }
         }
     }

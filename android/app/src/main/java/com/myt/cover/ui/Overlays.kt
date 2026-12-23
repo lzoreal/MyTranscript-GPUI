@@ -114,27 +114,7 @@ private val DOCK_TABS = listOf(
     DockTab("search", "搜索", MpIconKind.Search),
 )
 
-// 没有真实背景模糊的页面（非首页底栏）用更实一点的底色，避免下方文字透出影响可读性。
-private val DockPillOpaqueFillBrush = Brush.verticalGradient(
-    listOf(Color(0xFF1A222B), Color(0xFF0E141B))
-)
-private val DockPillSheenBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.0f))
-)
-private val DockPillBorderBrush = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.34f),
-    0.45f to Color.White.copy(alpha = 0.10f),
-    1f to Color.White.copy(alpha = 0.07f)
-)
-private val DockTabFillBrush = Brush.verticalGradient(
-    listOf(Color(0xFF1B222B), Color(0xFF0D1319))
-)
-private val DockTabSheenBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
-)
-private val DockTabBorderBrush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
-)
+// 底栏与浮层材质统一走 feature.ui.liquidGlassSurface（白 10% + 上沿 bevel），不再保留深色实底笔刷。
 private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp)
 
 @Composable
@@ -238,10 +218,12 @@ fun AppDock(
                             tint = Tokens.Accent,
                             glass = true,
                             heavyGlass = true,
+                            sampleBackdrop = !searchOpen,
                         )
                         DockPill(
                             vm = vm,
                             expanded = false,
+                            sampleBackdrop = !searchOpen,
                             modifier = Modifier.weight(1f),
                             onOpenPlayer = {
                                 if (menu != null) {
@@ -281,6 +263,7 @@ fun AppDock(
                             iconSize = 24.dp,
                             glass = true,
                             heavyGlass = true,
+                            sampleBackdrop = !searchOpen,
                         )
                     }
                 } else {
@@ -288,6 +271,7 @@ fun AppDock(
                         DockPill(
                             vm = vm,
                             expanded = true,
+                            sampleBackdrop = !searchOpen,
                             modifier = Modifier.fillMaxWidth(),
                             onOpenPlayer = {
                                 if (menu != null) {
@@ -386,12 +370,22 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
         }
     }
     val shape = RoundedCornerShape(20.dp)
+    val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     Row(
         modifier = modifier
             .clip(shape)
-            .background(DockPillOpaqueFillBrush)
-            .background(DockPillSheenBrush)
-            .border(0.8.dp, DockPillBorderBrush, shape)
+            .then(
+                if (glassQuality == GlassQuality.OFF) {
+                    Modifier.background(Color(0xB8121418))
+                } else {
+                    Modifier.liquidGlassSurface(
+                        cornerRadius = 20.dp,
+                        fill = Color.White.copy(alpha = 0.10f),
+                        bevelAlpha = 0.22f,
+                        quality = glassQuality,
+                    )
+                }
+            )
             .semantics { contentDescription = "迷你播放条" }
             .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -545,6 +539,7 @@ private fun MiniPlayerTrack(vm: AppViewModel, ep: Episode) {
 private fun DockPill(
     vm: AppViewModel,
     expanded: Boolean,
+    sampleBackdrop: Boolean = true,
     modifier: Modifier = Modifier,
     onOpenPlayer: () -> Unit,
     onLongClick: () -> Unit,
@@ -562,7 +557,10 @@ private fun DockPill(
         }
     }
     val shape = RoundedCornerShape(999.dp)
-    val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
+    val glassQuality = LocalGlassQuality.current
+    val effectiveGlass = resolveGlassQuality(glassQuality)
+    val backdropHost = LocalGlassBackdrop.current
+    var rootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dockPressed by dockPressSource.collectIsPressedAsState()
     val dockPress = animateFloatAsState(
@@ -578,15 +576,45 @@ private fun DockPill(
                 interactionSource = dockPressSource,
             )
             .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .then(
+                if (effectiveGlass != GlassQuality.OFF && backdropHost != null && sampleBackdrop) {
+                    Modifier.onGloballyPositioned { rootPos = it.positionInRoot() }
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
-            // 实底深色玻璃：保留顶部高光、描边和按压折射，但不让下方瓦片文字穿透播放器文字。
-            .background(DockPillOpaqueFillBrush)
-            .background(DockPillSheenBrush)
-            .liquidGlassSurface(circle = true, tint = Color(0xFF161D25), tintAlpha = 0.48f, press = dockPress, quality = glassQuality)
-            .border(
-                width = 0.75.dp,
-                brush = DockPillBorderBrush,
-                shape = shape,
+            // 对齐原型 .dockpill：白 10% 底 + 上沿 22% bevel + elev-3 投影，
+            // 后景采样根页面录制层做真实 blur(26px) saturate(180%)。
+            .then(
+                if (effectiveGlass != GlassQuality.OFF && backdropHost != null && sampleBackdrop) {
+                    val high = effectiveGlass == GlassQuality.HIGH
+                    Modifier.liquidGlassBackdrop(
+                        host = backdropHost,
+                        positionInRoot = { rootPos },
+                        blurRadius = if (high) 13.dp else 9.dp,
+                        cornerRadius = 999.dp,
+                        circle = true,
+                        refraction = 0.dp,
+                        saturation = if (high) 1.8f else 1.4f,
+                        quality = glassQuality,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (effectiveGlass == GlassQuality.OFF) {
+                    Modifier.background(Color(0xB8121418))
+                } else {
+                    Modifier.liquidGlassSurface(
+                        circle = true,
+                        fill = Color.White.copy(alpha = 0.10f),
+                        bevelAlpha = 0.22f,
+                        press = dockPress,
+                        quality = glassQuality,
+                    )
+                }
             )
             .semantics { contentDescription = "展开播放控制" }
             .padding(start = 7.dp, end = 9.dp, top = 7.dp, bottom = 9.dp),
@@ -740,12 +768,18 @@ private fun DockTabBar(
             .height(58.dp)
             .shadow(16.dp, barShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(barShape)
-            .background(DockTabFillBrush)
-            .background(DockTabSheenBrush)
-            .border(
-                width = 0.8.dp,
-                brush = DockTabBorderBrush,
-                shape = barShape,
+            // 对齐原型 .mobile-bottom：rgba(0,0,0,.36) + blur26 sat180 + radius 20；关闭档用实底兜底。
+            .then(
+                if (resolveGlassQuality(LocalGlassQuality.current) == GlassQuality.OFF) {
+                    Modifier.background(Color(0xB8121418))
+                } else {
+                    Modifier.liquidGlassSurface(
+                        cornerRadius = 20.dp,
+                        fill = Color(0x5C000000),
+                        bevelAlpha = 0.0f,
+                        quality = LocalGlassQuality.current,
+                    )
+                }
             )
             .padding(4.dp),
     ) {
@@ -760,8 +794,8 @@ private fun DockTabBar(
                     .fillMaxWidth(1f / DOCK_TABS.size)
                     .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.09f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                    // 对齐原型 .tab-pill：rgba(0,0,0,.38)，选中文字用 accent 薄荷绿。
+                    .background(Color(0x61000000)),
             )
             Row(Modifier.fillMaxSize()) {
                 DOCK_TABS.forEach { tab ->
@@ -1258,9 +1292,20 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .clip(RoundedCornerShape(Radius.Pill))
-                        .background(Color(0x2610171E))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Pill))
+                        .clip(RoundedCornerShape(14.dp))
+                        // 对齐原型 .mp-field：白 10% 玻璃底 + bevel，不再用深色 15% 底 + 边框。
+                        .then(
+                            if (resolveGlassQuality(LocalGlassQuality.current) == GlassQuality.OFF) {
+                                Modifier.background(Color(0xB8121418))
+                            } else {
+                                Modifier.liquidGlassSurface(
+                                    cornerRadius = 14.dp,
+                                    fill = Color.White.copy(alpha = 0.10f),
+                                    bevelAlpha = 0.22f,
+                                    quality = LocalGlassQuality.current,
+                                )
+                            }
+                        )
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
