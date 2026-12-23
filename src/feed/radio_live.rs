@@ -715,6 +715,15 @@ fn np_parse_prepared(
 type PrepareCache = OnceLock<Mutex<HashMap<String, (i64, HashMap<String, String>)>>>;
 static PREPARE_CACHE: PrepareCache = OnceLock::new();
 
+/// prepare 阶段请求：用 `prepare` 子对象自己的 url/method/body/headers。
+fn prepare_request(
+    prepare: &Value,
+    now: i64,
+) -> (String, String, Vec<(String, String)>, Option<String>) {
+    let vars = HashMap::new();
+    build_np_request(prepare, &vars, now)
+}
+
 fn prepare_vars(station: &Station, cfg: &Value, now: i64) -> HashMap<String, String> {
     let Some(prepare) = cfg.get("prepare").filter(|p| p.is_object()) else {
         return HashMap::new();
@@ -727,8 +736,8 @@ fn prepare_vars(station: &Station, cfg: &Value, now: i64) -> HashMap<String, Str
     {
         return vars.clone();
     }
-    let vars = HashMap::new();
-    let (method, url, headers, body) = build_np_request(cfg, &vars, now);
+    // prepare 有独立的 url/method/body/headers（如 ajmide 的 POST 节目单），不能拿主请求配置去拼
+    let (method, url, headers, body) = prepare_request(prepare, now);
     let parsed = if url.is_empty() {
         (HashMap::new(), None)
     } else {
@@ -2347,5 +2356,94 @@ mod tests {
             Some(epoch_from_civil(2026, 12, 23, 8, 30, 0) * 1000)
         );
         assert_eq!(parse_clock_minutes("8:30 PM"), Some(20 * 60 + 30));
+    }
+
+    #[test]
+    fn prepare_request_uses_prepare_url_method_and_body() {
+        let cfg: Value = serde_json::from_str(
+            r#"{
+              "prepare":{
+                "url":"https://a.example/get_list.php","method":"POST","body":"frequencyId=1322",
+                "headers":{"Content-Type":"application/x-www-form-urlencoded"},
+                "list":"data.list","pick":{"path":"live","equals":1},
+                "extract":{"phid":"phid","base_ts":"startTime"},"ttl":1800
+              },
+              "url":"https://a.example/get_music.php?phId={phid}","list":"data"
+            }"#,
+        )
+        .unwrap();
+        let prep = cfg.get("prepare").unwrap();
+        let (method, url, headers, body) = prepare_request(prep, 1_798_000_000_000);
+        assert_eq!(method, "POST");
+        assert_eq!(url, "https://a.example/get_list.php");
+        assert_eq!(body.as_deref(), Some("frequencyId=1322"));
+        assert!(
+            headers
+                .iter()
+                .any(|(k, v)| k == "Content-Type" && v.contains("urlencoded"))
+        );
+    }
+
+    /// 真实上游冒烟：默认忽略（依赖公网）。运行：
+    /// `cargo test --lib radio_live::tests::live_network_smoke -- --ignored --nocapture`
+    #[test]
+    #[ignore = "network smoke: hits live upstreams"]
+    fn live_network_smoke() {
+        let zj = crate::feed::station_by_id("cooltv:1322_f9facebd").expect("1322 seed");
+        let cnr = crate::feed::station_by_id("cooltv:1144_a5d72e93").expect("1144 seed");
+        println!("[seed] {} / {}", zj.name, cnr.name);
+
+        let np = fetch_now_playing(&zj);
+        println!("[now_playing 1322] {:?}", np);
+        let np_cnr = fetch_now_playing(&cnr);
+        println!("[now_playing 1144] {:?}", np_cnr);
+
+        let now = now_ms();
+        let sched = fetch_epg(&cnr, now);
+        println!(
+            "[epg 1144] {:?}",
+            sched.as_ref().map(|s| (s.day.as_str(), s.programs.len()))
+        );
+
+        let mut track = None;
+        for k in 1..=24i64 {
+            let end = now / 1000 - (k - 1) * 600 - 120;
+            let prog = RadioReplayProgram {
+                title: "smoke".into(),
+                start_sec: end - 600,
+                end_sec: end,
+                desc: String::new(),
+                cover_url: String::new(),
+            };
+            if let Some(t) = fetch_replay(&zj, &prog) {
+                track = Some(t);
+                break;
+            }
+        }
+        println!(
+            "[replay 1322] {:?}",
+            track.as_ref().map(|t| (t.urls.len(), t.duration_sec))
+        );
+
+        let ly = fetch_lyrics("Ed Sheeran", "Shape of You");
+        println!(
+            "[lyrics] {:?}",
+            ly.as_ref().map(|l| (l.synced, l.lines.len()))
+        );
+
+        assert!(track.is_some(), "近期回听窗口应至少命中一段");
+        assert!(
+            ly.as_ref().map(|l| !l.lines.is_empty()).unwrap_or(false),
+            "LRCLIB 应能返回歌词"
+        );
+        assert!(
+            sched
+                .as_ref()
+                .map(|s| !s.programs.is_empty())
+                .unwrap_or(false)
+                || np_cnr.is_some()
+                || np.is_some(),
+            "至少一个上游元数据应有响应"
+        );
     }
 }

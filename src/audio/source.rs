@@ -215,7 +215,10 @@ impl UrlCache {
         crate::task::spawn("audio-warm", move || {
             let agent = agent(&proxy);
             let range = format!("bytes=0-{}", FIRST - 1);
-            let Ok(resp) = agent.get(&url).set("Range", &range).call() else {
+            let Ok(resp) = with_host_headers(agent.get(&url), &url)
+                .set("Range", &range)
+                .call()
+            else {
                 return;
             };
             if resp.status() != 206 {
@@ -385,8 +388,7 @@ impl Prefetch {
             }
             let at = self.end();
             let t0 = std::time::Instant::now();
-            let resp = agent
-                .get(&self.url)
+            let resp = with_host_headers(agent.get(&self.url), &self.url)
                 .set("Range", &format!("bytes={at}-"))
                 .call();
             let resp = match resp {

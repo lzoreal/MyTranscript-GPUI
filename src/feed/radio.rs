@@ -315,6 +315,14 @@ fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<
 
 /// 任意目录地址 → Station 列表（同步）。
 /// 优先读取仓库根共享种子（桌面/Android 同一份 37,000+ 电台目录）；仅当种子文件缺失时才走 radio-browser 在线兜底。
+/// 按 catalog id（`stationuuid`，如 `cooltv:bbc_radio_one_76961830`）从共享种子取一个台。
+pub fn station_by_id(id: &str) -> Option<Station> {
+    shared_seed()
+        .iter()
+        .find(|e| e.station.id == id)
+        .map(|e| e.station.clone())
+}
+
 pub fn fetch_radio_url(url: &str) -> Vec<Station> {
     if !shared_seed().is_empty() {
         return filter_seed_entries(shared_seed(), url, SHARED_PAGE_LIMIT);
