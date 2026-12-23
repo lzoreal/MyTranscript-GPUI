@@ -159,7 +159,7 @@ fun AppDock(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, bottom = 22.dp, top = 8.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = 16.dp, top = 8.dp),
         ) {
             if (menuKey != null) {
                 DockMenu(
@@ -218,7 +218,7 @@ fun AppDock(
                                 }
                             },
                             size = 50.dp,
-                            iconSize = 24.dp,
+                            iconSize = 22.dp,
                             tint = Tokens.Accent,
                             glass = true,
                             heavyGlass = true,
@@ -264,7 +264,7 @@ fun AppDock(
                                 }
                             },
                             size = 50.dp,
-                            iconSize = 24.dp,
+                            iconSize = 22.dp,
                             glass = true,
                             heavyGlass = true,
                             sampleBackdrop = !searchOpen,
@@ -622,120 +622,172 @@ private fun DockPill(
                     )
                 }
             )
-            .semantics { contentDescription = "展开播放控制" }
-            .padding(start = 7.dp, end = 9.dp, top = 7.dp, bottom = 9.dp),
+            .semantics { contentDescription = "展开播放控制" },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (show != null && live == null) {
-                CoverImage(
-                    show = show,
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    monoSize = 16.sp,
-                )
-            } else if (radioArt != null) {
-                Image(
-                    bitmap = radioArt,
-                    contentDescription = radioNow?.title ?: live?.name.orEmpty(),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(CircleShape),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Tokens.A14),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(MpIconKind.Radio, Modifier.size(20.dp), Tokens.Accent)
-                }
-            }
+        // 收起态：胶囊总高 50dp（6 + 38 + 6），与两侧 50dp 圆钮顶底对齐；
+        // 进度条改为贴底 2.5dp 细线（左 14 / 右 46，底部 5dp），不再占用纵向高度。
+        Box {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = if (expanded) Arrangement.spacedBy(2.dp) else Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
             ) {
-                Text(
-                    text = if (live != null) live.name else ep?.title.orEmpty(),
-                    color = Tokens.T1,
-                    fontSize = if (expanded) 14.sp else 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (expanded) {
-                    Text(
-                        text = if (live != null) {
-                            if (radioNow != null) {
-                                "正在播放 · " + radioNow.title + if (radioNow.artist.isNotBlank()) " - ${radioNow.artist}" else ""
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (expanded) 44.dp else 38.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (expanded) 10.dp else 8.dp),
+                ) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        val artSize = if (expanded) 44.dp else 38.dp
+                        if (show != null && live == null) {
+                            CoverImage(
+                                show = show,
+                                modifier = Modifier.size(artSize),
+                                shape = CircleShape,
+                                monoSize = if (expanded) 16.sp else 13.sp,
+                            )
+                        } else if (radioArt != null) {
+                            Image(
+                                bitmap = radioArt,
+                                contentDescription = radioNow?.title ?: live?.name.orEmpty(),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(artSize).clip(CircleShape),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(artSize)
+                                    .clip(CircleShape)
+                                    .background(Tokens.A14),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MpIcon(MpIconKind.Radio, Modifier.size(if (expanded) 20.dp else 18.dp), Tokens.Accent)
+                            }
+                        }
+                        if (live != null) {
+                            // 直播红点挂在封面右下角，不再单开一行 LIVE 把胶囊撑高。
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 1.dp, y = 1.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Tokens.Live)
+                                    .border(2.dp, Color(0xFF0B1219), CircleShape),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (expanded) Modifier else Modifier.padding(bottom = 3.dp)),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = if (live != null) live.name else ep?.title.orEmpty(),
+                            color = Tokens.T1,
+                            fontSize = if (expanded) 14.sp else 13.sp,
+                            lineHeight = if (expanded) 17.sp else 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        // 收起态也保留副题：节目名（或电台正在播的曲目），层级交给 10.5sp T3。
+                        val subtitle = if (live != null) {
+                            val now = radioNow
+                            if (now != null) {
+                                now.title + if (now.artist.isNotBlank()) " - ${now.artist}" else ""
                             } else {
                                 "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
                             }
                         } else {
                             show?.name.orEmpty()
-                        },
-                        color = if (live != null) Tokens.Accent else Tokens.T2,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        }
+                        Text(
+                            text = subtitle,
+                            color = if (live != null) Tokens.Accent else Tokens.T3,
+                            fontSize = if (expanded) 12.sp else 10.5.sp,
+                            lineHeight = if (expanded) 15.sp else 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(if (expanded) 38.dp else 34.dp)
+                            .then(
+                                if (expanded) Modifier else Modifier.background(
+                                    Color.White.copy(alpha = 0.10f),
+                                    CircleShape,
+                                )
+                            )
+                            .cleanClick { vm.togglePlay() }
+                            .clip(CircleShape)
+                            .semantics { contentDescription = if (playing) "暂停" else "播放" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(
+                            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                            modifier = Modifier.size(if (expanded) 20.dp else 18.dp),
+                            tint = Tokens.T1,
+                        )
+                    }
+                    if (expanded) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .cleanClick { vm.skipFromDock() }
+                                .clip(CircleShape)
+                                .semantics { contentDescription = "下一集" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MpIcon(MpIconKind.SkipNext, Modifier.size(20.dp), Tokens.T1)
+                        }
+                    }
+                }
+                if (expanded) {
+                    if (live != null) {
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Tokens.Live)
+                            )
+                            Text("LIVE", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
+                        }
+                    } else {
+                        DockProgressBar(
+                            vm,
+                            ep,
+                            Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp).fillMaxWidth(),
+                        )
+                    }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .cleanClick { vm.togglePlay() }
-                    .clip(CircleShape)
-                    .semantics { contentDescription = if (playing) "暂停" else "播放" },
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(
-                    kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                    modifier = Modifier.size(20.dp),
-                    tint = Tokens.T1,
-                )
-            }
-            if (expanded) {
+            if (!expanded && live == null) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .cleanClick { vm.skipFromDock() }
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "下一集" },
-                    contentAlignment = Alignment.Center,
+                        .matchParentSize()
+                        .padding(start = 14.dp, end = 46.dp, bottom = 5.dp),
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    MpIcon(MpIconKind.SkipNext, Modifier.size(20.dp), Tokens.T1)
+                    DockProgressBar(vm, ep, Modifier.fillMaxWidth())
                 }
             }
-        }
-        if (live != null) {
-            Row(
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(Tokens.Live)
-                )
-                Text("LIVE", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-                if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
-            }
-        } else {
-            DockProgressBar(vm, ep)
         }
     }
 }
 
 /** 底栏进度条单独订阅 tick，避免封面/标题/按钮随 500ms 重组。 */
 @Composable
-private fun DockProgressBar(vm: AppViewModel, ep: Episode?) {
+private fun DockProgressBar(vm: AppViewModel, ep: Episode?, modifier: Modifier = Modifier) {
     val fraction = (ep?.let { vm.progressFraction(it) } ?: 0f).coerceIn(0f, 1f)
     val progress = remember(ep?.id) { Animatable(fraction) }
     val motionOn = Motion.enabled()
@@ -747,14 +799,12 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?) {
         }
     }
     Box(
-        modifier = Modifier
-            .padding(top = 6.dp, start = 4.dp, end = 4.dp)
-            .fillMaxWidth()
-            .height(3.dp)
+        modifier = modifier
+            .height(2.5.dp)
             .clip(RoundedCornerShape(2.dp))
             .background(Tokens.A22),
     ) {
-        // 进度值在绘制层读取，只重绘这条 3dp 填充，不重组底栏。
+        // 进度值在绘制层读取，只重绘这条 2.5dp 填充，不重组底栏。
         Box(
             Modifier
                 .fillMaxSize()
@@ -762,7 +812,7 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?) {
                     scaleX = progress.value
                     transformOrigin = TransformOrigin(0f, 0.5f)
                 }
-                .background(Tokens.T1)
+                .background(Tokens.Accent)
         )
     }
 }
