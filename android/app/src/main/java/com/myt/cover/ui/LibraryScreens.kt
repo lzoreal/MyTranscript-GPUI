@@ -45,8 +45,8 @@ fun FavoritesScreen(vm: AppViewModel) {
             vm.episodesOf(show.id).filter { it.id in vm.favorites }.map { show to it }
         }
     }
-    TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "收藏", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
                 EmptyHint("还没有收藏。")
@@ -54,15 +54,15 @@ fun FavoritesScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
                 items(items, key = { it.second.id }) { (show, ep) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(horizontal = 18.dp, vertical = 4.dp)
                             .cleanClick { vm.openEpisode(ep.id) }
-                            .surfaceCard()
+                            .surfaceCard(RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -72,19 +72,19 @@ fun FavoritesScreen(vm: AppViewModel) {
                             Text(
                                 text = ep.title,
                                 color = Tokens.T1,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                lineHeight = 19.sp,
+                                lineHeight = 20.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = show.name,
                                 color = Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp),
+                                modifier = Modifier.padding(top = 3.dp),
                             )
                         }
                         Box(
@@ -109,8 +109,8 @@ fun FavoritesScreen(vm: AppViewModel) {
 @Composable
 fun BookmarksScreen(vm: AppViewModel) {
     val items = vm.bookmarks
-    TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "书签", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
                 EmptyHint("还没有书签。")
@@ -118,8 +118,8 @@ fun BookmarksScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 108.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(items, key = { it.id }) { item ->
                     BookmarkCard(vm, item)
@@ -150,8 +150,8 @@ private fun BookmarkCard(vm: AppViewModel, item: BookmarkItem) {
 @Composable
 fun NotesScreen(vm: AppViewModel) {
     val items = vm.notes
-    TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "笔记", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
                 EmptyHint("还没有笔记。")
@@ -159,8 +159,8 @@ fun NotesScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 108.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(items, key = { "${it.episodeId}:${it.at}" }) { item ->
                     NoteCard(vm, item)
@@ -210,7 +210,7 @@ private fun QuoteCard(
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(onClick = onClick)
-            .surfaceCard()
+            .surfaceCard(RoundedCornerShape(14.dp))
             .height(IntrinsicSize.Min)
             .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
