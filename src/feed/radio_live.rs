@@ -734,6 +734,7 @@ fn np_parse_prepared(
 }
 
 type PrepareCache = OnceLock<Mutex<HashMap<String, (i64, HashMap<String, String>)>>>;
+// state-ok: 电台 prepare 请求的 TTL 缓存（按 station.id|url 记到 until），容量上限 64 条、超限清空，不存业务状态。
 static PREPARE_CACHE: PrepareCache = OnceLock::new();
 
 /// prepare 阶段请求：用 `prepare` 子对象自己的 url/method/body/headers。
@@ -775,6 +776,9 @@ fn prepare_vars(station: &Station, cfg: &Value, now: i64) -> HashMap<String, Str
         * 1000;
     let until = parsed.1.unwrap_or(now + ttl).min(now + 30 * 60 * 1000);
     if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 64 {
+            guard.clear();
+        }
         guard.insert(key, (until, parsed.0.clone()));
     }
     parsed.0

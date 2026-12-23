@@ -21,8 +21,10 @@ pub struct Snap {
     pub error: String,
 }
 
+// state-ok: 字幕悬浮窗是独立 Window 的根视图，只读主窗推来的展示快照，不持有会话。
 static SNAP: Mutex<Option<Snap>> = Mutex::new(None);
 static OPEN: AtomicBool = AtomicBool::new(false);
+// state-ok: 同上，悬浮窗窗口句柄，主窗关窗时用。
 static HANDLE: Mutex<Option<gpui::AnyWindowHandle>> = Mutex::new(None);
 
 pub fn publish(s: Snap) {

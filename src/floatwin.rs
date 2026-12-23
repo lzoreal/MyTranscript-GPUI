@@ -54,12 +54,14 @@ pub enum Cmd {
     Close,
 }
 
+// state-ok: 迷你窗是独立 Window 的根视图，不共享 Entity<AppState>；进程内快照 + 命令队列是主窗↔迷你窗唯一通路（只存已算好的展示值，不存业务状态）。
 static SNAP: Mutex<Option<Snap>> = Mutex::new(None);
+// state-ok: 同上，迷你窗按钮 → 主窗动作的命令队列，主窗每 tick 取空。
 static CMDS: Mutex<Vec<Cmd>> = Mutex::new(Vec::new());
 static OPEN: AtomicBool = AtomicBool::new(false);
 /// 字幕区开关（真壳 `#capToggle`，`aria-pressed` 记在窗口里，不落盘）
 static CAP: AtomicBool = AtomicBool::new(true);
-/// 迷你窗的窗口句柄（关窗时主窗要能把它关掉，真壳 `close_mini`）
+// state-ok: 同上，迷你窗的窗口句柄，主窗关窗时用。
 static HANDLE: Mutex<Option<gpui::AnyWindowHandle>> = Mutex::new(None);
 
 /// 主窗每 tick 调：把已算好的状态推给迷你窗（窗口没开也写，重开时首帧就有内容）。
