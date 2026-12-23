@@ -42,6 +42,8 @@ private data class PendingPlay(
     /** 可切换直播线路（主线路在前）；仅电台流使用，失败时按顺序自动切换。 */
     val urls: List<String> = listOf(url),
     val urlIndex: Int = 0,
+    /** 回听等按段拼成播放列表的音频地址；为空时按单曲播放。 */
+    val queue: List<String> = emptyList(),
 )
 
 /** 连接 PlaybackService 的 MediaController 封装；所有方法都在主线程调用。 */
@@ -205,6 +207,50 @@ class PlaybackController(
         startInternal(request)
     }
 
+    /** 回听：把接口返回的多段音频作为同一播放列表连续播放，支持进度拖动。 */
+    fun playReplay(
+        id: String,
+        urls: List<String>,
+        title: String,
+        subtitle: String,
+        artworkUri: String? = null,
+    ) {
+        IcyMetadataBus.clear()
+        val queue = urls.filter { it.startsWith("https://") || it.startsWith("http://") }.distinct()
+        if (queue.isEmpty()) return
+        val request = PendingPlay(
+            mediaId = id,
+            url = queue.first(),
+            title = title,
+            artist = subtitle,
+            album = subtitle.ifBlank { null },
+            startMs = 0L,
+            speed = 1f,
+            isStream = false,
+            artworkUri = artworkUri?.takeIf { it.isNotBlank() },
+            urls = listOf(queue.first()),
+            urlIndex = 0,
+            queue = queue,
+        )
+        preferredSpeed = 1f
+        lastError = null
+        val c = controller
+        if (c == null) {
+            pending = request
+            connect()
+            return
+        }
+        startInternal(request)
+    }
+
+    /** 手动切换到下一条可用线路（直播）；返回 1-based 线路序号与总数，无法切换返回 null。 */
+    fun cycleStreamRoute(): Pair<Int, Int>? {
+        val req = (currentRequest ?: pending)?.takeIf { it.isStream && it.urls.size > 1 } ?: return null
+        val next = (req.urlIndex + 1) % req.urls.size
+        startInternal(req.copy(url = req.urls[next], urlIndex = next))
+        return (next + 1) to req.urls.size
+    }
+
     private fun switchToNextStreamRoute(request: PendingPlay): Boolean {
         val nextIndex = RadioStreamRules.nextRouteIndex(request.urlIndex, request.urls.size) ?: return false
         val next = request.copy(url = request.urls[nextIndex], urlIndex = nextIndex)
@@ -218,12 +264,23 @@ class PlaybackController(
         currentRequest = request
         playGeneration++
         lastError = null
-        val item = MediaItem.Builder()
-            .setUri(request.url)
-            .setMediaId(request.mediaId)
-            .setMediaMetadata(metadataFor(request))
-            .build()
-        c.setMediaItem(item, request.startMs.coerceAtLeast(0L))
+        if (request.queue.size > 1) {
+            val items = request.queue.mapIndexed { idx, url ->
+                MediaItem.Builder()
+                    .setUri(url)
+                    .setMediaId("${request.mediaId}#$idx")
+                    .setMediaMetadata(metadataFor(request))
+                    .build()
+            }
+            c.setMediaItems(items, 0, request.startMs.coerceAtLeast(0L))
+        } else {
+            val item = MediaItem.Builder()
+                .setUri(request.url)
+                .setMediaId(request.mediaId)
+                .setMediaMetadata(metadataFor(request))
+                .build()
+            c.setMediaItem(item, request.startMs.coerceAtLeast(0L))
+        }
         c.prepare()
         c.setPlaybackSpeed(request.speed)
         c.play()

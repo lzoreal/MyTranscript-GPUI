@@ -1,6 +1,7 @@
 package com.myt.cover.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.data.RadioLyricLine
+import com.myt.cover.data.RadioLyricsRules
 import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.TintPair
@@ -845,8 +848,10 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val context = LocalContext.current
     val state = vm.playbackState
     val mediaId = vm.radioMediaId(station)
-    val liveHere = vm.liveOn && vm.liveEpisodeId == mediaId
-    val isCurrent = state.currentMediaId == mediaId
+    val replayTitle = vm.radioReplayTitle
+    val isReplay = replayTitle != null
+    val liveHere = !isReplay && vm.liveOn && vm.liveEpisodeId == mediaId
+    val isCurrent = state.currentMediaId == mediaId || isReplay
     val playing = isCurrent && state.isPlaying
     val loading = isCurrent && state.isBuffering
     val fav = vm.isRadioFavorite(station.id)
@@ -859,10 +864,25 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     }
     val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
-    val nowPlaying = vm.radioNowPlayingFor(station)
+    val nowPlaying = if (isReplay) null else vm.radioNowPlayingFor(station)
     val artwork = rememberRadioArtwork(nowPlaying?.coverUrl)
     val artworkTint by produceState<TintPair?>(initialValue = null, key1 = artwork) {
         value = if (artwork == null) null else withContext(Dispatchers.Default) { tintRadioArtwork(artwork) }
+    }
+    val lyricKey = nowPlaying?.let { "${it.artist}|${it.title}" }
+    var lyricLines by remember(lyricKey) { mutableStateOf<List<RadioLyricLine>>(emptyList()) }
+    var lyricsSynced by remember(lyricKey) { mutableStateOf(true) }
+    var lyricsLoading by remember(lyricKey) { mutableStateOf(false) }
+    var lyricsFetched by remember(lyricKey) { mutableStateOf(false) }
+    LaunchedEffect(lyricKey) {
+        val np = nowPlaying ?: return@LaunchedEffect
+        if (np.title.isBlank()) return@LaunchedEffect
+        lyricsLoading = true
+        val result = vm.radioLyricsFor(np.artist, np.title)
+        lyricLines = result?.lines.orEmpty()
+        lyricsSynced = result?.synced ?: true
+        lyricsLoading = false
+        lyricsFetched = true
     }
     LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
     var liveClockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
@@ -903,7 +923,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     Text(
-                        text = "正在直播",
+                        text = if (isReplay) "正在回听" else "正在直播",
                         color = Tokens.T2,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -944,12 +964,12 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (playing) Tokens.Live else Tokens.T3))
-                    Text("LIVE", color = Tokens.T1, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (playing) (if (isReplay) Tokens.Accent else Tokens.Live) else Tokens.T3))
+                    Text(if (isReplay) "REPLAY" else "LIVE", color = Tokens.T1, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                     Text(
                         text = when {
                             loading -> "缓冲中…"
-                            playing -> "直播中"
+                            playing -> if (isReplay) "回听中" else "直播中"
                             state.error != null -> "播放出错"
                             else -> "已暂停"
                         },
@@ -962,7 +982,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     }
                 }
                 Text(
-                    text = station.name,
+                    text = replayTitle ?: station.name,
                     color = Tokens.T1,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -973,7 +993,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 Text(
-                    text = subtitle,
+                    text = if (isReplay) "${station.name} · 回听" else subtitle,
                     color = Tokens.T2,
                     fontSize = 14.sp,
                     maxLines = 2,
@@ -1205,10 +1225,10 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         onClick = { sheet = "sleep" },
                     )
                     PlayerChip(
-                        icon = MpIconKind.Refresh,
-                        label = "重试",
+                        icon = if (isReplay) MpIconKind.Refresh else MpIconKind.List,
+                        label = if (isReplay) "重试" else "歌词",
                         modifier = Modifier.weight(1f),
-                        onClick = { vm.retryPlayback() },
+                        onClick = { if (isReplay) vm.retryPlayback() else sheet = "lyrics" },
                     )
                     PlayerChip(
                         icon = MpIconKind.Radio,
@@ -1240,6 +1260,45 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         }
                     }
                 }
+                "lyrics" -> GlassSheet(title = "歌词", onDismiss = { sheet = null }) {
+                    val np = nowPlaying
+                    if (np == null || np.title.isBlank()) {
+                        Text("暂无在播歌曲", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                    } else if (lyricsLoading) {
+                        Text("正在匹配歌词…", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                    } else if (lyricLines.isEmpty()) {
+                        Text(if (lyricsFetched) "暂无歌词" else "未匹配到歌词", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                    } else {
+                        var tickMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(lyricLines) {
+                            while (true) {
+                                kotlinx.coroutines.delay(400)
+                                tickMs = System.currentTimeMillis()
+                            }
+                        }
+                        val base = np.fetchedAt.takeIf { it > 0 } ?: tickMs
+                        val posMs = (tickMs - base).coerceAtLeast(0L) + station.lyricsOffsetMs
+                        val active = if (lyricsSynced) RadioLyricsRules.activeIndex(lyricLines, posMs) else -1
+                        val start = if (lyricsSynced) (active - 2).coerceAtLeast(0) else 0
+                        val shown = if (lyricsSynced) lyricLines.drop(start).take(7) else lyricLines.take(14)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            shown.forEachIndexed { i, line ->
+                                val isActive = lyricsSynced && start + i == active
+                                Text(
+                                    text = line.text,
+                                    color = if (isActive) Tokens.T1 else if (lyricsSynced && start + i < active) Tokens.T4 else Tokens.T3,
+                                    fontSize = if (isActive) 18.sp else 15.sp,
+                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                                    lineHeight = if (isActive) 24.sp else 21.sp,
+                                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                                )
+                            }
+                        }
+                    }
+                }
                 "more" -> GlassSheet(title = "正在直播", onDismiss = { sheet = null }) {
                     SheetRow(
                         label = if (fav) "取消收藏电台" else "收藏电台",
@@ -1260,6 +1319,15 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             value = if (liveHere) "停止" else null,
                         ) {
                             vm.liveToggle()
+                            sheet = null
+                        }
+                    }
+                    if (!isReplay && station.playableUrls.size > 1) {
+                        SheetRow(
+                            label = "切换线路",
+                            value = "共 ${station.playableUrls.size} 条",
+                        ) {
+                            vm.switchRadioRoute()
                             sheet = null
                         }
                     }

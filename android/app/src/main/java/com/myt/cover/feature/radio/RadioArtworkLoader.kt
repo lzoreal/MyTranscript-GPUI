@@ -11,12 +11,30 @@ import com.myt.cover.data.NetRoute
 import com.myt.cover.data.RadioNowPlayingRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
 
-/** 电台正在播放封面加载与内存缓存（P2-4）：网络取图从 ui/RadioArtwork 收口到 feature 层。 */
+/** 电台正在播放封面加载：内存 LruCache + 磁盘按 URL 哈希缓存，网络取图从 ui/RadioArtwork 收口到 feature 层。 */
 internal object RadioArtworkLoader {
+    private const val MAX_DISK_FILES = 240
+    private const val DISK_FILE_PREFIX = "radio-art-"
+
     private val cache = object : LruCache<String, ImageBitmap>(RadioArtworkSizing.MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             RadioArtworkSizing.bitmapBytes(value.width, value.height)
+    }
+
+    @Volatile
+    private var diskDir: File? = null
+
+    /** 由 AppViewModel 在进程启动时调用；目录不可写时静默退回纯内存缓存。 */
+    fun initDisk(dir: File) {
+        val target = File(dir, "radio-artwork")
+        runCatching {
+            if (!target.exists()) target.mkdirs()
+        }
+        diskDir = target.takeIf { it.isDirectory && it.canWrite() }
+        runCatching { pruneDisk(target) }
     }
 
     fun safeUrl(url: String?): String? = url?.takeIf { RadioNowPlayingRules.isHttpsUrl(it) }
@@ -28,16 +46,23 @@ internal object RadioArtworkLoader {
         cache.get(safe)?.let { return it }
         val bitmap = runCatching {
             withContext(Dispatchers.IO) {
+                val cached = readDisk(safe)
+                if (cached != null) return@withContext cached
                 val conn = NetRoute.open(safe, NetKind.COVER).apply {
                     connectTimeout = 8_000
                     readTimeout = 12_000
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
+                    setRequestProperty("Accept", "image/*,*/*;q=0.8")
+                    if (safe.contains("cooltv.top")) {
+                        setRequestProperty("Referer", "https://cooltv.top/")
+                    }
                 }
                 try {
                     if (conn.responseCode !in 200..299) return@withContext null
                     // 有界读取 + 先读 bounds 再按最长边 256 下采样，避免 3000px 原图 36MB 的 ARGB_8888 峰值。
                     val bytes = BoundedHttp.readBytes(conn, RadioArtworkSizing.MAX_INPUT_BYTES)
+                    writeDisk(safe, bytes)
                     decodeBounded(bytes)
                 } finally {
                     conn.disconnect()
@@ -47,6 +72,45 @@ internal object RadioArtworkLoader {
         val image = bitmap.asImageBitmap()
         cache.put(safe, image)
         return image
+    }
+
+    private fun diskFile(url: String): File? {
+        val dir = diskDir ?: return null
+        val digest = runCatching {
+            MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        }.getOrNull() ?: return null
+        val name = DISK_FILE_PREFIX + digest.joinToString("") { "%02x".format(it) }.take(40) + ".img"
+        return File(dir, name)
+    }
+
+    private fun readDisk(url: String): Bitmap? {
+        val file = diskFile(url) ?: return null
+        if (!file.isFile || file.length() <= 0L || file.length() > RadioArtworkSizing.MAX_INPUT_BYTES) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        runCatching { file.setLastModified(System.currentTimeMillis()) }
+        return decodeBounded(bytes)
+    }
+
+    private fun writeDisk(url: String, bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        val file = diskFile(url) ?: return
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeBytes(bytes)
+            if (file.exists()) file.delete()
+            if (!tmp.renameTo(file)) {
+                file.writeBytes(bytes)
+                tmp.delete()
+            }
+            pruneDisk(file.parentFile ?: return)
+        }
+    }
+
+    private fun pruneDisk(dir: File) {
+        val files = dir.listFiles { f -> f.isFile && (f.name.startsWith(DISK_FILE_PREFIX) || f.name.endsWith(".tmp")) }
+            ?.sortedBy { it.lastModified() } ?: return
+        if (files.size <= MAX_DISK_FILES) return
+        files.take(files.size - MAX_DISK_FILES).forEach { runCatching { it.delete() } }
     }
 
     private fun decodeBounded(bytes: ByteArray): Bitmap? {

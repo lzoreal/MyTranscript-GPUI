@@ -103,6 +103,7 @@ import com.myt.cover.feature.playback.AdSkipPrefs
 import com.myt.cover.feature.playback.AdSkipState
 import com.myt.cover.feature.library.AndroidNotesGateway
 import com.myt.cover.feature.radio.AndroidRadioGateway
+import com.myt.cover.feature.radio.RadioArtworkLoader
 import com.myt.cover.feature.radio.RadioController
 import com.myt.cover.feature.radio.RadioPrefs
 import com.myt.cover.feature.radio.RadioState
@@ -145,7 +146,11 @@ import com.myt.cover.data.RadioNowPlaying
 import com.myt.cover.data.RadioNowPlayingProvider
 import com.myt.cover.data.RadioNowPlayingRepository
 import com.myt.cover.data.RadioNowPlayingRules
+import com.myt.cover.data.RadioLyrics
+import com.myt.cover.data.RadioLyricsRepository
 import com.myt.cover.data.RadioParsing
+import com.myt.cover.data.RadioReplayProgram
+import com.myt.cover.data.RadioReplayRepository
 import com.myt.cover.data.RadioRepository
 import com.myt.cover.data.RadioSchedule
 import com.myt.cover.data.RadioScheduleLoader
@@ -524,6 +529,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val radioApiNowPlaying: RadioNowPlaying? get() = radioState.apiNowPlaying
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
     val radioIcyNowPlaying: RadioNowPlaying? get() = radioState.icyNowPlaying
+    private val radioReplayRepo = RadioReplayRepository()
+    private val radioLyricsRepo = RadioLyricsRepository()
+    /** 正在播放的回听标题；非空时播放页显示回听而不是直播态。 */
+    var radioReplayTitle by mutableStateOf<String?>(null)
+        private set
+    var radioReplayLoading by mutableStateOf(false)
+        private set
     // ---------- 学习卡片插件（委托 PluginController） ----------
     private var pluginState by mutableStateOf(PluginState(cardsEnabled = prefs.pluginCardsEnabled))
         private set
@@ -890,6 +902,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         StartupTrace.mark("ViewModel.init")
         // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
         playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
+        RadioArtworkLoader.initDisk(getApplication<Application>().cacheDir)
         settingsController.initNetRoute()
         // 目录加载不依赖偏好水合，尽早启动；PlaybackService 改为首次起播/切台时由 PlaybackController 惰性连接。
         reload()
@@ -1514,6 +1527,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         radioState = next
         if (next.activeStation == null) {
             lastRadioMetadataKey = null
+            radioReplayTitle = null
             return
         }
         if (previous.activeStation?.id != next.activeStation.id || previous.apiNowPlaying != next.apiNowPlaying || previous.icyNowPlaying != next.icyNowPlaying) {
@@ -1544,6 +1558,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         radioController.activate(station)
+        radioReplayTitle = null
         videoController.clearMode()
         clearRepeat()
         playbackEventHandler.clearError()
@@ -1567,6 +1582,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             playStation(station)
         }
     }
+
+    /** 回听一期已结束节目：向 COOL `/api/replay` 取音频列表，按段连续播放。 */
+    fun playRadioReplay(station: RadioStation, program: RadioReplayProgram) {
+        if (radioReplayLoading) return
+        val nowSec = System.currentTimeMillis() / 1000
+        if (program.endSec > nowSec - 15) {
+            toast("节目还没结束")
+            return
+        }
+        radioReplayLoading = true
+        viewModelScope.launch {
+            val track = withContext(Dispatchers.IO) {
+                runCatching { radioReplayRepo.fetchTrack(station, program) }.getOrNull()
+            }
+            radioReplayLoading = false
+            if (track == null || track.urls.isEmpty()) {
+                toast("这期节目暂时无法回听")
+                return@launch
+            }
+            radioController.activate(station)
+            radioReplayTitle = program.title.ifBlank { station.name }
+            videoController.clearMode()
+            clearRepeat()
+            playbackEventHandler.clearError()
+            playback.onStreamFallback = null
+            playback.playReplay(
+                id = "radio-replay:${station.id}:${program.startSec}",
+                urls = track.urls,
+                title = radioReplayTitle ?: station.name,
+                subtitle = "${station.name} · 回听",
+                artworkUri = track.coverUrl.ifBlank { station.favicon }.takeIf { it.isNotBlank() },
+            )
+            isPlayerOpen = true
+        }
+    }
+
+    /** 手动切换当前电台的下一条线路。 */
+    fun switchRadioRoute() {
+        val switched = playback.cycleStreamRoute()
+        if (switched == null) toast("当前电台只有一条线路") else toast("已切换线路 ${switched.first}/${switched.second}")
+    }
+
+    /** 查在播歌曲的同步歌词（LRCLIB），供电台播放页歌词面板使用。 */
+    suspend fun radioLyricsFor(artist: String, title: String): RadioLyrics? =
+        withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.fetch(artist, title) }.getOrNull() }
 
     // ---------- 收听统计 ----------
     fun listeningSummary(): ListeningSummary =
