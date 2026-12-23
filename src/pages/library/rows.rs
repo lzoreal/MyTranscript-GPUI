@@ -38,6 +38,12 @@ impl AppState {
         let id = ep.id.clone();
         let click_id = id.clone();
         let fav_id = id.clone();
+        let unfav_key = format!("eprow-unfav-{}", id);
+        let unfav_fg = if p.pack == crate::theme::Pack::LiquidGlass {
+            crate::theme::tokens::fixed_rgba_ffffffb0()
+        } else {
+            p.muted
+        };
         let playing = self
             .current_episode()
             .map(|e| e.id == id && self.library.playing())
@@ -99,34 +105,37 @@ impl AppState {
                         ),
                 )
                 .child(
-                    div()
-                        .id(format!("eprow-unfav-{}", id))
-                        .size(px(30.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(16.))
-                        .text_color(if p.pack == crate::theme::Pack::LiquidGlass {
-                            crate::theme::tokens::fixed_rgba_ffffffb0()
-                        } else {
-                            p.muted
-                        })
-                        .cursor_pointer()
-                        .hover(|s| s.text_color(p.accent))
-                        .tooltip(crate::ui::tip("取消收藏"))
-                        .child("★")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.library.favorites_mut().remove(&fav_id);
-                            this.save();
-                            let undo_id = fav_id.clone();
-                            this.toast_undo(
-                                "已取消收藏",
-                                crate::state::ui::UndoAction::FavEpisode { id: undo_id },
-                                cx,
-                            );
-                            cx.notify();
-                        })),
+                    self.rt.motion().hover_fade(
+                        unfav_key.clone(),
+                        crate::theme::tokens::clear(),
+                        crate::theme::tokens::clear(),
+                        unfav_fg,
+                        p.accent,
+                    )(
+                        div()
+                            .id(unfav_key.clone())
+                            .size(px(30.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(16.))
+                            .text_color(unfav_fg)
+                            .cursor_pointer()
+                            .child("★"),
+                    )
+                    .tooltip(crate::ui::tip("取消收藏"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.library.favorites_mut().remove(&fav_id);
+                        this.save();
+                        let undo_id = fav_id.clone();
+                        this.toast_undo(
+                            "已取消收藏",
+                            crate::state::ui::UndoAction::FavEpisode { id: undo_id },
+                            cx,
+                        );
+                        cx.notify();
+                    })),
                 )
                 .into_any_element();
         }
@@ -207,34 +216,42 @@ impl AppState {
                     )),
             )
             .when(removable, |row| {
+                let unfav2_key = format!("eprow-unfav-{}", id);
                 row.child(
-                    div()
-                        .id(format!("eprow-unfav-{}", id))
-                        .h(px(30.))
-                        .px(px(10.))
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(p.line)
-                        .flex()
-                        .items_center()
-                        .text_size(px(11.))
-                        .text_color(p.muted)
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(p.accent).text_color(p.ink))
-                        .tooltip(crate::ui::tip("取消收藏"))
-                        .child("取消收藏")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.library.favorites_mut().remove(&fav_id);
-                            this.save();
-                            let undo_id = fav_id.clone();
-                            this.toast_undo(
-                                "已取消收藏",
-                                crate::state::ui::UndoAction::FavEpisode { id: undo_id },
-                                cx,
-                            );
-                            cx.notify();
-                        })),
+                    self.rt.motion().hover_fade(
+                        unfav2_key.clone(),
+                        p.line,
+                        p.accent,
+                        p.muted,
+                        p.ink,
+                    )(
+                        div()
+                            .id(unfav2_key)
+                            .h(px(30.))
+                            .px(px(10.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(p.line)
+                            .flex()
+                            .items_center()
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .cursor_pointer()
+                            .child("取消收藏"),
+                    )
+                    .tooltip(crate::ui::tip("取消收藏"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.library.favorites_mut().remove(&fav_id);
+                        this.save();
+                        let undo_id = fav_id.clone();
+                        this.toast_undo(
+                            "已取消收藏",
+                            crate::state::ui::UndoAction::FavEpisode { id: undo_id },
+                            cx,
+                        );
+                        cx.notify();
+                    })),
                 )
             })
             .into_any_element()

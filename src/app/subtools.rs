@@ -177,18 +177,30 @@ impl AppState {
                                 )),
                         )
                         .child(
-                            div()
-                                .id("clip-now-close")
-                                .size(px(24.))
-                                .rounded(p.r(5.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .text_color(p.muted)
-                                .hover(|s| s.bg(p.wash()).text_color(p.bright))
-                                .on_click(cx.listener(|this, _, _, cx| this.clip_now_close(cx)))
-                                .child("✕"),
+                            self.rt.motion().hover_fade(
+                                "clip-now-close",
+                                p.muted,
+                                p.muted,
+                                p.muted,
+                                p.bright,
+                            )(
+                                div()
+                                    .id("clip-now-close")
+                                    .relative()
+                                    .size(px(24.))
+                                    .rounded(p.r(5.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .child(self.rt.motion().hover_wash(
+                                        "clip-now-close",
+                                        gpui::Hsla::from(p.wash()),
+                                        p.r(5.),
+                                    ))
+                                    .child("✕"),
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.clip_now_close(cx))),
                         ),
                 )
                 .child(

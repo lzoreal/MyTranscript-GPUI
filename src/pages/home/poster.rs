@@ -1013,6 +1013,7 @@ impl AppState {
                 };
                 div()
                     .id(id)
+                    .relative()
                     .px(px(18.))
                     .py(px(9.))
                     .rounded_full()
@@ -1027,7 +1028,8 @@ impl AppState {
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(fg)
-                    .hover(|d| d.opacity(0.86))
+                    .opacity(self.rt.motion().hover_lerp(id, 1.0, 0.86))
+                    .child(self.rt.motion().hover_probe(id, id))
                     .child(label)
             };
             return div()
@@ -2680,6 +2682,7 @@ impl AppState {
                                 } else {
                                     crate::theme::tokens::fixed_rgba_ffffff24()
                                 };
+                                let top_key = id.clone();
                                 div()
                                     .id(id.clone())
                                     .relative()
@@ -2695,7 +2698,7 @@ impl AppState {
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(fg)
                                     .cursor_pointer()
-                                    .hover(|d| d.top(px(-1.)))
+                                    .top(px(m.hover_lerp(top_key, 0., -1.)))
                                     // 真壳 `.tile-peek-btn:active { scale: .96 }`：用内缩 padding + 等量
                                     // 外边距抵消槽位，保持行布局不动，只让按钮本体的视觉尺寸收缩。
                                     .active(|d| {

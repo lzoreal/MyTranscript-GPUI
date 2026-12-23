@@ -42,8 +42,10 @@ impl AppState {
         let multi_open = self.ui.subs_more_open();
         let pick_open = self.ui.subs_pick_open();
         let menu_btn = |label: &str| {
-            div()
-                .id(format!("subs-menu-{label}"))
+            let key = format!("subs-menu-{label}");
+            let base = div()
+                .id(key.clone())
+                .relative()
                 .w_full()
                 .px(px(10.))
                 .py(px(8.))
@@ -51,8 +53,19 @@ impl AppState {
                 .text_size(px(12.))
                 .text_color(p.ink)
                 .cursor_pointer()
-                .hover(|s| s.bg(p.wash()).text_color(p.accent_ink))
-                .child(label.to_string())
+                .child(self.rt.motion().hover_wash(
+                    key.clone(),
+                    gpui::Hsla::from(p.wash()),
+                    p.r(6.),
+                ))
+                .child(label.to_string());
+            self.rt.motion().hover_fade(
+                key,
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::clear(),
+                p.ink,
+                p.accent_ink,
+            )(base)
         };
         let more_list = div()
             .absolute()
@@ -235,20 +248,33 @@ impl AppState {
                         .child("选择要采集音频的应用"),
                 )
                 .child(
-                    div()
-                        .id("subs-pick-all")
-                        .px(px(8.))
-                        .py(px(7.))
-                        .rounded(p.r(6.))
-                        .text_size(px(12.5))
-                        .text_color(p.ink)
-                        .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()).text_color(p.accent_ink))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            *this.rt.caption_pid_mut() = None;
-                            this.caption_start(None, cx);
-                        }))
-                        .child("整个系统混音（默认输出）"),
+                    self.rt.motion().hover_fade(
+                        "subs-pick-all",
+                        crate::theme::tokens::clear(),
+                        crate::theme::tokens::clear(),
+                        p.ink,
+                        p.accent_ink,
+                    )(
+                        div()
+                            .id("subs-pick-all")
+                            .relative()
+                            .px(px(8.))
+                            .py(px(7.))
+                            .rounded(p.r(6.))
+                            .text_size(px(12.5))
+                            .text_color(p.ink)
+                            .cursor_pointer()
+                            .child(self.rt.motion().hover_wash(
+                                "subs-pick-all",
+                                gpui::Hsla::from(p.wash()),
+                                p.r(6.),
+                            ))
+                            .child("整个系统混音（默认输出）"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.rt.caption_pid_mut() = None;
+                        this.caption_start(None, cx);
+                    })),
                 )
                 .when(apps.is_empty(), |d| {
                     d.child(
@@ -262,8 +288,10 @@ impl AppState {
                 })
                 .children(apps.into_iter().map(|app| {
                     let pid = app.pid;
-                    div()
-                        .id(format!("subs-pick-{}", app.pid))
+                    let key = format!("subs-pick-{}", app.pid);
+                    let base = div()
+                        .id(key.clone())
+                        .relative()
                         .px(px(8.))
                         .py(px(7.))
                         .rounded(p.r(6.))
@@ -272,11 +300,11 @@ impl AppState {
                         .justify_between()
                         .gap(px(8.))
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            *this.rt.caption_pid_mut() = Some(pid);
-                            this.caption_start(Some(pid), cx);
-                        }))
+                        .child(self.rt.motion().hover_wash(
+                            key.clone(),
+                            gpui::Hsla::from(p.wash()),
+                            p.r(6.),
+                        ))
                         .child(
                             div()
                                 .text_size(px(12.5))
@@ -293,7 +321,18 @@ impl AppState {
                                     app.pid,
                                     if app.active { "播放中" } else { "空闲" }
                                 )),
-                        )
+                        );
+                    self.rt.motion().hover_fade(
+                        key,
+                        crate::theme::tokens::clear(),
+                        crate::theme::tokens::clear(),
+                        p.ink,
+                        p.ink,
+                    )(base)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.rt.caption_pid_mut() = Some(pid);
+                        this.caption_start(Some(pid), cx);
+                    }))
                 }))
         } else {
             div()

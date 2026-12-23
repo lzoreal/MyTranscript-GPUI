@@ -123,6 +123,7 @@ impl AppState {
             };
             div()
                 .id(id)
+                .relative()
                 .px(px(18.))
                 .py(px(9.))
                 .rounded_full()
@@ -137,7 +138,8 @@ impl AppState {
                 .text_size(px(12.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(fg)
-                .hover(|d| d.opacity(0.86))
+                .opacity(self.rt.motion().hover_lerp(id, 1.0, 0.86))
+                .child(self.rt.motion().hover_probe(id, id))
                 .child(label)
         };
         div()

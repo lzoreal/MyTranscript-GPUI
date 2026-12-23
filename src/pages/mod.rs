@@ -114,6 +114,7 @@ impl AppState {
                 d.child(
                     div()
                         .id("filter-clear")
+                        .relative()
                         .size(px(22.))
                         .flex_none()
                         .flex()
@@ -122,7 +123,11 @@ impl AppState {
                         .when(island, |d| d.rounded(px(999.)))
                         .when(!island, |d| d.rounded(p.r(4.)))
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.wash()))
+                        .child(self.rt.motion().hover_wash(
+                            "filter-clear",
+                            gpui::Hsla::from(p.wash()),
+                            if island { px(999.) } else { p.r(4.) },
+                        ))
                         .tooltip(crate::ui::tip("清空搜索"))
                         .child(crate::icons::icon("x", 11., p.muted))
                         .on_click(cx.listener(move |this, _, _, cx| {

@@ -48,6 +48,21 @@ impl AppState {
         } else {
             p.accent_ink
         };
+        let close_wash = if poster {
+            gpui::Hsla::from(crate::theme::tokens::fixed_rgba_ffffff0f())
+        } else {
+            gpui::Hsla::from(p.wash())
+        };
+        let close_hover_fg = if poster || surv {
+            p.accent
+        } else {
+            p.accent_ink
+        };
+        let close_r = if poster || (!surv && !p.sharp) {
+            px(999.)
+        } else {
+            px(0.)
+        };
         div()
             .flex()
             .w(px(inner_w))
@@ -95,40 +110,37 @@ impl AppState {
                     ),
             )
             .child(
-                div()
-                    .id(close_id)
-                    .relative()
-                    .size(px(26.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(if poster || (!surv && !p.sharp) {
-                        px(999.)
-                    } else {
-                        px(0.)
-                    })
-                    .border_1()
-                    .border_color(crate::theme::tokens::clear())
-                    .text_size(px(12.))
-                    .text_color(p.muted)
-                    .cursor_pointer()
-                    .hover(|s| {
-                        s.bg(if poster {
-                            crate::theme::tokens::fixed_rgba_ffffff0f()
+                self.rt.motion().hover_fade(
+                    close_id,
+                    crate::theme::tokens::clear(),
+                    crate::theme::tokens::clear(),
+                    p.muted,
+                    close_hover_fg,
+                )(
+                    div()
+                        .id(close_id)
+                        .relative()
+                        .size(px(26.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(if poster || (!surv && !p.sharp) {
+                            px(999.)
                         } else {
-                            p.wash()
+                            px(0.)
                         })
-                        .text_color(if poster || surv {
-                            p.accent
-                        } else {
-                            p.accent_ink
-                        })
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        close(this);
-                        cx.notify();
-                    }))
-                    .child("✕"),
+                        .border_1()
+                        .border_color(crate::theme::tokens::clear())
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .cursor_pointer()
+                        .child(self.rt.motion().hover_wash(close_id, close_wash, close_r))
+                        .child("✕"),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    close(this);
+                    cx.notify();
+                })),
             )
     }
 
@@ -213,7 +225,19 @@ impl AppState {
                 let id = ep.id.clone();
                 let on = cur.id == id;
                 let num = format!("#{}", total.saturating_sub(orig));
-                body = body.child(
+                let rail_key = format!("poster-rail-ep-{orig}");
+                let rail_hover_bg = if poster {
+                    gpui::Hsla::from(ink).opacity(0.06)
+                } else {
+                    gpui::Hsla::from(p.wash())
+                };
+                body = body.child(self.rt.motion().hover_fade(
+                    rail_key.clone(),
+                    crate::theme::tokens::clear(),
+                    crate::theme::tokens::clear(),
+                    muted,
+                    accent,
+                )(
                     div()
                         .id(("poster-rail-ep", orig))
                         .relative()
@@ -227,13 +251,11 @@ impl AppState {
                         .when(on && !poster, |d| d.bg(p.wash()))
                         .text_color(muted)
                         .cursor_pointer()
-                        .hover(move |s| {
-                            if poster {
-                                s.bg(gpui::Hsla::from(ink).opacity(0.06)).text_color(accent)
-                            } else {
-                                s.bg(p.wash()).text_color(accent)
-                            }
-                        })
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_wash(rail_key.clone(), rail_hover_bg, px(0.)),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(pos) =
                                 this.library.episodes().iter().position(|e| e.id == id)
@@ -272,7 +294,7 @@ impl AppState {
                                     ep.title.clone()
                                 }),
                         ),
-                );
+                ));
             }
         } else {
             body = body.child(
@@ -460,23 +482,30 @@ impl AppState {
                     ),
             );
             let action = |id: &'static str, label: &'static str| {
-                div()
-                    .id(id)
-                    .w(px((NOTES_W - 32. - 4.) / 2.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .py(px(8.))
-                    .px(px(6.))
-                    .border_1()
-                    .border_color(edge)
-                    .rounded(r_small)
-                    .text_size(px(11.))
-                    .text_color(muted)
-                    .cursor_pointer()
-                    .hover(move |s| s.border_color(accent).text_color(accent).bg(p.wash()))
-                    .child(label)
+                self.rt.motion().hover_fade(id, edge, accent, muted, accent)(
+                    div()
+                        .id(id)
+                        .relative()
+                        .w(px((NOTES_W - 32. - 4.) / 2.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .py(px(8.))
+                        .px(px(6.))
+                        .border_1()
+                        .border_color(edge)
+                        .rounded(r_small)
+                        .text_size(px(11.))
+                        .text_color(muted)
+                        .cursor_pointer()
+                        .child(
+                            self.rt
+                                .motion()
+                                .hover_wash(id, gpui::Hsla::from(p.wash()), r_small),
+                        )
+                        .child(label),
+                )
             };
             let mut grid = div().flex().flex_wrap().gap(px(4.)).mt(px(12.)).mb(px(16.));
             if self.module_on("study") {

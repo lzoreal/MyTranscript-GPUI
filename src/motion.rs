@@ -348,6 +348,12 @@ impl Motion {
         tween(from.into(), to.into(), self.fade(key.as_ref()))
     }
 
+    /// 当前进度对应的数值：给透明度 / 位移这类非颜色属性用（`fade` 同一条 180ms 曲线）。
+    /// 用法：配合 `hover_probe`（或已带探针的 `hover_wash`）读，`from` 为常态值、`to` 为 hover 值。
+    pub fn hover_lerp(&self, key: impl AsRef<str>, from: f32, to: f32) -> f32 {
+        from + (to - from) * self.fade(key.as_ref())
+    }
+
     /// hover 描边 + 字色工厂：泛型保留调用方的元素类型（`Div` / `Stateful<Div>`），
     /// 颜色按当前进度逐通道插值。
     /// 用法：删掉原 `.hover(|s| s.border_color(..).text_color(..))`，把

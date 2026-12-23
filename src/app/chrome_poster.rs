@@ -1118,13 +1118,18 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(crate::theme::tokens::fixed_rgba_ffffff0d()))
                 .child(motion.hover_probe(id, id))
+                .child(motion.hover_wash(
+                    id,
+                    gpui::Hsla::from(crate::theme::tokens::fixed_rgba_ffffff0d()),
+                    px(999.),
+                ))
                 .child(icons::icon(icon, 14., col))
         };
         let skip_btn = |id: &'static str, label: &'static str| {
-            div()
+            let base = div()
                 .id(id)
+                .relative()
                 .size(px(34.))
                 .rounded_full()
                 .flex()
@@ -1135,11 +1140,19 @@ impl AppState {
                 .text_size(px(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee80())
-                .hover(|s| {
-                    s.bg(crate::theme::tokens::fixed_rgba_ffffff0f())
-                        .text_color(crate::theme::tokens::fixed_rgba_f7f4eeff())
-                })
-                .child(label)
+                .child(motion.hover_wash(
+                    id,
+                    gpui::Hsla::from(crate::theme::tokens::fixed_rgba_ffffff0f()),
+                    px(999.),
+                ))
+                .child(label);
+            motion.hover_fade(
+                id,
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::fixed_rgba_f7f4ee80(),
+                crate::theme::tokens::fixed_rgba_f7f4eeff(),
+            )(base)
         };
         let quick_btn = |id: &'static str, label: &str, on: bool| {
             let (fg, bg) = if on {
@@ -1147,8 +1160,9 @@ impl AppState {
             } else {
                 (p.ink, crate::theme::tokens::fixed_rgba_ffffff12())
             };
-            div()
+            let base = div()
                 .id(id)
+                .relative()
                 .h(px(28.))
                 .px(px(9.))
                 .rounded_full()
@@ -1160,11 +1174,19 @@ impl AppState {
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(fg)
-                .hover(|s| {
-                    s.bg(crate::theme::tokens::fixed_rgba_ffffff1a())
-                        .text_color(crate::theme::tokens::fixed_rgba_f7f4eeff())
-                })
-                .child(label.to_string())
+                .child(motion.hover_wash(
+                    id,
+                    gpui::Hsla::from(crate::theme::tokens::fixed_rgba_ffffff1a()),
+                    px(999.),
+                ))
+                .child(label.to_string());
+            motion.hover_fade(
+                id,
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::clear(),
+                fg,
+                crate::theme::tokens::fixed_rgba_f7f4eeff(),
+            )(base)
         };
         let mut quick = div()
             .flex()
@@ -1564,6 +1586,7 @@ impl AppState {
         controls = controls.child(
             div()
                 .id("poster-play")
+                .relative()
                 .size(px(44.))
                 .rounded_full()
                 .bg(p.ink)
@@ -1571,7 +1594,7 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(p.soft))
+                .child(motion.hover_wash("poster-play", gpui::Hsla::from(p.soft), px(999.)))
                 .tooltip(ui::tip(if compact {
                     "前往播客库"
                 } else if playing {
@@ -1666,8 +1689,14 @@ impl AppState {
             .child(controls);
         if !compact {
             dock = dock.child(step_in("poster-dock-quick", 36., quick.into_any_element()));
+            let tools_col = gpui::Rgba::from(motion.hover_color(
+                "poster-tools",
+                crate::theme::tokens::fixed_rgba_f7f4ee85(),
+                crate::theme::tokens::fixed_rgba_f7f4eeff(),
+            ));
             let tools = div()
                 .id("poster-tools")
+                .relative()
                 .size(px(34.))
                 .rounded_full()
                 .bg(crate::theme::tokens::fixed_rgba_ffffff0b())
@@ -1676,15 +1705,12 @@ impl AppState {
                 .justify_center()
                 .cursor_pointer()
                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee85())
-                .hover(|s| {
-                    s.bg(crate::theme::tokens::fixed_rgba_ffffff17())
-                        .text_color(crate::theme::tokens::fixed_rgba_f7f4eeff())
-                })
-                .child(icons::icon(
-                    "more",
-                    14.,
-                    crate::theme::tokens::fixed_rgba_f7f4ee85(),
+                .child(motion.hover_wash(
+                    "poster-tools",
+                    gpui::Hsla::from(crate::theme::tokens::fixed_rgba_ffffff17()),
+                    px(999.),
                 ))
+                .child(icons::icon("more", 14., tools_col))
                 .tooltip(ui::tip("更多播放工具"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     *this.ui.sheet_mut() = Some(Sheet::Tools);
@@ -1830,7 +1856,7 @@ impl AppState {
         let open_series = self.ui.reader_series_open();
         let open_notes = self.ui.reader_notes_open();
         let pill = |id: &'static str, label: &'static str, on: bool| {
-            div()
+            let base = div()
                 .id(id)
                 .relative()
                 .h(px(30.))
@@ -1847,16 +1873,34 @@ impl AppState {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .cursor_pointer()
-                .hover(|s| {
-                    s.border_color(crate::theme::tokens::fixed_rgba_ffffff42())
-                        .bg(crate::theme::tokens::fixed_rgba_ffffff0f())
+                .when(!on, |s| {
+                    s.child(self.rt.motion().hover_wash(
+                        id,
+                        gpui::Hsla::from(crate::theme::tokens::fixed_rgba_ffffff0f()),
+                        px(999.),
+                    ))
                 })
                 .when(on, |s| {
                     s.text_color(crate::theme::tokens::fixed_rgb_fd5c47())
                         .border_color(crate::theme::tokens::fixed_rgba_fd5c478c())
                         .bg(crate::theme::tokens::fixed_rgba_fd5c4714())
                 })
-                .child(label)
+                .child(label);
+            let on_border = crate::theme::tokens::fixed_rgba_fd5c478c();
+            let on_text = crate::theme::tokens::fixed_rgb_fd5c47();
+            if on {
+                self.rt
+                    .motion()
+                    .hover_fade(id, on_border, on_border, on_text, on_text)(base)
+            } else {
+                self.rt.motion().hover_fade(
+                    id,
+                    edge,
+                    crate::theme::tokens::fixed_rgba_ffffff42(),
+                    p.ink,
+                    p.ink,
+                )(base)
+            }
         };
         let mut left = div()
             .flex()

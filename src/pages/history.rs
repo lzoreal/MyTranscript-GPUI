@@ -203,8 +203,10 @@ impl AppState {
                     .child({
                         let rm_id = id.clone();
                         let rm_pos = *pos;
-                        div()
-                            .id(format!("hist-rm-{}", id))
+                        let rm_key = format!("hist-rm-{}", id);
+                        let rm_base = div()
+                            .id(rm_key.clone())
+                            .relative()
                             .size(px(28.))
                             .flex_none()
                             .flex()
@@ -213,28 +215,45 @@ impl AppState {
                             .rounded(p.r(if console { 8. } else { 4. }))
                             .text_color(p.muted)
                             .cursor_pointer()
-                            .hover(|s| s.bg(p.line2).text_color(p.ink))
-                            .tooltip(ui::tip("从历史中移除这条记录"))
-                            .child(icons::icon("x", 12., p.muted))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                let cur = this.library.current_episode().map(|e| e.id.clone());
-                                if cur.as_deref() == Some(rm_id.as_str()) {
-                                    this.set_elapsed(0.);
-                                } else {
-                                    this.rt.saved_mut().progress.retain(|p| p.id != rm_id);
-                                    this.save();
-                                }
-                                this.toast_undo(
-                                    "已从历史移除",
-                                    crate::state::ui::UndoAction::HistoryProgress {
-                                        id: rm_id.clone(),
-                                        pos: rm_pos,
-                                    },
-                                    cx,
-                                );
-                                cx.notify();
-                            }))
+                            .child(self.rt.motion().hover_wash(
+                                rm_key.clone(),
+                                gpui::Hsla::from(p.line2),
+                                p.r(if console { 8. } else { 4. }),
+                            ))
+                            .child(icons::icon(
+                                "x",
+                                12.,
+                                gpui::Rgba::from(
+                                    self.rt.motion().hover_color(&rm_key, p.muted, p.ink),
+                                ),
+                            ));
+                        self.rt.motion().hover_fade(
+                            rm_key,
+                            crate::theme::tokens::clear(),
+                            crate::theme::tokens::clear(),
+                            p.muted,
+                            p.ink,
+                        )(rm_base)
+                        .tooltip(ui::tip("从历史中移除这条记录"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            let cur = this.library.current_episode().map(|e| e.id.clone());
+                            if cur.as_deref() == Some(rm_id.as_str()) {
+                                this.set_elapsed(0.);
+                            } else {
+                                this.rt.saved_mut().progress.retain(|p| p.id != rm_id);
+                                this.save();
+                            }
+                            this.toast_undo(
+                                "已从历史移除",
+                                crate::state::ui::UndoAction::HistoryProgress {
+                                    id: rm_id.clone(),
+                                    pos: rm_pos,
+                                },
+                                cx,
+                            );
+                            cx.notify();
+                        }))
                     }),
             );
         }

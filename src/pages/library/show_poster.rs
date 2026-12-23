@@ -202,7 +202,11 @@ impl AppState {
             .text_size(px(12.))
             .text_color(p.ink)
             .cursor_pointer()
-            .hover(|s| s.bg(crate::theme::tokens::fixed_rgba_000000a6()))
+            .child(self.rt.motion().hover_wash(
+                "show-back",
+                gpui::Hsla::from(crate::theme::tokens::fixed_rgba_000000a6()),
+                px(999.),
+            ))
             .child("←")
             .child(back_label)
             .on_click(cx.listener(move |this, _, _, cx| this.go(back, cx)));

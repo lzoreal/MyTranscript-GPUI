@@ -396,6 +396,7 @@ impl AppState {
         let go = if pstyle {
             div()
                 .id("disc-online-go")
+                .relative()
                 .h(px(33.))
                 .px(px(12.))
                 .rounded(px(if mono { 2. } else { 8. }))
@@ -413,7 +414,11 @@ impl AppState {
                     crate::theme::tokens::fixed_rgb_141008()
                 })
                 .cursor_pointer()
-                .hover(move |s| s.bg(go_accent2))
+                .child(self.rt.motion().hover_wash(
+                    "disc-online-go",
+                    gpui::Hsla::from(go_accent2),
+                    px(if mono { 2. } else { 8. }),
+                ))
                 .child("搜索")
         } else {
             ui::pill_button(self.rt.motion(), p, "搜索", true).id("disc-online-go")

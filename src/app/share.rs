@@ -123,6 +123,7 @@ impl AppState {
         let label = |t: &'static str, id: &'static str| {
             div()
                 .id(id)
+                .relative()
                 .px(px(14.))
                 .py(px(7.))
                 .rounded(p.r(6.))
@@ -131,7 +132,11 @@ impl AppState {
                 .text_size(px(12.))
                 .text_color(p.ink)
                 .cursor_pointer()
-                .hover(move |s| s.bg(p.wash()))
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_wash(id, gpui::Hsla::from(p.wash()), p.r(6.)),
+                )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|_, _, _, cx| cx.stop_propagation()),

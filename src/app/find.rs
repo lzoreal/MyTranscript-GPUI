@@ -187,8 +187,9 @@ impl AppState {
         };
         let input = self.input_row_as(p, Field::FindQ, "在本集文字稿里搜…", 340., 30., cx);
         let make_btn = |ch: &'static str, id: &'static str| {
-            div()
+            let base = div()
                 .id(id)
+                .relative()
                 .w(px(26.))
                 .h(px(26.))
                 .rounded(px(6.))
@@ -198,8 +199,19 @@ impl AppState {
                 .cursor_pointer()
                 .text_size(px(12.))
                 .text_color(p.muted)
-                .hover(move |s| s.bg(p.wash()).text_color(p.bright))
-                .child(ch)
+                .child(
+                    self.rt
+                        .motion()
+                        .hover_wash(id, gpui::Hsla::from(p.wash()), px(6.)),
+                )
+                .child(ch);
+            self.rt.motion().hover_fade(
+                id,
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::clear(),
+                p.muted,
+                p.bright,
+            )(base)
         };
         let prev = make_btn("↑", "find-prev")
             .on_mouse_down(

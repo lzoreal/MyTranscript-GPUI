@@ -23,25 +23,32 @@ impl AppState {
                 .current_episode()
                 .map(|e| e.show.clone())
                 .unwrap_or_default();
-            let back = div()
-                .id("grdx-back")
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .h(px(30.))
-                .px(px(8.))
-                .text_size(px(11.))
-                .text_color(p.muted)
-                .cursor_pointer()
-                .hover(|s| s.text_color(p.ink))
-                .child("←")
-                .child("主页")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.page_mut() = Page::Home;
-                    cx.notify();
-                }));
-            let pill = |id: &'static str, label: &'static str, on: bool| {
+            let back = self.rt.motion().hover_fade(
+                "grdx-back",
+                crate::theme::tokens::clear(),
+                crate::theme::tokens::clear(),
+                p.muted,
+                p.ink,
+            )(
                 div()
+                    .id("grdx-back")
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .h(px(30.))
+                    .px(px(8.))
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .child("←")
+                    .child("主页"),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                *this.ui.page_mut() = Page::Home;
+                cx.notify();
+            }));
+            let pill = |id: &'static str, label: &'static str, on: bool| {
+                let base = div()
                     .id(id)
                     .flex()
                     .items_center()
@@ -60,8 +67,15 @@ impl AppState {
                     .text_size(px(11.))
                     .text_color(if on { p.accent_ink } else { p.muted })
                     .cursor_pointer()
-                    .hover(|s| s.text_color(p.accent_ink))
-                    .child(label)
+                    .child(label);
+                let from = if on { p.accent_ink } else { p.muted };
+                self.rt.motion().hover_fade(
+                    id,
+                    crate::theme::tokens::clear(),
+                    crate::theme::tokens::clear(),
+                    from,
+                    p.accent_ink,
+                )(base)
             };
             let series_btn =
                 pill("grdx-series", "剧集", series_open).on_click(cx.listener(|this, _, _, cx| {
@@ -142,27 +156,31 @@ impl AppState {
                 .current_episode()
                 .map(|e| e.show.clone())
                 .unwrap_or_default();
-            let back = div()
-                .id("rdx-back")
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .h(px(32.))
-                .px(px(12.))
-                .rounded(px(4.))
-                .border_1()
-                .border_color(p.line)
-                .font_family("Consolas")
-                .text_size(px(11.))
-                .text_color(p.muted)
-                .cursor_pointer()
-                .hover(|s| s.border_color(p.accent).text_color(p.accent))
-                .child("←")
-                .child("主页")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.page_mut() = Page::Home;
-                    cx.notify();
-                }));
+            let back = self
+                .rt
+                .motion()
+                .hover_fade("rdx-back", p.line, p.accent, p.muted, p.accent)(
+                div()
+                    .id("rdx-back")
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(32.))
+                    .px(px(12.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(p.line)
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .child("←")
+                    .child("主页"),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                *this.ui.page_mut() = Page::Home;
+                cx.notify();
+            }));
             let tab = |id: &'static str, label: &'static str, on: bool| {
                 div()
                     .id(id)

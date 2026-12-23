@@ -166,6 +166,13 @@ impl AppState {
         let play_key = format!("show-ep-play-{row_key}");
         let add_key = format!("show-ep-add-{row_key}");
         let poster = p.pack.poster();
+        // 海报墙主题的单集行小按钮：hover 边框 白08→橙、底色叠橙 0x2e，走 motion 同一 180ms 曲线。
+        let btn_bd = self.rt.motion().hover_color(
+            &play_key,
+            crate::theme::tokens::white_08(),
+            crate::theme::tokens::fixed_rgba_fd5c4770(),
+        );
+        let btn_wash = gpui::Hsla::from(crate::theme::tokens::fixed_rgba_fd5c472e());
         let cur_ep_id = self.current_episode().map(|e| e.id.clone());
         let is_playing_row = cur_ep_id.as_deref() == Some(ep.id.as_str());
         let is_live_row = is_playing_row && self.library.playing();
@@ -346,11 +353,12 @@ impl AppState {
                             d.rounded_full()
                                 .bg(crate::theme::tokens::fixed_rgba_ffffff12())
                                 .border_1()
-                                .border_color(crate::theme::tokens::white_08())
-                                .hover(|s| {
-                                    s.bg(crate::theme::tokens::fixed_rgba_fd5c472e())
-                                        .border_color(crate::theme::tokens::fixed_rgba_fd5c4770())
-                                })
+                                .border_color(btn_bd)
+                                .child(self.rt.motion().hover_wash(
+                                    play_key.clone(),
+                                    btn_wash,
+                                    px(999.),
+                                ))
                         })
                         .flex()
                         .items_center()
@@ -388,11 +396,12 @@ impl AppState {
                             d.rounded_full()
                                 .bg(crate::theme::tokens::fixed_rgba_ffffff12())
                                 .border_1()
-                                .border_color(crate::theme::tokens::white_08())
-                                .hover(|s| {
-                                    s.bg(crate::theme::tokens::fixed_rgba_fd5c472e())
-                                        .border_color(crate::theme::tokens::fixed_rgba_fd5c4770())
-                                })
+                                .border_color(btn_bd)
+                                .child(self.rt.motion().hover_wash(
+                                    add_key.clone(),
+                                    btn_wash,
+                                    px(999.),
+                                ))
                         })
                         .flex()
                         .items_center()

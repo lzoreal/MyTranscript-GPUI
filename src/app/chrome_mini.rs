@@ -679,6 +679,7 @@ impl AppState {
                                     d.child(
                                         div()
                                             .id("toast-undo")
+                                            .relative()
                                             .flex_none()
                                             .px(px(8.))
                                             .h(px(22.))
@@ -690,8 +691,12 @@ impl AppState {
                                             .text_size(px(11.))
                                             .text_color(p.accent)
                                             .cursor_pointer()
+                                            .child(self.rt.motion().hover_wash(
+                                                "toast-undo",
+                                                gpui::Hsla::from(p.wash()),
+                                                px(4.),
+                                            ))
                                             .child("撤销")
-                                            .hover(|s| s.bg(p.wash()))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.apply_undo(cx);
                                             })),
