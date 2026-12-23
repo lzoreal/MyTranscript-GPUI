@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -125,32 +126,27 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             height = 48.dp,
                         )
                     }
-                    // 动作胶囊单行横滑（对齐原型 .mp-epchips），右侧渐隐提示还有后续动作。
+                    // 次级动作改无框 icon+Label 行（对齐样张 06）：加入队列 / 下载 / 视频 / 收藏 / 分享，不再一排胶囊。
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .endEdgeFade(24.dp)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
-                            text = "加入队列",
-                            selected = false,
+                        EpisodeGhostAction(
                             icon = MpIconKind.QueueAdd,
-                            height = 34.dp,
+                            label = "加入队列",
                             onClick = { vm.addToQueue(ep) },
                         )
-                        FilterChip(
-                            text = when {
+                        EpisodeGhostAction(
+                            icon = MpIconKind.DownloadCircle,
+                            label = when {
                                 vm.isDownloaded(ep.id) -> "已下载"
-                                fracDownload != null -> "下载中 ${((fracDownload) * 100).toInt()}%"
+                                fracDownload != null -> "下载中"
                                 else -> "下载"
                             },
-                            selected = false,
-                            icon = MpIconKind.DownloadCircle,
-                            height = 34.dp,
+                            active = vm.isDownloaded(ep.id),
                             onClick = {
                                 when {
                                     !ep.hasAudio -> vm.toast("该集没有可下载的音频或视频地址")
@@ -160,25 +156,20 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 }
                             },
                         )
-                        FilterChip(
-                            text = "视频",
-                            selected = false,
+                        EpisodeGhostAction(
                             icon = MpIconKind.Play,
-                            height = 34.dp,
+                            label = "视频",
                             onClick = { vm.openVideo(ep.id) },
                         )
-                        FilterChip(
-                            text = if (fav) "已收藏" else "收藏",
-                            selected = false,
-                            icon = MpIconKind.Star,
-                            height = 34.dp,
+                        EpisodeGhostAction(
+                            icon = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
+                            label = if (fav) "已收藏" else "收藏",
+                            active = fav,
                             onClick = { vm.toggleFavorite(ep.id) },
                         )
-                        FilterChip(
-                            text = "分享",
-                            selected = false,
+                        EpisodeGhostAction(
                             icon = MpIconKind.Share,
-                            height = 34.dp,
+                            label = "分享",
                             onClick = { vm.openEpisodeShare(ep.id) },
                         )
                     }
@@ -217,19 +208,16 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 )
                             }
                             chaptersEmptyChecked -> {
-                                PrimaryPill(
+                                // 空态收敛：动作合并到下方空态卡里，标题行右侧只留文字链「重新检查」。
+                                Text(
                                     text = "重新检查",
-                                    primary = false,
-                                    height = 32.dp,
-                                    fontSize = 12.sp,
-                                    onClick = { vm.refreshChapters(ep.id) },
-                                )
-                                PrimaryPill(
-                                    text = "AI 生成章节",
-                                    primary = false,
-                                    height = 32.dp,
-                                    fontSize = 12.sp,
-                                    onClick = { vm.generateAiChapters(ep.id) },
+                                    color = Tokens.T2,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .cleanClick { vm.refreshChapters(ep.id) }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                 )
                             }
                             ep.chapters.isNotEmpty() -> {
@@ -250,20 +238,54 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             }
                         }
                     }
-                    Text(
-                        text = when {
-                            // M4：去掉 RSS / Podcast Chapters / 真实数据等实现术语，只描述用户可见状态。
-                            aiChaptersBusy -> "正在用 AI 生成章节…"
-                            chaptersLoading -> "正在加载章节…"
-                            ep.chapters.isNotEmpty() -> (if (aiOrigin) "AI 章节" else "章节") + " · ${ep.chapters.size} 段"
-                            chaptersChecked -> "这一集没有章节"
-                            else -> "尚未加载章节"
-                        },
-                        color = Tokens.T3,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
-                    )
+                    if (chaptersEmptyChecked) {
+                        // 章节空态合并为一条：一句说明 + 一个主操作（AI 生成章节）。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 20.dp, top = 10.dp)
+                                .surfaceCard(RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "这一集没有章节",
+                                    color = Tokens.T1,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = "可以从音频自动生成章节",
+                                    color = Tokens.T3,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            PrimaryPill(
+                                text = "AI 生成章节",
+                                primary = false,
+                                height = 34.dp,
+                                fontSize = 12.5.sp,
+                                onClick = { vm.generateAiChapters(ep.id) },
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = when {
+                                // M4：去掉 RSS / Podcast Chapters / 真实数据等实现术语，只描述用户可见状态。
+                                aiChaptersBusy -> "正在用 AI 生成章节…"
+                                chaptersLoading -> "正在加载章节…"
+                                ep.chapters.isNotEmpty() -> (if (aiOrigin) "AI 章节" else "章节") + " · ${ep.chapters.size} 段"
+                                else -> "尚未加载章节"
+                            },
+                            color = Tokens.T3,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
+                        )
+                    }
                     if (aiChapterError != null) {
                         Spacer(Modifier.height(8.dp))
                         GlassNote("AI 生成章节失败：$aiChapterError")
@@ -454,6 +476,34 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                 )
             }
         }
+    }
+}
+
+/** 无框次级动作：icon 18 + 11.5sp 标签，激活态用 Accent；竖排保持 5 个动作等距可点。 */
+@Composable
+private fun EpisodeGhostAction(
+    icon: MpIconKind,
+    label: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    val tint = if (active) Tokens.Accent else Tokens.T2
+    Column(
+        modifier = Modifier
+            .cleanClick { onClick() }
+            .clip(RoundedCornerShape(10.dp))
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MpIcon(kind = icon, modifier = Modifier.size(19.dp), tint = tint)
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
