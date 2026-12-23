@@ -48,15 +48,15 @@ fun DownloadsScreen(vm: AppViewModel) {
     val downloadedSnapshot = vm.downloadedIds
     val totalBytes = remember(vm, downloadedSnapshot) { vm.downloadedTotalBytes() }
 
-    TintBackground(show = show) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "下载", onBack = { vm.handleBack() })
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .surfaceCard()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .surfaceCard(RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -66,12 +66,14 @@ fun DownloadsScreen(vm: AppViewModel) {
                         color = Tokens.T1,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     )
                     Text(
                         text = "${vm.downloadedIds.size} 集",
-                        color = Tokens.T2,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp),
+                        color = Tokens.T3,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 3.dp),
                     )
                 }
                 PrimaryPill(
@@ -92,8 +94,8 @@ fun DownloadsScreen(vm: AppViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .surfaceCard()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .surfaceCard(RoundedCornerShape(14.dp))
                     .padding(vertical = 2.dp),
             ) {
                 ToggleRow(
@@ -105,9 +107,9 @@ fun DownloadsScreen(vm: AppViewModel) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
+                        .padding(start = 46.dp)
                         .height(0.75.dp)
-                        .background(Color.White.copy(alpha = 0.07f))
+                        .background(Color.White.copy(alpha = 0.09f))
                 )
                 ToggleRow(
                     label = "只在 Wi-Fi 下下载",
@@ -126,7 +128,7 @@ fun DownloadsScreen(vm: AppViewModel) {
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
                 ) {
                     itemsIndexed(ids, key = { _, id -> "dl:$id" }) { index, id ->
                         Box(
@@ -172,7 +174,7 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 18.dp, vertical = 4.dp)
             .cleanClick {
                 if (done) {
                     vm.openEpisode(ep.id)
@@ -180,7 +182,7 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
                     vm.toast("正在下载中，完成后可打开单集")
                 }
             }
-            .surfaceCard()
+            .surfaceCard(RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,7 +192,7 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
             Text(
                 text = ep.title,
                 color = Tokens.T1,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -202,10 +204,10 @@ private fun DownloadRow(vm: AppViewModel, id: String) {
                     else -> "未完成 · ${showOfEp.name}"
                 },
                 color = if (downloading) Tokens.Accent else Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
             if (downloading) {
                 Box(
