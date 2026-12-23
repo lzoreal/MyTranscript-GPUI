@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class CoverTintTest {
 
@@ -76,4 +77,44 @@ class CoverTintTest {
         val fallback = TintPair(0xFF1E3E59, 0xFF0B1F2E)
         assertEquals(fallback, CoverTint.extractOrFallback(grey, 24, 24, fallback))
     }
+
+    @Test
+    fun sampledPairsMatchCoverTintDepthBandAndReadableContrast() {
+        val covers = listOf(solid(214, 42, 48), solid(36, 104, 188), solid(250, 232, 60))
+        covers.forEach { pixels ->
+            val pair = CoverTint.extract(pixels, 24, 24)!!
+            val top = CoverTint.oklchFromArgb(pair.c1.toInt())
+            val deep = CoverTint.oklchFromArgb(pair.c2.toInt())
+            assertTrue("topL=${top.l}", top.l in 0.33f..0.42f)
+            assertTrue("topC=${top.c}", top.c in 0.05f..0.125f)
+            assertTrue("contrast=${CoverTint.contrastWithWhite(pair.c1)}", CoverTint.contrastWithWhite(pair.c1) >= 8.0)
+            assertTrue("deepL=${deep.l}", deep.l in 0.19f..0.27f)
+            assertTrue("deepC=${deep.c}", deep.c >= 0.03f)
+            assertTrue("deep should stay in the same hue family", abs(hueDelta(top.h, deep.h)) <= 12f)
+        }
+    }
+
+    @Test
+    fun largeCalmFieldBeatsSmallNeonAccent() {
+        // 82% 蓝灰底 + 18% 高饱和红：大面积主色应赢，不能被小色块霓虹带偏成红。
+        val pixels = IntArray(60 * 60) { i -> if (i < 60 * 60 * 0.82) argb(60, 90, 140) else argb(255, 30, 30) }
+        val pair = CoverTint.extract(pixels, 60, 60)!!
+        val top = CoverTint.oklchFromArgb(pair.c1.toInt())
+        assertTrue("hue=${top.h}", top.h in 220f..300f)
+        assertTrue(CoverTint.contrastWithWhite(pair.c1) >= 8.0)
+    }
+
+    @Test
+    fun ensureReadableKeepsCuratedTintAndOnlyDarkensLowContrastSeed() {
+        val curated = TintPair(0xFF58340F, 0xFF2C1905)
+        assertEquals(curated, CoverTint.ensureReadable(curated))
+        val brightRed = TintPair(0xFFB61E20, 0xFF55090A)
+        val fixed = CoverTint.ensureReadable(brightRed)
+        assertTrue(CoverTint.contrastWithWhite(fixed.c1) >= 8.0)
+        assertEquals(brightRed.c2, fixed.c2)
+        val top = CoverTint.oklchFromArgb(fixed.c1.toInt())
+        assertTrue("hue=${top.h}", top.h in 15f..40f)
+    }
+
+    private fun hueDelta(a: Float, b: Float): Float = ((b - a + 540f) % 360f) - 180f
 }

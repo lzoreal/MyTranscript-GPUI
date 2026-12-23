@@ -11,19 +11,26 @@ import kotlin.math.sin
 data class TintPair(val c1: Long, val c2: Long)
 
 /**
- * 封面自动取色：从封面缩略图里找出「有存在感的彩色」，再推导成适合深色界面的双色渐变。
+ * 封面自动取色：从封面缩略图里找出「有存在感的彩色」，再推导成封面染色主题的双色渐变。
  *
- * 不用直接取平均色（会发灰、发脏），也不直接照搬原图亮度（浅色封面会导致白字看不清）：
- * 1. 只保留有彩度、亮度适中的像素，按色相分桶并做邻近桶平滑，选出主色簇；
- * 2. 若存在明显不同的副色簇，底色调向它偏移一点，否则做小幅冷暖偏移；
- * 3. 在 OKLCH 里统一压到「深色背景区间」：顶部 L≈0.39–0.49、底部 L≈0.22–0.28，
- *    彩度设下限避免灰暗、设上限避免荧光；
- * 4. 对顶色做白字对比度守门（≥ 4.5:1），不够就继续压暗。
+ * 目标不是照搬原图平均色（会发灰发脏、浅色封面还会让白字失读），而是生成和原型
+ * `cover-tint-2026` 内置校色同一档的深宝石色：顶部 L≈0.35–0.38、彩度 0.055–0.118、
+ * 与白字对比度 ≥8:1；底部沿用同一色相，L≈0.21–0.25。
+ *
+ * 采样步骤：
+ * 1. 过滤透明、近黑、近白和灰阶像素，按 OKLCH 色相分 24 桶；权重按「中间调 + 适中彩度 +
+ *    画面中心」加权，肤色低彩暖色额外降权，避免人脸/霓虹小色块压过大面积主色；
+ * 2. 邻近桶平滑后选主色簇，要求原始权重至少占 5%，再按邻桶加权求主色的 OKLab 均值；
+ * 3. 若存在明显副色簇，底色调向它偏一点（最多 ±4°），否则只做小幅冷暖偏移，保证 c1/c2 同族；
+ * 4. 在 OKLCH 里统一压到深色界面区间并做白字对比度守门（≥ 8:1）；
+ *    内置节目不走采样，直接使用 SeedData/原型校色值，避免不同 ROM 间取色漂移。
  */
 object CoverTint {
 
     private const val BIN_COUNT = 24
     private const val BIN_DEG = 360f / BIN_COUNT
+    private const val MIN_CONTRAST = 8.0
+    private const val MIN_TOP_L = 0.25f
 
     fun extract(pixels: IntArray, width: Int, height: Int): TintPair? {
         if (pixels.isEmpty() || width <= 0 || height <= 0) return null
@@ -34,36 +41,57 @@ object CoverTint {
         val binC = DoubleArray(BIN_COUNT)
         var totalWeight = 0.0
 
-        for (p in pixels) {
-            val alpha = (p ushr 24) and 0xFF
-            if (alpha < 200) continue
-            val lch = oklchFromArgb(p)
-            if (lch.l < 0.12f || lch.l > 0.95f) continue
-            val chroma = lch.c
-            if (chroma < 0.042f) continue
-            // 亮度权重：中间调优先，过暗/过亮降权但不丢弃
-            val lw = 0.25f + 0.75f * (1f - (abs(lch.l - 0.58f) / 0.42f).coerceIn(0f, 1f))
-            // 彩度权重：鲜明色更有代表性；肤色（低彩度暖色人脸）降权，避免整页发棕发脏
-            val cw = ((chroma / 0.10f).pow(1.8f)).coerceIn(0.25f, 3.2f)
-            val skinPenalty = if (lch.h in 32f..78f && chroma < 0.095f && lch.l > 0.50f) 0.35f else 1f
-            val w = (lw * cw * skinPenalty).toDouble()
-            val bin = ((lch.h / BIN_DEG).toInt().coerceIn(0, BIN_COUNT - 1))
-            val ab = toOklab(lch)
-            binWeight[bin] += w
-            binA[bin] += ab.a * w
-            binB[bin] += ab.b * w
-            binL[bin] += lch.l * w
-            binC[bin] += chroma * w
-            totalWeight += w
+        for (y in 0 until height) {
+            val dy = abs((y + 0.5f) / height - 0.5f) * 2f
+            val rowStart = y * width
+            for (x in 0 until width) {
+                val index = rowStart + x
+                if (index >= pixels.size) break
+                val p = pixels[index]
+                val alpha = (p ushr 24) and 0xFF
+                if (alpha < 200) continue
+                val lch = oklchFromArgb(p)
+                if (lch.l < 0.14f || lch.l > 0.93f) continue
+                val chroma = lch.c
+                if (chroma < 0.04f) continue
+                // 亮度权重：中间调优先，过暗/过亮降权但不丢弃
+                val lw = 0.35f + 0.65f * (1f - (abs(lch.l - 0.56f) / 0.40f).coerceIn(0f, 1f))
+                // 彩度权重只做温和倾斜：大面积主色要压过小面积霓虹/台标，不能反过来被小色块带走
+                val cw = 0.50f + 0.90f * ((chroma - 0.04f) / 0.13f).coerceIn(0f, 1f)
+                // 肤色（低彩暖色人脸）降权，避免整页发棕发脏
+                val skinPenalty = if (lch.h in 35f..80f && chroma < 0.09f && lch.l > 0.55f) 0.45f else 1f
+                // 画面中心轻微加权，封面边框/水印的文字与装饰不主导整屏底色
+                val dx = abs((x + 0.5f) / width - 0.5f) * 2f
+                val centerW = 1f + 0.22f * (1f - maxOf(dx, dy))
+                val w = (lw * cw * skinPenalty * centerW).toDouble()
+                val bin = ((lch.h / BIN_DEG).toInt().coerceIn(0, BIN_COUNT - 1))
+                val ab = toOklab(lch)
+                binWeight[bin] += w
+                binA[bin] += ab.a * w
+                binB[bin] += ab.b * w
+                binL[bin] += lch.l * w
+                binC[bin] += chroma * w
+                totalWeight += w
+            }
         }
         if (totalWeight < 8.0) return null
 
         val smooth = DoubleArray(BIN_COUNT) { i ->
-            binWeight[i] + 0.35 * binWeight[(i - 1 + BIN_COUNT) % BIN_COUNT] +
-                0.35 * binWeight[(i + 1) % BIN_COUNT]
+            binWeight[i] + 0.32 * binWeight[(i - 1 + BIN_COUNT) % BIN_COUNT] +
+                0.32 * binWeight[(i + 1) % BIN_COUNT]
         }
-        val primary = smooth.indices.maxByOrNull { smooth[it] } ?: return null
-        if (binWeight[primary] <= 0.0) return null
+        // 平滑只用于比较候选桶，主桶本身必须拥有足够的原始面积，避免邻桶边缘造成假峰。
+        val minRaw = totalWeight * 0.05
+        var primary = -1
+        var primarySmooth = 0.0
+        for (i in 0 until BIN_COUNT) {
+            if (binWeight[i] < minRaw) continue
+            if (smooth[i] > primarySmooth) {
+                primarySmooth = smooth[i]
+                primary = i
+            }
+        }
+        if (primary < 0) return null
 
         var groupW = 0.0
         var groupA = 0.0
@@ -73,7 +101,7 @@ object CoverTint {
         for (d in -1..1) {
             val i = (primary + d + BIN_COUNT) % BIN_COUNT
             if (binWeight[i] <= 0.0) continue
-            val mult = if (d == 0) 1.0 else 0.7
+            val mult = if (d == 0) 1.0 else 0.65
             groupW += binWeight[i] * mult
             groupA += binA[i] * mult
             groupB += binB[i] * mult
@@ -85,7 +113,7 @@ object CoverTint {
         val avgL = (groupL / groupW).toFloat().coerceIn(0f, 1f)
         val avgC = (groupC / groupW).toFloat()
 
-        // 副色簇：与主色相距 35°–150° 且权重至少为主簇 22%
+        // 副色簇：与主色相距 35°–150° 且权重至少为主簇 18%
         var secondary: Int? = null
         var secondaryScore = 0.0
         for (i in 0 until BIN_COUNT) {
@@ -99,20 +127,22 @@ object CoverTint {
             }
         }
         val shift: Float
-        if (secondary != null && secondaryScore >= smooth[primary] * 0.22) {
+        if (secondary != null && secondaryScore >= primarySmooth * 0.18) {
             val h2 = (secondary + 0.5f) * BIN_DEG
             val delta = signedHueDelta(hue1, h2)
-            shift = delta.coerceIn(-26f, 26f) * 0.6f
+            // 只做同族微偏：底部最多离开顶部色相 4°，避免上下渐变像两个无关色块。
+            shift = delta.coerceIn(-12f, 12f) * 0.35f
         } else {
-            // 无副色簇：暖色/中性色往冷侧走一点显深，冷色往暖侧走一点显层次
-            shift = if (hue1 in 20f..200f) -12f else 10f
+            // 无副色簇：暖色/中性色往冷侧走一点显深，冷色往暖色走一点显层次
+            shift = if (hue1 in 25f..200f) -5f else 4f
         }
         val hue2 = (hue1 + shift + 360f) % 360f
 
-        val l1Base = (0.435f + (avgL - 0.58f) * 0.16f).coerceIn(0.385f, 0.49f)
-        val c1 = ((avgC * 1.08f).coerceAtLeast(0.07f)).coerceIn(0.06f, 0.155f)
-        val l2 = (l1Base - 0.16f).coerceIn(0.22f, 0.28f)
-        val c2 = (c1 * 0.62f).coerceIn(0.045f, 0.095f)
+        // 目标亮度/彩度对齐原型内置校色的深宝石色带（L≈0.35–0.38、C≈0.05–0.11）
+        val l1Base = (0.36f + (avgL - 0.55f) * 0.07f).coerceIn(0.345f, 0.38f)
+        val c1 = (avgC * 0.82f).coerceIn(0.055f, 0.118f)
+        val l2 = (l1Base - 0.125f).coerceIn(0.21f, 0.25f)
+        val c2 = (c1 * 0.65f).coerceIn(0.035f, 0.075f)
 
         val top = guardedTop(l1Base, c1, hue1)
         val deep = oklchToArgb(l2, c2, hue2)
@@ -123,15 +153,22 @@ object CoverTint {
     fun extractOrFallback(pixels: IntArray, width: Int, height: Int, fallback: TintPair): TintPair =
         extract(pixels, width, height) ?: fallback
 
-    /** 顶色守门：白字对比度不足 4.5:1 时逐级压暗。 */
+    /** 内置校色值兜底：与原型一致的颜色原样返回；对比度不足的少量颜色（如示例红）只压暗顶色。 */
+    fun ensureReadable(pair: TintPair): TintPair {
+        if (contrastWithWhite(pair.c1) >= MIN_CONTRAST) return pair
+        val lch = oklchFromArgb(pair.c1.toInt())
+        return TintPair(guardedTop(lch.l, lch.c, lch.h), pair.c2)
+    }
+
+    /** 顶色守门：白字对比度不足 ≥8:1 时逐级压暗（叠加卡片/玻璃后仍留出安全余量）。 */
     private fun guardedTop(l: Float, c: Float, h: Float): Long {
         var ll = l
         repeat(10) {
             val argb = oklchToArgb(ll, c, h)
-            if (contrastWithWhite(argb) >= 4.5) return argb
-            ll -= 0.02f
+            if (contrastWithWhite(argb) >= MIN_CONTRAST) return argb
+            ll -= 0.015f
         }
-        return oklchToArgb(ll.coerceAtLeast(0.24f), c, h)
+        return oklchToArgb(ll.coerceAtLeast(MIN_TOP_L), c, h)
     }
 
     fun contrastWithWhite(argb: Long): Double {

@@ -54,8 +54,16 @@ class CoverRepository(private val context: Context) {
 
     fun peek(show: Show): ImageBitmap? = cache.get(show.id)
 
+    /** 内置节目直接用原型校色值，不读位图也不采样：换 ROM 取色不会漂移，首帧就有色。 */
+    private fun pinnedTint(show: Show): TintPair? =
+        if (!show.external && show.c1 != 0L && show.c2 != 0L) {
+            CoverTint.ensureReadable(TintPair(show.c1, show.c2))
+        } else {
+            null
+        }
+
     /** 已算好的封面染色（同步读，供首帧避免闪烁）；外部源把封面 URL 纳入键，换图后不复用旧色。 */
-    fun peekTint(show: Show): TintPair? = cachedTint(tintKey(show))
+    fun peekTint(show: Show): TintPair? = pinnedTint(show) ?: cachedTint(tintKey(show))
 
     fun peekTint(id: String): TintPair? = cachedTint(id)
 
@@ -84,8 +92,9 @@ class CoverRepository(private val context: Context) {
         }
     }
 
-    /** 从封面缩略图自动取色；内置节目读资产，外部节目读取/下载远程封面。 */
+    /** 外部节目从封面缩略图自动取色；内置节目直接返回原型校色值（不阻塞 IO / 不解码封面）。 */
     suspend fun tint(show: Show): TintPair? {
+        pinnedTint(show)?.let { return it }
         val key = tintKey(show)
         cachedTint(key)?.let { return it }
         return withContext(Dispatchers.IO) {

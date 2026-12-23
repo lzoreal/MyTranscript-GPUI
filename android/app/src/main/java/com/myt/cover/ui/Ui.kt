@@ -513,44 +513,47 @@ fun TintBackground(
     val strength = style.strength.coerceIn(0.6f, 1.4f)
     val tint by animateColorAsState(baseTint, tween(380), label = "tintTop")
     val deep by animateColorAsState(baseDeep, tween(380), label = "tintDeep")
-    // 冷静深色画布：所有页面共用同一套石墨基底，封面主色只保留 7–14% 的环境染色；
-    // 壁纸样式只做明度/冷暖的轻微区分，不再让高饱和封面把整屏染成刺眼的纯色。
-    val topMix = 0.10f + 0.11f * strength
-    val midMix = 0.06f + 0.08f * strength
-    val graphiteTop = remember(tint, topMix) { lerp(Color(0xFF12181F), tint, topMix) }
-    val graphiteMid = remember(deep, midMix) { lerp(Color(0xFF0C1117), deep, midMix) }
-    val graphiteBottom = Color(0xFF070A0E)
-    val brush = remember(style.wallpaper, graphiteTop, graphiteMid) {
+    // 封面染色主题（cover-tint-2026）：整屏就是封面校色，不再被石墨底稀释成近黑；
+    // 「柔和」档按比例混回石墨，「标准 / 浓郁」档直接用封面 c1→c2，壁纸样式只改变明暗结构。
+    val tintMix = if (strength <= 1f) {
+        (0.55f + (strength - 0.75f) * 1.8f).coerceIn(0.4f, 1f)
+    } else {
+        1f
+    }
+    val tintTop = remember(tint, tintMix) { lerp(Color(0xFF12181F), tint, tintMix) }
+    val tintDeep = remember(deep, tintMix) { lerp(Color(0xFF0C1117), deep, tintMix) }
+    val tintBottom = remember(tintTop, tintDeep) { lerp(tintTop, tintDeep, 0.55f) }
+    val brush = remember(style.wallpaper, tintTop, tintDeep, tintBottom) {
         when (style.wallpaper) {
             "dusk" -> Brush.linearGradient(
-                0f to graphiteTop,
-                0.55f to lerp(graphiteMid, Color(0xFF171126), 0.22f),
-                1f to lerp(graphiteBottom, Color(0xFF0B0814), 0.30f),
+                0f to lerp(tintTop, Color(0xFF1B1233), 0.18f),
+                0.55f to lerp(tintDeep, Color(0xFF120C24), 0.24f),
+                1f to lerp(tintBottom, Color(0xFF07060F), 0.30f),
             )
             "split" -> Brush.verticalGradient(
-                0f to lerp(graphiteTop, Color.White, 0.035f),
-                0.46f to graphiteTop,
-                0.54f to graphiteMid,
-                1f to graphiteBottom,
+                0f to lerp(tintTop, Color.White, 0.045f),
+                0.46f to tintTop,
+                0.54f to lerp(tintTop, tintDeep, 0.55f),
+                1f to tintDeep,
             )
             "noir" -> Brush.verticalGradient(
-                0f to lerp(graphiteTop, Color(0xFF07090C), 0.35f),
-                0.55f to lerp(graphiteMid, Color(0xFF05070A), 0.35f),
+                0f to lerp(tintTop, Color(0xFF07090C), 0.62f),
+                0.55f to lerp(tintDeep, Color(0xFF05070A), 0.58f),
                 1f to Color(0xFF040608),
             )
             else -> Brush.verticalGradient(
-                0f to graphiteTop,
-                0.52f to graphiteMid,
-                1f to graphiteBottom,
+                0f to tintTop,
+                0.52f to lerp(tintTop, tintDeep, 0.34f),
+                1f to tintBottom,
             )
         }
     }
     val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 560.dp.toPx() }
-    val glowAlpha = 0.10f + 0.12f * strength
-    val glowBottomAlpha = 0.07f + 0.09f * strength
-    val glowBrush = remember(tint, radiusPx, glowAlpha) {
+    val glowAlpha = (0.10f + 0.10f * strength).coerceIn(0.14f, 0.24f)
+    val glowBottomAlpha = (0.06f + 0.08f * strength).coerceIn(0.10f, 0.18f)
+    val glowBrush = remember(tintTop, radiusPx, glowAlpha) {
         Brush.radialGradient(
-            colors = listOf(tint.copy(alpha = glowAlpha), tint.copy(alpha = glowAlpha * 0.26f), Color.Transparent),
+            colors = listOf(tintTop.copy(alpha = glowAlpha), tintTop.copy(alpha = glowAlpha * 0.26f), Color.Transparent),
             center = Offset.Zero,
             radius = radiusPx,
         )
@@ -565,8 +568,8 @@ fun TintBackground(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            deep.copy(alpha = glowBottomAlpha),
-                            deep.copy(alpha = glowBottomAlpha * 0.32f),
+                            tintDeep.copy(alpha = glowBottomAlpha),
+                            tintDeep.copy(alpha = glowBottomAlpha * 0.32f),
                             Color.Transparent,
                         ),
                         center = Offset(size.width, size.height),
