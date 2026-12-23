@@ -168,14 +168,16 @@ object RadioCatalogSources {
             val o = data.optJSONObject(i) ?: continue
             val name = cleanText(o.optString("name")).take(120)
             if (name.isBlank()) continue
-            val streams = o.optString("stream_url")
+            val validStreams = o.optString("stream_url")
                 .split(';')
-                .map { it.trim() }
+                .map { resolveCoolTvStream(it) }
                 .filter { it.isNotEmpty() }
-            val url = streams.firstOrNull { isSafeHttpsUrl(it) }
-                ?: streams.firstOrNull { isHttpUrl(it) }
+                .distinct()
+            val url = validStreams.firstOrNull { isSafeHttpsUrl(it) }
+                ?: validStreams.firstOrNull { isHttpUrl(it) }
                 ?: continue
             if (!seen.add(url.lowercase(Locale.ROOT))) continue
+            val altUrls = validStreams.filter { it != url }.take(6)
             val sidClean = cleanText(o.optString("sid"))
                 .replace(Regex("[^A-Za-z0-9_.-]"), "_")
                 .trim('_')
@@ -194,6 +196,14 @@ object RadioCatalogSources {
                 }
             }
             val logo = o.optString("logo").trim()
+            val location = cleanText(o.optString("location").ifBlank { o.optString("city") }).take(40)
+            val replay = o.opt("replay_api").let { value ->
+                when (value) {
+                    is String -> value.trim()
+                    is JSONObject -> value.toString()
+                    else -> ""
+                }
+            }
             out.add(
                 RadioStation(
                     id = "cooltv:$idPart",
@@ -201,11 +211,19 @@ object RadioCatalogSources {
                     url = url,
                     tags = coolTvTags(o.optString("category")),
                     country = cleanText(o.optString("country")),
+                    city = location,
                     favicon = if (isSafeHttpsUrl(logo)) logo else "",
                     codec = codec,
                     bitrate = inferBitrate(url),
                     homepage = "",
                     builtin = false,
+                    altUrls = altUrls,
+                    epgConfig = cleanConfig(o.opt("epg_api")),
+                    nowPlayingConfig = cleanConfig(o.opt("now_playing")),
+                    replayApi = replay.take(500),
+                    metaType = cleanText(o.optString("meta_type")).take(40),
+                    lyricsOffsetMs = o.optInt("lyrics_offset_ms", 0).coerceAtLeast(0),
+                    hq = o.optBoolean("hq", false),
                 )
             )
         }
@@ -343,6 +361,23 @@ object RadioCatalogSources {
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase(Locale.ROOT) }
             .joinToString(", ")
+
+    /** COOL 目录里部分港台/大陆台只给站内相对代理地址（/proxy/…、/api/stream/…），统一补全到 cooltv.top。 */
+    private fun resolveCoolTvStream(raw: String): String {
+        val t = raw.trim()
+        if (isSafeHttpsUrl(t) || isHttpUrl(t)) return t
+        if (t.length > 1 && t.startsWith("/") && !t.startsWith("//") &&
+            t.none { it.isWhitespace() || it.code < 0x20 }
+        ) return "https://cooltv.top$t"
+        return ""
+    }
+
+    private fun cleanConfig(value: Any?): String = when (value) {
+        is JSONObject -> if (value.length() == 0) "" else value.toString()
+        is JSONArray -> if (value.length() == 0) "" else value.toString()
+        is String -> value.trim().let { if (it.startsWith("{") || it.startsWith("[")) it else "" }
+        else -> ""
+    }
 
     private fun cleanText(raw: String): String =
         raw.replace('\u00a0', ' ').replace(Regex("\\s+"), " ").trim()

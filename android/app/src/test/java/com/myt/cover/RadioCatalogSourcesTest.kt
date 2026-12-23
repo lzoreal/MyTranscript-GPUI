@@ -178,7 +178,7 @@ class RadioCatalogSourcesTest {
     fun parsesCoolTvAggregatorWithHttpsPreferenceHttpFallbackAndStableIds() {
         val raw = """
             {"total":6,"data":[
-              {"sid":"name:cnr1","name":" 央广中国之声 ","stream_url":"http://a.example/http.mp3;https://a.example/cnr1/64k.mp3","stream_exts":"mp3;hls","category":"新闻谈话","country":"中国","logo":"https://cooltv.top/logo/1.webp"},
+              {"sid":"name:cnr1","name":" 央广中国之声 ","stream_url":"http://a.example/http.mp3;https://a.example/cnr1/64k.mp3","stream_exts":"mp3;hls","category":"新闻谈话","country":"中国","location":"北京","logo":"https://cooltv.top/logo/1.webp","epg_api":{"url":"https://epg.example/list","method":"POST","body":"date={date}","list":"data","title":"name"},"now_playing":{"url":"https://np.example/now","title":"song","artwork":"cover"},"replay_api":"/api/replay","meta_type":"ajmide","lyrics_offset_ms":20000,"hq":true},
               {"sid":"music:fm","name":"Music FM","stream_url":"https://a.example/music/128k.mp3","category":"欧美流行","country":"France","logo":"http://insecure.example/logo.png"},
               {"sid":"live:hls","name":"HLS Live","stream_url":"https://a.example/live/index.m3u8","stream_exts":"hls","category":"综合","country":"Germany","logo":"https://cooltv.top/logo/3.webp"},
               {"sid":"bad","name":"HTTP Only","stream_url":"http://a.example/only.mp3","category":"音乐"},
@@ -190,7 +190,7 @@ class RadioCatalogSourcesTest {
             ]}
         """.trimIndent()
         val stations = RadioCatalogSources.parseCoolTvStations(raw)
-        assertEquals(7, stations.size)
+        assertEquals(8, stations.size)
         assertEquals(stations.size, stations.map { it.id }.distinct().size)
         assertEquals(stations.size, stations.map { it.url }.distinct().size)
 
@@ -201,8 +201,17 @@ class RadioCatalogSourcesTest {
         assertEquals(cnrUrl, cnr.url)
         assertEquals("https://cooltv.top/logo/1.webp", cnr.favicon)
         assertEquals("中国", cnr.country)
+        assertEquals("北京", cnr.city)
         assertEquals("MP3", cnr.codec)
         assertEquals(64, cnr.bitrate)
+        assertEquals(listOf("http://a.example/http.mp3"), cnr.altUrls)
+        assertEquals(listOf(cnrUrl, "http://a.example/http.mp3"), cnr.playableUrls)
+        assertTrue(cnr.epgConfig.contains("\"url\":\"https://epg.example/list\""))
+        assertTrue(cnr.nowPlayingConfig.contains("\"title\":\"song\""))
+        assertEquals("/api/replay", cnr.replayApi)
+        assertEquals("ajmide", cnr.metaType)
+        assertEquals(20000, cnr.lyricsOffsetMs)
+        assertTrue(cnr.hq)
         assertTrue(cnr.tags.contains("news"))
         assertTrue(cnr.tags.contains("talk"))
         assertTrue(cnr.matches("news"))
@@ -232,19 +241,25 @@ class RadioCatalogSourcesTest {
         assertEquals("music, 音乐", httpOnly.tags)
         assertTrue(httpOnly.matches("music"))
 
-        val sameSid1 = stations[4]
-        val sameSid2 = stations[5]
+        val proxy = stations[4]
+        assertEquals("Relative Proxy", proxy.name)
+        assertEquals("https://cooltv.top/proxy/foo", proxy.url)
+        assertEquals(listOf("https://cooltv.top/api/stream/bar"), proxy.altUrls)
+        assertTrue(proxy.matches("music"))
+
+        val sameSid1 = stations[5]
+        val sameSid2 = stations[6]
         assertTrue(sameSid1.id.startsWith("cooltv:dup-sid_"))
         assertTrue(sameSid2.id.startsWith("cooltv:dup-sid_"))
         assertTrue(sameSid1.id != sameSid2.id)
         assertEquals("HLS", sameSid2.codec)
         assertEquals("music", sameSid2.tags)
 
-        val noSid = stations[6]
+        val noSid = stations[7]
         assertTrue(noSid.id.startsWith("cooltv:h"))
         assertEquals("HLS", noSid.codec)
         assertEquals("music", noSid.tags)
-        assertTrue(stations.none { it.name == "Relative Proxy" })
+        assertTrue(stations.none { it.name == "Proxy Reject" })
 
         assertTrue(RadioCatalogSources.parseCoolTvStations("not json").isEmpty())
         assertTrue(RadioCatalogSources.parseCoolTvStations("""{"data":[]}""").isEmpty())

@@ -35,7 +35,31 @@ data class RadioStation(
     val builtin: Boolean = false,
     val categories: List<String> = emptyList(),
     val subcategories: List<String> = emptyList(),
+    /** 备用直播线路（primary url 之外的合法地址）；空列表时等价于只有 url。 */
+    val altUrls: List<String> = emptyList(),
+    /** COOL Radio 目录附带的 EPG 接口配置（压缩 JSON 字符串）；空表示走内置 provider 或暂无节目单。 */
+    val epgConfig: String = "",
+    /** COOL Radio 目录附带的在播曲目接口配置（压缩 JSON 字符串）。 */
+    val nowPlayingConfig: String = "",
+    /** COOL Radio 往期回听接口标识（如 /api/replay）；为空表示未提供。 */
+    val replayApi: String = "",
+    /** COOL Radio 在播元数据解析模板类型（bbc / ajmide / triton / global 等）。 */
+    val metaType: String = "",
+    /** 歌词与歌曲开始时间的对齐偏移（毫秒）。 */
+    val lyricsOffsetMs: Int = 0,
+    /** 目录标注的高音质电台。 */
+    val hq: Boolean = false,
 ) {
+    /** 主线路优先、备用线路随后且去重；播放失败时按此顺序自动尝试。 */
+    val playableUrls: List<String>
+        get() {
+            if (altUrls.isEmpty()) return listOf(url)
+            val out = ArrayList<String>(altUrls.size + 1)
+            out.add(url)
+            for (alt in altUrls) if (alt.isNotBlank() && alt != url && alt !in out) out.add(alt)
+            return out
+        }
+
     /** 共享种子增强后按一级/二级分类精确匹配；旧缓存或在线兜底仍按标签关键词匹配。 */
     fun matches(category: String): Boolean {
         if (category == "all") return true
@@ -293,6 +317,13 @@ object RadioParsing {
         var builtin = false
         var categories: List<String> = emptyList()
         var subcategories: List<String> = emptyList()
+        var altUrls: List<String> = emptyList()
+        var epgConfig = ""
+        var nowPlayingConfig = ""
+        var replayApi = ""
+        var metaType = ""
+        var lyricsOffsetMs = 0
+        var hq = false
         while (true) {
             source.skipWs()
             val key = source.readString()
@@ -313,6 +344,13 @@ object RadioParsing {
                 "builtin" -> builtin = source.readBoolean()
                 "categories" -> categories = readPooledArray(source, pool, listPool)
                 "subcategories" -> subcategories = readPooledArray(source, pool, listPool)
+                "alt_urls" -> altUrls = poolStrings(source.readStringArray(), pool)
+                "epg_config" -> epgConfig = source.readScalar().trim()
+                "now_playing_config" -> nowPlayingConfig = source.readScalar().trim()
+                "replay_api" -> replayApi = source.readScalar().trim()
+                "meta_type" -> metaType = source.readScalar().trim()
+                "lyrics_offset_ms" -> lyricsOffsetMs = source.readInt()
+                "hq" -> hq = source.readBoolean()
                 else -> source.skipValue()
             }
             source.skipWs()
@@ -344,7 +382,21 @@ object RadioParsing {
             builtin = builtin,
             categories = categories,
             subcategories = subcategories,
+            altUrls = altUrls.filter { it != url && homepageUrl(it) != null }.distinct(),
+            epgConfig = epgConfig,
+            nowPlayingConfig = nowPlayingConfig,
+            replayApi = replayApi,
+            metaType = metaType,
+            lyricsOffsetMs = lyricsOffsetMs.coerceAtLeast(0),
+            hq = hq,
         )
+    }
+
+    private fun poolStrings(raw: List<String>, pool: HashMap<String, String>): List<String> {
+        if (raw.isEmpty()) return emptyList()
+        val out = ArrayList<String>(raw.size)
+        for (item in raw) out.add(pool.canonical(item))
+        return out
     }
 
     /**
@@ -405,6 +457,28 @@ object RadioParsing {
             appendJsonStringArray(sb, s.categories)
             sb.append(",\"subcategories\":")
             appendJsonStringArray(sb, s.subcategories)
+            if (s.altUrls.isNotEmpty()) {
+                sb.append(",\"alt_urls\":")
+                appendJsonStringArray(sb, s.altUrls)
+            }
+            if (s.epgConfig.isNotBlank()) {
+                sb.append(",\"epg_config\":")
+                appendJsonString(sb, s.epgConfig)
+            }
+            if (s.nowPlayingConfig.isNotBlank()) {
+                sb.append(",\"now_playing_config\":")
+                appendJsonString(sb, s.nowPlayingConfig)
+            }
+            if (s.replayApi.isNotBlank()) {
+                sb.append(",\"replay_api\":")
+                appendJsonString(sb, s.replayApi)
+            }
+            if (s.metaType.isNotBlank()) {
+                sb.append(",\"meta_type\":")
+                appendJsonString(sb, s.metaType)
+            }
+            if (s.lyricsOffsetMs != 0) sb.append(",\"lyrics_offset_ms\":").append(s.lyricsOffsetMs)
+            if (s.hq) sb.append(",\"hq\":true")
             sb.append('}')
             if (sb.length >= 32 * 1024) {
                 writer.write(sb.toString())
@@ -467,24 +541,22 @@ object RadioParsing {
         val extrasReady = extras.map { it.ensureClassified() }
         val extrasKeys = ArrayList<List<String>>(extrasReady.size)
         val byKey = HashMap<String, RadioStation>(extrasReady.size * 2)
+        val enrichByKey = HashMap<String, RadioStation>(extrasReady.size)
         for (s in extrasReady) {
             val keys = stationKeys(s)
             extrasKeys.add(keys)
-            for (k in keys) byKey.putIfAbsent(k, s)
+            for (k in keys) {
+                byKey.putIfAbsent(k, s)
+                if (s.hasRadioMetadata()) enrichByKey.putIfAbsent(k, s)
+            }
         }
         val out = ArrayList<RadioStation>(primary.size + extrasReady.size)
         val usedKeys = HashSet<String>(primary.size * 3 + extrasReady.size)
         for (s in primary) {
             val sourceKeys = stationKeys(s)
-            val enriched = if (s.categories.isEmpty()) {
-                sourceKeys.firstNotNullOfOrNull { byKey[it] }?.let { seed ->
-                    if (seed.categories.isEmpty()) s
-                    else s.copy(tags = seed.tags, categories = seed.categories, subcategories = seed.subcategories)
-                } ?: s
-            } else {
-                s
-            }
-            out.add(enriched.ensureClassified())
+            val match = sourceKeys.firstNotNullOfOrNull { byKey[it] }
+            val enrich = sourceKeys.firstNotNullOfOrNull { enrichByKey[it] } ?: match
+            out.add(s.enrichFrom(enrich).ensureClassified())
             usedKeys.addAll(sourceKeys)
         }
         for (i in extrasReady.indices) {
@@ -499,11 +571,45 @@ object RadioParsing {
                 }
             }
             if (!duplicate) {
-                out.add(s)
+                val enrich = keys.firstNotNullOfOrNull { enrichByKey[it] }
+                out.add(s.enrichFrom(enrich).ensureClassified())
                 usedKeys.addAll(keys)
             }
         }
         return out
+    }
+
+    /** 在线/旧缓存缺少元数据时，用同台的种子/在线结果补全；已有字段不覆盖。 */
+    private fun RadioStation.hasRadioMetadata(): Boolean =
+        altUrls.isNotEmpty() || epgConfig.isNotBlank() || nowPlayingConfig.isNotBlank() ||
+            replayApi.isNotBlank() || metaType.isNotBlank() || city.isNotBlank() || lyricsOffsetMs != 0 || hq
+
+    private fun RadioStation.enrichFrom(seed: RadioStation?): RadioStation {
+        if (seed == null || seed === this) return this
+        val needClass = categories.isEmpty() && seed.categories.isNotEmpty()
+        val needMeta = (!hasRadioMetadata() && seed.hasRadioMetadata()) ||
+            (altUrls.isEmpty() && seed.altUrls.isNotEmpty()) ||
+            (epgConfig.isBlank() && seed.epgConfig.isNotBlank()) ||
+            (nowPlayingConfig.isBlank() && seed.nowPlayingConfig.isNotBlank()) ||
+            (replayApi.isBlank() && seed.replayApi.isNotBlank()) ||
+            (metaType.isBlank() && seed.metaType.isNotBlank()) ||
+            (city.isBlank() && seed.city.isNotBlank()) ||
+            (lyricsOffsetMs == 0 && seed.lyricsOffsetMs != 0) ||
+            (!hq && seed.hq)
+        if (!needClass && !needMeta) return this
+        return copy(
+            tags = if (needClass) seed.tags else tags,
+            categories = if (needClass) seed.categories else categories,
+            subcategories = if (needClass) seed.subcategories else subcategories,
+            city = if (city.isBlank()) seed.city else city,
+            altUrls = if (altUrls.isEmpty()) seed.altUrls else altUrls,
+            epgConfig = if (epgConfig.isBlank()) seed.epgConfig else epgConfig,
+            nowPlayingConfig = if (nowPlayingConfig.isBlank()) seed.nowPlayingConfig else nowPlayingConfig,
+            replayApi = if (replayApi.isBlank()) seed.replayApi else replayApi,
+            metaType = if (metaType.isBlank()) seed.metaType else metaType,
+            lyricsOffsetMs = if (lyricsOffsetMs == 0) seed.lyricsOffsetMs else lyricsOffsetMs,
+            hq = hq || seed.hq,
+        )
     }
 
     private fun stationKeys(s: RadioStation): List<String> {
@@ -1094,7 +1200,7 @@ class RadioRepository(
         const val NETWORK_FETCH_CONCURRENCY = 6
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
         const val OFFLINE_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
-        const val CACHE_SCHEMA = 2
+        const val CACHE_SCHEMA = 3
         const val CACHE_META_NAME = "catalog.meta.json"
         const val COOLTV_CATALOG_URL = "https://cooltv.top/radio_public.json"
         private const val DEFAULT_USER_AGENT = "MyTranscript-Android/0.1"

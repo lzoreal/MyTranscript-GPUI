@@ -76,6 +76,61 @@ class RadioParsingTest {
     }
 
     @Test
+    fun encodeDecodePreservesRadioMetadataAndAltUrls() {
+        val input = RadioStation(
+            id = "cooltv:meta",
+            name = "Meta FM",
+            url = "https://example.com/live.m3u8",
+            tags = "音乐 · 流行",
+            country = "中国",
+            city = "北京",
+            altUrls = listOf("https://mirror.example/live.m3u8", "http://backup.example/live"),
+            epgConfig = "{\"url\":\"https://epg.example/{date}\",\"list\":\"data\",\"title\":\"name\"}",
+            nowPlayingConfig = "{\"url\":\"https://np.example\",\"title\":\"song\",\"artwork\":\"cover\"}",
+            replayApi = "/api/replay",
+            metaType = "ajmide",
+            lyricsOffsetMs = 20000,
+            hq = true,
+        )
+        val decoded = RadioParsing.decodeStations(RadioParsing.encodeStations(listOf(input))).single()
+        assertEquals(input, decoded)
+        assertEquals(listOf(input.url, "https://mirror.example/live.m3u8", "http://backup.example/live"), decoded.playableUrls)
+    }
+
+    @Test
+    fun mergeStationsEnrichesOldCacheEntryWithSeedMetadataWithoutOverwritingExisting() {
+        val oldCache = RadioStation(
+            id = "cooltv:old",
+            name = "Old FM",
+            url = "https://old.example/live",
+            tags = "音乐 · 流行",
+            categories = listOf("music"),
+            subcategories = listOf("pop"),
+        )
+        val seed = oldCache.copy(
+            city = "上海",
+            epgConfig = "{\"url\":\"https://epg.example\"}",
+            altUrls = listOf("https://old.example/backup"),
+            nowPlayingConfig = "{\"url\":\"https://np.example\"}",
+            replayApi = "/api/replay",
+            metaType = "ajmide",
+            lyricsOffsetMs = 15000,
+            hq = true,
+        )
+        val merged = RadioParsing.mergeStations(RadioParsing.fallbackStations(), listOf(oldCache) + seed, "all")
+        val enriched = merged.first { it.url == "https://old.example/live" }
+        assertEquals("上海", enriched.city)
+        assertEquals("{\"url\":\"https://epg.example\"}", enriched.epgConfig)
+        assertEquals(listOf("https://old.example/backup"), enriched.altUrls)
+        assertEquals("{\"url\":\"https://np.example\"}", enriched.nowPlayingConfig)
+        assertEquals("/api/replay", enriched.replayApi)
+        assertEquals("ajmide", enriched.metaType)
+        assertEquals(15000, enriched.lyricsOffsetMs)
+        assertTrue(enriched.hq)
+        assertEquals(1, merged.count { it.url == "https://old.example/live" })
+    }
+
+    @Test
     fun writeStationsStreamsLargeCatalogInChunksWithoutBreakingJson() {
         val input = (0 until 600).map { i ->
             RadioStation(
