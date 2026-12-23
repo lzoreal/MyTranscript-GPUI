@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 // 分层体检（桌面端）：pages / settings / player 属于界面与交互层，
-// 禁止直接文件 IO、起线程、发网络；这些动作必须收口到 app / services / store。
+// 禁止直接文件 IO、起线程、发网络、直接写存档；这些动作必须收口到 app / services / store。
+// 另含 hover 体检：src 里（除 motion.rs 工厂自身）禁止 GPUI 原生 .hover(|…) —— hover 必须走
+// motion.hover_wash / hover_fade / hover_color / hover_lerp，才有统一 180ms 曲线与探针。
 //
 // 口径：
-// - 扫描 src/pages/**、src/settings/**、src/player/** 下的 .rs；
+// - 分层规则扫描 src/pages/**、src/settings/**、src/player/** 下的 .rs；
+// - hover 规则扫描 src/** 下的 .rs（豁免 src/motion.rs）；
 // - 跳过注释、字符串/字符字面量与 #[cfg(test)] 块（测试允许自建 fs/线程）；
-// - 命中 std::fs::、std::process::Command、thread::spawn、task::spawn、ureq::、std::net::、reqwest:: 即失败。
+// - 命中 std::fs::、std::process::Command、thread::spawn、task::spawn、ureq::、std::net::、reqwest::、
+//   store::save( / store::study_save( 即失败；
+// - 命中 .hover(|…) / .hover(move |…) 即失败。
 //
 // 用法：node tools/arch-audit.mjs [--json]
 
@@ -14,6 +19,7 @@ import { join, relative, sep } from "node:path";
 
 const ROOT = process.cwd();
 const DIRS = ["src/pages", "src/settings", "src/player"];
+const SRC = join(ROOT, "src");
 const asJson = process.argv.includes("--json");
 
 const files = [];
@@ -182,7 +188,9 @@ function testRanges(code) {
 }
 
 const BANNED_RE =
-  /\bstd::fs::|\bstd::process::Command\b|\bthread::spawn\b|\btask::spawn\b|\bureq::|\bstd::net::|\breqwest::/g;
+  /\bstd::fs::|\bstd::process::Command\b|\bthread::spawn\b|\btask::spawn\b|\bureq::|\bstd::net::|\breqwest::|\bstore::(?:study_)?save\s*\(/g;
+// GPUI 原生 hover：`.hover(|s| …)` 或 `.hover(move |s| …)`；`motion.hover(…)` 是 Motion API，不在此列。
+const HOVER_RE = /\.hover\s*\(\s*(?:move\s+)?\|/g;
 
 let scanned = 0;
 const violations = [];
@@ -217,16 +225,70 @@ for (const file of files) {
   }
 }
 
-if (asJson) {
-  console.log(JSON.stringify({ scanned, violations }, null, 2));
-} else if (violations.length === 0) {
-  console.log(`arch-audit: 通过（扫描 ${scanned} 个界面层文件，直接 IO/线程/网络 0 处）`);
-} else {
-  console.error(
-    `arch-audit: 发现 ${violations.length} 处界面层越界（应收口到 app / services / store）：`,
-  );
-  for (const v of violations) {
-    console.error(`  ${v.file}:${v.line}: ${v.text}`);
+// hover 体检：扫 src 全域（除 motion.rs），与分层规则共用 blankCode/testRanges 口径。
+const srcFiles = [];
+(function walkSrc(dir) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walkSrc(p);
+    else if (name.endsWith(".rs")) srcFiles.push(p);
+  }
+})(SRC);
+
+let hoverScanned = 0;
+const hoverViolations = [];
+for (const file of srcFiles) {
+  const rel = relative(SRC, file).split(sep).join("/");
+  if (rel === "motion.rs") continue;
+  hoverScanned++;
+  const text = readFileSync(file, "utf8");
+  const code = blankCode(text);
+  const ranges = testRanges(code);
+  const inTest = (pos) => ranges.some(([a, b]) => pos >= a && pos < b);
+  const lineStarts = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\n") lineStarts.push(i + 1);
+  }
+  const lineOf = (pos) => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (lineStarts[mid] <= pos) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+  let m;
+  const re = new RegExp(HOVER_RE.source, "g");
+  while ((m = re.exec(code))) {
+    if (inTest(m.index)) continue;
+    const line = lineOf(m.index);
+    const snippet = text.split(/\r?\n/)[line - 1].trim();
+    hoverViolations.push({ file: `src/${rel}`, line, text: snippet });
   }
 }
-process.exit(violations.length === 0 ? 0 : 1);
+
+const allViolations = [
+  ...violations.map((v) => ({ kind: "layer", ...v })),
+  ...hoverViolations.map((v) => ({ kind: "hover", ...v })),
+];
+
+if (asJson) {
+  console.log(JSON.stringify({ scanned, hoverScanned, violations, hoverViolations }, null, 2));
+} else if (allViolations.length === 0) {
+  console.log(
+    `arch-audit: 通过（界面层 ${scanned} 个文件：越界 0 处；hover 体检 ${hoverScanned} 个文件：原生 .hover() 0 处）`,
+  );
+} else {
+  for (const v of violations) {
+    console.error(`  [分层] ${v.file}:${v.line}: ${v.text}`);
+  }
+  for (const v of hoverViolations) {
+    console.error(`  [hover] ${v.file}:${v.line}: ${v.text}`);
+  }
+  console.error(
+    `arch-audit: 失败（分层越界 ${violations.length} 处，应收口到 app/services/store；原生 .hover() ${hoverViolations.length} 处，应改用 motion.hover_wash / hover_fade / hover_lerp）`,
+  );
+}
+process.exit(allViolations.length === 0 ? 0 : 1);

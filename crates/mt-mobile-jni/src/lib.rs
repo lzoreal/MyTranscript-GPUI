@@ -19,6 +19,7 @@ use mt_core::adscan::AdRange;
 use serde::Serialize;
 
 /// 查找会话表：进程内唯一，所有句柄操作在锁内串行；不保存任何用户数据，仅缓存已解析/折叠的文字稿。
+// state-ok: JNI 入口没有宿主实例可挂，每个 Java 句柄按 session id 串行访问这张表；只缓存内存态解析结果，不落盘。
 fn search_sessions() -> &'static Mutex<mt_mobile::search::Sessions> {
     static SESSIONS: OnceLock<Mutex<mt_mobile::search::Sessions>> = OnceLock::new();
     SESSIONS.get_or_init(|| Mutex::new(mt_mobile::search::Sessions::new()))
