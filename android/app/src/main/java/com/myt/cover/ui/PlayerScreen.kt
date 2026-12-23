@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,7 +121,7 @@ fun PlayerScreen(vm: AppViewModel) {
             )
             val artSize = 318.dp
                 .coerceAtMost(maxWidth - 48.dp)
-                .coerceAtMost(maxHeight * 0.34f)
+                .coerceAtMost(maxHeight * 0.38f)
                 .coerceAtLeast(160.dp)
             Column(
                 modifier = Modifier
@@ -194,10 +195,10 @@ fun PlayerScreen(vm: AppViewModel) {
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 19.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 22.sp,
-                    letterSpacing = (-0.5).sp,
+                    lineHeight = 26.sp,
+                    letterSpacing = (-0.4).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -209,13 +210,13 @@ fun PlayerScreen(vm: AppViewModel) {
                         .semantics { contentDescription = "看文字稿" },
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = show.name,
                         color = Tokens.T2,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -225,6 +226,15 @@ fun PlayerScreen(vm: AppViewModel) {
                             text = "示例 · 无在线音频",
                             color = Tokens.T3,
                             fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    } else if (ep.durationSec > 0) {
+                        Text(
+                            text = formatDurationLabel(ep.durationSec),
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
@@ -283,11 +293,11 @@ fun PlayerScreen(vm: AppViewModel) {
                     }
                 }
 
-                // 主操作 5 等分（对齐原型 1×/睡眠/章节/队列/译文 一屏完整），不横滑、不裁切。
+                // 主操作 5 等分（对齐原型 1×/睡眠/章节/队列/译文 一屏完整），无框 icon+label，不横滑、不裁切。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -324,11 +334,18 @@ fun PlayerScreen(vm: AppViewModel) {
                         onClick = { sheet = "translation" },
                     )
                 }
-                // 次要操作 3 等分：下载 / 分享 / 收藏，避免挤进主操作条把「译文」挤出屏幕。
+                // 次要操作收进 ghost 行（无框横向 icon+label），上方 hairline 分隔，对齐样张 02。
+                Box(
+                    Modifier
+                        .padding(top = 16.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.10f))
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -342,6 +359,7 @@ fun PlayerScreen(vm: AppViewModel) {
                             else -> "下载"
                         },
                         active = chipDone,
+                        ghost = true,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             when {
@@ -354,6 +372,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     PlayerChip(
                         icon = MpIconKind.Share,
                         label = "分享",
+                        ghost = true,
                         modifier = Modifier.weight(1f),
                         onClick = { vm.openEpisodeShare(ep.id) },
                     )
@@ -361,6 +380,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         icon = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
                         label = if (fav) "已收藏" else "收藏",
                         active = fav,
+                        ghost = true,
                         modifier = Modifier.weight(1f),
                         onClick = { vm.toggleFavorite(ep.id) },
                     )
@@ -581,46 +601,62 @@ private fun PlayerChip(
     icon: MpIconKind,
     label: String,
     active: Boolean = false,
+    ghost: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
-    val chipBg by animateColorAsState(
-        targetValue = if (active) Color.White.copy(alpha = 0.14f) else Tokens.Card,
-        animationSpec = tween(Motion.FAST, easing = Motion.Std),
-        label = "playerChipBg",
-    )
-    val chipBorder by animateColorAsState(
-        targetValue = if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
-        animationSpec = tween(Motion.FAST, easing = Motion.Std),
-        label = "playerChipBorder",
-    )
     val chipTint by animateColorAsState(
-        targetValue = if (active) Tokens.Accent else Tokens.T1,
+        targetValue = when {
+            active -> Tokens.Accent
+            ghost -> Tokens.T3
+            else -> Tokens.T2
+        },
         animationSpec = tween(Motion.FAST, easing = Motion.Std),
         label = "playerChipTint",
     )
-    Column(
-        modifier = modifier
-            .height(46.dp)
-            .cleanClick(onClick = onClick)
-            .clip(shape)
-            .background(chipBg)
-            .border(0.75.dp, chipBorder, shape)
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        MpIcon(icon, Modifier.size(19.dp), chipTint)
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = label,
-            color = chipTint,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    if (ghost) {
+        Row(
+            modifier = modifier
+                .height(40.dp)
+                .cleanClick(onClick = onClick)
+                .clip(RoundedCornerShape(12.dp)),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MpIcon(icon, Modifier.size(16.dp), chipTint)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                color = chipTint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        // 主操作无框 icon+label（对齐样张 02）：默认 T2，激活薄荷；点击涟漪由 cleanClick 提供。
+        Column(
+            modifier = modifier
+                .height(48.dp)
+                .cleanClick(onClick = onClick)
+                .clip(RoundedCornerShape(12.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            MpIcon(icon, Modifier.size(21.dp), chipTint)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = label,
+                color = chipTint,
+                fontSize = 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -689,14 +725,16 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
     ) {
         Text(
             text = if (loading && scrub == null) "缓冲中…" else formatClock(posMs / 1000L),
-            color = Tokens.T2,
-            fontSize = 12.sp,
+            color = Tokens.T3,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
             maxLines = 1,
         )
         Text(
             text = formatRemaining(posMs, duration),
-            color = Tokens.T2,
-            fontSize = 12.sp,
+            color = Tokens.T3,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
             maxLines = 1,
         )
     }
@@ -772,7 +810,7 @@ private fun SeekBar(
         label = "seekFraction",
     )
     val knobDp = animateDpAsState(
-        targetValue = if (scrubbing) 8.dp else 6.5.dp,
+        targetValue = if (scrubbing) 7.dp else 6.dp,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
         label = "seekKnob",
     )
@@ -788,7 +826,7 @@ private fun SeekBar(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    val knobPx = with(density) { 6.5.dp.toPx() }
+                    val knobPx = with(density) { 6.dp.toPx() }
                     val trackStart = knobPx
                     val trackWidth = (size.width.toFloat() - knobPx * 2f).coerceAtLeast(1f)
                     fun fracOf(x: Float): Float = ((x - trackStart) / trackWidth).coerceIn(0f, 1f)
@@ -813,21 +851,21 @@ private fun SeekBar(
             }
     ) {
         val cy = size.height / 2f
-        val trackH = 5.dp.toPx()
+        val trackH = 4.dp.toPx()
         val knobR = with(density) { knobDp.value.toPx() }
         val haloAlpha = halo.value
         val trackW = (size.width - knobR * 2f).coerceAtLeast(1f)
         val f = smoothFraction.value.coerceIn(0f, 1f)
         val knobCenter = Offset(knobR + trackW * f, cy)
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.22f),
+            color = Color.White.copy(alpha = 0.16f),
             topLeft = Offset(knobR, cy - trackH / 2f),
             size = Size(trackW, trackH),
             cornerRadius = CornerRadius(trackH / 2f),
         )
         if (f > 0.001f) {
             drawRoundRect(
-                color = Color.White,
+                color = Tokens.Accent,
                 topLeft = Offset(knobR, cy - trackH / 2f),
                 size = Size(trackW * f, trackH),
                 cornerRadius = CornerRadius(trackH / 2f),
