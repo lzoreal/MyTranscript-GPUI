@@ -46,6 +46,43 @@ pub struct RadioLyrics {
     pub lines: Vec<RadioLyricLine>,
 }
 
+/// LRCLIB 返回的一条歌词版本（同名歌曲可能有多版：现场/专辑/翻唱/纯文本）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RadioLyricsVersion {
+    pub id: String,
+    pub track: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_s: i64,
+    pub lyrics: RadioLyrics,
+}
+
+impl RadioLyricsVersion {
+    pub fn title(&self) -> String {
+        let parts: Vec<&str> = [
+            self.track.as_str(),
+            self.artist.as_str(),
+            self.album.as_str(),
+        ]
+        .into_iter()
+        .filter(|s| !s.trim().is_empty())
+        .collect();
+        if parts.is_empty() {
+            "歌词版本".to_string()
+        } else {
+            parts.join(" · ")
+        }
+    }
+}
+
+/// 默认选中第一条同步歌词版本；没有同步版则选第一条可用版本。
+pub fn preferred_version_index(versions: &[RadioLyricsVersion]) -> Option<usize> {
+    if versions.is_empty() {
+        return None;
+    }
+    Some(versions.iter().position(|v| v.lyrics.synced).unwrap_or(0))
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RadioProgram {
     pub start_min: i32,
@@ -77,6 +114,12 @@ pub struct RadioLiveState {
     pub lyrics_synced: bool,
     pub lyrics_for: String,
     pub lyrics_loading: bool,
+    /// 当前曲目全部歌词版本与已选下标；用户可「换一版」或手动搜索替换。
+    pub lyrics_versions: Vec<RadioLyricsVersion>,
+    pub lyrics_version: usize,
+    pub lyrics_search_open: bool,
+    pub lyrics_searching: bool,
+    pub lyrics_search_miss: bool,
     pub loading: bool,
     /// 下一次在播轮询 / 歌词重试的时间（毫秒时间戳）。
     pub next_poll_ms: i64,
@@ -1222,30 +1265,64 @@ pub fn parse_lrc(lrc: &str) -> Vec<RadioLyricLine> {
     out
 }
 
-pub fn parse_lrclib(raw: &str) -> Option<RadioLyrics> {
-    let arr: Vec<Value> = serde_json::from_str(raw.trim()).ok()?;
-    let mut fallback: Option<RadioLyrics> = None;
-    for item in &arr {
-        if let Some(synced) = item
+/// 手动搜索歌词：按用户输入的自由关键词检索（歌名/艺人/片段均可）。
+pub fn lyrics_query_url(query: &str) -> Option<String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return None;
+    }
+    Some(format!("https://lrclib.net/api/search?q={}", pct_encode(q)))
+}
+
+/// 把 LRCLIB 搜索响应解析成完整版本列表（保留同步/纯文本与版本元信息）。
+pub fn parse_lrclib_versions(raw: &str) -> Vec<RadioLyricsVersion> {
+    let Ok(arr) = serde_json::from_str::<Vec<Value>>(raw.trim()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (idx, item) in arr.iter().enumerate() {
+        let track = item
+            .get("trackName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let artist = item
+            .get("artistName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let album = item
+            .get("albumName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let duration_s = item
+            .get("duration")
+            .and_then(|v| v.as_f64().or_else(|| v.as_i64().map(|n| n as f64)))
+            .unwrap_or(0.0)
+            .round()
+            .max(0.0) as i64;
+        let synced = item
             .get("syncedLyrics")
             .and_then(Value::as_str)
             .map(str::trim)
-            && !synced.is_empty()
-        {
-            let lines = parse_lrc(synced);
-            if lines.len() >= 2 {
-                return Some(RadioLyrics {
-                    synced: true,
-                    lines,
-                });
+            .filter(|s| !s.is_empty())
+            .map(parse_lrc)
+            .filter(|lines| !lines.is_empty());
+        let lyrics = if let Some(lines) = synced {
+            RadioLyrics {
+                synced: true,
+                lines,
             }
-        }
-        if fallback.is_none()
-            && let Some(plain) = item
-                .get("plainLyrics")
-                .and_then(Value::as_str)
-                .map(str::trim)
-            && !plain.is_empty()
+        } else if let Some(plain) = item
+            .get("plainLyrics")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
         {
             let lines: Vec<RadioLyricLine> = plain
                 .lines()
@@ -1256,15 +1333,48 @@ pub fn parse_lrclib(raw: &str) -> Option<RadioLyrics> {
                     text: l.to_string(),
                 })
                 .collect();
-            if !lines.is_empty() {
-                fallback = Some(RadioLyrics {
-                    synced: false,
-                    lines,
-                });
+            if lines.is_empty() {
+                continue;
             }
+            RadioLyrics {
+                synced: false,
+                lines,
+            }
+        } else {
+            continue;
+        };
+        let raw_id = item
+            .get("id")
+            .map(|v| {
+                v.as_i64()
+                    .map(|n| n.to_string())
+                    .or_else(|| v.as_str().map(str::to_string))
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        let id = if raw_id.trim().is_empty() {
+            format!("{track}|{artist}|{album}|{duration_s}|{idx}")
+        } else {
+            raw_id
+        };
+        if !seen.insert(id.clone()) {
+            continue;
         }
+        out.push(RadioLyricsVersion {
+            id,
+            track,
+            artist,
+            album,
+            duration_s,
+            lyrics,
+        });
     }
-    fallback
+    out
+}
+
+pub fn parse_lrclib(raw: &str) -> Option<RadioLyrics> {
+    let versions = parse_lrclib_versions(raw);
+    preferred_version_index(&versions).map(|i| versions[i].lyrics.clone())
 }
 
 pub fn active_lyric_index(lines: &[RadioLyricLine], position_ms: i64) -> Option<usize> {
@@ -1284,8 +1394,7 @@ pub fn active_lyric_index(lines: &[RadioLyricLine], position_ms: i64) -> Option<
     lo.checked_sub(1)
 }
 
-pub fn fetch_lyrics(artist: &str, title: &str) -> Option<RadioLyrics> {
-    let url = lyrics_search_url(artist, title)?;
+fn lrclib_get(url: &str) -> Option<String> {
     let headers = vec![
         (
             "User-Agent".to_string(),
@@ -1293,8 +1402,31 @@ pub fn fetch_lyrics(artist: &str, title: &str) -> Option<RadioLyrics> {
         ),
         ("Accept".to_string(), "application/json".to_string()),
     ];
-    let raw = http_request("GET", &url, &headers, None)?;
-    parse_lrclib(&raw)
+    http_request("GET", url, &headers, None)
+}
+
+pub fn fetch_lyric_versions(artist: &str, title: &str) -> Vec<RadioLyricsVersion> {
+    let Some(url) = lyrics_search_url(artist, title) else {
+        return Vec::new();
+    };
+    lrclib_get(&url)
+        .map(|raw| parse_lrclib_versions(&raw))
+        .unwrap_or_default()
+}
+
+/// 手动关键词搜索歌词版本（用户找不到自动匹配时用来换一版）。
+pub fn search_lyrics(query: &str) -> Vec<RadioLyricsVersion> {
+    let Some(url) = lyrics_query_url(query) else {
+        return Vec::new();
+    };
+    lrclib_get(&url)
+        .map(|raw| parse_lrclib_versions(&raw))
+        .unwrap_or_default()
+}
+
+pub fn fetch_lyrics(artist: &str, title: &str) -> Option<RadioLyrics> {
+    let versions = fetch_lyric_versions(artist, title);
+    preferred_version_index(&versions).map(|i| versions[i].lyrics.clone())
 }
 
 // ---------- 通用 EPG（声明式 podlove / BBC / 广播厂商模板） ----------
@@ -2022,6 +2154,26 @@ mod tests {
         let l = parse_lrclib(raw).unwrap();
         assert!(!l.synced);
         assert_eq!(l.lines.len(), 2);
+    }
+
+    #[test]
+    fn lrclib_versions_keep_metadata_and_preferred_index() {
+        let raw = r#"[
+            {"id":11,"trackName":"Song","artistName":"Artist","albumName":"Live","duration":210,"syncedLyrics":null,"plainLyrics":"plain a\nplain b"},
+            {"id":22,"trackName":"Song","artistName":"Artist","albumName":"Album","duration":200.4,"syncedLyrics":"[00:01.00]A\n[00:02.00]B","plainLyrics":"A\nB"},
+            {"id":24,"trackName":"Song","artistName":"Artist","albumName":"Acoustic","duration":199,"syncedLyrics":"[00:01.00]A\n[00:02.00]B","plainLyrics":"A\nB"}
+        ]"#;
+        let versions = parse_lrclib_versions(raw);
+        assert_eq!(versions.len(), 3);
+        assert_eq!(versions[1].album, "Album");
+        assert_eq!(versions[1].duration_s, 200);
+        assert!(versions[1].lyrics.synced);
+        assert!(!versions[0].lyrics.synced);
+        assert_eq!(preferred_version_index(&versions), Some(1));
+        assert_eq!(versions[1].title(), "Song · Artist · Album");
+        assert_eq!(lyrics_query_url("   "), None);
+        let q = lyrics_query_url("周杰伦 晴天").unwrap();
+        assert!(q.starts_with("https://lrclib.net/api/search?q="));
     }
 
     #[test]

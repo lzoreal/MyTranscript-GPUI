@@ -50,6 +50,8 @@ pub enum Field {
     DiscQ,
     /// 电台页搜索关键词（走 radio-browser 目录）
     RadioQ,
+    /// 电台在播歌曲歌词手动搜索关键词（LRCLIB）
+    LyricQ,
     /// 「添加直播流」的台名 / 流地址（真壳是我电台 tab 里的内联表单）
     StName,
     StUrl,
@@ -107,6 +109,7 @@ impl Field {
             Field::FeedUrl => "feed_url",
             Field::DiscQ => "disc_q",
             Field::RadioQ => "radio_q",
+            Field::LyricQ => "lyric_q",
             Field::StName => "st_name",
             Field::StUrl => "st_url",
             Field::NoteTitle => "note_title",
@@ -146,6 +149,7 @@ impl Field {
             Field::FeedUrl => "https://example.com/feed.xml",
             Field::DiscQ => "搜索全网播客并订阅，例如 SmartLess、design…",
             Field::RadioQ => "搜电台名，比如 BBC、爵士…",
+            Field::LyricQ => "搜歌名、艺人或歌词…",
             Field::StName => "台名，比如 我的爵士台",
             Field::StUrl => "https://example.com/stream.mp3",
             Field::NoteTitle => "给这条笔记起个标题…",
@@ -173,6 +177,7 @@ impl Field {
             self,
             Field::DiscQ
                 | Field::RadioQ
+                | Field::LyricQ
                 | Field::StName
                 | Field::StUrl
                 | Field::StudyAnswer
@@ -225,6 +230,7 @@ impl Field {
             Field::FeedUrl,
             Field::DiscQ,
             Field::RadioQ,
+            Field::LyricQ,
             Field::StName,
             Field::StUrl,
             Field::NoteTitle,
@@ -294,6 +300,7 @@ impl AppState {
             Field::FeedUrl => self.ui.feed_url(),
             Field::DiscQ => self.ui.disc_q(),
             Field::RadioQ => self.library.radio_q(),
+            Field::LyricQ => self.ui.lyrics_q(),
             Field::StName => self.ui.st_name(),
             Field::StUrl => self.ui.st_url(),
             Field::NoteTitle => self.ui.note_title(),
@@ -334,6 +341,7 @@ impl AppState {
             Field::FeedUrl => self.ui.feed_url_mut(),
             Field::DiscQ => self.ui.disc_q_mut(),
             Field::RadioQ => self.library.radio_q_mut(),
+            Field::LyricQ => self.ui.lyrics_q_mut(),
             Field::StName => self.ui.st_name_mut(),
             Field::StUrl => self.ui.st_url_mut(),
             Field::NoteTitle => self.ui.note_title_mut(),

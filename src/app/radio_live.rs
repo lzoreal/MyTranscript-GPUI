@@ -58,6 +58,11 @@ impl AppState {
             live.lyrics_synced = false;
             live.lyrics_for.clear();
             live.lyrics_loading = false;
+            live.lyrics_versions.clear();
+            live.lyrics_version = 0;
+            live.lyrics_search_open = false;
+            live.lyrics_searching = false;
+            live.lyrics_search_miss = false;
             live.loading = false;
             live.poll_for.clear();
             live.next_poll_ms = 0;
@@ -179,6 +184,73 @@ impl AppState {
         *self.library.playing_mut() = true;
         self.rt.audio().play_routes(&rotated, &station.name, 0);
         self.toast(format!("已切换线路 {} / {}", cursor + 1, urls.len()), cx);
+        cx.notify();
+    }
+
+    /// 把某一版歌词应用到当前直播态（自动匹配、换一版、手动搜索共用）。
+    pub fn apply_radio_lyrics_version(
+        &mut self,
+        versions: Vec<feed::RadioLyricsVersion>,
+        idx: usize,
+    ) {
+        let live = self.library.radio_live_mut();
+        live.lyrics_versions = versions;
+        let picked = idx.min(live.lyrics_versions.len().saturating_sub(1));
+        live.lyrics_version = picked;
+        if let Some(v) = live.lyrics_versions.get(picked) {
+            live.lyrics_synced = v.lyrics.synced;
+            live.lyrics = v.lyrics.lines.clone();
+        } else {
+            live.lyrics_synced = false;
+            live.lyrics.clear();
+        }
+    }
+
+    /// 歌词面板「换一版」：在当前曲目的全部匹配版本间循环。
+    pub fn next_radio_lyrics_version(&mut self, cx: &mut Context<Self>) {
+        let total = self.library.radio_live().lyrics_versions.len();
+        if total <= 1 {
+            self.toast("目前只有这一版歌词".to_string(), cx);
+            return;
+        }
+        let next = (self.library.radio_live().lyrics_version + 1) % total;
+        let versions = self.library.radio_live().lyrics_versions.clone();
+        self.apply_radio_lyrics_version(versions, next);
+        cx.notify();
+    }
+
+    /// 歌词面板「搜歌词」：展开/收起手动搜索输入框。
+    pub fn toggle_radio_lyrics_search(&mut self, cx: &mut Context<Self>) {
+        let open = !self.library.radio_live().lyrics_search_open;
+        {
+            let live = self.library.radio_live_mut();
+            live.lyrics_search_open = open;
+            live.lyrics_search_miss = false;
+        }
+        if open {
+            *self.ui.field_focus_mut() = Some(crate::form::Field::LyricQ);
+        }
+        cx.notify();
+    }
+
+    /// 歌词面板手动搜索：按关键词向 LRCLIB 请求全部版本，结果回包后替换当前版本列表。
+    pub fn search_radio_lyrics(&mut self, cx: &mut Context<Self>) {
+        let query = self.ui.lyrics_q().trim().to_string();
+        if query.is_empty() {
+            self.toast("先输入歌名、艺人或关键词".to_string(), cx);
+            return;
+        }
+        {
+            let live = self.library.radio_live_mut();
+            live.lyrics_searching = true;
+            live.lyrics_search_miss = false;
+        }
+        let tx = self.rt.bus().sender();
+        let q = query.clone();
+        crate::task::spawn("radio-lyrics-search", move || {
+            let versions = feed::search_lyrics(&q);
+            let _ = tx.send(AppEvent::RadioLyricsSearch { query: q, versions });
+        });
         cx.notify();
     }
 

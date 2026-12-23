@@ -231,16 +231,10 @@ impl AppState {
             );
         }
 
-        // 歌词窗：同步歌词按播放位置高亮当前行
+        // 歌词窗：同步歌词按播放位置高亮当前行；支持换一版与手动搜索歌词
+        let has_song = now.as_ref().is_some_and(|n| !n.title.trim().is_empty());
         let mut lyrics_panel: Option<Div> = None;
-        if !live.lyrics.is_empty() {
-            let pos_ms = (self.library.elapsed() * 1000.0) as i64 + live.lyrics_offset_ms;
-            let active = if live.lyrics_synced {
-                feed::active_lyric_index(&live.lyrics, pos_ms)
-            } else {
-                None
-            };
-            let start = active.unwrap_or(0).saturating_sub(2);
+        if has_song || !live.lyrics.is_empty() {
             let mut col = div()
                 .flex()
                 .flex_col()
@@ -251,14 +245,113 @@ impl AppState {
                 .bg(p.surface())
                 .border_1()
                 .border_color(p.hair());
-            for (i, line) in live.lyrics.iter().enumerate().skip(start).take(5) {
-                let is_cur = active == Some(i);
+            let picked_title = live
+                .lyrics_versions
+                .get(live.lyrics_version)
+                .map(|v| v.title())
+                .unwrap_or_else(|| "未匹配到歌词".to_string());
+            let mut head = div().flex().items_center().gap(px(8.)).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(10.5))
+                            .text_color(p.muted)
+                            .child(picked_title),
+                    )
+                    .when(live.lyrics_versions.len() > 1, |d| {
+                        d.child(div().text_size(px(10.)).text_color(p.muted).child(format!(
+                            "版本 {} / {}",
+                            live.lyrics_version.min(live.lyrics_versions.len() - 1) + 1,
+                            live.lyrics_versions.len()
+                        )))
+                    }),
+            );
+            if live.lyrics_versions.len() > 1 {
+                head = head.child(
+                    ui::pill_button(self.rt.motion(), p, "换一版", false)
+                        .id("live-lyrics-next")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.next_radio_lyrics_version(cx);
+                        })),
+                );
+            }
+            head = head.child(
+                ui::pill_button(self.rt.motion(), p, "搜歌词", false)
+                    .id("live-lyrics-search")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_radio_lyrics_search(cx);
+                    })),
+            );
+            col = col.child(head);
+            if live.lyrics_search_open {
+                let input = self.input_box_only(
+                    p,
+                    crate::form::Field::LyricQ,
+                    "搜歌名、艺人或歌词…",
+                    286.,
+                    cx,
+                );
+                let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
+                    .id("live-lyrics-go")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.search_radio_lyrics(cx);
+                    }));
                 col = col.child(
                     div()
-                        .text_size(px(if is_cur { 15. } else { 12.5 }))
-                        .text_color(if is_cur { p.ink } else { p.muted })
-                        .child(line.text.clone()),
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(input)
+                        .child(go),
                 );
+            }
+            if live.lyrics_searching {
+                col = col.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .child("正在搜索歌词…"),
+                );
+            } else if live.lyrics_search_miss {
+                col = col.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.muted)
+                        .child("没有找到匹配的歌词，换个关键词试试"),
+                );
+            }
+            if live.lyrics.is_empty() && !live.lyrics_loading && !live.lyrics_searching {
+                col = col.child(div().text_size(px(12.)).text_color(p.muted).child(
+                    if live.lyrics_search_miss {
+                        "可换个关键词再搜"
+                    } else {
+                        "暂无歌词"
+                    },
+                ));
+            }
+            if !live.lyrics.is_empty() {
+                let pos_ms = (self.library.elapsed() * 1000.0) as i64 + live.lyrics_offset_ms;
+                let active = if live.lyrics_synced {
+                    feed::active_lyric_index(&live.lyrics, pos_ms)
+                } else {
+                    None
+                };
+                let start = active.unwrap_or(0).saturating_sub(2);
+                for (i, line) in live.lyrics.iter().enumerate().skip(start).take(5) {
+                    let is_cur = active == Some(i);
+                    col = col.child(
+                        div()
+                            .text_size(px(if is_cur { 15. } else { 12.5 }))
+                            .text_color(if is_cur { p.ink } else { p.muted })
+                            .child(line.text.clone()),
+                    );
+                }
             }
             lyrics_panel = Some(col);
         }

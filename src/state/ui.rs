@@ -115,6 +115,8 @@ pub struct Ui {
     /// 广告区间「手动标记」进行中：`(单集 id, 起点秒)`；None = 没在标
     ad_mark: Option<(String, f32)>,
     radio_tab: u8,
+    /// 电台在播歌曲歌词手动搜索框（仅内存态，不落盘）。
+    lyrics_q: String,
     search_tab: SearchTab,
     query: String,
 
@@ -400,6 +402,7 @@ impl Ui {
             find_at: 0,
             ad_mark: None,
             radio_tab: 0,
+            lyrics_q: String::new(),
             search_tab: SearchTab::All,
             query: String::new(),
 
@@ -844,6 +847,12 @@ impl Ui {
     }
     pub fn radio_tab_mut(&mut self) -> &mut u8 {
         &mut self.radio_tab
+    }
+    pub fn lyrics_q(&self) -> &String {
+        &self.lyrics_q
+    }
+    pub fn lyrics_q_mut(&mut self) -> &mut String {
+        &mut self.lyrics_q
     }
     pub(crate) fn search_tab(&self) -> SearchTab {
         self.search_tab

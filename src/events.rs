@@ -124,10 +124,15 @@ pub enum AppEvent {
         station_id: String,
         schedule: Option<crate::feed::RadioSchedule>,
     },
-    /// 在播歌曲歌词回包（`key` = 艺人|歌名）。
+    /// 在播歌曲歌词版本回包（`key` = 艺人|歌名）。
     RadioLyrics {
         key: String,
-        lyrics: Option<crate::feed::RadioLyrics>,
+        versions: Vec<crate::feed::RadioLyricsVersion>,
+    },
+    /// 手动搜索歌词版本回包（`query` 用于丢弃过期结果）。
+    RadioLyricsSearch {
+        query: String,
+        versions: Vec<crate::feed::RadioLyricsVersion>,
     },
     /// 单集 AI 概览卡：`(缓存键 ov:<epId>, 结果)`。
     Ov {
@@ -307,6 +312,7 @@ impl AppEvent {
             Self::RadioNowPlaying { .. } => "radio-now-playing",
             Self::RadioSchedule { .. } => "radio-schedule",
             Self::RadioLyrics { .. } => "radio-lyrics",
+            Self::RadioLyricsSearch { .. } => "radio-lyrics-search",
             Self::HotkeyFail { .. } => "hotkey-fail",
             Self::HotkeyOk { .. } => "hotkey-ok",
             Self::Hotkey(_) => "hotkey",

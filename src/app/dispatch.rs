@@ -536,13 +536,18 @@ impl AppState {
                             let live = self.library.radio_live_mut();
                             live.lyrics_for = key.clone();
                             live.lyrics = Vec::new();
+                            live.lyrics_versions.clear();
+                            live.lyrics_version = 0;
+                            live.lyrics_search_open = false;
+                            live.lyrics_searching = false;
+                            live.lyrics_search_miss = false;
                             live.lyrics_loading = !title.trim().is_empty();
                         }
                         if !title.trim().is_empty() {
                             let tx = self.rt.bus().sender();
                             crate::task::spawn("radio-lyrics", move || {
-                                let lyrics = crate::feed::fetch_lyrics(&artist, &title);
-                                let _ = tx.send(AppEvent::RadioLyrics { key, lyrics });
+                                let versions = crate::feed::fetch_lyric_versions(&artist, &title);
+                                let _ = tx.send(AppEvent::RadioLyrics { key, versions });
                             });
                         }
                     }
@@ -572,19 +577,34 @@ impl AppState {
                 }
                 true
             }
-            AppEvent::RadioLyrics { key, lyrics } => {
-                let live = self.library.radio_live_mut();
-                if live.lyrics_for == key {
+            AppEvent::RadioLyrics { key, versions } => {
+                if self.library.radio_live().lyrics_for == key {
+                    let idx = crate::feed::preferred_version_index(&versions).unwrap_or(0);
+                    self.apply_radio_lyrics_version(versions, idx);
+                    let live = self.library.radio_live_mut();
                     live.lyrics_loading = false;
-                    match lyrics {
-                        Some(l) => {
-                            live.lyrics_synced = l.synced;
-                            live.lyrics = l.lines;
+                    live.lyrics_search_open = false;
+                }
+                true
+            }
+            AppEvent::RadioLyricsSearch { query, versions } => {
+                let current = self.ui.lyrics_q().trim().to_string();
+                if query == current {
+                    let applied = {
+                        let live = self.library.radio_live_mut();
+                        live.lyrics_searching = false;
+                        if versions.is_empty() {
+                            live.lyrics_search_miss = true;
+                            false
+                        } else {
+                            live.lyrics_search_miss = false;
+                            live.lyrics_search_open = false;
+                            true
                         }
-                        None => {
-                            live.lyrics_synced = false;
-                            live.lyrics = Vec::new();
-                        }
+                    };
+                    if applied {
+                        let idx = crate::feed::preferred_version_index(&versions).unwrap_or(0);
+                        self.apply_radio_lyrics_version(versions, idx);
                     }
                 }
                 true
