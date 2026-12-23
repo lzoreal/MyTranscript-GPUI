@@ -38,20 +38,21 @@ fun InboxScreen(vm: AppViewModel) {
         vm.inboxItems()
     }
     val unreadCount = remember(items, vm.inboxReadIds) { items.count { it.first.id !in vm.inboxReadIds } }
-    TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "收件箱", onBack = { vm.handleBack() })
             if (items.isNotEmpty()) {
                 Text(
                     text = if (unreadCount > 0) "未读 $unreadCount" else "${items.size} 集",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 24.dp, end = 18.dp, bottom = 6.dp),
                 )
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 36.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
                 if (items.isEmpty()) {
                     item(key = "empty") {
@@ -68,8 +69,8 @@ fun InboxScreen(vm: AppViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .surfaceCard()
+                                .padding(horizontal = 18.dp, vertical = 4.dp)
+                                .surfaceCard(RoundedCornerShape(14.dp))
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -97,19 +98,19 @@ fun InboxScreen(vm: AppViewModel) {
                                     Text(
                                         text = ep.title,
                                         color = Tokens.T1,
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
-                                        lineHeight = 19.sp,
+                                        lineHeight = 20.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = "${show.name} · ${ep.dateLabel}",
                                         color = Tokens.T3,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp),
+                                        modifier = Modifier.padding(top = 3.dp),
                                     )
                                 }
                             }
