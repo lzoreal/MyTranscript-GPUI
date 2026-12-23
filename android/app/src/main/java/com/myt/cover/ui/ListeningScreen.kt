@@ -36,7 +36,6 @@ fun ListeningScreen(vm: AppViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .padding(bottom = 28.dp),
         ) {
             CrumbBar(title = "收听模式", onBack = { vm.handleBack() })
@@ -115,8 +114,20 @@ private fun ListeningTransport(vm: AppViewModel, ep: com.myt.cover.model.Episode
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(formatListeningClock(pos), color = Tokens.T2, fontSize = 12.sp)
-        Text("-${formatListeningClock((duration - pos).coerceAtLeast(0L))}", color = Tokens.T2, fontSize = 12.sp)
+        Text(
+            formatListeningClock(pos),
+            color = Tokens.T2,
+            fontSize = 11.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+        )
+        Text(
+            "-${formatListeningClock((duration - pos).coerceAtLeast(0L))}",
+            color = Tokens.T2,
+            fontSize = 11.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+        )
     }
     Spacer(Modifier.height(30.dp))
     Box(
