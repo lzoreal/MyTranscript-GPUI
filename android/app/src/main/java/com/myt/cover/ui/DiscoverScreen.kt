@@ -103,7 +103,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 200.dp),
+                    contentPadding = PaddingValues(bottom = 116.dp),
                 ) {
                     item {
                         Row(
