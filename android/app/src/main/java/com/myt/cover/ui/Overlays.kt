@@ -108,6 +108,7 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Screen
 import com.myt.cover.model.Show
 import com.myt.cover.playback.ListenOverview
+import com.myt.cover.data.RadioStation
 
 private data class DockTab(val id: String, val label: String, val icon: MpIconKind)
 
@@ -1227,14 +1228,17 @@ private val SEARCH_TABS = listOf(
     "all" to "全部",
     "podcasts" to "节目",
     "episodes" to "单集",
+    "radio" to "电台",
 )
 private val SEARCH_TRIES = listOf("剧本", "排练", "地铁图", "记忆", "算法")
 private const val SEARCH_DEBOUNCE_MS = 120L
 private const val SEARCH_EPISODE_LIMIT = 40
+private const val SEARCH_RADIO_LIMIT = 40
 
 private data class SearchHits(
     val shows: List<Show> = emptyList(),
     val episodes: List<Episode> = emptyList(),
+    val stations: List<RadioStation> = emptyList(),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1259,8 +1263,17 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     val episodesSnapshot = remember(dataKey, feedKey, showsSnapshot) {
         showsSnapshot.associate { s -> s.id to vm.episodesOf(s.id) }
     }
+    val radioSnapshot = vm.radioStations
+    val customRadioSnapshot = vm.radioCustomStations
+    LaunchedEffect(q) {
+        // 搜索电台前确保 38k 共享目录已加载；已加载/加载中时 loadRadio 直接返回。
+        if (q.isNotEmpty()) vm.loadRadio("all")
+    }
     var hits by remember { mutableStateOf(SearchHits()) }
-    LaunchedEffect(dataKey, feedKey, q, showsSnapshot, episodesSnapshot) {
+    LaunchedEffect(
+        dataKey, feedKey, q, showsSnapshot, episodesSnapshot,
+        radioSnapshot, customRadioSnapshot,
+    ) {
         if (q.isEmpty()) {
             hits = SearchHits()
             return@LaunchedEffect
@@ -1279,13 +1292,25 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     }
                 }
             }
-            SearchHits(showHits, episodeHits)
+            val stationHits = ArrayList<RadioStation>(SEARCH_RADIO_LIMIT)
+            val needle = q.lowercase()
+            val combined = ArrayList<RadioStation>(customRadioSnapshot.size + radioSnapshot.size)
+            combined.addAll(customRadioSnapshot)
+            combined.addAll(radioSnapshot)
+            for (s in combined) {
+                if (stationHits.size >= SEARCH_RADIO_LIMIT) break
+                val hay = "${s.name} ${s.tags} ${s.country} ${s.city}".lowercase()
+                if (hay.contains(needle)) stationHits.add(s)
+            }
+            SearchHits(showHits, episodeHits, stationHits)
         }
     }
     val showHits = hits.shows
     val episodeHits = hits.episodes
+    val stationHits = hits.stations
     val showsVisible = if (scope == "all" || scope == "podcasts") showHits else emptyList()
     val episodesVisible = if (scope == "all" || scope == "episodes") episodeHits else emptyList()
+    val stationsVisible = if (scope == "all" || scope == "radio") stationHits else emptyList()
     fun runSearch(term: String) {
         val t = term.trim()
         if (t.isEmpty()) return
@@ -1335,7 +1360,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("搜索节目、单集", color = Tokens.T3, fontSize = 15.sp)
+                            Text("搜索节目、单集、电台", color = Tokens.T3, fontSize = 15.sp)
                         }
                         BasicTextField(
                             value = query,
@@ -1346,7 +1371,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
-                                .semantics { contentDescription = "搜索节目、单集" },
+                                .semantics { contentDescription = "搜索节目、单集、电台" },
                         )
                     }
                     if (query.isNotEmpty()) {
@@ -1473,7 +1498,16 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             }
                         }
                     }
-                    if (showsVisible.isEmpty() && episodesVisible.isEmpty()) {
+                    if (stationsVisible.isNotEmpty()) {
+                        item(key = "radio-label") { SearchSectionLabel("电台 · ${stationsVisible.size}") }
+                        items(stationsVisible, key = { "radio:${it.id}" }) { s ->
+                            SearchStationRow(s) {
+                                onClose()
+                                vm.playStation(s)
+                            }
+                        }
+                    }
+                    if (showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()) {
                         item(key = "empty") { EmptyHint("没有匹配「$q」的结果") }
                     }
                 }
@@ -1558,6 +1592,44 @@ private fun SearchEpisodeRow(vm: AppViewModel, ep: Episode, onClick: () -> Unit)
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun SearchStationRow(station: RadioStation, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StationArt(station, 48)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = station.name,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOf(station.country, station.city, station.tags)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .ifBlank { "网络电台" }
+            Text(
+                text = meta,
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        MpIcon(MpIconKind.Play, Modifier.size(18.dp), Tokens.T2)
     }
 }
 

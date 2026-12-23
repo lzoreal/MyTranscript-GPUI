@@ -118,6 +118,9 @@ class AndroidRadioPrefs(private val p: PrefsStore) : RadioPrefs {
     override var radioFavoritesJson: String
         get() = p.radioFavoritesJson
         set(value) { p.radioFavoritesJson = value }
+    override var radioCustomStationsJson: String
+        get() = p.radioCustomStationsJson
+        set(value) { p.radioCustomStationsJson = value }
 }
 
 class AndroidPluginPrefs(private val p: PrefsStore) : PluginPrefs {

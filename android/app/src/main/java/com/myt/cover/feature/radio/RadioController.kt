@@ -30,6 +30,8 @@ data class RadioState(
     val error: String? = null,
     val fallback: Boolean = false,
     val favorites: List<RadioStation> = emptyList(),
+    /** 用户自建电台（名称 + 直播流 URL，本地持久化）。 */
+    val customStations: List<RadioStation> = emptyList(),
     val activeStation: RadioStation? = null,
     val scheduleStationId: String? = null,
     val schedule: RadioSchedule? = null,
@@ -43,6 +45,7 @@ data class RadioState(
 
 interface RadioPrefs {
     var radioFavoritesJson: String
+    var radioCustomStationsJson: String
 }
 
 interface RadioGateway {
@@ -100,6 +103,61 @@ class RadioController(
 
     fun restoreFavorites(favorites: List<RadioStation>) {
         emit(state.copy(favorites = favorites))
+    }
+
+    /** 冷启动恢复用户自建电台（按持久化顺序展示）。 */
+    fun restoreCustom(stations: List<RadioStation>) {
+        emit(state.copy(customStations = stations))
+    }
+
+    /** 搜索用快照：已加载目录 + 自建台；目录未加载时至少能搜到自建台。 */
+    fun catalogSnapshot(): List<RadioStation> =
+        if (catalogStations.isNotEmpty()) catalogStations + state.customStations
+        else state.stations + state.customStations
+
+    /** 校验并添加一个自建电台；失败给出原因并返回 false。 */
+    fun addCustomStation(rawName: String, rawUrl: String): Boolean {
+        val name = rawName.trim()
+        val url = rawUrl.trim()
+        val err = when {
+            name.isEmpty() -> "请输入电台名称"
+            url.isEmpty() -> "请输入直播流地址"
+            RadioParsing.homepageUrl(url) == null -> "直播流地址需以 http:// 或 https:// 开头"
+            state.customStations.any { it.url == url } -> "这个地址已在「我的电台」里"
+            else -> null
+        }
+        if (err != null) {
+            toast(err)
+            return false
+        }
+        val id = "custom:" + now().toString(36) + ":" + Integer.toHexString(url.hashCode())
+        val lower = url.lowercase()
+        val station = RadioStation(
+            id = id,
+            name = name,
+            url = url,
+            tags = "我的电台",
+            codec = if (".m3u8" in lower) "HLS" else "",
+            builtin = false,
+        )
+        val next = state.customStations + station
+        prefs.radioCustomStationsJson = RadioParsing.encodeStations(next)
+        emit(state.copy(customStations = next))
+        toast("已添加电台：$name")
+        return true
+    }
+
+    /** 移除自建电台，同时清理收藏里对应的旧条目，避免收藏页留下死入口。 */
+    fun removeCustomStation(stationId: String) {
+        val target = state.customStations.firstOrNull { it.id == stationId } ?: return
+        val next = state.customStations.filterNot { it.id == stationId }
+        prefs.radioCustomStationsJson = RadioParsing.encodeStations(next)
+        val nextFavs = state.favorites.filterNot { it.id == stationId }
+        if (nextFavs.size != state.favorites.size) {
+            prefs.radioFavoritesJson = RadioParsing.encodeStations(nextFavs)
+        }
+        emit(state.copy(customStations = next, favorites = nextFavs))
+        toast("已移除电台：${target.name}")
     }
 
     fun mediaId(station: RadioStation): String = "radio:${station.id}"

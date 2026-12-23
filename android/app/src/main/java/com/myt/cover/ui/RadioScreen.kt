@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -82,6 +84,7 @@ import kotlinx.coroutines.delay
 private val RADIO_CATS = listOf(
     "all" to "全部",
     "fav" to "收藏",
+    "mine" to "我的电台",
     "news" to "新闻",
     "music" to "音乐",
     "talk" to "谈话",
@@ -119,6 +122,7 @@ private fun stationColor2(id: String): Color {
 fun RadioScreen(vm: AppViewModel) {
     var category by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<RadioStation?>(null) }
+    var adding by remember { mutableStateOf(false) }
 
     LaunchedEffect(selected) {
         vm.radioSheetOpen = selected != null
@@ -128,10 +132,14 @@ fun RadioScreen(vm: AppViewModel) {
     }
 
     LaunchedEffect(category) {
-        if (category != "fav") vm.loadRadio(category)
+        if (category != "fav" && category != "mine") vm.loadRadio(category)
     }
 
-    val stations = if (category == "fav") vm.radioFavorites else vm.radioStations
+    val stations = when (category) {
+        "fav" -> vm.radioFavorites
+        "mine" -> vm.radioCustomStations
+        else -> vm.radioStations
+    }
     val live = vm.liveStation()
     
     TintBackground(show = vm.currentShow()) {
@@ -149,7 +157,7 @@ fun RadioScreen(vm: AppViewModel) {
                         letterSpacing = TypeScale.DisplayTracking,
                         lineHeight = 32.sp,
                     )
-                    if (vm.radioLoading && category != "fav") {
+                    if (vm.radioLoading && category != "fav" && category != "mine") {
                         Text(
                             text = "正在加载电台目录…",
                             color = Tokens.T2,
@@ -195,7 +203,15 @@ fun RadioScreen(vm: AppViewModel) {
                         onClick = { category = key },
                     )
                 }
-                if (category != "fav" && vm.radioFallback && !vm.radioLoading) {
+                if (category == "mine") {
+                    FilterChip(
+                        text = "添加电台",
+                        selected = adding,
+                        icon = MpIconKind.Plus,
+                        onClick = { adding = true },
+                    )
+                }
+                if (category != "fav" && category != "mine" && vm.radioFallback && !vm.radioLoading) {
                     FilterChip(
                         text = "刷新",
                         selected = false,
@@ -207,7 +223,7 @@ fun RadioScreen(vm: AppViewModel) {
             if (stations.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(top = 72.dp)) {
                     when {
-                        vm.radioLoading && category != "fav" -> Column(
+                        vm.radioLoading && category != "fav" && category != "mine" -> Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -224,6 +240,7 @@ fun RadioScreen(vm: AppViewModel) {
                             )
                         }
                         category == "fav" -> EmptyHint("还没有收藏电台。")
+                        category == "mine" -> EmptyHint("还没有自建电台。点上方「添加电台」输入名称和直播流地址。")
                         else -> EmptyHint("暂时没有可用的电台。")
                     }
                 }
@@ -239,6 +256,9 @@ fun RadioScreen(vm: AppViewModel) {
         val currentSelected = selected
         if (currentSelected != null) {
             StationSheet(vm = vm, station = currentSelected, onDismiss = { selected = null })
+        }
+        if (adding) {
+            AddStationSheet(vm = vm, onDismiss = { adding = false })
         }
     }
 }
@@ -807,6 +827,24 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 fontSize = 14.sp,
             )
         }
+        if (station.id.startsWith("custom:")) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+            ) {
+                PrimaryPill(
+                    text = "从我的电台移除",
+                    icon = MpIconKind.Close,
+                    primary = false,
+                    height = 38.dp,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        vm.removeCustomStation(station.id)
+                        onDismiss()
+                    },
+                )
+            }
+        }
         if (homepage != null) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
@@ -1049,3 +1087,79 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
     }
 }
 
+
+@Composable
+private fun AddStationSheet(vm: AppViewModel, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    val canAdd = name.isNotBlank() && url.isNotBlank()
+    GlassSheet(title = "添加电台", onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AddStationField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = "电台名称",
+            )
+            AddStationField(
+                value = url,
+                onValueChange = { url = it },
+                placeholder = "https://… 直播流地址",
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PrimaryPill(
+                    text = "取消",
+                    primary = false,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    height = 44.dp,
+                    fontSize = 14.sp,
+                )
+                PrimaryPill(
+                    text = "添加",
+                    icon = MpIconKind.Plus,
+                    enabled = canAdd,
+                    onClick = {
+                        if (vm.addCustomStation(name, url)) onDismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                    height = 44.dp,
+                    fontSize = 14.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddStationField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+        cursorBrush = SolidColor(Tokens.Accent),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        decorationBox = { inner ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Tokens.A10)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text(text = placeholder, color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                }
+                inner()
+            }
+        },
+    )
+}

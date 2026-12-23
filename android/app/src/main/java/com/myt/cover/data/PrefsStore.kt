@@ -134,6 +134,10 @@ class PrefsStore(context: Context) {
         get() = sp.getString("radio_favorites", "[]") ?: "[]"
         set(value) = sp.edit().putString("radio_favorites", value).apply()
 
+    var radioCustomStationsJson: String
+        get() = sp.getString("radio_custom_stations", "[]") ?: "[]"
+        set(value) = sp.edit().putString("radio_custom_stations", value).apply()
+
     var pluginCardsEnabled: Boolean
         get() = sp.getBoolean("plugin_cards", true)
         set(value) = sp.edit().putBoolean("plugin_cards", value).apply()

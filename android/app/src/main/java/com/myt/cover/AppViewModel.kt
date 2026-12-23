@@ -516,6 +516,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val radioError: String? get() = radioState.error
     val radioFallback: Boolean get() = radioState.fallback
     val radioFavorites: List<RadioStation> get() = radioState.favorites
+    val radioCustomStations: List<RadioStation> get() = radioState.customStations
     val activeStation: RadioStation? get() = radioState.activeStation
     val radioScheduleStationId: String? get() = radioState.scheduleStationId
     val radioSchedule: RadioSchedule? get() = radioState.schedule
@@ -863,6 +864,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val aiApiKey: String?,
         val webDavPassword: String?,
         val radioFavorites: List<RadioStation>,
+        val radioCustomStations: List<RadioStation>,
         val asrModelReady: Boolean,
         val asrModelSize: Long,
         val listenLog: ListenLog,
@@ -917,6 +919,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) },
                     webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull(),
                     radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList()),
+                    radioCustomStations = runCatching { RadioParsing.decodeStations(prefs.radioCustomStationsJson) }.getOrDefault(emptyList()),
                     asrModelReady = ready, asrModelSize = if (ready) asrGateway.modelSizeBytes() else 0L,
                     listenLog = ListenLogCodec.decode(prefs.listenLogJson),
                     backupCount = backupSyncGateway.countBackups(), installedPlugins = installed,
@@ -941,6 +944,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             floatingController.sanitizeOnBoot(boot.overlayGranted)
             backupSyncController.restore(backupCount = boot.backupCount, webDavPassword = boot.webDavPassword)
             radioController.restoreFavorites(boot.radioFavorites)
+            radioController.restoreCustom(boot.radioCustomStations)
             asrController.restore(boot.asrModelReady, boot.asrModelSize)
             listenLog = boot.listenLog.pruned(System.currentTimeMillis())
             pluginController.restore(boot.installedPlugins)
@@ -1510,6 +1514,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun loadRadioSchedule(station: RadioStation, force: Boolean = false) = radioController.loadSchedule(station, force)
 
     fun toggleRadioFavorite(station: RadioStation) = radioController.toggleFavorite(station)
+
+    /** 搜索页电台命中：当前目录快照 + 自建台，按名称/标签/国家/城市匹配。 */
+    fun searchRadioStations(query: String, limit: Int = 40): List<RadioStation> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val out = ArrayList<RadioStation>()
+        for (s in radioController.catalogSnapshot()) {
+            val hay = "${s.name} ${s.tags} ${s.country} ${s.city}".lowercase()
+            if (hay.contains(q)) {
+                out.add(s)
+                if (out.size >= limit) break
+            }
+        }
+        return out
+    }
+
+    fun addCustomStation(name: String, url: String): Boolean = radioController.addCustomStation(name, url)
+
+    fun removeCustomStation(stationId: String) = radioController.removeCustomStation(stationId)
 
     /** 当前活动电台的正在播放：台方 API（带专辑/封面）优先，ICY 流内标题兜底；无数据返回 null。 */
     fun radioNowPlayingFor(station: RadioStation): RadioNowPlaying? = radioController.nowPlayingFor(station)

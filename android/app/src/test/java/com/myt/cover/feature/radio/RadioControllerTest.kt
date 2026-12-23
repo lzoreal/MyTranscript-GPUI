@@ -47,6 +47,7 @@ class RadioControllerTest {
 
     private class FakePrefs : RadioPrefs {
         override var radioFavoritesJson: String = ""
+        override var radioCustomStationsJson: String = ""
     }
 
     private class QueueDispatcher : CoroutineDispatcher() {
@@ -260,6 +261,35 @@ class RadioControllerTest {
         assertEquals(listOf("fresh"), h.controller.state.stations.map { it.id })
         assertFalse(h.controller.state.loading)
         assertNull(h.controller.state.error)
+    }
+
+    @Test fun customStationAddValidatesPersistsAndFeedsSearchSnapshot() {
+        val h = Harness()
+        h.controller.restoreCustom(emptyList())
+        assertFalse(h.controller.addCustomStation("", "https://a.example/live"))
+        assertFalse(h.controller.addCustomStation("My", "ftp://a.example/live"))
+        assertTrue(h.toasts.any { it.contains("直播流地址") })
+        assertTrue(h.controller.addCustomStation("My FM", "https://a.example/live.m3u8"))
+        assertEquals(1, h.controller.state.customStations.size)
+        assertEquals("HLS", h.controller.state.customStations.single().codec)
+        assertTrue(h.prefs.radioCustomStationsJson.contains("My FM"))
+        // 同 URL 不允许重复添加
+        assertFalse(h.controller.addCustomStation("Duplicate", "https://a.example/live.m3u8"))
+        // 目录为空时也能从快照里搜到自建台
+        assertTrue(h.controller.catalogSnapshot().any { it.name == "My FM" })
+    }
+
+    @Test fun removeCustomStationAlsoDropsFavoriteAndUpdatesPrefs() {
+        val h = Harness()
+        assertTrue(h.controller.addCustomStation("My FM", "https://a.example/live"))
+        val custom = h.controller.state.customStations.single()
+        h.controller.toggleFavorite(custom)
+        assertEquals(1, h.controller.state.favorites.size)
+        h.controller.removeCustomStation(custom.id)
+        assertTrue(h.controller.state.customStations.isEmpty())
+        assertTrue(h.controller.state.favorites.isEmpty())
+        assertEquals("[]", h.prefs.radioCustomStationsJson)
+        assertEquals("[]", h.prefs.radioFavoritesJson)
     }
 
     companion object {
