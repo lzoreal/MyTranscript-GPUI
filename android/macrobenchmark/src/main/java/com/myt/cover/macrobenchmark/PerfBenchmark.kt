@@ -177,7 +177,7 @@ class PerfBenchmark {
                 transcriptFlag!!.click()
                 assertTrue("单集页未打开", device.wait(Until.hasObject(By.text("读文字稿")), 3_000L)
                     || device.wait(Until.hasObject(By.text("读全文")), 3_000L))
-                // 单集页主操作「读文字稿」始终可见；预览区底部「读全文」位于浮动底栏命中区内，点击会被底栏拦截。
+                // 单集页主操作「读文字稿」首屏固定可见，作为稳定入口；预览区「读全文」随文字稿异步加载。
                 val read = device.wait(Until.findObject(By.text("读文字稿")), 1_500L)
                     ?: device.wait(Until.findObject(By.text("读全文")), 500L)
                 assertNotNull("单集页阅读器入口未出现", read)

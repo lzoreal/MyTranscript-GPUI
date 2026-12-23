@@ -182,15 +182,74 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             onClick = { vm.openEpisodeShare(ep.id) },
                         )
                     }
-                    Text(
-                        text = "章节",
-                        color = Tokens.T1,
-                        fontSize = TypeScale.SectionTitleSize,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = TypeScale.SectionTitleTracking,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
-                    )
                     val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
+                    val chaptersEmptyChecked = !chaptersLoading && !aiChaptersBusy && chaptersChecked && ep.chapters.isEmpty()
+                    // 章节标题行右侧放次要操作，避免空态/错误态下方再多一整行胶囊把「文字稿」推到浮动底栏之下。
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "章节",
+                            color = Tokens.T1,
+                            fontSize = TypeScale.SectionTitleSize,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = TypeScale.SectionTitleTracking,
+                            modifier = Modifier.weight(1f),
+                        )
+                        when {
+                            aiChaptersBusy -> Unit
+                            chapterError != null -> {
+                                PrimaryPill(
+                                    text = "重试",
+                                    primary = false,
+                                    height = 32.dp,
+                                    fontSize = 12.sp,
+                                    onClick = { vm.refreshChapters(ep.id) },
+                                )
+                                PrimaryPill(
+                                    text = "AI 生成章节",
+                                    primary = false,
+                                    height = 32.dp,
+                                    fontSize = 12.sp,
+                                    onClick = { vm.generateAiChapters(ep.id) },
+                                )
+                            }
+                            chaptersEmptyChecked -> {
+                                PrimaryPill(
+                                    text = "重新检查",
+                                    primary = false,
+                                    height = 32.dp,
+                                    fontSize = 12.sp,
+                                    onClick = { vm.refreshChapters(ep.id) },
+                                )
+                                PrimaryPill(
+                                    text = "AI 生成章节",
+                                    primary = false,
+                                    height = 32.dp,
+                                    fontSize = 12.sp,
+                                    onClick = { vm.generateAiChapters(ep.id) },
+                                )
+                            }
+                            ep.chapters.isNotEmpty() -> {
+                                PrimaryPill(
+                                    text = if (aiOrigin) "恢复 RSS" else "刷新",
+                                    primary = false,
+                                    height = 30.dp,
+                                    fontSize = 11.sp,
+                                    onClick = { vm.refreshChapters(ep.id) },
+                                )
+                                PrimaryPill(
+                                    text = if (aiOrigin) "AI 重新生成" else "AI 生成",
+                                    primary = false,
+                                    height = 30.dp,
+                                    fontSize = 11.sp,
+                                    onClick = { vm.generateAiChapters(ep.id) },
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = when {
                             // M4：去掉 RSS / Podcast Chapters / 真实数据等实现术语，只描述用户可见状态。
@@ -212,71 +271,9 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     if (chapterError != null) {
                         Spacer(Modifier.height(8.dp))
                         GlassNote("章节加载失败：$chapterError")
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PrimaryPill(
-                                text = "重试加载章节",
-                                primary = false,
-                                height = 34.dp,
-                                fontSize = 12.sp,
-                                onClick = { vm.refreshChapters(ep.id) },
-                            )
-                            PrimaryPill(
-                                text = if (aiChaptersBusy) "AI 生成中…" else "AI 生成章节",
-                                primary = false,
-                                height = 34.dp,
-                                fontSize = 12.sp,
-                                onClick = { vm.generateAiChapters(ep.id) },
-                            )
-                        }
-                    } else if (!chaptersLoading && !aiChaptersBusy && chaptersChecked && ep.chapters.isEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                        ) {
-                            PrimaryPill(
-                                text = "重新检查章节",
-                                primary = false,
-                                height = 32.dp,
-                                fontSize = 12.sp,
-                                onClick = { vm.refreshChapters(ep.id) },
-                            )
-                            PrimaryPill(
-                                text = "AI 生成章节",
-                                primary = false,
-                                height = 32.dp,
-                                fontSize = 12.sp,
-                                onClick = { vm.generateAiChapters(ep.id) },
-                            )
-                        }
                     }
                     if (ep.chapters.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                        ) {
-                            PrimaryPill(
-                                text = if (aiChaptersBusy) "生成中…" else if (aiOrigin) "AI 重新生成" else "AI 生成",
-                                primary = false,
-                                height = 30.dp,
-                                fontSize = 11.sp,
-                                onClick = { vm.generateAiChapters(ep.id) },
-                            )
-                            PrimaryPill(
-                                text = if (aiOrigin) "恢复 RSS" else "刷新",
-                                primary = false,
-                                height = 30.dp,
-                                fontSize = 11.sp,
-                                onClick = { vm.refreshChapters(ep.id) },
-                            )
-                        }
+                        Spacer(Modifier.height(6.dp))
                         EpisodeChapterList(vm, ep)
                     }
                     if (lines.isNotEmpty()) {
