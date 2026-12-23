@@ -108,10 +108,11 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = sub,
                         color = Tokens.T2,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 7.dp),
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 7.dp),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
