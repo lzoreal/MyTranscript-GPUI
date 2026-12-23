@@ -1842,16 +1842,6 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         MeLibraryRow(MpIconKind.More, "全部功能") { showAllFunctions = true }
                     }
                 }
-                item(key = "me-foot") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("MyTranscript", color = Tokens.T3, fontSize = 12.sp)
-                    }
-                }
             }
         }
         if (showAllFunctions) {
