@@ -9,7 +9,6 @@
   alt_urls            主线路之外的备用流地址（自动容错用）
   epg_config          COOL 的 epg_api 配置（压缩 JSON 字符串，交给通用 EPG 驱动）
   now_playing_config  COOL 的 now_playing 配置（曲名/艺人/封面提取规则）
-  replay_api          往期回听接口标识
   meta_type           在播元数据解析模板（bbc / ajmide / triton / ...）
   lyrics_offset_ms    歌词对齐偏移（毫秒）
   hq                  是否高音质台
@@ -154,7 +153,7 @@ def compact_json(value) -> str:
 
 
 def apply_metadata(station: dict, row: dict, primary: str, resolved_streams: list[str]) -> tuple[int, int, int, int, int]:
-    alt = loc = epg_n = now_n = replay_n = 0
+    alt = loc = epg_n = now_n = 0
     valid: list[str] = []
     for url in resolved_streams:
         if url == primary or url in valid:
@@ -180,13 +179,6 @@ def apply_metadata(station: dict, row: dict, primary: str, resolved_streams: lis
         station["now_playing_config"] = now
         now_n = 1
 
-    replay = row.get("replay_api")
-    if isinstance(replay, (str, dict)):
-        replay_text = replay.strip() if isinstance(replay, str) else compact_json(replay)
-        if replay_text:
-            station["replay_api"] = replay_text[:500]
-            replay_n = 1
-
     meta_type = clean_text(row.get("meta_type"))
     if meta_type:
         station["meta_type"] = meta_type[:40]
@@ -197,7 +189,7 @@ def apply_metadata(station: dict, row: dict, primary: str, resolved_streams: lis
 
     if row.get("hq") is True:
         station["hq"] = True
-    return alt, loc, epg_n, now_n, replay_n
+    return alt, loc, epg_n, now_n
 
 
 def main() -> int:
@@ -222,7 +214,7 @@ def main() -> int:
             rows_by_stream.setdefault(url, row)
 
     matched = 0
-    with_location = with_epg = with_now = with_replay = with_alt = 0
+    with_location = with_epg = with_now = with_alt = 0
     for station in seed:
         if not str(station.get("stationuuid", "")).startswith("cooltv:"):
             continue
@@ -231,12 +223,11 @@ def main() -> int:
         if row is None:
             continue
         matched += 1
-        a, lc, e, n, rp = apply_metadata(station, row, primary, row_streams.get(id(row), []))
+        a, lc, e, n = apply_metadata(station, row, primary, row_streams.get(id(row), []))
         with_alt += a
         with_location += lc
         with_epg += e
         with_now += n
-        with_replay += rp
 
     # 补齐被旧种子脚本跳过的相对代理流（/proxy/…、/api/stream/…）：补全到 cooltv.top 后加入目录。
     existing_urls: set[str] = set()
@@ -293,12 +284,11 @@ def main() -> int:
             "homepage": "",
             "builtin": False,
         }
-        a, lc, e, n, rp = apply_metadata(station, row, primary, resolved)
+        a, lc, e, n = apply_metadata(station, row, primary, resolved)
         with_alt += a
         with_location += lc
         with_epg += e
         with_now += n
-        with_replay += rp
         seed.append(station)
         added += 1
 
@@ -314,7 +304,7 @@ def main() -> int:
 
     print(
         f"seed={len(seed)} added_cooltv={added} matched_cooltv={matched} alt={with_alt} location={with_location} "
-        f"epg={with_epg} now_playing={with_now} replay={with_replay} bytes={len(raw_bytes)}"
+        f"epg={with_epg} now_playing={with_now} bytes={len(raw_bytes)}"
     )
     print(f"sha256={taxonomy['seed_sha256']}")
     return 0

@@ -149,8 +149,6 @@ import com.myt.cover.data.RadioNowPlayingRules
 import com.myt.cover.data.RadioLyrics
 import com.myt.cover.data.RadioLyricsRepository
 import com.myt.cover.data.RadioParsing
-import com.myt.cover.data.RadioReplayProgram
-import com.myt.cover.data.RadioReplayRepository
 import com.myt.cover.data.RadioRepository
 import com.myt.cover.data.RadioSchedule
 import com.myt.cover.data.RadioScheduleLoader
@@ -529,15 +527,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val radioApiNowPlaying: RadioNowPlaying? get() = radioState.apiNowPlaying
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
     val radioIcyNowPlaying: RadioNowPlaying? get() = radioState.icyNowPlaying
-    private val radioReplayRepo = RadioReplayRepository()
     private val radioLyricsRepo = RadioLyricsRepository()
-    /** 正在播放的回听标题；非空时播放页显示回听而不是直播态。 */
-    var radioReplayTitle by mutableStateOf<String?>(null)
-        private set
-    var radioReplayArtwork by mutableStateOf<String?>(null)
-        private set
-    var radioReplayLoading by mutableStateOf(false)
-        private set
     // ---------- 学习卡片插件（委托 PluginController） ----------
     private var pluginState by mutableStateOf(PluginState(cardsEnabled = prefs.pluginCardsEnabled))
         private set
@@ -1529,8 +1519,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         radioState = next
         if (next.activeStation == null) {
             lastRadioMetadataKey = null
-            radioReplayTitle = null
-            radioReplayArtwork = null
             return
         }
         if (previous.activeStation?.id != next.activeStation.id || previous.apiNowPlaying != next.apiNowPlaying || previous.icyNowPlaying != next.icyNowPlaying) {
@@ -1561,8 +1549,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         radioController.activate(station)
-        radioReplayTitle = null
-        radioReplayArtwork = null
         videoController.clearMode()
         clearRepeat()
         playbackEventHandler.clearError()
@@ -1584,42 +1570,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             playback.toggle()
         } else {
             playStation(station)
-        }
-    }
-
-    /** 回听一期已结束节目：向 COOL `/api/replay` 取音频列表，按段连续播放。 */
-    fun playRadioReplay(station: RadioStation, program: RadioReplayProgram) {
-        if (radioReplayLoading) return
-        val nowSec = System.currentTimeMillis() / 1000
-        if (program.endSec > nowSec - 15) {
-            toast("节目还没结束")
-            return
-        }
-        radioReplayLoading = true
-        viewModelScope.launch {
-            val track = withContext(Dispatchers.IO) {
-                runCatching { radioReplayRepo.fetchTrack(station, program) }.getOrNull()
-            }
-            radioReplayLoading = false
-            if (track == null || track.urls.isEmpty()) {
-                toast("这期节目暂时无法回听")
-                return@launch
-            }
-            radioController.activate(station)
-            radioReplayTitle = program.title.ifBlank { station.name }
-            radioReplayArtwork = track.coverUrl.ifBlank { station.favicon }.takeIf { it.isNotBlank() }
-            videoController.clearMode()
-            clearRepeat()
-            playbackEventHandler.clearError()
-            playback.onStreamFallback = null
-            playback.playReplay(
-                id = "radio-replay:${station.id}:${program.startSec}",
-                urls = track.urls,
-                title = radioReplayTitle ?: station.name,
-                subtitle = "${station.name} · 回听",
-                artworkUri = track.coverUrl.ifBlank { station.favicon }.takeIf { it.isNotBlank() },
-            )
-            isPlayerOpen = true
         }
     }
 

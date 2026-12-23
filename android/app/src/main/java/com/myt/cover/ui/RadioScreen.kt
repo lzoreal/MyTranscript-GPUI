@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.ProgramTiming
 import com.myt.cover.data.RadioParsing
-import com.myt.cover.data.RadioReplayRules
 import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.WallRules
@@ -994,21 +993,12 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     schedule.programs.forEach { program ->
                         val timing = RadioScheduleRules.timing(schedule, program, nowMin)
                         val isNow = timing == ProgramTiming.CURRENT
-                        val zone = remember(schedule.zoneId) { ZoneId.of(schedule.zoneId) }
-                        val canReplay = timing == ProgramTiming.PAST && station.replayApi.isNotBlank()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 1.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (isNow) Tokens.Accent.copy(alpha = 0.10f) else Color.Transparent)
-                                .then(
-                                    if (canReplay) Modifier.cleanClick {
-                                        RadioReplayRules.programOf(schedule, program, zone)?.let {
-                                            vm.playRadioReplay(station, it)
-                                        }
-                                    } else Modifier
-                                )
                                 .padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1041,14 +1031,14 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                 }
                             }
                             Text(
-                                text = if (canReplay && timing == ProgramTiming.PAST) "回听" else RadioScheduleRules.statusText(schedule, program, nowMin),
+                                text = RadioScheduleRules.statusText(schedule, program, nowMin),
                                 color = when (timing) {
                                     ProgramTiming.CURRENT -> Tokens.Accent
-                                    ProgramTiming.PAST -> if (canReplay) Tokens.Accent else Tokens.T4
+                                    ProgramTiming.PAST -> Tokens.T4
                                     ProgramTiming.UPCOMING -> Tokens.T3
                                 },
                                 fontSize = 11.sp,
-                                fontWeight = if (isNow || canReplay) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (isNow) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.padding(start = 8.dp),
                             )
                         }

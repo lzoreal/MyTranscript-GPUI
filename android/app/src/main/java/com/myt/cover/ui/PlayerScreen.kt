@@ -848,10 +848,8 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val context = LocalContext.current
     val state = vm.playbackState
     val mediaId = vm.radioMediaId(station)
-    val replayTitle = vm.radioReplayTitle
-    val isReplay = replayTitle != null
-    val liveHere = !isReplay && vm.liveOn && vm.liveEpisodeId == mediaId
-    val isCurrent = state.currentMediaId == mediaId || isReplay
+    val liveHere = vm.liveOn && vm.liveEpisodeId == mediaId
+    val isCurrent = state.currentMediaId == mediaId
     val playing = isCurrent && state.isPlaying
     val loading = isCurrent && state.isBuffering
     val fav = vm.isRadioFavorite(station.id)
@@ -864,12 +862,8 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     }
     val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
-    val nowPlaying = if (isReplay) null else vm.radioNowPlayingFor(station)
-    val artworkUrl = if (isReplay) {
-        vm.radioReplayArtwork ?: station.favicon
-    } else {
-        nowPlaying?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon
-    }
+    val nowPlaying = vm.radioNowPlayingFor(station)
+    val artworkUrl = nowPlaying?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon
     val artwork = rememberRadioArtwork(artworkUrl)
     val artworkTint by produceState<TintPair?>(initialValue = null, key1 = artwork) {
         value = if (artwork == null) null else withContext(Dispatchers.Default) { tintRadioArtwork(artwork) }
@@ -928,7 +922,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     Text(
-                        text = if (isReplay) "正在回听" else "正在直播",
+                        text = "正在直播",
                         color = Tokens.T2,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -969,12 +963,12 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (playing) (if (isReplay) Tokens.Accent else Tokens.Live) else Tokens.T3))
-                    Text(if (isReplay) "REPLAY" else "LIVE", color = Tokens.T1, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (playing) Tokens.Live else Tokens.T3))
+                    Text("LIVE", color = Tokens.T1, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                     Text(
                         text = when {
                             loading -> "缓冲中…"
-                            playing -> if (isReplay) "回听中" else "直播中"
+                            playing -> "直播中"
                             state.error != null -> "播放出错"
                             else -> "已暂停"
                         },
@@ -987,7 +981,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     }
                 }
                 Text(
-                    text = replayTitle ?: station.name,
+                    text = station.name,
                     color = Tokens.T1,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -998,7 +992,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 Text(
-                    text = if (isReplay) "${station.name} · 回听" else subtitle,
+                    text = subtitle,
                     color = Tokens.T2,
                     fontSize = 14.sp,
                     maxLines = 2,
@@ -1230,10 +1224,10 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         onClick = { sheet = "sleep" },
                     )
                     PlayerChip(
-                        icon = if (isReplay) MpIconKind.Refresh else MpIconKind.List,
-                        label = if (isReplay) "重试" else "歌词",
+                        icon = MpIconKind.List,
+                        label = "歌词",
                         modifier = Modifier.weight(1f),
-                        onClick = { if (isReplay) vm.retryPlayback() else sheet = "lyrics" },
+                        onClick = { sheet = "lyrics" },
                     )
                     PlayerChip(
                         icon = MpIconKind.Radio,
@@ -1327,7 +1321,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             sheet = null
                         }
                     }
-                    if (!isReplay && station.playableUrls.size > 1) {
+                    if (station.playableUrls.size > 1) {
                         SheetRow(
                             label = "切换线路",
                             value = "共 ${station.playableUrls.size} 条",

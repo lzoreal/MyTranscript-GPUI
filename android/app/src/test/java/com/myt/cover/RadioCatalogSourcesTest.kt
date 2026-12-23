@@ -178,7 +178,7 @@ class RadioCatalogSourcesTest {
     fun parsesCoolTvAggregatorWithHttpsPreferenceHttpFallbackAndStableIds() {
         val raw = """
             {"total":6,"data":[
-              {"sid":"name:cnr1","name":" 央广中国之声 ","stream_url":"http://a.example/http.mp3;https://a.example/cnr1/64k.mp3","stream_exts":"mp3;hls","category":"新闻谈话","country":"中国","location":"北京","logo":"https://cooltv.top/logo/1.webp","epg_api":{"url":"https://epg.example/list","method":"POST","body":"date={date}","list":"data","title":"name"},"now_playing":{"url":"https://np.example/now","title":"song","artwork":"cover"},"replay_api":"/api/replay","meta_type":"ajmide","lyrics_offset_ms":20000,"hq":true},
+              {"sid":"name:cnr1","name":" 央广中国之声 ","stream_url":"http://a.example/http.mp3;https://a.example/cnr1/64k.mp3","stream_exts":"mp3;hls","category":"新闻谈话","country":"中国","location":"北京","logo":"https://cooltv.top/logo/1.webp","epg_api":{"url":"https://epg.example/list","method":"POST","body":"date={date}","list":"data","title":"name"},"now_playing":{"url":"https://np.example/now","title":"song","artwork":"cover"},"unknown_field":"ignored","meta_type":"ajmide","lyrics_offset_ms":20000,"hq":true},
               {"sid":"music:fm","name":"Music FM","stream_url":"https://a.example/music/128k.mp3","category":"欧美流行","country":"France","logo":"http://insecure.example/logo.png"},
               {"sid":"live:hls","name":"HLS Live","stream_url":"https://a.example/live/index.m3u8","stream_exts":"hls","category":"综合","country":"Germany","logo":"https://cooltv.top/logo/3.webp"},
               {"sid":"bad","name":"HTTP Only","stream_url":"http://a.example/only.mp3","category":"音乐"},
@@ -208,7 +208,6 @@ class RadioCatalogSourcesTest {
         assertEquals(listOf(cnrUrl, "http://a.example/http.mp3"), cnr.playableUrls)
         assertTrue(cnr.epgConfig.contains("\"url\":\"https://epg.example/list\""))
         assertTrue(cnr.nowPlayingConfig.contains("\"title\":\"song\""))
-        assertEquals("/api/replay", cnr.replayApi)
         assertEquals("ajmide", cnr.metaType)
         assertEquals(20000, cnr.lyricsOffsetMs)
         assertTrue(cnr.hq)

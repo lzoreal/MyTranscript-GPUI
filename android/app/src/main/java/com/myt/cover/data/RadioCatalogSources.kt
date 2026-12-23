@@ -197,13 +197,6 @@ object RadioCatalogSources {
             }
             val logo = o.optString("logo").trim()
             val location = cleanText(o.optString("location").ifBlank { o.optString("city") }).take(40)
-            val replay = o.opt("replay_api").let { value ->
-                when (value) {
-                    is String -> value.trim()
-                    is JSONObject -> value.toString()
-                    else -> ""
-                }
-            }
             out.add(
                 RadioStation(
                     id = "cooltv:$idPart",
@@ -220,7 +213,6 @@ object RadioCatalogSources {
                     altUrls = altUrls,
                     epgConfig = cleanConfig(o.opt("epg_api")),
                     nowPlayingConfig = cleanConfig(o.opt("now_playing")),
-                    replayApi = replay.take(500),
                     metaType = cleanText(o.optString("meta_type")).take(40),
                     lyricsOffsetMs = o.optInt("lyrics_offset_ms", 0).coerceAtLeast(0),
                     hq = o.optBoolean("hq", false),

@@ -41,8 +41,6 @@ data class RadioStation(
     val epgConfig: String = "",
     /** COOL Radio 目录附带的在播曲目接口配置（压缩 JSON 字符串）。 */
     val nowPlayingConfig: String = "",
-    /** COOL Radio 往期回听接口标识（如 /api/replay）；为空表示未提供。 */
-    val replayApi: String = "",
     /** COOL Radio 在播元数据解析模板类型（bbc / ajmide / triton / global 等）。 */
     val metaType: String = "",
     /** 歌词与歌曲开始时间的对齐偏移（毫秒）。 */
@@ -320,7 +318,6 @@ object RadioParsing {
         var altUrls: List<String> = emptyList()
         var epgConfig = ""
         var nowPlayingConfig = ""
-        var replayApi = ""
         var metaType = ""
         var lyricsOffsetMs = 0
         var hq = false
@@ -347,7 +344,6 @@ object RadioParsing {
                 "alt_urls" -> altUrls = poolStrings(source.readStringArray(), pool)
                 "epg_config" -> epgConfig = source.readScalar().trim()
                 "now_playing_config" -> nowPlayingConfig = source.readScalar().trim()
-                "replay_api" -> replayApi = source.readScalar().trim()
                 "meta_type" -> metaType = source.readScalar().trim()
                 "lyrics_offset_ms" -> lyricsOffsetMs = source.readInt()
                 "hq" -> hq = source.readBoolean()
@@ -385,7 +381,6 @@ object RadioParsing {
             altUrls = altUrls.filter { it != url && homepageUrl(it) != null }.distinct(),
             epgConfig = epgConfig,
             nowPlayingConfig = nowPlayingConfig,
-            replayApi = replayApi,
             metaType = metaType,
             lyricsOffsetMs = lyricsOffsetMs.coerceAtLeast(0),
             hq = hq,
@@ -468,10 +463,6 @@ object RadioParsing {
             if (s.nowPlayingConfig.isNotBlank()) {
                 sb.append(",\"now_playing_config\":")
                 appendJsonString(sb, s.nowPlayingConfig)
-            }
-            if (s.replayApi.isNotBlank()) {
-                sb.append(",\"replay_api\":")
-                appendJsonString(sb, s.replayApi)
             }
             if (s.metaType.isNotBlank()) {
                 sb.append(",\"meta_type\":")
@@ -582,7 +573,7 @@ object RadioParsing {
     /** 在线/旧缓存缺少元数据时，用同台的种子/在线结果补全；已有字段不覆盖。 */
     private fun RadioStation.hasRadioMetadata(): Boolean =
         altUrls.isNotEmpty() || epgConfig.isNotBlank() || nowPlayingConfig.isNotBlank() ||
-            replayApi.isNotBlank() || metaType.isNotBlank() || city.isNotBlank() || lyricsOffsetMs != 0 || hq
+            metaType.isNotBlank() || city.isNotBlank() || lyricsOffsetMs != 0 || hq
 
     private fun RadioStation.enrichFrom(seed: RadioStation?): RadioStation {
         if (seed == null || seed === this) return this
@@ -591,7 +582,6 @@ object RadioParsing {
             (altUrls.isEmpty() && seed.altUrls.isNotEmpty()) ||
             (epgConfig.isBlank() && seed.epgConfig.isNotBlank()) ||
             (nowPlayingConfig.isBlank() && seed.nowPlayingConfig.isNotBlank()) ||
-            (replayApi.isBlank() && seed.replayApi.isNotBlank()) ||
             (metaType.isBlank() && seed.metaType.isNotBlank()) ||
             (city.isBlank() && seed.city.isNotBlank()) ||
             (lyricsOffsetMs == 0 && seed.lyricsOffsetMs != 0) ||
@@ -605,7 +595,6 @@ object RadioParsing {
             altUrls = if (altUrls.isEmpty()) seed.altUrls else altUrls,
             epgConfig = if (epgConfig.isBlank()) seed.epgConfig else epgConfig,
             nowPlayingConfig = if (nowPlayingConfig.isBlank()) seed.nowPlayingConfig else nowPlayingConfig,
-            replayApi = if (replayApi.isBlank()) seed.replayApi else replayApi,
             metaType = if (metaType.isBlank()) seed.metaType else metaType,
             lyricsOffsetMs = if (lyricsOffsetMs == 0) seed.lyricsOffsetMs else lyricsOffsetMs,
             hq = hq || seed.hq,

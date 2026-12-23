@@ -20,7 +20,7 @@ import java.security.MessageDigest
 internal object RadioArtworkLoader {
     private const val MAX_DISK_FILES = 240
     private const val DISK_FILE_PREFIX = "radio-art-"
-    /** 电台宫格滚动时会同时请求多张台标；限制并发避免挤占在播/回听封面与接口请求。 */
+    /** 电台宫格滚动时会同时请求多张台标；限制并发避免挤占在播封面与接口请求。 */
     private val networkGate = Semaphore(6)
 
     private val cache = object : LruCache<String, ImageBitmap>(RadioArtworkSizing.MAX_CACHE_BYTES) {

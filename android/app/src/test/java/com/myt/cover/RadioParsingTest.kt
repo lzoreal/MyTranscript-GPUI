@@ -87,7 +87,6 @@ class RadioParsingTest {
             altUrls = listOf("https://mirror.example/live.m3u8", "http://backup.example/live"),
             epgConfig = "{\"url\":\"https://epg.example/{date}\",\"list\":\"data\",\"title\":\"name\"}",
             nowPlayingConfig = "{\"url\":\"https://np.example\",\"title\":\"song\",\"artwork\":\"cover\"}",
-            replayApi = "/api/replay",
             metaType = "ajmide",
             lyricsOffsetMs = 20000,
             hq = true,
@@ -112,7 +111,6 @@ class RadioParsingTest {
             epgConfig = "{\"url\":\"https://epg.example\"}",
             altUrls = listOf("https://old.example/backup"),
             nowPlayingConfig = "{\"url\":\"https://np.example\"}",
-            replayApi = "/api/replay",
             metaType = "ajmide",
             lyricsOffsetMs = 15000,
             hq = true,
@@ -123,7 +121,6 @@ class RadioParsingTest {
         assertEquals("{\"url\":\"https://epg.example\"}", enriched.epgConfig)
         assertEquals(listOf("https://old.example/backup"), enriched.altUrls)
         assertEquals("{\"url\":\"https://np.example\"}", enriched.nowPlayingConfig)
-        assertEquals("/api/replay", enriched.replayApi)
         assertEquals("ajmide", enriched.metaType)
         assertEquals(15000, enriched.lyricsOffsetMs)
         assertTrue(enriched.hq)
