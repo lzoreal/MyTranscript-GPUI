@@ -60,6 +60,8 @@ pub enum Sheet {
     NoteShow,
     /// 添加直播流（自建电台）
     AddStation,
+    /// 电台详情：台标、收听、收藏、正在播放与今天节目单
+    StationDetail,
     /// dock 右下「⋯ 播放工具」：官方的 dockSheet（剧集信息 / 全部单集 / 播放速度 / 睡眠）
     Tools,
     /// 阅读页「阅读排版」：真壳 `#typeSheet`（320×462，贴右下）

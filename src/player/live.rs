@@ -356,72 +356,176 @@ impl AppState {
             lyrics_panel = Some(col);
         }
 
-        // 节目单：当前节目高亮，已结束节目弱化展示
+        // 节目单：当前节目卡（含剩余分钟）+ 今天流水（当前高亮、已结束弱化）
         let mut sched_panel: Option<Div> = None;
+        let mut show_sched_error = false;
         if let Some(sched) = &live.schedule {
             let now_min = feed::minutes_now_in(&sched.zone_id, feed::now_ms());
+            let zone = if sched.zone_id.trim().is_empty() {
+                "本地时间".to_string()
+            } else {
+                sched.zone_id.clone()
+            };
+            let current = sched
+                .programs
+                .iter()
+                .find(|pg| now_min >= pg.start_min && now_min < pg.end_min);
             let mut col = div()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(4.))
                 .w(px(420.))
-                .max_h(px(206.))
                 .p(px(12.))
                 .rounded(p.r(3.))
                 .bg(p.surface())
                 .border_1()
                 .border_color(p.hair());
-            for prog in &sched.programs {
-                let is_now = now_min >= prog.start_min && now_min < prog.end_min;
-                let ended = now_min >= prog.end_min;
-                let time = format!("{:02}:{:02}", prog.start_min / 60, prog.start_min % 60);
-                let title = prog.title.clone();
-                let presenter = prog.presenter.clone();
-                let mut row = div()
+            col = col.child(
+                div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .px(px(8.))
-                    .py(px(7.))
-                    .rounded(p.r(2.))
-                    .when(is_now, |d| d.bg(p.accent.opacity(0.12)));
-                row = row
+                    .justify_between()
+                    .mb(px(2.))
                     .child(
                         div()
-                            .w(px(42.))
-                            .text_size(px(11.))
-                            .text_color(if is_now { p.accent } else { p.muted })
-                            .child(time),
+                            .text_size(px(10.5))
+                            .text_color(p.muted)
+                            .child(ui::tracked("今天节目单")),
+                    )
+                    .child(div().text_size(px(10.5)).text_color(p.dim).child(zone)),
+            );
+            if let Some(pg) = current {
+                let time = format!(
+                    "{:02}:{:02}–{:02}:{:02}",
+                    pg.start_min / 60,
+                    pg.start_min % 60,
+                    pg.end_min / 60,
+                    pg.end_min % 60
+                );
+                let remain = (pg.end_min - now_min).max(0);
+                let mut card = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .p(px(9.))
+                    .rounded(p.r(2.))
+                    .border_1()
+                    .border_color(p.accent.opacity(0.45))
+                    .bg(p.accent.opacity(0.1))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(p.ink)
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(if pg.title.trim().is_empty() {
+                                "—".to_string()
+                            } else {
+                                pg.title.clone()
+                            }),
                     )
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.5))
-                            .text_color(if ended { p.muted } else { p.ink })
-                            .child(title.clone()),
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().text_size(px(10.5)).text_color(p.muted).child(time))
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .text_color(p.accent)
+                                    .child(format!("剩余 {remain} 分钟")),
+                            ),
                     );
-                if !presenter.is_empty() {
-                    row = row.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .truncate()
-                            .child(presenter),
-                    );
-                }
-                if is_now {
-                    row = row.child(
+                if !pg.presenter.trim().is_empty() {
+                    card = card.child(
                         div()
                             .text_size(px(10.5))
-                            .text_color(p.accent)
-                            .child(ui::tracked("直播中")),
+                            .text_color(p.muted)
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(pg.presenter.clone()),
                     );
                 }
-                col = col.child(row);
+                col = col.child(card);
+            }
+            if sched.programs.is_empty() {
+                col = col.child(
+                    div()
+                        .py(px(8.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child("今天暂无节目单"),
+                );
+            } else {
+                let mut list = div()
+                    .id("live-sched-list")
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .max_h(px(126.))
+                    .overflow_y_scroll();
+                for (i, prog) in sched.programs.iter().enumerate() {
+                    let is_now = now_min >= prog.start_min && now_min < prog.end_min;
+                    let ended = now_min >= prog.end_min;
+                    let time = format!("{:02}:{:02}", prog.start_min / 60, prog.start_min % 60);
+                    let title = prog.title.clone();
+                    let presenter = prog.presenter.clone();
+                    let mut row = div()
+                        .id(("live-sched-row", i))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(p.r(2.))
+                        .when(is_now, |d| d.bg(p.accent.opacity(0.12)));
+                    row = row
+                        .child(
+                            div()
+                                .w(px(42.))
+                                .flex_shrink_0()
+                                .text_size(px(11.))
+                                .text_color(if is_now { p.accent } else { p.muted })
+                                .child(time),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(12.5))
+                                .text_color(if ended { p.dim } else { p.ink })
+                                .child(title.clone()),
+                        );
+                    if !presenter.is_empty() {
+                        row = row.child(
+                            div()
+                                .max_w(px(110.))
+                                .text_size(px(11.))
+                                .text_color(p.muted)
+                                .truncate()
+                                .child(presenter),
+                        );
+                    }
+                    if is_now {
+                        row = row.child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(px(10.5))
+                                .text_color(p.accent)
+                                .child(ui::tracked("直播中")),
+                        );
+                    }
+                    list = list.child(row);
+                }
+                col = col.child(list);
             }
             sched_panel = Some(col);
+        } else if !live.schedule_error.is_empty() {
+            show_sched_error = true;
         }
 
         let mut extra = div()
@@ -447,12 +551,22 @@ impl AppState {
                         .text_color(p.muted)
                         .child("节目单加载中…"),
                 );
-            } else if !live.schedule_error.is_empty() {
+            } else if show_sched_error {
                 extra = extra.child(
                     div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
                         .text_size(px(12.))
                         .text_color(p.muted)
-                        .child(live.schedule_error.clone()),
+                        .child(live.schedule_error.clone())
+                        .child(
+                            ui::pill_button(self.rt.motion(), p, "重试", false)
+                                .id("live-sched-retry")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.retry_radio_schedule(cx);
+                                })),
+                        ),
                 );
             }
         }

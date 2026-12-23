@@ -577,6 +577,26 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::RadioDetailSchedule { url, schedule } => {
+                let d = self.ui.radio_detail_mut();
+                if d.requested_for == url {
+                    d.requested_for.clear();
+                    d.loading = false;
+                    if d.url == url {
+                        match schedule {
+                            Some(s) => {
+                                d.schedule = Some(s);
+                                d.error.clear();
+                            }
+                            None => {
+                                d.schedule = None;
+                                d.error = "今天暂无节目单".to_string();
+                            }
+                        }
+                    }
+                }
+                true
+            }
             AppEvent::RadioLyrics { key, versions } => {
                 if self.library.radio_live().lyrics_for == key {
                     let idx = crate::feed::preferred_version_index(&versions).unwrap_or(0);

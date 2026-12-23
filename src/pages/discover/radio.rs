@@ -20,29 +20,32 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let tab = self.ui.radio_tab() as usize;
-        let names = ["精选", "本地", "分类", "收藏", "我的电台"];
-        // 当前 tab 对应的目录 key / URL（收藏、我的电台是本地快照，不用拉网）
-        let desired: Option<(String, String)> = match tab {
-            0 => Some(("top".to_string(), crate::feed::radio_top_url())),
-            1 => Some(("cn".to_string(), crate::feed::radio_country_url("CN"))),
-            2 => Some((
-                format!("tag:{}", self.library.radio_tag()),
-                crate::feed::radio_tag_url(self.library.radio_tag()),
-            )),
-            5 => {
-                let q = self.library.radio_q().trim().to_string();
-                if q.is_empty() {
-                    None
-                } else {
-                    Some((format!("q:{q}"), crate::feed::radio_search_url(&q)))
-                }
+        let tab_raw = self.ui.radio_tab();
+        let tab = tab_raw as usize;
+        const MINE_TAB: usize = crate::feed::RADIO_TAB_MINE as usize;
+        let search_tab = tab_raw == crate::feed::RADIO_TAB_SEARCH;
+        // 当前分类对应的目录 key / URL（收藏、我的电台、搜索未提交时是本地快照，不用拉网）
+        let desired: Option<(String, String)> = if search_tab {
+            let q = self.library.radio_q().trim().to_string();
+            if q.is_empty() {
+                None
+            } else {
+                Some((format!("q:{q}"), crate::feed::radio_search_url(&q)))
             }
-            _ => None,
+        } else {
+            match tab {
+                0 => Some(("all".to_string(), crate::feed::radio_top_url())),
+                1 | 11 => None,
+                n if n < crate::feed::RADIO_TABS.len() => {
+                    let cat = crate::feed::RADIO_TABS[n].0;
+                    Some((format!("cat:{cat}"), crate::feed::radio_category_url(cat)))
+                }
+                _ => Some(("all".to_string(), crate::feed::radio_top_url())),
+            }
         };
         if let Some((key, url)) = &desired {
             // 搜索 tab 只认已经提交过的关键词（回车 / 弹层点搜索），避免边打字边发请求
-            if tab != 5 || self.library.radio_key() == key {
+            if !search_tab || self.library.radio_key() == key {
                 if self.library.radio_key() != key {
                     *self.library.radio_key_mut() = key.clone();
                 }
@@ -60,7 +63,7 @@ impl AppState {
         let radio_err = self.rt.feed().radio_err();
         let loaded_key = self.rt.feed().radio_key();
         // 搜索 tab 尚未提交关键词时不要显示旧的精选行
-        let search_unsubmitted = tab == 5
+        let search_unsubmitted = search_tab
             && desired
                 .as_ref()
                 .map(|(k, _)| self.library.radio_key() != k)
@@ -143,10 +146,12 @@ impl AppState {
         let mut chips = div()
             .flex()
             .items_center()
+            .flex_wrap()
             .gap(px(if p.pack.poster() { 6. } else { 8. }));
-        for (i, name) in names.iter().enumerate() {
-            let on = i == tab;
+        for (i, (cat, name)) in crate::feed::RADIO_TABS.iter().enumerate() {
+            let on = !search_tab && i == tab;
             let poster = p.pack.poster();
+            let cat_owned = cat.to_string();
             chips = chips.child(
                 div()
                     .id(("rd-chip", i))
@@ -184,7 +189,7 @@ impl AppState {
                         p.ink,
                     ))
                     .cursor_pointer()
-                    .child(name.to_string())
+                    .child(*name)
                     .child(
                         self.rt
                             .motion()
@@ -192,87 +197,41 @@ impl AppState {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *this.ui.radio_tab_mut() = i as u8;
-                        // 精选 / 本地 / 分类 都要真去 radio-browser 拉一次（按 key 缓存，切回不重拉）
-                        let (key, url) = match i {
-                            0 => ("top".to_string(), crate::feed::radio_top_url()),
-                            1 => ("cn".to_string(), crate::feed::radio_country_url("CN")),
-                            2 => (
-                                format!("tag:{}", this.library.radio_tag()),
-                                crate::feed::radio_tag_url(this.library.radio_tag()),
-                            ),
-                            _ => (String::new(), String::new()),
-                        };
-                        if !key.is_empty() && this.library.radio_key() != &key {
-                            this.radio_load(key, url, cx);
+                        *this.ui.radio_show_mut() = 48;
+                        if cat_owned == "all" {
+                            let key = "all".to_string();
+                            if this.library.radio_key() != &key {
+                                this.radio_load(key, crate::feed::radio_top_url(), cx);
+                            }
+                        } else if cat_owned != "fav" && cat_owned != "mine" {
+                            let key = format!("cat:{cat_owned}");
+                            if this.library.radio_key() != &key {
+                                this.radio_load(
+                                    key,
+                                    crate::feed::radio_category_url(&cat_owned),
+                                    cx,
+                                );
+                            }
                         }
                         cx.notify();
                     })),
             );
         }
-
-        // 分类 tab：radio-browser 的 tag 行（点一下按该分类重拉）
-        if tab == 2 {
-            let tags = [
-                ("pop", "流行"),
-                ("news", "新闻"),
-                ("music", "音乐"),
-                ("talk", "谈话"),
-                ("jazz", "爵士"),
-                ("classical", "古典"),
-                ("rock", "摇滚"),
-                ("electronic", "电子"),
-                ("sports", "体育"),
-                ("culture", "文化"),
-                ("lifestyle", "生活"),
-                ("religion", "宗教"),
-                ("entertainment", "娱乐"),
-                ("kids", "少儿"),
-                ("chinese", "华语"),
-                ("hits", "热歌"),
-                ("oldies", "怀旧"),
-                ("dance", "舞曲"),
-                ("folk", "民谣"),
-                ("world", "世界音乐"),
-            ];
-            let mut tagrow = div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .mt(px(12.))
-                .flex_wrap();
-            for (tag, label) in tags {
-                let on = self.library.radio_tag() == tag;
-                tagrow = tagrow.child(
-                    div()
-                        .id(format!("rd-tag-{}", tag))
-                        .h(px(28.))
-                        .px(px(11.))
-                        .rounded(px(999.))
-                        .border_1()
-                        .border_color(if on { p.accent } else { p.line2 })
-                        .text_size(px(11.))
-                        .text_color(if on { p.accent } else { p.muted })
-                        .flex()
-                        .items_center()
-                        .cursor_pointer()
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            *this.library.radio_tag_mut() = tag.to_string();
-                            this.radio_load(
-                                format!("tag:{tag}"),
-                                crate::feed::radio_tag_url(tag),
-                                cx,
-                            );
-                        })),
-                );
-            }
-            chips = chips.child(div()).child(tagrow);
+        if tab == crate::feed::RADIO_TAB_MINE as usize {
+            chips = chips.child(
+                ui::pill_button(self.rt.motion(), p, "添加电台", true)
+                    .id("rd-open-add")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.sheet_mut() = Some(crate::app::Sheet::AddStation);
+                        cx.notify();
+                    })),
+            );
         }
 
         let rows: Vec<crate::feed::Station> = match tab {
-            3 => self.library.radio_favs().clone(),
-            4 => self.library.my_stations().clone(),
-            5 if search_unsubmitted => Vec::new(),
+            1 => self.library.radio_favs().clone(),
+            MINE_TAB => self.library.my_stations().clone(),
+            _ if search_unsubmitted => Vec::new(),
             _ if loaded_key.is_empty() || loaded_key != *self.library.radio_key() => Vec::new(),
             _ => self.library.radio_rows().clone(),
         };
@@ -296,9 +255,17 @@ impl AppState {
             .gap(px(10.))
             .mt(px(14.))
             .when(poster, |d| d.w(px(avail)));
+        let show_n = if tab == 1 || tab == MINE_TAB {
+            rows.len()
+        } else {
+            self.ui
+                .radio_show()
+                .clamp(48, rows.len().max(48))
+                .min(rows.len())
+        };
         if rows.is_empty() {
-            let directory_tab = tab != 3 && tab != 4;
-            let net_state = directory_tab && (tab != 5 || !search_unsubmitted);
+            let directory_tab = tab != 1 && tab != MINE_TAB;
+            let net_state = directory_tab && !search_unsubmitted;
             let mut show_skeleton = false;
             if net_state && radio_busy {
                 show_skeleton = true;
@@ -329,10 +296,10 @@ impl AppState {
                 grid = grid.child(err_box);
             } else {
                 let hint = match tab {
-                    3 => "还没有收藏电台。",
-                    4 => "还没有自建电台。",
-                    5 if self.library.radio_q().trim().is_empty() => "",
-                    5 => "没有搜到电台。",
+                    1 => "还没有收藏电台。",
+                    MINE_TAB => "还没有自建电台。",
+                    _ if search_tab && self.library.radio_q().trim().is_empty() => "",
+                    _ if search_tab => "没有搜到电台。",
                     _ => "暂时没有可播的电台。",
                 };
                 let mut box_row = div()
@@ -349,8 +316,18 @@ impl AppState {
                             .text_color(p.muted)
                             .child(hint)
                     });
+                if tab == MINE_TAB {
+                    box_row = box_row.child(
+                        ui::pill_button(self.rt.motion(), p, "添加电台", true)
+                            .id("rd-add-empty")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                *this.ui.sheet_mut() = Some(crate::app::Sheet::AddStation);
+                                cx.notify();
+                            })),
+                    );
+                }
                 if directory_tab
-                    && tab != 5
+                    && !search_tab
                     && let Some((key, url)) = retry_target.clone()
                 {
                     box_row = box_row.child(
@@ -420,9 +397,10 @@ impl AppState {
                 }
             }
         } else {
-            for (i, s) in rows.iter().enumerate() {
+            for (i, s) in rows.iter().take(show_n).enumerate() {
                 let label = s.name.clone();
-                let tune_station = s.clone();
+                let detail_station = s.clone();
+                let remove_station = s.clone();
                 let fav_on = self.library.radio_favs().iter().any(|f| f.url == s.url);
                 let fav_station = s.clone();
                 let meta = {
@@ -509,7 +487,7 @@ impl AppState {
                                 .hover_probe(format!("rdcard-{i}"), format!("rdcard-{i}")),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.tune_station_obj(&tune_station, cx);
+                            this.open_station_detail(&detail_station, cx);
                         }))
                         .child(logo)
                         .child(
@@ -579,39 +557,61 @@ impl AppState {
                                     this.save();
                                     cx.notify();
                                 })),
-                        ),
+                        )
+                        .when(tab == MINE_TAB, |d| {
+                            d.child(
+                                div()
+                                    .id(("rd-rm", i))
+                                    .relative()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(30.))
+                                    .rounded(p.r(10.))
+                                    .cursor_pointer()
+                                    .child(self.rt.motion().hover_wash(
+                                        format!("rdrm-{i}"),
+                                        gpui::Hsla::from(p.wash()),
+                                        px(999.),
+                                    ))
+                                    .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let st = remove_station.clone();
+                                        let before = this.library.my_stations().len();
+                                        this.library.my_stations_mut().retain(|x| x.url != st.url);
+                                        if this.library.my_stations().len() != before {
+                                            this.library
+                                                .radio_favs_mut()
+                                                .retain(|x| x.url != st.url);
+                                            this.save();
+                                            this.toast(
+                                                format!("已移除 {}", short(&st.name, 18)),
+                                                cx,
+                                            );
+                                        }
+                                        cx.notify();
+                                    })),
+                            )
+                        }),
                 );
             }
         }
 
-        // 真壳「我的电台」是内联表单（#radioMineName / #radioMineUrl + 加进我的电台），不是浮层
-        let mut add_form = div().flex().items_center().gap(px(8.)).mt(px(16.));
-        if tab == 4 {
-            add_form = add_form
-                .child(self.input_row(p, crate::form::Field::StName, "", "", 220., cx))
-                .child(self.input_row(p, crate::form::Field::StUrl, "", "", 380., cx))
-                .child(
-                    ui::pill_button(self.rt.motion(), p, "加进我的电台", true)
-                        .id("rd-add-inline")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let name = this.ui.st_name().trim().to_string();
-                            let url = this.ui.st_url().trim().to_string();
-                            if name.is_empty() || url.is_empty() {
-                                this.toast("台名和直播地址都要填", cx);
-                                return;
-                            }
-                            this.library.my_stations_mut().push(crate::feed::Station {
-                                name: name.clone(),
-                                url,
-                                ..Default::default()
-                            });
-                            this.ui.st_name_mut().clear();
-                            this.ui.st_url_mut().clear();
-                            *this.ui.field_focus_mut() = None;
-                            this.save();
-                            this.toast(format!("已加入 {}", short(&name, 18)), cx);
-                        })),
-                );
+        let mut more = div().flex().justify_center().mt(px(16.));
+        if rows.len() > show_n {
+            more = more.child(
+                ui::pill_button(
+                    self.rt.motion(),
+                    p,
+                    &format!("显示更多（{show_n} / {}）", rows.len()),
+                    false,
+                )
+                .id("rd-more")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    *this.ui.radio_show_mut() = this.ui.radio_show().saturating_add(48);
+                    cx.notify();
+                })),
+            );
         }
 
         div()
@@ -634,7 +634,7 @@ impl AppState {
             .pb(px(46.))
             .child(head)
             .child(chips)
-            .child(add_form)
             .child(grid)
+            .child(more)
     }
 }

@@ -14,6 +14,17 @@ mod models;
 
 pub(crate) use models::*;
 
+/// 电台详情浮层：当前查看的台与它的节目单加载态（仅会话内有效）。
+#[derive(Clone, Default)]
+pub struct RadioDetailUi {
+    pub url: String,
+    pub supported: bool,
+    pub loading: bool,
+    pub error: String,
+    pub schedule: Option<crate::feed::RadioSchedule>,
+    pub requested_for: String,
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     page: Page,
@@ -115,6 +126,10 @@ pub struct Ui {
     /// 广告区间「手动标记」进行中：`(单集 id, 起点秒)`；None = 没在标
     ad_mark: Option<(String, f32)>,
     radio_tab: u8,
+    /// 电台页当前分类已展开的卡片数（分批渲染，避免一次铺几百张卡）。
+    radio_show: usize,
+    /// 电台详情浮层状态。
+    radio_detail: RadioDetailUi,
     /// 电台在播歌曲歌词手动搜索框（仅内存态，不落盘）。
     lyrics_q: String,
     search_tab: SearchTab,
@@ -402,6 +417,8 @@ impl Ui {
             find_at: 0,
             ad_mark: None,
             radio_tab: 0,
+            radio_show: 48,
+            radio_detail: RadioDetailUi::default(),
             lyrics_q: String::new(),
             search_tab: SearchTab::All,
             query: String::new(),
@@ -847,6 +864,18 @@ impl Ui {
     }
     pub fn radio_tab_mut(&mut self) -> &mut u8 {
         &mut self.radio_tab
+    }
+    pub fn radio_show(&self) -> usize {
+        self.radio_show
+    }
+    pub fn radio_show_mut(&mut self) -> &mut usize {
+        &mut self.radio_show
+    }
+    pub fn radio_detail(&self) -> &RadioDetailUi {
+        &self.radio_detail
+    }
+    pub fn radio_detail_mut(&mut self) -> &mut RadioDetailUi {
+        &mut self.radio_detail
     }
     pub fn lyrics_q(&self) -> &String {
         &self.lyrics_q

@@ -124,6 +124,11 @@ pub enum AppEvent {
         station_id: String,
         schedule: Option<crate::feed::RadioSchedule>,
     },
+    /// 电台详情浮层节目单回包（`url` 用于丢弃已切台/关浮层后的迟到结果）。
+    RadioDetailSchedule {
+        url: String,
+        schedule: Option<crate::feed::RadioSchedule>,
+    },
     /// 在播歌曲歌词版本回包（`key` = 艺人|歌名）。
     RadioLyrics {
         key: String,
@@ -311,6 +316,7 @@ impl AppEvent {
             Self::RadioMix(_) => "radio-mix",
             Self::RadioNowPlaying { .. } => "radio-now-playing",
             Self::RadioSchedule { .. } => "radio-schedule",
+            Self::RadioDetailSchedule { .. } => "radio-detail-schedule",
             Self::RadioLyrics { .. } => "radio-lyrics",
             Self::RadioLyricsSearch { .. } => "radio-lyrics-search",
             Self::HotkeyFail { .. } => "hotkey-fail",

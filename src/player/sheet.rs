@@ -126,6 +126,14 @@ impl AppState {
             Sheet::NoteShow => ("关联节目", String::new()),
             Sheet::RadioQ => ("搜索电台", String::new()),
             Sheet::AddStation => ("添加直播流", String::new()),
+            Sheet::StationDetail => {
+                let d = self.ui.radio_detail();
+                let name = self
+                    .find_station("", &d.url)
+                    .map(|s| s.name)
+                    .unwrap_or_default();
+                ("电台", name)
+            }
             Sheet::Type => ("阅读排版", String::new()),
             Sheet::Builtin => {
                 let n = self.library.catalog().shows.len();
@@ -144,7 +152,11 @@ impl AppState {
                 let label = self.sleep_tile_label();
                 (
                     "睡眠定时",
-                    if label == "睡眠" { String::new() } else { label },
+                    if label == "睡眠" {
+                        String::new()
+                    } else {
+                        label
+                    },
                 )
             }
         }
@@ -168,6 +180,7 @@ impl AppState {
             Sheet::Builtin => self.sheet_arm_builtin(body, p, cx),
             Sheet::RadioQ => self.sheet_arm_radio_q(body, p, cx),
             Sheet::AddStation => self.sheet_arm_add_station(body, p, cx),
+            Sheet::StationDetail => self.sheet_arm_station_detail(body, p, cx),
             Sheet::NoteShow => self.sheet_arm_note_show(body, p, cx),
             Sheet::Tools => self.sheet_arm_tools(body, p, cx),
             Sheet::Sleep => self.sheet_arm_sleep(body, p, cx),

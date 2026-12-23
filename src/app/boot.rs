@@ -267,7 +267,7 @@ impl AppState {
         }
         if let Some(q) = crate::probe::var("MYT_RADIOQ") {
             *self.library.radio_q_mut() = q.clone();
-            *self.ui.radio_tab_mut() = 5;
+            *self.ui.radio_tab_mut() = crate::feed::RADIO_TAB_SEARCH;
             let key = format!("q:{q}");
             *self.library.radio_key_mut() = key.clone();
             let rows = crate::feed::fetch_radio_url(&crate::feed::radio_search_url(&q));
@@ -276,20 +276,23 @@ impl AppState {
         if let Some(t) = crate::probe::var("MYT_RADIOTAB")
             && let Ok(n) = t.parse::<u8>()
         {
-            *self.ui.radio_tab_mut() = n.min(5);
+            *self.ui.radio_tab_mut() = if n == crate::feed::RADIO_TAB_SEARCH {
+                n
+            } else {
+                n.min((crate::feed::RADIO_TABS.len() - 1) as u8)
+            };
             // 截图/自动化：直接预拉对应目录（真实点击走 radio_load）
             match self.ui.radio_tab() {
-                1 => {
-                    *self.library.radio_key_mut() = "cn".into();
-                    let rows = crate::feed::fetch_radio_url(&crate::feed::radio_country_url("CN"));
-                    self.rt.feed().seed_radio("cn", rows);
+                0 => {
+                    *self.library.radio_key_mut() = "all".into();
+                    let rows = crate::feed::fetch_radio_url(&crate::feed::radio_top_url());
+                    self.rt.feed().seed_radio("all", rows);
                 }
-                2 => {
-                    let key = format!("tag:{}", self.library.radio_tag());
+                2..=10 => {
+                    let cat = crate::feed::RADIO_TABS[self.ui.radio_tab() as usize].0;
+                    let key = format!("cat:{cat}");
                     *self.library.radio_key_mut() = key.clone();
-                    let rows = crate::feed::fetch_radio_url(&crate::feed::radio_tag_url(
-                        self.library.radio_tag(),
-                    ));
+                    let rows = crate::feed::fetch_radio_url(&crate::feed::radio_category_url(cat));
                     self.rt.feed().seed_radio(&key, rows);
                 }
                 _ => {}

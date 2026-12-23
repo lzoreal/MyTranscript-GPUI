@@ -21,6 +21,69 @@ impl AppState {
             .cloned()
     }
 
+    /// 电台卡片点击：打开详情浮层并按 `epg_config` 拉取今天节目单（与 Android StationSheet 一致）。
+    pub fn open_station_detail(&mut self, station: &Station, cx: &mut Context<Self>) {
+        let supported = !station.epg_config.trim().is_empty();
+        {
+            let d = self.ui.radio_detail_mut();
+            d.url = station.url.clone();
+            d.supported = supported;
+            d.loading = supported;
+            d.error.clear();
+            d.schedule = None;
+            d.requested_for.clear();
+        }
+        *self.ui.sheet_mut() = Some(Sheet::StationDetail);
+        if supported {
+            self.request_station_detail_schedule(station, cx);
+        }
+        cx.notify();
+    }
+
+    /// 详情浮层节目单重试。
+    pub fn retry_station_detail_schedule(&mut self, cx: &mut Context<Self>) {
+        let url = self.ui.radio_detail().url.clone();
+        let Some(station) = self.find_station("", &url) else {
+            let d = self.ui.radio_detail_mut();
+            d.loading = false;
+            d.error = "找不到这个电台".to_string();
+            cx.notify();
+            return;
+        };
+        if !self.ui.radio_detail().supported {
+            return;
+        }
+        {
+            let d = self.ui.radio_detail_mut();
+            d.loading = true;
+            d.error.clear();
+            d.schedule = None;
+            d.requested_for.clear();
+        }
+        self.request_station_detail_schedule(&station, cx);
+        cx.notify();
+    }
+
+    fn request_station_detail_schedule(&mut self, station: &Station, cx: &mut Context<Self>) {
+        let url = station.url.clone();
+        {
+            let d = self.ui.radio_detail_mut();
+            if d.requested_for == url {
+                return;
+            }
+            d.requested_for = url.clone();
+            d.loading = true;
+        }
+        let tx = self.rt.bus().sender();
+        let st = station.clone();
+        let now = now_ms();
+        crate::task::spawn("radio-detail-epg", move || {
+            let schedule = feed::fetch_epg(&st, now);
+            let _ = tx.send(AppEvent::RadioDetailSchedule { url, schedule });
+        });
+        let _ = cx;
+    }
+
     /// 电台列表点卡片：按台对象起播（带备选线路、在播元数据、节目单）。
     pub fn tune_station_obj(&mut self, station: &Station, cx: &mut Context<Self>) {
         let urls = station.playable_urls();
@@ -148,6 +211,19 @@ impl AppState {
         }
         let _ = cx;
         dirty
+    }
+
+    /// 直播播放页节目单加载失败后的重试：清掉失败态并立即重新拉取。
+    pub fn retry_radio_schedule(&mut self, cx: &mut Context<Self>) {
+        {
+            let live = self.library.radio_live_mut();
+            live.schedule = None;
+            live.schedule_error.clear();
+            live.schedule_loading = false;
+            live.schedule_for.clear();
+        }
+        self.tick_radio(cx);
+        cx.notify();
     }
 
     /// 手动换一条线路：从当前线路的下一条开始轮转，重新起播。

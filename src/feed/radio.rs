@@ -18,8 +18,33 @@ const RADIO_HOSTS: [&str; 3] = [
 ];
 const RADIO_BASE: &str = "https://de2.api.radio-browser.info/json/stations";
 
-/// 桌面端每页最多展示的共享目录行数（在线兜底同样沿用原 24 条上限）。
-const SHARED_PAGE_LIMIT: usize = 48;
+/// 桌面端单次从共享目录取回的候选行数（UI 再按 `radio_show` 分批渲染，避免一次铺几千张卡）。
+const SHARED_PAGE_LIMIT: usize = 480;
+
+/// 电台页分类 Tab（与 Android 端保持同一套一级分类；桌面额外保留「我的电台」）。
+pub const RADIO_TABS: [(&str, &str); 12] = [
+    ("all", "全部"),
+    ("fav", "收藏"),
+    ("news", "新闻"),
+    ("music", "音乐"),
+    ("talk", "谈话"),
+    ("sports", "体育"),
+    ("culture", "文化"),
+    ("lifestyle", "生活"),
+    ("religion", "宗教"),
+    ("entertainment", "娱乐"),
+    ("kids", "少儿"),
+    ("mine", "我的电台"),
+];
+/// 隐藏的搜索结果 Tab（不占分类 chips）。
+pub const RADIO_TAB_SEARCH: u8 = 255;
+/// 「我的电台」Tab 下标。
+pub const RADIO_TAB_MINE: u8 = 11;
+
+/// 共享目录本地分类过滤 URL（伪 scheme，`fetch_radio_url` 负责解析）。
+pub fn radio_category_url(category: &str) -> String {
+    format!("cat:{}", category.trim())
+}
 
 fn radio_alt_urls(url: &str) -> Vec<String> {
     let Some(path) = url.strip_prefix(RADIO_BASE) else {
@@ -211,6 +236,7 @@ enum SeedFilter {
     Country(String),
     Tag(String),
     Search(String),
+    Category(String),
 }
 
 fn pct_decode(raw: &str) -> String {
@@ -245,6 +271,9 @@ fn pct_decode(raw: &str) -> String {
 }
 
 fn seed_filter(url: &str) -> SeedFilter {
+    if let Some(cat) = url.strip_prefix("cat:") {
+        return SeedFilter::Category(cat.trim().to_lowercase());
+    }
     if let Some(rest) = url.split("bycountrycodeexact/").nth(1) {
         let code = rest
             .split(['?', '/', '&'])
@@ -304,6 +333,11 @@ fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<
                     || e.country_key.contains(q.as_str())
                     || e.tags_key.contains(q.as_str())
             }
+            SeedFilter::Category(cat) => {
+                !cat.is_empty()
+                    && (e.categories.iter().any(|c| c.eq_ignore_ascii_case(cat))
+                        || e.subcategories.iter().any(|s| s.eq_ignore_ascii_case(cat)))
+            }
         })
         .take(limit)
         .map(|e| e.station.clone())
@@ -321,10 +355,13 @@ pub fn station_by_id(id: &str) -> Option<Station> {
 }
 
 pub fn fetch_radio_url(url: &str) -> Vec<Station> {
-    if !shared_seed().is_empty() {
-        return filter_seed_entries(shared_seed(), url, SHARED_PAGE_LIMIT);
+    if shared_seed().is_empty() {
+        if let Some(cat) = url.strip_prefix("cat:") {
+            return fetch_radio_online(&radio_tag_url(cat.trim()));
+        }
+        return fetch_radio_online(url);
     }
-    fetch_radio_online(url)
+    filter_seed_entries(shared_seed(), url, SHARED_PAGE_LIMIT)
 }
 
 fn fetch_radio_online(url: &str) -> Vec<Station> {
@@ -472,6 +509,19 @@ mod tests {
         let q_cn_tag = filter_seed_entries(&entries, &radio_search_url("爵士"), 48);
         assert_eq!(q_cn_tag.len(), 1);
         assert_eq!(q_cn_tag[0].name, "Jazz FM");
+
+        let music = filter_seed_entries(&entries, &radio_category_url("music"), 48);
+        assert_eq!(music.len(), 2);
+        let news = filter_seed_entries(&entries, &radio_category_url("news"), 48);
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].name, "中国之声");
+        let sub = filter_seed_entries(&entries, &radio_category_url("jazz"), 48);
+        assert_eq!(sub.len(), 1);
+        assert_eq!(sub[0].name, "Jazz FM");
+        let none = filter_seed_entries(&entries, &radio_category_url("religion"), 48);
+        assert!(none.is_empty());
+        assert_eq!(RADIO_TABS.len(), 12);
+        assert_eq!(RADIO_TABS[RADIO_TAB_MINE as usize].0, "mine");
     }
 
     #[test]

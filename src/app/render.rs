@@ -293,7 +293,8 @@ impl Render for AppState {
                         if !q.is_empty() {
                             let url = crate::feed::radio_search_url(&q);
                             this.radio_load(format!("q:{q}"), url, cx);
-                            *this.ui.radio_tab_mut() = 5;
+                            *this.ui.radio_tab_mut() = crate::feed::RADIO_TAB_SEARCH;
+                            *this.ui.radio_show_mut() = 48;
                             cx.notify();
                         }
                     }
